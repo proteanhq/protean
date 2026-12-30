@@ -14,23 +14,23 @@ Represents an one-to-one association between an aggregate and its entities. This
 
 ```
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasOne, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Book(Aggregate):
-    title: String(required=True, max_length=100)
-    author = HasOne("Author")
+    title: str = field(max_length=100)
+    author: "Author | None" = None
 
 
 class Author(Entity, part_of="Book"):
-    name: String(required=True, max_length=50)
+    name: str = field(max_length=50)
 ```
 
 Note
 
-If you carefully observe the `HasOne` field declaration, the child entity's name is a string value. This is the usual way to avoid circular references. Every part of Protean that links two entities accepts the entity name as a string. Protean resolves the string value to the class at runtime.
+Protean builds a `HasOne` field from the annotation of `author`. The annotation is a string that names the child entity. This is the usual way to avoid circular references. Every part of Protean that links two entities accepts the entity name as a string. Protean resolves the string value to the class at runtime.
 
 The `Author` entity can now be persisted along with the `Book` aggregate:
 
@@ -46,9 +46,9 @@ Out[2]: <Book: Book object (id: a4a642d9-87ed-44de-9889-c687466f171b)>
 In [3]: domain.repository_for(Book).query.all().items[0].to_dict()
 Out[3]:
 {'title': 'The Great Gatsby',
- 'id': 'a4a642d9-87ed-44de-9889-c687466f171b',
  'author': {'name': 'F. Scott Fitzgerald',
   'id': '1f275e92-9872-4d96-b999-4ef0fbe61013'},
+ 'id': 'a4a642d9-87ed-44de-9889-c687466f171b',
  '_version': 0}
 ```
 
@@ -74,20 +74,20 @@ Represents a one-to-many association between two entities. This field is used to
 
 ```
 from protean import Aggregate, Domain, Entity
-from protean.fields import Float, HasMany, String, Text
+from protean.fields import field
 
 domain = Domain()
 
 
 class Post(Aggregate):
-    title: String(required=True, max_length=100)
-    body: Text()
-    comments = HasMany("Comment")
+    title: str = field(max_length=100)
+    body: str | None = None
+    comments: list["Comment"] = field(default_factory=list)
 
 
 class Comment(Entity, part_of=Post):
-    content: String(required=True, max_length=50)
-    rating: Float(max_value=5)
+    content: str = field(max_length=50)
+    rating: float | None = field(max_value=5, default=None)
 ```
 
 Protean provides helper methods that begin with `add_` and `remove_` to add and remove child entities from the `HasMany` relationship.
@@ -105,9 +105,9 @@ In [2]: post.to_dict()
 Out[2]:
 {'title': 'Foo',
  'body': None,
- 'id': '29943ac9-a9eb-497b-b6d2-466b30ecd5f5',
  'comments': [{'content': 'Bar', 'rating': None, 'id': '085ed011-15b3-48e3-9363-99a53bc9362a'},
   {'content': 'Baz', 'rating': None, 'id': '4790cf87-c234-42b6-bb03-1e0599bd6c0f'}],
+ 'id': '29943ac9-a9eb-497b-b6d2-466b30ecd5f5',
  '_version': -1}
 
 In [3]: post.add_comments(Comment(content="Qux"))
@@ -116,10 +116,10 @@ In [4]: post.to_dict()
 Out[4]:
 {'title': 'Foo',
  'body': None,
- 'id': '29943ac9-a9eb-497b-b6d2-466b30ecd5f5',
  'comments': [{'content': 'Bar', 'rating': None, 'id': '085ed011-15b3-48e3-9363-99a53bc9362a'},
   {'content': 'Baz', 'rating': None, 'id': '4790cf87-c234-42b6-bb03-1e0599bd6c0f'},
   {'content': 'Qux', 'rating': None, 'id': 'b1a7aeda-81ca-4d0b-9d7e-6fe0c000b8af'}],
+ 'id': '29943ac9-a9eb-497b-b6d2-466b30ecd5f5',
  '_version': -1}
 ```
 
@@ -221,17 +221,16 @@ A `HasMany` or `HasOne` field accepts a `Reference` that the child declares when
 
 A `Reference` field establishes the inverse relationship from child entities to their parent aggregate. While `HasOne` and `HasMany` define the forward relationship (parent to child), the `Reference` field enables navigation from child to parent.
 
-Protean adds a `Reference` field to every entity an aggregate holds. The field takes the aggregate's name, such as `post` for `Post`. An entity that a `HasMany` or `HasOne` field holds may declare this `Reference` itself, under the same name.
+Protean adds a `Reference` field to every entity an aggregate holds. The field takes the aggregate's name, such as `post` for `Post`. An entity that a `HasMany` or `HasOne` field holds may declare this `Reference` itself, under the same name. A child held by an annotated field declares none, as `Comment` shows:
 
 ```
+class Comment(Entity, part_of="Post"):
+    content: str | None = field(max_length=500, default=None)
+
+
 class Post(Aggregate):
-    title: String(max_length=100)
-    comments = HasMany("Comment")
-
-
-class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
-    post = Reference(Post)  # Explicit reference field
+    title: str | None = field(max_length=100, default=None)
+    comments: list[Comment] = field(default_factory=list)
 ```
 
 ### Shadow Fields
@@ -249,36 +248,34 @@ Out[2]: ['content', 'id', 'post_id']
 
 ### Custom Shadow Field Names
 
-Use `referenced_as` to specify a custom name for the shadow field:
+A `Reference` that the child declares takes a custom shadow field name in `referenced_as`. A child held by an annotated field declares no `Reference`:
 
 ```
 class OrderItem(Entity, part_of="Order"):
-    quantity: Integer()
-    order = Reference("Order", referenced_as="order_number")
-    # Creates shadow field 'order_number' instead of 'order_id'
+    quantity: int | None = None
 ```
 
-The same name has to be specified on the `HasOne` or `HasMany` field with the `via` option, to establish the two-way relationship.
+The `via` option on the parent's field names the shadow field. A `HasOne` or `HasMany` field has to state the same name in `via` as the `Reference` states in `referenced_as`.
 
 ```
 class Order(Aggregate):
-    ordered_at: DateTime()
-    items = HasMany(OrderItem, via="order_number")
+    ordered_at: datetime.datetime | None = None
+    # Adds the shadow field `order_number` to OrderItem, in place of `order_id`
+    items: list[OrderItem] = field(via="order_number", default_factory=list)
 ```
 
 ## Customizing Foreign Keys with `via`
 
-By default, association fields name the foreign key `<aggregate_name>_<identifier_name>`, such as `product_id` for a `Product` whose identifier is `id`. The `via` parameter allows you to specify a custom field name for the foreign key relationship:
+By default, a `HasMany` or `HasOne` field names the foreign key `<aggregate_name>_<identifier_name>`, such as `customer_email` for a `Customer` whose identifier is `email`. A child entity annotation names it `<aggregate_name>_id`, whatever the identifier is called. The `via` parameter allows you to specify a custom field name for the foreign key relationship:
 
 ```
 class Product(Aggregate):
-    name: String(max_length=100)
-    reviews = HasMany("Review", via="product_sku")
+    name: str | None = field(max_length=100, default=None)
+    reviews: list["Review"] = field(via="product_sku", default_factory=list)
 
 
 class Review(Entity, part_of=Product):
-    content: String(max_length=1000)
-    product_sku: String()  # Custom foreign key field
+    content: str | None = field(max_length=1000, default=None)
 ```
 
 When the foreign key has to match a column name in an existing schema, use the `via` parameter. The `via` field stores the parent's identifier. When no other field of the parent holds the child, the child's `Reference` to its parent reads and writes the `via` field. The child gets no `<aggregate_name>_<identifier_name>` field (`product_id` here) unless another field of the same parent links through that name.

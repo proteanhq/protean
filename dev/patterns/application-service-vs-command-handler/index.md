@@ -141,18 +141,18 @@ from datetime import UTC, datetime
 
 from protean import current_domain
 from protean.core.application_service import use_case
-from protean.fields import Auto, DateTime, Identifier, String
+from protean.fields import auto, field
 
 # --- Domain elements ---
 
 
 class User(Aggregate):
-    user_id: Auto(identifier=True)
-    email: String(required=True, max_length=255)
-    name: String(required=True, max_length=100)
-    password_hash: String(max_length=255)
-    status: String(default="pending")
-    registered_at: DateTime()
+    user_id: str = auto(identifier=True)
+    email: str = field(max_length=255)
+    name: str = field(max_length=100)
+    password_hash: str | None = field(max_length=255, default=None)
+    status: str = "pending"
+    registered_at: datetime | None = None
 
     def register(self, password: str) -> None:
         """Complete the registration process."""
@@ -175,9 +175,9 @@ class User(Aggregate):
 
 
 class UserRegistered(Event, part_of=User):
-    user_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True)
+    user_id: str
+    email: str
+    name: str
 
 
 # --- Application Service ---
@@ -232,18 +232,18 @@ from datetime import UTC, datetime
 
 from protean import current_domain, handle
 from protean.exceptions import ValidationError
-from protean.fields import Auto, DateTime, Float, Identifier, String
+from protean.fields import auto
 
 # --- Domain elements ---
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    status: String(default="draft")
-    total: Float(default=0.0)
-    payment_id: String()
-    paid_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    status: str = "draft"
+    total: float = 0.0
+    payment_id: str | None = None
+    paid_at: datetime | None = None
 
     def confirm_payment(self, payment_id: str, amount: float) -> None:
         """Confirm that payment has been received."""
@@ -272,16 +272,16 @@ class Order(Aggregate):
 
 
 class ConfirmPayment(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    payment_id: String(required=True)
-    amount: Float(required=True)
+    order_id: str
+    payment_id: str
+    amount: float
 
 
 class OrderPaid(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    payment_id: String(required=True)
-    amount: Float(required=True)
+    order_id: str
+    customer_id: str
+    payment_id: str
+    amount: float
 
 
 # --- Command Handler ---
@@ -432,13 +432,13 @@ If you always force synchronous processing and query for the result afterward, t
 # fragment
 from protean import current_domain
 from protean.core.application_service import use_case
-from protean.fields import Auto, Float, String
+from protean.fields import auto, field
 
 
 class Product(Aggregate):
-    product_id: Auto(identifier=True)
-    name: String(required=True, max_length=100)
-    price: Float(required=True)
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    price: float
 
 
 class ProductService(ApplicationService, part_of=Product):
@@ -489,19 +489,18 @@ Application services are for external callers (APIs, CLIs), not event-driven rea
 ```
 # fragment
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, Integer
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available: Integer(default=0)
-    reserved: Integer(default=0)
+    product_id: str = auto(identifier=True)
+    available: int = 0
+    reserved: int = 0
 
     def reserve(self, quantity: int) -> None:
         if quantity <= 0:

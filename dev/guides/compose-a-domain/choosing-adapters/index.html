@@ -4925,9 +4925,9 @@ Elasticsearch as a named database for search-optimized projections:</p>
 </code></pre></div>
 <p>Then route specific aggregates or projections to the named database:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ProductSearchIndex</span><span class="p">(</span><span class="n">Projection</span><span class="p">,</span> <span class="n">database</span><span class="o">=</span><span class="s2">"search"</span><span class="p">):</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
-    <span class="n">description</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <p>See the <a href="../../../reference/adapters/database/#provider-capability-matrix">Database capability matrix</a>
 for the exhaustive per-feature breakdown.</p>

@@ -218,28 +218,28 @@ The examples on this page use this model:
 
 ```
 class Order(Aggregate):
-    total: Float()
+    total: float | None = None
 
 
 class OrderCreated(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Notification(Aggregate):
-    message: String()
+    message: str | None = None
 
 
 class Inventory(Aggregate):
-    sku: String()
+    sku: str | None = None
 
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    total: Float()
+    order_id: str = auto(identifier=True)
+    total: float | None = None
 ```
 
 Configure directly as class keywords on the handler:

@@ -138,65 +138,54 @@ The renewal handler copies the placement handler and gets pricing wrong: it reus
 ```
 from protean import current_domain, handle
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Auto,
-    Boolean,
-    Dict,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    List,
-    String,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 
 class Address(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
-    state: String()
-    postal_code: String(required=True)
-    country: String(default="US")
+    street: str
+    city: str
+    state: str | None = None
+    postal_code: str
+    country: str = "US"
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    name: String(required=True)
-    quantity: Integer(min_value=1, required=True)
-    unit_price: Float(required=True)
+    product_id: str
+    name: str
+    quantity: int = field(min_value=1)
+    unit_price: float
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 class PlaceOrder(Command, part_of="Order"):
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
-    shipping_address: Dict()
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    shipping_address: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class RenewSubscriptionOrder(Command, part_of="Order"):
-    previous_order_id: Identifier(required=True)
-    current_prices: Dict()
+    previous_order_id: str
+    current_prices: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class CreateReplacementOrder(Command, part_of="Order"):
-    original_order_id: Identifier(required=True)
-    returned_item_ids: List(content_type=String)
+    original_order_id: str
+    returned_item_ids: list[str] = field(default_factory=list)
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    shipping_address = ValueObjectField(Address)
-    status: String(default="draft")
-    total: Float(default=0.0)
-    is_renewal: Boolean(default=False)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    shipping_address: Address | None = None
+    status: str = "draft"
+    total: float = 0.0
+    is_renewal: bool = False
 
     @classmethod
     def from_cart(
@@ -276,7 +265,7 @@ class Order(Aggregate):
         return order
 
     def add_item(self, product_id, name, quantity, unit_price):
-        self.add_items(
+        self.items.append(
             OrderItem(
                 product_id=product_id,
                 name=name,

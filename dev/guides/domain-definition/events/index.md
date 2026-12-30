@@ -16,7 +16,7 @@ An event is a class that subclasses `Event`:
 from enum import Enum
 
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain(name="Authentication")
 
@@ -27,21 +27,21 @@ class UserStatus(Enum):
 
 
 class UserActivated(Event, part_of="User"):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserRenamed(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 class User(Aggregate):
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=UserStatus)
+    name: str = field(max_length=50)
+    email: str
+    status: UserStatus | None = None
 
     def activate(self) -> None:
-        self.status = UserStatus.ACTIVE.value
+        self.status = UserStatus.ACTIVE
         self.raise_(UserActivated(user_id=self.id))
 
     def change_name(self, name: str) -> None:
@@ -57,20 +57,20 @@ Use the `abstract` option to define a base event with shared fields that concret
 
 ```
 class Order(Aggregate):
-    customer_name = String(max_length=100)
+    customer_name: str | None = field(max_length=100, default=None)
 
 
 class BaseOrderEvent(Event, abstract=True):
-    order_id = Identifier(required=True)
-    occurred_at = DateTime(required=True)
+    order_id: str
+    occurred_at: datetime.datetime
 
 
 class OrderPlaced(BaseOrderEvent, Event, part_of=Order):
-    customer_name = String(max_length=100)
+    customer_name: str | None = field(max_length=100, default=None)
 
 
 class OrderCancelled(BaseOrderEvent, Event, part_of=Order):
-    reason = String(max_length=500)
+    reason: str | None = field(max_length=500, default=None)
 ```
 
 Abstract events cannot be created: instantiating one throws `NotSupportedError`. They don't require `part_of` since they are never emitted to a stream.
@@ -351,16 +351,16 @@ You can set the version with the `__version__` class attribute:
 class UserActivated(Event, part_of=User):
     __version__ = 2
 
-    user_id: Identifier(required=True)
-    activated_at: DateTime(required=True)
+    user_id: str
+    activated_at: datetime.datetime
 ```
 
 Equivalently, pass `version=` as a class keyword, keeping the version alongside the other options rather than inside the class body:
 
 ```
 class UserActivated(Event, part_of=User, version=2):
-    user_id: Identifier(required=True)
-    activated_at: DateTime(required=True)
+    user_id: str
+    activated_at: datetime.datetime
 ```
 
 Use whichever reads better; declaring the version both ways on the same class raises an `IncorrectUsageError`. Commands accept the same `version=` option. The class statement of an abstract event or command leaves `version=` unapplied and unchecked, so a subclass inherits the `__version__` the abstract class declares or inherits, which is 1 by default.
@@ -374,16 +374,16 @@ import json
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain, Event
-from protean.fields import DateTime, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="Authentication")
 
 
 class User(Aggregate):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
-    status: String(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
+    status: str = field(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
 
     def login(self):
         self.raise_(UserLoggedIn(user_id=self.id))
@@ -394,14 +394,14 @@ class User(Aggregate):
 
 
 class UserLoggedIn(Event, part_of="User"):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class UserActivated(Event, part_of="User"):
     __version__ = 2
 
-    user_id: Identifier(required=True)
-    activated_at: DateTime(default=lambda: datetime.now(UTC))
+    user_id: str
+    activated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 domain.init()
@@ -494,15 +494,15 @@ Here is a complete example showing the full lifecycle: defining an event, raisin
 
 ```
 from protean import Aggregate, Domain, Event, EventHandler, handle
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
 
 # 1. Define the aggregate and event
 class Order(Aggregate):
-    customer_name: String(max_length=100, required=True)
-    status: String(max_length=20, default="DRAFT")
+    customer_name: str = field(max_length=100)
+    status: str = field(max_length=20, default="DRAFT")
 
     def place(self):
         self.status = "PLACED"
@@ -515,8 +515,8 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_name = String(max_length=100)
+    order_id: str
+    customer_name: str | None = field(max_length=100, default=None)
 
 
 # 2. Define a handler that reacts to the event

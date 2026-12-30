@@ -4909,41 +4909,43 @@ without writing a line of code.</p>
 
 <p>Here is where we start, <code>OrderPlaced</code> at its original, implicit <strong>version 1</strong>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Ordering"</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">amount</span> <span class="o">=</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span>
 </code></pre></div>
 <p>Over the rest of this guide we evolve it to version 3. Here is the version-3
 event. The sections below explain each change and add the upcasters that make
 it work:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">EventHandler</span><span class="p">,</span> <span class="n">Upcaster</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">DateTime</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">String</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">EventHandler</span><span class="p">,</span> <span class="n">Upcaster</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.mixins</span><span class="w"> </span><span class="kn">import</span> <span class="n">handle</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Ordering"</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="n">__version__</span> <span class="o">=</span> <span class="mi">3</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">amount</span> <span class="o">=</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">renamed_from</span><span class="o">=</span><span class="p">[</span><span class="s2">"customer_name"</span><span class="p">])</span>
-    <span class="n">currency</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
-    <span class="n">placed_at</span> <span class="o">=</span> <span class="n">DateTime</span><span class="p">()</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">customer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">renamed_from</span><span class="o">=</span><span class="p">[</span><span class="s2">"customer_name"</span><span class="p">])</span>
+    <span class="n">currency</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"USD"</span>
+    <span class="n">placed_at</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <h2 id="add-a-field-with-a-default-a-backward-compatible-change">Add a field with a default (a backward-compatible change)</h2>
 <p>The safest change is adding a field that carries a <strong>default</strong>. Protean still
@@ -5064,7 +5066,7 @@ changes</a>.</p>
     <span class="n">deprecated</span><span class="o">=</span><span class="p">{</span><span class="s2">"since"</span><span class="p">:</span> <span class="s2">"0.16"</span><span class="p">,</span> <span class="s2">"removal"</span><span class="p">:</span> <span class="s2">"0.19"</span><span class="p">},</span>
     <span class="n">superseded_by</span><span class="o">=</span><span class="s2">"OrderPlaced"</span><span class="p">,</span>
 <span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
 <p>When code raises a deprecated event, Protean emits a
 <code>ProteanDeprecationWarning</code> at runtime that names the replacement, so callers
@@ -5086,18 +5088,18 @@ event metadata for observability.</p>
 </code></pre></div>
 <p>…or per event, which overrides the config either way:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">Integer</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Ordering"</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span> <span class="n">lenient</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">amount</span> <span class="o">=</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">int</span>
 </code></pre></div>
 <p>Use lenience only on the read path for genuinely legacy data. For <em>structural</em>
 evolution, an upcaster is the precise tool.</p>
@@ -5163,11 +5165,11 @@ external Avro consumer:</p>
 <span class="w">  </span><span class="k">optional</span><span class="w"> </span><span class="o">.</span><span class="n">google.protobuf.Timestamp</span><span class="w"> </span><span class="na">placed_at</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>The JSON Schema carries the same default for <code>currency</code>, and the field's maximum
+<p>The JSON Schema carries the same default for <code>currency</code>, and the field's minimum
 length:</p>
 <div class="highlight"><span class="filename">OrderPlaced.v3.json (excerpt)</span><pre><span></span><code><span class="nt">"currency"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">"USD"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"maxLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">255</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"minLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="p">}</span>
 </code></pre></div>

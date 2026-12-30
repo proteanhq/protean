@@ -6756,12 +6756,12 @@ steps.</p>
 <h4 id="automatic-retries">Automatic Retries</h4>
 <p>Failed messages are automatically retried with configurable delays:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">total</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">total</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span>
@@ -6962,8 +6962,8 @@ is set to <code>production</code>, <code>prod</code>, or <code>prd</code>.</p>
 </code></pre></div>
 <p>Or using a profile:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderSummary</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">total</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderProjector</span><span class="p">(</span>

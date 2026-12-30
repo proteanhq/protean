@@ -32,7 +32,7 @@ Indexes are declared with the `indexes=` class keyword, using portable `Index` o
 
 ```
 from protean import Index, Q
-from protean.fields import Integer, String
+from protean.fields import field
 
 
 class Outbox(
@@ -49,10 +49,10 @@ class Outbox(
         Index("correlation_id"),
     ],
 ):
-    message_id = String(max_length=255, required=True)
-    status = String(max_length=32, default="pending")
-    priority = Integer(default=0)
-    correlation_id = String(max_length=255)
+    message_id: str = field(max_length=255)
+    status: str = field(max_length=32, default="pending")
+    priority: int = 0
+    correlation_id: str | None = field(max_length=255, default=None)
 ```
 
 The portable subset (composite, descending, unique, naming) is honored by every SQL adapter. When a dialect cannot support an opt-in feature, such as a partial `where=` or a covering `include=`, Protean falls back to a full index and logs a warning. The same declaration is therefore correct on PostgreSQL, SQLite, and SQL Server. For storage-specific indexes (GIN, BRIN, expression indexes), use `Index.from_sql(dialect, ddl)` in the `indexes` of the aggregate's database model. It expresses the tuning without adding dialect-only options to the aggregate's portable declarations.
@@ -69,7 +69,7 @@ Start from the queries, not the fields. For each aggregate, list the access path
 - **A hot subset of a large table** (active vs. archived): add `where=` to make it partial.
 
 ```
-from protean.fields import DateTime, Identifier, String
+from protean.fields import field
 
 
 class Ticket(
@@ -89,10 +89,10 @@ class Ticket(
         ),
     ],
 ):
-    email = String(max_length=255, required=True)
-    organization_id = Identifier(required=True)
-    status = String(max_length=32, default="open")
-    created_at = DateTime()
+    email: str = field(max_length=255)
+    organization_id: str = field(max_length=255)
+    status: str = field(max_length=32, default="open")
+    created_at: datetime.datetime | None = None
 ```
 
 Then render and review the DDL before it reaches a database:

@@ -5270,7 +5270,7 @@ see <a href="../../../concepts/building-blocks/commands/">Commands concept</a>.<
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">DateTime</span><span class="p">,</span> <span class="n">Identifier</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">publishing</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Publishing"</span><span class="p">)</span>
 
@@ -5280,13 +5280,13 @@ see <a href="../../../concepts/building-blocks/commands/">Commands concept</a>.<
 
 
 <span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">PublishArticle</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Article"</span><span class="p">):</span>
-</span><span class="hll">    <span class="n">article_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</span><span class="hll">    <span class="n">published_at</span><span class="p">:</span> <span class="n">DateTime</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="n">utc_now</span><span class="p">)</span>
+</span><span class="hll">    <span class="n">article_id</span><span class="p">:</span> <span class="nb">str</span>
+</span><span class="hll">    <span class="n">published_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">utc_now</span><span class="p">)</span>
 </span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Article</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">article_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">published_at</span><span class="p">:</span> <span class="n">DateTime</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="n">utc_now</span><span class="p">)</span>
+    <span class="n">article_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">published_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">utc_now</span><span class="p">)</span>
 </code></pre></div>
 <p>A command is always associated with an aggregate class with the <code>part_of</code>
 option, as seen in the example above. You can use a class reference or a string
@@ -5404,20 +5404,20 @@ processing the same command multiple times produces the same effect as
 processing it once.</p>
 <p>The examples from here on use this <code>Order</code> aggregate and its commands:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">items</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">String</span><span class="p">)</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">items</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">String</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ReserveStock</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ChargeCard</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
 </code></pre></div>
 <h3 id="idempotency-keys">Idempotency Keys</h3>
 <p>When submitting a command, you can provide an <strong>idempotency key</strong>, a unique

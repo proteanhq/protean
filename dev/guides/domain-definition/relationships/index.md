@@ -18,13 +18,13 @@ A `HasOne` relationship represents a one-to-one association between an aggregate
 
 ```
 class Blog(Aggregate):
-    title: String(max_length=100)
-    settings = HasOne("BlogSettings")
+    title: str | None = field(max_length=100, default=None)
+    settings: "BlogSettings | None" = None
 
 
 class BlogSettings(Entity, part_of=Blog):
-    theme: String(max_length=50)
-    allow_comments: Boolean(default=True)
+    theme: str | None = field(max_length=50, default=None)
+    allow_comments: bool = True
 ```
 
 ### One-to-Many (HasMany)
@@ -33,13 +33,13 @@ A `HasMany` relationship represents a one-to-many association where an aggregate
 
 ```
 class Post(Aggregate):
-    title: String(max_length=100)
-    comments = HasMany("Comment")
+    title: str | None = field(max_length=100, default=None)
+    comments: list["Comment"] = field(default_factory=list)
 
 
 class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
-    author: String(max_length=50)
+    content: str | None = field(max_length=500, default=None)
+    author: str | None = field(max_length=50, default=None)
 ```
 
 ### Child Entity Annotations
@@ -82,7 +82,7 @@ domain.init()
 
 with domain.domain_context():
     order = Order(customer="Ana", items=[OrderItem(sku="A-1")])
-    order.add_items(OrderItem(sku="B-2", quantity=2))
+    order.items.append(OrderItem(sku="B-2", quantity=2))
 
     # From child to parent
     item = order.items[0]
@@ -94,18 +94,18 @@ A child declared later in the module goes in quotes, such as `list["Note"]`. Pro
 
 ### Value Object Embedding
 
-Value objects are embedded using the `ValueObject` field type, not `HasOne`/`HasMany`. Unlike entity associations, value objects are stored inline with the parent. They don't have their own identity or separate table.
+A field annotated with a value object class embeds the value object. Unlike entity associations, value objects are stored inline with the parent. They don't have their own identity or separate table.
 
 ```
 class Address(ValueObject):
-    street: String(max_length=200)
-    city: String(max_length=100)
-    zip_code: String(max_length=10)
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
+    zip_code: str | None = field(max_length=10, default=None)
 
 
 class Customer(Aggregate):
-    name: String(max_length=100)
-    billing_address = ValueObjectField(Address)
+    name: str | None = field(max_length=100, default=None)
+    billing_address: Address | None = None
 ```
 
 See the [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) guide for details on embedding and initialization.
@@ -127,16 +127,20 @@ Protean automatically adds a `Reference` field to entities based on the aggregat
 
 ### Explicit Reference Fields
 
-You can explicitly define reference fields for more control:
+A child held by an annotated field declares no `Reference`, because Protean adds `post` to `Comment`:
 
 ```
-class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
-    author: String(max_length=50)
-    post = Reference(Post)  # Explicit reference field
+class Comment(Entity, part_of="Post"):
+    content: str | None = field(max_length=500, default=None)
+    author: str | None = field(max_length=50, default=None)
+
+
+class Post(Aggregate):
+    title: str | None = field(max_length=100, default=None)
+    comments: list[Comment] = field(default_factory=list)
 ```
 
-A `Reference` to the parent has to carry the parent's name and hold the link that the parent's field uses. Under `comments = HasMany("Comment")`, the declaration `article = Reference(Post)` holds the link `article_id`, and the parent loads its comments by `post_id`. `domain.init()` raises `IncorrectUsageError` for it. Name the field `post`. For a child entity field declared by annotation, Protean adds the `Reference`, so a child that declares its own `Reference` to that parent raises.
+A child held by a `HasMany` or `HasOne` field can declare its own `Reference`. It has to carry the parent's name and hold the link that the parent's field uses. Under `comments = HasMany("Comment")`, the declaration `article = Reference(Post)` holds the link `article_id`, and the parent loads its comments by `post_id`. `domain.init()` raises `IncorrectUsageError` for it. Name the field `post`. For a child entity field declared by annotation, Protean adds the `Reference`, so a child that declares its own `Reference` to that parent raises.
 
 ### Shadow Fields
 
@@ -153,34 +157,32 @@ The `via` parameter allows you to specify which field in the child entity should
 
 ```
 class Product(Aggregate):
-    name: String(max_length=100)
-    sku: String(identifier=True, max_length=20)
-    reviews = HasMany("Review", via="reviewed_sku")
+    name: str | None = field(max_length=100, default=None)
+    sku: str = field(identifier=True, max_length=20)
+    reviews: list["Review"] = field(via="reviewed_sku", default_factory=list)
 
 
 class Review(Entity, part_of=Product):
-    content: String(max_length=1000)
-    rating: Integer(min_value=1, max_value=5)
-    reviewed_sku: String()  # Custom foreign key field
+    content: str | None = field(max_length=1000, default=None)
+    rating: int | None = field(min_value=1, max_value=5, default=None)
 ```
 
-Without `via`, the foreign key would be `product_sku`: the aggregate name joined to its identifier field, `sku`. With `via="reviewed_sku"`, Protean stores the product's `sku` in `reviewed_sku` and loads a product's reviews by that field. `Review` declares `reviewed_sku` and gets no `product_sku` field. The `review.product` reference reads `reviewed_sku`, so a new value in it links the review to another product.
+Without `via`, the foreign key would be `product_id`: the aggregate name followed by `_id`. With `via="reviewed_sku"`, Protean stores the product's `sku` in `reviewed_sku` and loads a product's reviews by that field. Protean adds `reviewed_sku` to `Review`, which gets no `product_id` field. The `review.product` reference reads `reviewed_sku`, so a new value in it links the review to another product.
 
 Two fields of one aggregate can hold the same child type. Give one of them a `via`, so that each field has its own link. A new review stores the product's `sku` in the link of the field you add it to.
 
 ### The `referenced_as` Parameter
 
-The `referenced_as` parameter in Reference fields allows you to specify a custom name for the shadow field:
+The `referenced_as` parameter of a `Reference` that the child declares gives the shadow field a custom name. For an annotated field of the parent, `via` alone sets that name, and the child declares no `Reference`:
 
 ```
+class OrderItem(Entity, part_of="Order"):
+    product_name: str | None = field(max_length=100, default=None)
+
+
 class Order(Aggregate):
-    items = HasMany("OrderItem", via="order_number")
-
-
-class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    order = Reference(Order, referenced_as="order_number")
-    # Creates shadow field named 'order_number' instead of 'order_id'
+    # Adds the shadow field `order_number` to OrderItem, in place of `order_id`
+    items: list[OrderItem] = field(via="order_number", default_factory=list)
 ```
 
 When you use both `via` and `referenced_as`, they must agree. The `via` value on the `HasOne`/`HasMany` side should match the `referenced_as` value on the `Reference` side, so both ends resolve to the same field.
@@ -198,6 +200,8 @@ For `HasMany` associations, Protean automatically generates helper methods on th
 
 The method names are derived from the field name: `add_<field>`, `remove_<field>`, `get_one_from_<field>`, `filter_<field>`.
 
+You can also change and search the list itself. This example calls `append()`, `extend()` and `remove()` on `post.comments`, and filters it with plain Python:
+
 ```
 domain.init()
 
@@ -205,8 +209,8 @@ with domain.domain_context():
     post = Post(title="New Post")
 
     # Add comments
-    post.add_comments(Comment(content="First comment", author="alice"))
-    post.add_comments(
+    post.comments.append(Comment(content="First comment", author="alice"))
+    post.comments.extend(
         [
             Comment(content="Second comment", author="bob"),
             Comment(content="Third comment", author="alice"),
@@ -214,11 +218,11 @@ with domain.domain_context():
     )
 
     # Query within the collection
-    alice_comments = post.filter_comments(author="alice")
-    bob_comment = post.get_one_from_comments(author="bob")
+    alice_comments = [comment for comment in post.comments if comment.author == "alice"]
+    bob_comment = next(comment for comment in post.comments if comment.author == "bob")
 
     # Remove
-    post.remove_comments(bob_comment)
+    post.comments.remove(bob_comment)
 ```
 
 A save that adds or removes a `HasMany` child advances the aggregate's version. When two callers load the same aggregate and each adds a child, the second save raises `ExpectedVersionError`. A command or event handler [retries the conflict](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry) by default.
@@ -257,7 +261,7 @@ Relationships in Protean are bidirectional, allowing navigation in both directio
 with domain.domain_context():
     # From parent to child
     post = Post(title="My Post")
-    post.add_comments(Comment(content="Great post!", author="alice"))
+    post.comments.append(Comment(content="Great post!", author="alice"))
     comments = post.comments  # List of Comment objects
 
     # From child to parent
@@ -273,13 +277,13 @@ A `HasOne` or `HasMany` field takes entity objects, and a value object field tak
 ```
 # fragment
 class Post(Aggregate):
-    title: String(max_length=100)
-    stats = HasOne("Statistic")
+    title: str | None = field(max_length=100, default=None)
+    stats: "Statistic | None" = None
 
 
 class Statistic(Entity, part_of=Post):
-    likes: Integer()
-    dislikes: Integer()
+    likes: int | None = None
+    dislikes: int | None = None
 
 
 domain.init()
@@ -306,7 +310,7 @@ All association fields (`HasOne`, `HasMany`, `Reference`) are implicitly optiona
 ```
 # fragment
 class Order(Aggregate):
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 
     @invariant.post
     def must_have_at_least_one_item(self):
@@ -315,33 +319,33 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
+    product_name: str | None = field(max_length=100, default=None)
 ```
 
 ## Cross-Aggregate References
 
 Aggregates are independent consistency boundaries. They should **never** hold direct object references (`HasOne`, `HasMany`, `Reference`) to other aggregates. Doing so would create hidden transactional coupling.
 
-Instead, reference another aggregate by storing its identity as a simple `Identifier` or `String` field:
+Instead, reference another aggregate by storing its identity in a simple field, such as one annotated `str`:
 
 ```
 # fragment
 class Order(Aggregate):
-    customer_id = Identifier(required=True)  # References Customer aggregate
-    items = HasMany("OrderItem")
+    customer_id: str  # References Customer aggregate
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class Customer(Aggregate):
-    name: String(max_length=100)
-    email = ValueObjectField("Email")
+    name: str | None = field(max_length=100, default=None)
+    email: "Email | None" = None
 
 
 class Email(ValueObject):
-    address: String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
+    product_name: str | None = field(max_length=100, default=None)
 ```
 
 When you need to load the referenced aggregate, do so explicitly through its repository:

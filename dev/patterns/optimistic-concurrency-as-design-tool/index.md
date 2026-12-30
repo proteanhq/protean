@@ -83,11 +83,11 @@ When concurrent changes are harmless and either outcome is acceptable, catch the
 
 ```
 class UserPreferences(Aggregate):
-    user_id: Auto(identifier=True)
-    theme: String(default="light")
-    language: String(default="en")
-    notifications_enabled: Boolean(default=True)
-    sidebar_collapsed: Boolean(default=False)
+    user_id: str = auto(identifier=True)
+    theme: str = "light"
+    language: str = "en"
+    notifications_enabled: bool = True
+    sidebar_collapsed: bool = False
 
     def update_theme(self, theme: str) -> None:
         self.theme = theme
@@ -151,12 +151,12 @@ class SeatAlreadyTaken(Exception):
 
 
 class SeatReservation(Aggregate):
-    reservation_id: Auto(identifier=True, max_length=255)
-    event_id: Identifier(required=True)
-    seat_number: String(required=True)
-    status: String(default="available")
-    reserved_by: Identifier()
-    reserved_at: DateTime()
+    reservation_id: str = auto(identifier=True, max_length=255)
+    event_id: str
+    seat_number: str
+    status: str = "available"
+    reserved_by: str | None = None
+    reserved_at: datetime.datetime | None = None
 
     def reserve(self, customer_id: str) -> None:
         """Reserve this seat for a customer."""
@@ -165,7 +165,7 @@ class SeatReservation(Aggregate):
 
         self.status = "reserved"
         self.reserved_by = customer_id
-        self.reserved_at = datetime.now(UTC)
+        self.reserved_at = datetime.datetime.now(datetime.UTC)
 
         self.raise_(
             SeatReserved(
@@ -181,8 +181,8 @@ The command handler does not catch `ExpectedVersionError`. Depending on the adap
 
 ```
 class ReserveSeat(Command, part_of=SeatReservation):
-    reservation_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
+    reservation_id: str
+    customer_id: str
 
 
 class ReservationCommandHandler(CommandHandler, part_of=SeatReservation):
@@ -239,15 +239,15 @@ When the operation might still be valid despite the conflict, reload the aggrega
 
 ```
 class CartItem(Entity, part_of="SharedCart"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True, min_value=1)
+    product_id: str
+    quantity: int = field(min_value=1)
 
 
 class SharedCart(Aggregate):
-    cart_id: Auto(identifier=True)
-    team_id: Identifier(required=True)
-    items = HasMany(CartItem)
-    max_items: Integer(default=50)
+    cart_id: str = auto(identifier=True)
+    team_id: str
+    items: list[CartItem] = field(via="shared_cart_cart_id", default_factory=list)
+    max_items: int = 50
 
     def add_item(self, product_id: str, quantity: int) -> None:
         """Add an item to the shared cart."""
@@ -269,7 +269,7 @@ class SharedCart(Aggregate):
                 {"items": [f"Cart cannot exceed {self.max_items} items"]}
             )
 
-        self.add_items(
+        self.items.append(
             CartItem(
                 product_id=product_id,
                 quantity=quantity,

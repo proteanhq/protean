@@ -10,10 +10,11 @@ Represents a field that holds a value object. This field is used to embed a Valu
 
 - **`value_object_cls`**: The class of the value object to be embedded, or its name as a string. The domain resolves a name at `domain.init()`.
 
+The example embeds `Balance` in the [annotation form](#annotation-form):
+
 ```
 from protean import Aggregate, Domain, ValueObject
-from protean.fields import Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -24,13 +25,13 @@ class Balance(ValueObject):
     * amount - a float value
     """
 
-    currency: String(max_length=3, required=True)
-    amount: Float(required=True, min_value=0.0)
+    currency: str = field(max_length=3)
+    amount: float = field(min_value=0.0)
 
 
 class Account(Aggregate):
-    balance = ValueObjectField(Balance)
-    name: String(max_length=30)
+    balance: Balance | None = None
+    name: str | None = field(max_length=30, default=None)
 ```
 
 You can provide an instance of the Value Object as input to the value object field:
@@ -43,9 +44,9 @@ In [1]: account = Account(
 
 In [2]: account.to_dict()
 Out[2]:
-{'name': 'Checking',
+{'balance': {'currency': 'USD', 'amount': 100.0},
+ 'name': 'Checking',
  'id': '513b8a78-e00f-45ce-bb6f-11ef0cccbec6',
- 'balance': {'currency': 'USD', 'amount': 100.0},
  '_version': -1}
 ```
 
@@ -107,33 +108,34 @@ A convenience variant of `ValueObject` that auto-generates its value object clas
 
 - **`entity_cls`**: The entity (or aggregate) class to project into a value object. Identity/unique fields become optional, `Reference` fields are excluded, and `HasOne`/`HasMany` associations are recursively converted. A `HasOne`, `HasMany` or `ValueObject` field whose target is still a string raises `IncorrectUsageError`, so pass the target class itself.
 
+The example writes `OrderItemValueObject` by hand and annotates `items` with it. The class has the fields that the descriptor derives from `OrderItem`. It also declares the `max_length` and `min_value` limits, which the descriptor does not copy:
+
 ```
-from protean.fields import (
-    HasMany,
-    Identifier,
-    Integer,
-    List,
-    String,
-    ValueObjectFromEntity,
-)
+from protean.fields import field
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
+    customer_id: str
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: String(max_length=50, required=True)
-    quantity: Integer(min_value=1)
+    product_id: str = field(max_length=50)
+    quantity: int | None = field(min_value=1, default=None)
+
+
+class OrderItemValueObject(ValueObject):
+    id: str | None = None
+    product_id: str = field(max_length=50)
+    quantity: int | None = field(min_value=1, default=None)
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id: Identifier(required=True)
-    items: List(content_type=ValueObjectFromEntity(OrderItem))
+    customer_id: str
+    items: list[OrderItemValueObject] = field(default_factory=list)
 ```
 
-The `ValueObjectFromEntity(OrderItem)` field is equivalent to calling `value_object_from_entity(OrderItem)` and passing the result to a `ValueObject` field. Use whichever form is clearer for your use case.
+A `ValueObjectFromEntity(OrderItem)` field is equivalent to calling `value_object_from_entity(OrderItem)` and passing the result to a `ValueObject` field. Use whichever form is clearer for your use case.
 
 See [Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) for the full guide including round-trip conversion back to entities.
 
@@ -149,16 +151,18 @@ A field that represents a list of values.
 
 `List(content_type=String(), max_length=2)` refuses `["a", "b", "c"]` with a `ValidationError` keyed on the field. A required `List` with no `min_length` accepts an empty list. The `List` ignores the `max_length` of its item field, so `List(content_type=String(max_length=2))` accepts `["abcdef"]`.
 
+The example declares the list with an annotation:
+
 ```
 from protean import Aggregate, Domain
-from protean.fields import List, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class User(Aggregate):
-    email: String(max_length=255, required=True, unique=True)
-    roles: List(content_type=String)
+    email: str = field(max_length=255, unique=True)
+    roles: list[str] = field(default_factory=list)
 ```
 
 You provide the value as a `list`. Protean validates that each value in the `list` is of the right type. A `List(content_type=DateTime())` field holds each element as a UTC-aware `datetime`, with the rule of the [`DateTime`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#datetime) field. The same rule covers each item of a `set[datetime]` field and each value of a `dict[str, datetime]` field. In a `list[datetime | None]`, `set[datetime | None]` or `dict[str, datetime | None]` field, it covers each `datetime`, and `None` stays `None`. A `List()` field whose `content_type` is one of these types, such as `List(content_type=set[datetime])`, follows the rule too. Some fields skip the rule, such as one that a plain mixin annotates without `field()`. See [`DateTime`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#datetime).
@@ -199,31 +203,30 @@ A `List()` of [`Status`](https://docs.proteanhq.com/dev/reference/fields/simple-
 
 ### List of Value Objects
 
-A `List` field can even hold a list of `ValueObject` instances. Protean persists the content of the `List` as a list of dicts, so for persistence the field behaves like `List(Dict())`. Unlike `List(Dict())`, it also validates each item against the value object.
+A `List` field can even hold a list of `ValueObject` instances. Protean persists the content of the `List` as a list of dicts, so for persistence the field behaves like `List(Dict())`. Unlike `List(Dict())`, it also validates each item against the value object. The annotated form is `list[Address]`:
 
 ```
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import HasOne, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
 
 class Address(ValueObject):
-    street: String(max_length=100)
-    city: String(max_length=25)
-    state: String(max_length=25)
-    country: String(max_length=25)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=25, default=None)
+    state: str | None = field(max_length=25, default=None)
+    country: str | None = field(max_length=25, default=None)
 
 
 class Customer(Entity, part_of="Order"):
-    name: String(max_length=50, required=True)
-    email: String(max_length=254, required=True)
-    addresses: List(content_type=ValueObjectField(Address))
+    name: str = field(max_length=50)
+    email: str = field(max_length=254)
+    addresses: list[Address] = field(default_factory=list)
 
 
 class Order(Aggregate):
-    customer = HasOne(Customer)
+    customer: Customer | None = None
 ```
 
 ```
@@ -375,18 +378,20 @@ A JSON column holds each item in its [JSON form](https://docs.proteanhq.com/dev/
 
 ## `Dict`
 
-A field that represents a dictionary.
+A field that represents a dictionary. The example declares it with an annotation:
 
 ```
+from typing import Any
+
 from protean import Aggregate, Domain
-from protean.fields import Dict, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class UserEvent(Aggregate):
-    name: String(max_length=255)
-    payload: Dict()
+    name: str | None = field(max_length=255, default=None)
+    payload: dict[str, Any] | list[Any] = field(default_factory=dict)
 ```
 
 A regular dictionary can be supplied as value to payload:
@@ -463,21 +468,21 @@ Order(meta={"placed": datetime.now()})
 
 ### Dict of Value Objects
 
-A `Dict` field can hold a string-keyed `code → value object` map with `value_type`. Each value is a `ValueObject` instance that Protean reconstructs and validates on load. For storage, Protean serializes each value to a plain dict (a single JSON column), as it does for a [list of value objects](#list-of-value-objects):
+A `Dict` field can hold a string-keyed `code → value object` map with `value_type`. Each value is a `ValueObject` instance that Protean reconstructs and validates on load. For storage, Protean serializes each value to a plain dict (a single JSON column), as it does for a [list of value objects](#list-of-value-objects). The annotated form is `dict[str, Address]`:
 
 ```
-from protean.fields import Dict, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Address(ValueObject):
-    street: String(max_length=100)
-    city: String(max_length=25)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=25, default=None)
 
 
 class Customer(Aggregate):
-    name: String(max_length=50)
-    addresses: Dict(value_type=ValueObjectField(Address))  # {"home": Address(...), ...}
+    name: str | None = field(max_length=50, default=None)
+    # {"home": Address(...), ...}
+    addresses: dict[str, Address] = field(default_factory=dict)
 ```
 
 The values must be value objects. A dict value raises `ValidationError` in the constructor and on assignment. `from_dict` builds each dict value as a value object. For JSON of primitives with no fixed structure, use the untyped `Dict()` instead. When you model a small, embedded `code → concept` map, use a `Dict` field with `value_type` (see the [reference-data pattern](https://docs.proteanhq.com/dev/patterns/model-reference-data/index.md)).

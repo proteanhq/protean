@@ -4811,7 +4811,7 @@ attribute.</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">DateTime</span><span class="p">,</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
@@ -4826,10 +4826,10 @@ attribute.</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-<span class="hll">    <span class="n">account_number</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</span><span class="hll">    <span class="n">account_type</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">7</span><span class="p">,</span> <span class="n">choices</span><span class="o">=</span><span class="n">AccountType</span><span class="p">)</span>
-</span><span class="hll">    <span class="n">balance</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
-</span><span class="hll">    <span class="n">opened_at</span><span class="p">:</span> <span class="n">DateTime</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="n">utc_now</span><span class="p">)</span>
+<span class="hll">    <span class="n">account_number</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span class="hll">    <span class="n">account_type</span><span class="p">:</span> <span class="n">AccountType</span>
+</span><span class="hll">    <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
+</span><span class="hll">    <span class="n">opened_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">utc_now</span><span class="p">)</span>
 </span></code></pre></div>
 <p>Violating any of these constraints will throw exceptions:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span>
@@ -4850,9 +4850,8 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 ...
 ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'account_type'</span>:<span class="w"> </span><span class="o">[</span><span class="s2">"Input should be 'SAVINGS' or 'CURRENT'"</span><span class="o">]}</span>
 </code></pre></div>
-<p>Every Protean field also has options that help constrain the field value.
-For example, we can specify that the field is mandatory with the <code>required</code>
-option and stores a unique value with the <code>unique</code> option.</p>
+<p><code>field()</code> also takes options that constrain the field value. For example,
+<code>unique=True</code> declares that no two stored elements hold the same value.</p>
 <p><a href="../../../reference/fields/arguments/">Field arguments</a> defines these options,
 along with <code>identifier</code> and <code>choices</code>.</p>
 <div class="admonition note">
@@ -4860,8 +4859,8 @@ along with <code>identifier</code> and <code>choices</code>.</p>
 <p>Note that some constraints, like uniqueness, will only be enforced when the
 element is persisted.</p>
 </div>
-<p>Since <code>Account.account_number</code> was declared <code>required</code> earlier, skipping it
-will throw an exception:</p>
+<p><code>Account.account_number</code> is annotated <code>int</code> and has no default, so leaving it
+out raises an exception:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span>
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">account_type</span><span class="o">=</span><span class="s2">"SAVINGS"</span>,
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">balance</span><span class="o">=</span><span class="m">50</span><span class="o">)</span>
@@ -4871,21 +4870,18 @@ will throw an exception:</p>
 <p>A full list of field types and their options is available in the
 <a href="../../../reference/fields/">Fields</a> section.</p>
 <h2 id="in-built-validations">In-built Validations</h2>
-<p>Many field classes in Protean come pre-equipped with basic validations, like
-length and value.</p>
-<p>For example, <code>Integer</code> fields have <code>min_value</code> and <code>max_value</code> validators,
-while <code>String</code> fields have <code>min_length</code> and <code>max_length</code> validators. These
-validators are typically activated by supplying them as a parameter during
-field initialization.</p>
+<p><code>field()</code> takes basic validations, like length and value.</p>
+<p>For example, <code>int</code> fields take <code>min_value</code> and <code>max_value</code>, and <code>str</code> fields take
+<code>min_length</code> and <code>max_length</code>. Pass each rule as an argument of <code>field()</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Person</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-<span class="hll">    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">min_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
-</span><span class="hll">    <span class="n">age</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">max_value</span><span class="o">=</span><span class="mi">120</span><span class="p">)</span>
+<span class="hll">    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+</span><span class="hll">    <span class="n">age</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">max_value</span><span class="o">=</span><span class="mi">120</span><span class="p">)</span>
 </span></code></pre></div>
 <p>Violating these constraints results in an immediate exception:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>Person<span class="o">(</span><span class="nv">name</span><span class="o">=</span><span class="s2">"Ho"</span>,<span class="w"> </span><span class="nv">age</span><span class="o">=</span><span class="m">200</span><span class="o">)</span>
@@ -4908,7 +4904,7 @@ invalid. Only a <code>ValidationError</code> carries error codes and dict messag
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
@@ -4927,8 +4923,8 @@ invalid. Only a <code>ValidationError</code> carries error codes and dict messag
 </span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Person</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
-<span class="hll">    <span class="n">email</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">,</span> <span class="n">validators</span><span class="o">=</span><span class="p">[</span><span class="n">EmailValidator</span><span class="p">()])</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+<span class="hll">    <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">,</span> <span class="n">validators</span><span class="o">=</span><span class="p">[</span><span class="n">EmailValidator</span><span class="p">()])</span>
 </span></code></pre></div>
 <p>Now, an email address assigned to the field is validated with the custom
 regex pattern. Protean catches the validator's <code>ValueError</code> and raises a

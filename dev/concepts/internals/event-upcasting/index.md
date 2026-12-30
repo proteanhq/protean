@@ -76,22 +76,22 @@ The event and aggregate this example uses
 
 ```
 from protean import Aggregate, Domain, Event, Upcaster, apply
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Ordering")
 
 
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 3
-    order_id: Identifier(required=True)
-    total_amount: Float(required=True)
-    currency: String(required=True)
+    order_id: str
+    total_amount: float
+    currency: str
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id: Identifier(identifier=True)
-    total_amount: Float()
-    currency: String()
+    order_id: str = auto(identifier=True)
+    total_amount: float | None = None
+    currency: str | None = None
 
     @apply
     def placed(self, event: OrderPlaced):

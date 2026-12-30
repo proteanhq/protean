@@ -8,12 +8,12 @@ Protean provides a set of field functions (`String`, `Integer`, `Float`, `Decima
 
 ## Defining fields
 
-Protean supports three styles for declaring fields: field-function annotation style, assignment style and plain type style (recommended). A single class can mix all three.
+Protean supports three styles for declaring fields: field-function annotation style, assignment style and plain type style (recommended). A single class can mix all three. The example uses the plain type style:
 
 ```
 class Product(Aggregate):
-    name: String(max_length=50, required=True)  # annotation (recommended)
-    price = Float(min_value=0)  # assignment
+    name: str = field(max_length=50)
+    price: float | None = field(min_value=0, default=None)
 ```
 
 Read more in [Defining fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md).

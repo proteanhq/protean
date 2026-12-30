@@ -11,9 +11,10 @@ Projections are populated in response to domain events by [projectors](https://d
 A projection is a class that subclasses `Projection`.
 
 ```
+import datetime
+
 from protean import Domain, Projection, ValueObject
-from protean.fields import DateTime, Float, Identifier, Integer, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 domain = Domain(name="Inventory")
 
@@ -21,12 +22,12 @@ domain = Domain(name="Inventory")
 class ProductInventory(Projection):
     """Projection for product inventory data optimized for querying."""
 
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    description: Text(required=True)
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
-    last_updated: DateTime()
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    description: str
+    price: float
+    stock_quantity: int = 0
+    last_updated: datetime.datetime | None = None
 ```
 
 ### Configuration Options
@@ -40,8 +41,8 @@ All projection queries are capped at `limit` results by default. If your project
 ```
 # Override the default limit on the projection
 class LargeReport(Projection, limit=500):
-    report_id = Identifier(identifier=True)
-    title = String(max_length=200)
+    report_id: str = auto(identifier=True)
+    title: str | None = field(max_length=200, default=None)
 
 
 # Or override per-query
@@ -72,21 +73,19 @@ A cache stores each projection under its identifier. `Cache.add()` and `Cache.re
 
 Projections support basic field types (`String`, `Integer`, `Float`, `Identifier`, `DateTime`, `Boolean`, etc.) and `ValueObject` fields. A field whose type names an entity or an aggregate raises `IncorrectUsageError`, and so does a `Reference`, `HasOne` or `HasMany` field. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. Declare a value object with the fields the projection needs, and use it as the type.
 
-The database stores a `ValueObject` field as one column per inner field:
+The database stores a value object field as one column per inner field:
 
 ```
 class Address(ValueObject):
-    street = String(max_length=100)
-    city = String(max_length=50)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_name = String(max_length=100)
-    total_amount = Float()
-    shipping_address = ValueObjectField(
-        Address
-    )  # Stored as shipping_address_street, etc.
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    total_amount: float | None = None
+    shipping_address: Address | None = None  # Stored as shipping_address_street, etc.
 ```
 
 A query names an inner field by its path, `<field>__<inner field>`:
@@ -99,7 +98,7 @@ springfield_orders = (
 )
 ```
 
-The constructor takes the value object, and `from_dict` takes a dict of its fields. A keyword with a column name, such as `shipping_address_city="Pune"`, raises a `ValidationError` that says to pass `shipping_address=Address(...)` instead. A `ValueObject` field declared with `required=True` must be given when the projection is built. Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.
+The constructor takes the value object, and `from_dict` takes a dict of its fields. A keyword with a column name, such as `shipping_address_city="Pune"`, raises a `ValidationError` that says to pass `shipping_address=Address(...)` instead. An annotated value object field with no default must be given when the projection is built. Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.
 
 ## Querying Projections
 

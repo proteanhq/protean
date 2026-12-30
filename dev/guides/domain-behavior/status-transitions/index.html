@@ -5042,11 +5042,8 @@ map whose states do not match the annotation.</p>
 <p><code>transitions</code> fits only an Enum annotation, alone or with <code>| None</code>. Any other
 annotation raises <code>IncorrectUsageError</code> when the class is created.</p>
 <h2 id="defining-a-status-field">Defining a Status field</h2>
-<p>A <code>Status</code> field holds the member values of an Enum. It requires the Enum class
-as its first argument:</p>
+<p>An Enum annotation declares a status field that holds Enum members:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Status</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderStatus</span><span class="p">(</span><span class="n">Enum</span><span class="p">):</span>
@@ -5059,27 +5056,28 @@ as its first argument:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">status</span> <span class="o">=</span> <span class="n">Status</span><span class="p">(</span><span class="n">OrderStatus</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"DRAFT"</span><span class="p">)</span>
+    <span class="n">status</span><span class="p">:</span> <span class="n">OrderStatus</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span>
 </code></pre></div>
-<p>Without a <code>transitions</code> argument, <code>Status</code> behaves like
-<code>String(choices=OrderStatus)</code>. It constrains the field to valid Enum values but
-does not enforce transition rules.</p>
+<p>Without <code>transitions</code>, the field accepts only the states of the Enum and
+enforces no transition rules.</p>
+<p>The field function <code>Status(OrderStatus)</code> declares a field that holds the member
+values, such as <code>"DRAFT"</code>. It requires the Enum class as its first argument.
+Without a <code>transitions</code> argument, it behaves like <code>String(choices=OrderStatus)</code>.</p>
 <h2 id="adding-transitions">Adding transitions</h2>
-<p>Pass a <code>transitions</code> dict mapping each state to its allowed next states. A key
-or a target may be an Enum member or a member value. A member of another Enum
-raises <code>IncorrectUsageError</code> when the class is created:</p>
+<p>Pass a <code>transitions</code> dict mapping each state to its allowed next states. In the
+map of a <code>Status</code> field, a key or a target may also be a member value. A member
+of another Enum raises <code>IncorrectUsageError</code> when the class is created:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">status</span> <span class="o">=</span> <span class="n">Status</span><span class="p">(</span>
-        <span class="n">OrderStatus</span><span class="p">,</span>
-        <span class="n">default</span><span class="o">=</span><span class="s2">"DRAFT"</span><span class="p">,</span>
+    <span class="n">status</span><span class="p">:</span> <span class="n">OrderStatus</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
         <span class="n">transitions</span><span class="o">=</span><span class="p">{</span>
             <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="p">:</span> <span class="p">[</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="p">,</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CANCELLED</span><span class="p">],</span>
             <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="p">:</span> <span class="p">[</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">CONFIRMED</span><span class="p">,</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CANCELLED</span><span class="p">],</span>
             <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CONFIRMED</span><span class="p">:</span> <span class="p">[</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="p">],</span>
             <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="p">:</span> <span class="p">[</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">DELIVERED</span><span class="p">],</span>
         <span class="p">},</span>
+        <span class="n">default</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="p">,</span>
     <span class="p">)</span>
-    <span class="n">amount</span> <span class="o">=</span> <span class="n">Float</span><span class="p">()</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <p>The <code>amount</code> field is used in the <code>atomic_change</code> examples further down.</p>
 <p>States <strong>not appearing as keys</strong> in the dict are terminal. The field allows
@@ -5091,7 +5089,7 @@ state terminal: the field accepts its first value and refuses any later move.</p
 <p>When you assign a new status value, the framework validates the transition
 immediately:</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">place_then_ship</span><span class="p">():</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>  <span class="c1"># status = "DRAFT"</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>  <span class="c1"># status = OrderStatus.DRAFT</span>
     <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"PLACED"</span>  <span class="c1"># OK: DRAFT → PLACED is allowed</span>
     <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"SHIPPED"</span>  <span class="c1"># ValidationError: PLACED → SHIPPED is not allowed</span>
 </code></pre></div>
@@ -5107,7 +5105,7 @@ treated as a transition and must appear in the transition map like any other.
 This catches re-entry bugs (calling <code>approve()</code> on an already-approved item) at
 the framework level instead of requiring manual guards.</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">reenter_draft</span><span class="p">():</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>  <span class="c1"># status = "DRAFT"</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>  <span class="c1"># status = OrderStatus.DRAFT</span>
     <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"DRAFT"</span>  <span class="c1"># ValidationError: DRAFT is not in DRAFT's target list</span>
 </code></pre></div>
 <p>The error message guides you toward the fix:</p>
@@ -5117,9 +5115,7 @@ the framework level instead of requiring manual guards.</p>
 order should be a safe no-op for race condition resilience), add the state to
 its own target list:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">status</span> <span class="o">=</span> <span class="n">Status</span><span class="p">(</span>
-        <span class="n">OrderStatus</span><span class="p">,</span>
-        <span class="n">default</span><span class="o">=</span><span class="s2">"DRAFT"</span><span class="p">,</span>
+    <span class="n">status</span><span class="p">:</span> <span class="n">OrderStatus</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
         <span class="n">transitions</span><span class="o">=</span><span class="p">{</span>
             <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="p">:</span> <span class="p">[</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="p">,</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CANCELLED</span><span class="p">],</span>
             <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="p">:</span> <span class="p">[</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">CONFIRMED</span><span class="p">,</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CANCELLED</span><span class="p">],</span>
@@ -5128,6 +5124,7 @@ its own target list:</p>
             <span class="c1"># CANCELLED is idempotent: re-entry is explicitly allowed</span>
             <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CANCELLED</span><span class="p">:</span> <span class="p">[</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">CANCELLED</span><span class="p">],</span>
         <span class="p">},</span>
+        <span class="n">default</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="p">,</span>
     <span class="p">)</span>
 </code></pre></div>
 <p>Now <code>order.status = "CANCELLED"</code> succeeds when the order is already cancelled.</p>
@@ -5147,7 +5144,7 @@ its own target list:</p>
 <p>Setting the initial value (from <code>None</code>) is always allowed, regardless of the
 transition map:</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_orders</span><span class="p">():</span>
-    <span class="n">draft</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>  <span class="c1"># status = "DRAFT" (via default): OK</span>
+    <span class="n">draft</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>  <span class="c1"># status = OrderStatus.DRAFT (via default): OK</span>
     <span class="n">placed</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="s2">"PLACED"</span><span class="p">)</span>  <span class="c1"># Also OK: initial assignment</span>
     <span class="k">return</span> <span class="n">draft</span><span class="p">,</span> <span class="n">placed</span>
 </code></pre></div>
@@ -5161,7 +5158,7 @@ states are not checked:</p>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">place_with_amount</span><span class="p">():</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>  <span class="c1"># status = "DRAFT"</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>  <span class="c1"># status = OrderStatus.DRAFT</span>
 
     <span class="k">with</span> <span class="n">atomic_change</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
         <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"PLACED"</span>
@@ -5181,17 +5178,16 @@ states are not checked:</p>
 <p>For event-sourced aggregates, <code>raise_()</code> wraps the <code>@apply</code> handler in
 <code>atomic_change</code>. The same start-to-end validation applies:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-    <span class="n">status</span> <span class="o">=</span> <span class="n">Status</span><span class="p">(</span>
-        <span class="n">OrderStatus</span><span class="p">,</span>
-        <span class="n">default</span><span class="o">=</span><span class="s2">"DRAFT"</span><span class="p">,</span>
+    <span class="n">status</span><span class="p">:</span> <span class="n">OrderStatus</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
         <span class="n">transitions</span><span class="o">=</span><span class="p">{</span>
             <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="p">:</span> <span class="p">[</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="p">],</span>
             <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="p">:</span> <span class="p">[</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">CONFIRMED</span><span class="p">],</span>
         <span class="p">},</span>
+        <span class="n">default</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="p">,</span>
     <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -5253,21 +5249,19 @@ its transitions independently:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">payment</span> <span class="o">=</span> <span class="n">Status</span><span class="p">(</span>
-        <span class="n">PaymentStatus</span><span class="p">,</span>
-        <span class="n">default</span><span class="o">=</span><span class="s2">"PENDING"</span><span class="p">,</span>
+    <span class="n">payment</span><span class="p">:</span> <span class="n">PaymentStatus</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
         <span class="n">transitions</span><span class="o">=</span><span class="p">{</span>
             <span class="n">PaymentStatus</span><span class="o">.</span><span class="n">PENDING</span><span class="p">:</span> <span class="p">[</span><span class="n">PaymentStatus</span><span class="o">.</span><span class="n">PAID</span><span class="p">],</span>
             <span class="n">PaymentStatus</span><span class="o">.</span><span class="n">PAID</span><span class="p">:</span> <span class="p">[</span><span class="n">PaymentStatus</span><span class="o">.</span><span class="n">REFUNDED</span><span class="p">],</span>
         <span class="p">},</span>
+        <span class="n">default</span><span class="o">=</span><span class="n">PaymentStatus</span><span class="o">.</span><span class="n">PENDING</span><span class="p">,</span>
     <span class="p">)</span>
-    <span class="n">fulfillment</span> <span class="o">=</span> <span class="n">Status</span><span class="p">(</span>
-        <span class="n">FulfillmentStatus</span><span class="p">,</span>
-        <span class="n">default</span><span class="o">=</span><span class="s2">"UNFULFILLED"</span><span class="p">,</span>
+    <span class="n">fulfillment</span><span class="p">:</span> <span class="n">FulfillmentStatus</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
         <span class="n">transitions</span><span class="o">=</span><span class="p">{</span>
             <span class="n">FulfillmentStatus</span><span class="o">.</span><span class="n">UNFULFILLED</span><span class="p">:</span> <span class="p">[</span><span class="n">FulfillmentStatus</span><span class="o">.</span><span class="n">FULFILLED</span><span class="p">],</span>
             <span class="n">FulfillmentStatus</span><span class="o">.</span><span class="n">FULFILLED</span><span class="p">:</span> <span class="p">[</span><span class="n">FulfillmentStatus</span><span class="o">.</span><span class="n">RETURNED</span><span class="p">],</span>
         <span class="p">},</span>
+        <span class="n">default</span><span class="o">=</span><span class="n">FulfillmentStatus</span><span class="o">.</span><span class="n">UNFULFILLED</span><span class="p">,</span>
     <span class="p">)</span>
 </code></pre></div>
 <h2 id="best-practices">Best practices</h2>

@@ -11,16 +11,18 @@ Traditional DDD calls the root entity of an aggregate the **Aggregate Root**, be
 Aggregates are declared as a subclass of `Aggregate`:
 
 ```
+import datetime
+
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Date, String
+from protean.fields import field
 
 publishing = Domain()
 
 
 class Post(Aggregate):
-    name: String(max_length=50)
-    created_on: Date()
+    name: str | None = field(max_length=50, default=None)
+    created_on: datetime.date | None = None
 ```
 
 In the example above, `Post` is defined as an Aggregate with two fields, `name` and `created_on`, and registered with the `publishing` domain.
@@ -32,24 +34,26 @@ The [element bases](https://docs.proteanhq.com/dev/reference/domain-elements/ele
 Aggregates enclose a number of fields and associate behaviors with them to represent a domain concept.
 
 ```
+import datetime
+
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Date, String
+from protean.fields import field
 
 publishing = Domain()
 
 
 class Post(Aggregate):
-    name: String(max_length=50)
-    created_on: Date()
+    name: str | None = field(max_length=50, default=None)
+    created_on: datetime.date | None = None
 ```
 
 Here, `Post` aggregate has two fields:
 
-- `name`, a `String` field
-- `created_on`, a `Date` field
+- `name`, a `str` field
+- `created_on`, a `datetime.date` field
 
-You can configure each field with options, such as `max_length` on a `String` field. You can add validations, such as `required` to mark a field as mandatory. You can also set how Protean persists the field, such as a database column name in `referenced_as`.
+You can configure each field with options, such as `max_length` on a `str` field. A bare annotation, such as `name: str`, declares a mandatory field. You can also set how Protean persists the field, such as a column name in a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md).
 
 The [Data Fields](https://docs.proteanhq.com/dev/reference/fields/index.md) section lists every field Protean offers, with its options.
 
@@ -58,18 +62,19 @@ The [Data Fields](https://docs.proteanhq.com/dev/reference/fields/index.md) sect
 An aggregate can be initialized by passing field values as key-value pairs:
 
 ```
+import datetime
 import json
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Date, String
+from protean.fields import field
 
 publishing = Domain(name="Publishing")
 
 
 class Post(Aggregate):
-    name: String(max_length=50)
-    created_on: Date()
+    name: str | None = field(max_length=50, default=None)
+    created_on: datetime.date | None = None
 
 
 publishing.init()
@@ -104,13 +109,13 @@ For **event-sourced aggregates**, the standard constructor is typically not used
 ```
 # fragment
 class OrderPlaced(Event, part_of="Order"):
-    order_id: String(required=True)
-    customer_name: String(max_length=150, required=True)
+    order_id: str
+    customer_name: str = field(max_length=150)
 
 
 class Order(Aggregate, event_sourced=True):
-    customer_name: String(max_length=150, required=True)
-    status: String(max_length=20, default="PENDING")
+    customer_name: str = field(max_length=150)
+    status: str = field(max_length=20, default="PENDING")
 
     @classmethod
     def place(cls, customer_name):
@@ -142,7 +147,7 @@ Often, you may want to have common attributes across aggregates in your domain. 
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain
-from protean.fields import DateTime, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -152,13 +157,13 @@ def utc_now():
 
 
 class TimeStamped(Aggregate, abstract=True, auto_add_id_field=False):
-    created_at: DateTime(default=utc_now)
-    updated_at: DateTime(default=utc_now)
+    created_at: datetime = field(default_factory=utc_now)
+    updated_at: datetime = field(default_factory=utc_now)
 
 
 class User(TimeStamped, Aggregate):
-    name: String(max_length=30)
-    timezone: String(max_length=30)
+    name: str | None = field(max_length=30, default=None)
+    timezone: str | None = field(max_length=30, default=None)
 ```
 
 Notice that the `TimeStamped` class has been marked `abstract=True`. This is optional, but considered good practice, because in this example, `TimeStamped` will not be instantiated by itself. Its explicit purpose is to serve as a base class for other aggregates.
@@ -189,7 +194,7 @@ Marks an Aggregate as abstract if `True`. If abstract, the aggregate cannot be i
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain
-from protean.fields import DateTime, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -199,13 +204,13 @@ def utc_now():
 
 
 class TimeStamped(Aggregate, abstract=True, auto_add_id_field=False):
-    created_at: DateTime(default=utc_now)
-    updated_at: DateTime(default=utc_now)
+    created_at: datetime = field(default_factory=utc_now)
+    updated_at: datetime = field(default_factory=utc_now)
 
 
 class User(TimeStamped, Aggregate):
-    name: String(max_length=30)
-    timezone: String(max_length=30)
+    name: str | None = field(max_length=30, default=None)
+    timezone: str | None = field(max_length=30, default=None)
 ```
 
 ### `database`
@@ -214,7 +219,7 @@ Specifies the database that the aggregate is persisted in:
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 domain.config["databases"] = {
@@ -230,9 +235,9 @@ domain.config["databases"] = {
 
 
 class User(Aggregate, database="archive"):
-    name: String(max_length=30)
-    email: String(required=True)
-    timezone: String(max_length=30)
+    name: str | None = field(max_length=30, default=None)
+    email: str
+    timezone: str | None = field(max_length=30, default=None)
 ```
 
 Protean requires at least one provider, named `default`, to be specified in the configuration. When no provider is explicitly specified, Aggregate objects are persisted into the default data store. Refer to [Configuration](https://docs.proteanhq.com/dev/reference/configuration/index.md) for more details.
@@ -261,8 +266,8 @@ When set to `True`, Protean automatically generates a fact event (containing the
 
 ```
 class Customer(Aggregate, fact_events=True):
-    name: String(max_length=100)
-    email: String(max_length=255)
+    name: str | None = field(max_length=100, default=None)
+    email: str | None = field(max_length=255, default=None)
 ```
 
 See [Fact Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) and the [Fact Events as Integration Contracts](https://docs.proteanhq.com/dev/patterns/fact-events-as-integration-contracts/index.md) pattern for details.
@@ -299,9 +304,9 @@ class Order(
         ),
     ],
 ):
-    email = String(max_length=255, required=True)
-    status = String(max_length=32, default="pending")
-    priority = Integer(default=0)
+    email: str = field(max_length=255)
+    status: str = field(max_length=32, default="pending")
+    priority: int = 0
 ```
 
 The portable options (composite, `desc`, `unique`) are honored by every SQL adapter; partial (`where=`) and covering (`include=`) indexes are honored where the dialect supports them. See the [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) guide for the full workflow and [Index Aggregates for Query Paths](https://docs.proteanhq.com/dev/patterns/index-aggregates-for-query-paths/index.md) for choosing what to index.
@@ -316,9 +321,9 @@ When an attribute's default depends on other attribute values, compute it in a f
 
 ```
 class Invoice(Aggregate):
-    subtotal: Float(required=True)
-    tax_rate: Float(default=0.1)
-    total: Float()
+    subtotal: float
+    tax_rate: float = 0.1
+    total: float | None = None
 
     @classmethod
     def issue(
@@ -346,7 +351,7 @@ from datetime import UTC, datetime
 
 from protean import Aggregate, Entity
 from protean.domain import Domain
-from protean.fields import DateTime, HasMany, HasOne, Integer, Reference, String
+from protean.fields import field
 
 publishing = Domain()
 
@@ -356,23 +361,21 @@ def utc_now():
 
 
 class Post(Aggregate):
-    title: String(max_length=50)
-    created_at: DateTime(default=utc_now)
+    title: str | None = field(max_length=50, default=None)
+    created_at: datetime = field(default_factory=utc_now)
 
-    stats = HasOne("Statistic")
-    comments = HasMany("Comment")
+    stats: "Statistic | None" = None
+    comments: list["Comment"] = field(default_factory=list)
 
 
 class Statistic(Entity, part_of=Post):
-    likes: Integer()
-    dislikes: Integer()
-    post = Reference(Post)
+    likes: int | None = None
+    dislikes: int | None = None
 
 
 class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
-    post = Reference(Post)
-    added_at: DateTime()
+    content: str | None = field(max_length=500, default=None)
+    added_at: datetime | None = None
 ```
 
 ```
@@ -390,7 +393,7 @@ from datetime import UTC, datetime
 
 from protean import Aggregate, Entity
 from protean.domain import Domain
-from protean.fields import DateTime, HasMany, HasOne, Integer, Reference, String
+from protean.fields import field
 
 publishing = Domain()
 
@@ -400,23 +403,21 @@ def utc_now():
 
 
 class Post(Aggregate):
-    title: String(max_length=50)
-    created_at: DateTime(default=utc_now)
+    title: str | None = field(max_length=50, default=None)
+    created_at: datetime = field(default_factory=utc_now)
 
-    stats = HasOne("Statistic")
-    comments = HasMany("Comment")
+    stats: "Statistic | None" = None
+    comments: list["Comment"] = field(default_factory=list)
 
 
 class Statistic(Entity, part_of=Post):
-    likes: Integer()
-    dislikes: Integer()
-    post = Reference(Post)
+    likes: int | None = None
+    dislikes: int | None = None
 
 
 class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
-    post = Reference(Post)
-    added_at: DateTime()
+    content: str | None = field(max_length=500, default=None)
+    added_at: datetime | None = None
 ```
 
 Below is an example of adding multiple comments to the domain defined above:
@@ -439,10 +440,10 @@ In [7]: post.to_dict()
 Out[7]:
 {'title': 'Foo',
  'created_at': '2024-05-06T14:29:22.946329+00:00',
- 'id': '19031285-6e27-4b7e-8b06-47ba6766208a',
  'stats': None,
  'comments': [{'content': 'bar', 'added_at': None, 'id': 'af238f7b-5225-41fc-ae37-36cd4cface66'},
   {'content': 'baz', 'added_at': None, 'id': '5b7fa5ad-7b64-4194-ade7-fb7a4b3a8a15'}],
+ 'id': '19031285-6e27-4b7e-8b06-47ba6766208a',
  '_version': 0}
 ```
 

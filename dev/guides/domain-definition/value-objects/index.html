@@ -5165,8 +5165,7 @@ address). Any value assignment must satisfy the domain rules listed above.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">ValueObject</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
@@ -5203,13 +5202,13 @@ address). Any value assignment must satisfy the domain rules listed above.</p>
 </span><span class="hll"><span class="sd">    """</span>
 </span><span class="hll">
 </span><span class="hll">    <span class="c1"># This is the external facing data attribute</span>
-</span><span class="hll">    <span class="n">address</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">validators</span><span class="o">=</span><span class="p">[</span><span class="n">EmailValidator</span><span class="p">()])</span>
+</span><span class="hll">    <span class="n">address</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">,</span> <span class="n">validators</span><span class="o">=</span><span class="p">[</span><span class="n">EmailValidator</span><span class="p">()])</span>
 </span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">email</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Email</span><span class="p">)</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
-    <span class="n">timezone</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
+    <span class="n">email</span><span class="p">:</span> <span class="n">Email</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">timezone</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 <p>The complex validation logic of an email address is contained in a
 validator class attached to the <code>Email</code> Value Object. Assigning an invalid
@@ -5231,13 +5230,12 @@ validate an email address with <a href="https://emailregex.com/">regex</a>.</p>
 <p>The <a href="../../../reference/domain-elements/element-bases/#value-object"><code>ValueObject</code></a>
 reference lists each option the class statement accepts.</p>
 <h2 id="embedding-value-objects">Embedding Value Objects</h2>
-<p>Value Objects can be embedded into Aggregates and Entities with the
-<code>ValueObject</code> field:</p>
+<p>Value Objects can be embedded into Aggregates and Entities by naming the class in
+a field's annotation:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">ValueObject</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
@@ -5274,23 +5272,23 @@ reference lists each option the class statement accepts.</p>
 <span class="sd">    """</span>
 
     <span class="c1"># This is the external facing data attribute</span>
-    <span class="n">address</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">validators</span><span class="o">=</span><span class="p">[</span><span class="n">EmailValidator</span><span class="p">()])</span>
+    <span class="n">address</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">,</span> <span class="n">validators</span><span class="o">=</span><span class="p">[</span><span class="n">EmailValidator</span><span class="p">()])</span>
 
 
 <span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-</span><span class="hll">    <span class="n">email</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Email</span><span class="p">)</span>
-</span>    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
-    <span class="n">timezone</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
+</span><span class="hll">    <span class="n">email</span><span class="p">:</span> <span class="n">Email</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span>    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">timezone</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>You can also specify a Value Object's class name as input to the
-<code>ValueObject</code> field, which will be resolved when the domain is initialized.
+<p>You can also put a Value Object's class name in quotes in the annotation.
+Protean resolves the name when the domain is initialized.
 This can help avoid the problem of circular references.</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">email</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="s2">"Email"</span><span class="p">)</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
-    <span class="n">timezone</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
+    <span class="n">email</span><span class="p">:</span> <span class="s2">"Email | None"</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">timezone</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 </div>
 <p>You can supply an email address when you create a user object. The <code>Email</code>
@@ -5304,10 +5302,10 @@ In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span 
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>user.to_dict<span class="o">()</span>
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
-<span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'John Doe'</span>,
+<span class="o">{</span><span class="s1">'email'</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'address'</span>:<span class="w"> </span><span class="s1">'john.doe@gmail.com'</span><span class="o">}</span>,
+<span class="w"> </span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'John Doe'</span>,
 <span class="w"> </span><span class="s1">'timezone'</span>:<span class="w"> </span><span class="s1">'America/Los_Angeles'</span>,
 <span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'9b03b7ff-ccfa-41f8-9467-b98588aa4302'</span>,
-<span class="w"> </span><span class="s1">'email'</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'address'</span>:<span class="w"> </span><span class="s1">'john.doe@gmail.com'</span><span class="o">}</span>,
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
 <p>Supplying an invalid email address throws a <code>ValidationError</code>:</p>
@@ -5320,10 +5318,11 @@ ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1"
 </code></pre></div>
 <h2 id="assigning-values">Assigning Values</h2>
 <p>Value Objects are typically initialized along with the enclosing entity.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">ValueObject</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">decimal</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">ValueObject</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span><span class="p">,</span> <span class="n">String</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
@@ -5334,17 +5333,16 @@ ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1"
 <span class="sd">    * amount - a decimal value</span>
 <span class="sd">    """</span>
 
-    <span class="n">currency</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Decimal</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">currency</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 
 
 <span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-</span><span class="hll">    <span class="n">balance</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Balance</span><span class="p">)</span>
-</span>    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
+</span><span class="hll">    <span class="n">balance</span><span class="p">:</span> <span class="n">Balance</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span>    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
-<p><code>Balance</code> holds money, so <code>amount</code> is a <code>Decimal</code> field. The examples import
-Python's <code>decimal.Decimal</code> as <code>D</code> so it does not clash with the field of the
-same name: <code>from decimal import Decimal as D</code>.</p>
+<p><code>Balance</code> holds money, so <code>amount</code> is a <code>decimal.Decimal</code>. The shell sessions
+import the class as <code>D</code>: <code>from decimal import Decimal as D</code>.</p>
 <p>You assign a value by passing a <code>Balance</code> object:</p>
 <div class="highlight"><pre><span></span><code>...
 In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span>
@@ -5354,9 +5352,9 @@ In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span 
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>account.to_dict<span class="o">()</span>
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
-<span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'Checking'</span>,
+<span class="o">{</span><span class="s1">'balance'</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'currency'</span>:<span class="w"> </span><span class="s1">'USD'</span>,<span class="w"> </span><span class="s1">'amount'</span>:<span class="w"> </span><span class="s1">'100.00'</span><span class="o">}</span>,
+<span class="w"> </span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'Checking'</span>,
 <span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'74731f8b-a58e-4666-858b-b2e57e42ce68'</span>,
-<span class="w"> </span><span class="s1">'balance'</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'currency'</span>:<span class="w"> </span><span class="s1">'USD'</span>,<span class="w"> </span><span class="s1">'amount'</span>:<span class="w"> </span><span class="s1">'100.00'</span><span class="o">}</span>,
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
 <p>A keyword such as <code>balance_currency="USD"</code> raises a <code>ValidationError</code> that
@@ -5369,15 +5367,15 @@ keeps every invariant satisfied at all times.</p>
 <p>Value objects can be composed of other value objects, forming richer domain
 concepts:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">GeoLocation</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">latitude</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">longitude</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">latitude</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">longitude</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">street</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
-    <span class="n">city</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">zip_code</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
-    <span class="n">location</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">GeoLocation</span><span class="p">)</span>
+    <span class="n">street</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">city</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">zip_code</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">location</span><span class="p">:</span> <span class="n">GeoLocation</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <p>A value object can also name a nested value object by a string, such as
 <code>location = ValueObject("GeoLocation")</code>. At <code>domain.init()</code>, the domain looks
@@ -5438,8 +5436,8 @@ is stored whole in one column.</p>
 </table>
 <p>Build a nested value object and pass it in:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Store</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">address</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Address</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">address</span><span class="p">:</span> <span class="n">Address</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
@@ -5487,16 +5485,18 @@ keys it takes and the errors it raises.</p>
 <p>When a validation spans across multiple fields, you can specify it in an
 <code>invariant</code> method. These methods are executed every time the value object is
 initialized.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">,</span> <span class="n">invariant</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">decimal</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">,</span> <span class="n">invariant</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span><span class="p">,</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Balance</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">currency</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Decimal</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">currency</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
 
 <span class="hll">    <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
 </span><span class="hll">    <span class="k">def</span><span class="w"> </span><span class="nf">check_balance_is_positive_if_currency_is_USD</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -5532,9 +5532,9 @@ aggregates guide:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Duration</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">start</span><span class="p">:</span> <span class="n">DateTime</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">end</span><span class="p">:</span> <span class="n">DateTime</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">total_seconds</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>
+    <span class="n">start</span><span class="p">:</span> <span class="n">datetime</span>
+    <span class="n">end</span><span class="p">:</span> <span class="n">datetime</span>
+    <span class="n">total_seconds</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">between</span><span class="p">(</span>
@@ -5548,15 +5548,17 @@ aggregates guide:</p>
 hour apart.</p>
 <h2 id="equality">Equality</h2>
 <p>Two value objects are considered to be equal if their values are equal.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span><span class="p">,</span> <span class="n">String</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">decimal</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Balance</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">currency</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Decimal</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">currency</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">bal1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Balance<span class="o">(</span><span class="nv">currency</span><span class="o">=</span><span class="s1">'USD'</span>,<span class="w"> </span><span class="nv">amount</span><span class="o">=</span>D<span class="o">(</span><span class="s1">'100.00'</span><span class="o">))</span>
 
@@ -5586,8 +5588,8 @@ identity or uniqueness applies to them.</p>
 <p>For example, when you mark a Value Object field with <code>unique = True</code> or
 <code>identifier = True</code>, Protean raises an <code>IncorrectUsageError</code> exception.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>class<span class="w"> </span>Balance<span class="o">(</span>ValueObject<span class="o">)</span>:
-<span class="w">   </span>...:<span class="w">     </span><span class="nv">currency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>String<span class="o">(</span><span class="nv">max_length</span><span class="o">=</span><span class="m">3</span>,<span class="w"> </span><span class="nv">unique</span><span class="o">=</span>True<span class="o">)</span>
-<span class="w">   </span>...:<span class="w">     </span><span class="nv">amount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Decimal<span class="o">(</span><span class="nv">precision</span><span class="o">=</span><span class="m">19</span>,<span class="w"> </span><span class="nv">scale</span><span class="o">=</span><span class="m">4</span><span class="o">)</span>
+<span class="w">   </span>...:<span class="w">     </span>currency:<span class="w"> </span><span class="nv">str</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>field<span class="o">(</span><span class="nv">max_length</span><span class="o">=</span><span class="m">3</span>,<span class="w"> </span><span class="nv">unique</span><span class="o">=</span>True<span class="o">)</span>
+<span class="w">   </span>...:<span class="w">     </span>amount:<span class="w"> </span>decimal.Decimal<span class="w"> </span><span class="o">=</span><span class="w"> </span>field<span class="o">(</span><span class="nv">precision</span><span class="o">=</span><span class="m">19</span>,<span class="w"> </span><span class="nv">scale</span><span class="o">=</span><span class="m">4</span><span class="o">)</span>
 ...
 IncorrectUsageError:<span class="w"> </span><span class="s2">"Value Objects cannot contain fields marked 'unique' (field 'currency')"</span>
 </code></pre></div>
@@ -5630,16 +5632,18 @@ re-validated on the new instance, so invalid replacements are rejected. Here
 <code>Balance</code> is the version from <a href="#invariants">Invariants</a>, which rejects negative
 USD amounts:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">decimal</span>
+
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">,</span> <span class="n">invariant</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span><span class="p">,</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Balance</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">currency</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Decimal</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">currency</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
 
     <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">check_balance_is_positive_if_currency_is_USD</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -5658,8 +5662,8 @@ USD amounts:</p>
 <p>Passing <code>field=None</code> explicitly sets the field to <code>None</code>. It does not keep the
 old value. Only omitted fields retain their original values:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Profile</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">nickname</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+    <span class="n">nickname</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
 
 <span class="n">profile</span> <span class="o">=</span> <span class="n">Profile</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">,</span> <span class="n">nickname</span><span class="o">=</span><span class="s2">"Ali"</span><span class="p">)</span>
@@ -5703,28 +5707,32 @@ an unhashable value.</p>
 <p>When building commands and events, you often need a value object that
 mirrors an entity's fields, for example, to carry <code>OrderItem</code> data in a <code>PlaceOrder</code> command.
 Manually duplicating the fields is tedious and error-prone. Protean provides
-<code>value_object_from_entity()</code> to auto-generate the VO class:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">value_object_from_entity</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">List</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"OrderItem"</span><span class="p">)</span>
+<code>value_object_from_entity()</code> to auto-generate the VO class. The example writes
+<code>OrderItemVO</code> by hand. The class has the fields that
+<code>value_object_from_entity(OrderItem)</code> copies, and it also declares the
+<code>max_length</code>, <code>precision</code> and <code>scale</code> limits of <code>OrderItem</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">product_name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">()</span>
-    <span class="n">unit_price</span><span class="p">:</span> <span class="n">Decimal</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
-    <span class="n">internal_notes</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
+    <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">unit_price</span><span class="p">:</span> <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">internal_notes</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
 
-<span class="c1"># Auto-generate a VO mirroring OrderItem's fields</span>
-<span class="n">OrderItemVO</span> <span class="o">=</span> <span class="n">value_object_from_entity</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">)</span>
+<span class="c1"># A VO mirroring OrderItem's fields</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItemVO</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">unit_price</span><span class="p">:</span> <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">internal_notes</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
-<p>The generated <code>OrderItemVO</code> has the same fields as <code>OrderItem</code>, with these
-adjustments:</p>
+<p>The call returns a class named <code>OrderItemValueObject</code>. The generated class has
+the same fields as <code>OrderItem</code>, with these adjustments:</p>
 <ul>
 <li><strong>Identity fields become optional</strong>: Identifier and unique fields are
   made optional with <code>None</code> defaults, since identity is not a value concern.</li>
@@ -5744,25 +5752,25 @@ adjustments:</p>
   <a href="../../../reference/fields/defining-fields/#shared-field-types">shared type</a>
   sets on its items.</li>
 </ul>
-<p>You can customize the generated class name and exclude specific fields:</p>
-<div class="highlight"><pre><span></span><code><span class="n">OrderItemVO</span> <span class="o">=</span> <span class="n">value_object_from_entity</span><span class="p">(</span>
-    <span class="n">OrderItem</span><span class="p">,</span>
-    <span class="n">name</span><span class="o">=</span><span class="s2">"OrderItemPayload"</span><span class="p">,</span>
-    <span class="n">exclude</span><span class="o">=</span><span class="p">{</span><span class="s2">"internal_notes"</span><span class="p">},</span>
-<span class="p">)</span>
+<p>The <code>name</code> argument sets the generated class name, and <code>exclude</code> takes the names
+of the fields to leave out. The example writes <code>OrderItemPayload</code> by hand. The
+class leaves out <code>internal_notes</code> and declares the limits of the other fields:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderItemPayload</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">unit_price</span><span class="p">:</span> <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="inline-field-descriptor">Inline field descriptor</h3>
 <p>For inline use in commands and events, use the <code>ValueObjectFromEntity</code> field
-descriptor instead of calling <code>value_object_from_entity()</code> separately:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObjectFromEntity</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">items</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">ValueObjectFromEntity</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">))</span>
+descriptor instead of calling <code>value_object_from_entity()</code> separately. The
+annotated form of such a field names a written class:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
-<p>This derives the VO class from the entity at class-body evaluation time, no
-separate variable needed.</p>
+<p><code>ValueObjectFromEntity(OrderItem)</code> derives the VO class from the entity at
+class-body evaluation time, with no separate variable.</p>
 <h3 id="round-trip-vo-back-to-entity">Round-trip: VO back to Entity</h3>
 <p>To convert a value object back into an entity instance (e.g., in a command
 handler), use the <code>from_value_object()</code> classmethod on the entity:</p>

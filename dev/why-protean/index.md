@@ -17,9 +17,9 @@ Protean checks validity continuously. **Domain objects are always valid, or they
 ```
 # fragment
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    status: String(max_length=20, default="draft")
-    items = HasMany("OrderItem")
+    customer_id: str
+    status: str = field(max_length=20, default="draft")
+    items: list["OrderItem"] = field(default_factory=list)
 
     @invariant.post
     def must_have_items_when_placed(self):
@@ -28,8 +28,8 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, default=1)
+    product_id: str
+    quantity: int = field(min_value=1, default=1)
 ```
 
 ```
@@ -64,16 +64,16 @@ Ambitious systems rarely arrive fully formed, and you do not need to decide your
 ```
 # fragment
 class Post(Aggregate):
-    title: String(max_length=100, required=True)
-    body: Text(required=True)
-    status: String(max_length=20, default="DRAFT")
+    title: str = field(max_length=100)
+    body: str
+    status: str = field(max_length=20, default="DRAFT")
 
     def publish(self):
         self.status = "PUBLISHED"
 
 
 class PublishPost(Command, part_of=Post):
-    post_id: Identifier(required=True)
+    post_id: str
 
 
 class PostCommandHandler(CommandHandler, part_of=Post):
@@ -104,15 +104,15 @@ class PostService(ApplicationService, part_of=Post):
 ```
 # fragment
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class Deposited(Event, part_of="Account"):
-    amount: Float(required=True)
+    amount: float
 
 
 class Account(Aggregate, event_sourced=True):
-    balance: Float(default=0.0)
+    balance: float = 0.0
 
     @apply
     def opened(self, event: AccountOpened):
@@ -139,22 +139,21 @@ This domain has one aggregate and one event:
 
 ```
 from protean import Aggregate, Domain, Event
-from protean.fields import Float, Identifier
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    customer_id: str
+    total: float
 
     def place(self):
         self.raise_(OrderPlaced(order_id=self.id, total=self.total))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    total: float
 ```
 
 `to_ir()` returns the IR of an initialized domain:

@@ -19,15 +19,15 @@ from protean import (
     current_domain,
     use_case,
 )
-from protean.fields import Identifier, String
+from protean.fields import field
 
 auth = Domain(name="Auth")
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
-    status: String(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
+    email: str | None = None
+    name: str | None = None
+    status: str = field(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
 
     @classmethod
     def register(cls, email: str, name: str):
@@ -41,21 +41,21 @@ class User(Aggregate):
 
 
 class Registered(Event, part_of=User):
-    user_id: Identifier()
-    email: String()
-    name: String()
+    user_id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         user = User.register(email, name)
         current_domain.repository_for(User).add(user)
 
         return user.id
 
     @use_case
-    def activate_user(self, user_id: Identifier) -> None:
+    def activate_user(self, user_id: str) -> None:
         user = current_domain.repository_for(User).get(user_id)
         user.activate()
         current_domain.repository_for(User).add(user)
@@ -97,8 +97,8 @@ It does the following:
 ```
 # fragment
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items: List(content_type=String)
+    customer_id: str
+    items: list[str] = field(default_factory=list)
 
     @classmethod
     def create(cls, customer_id: str, items: list) -> "Order":
@@ -107,7 +107,7 @@ class Order(Aggregate):
 
 class OrderApplicationServices(ApplicationService, part_of=Order):
     @use_case
-    def place_order(self, customer_id: str, items: list) -> Identifier:
+    def place_order(self, customer_id: str, items: list) -> str:
         # Everything inside here runs within a UnitOfWork
         order = Order.create(customer_id=customer_id, items=items)
         current_domain.repository_for(Order).add(order)
@@ -139,20 +139,20 @@ Common return value patterns:
 # fragment
 class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         user = User.register(email, name)
         current_domain.repository_for(User).add(user)
         return user.id  # Return the new entity's identifier
 
     @use_case
-    def activate_user(self, user_id: Identifier) -> None:
+    def activate_user(self, user_id: str) -> None:
         user = current_domain.repository_for(User).get(user_id)
         user.activate()
         current_domain.repository_for(User).add(user)
         # No return value needed for mutative operations
 
     @use_case
-    def get_user(self, user_id: Identifier) -> User:
+    def get_user(self, user_id: str) -> User:
         return current_domain.repository_for(User).get(user_id)
 ```
 
@@ -175,7 +175,7 @@ from protean.exceptions import ValidationError
 
 class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         user = User.register(email, name)
         current_domain.repository_for(User).add(user)
         return user.id

@@ -50,15 +50,15 @@ Flagged, a repository filters on a field the aggregate does not index:
 
 ```
 from protean import Aggregate, Domain, Index, Repository
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="app")
 
 
 class Order(Aggregate, indexes=[Index("status")]):
-    order_id = Identifier(identifier=True)
-    status = String(max_length=20)
-    reference = String(max_length=40)  # not indexed
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
+    reference: str | None = field(max_length=40, default=None)  # not indexed
 
 
 class OrderRepository(Repository, part_of=Order):
@@ -75,9 +75,10 @@ Compliant. The filtered field is indexed:
 
 ```
 class Order(Aggregate, indexes=[Index("status"), Index("reference")]):
-    order_id = Identifier(identifier=True)
-    status = String(max_length=20)
-    reference = String(max_length=40)  # now indexed -> no finding
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
+    # now indexed -> no finding
+    reference: str | None = field(max_length=40, default=None)
 ```
 
 ## How to fix
@@ -95,9 +96,9 @@ class Order(
     indexes=[Index("status")],
     suppress_checks=["UNINDEXED_FILTER_PATH"],
 ):
-    order_id = Identifier(identifier=True)
-    status = String(max_length=20)
-    reference = String(max_length=40)
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
+    reference: str | None = field(max_length=40, default=None)
 ```
 
 Or grandfather a fixed number of existing findings while adopting the rule, via the `[lint]` table:

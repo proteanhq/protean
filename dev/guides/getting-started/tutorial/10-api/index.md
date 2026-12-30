@@ -133,12 +133,12 @@ Each endpoint that creates an aggregate follows the same steps:
 ```
 # fragment
 class AddBook(Command, part_of=Book):
-    book_id: Identifier(identifier=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price_amount: Float(required=True)
-    description: Text()
+    book_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price_amount: float
+    description: str | None = None
 ```
 
 The command handlers create the `Book` and the `Order` with the id the command carries, so the endpoint returns the id it generated. When commands run in the background (Chapter 12), `domain.process()` returns the command's position in the event store or `None`, and the endpoint still returns the id of the new aggregate.

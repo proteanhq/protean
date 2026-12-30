@@ -162,14 +162,14 @@ class ExternalServiceUnavailable(Exception):
 
 
 class Order(Aggregate):
-    sku: String(max_length=20, required=True)
-    quantity: Integer(required=True)
+    sku: str = field(max_length=20)
+    quantity: int
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    sku: String(max_length=20, required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    sku: str = field(max_length=20)
+    quantity: int
 
 
 def reserve_stock(event):

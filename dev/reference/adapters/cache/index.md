@@ -102,14 +102,14 @@ So code reads the same on either adapter:
 import math
 
 from protean import Domain, Projection
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="CacheTTL")
 
 
 class Dashboard(Projection, cache="default"):
-    user_id: Identifier(identifier=True)
-    summary: String()
+    user_id: str = auto(identifier=True)
+    summary: str | None = None
 
 
 domain.init()

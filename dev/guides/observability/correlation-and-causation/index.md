@@ -14,6 +14,8 @@ Protean generates and propagates correlation and causation IDs automatically. No
 Take a small order domain. The command handler for `PlaceOrder` raises `OrderPlaced`. An event handler reacts to `OrderPlaced` by dispatching `ConfirmOrder`:
 
 ```
+from typing import Any
+
 from protean import (
     Aggregate,
     Command,
@@ -24,32 +26,32 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Dict, Identifier, List, String
+from protean.fields import field
 
 domain = Domain(name="Shipping")
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
-    status: String(default="PLACED")
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    status: str = "PLACED"
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ConfirmOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderConfirmed(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -107,6 +109,8 @@ def place_order_from_gateway(items):
 When using the `DomainContextMiddleware` with FastAPI, the middleware extracts `X-Correlation-ID` (falling back to `X-Request-ID`) from the incoming request and stores it in the global context. `current_domain.process()` reads the ID from the global context automatically:
 
 ```
+from typing import Any
+
 from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
 

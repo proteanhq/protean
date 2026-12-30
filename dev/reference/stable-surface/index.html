@@ -6165,7 +6165,7 @@ no is named as the predicate itself (<code>abstract</code>, <code>auto_add_id_fi
 such as <code>placed_at: datetime</code>, is the documented default. A field function also
 works in the annotation position:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">placed_at</span><span class="p">:</span> <span class="n">DateTime</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">placed_at</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span>
 </code></pre></div>
 <p>Every style works under PEP 563 (<code>from __future__ import annotations</code>) for a
 field that a field function or <code>field()</code> declares. Protean evaluates each

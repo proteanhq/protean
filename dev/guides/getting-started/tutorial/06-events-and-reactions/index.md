@@ -13,10 +13,10 @@ When a book is added to the catalog, we want to record that fact as a **domain e
 ```
 # fragment
 class BookAdded(Event, part_of=Book):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price_amount: Float()
+    book_id: str
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price_amount: float | None = None
 ```
 
 ## Raising Events from Aggregates
@@ -26,11 +26,11 @@ Events are raised inside aggregate methods using `self.raise_()`:
 ```
 # fragment
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: Money | None = None
+    description: str | None = None
 
     def add_to_catalog(self):
         """Raise a BookAdded event to notify the rest of the system."""
@@ -51,18 +51,16 @@ Let's also raise events from the Order aggregate:
 ```
 # fragment
 class Order(Aggregate):
-    customer_name: String(max_length=150, required=True)
-    status: String(
-        max_length=20, choices=OrderStatus, default=OrderStatus.PENDING.value
-    )
-    items = HasMany("OrderItem")
+    customer_name: str = field(max_length=150)
+    status: OrderStatus = OrderStatus.PENDING
+    items: list["OrderItem"] = field(default_factory=list)
 
     def confirm(self):
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
         self.raise_(OrderConfirmed(order_id=self.id, customer_name=self.customer_name))
 
     def ship(self):
-        self.status = OrderStatus.SHIPPED.value
+        self.status = OrderStatus.SHIPPED
         self.raise_(OrderShipped(order_id=self.id, customer_name=self.customer_name))
 ```
 
@@ -71,13 +69,13 @@ And define the Order events:
 ```
 # fragment
 class OrderConfirmed(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(max_length=150, required=True)
+    order_id: str
+    customer_name: str = field(max_length=150)
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(max_length=150, required=True)
+    order_id: str
+    customer_name: str = field(max_length=150)
 ```
 
 ## The Inventory Aggregate
@@ -87,9 +85,9 @@ Before we build the event handler, we need an aggregate for it to create. Let's 
 ```
 # fragment
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    quantity: Integer(default=0)
+    book_id: str
+    title: str = field(max_length=200)
+    quantity: int = 0
 
     def adjust_stock(self, amount: int):
         self.quantity += amount
@@ -143,26 +141,26 @@ Just like Chapter 5, we define commands and handlers for every state change. Her
 ```
 # fragment
 class AddBook(Command, part_of=Book):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price_amount: Float(required=True)
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price_amount: float
+    description: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_name: String(max_length=150, required=True)
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
-    unit_price_amount: Float(required=True)
+    customer_name: str = field(max_length=150)
+    book_title: str = field(max_length=200)
+    quantity: int
+    unit_price_amount: float
 
 
 class ConfirmOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ShipOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 ```
 
 And the command handlers that orchestrate the flow:
@@ -171,7 +169,7 @@ And the command handlers that orchestrate the flow:
 # fragment
 class BookCommandHandler(CommandHandler, part_of=Book):
     @handle(AddBook)
-    def add_book(self, command: AddBook) -> Identifier:
+    def add_book(self, command: AddBook) -> str:
         book = Book(
             title=command.title,
             author=command.author,
@@ -188,7 +186,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
-    def place_order(self, command: PlaceOrder) -> Identifier:
+    def place_order(self, command: PlaceOrder) -> str:
         order = Order(
             customer_name=command.customer_name,
             items=[
@@ -265,7 +263,7 @@ if __name__ == "__main__":
 
         # Verify final state
         order = current_domain.repository_for(Order).get(order_id)
-        assert order.status == "SHIPPED"
+        assert order.status is OrderStatus.SHIPPED
         assert len(order.items) == 1
 
         print("\nAll checks passed!")
@@ -321,8 +319,7 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.fields import Float, HasMany, Identifier, Integer, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain()
@@ -332,16 +329,16 @@ domain.config["event_processing"] = "sync"
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: Money | None = None
+    description: str | None = None
 
     def add_to_catalog(self):
         """Raise a BookAdded event to notify the rest of the system."""
@@ -358,10 +355,10 @@ class Book(Aggregate):
 
 
 class BookAdded(Event, part_of=Book):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price_amount: Float()
+    book_id: str
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price_amount: float | None = None
 
 
 
@@ -373,45 +370,43 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=150, required=True)
-    status: String(
-        max_length=20, choices=OrderStatus, default=OrderStatus.PENDING.value
-    )
-    items = HasMany("OrderItem")
+    customer_name: str = field(max_length=150)
+    status: OrderStatus = OrderStatus.PENDING
+    items: list["OrderItem"] = field(default_factory=list)
 
     def confirm(self):
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
         self.raise_(OrderConfirmed(order_id=self.id, customer_name=self.customer_name))
 
     def ship(self):
-        self.status = OrderStatus.SHIPPED.value
+        self.status = OrderStatus.SHIPPED
         self.raise_(OrderShipped(order_id=self.id, customer_name=self.customer_name))
 
 
 
 
 class OrderItem(Entity, part_of=Order):
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
-    unit_price = ValueObjectField(Money)
+    book_title: str = field(max_length=200)
+    quantity: int
+    unit_price: Money | None = None
 
 
 class OrderConfirmed(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(max_length=150, required=True)
+    order_id: str
+    customer_name: str = field(max_length=150)
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(max_length=150, required=True)
+    order_id: str
+    customer_name: str = field(max_length=150)
 
 
 
 
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    quantity: Integer(default=0)
+    book_id: str
+    title: str = field(max_length=200)
+    quantity: int = 0
 
     def adjust_stock(self, amount: int):
         self.quantity += amount
@@ -451,33 +446,33 @@ class OrderEventHandler(EventHandler, part_of=Order):
 
 
 class AddBook(Command, part_of=Book):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price_amount: Float(required=True)
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price_amount: float
+    description: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_name: String(max_length=150, required=True)
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
-    unit_price_amount: Float(required=True)
+    customer_name: str = field(max_length=150)
+    book_title: str = field(max_length=200)
+    quantity: int
+    unit_price_amount: float
 
 
 class ConfirmOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ShipOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 
 
 class BookCommandHandler(CommandHandler, part_of=Book):
     @handle(AddBook)
-    def add_book(self, command: AddBook) -> Identifier:
+    def add_book(self, command: AddBook) -> str:
         book = Book(
             title=command.title,
             author=command.author,
@@ -494,7 +489,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
-    def place_order(self, command: PlaceOrder) -> Identifier:
+    def place_order(self, command: PlaceOrder) -> str:
         order = Order(
             customer_name=command.customer_name,
             items=[
@@ -568,7 +563,7 @@ if __name__ == "__main__":
 
         # Verify final state
         order = current_domain.repository_for(Order).get(order_id)
-        assert order.status == "SHIPPED"
+        assert order.status is OrderStatus.SHIPPED
         assert len(order.items) == 1
 
         print("\nAll checks passed!")

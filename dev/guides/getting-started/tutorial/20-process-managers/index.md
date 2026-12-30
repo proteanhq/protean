@@ -20,9 +20,9 @@ First, we need a `Shipment` aggregate to represent shipments. Add it to `bookshe
 ```
 # fragment
 class Shipment(Aggregate):
-    order_id: Identifier(required=True)
-    status: String(max_length=20, default="PENDING")
-    tracking_number: String(max_length=50)
+    order_id: str
+    status: str = field(max_length=20, default="PENDING")
+    tracking_number: str | None = field(max_length=50, default=None)
 
     def create_shipment(self, address: str):
         """Attempt to create a shipment. May fail if address is invalid."""
@@ -57,9 +57,9 @@ class OrderFulfillmentPM(
 ):
     """Coordinates the order fulfillment workflow across aggregates."""
 
-    order_id: Identifier(required=True)
-    items = List(content_type=Dict)
-    awaiting_titles = List(content_type=String)
+    order_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    awaiting_titles: list[str] = field(default_factory=list)
 
     @handle(OrderConfirmed, start=True, correlate="order_id")
     def on_order_confirmed(self, event: OrderConfirmed):
@@ -220,6 +220,8 @@ In the next chapter, we will explore advanced query patterns for building a rich
 bookshelf.py after chapter 20
 
 ```
+from typing import Any
+
 from protean import (
     Aggregate,
     Command,
@@ -232,8 +234,7 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Dict, Float, HasMany, Identifier, Integer, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain()
@@ -242,15 +243,15 @@ domain.config["event_processing"] = "sync"
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=150, required=True)
-    status: String(max_length=20, default="PENDING")
-    shipping_address: String(max_length=500)
-    items = HasMany("OrderItem")
+    customer_name: str = field(max_length=150)
+    status: str = field(max_length=20, default="PENDING")
+    shipping_address: str | None = field(max_length=500, default=None)
+    items: list["OrderItem"] = field(default_factory=list)
 
     def quantities_by_title(self) -> dict[str, int]:
         """Total quantity per book, adding up lines for the same title."""
@@ -280,18 +281,19 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
-    unit_price = ValueObjectField(Money)
+    book_title: str = field(max_length=200)
+    quantity: int
+    unit_price: Money | None = None
 
 
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    quantity: Integer(default=0)
-    reserved_order_ids = List(content_type=String)
-    reserved_quantities = Dict()  # order id -> copies held for that order
-    released_order_ids = List(content_type=String)
+    book_id: str
+    title: str = field(max_length=200)
+    quantity: int = 0
+    reserved_order_ids: list[str] = field(default_factory=list)
+    # order id -> copies held for that order
+    reserved_quantities: dict[str, Any] | list[Any] = field(default_factory=dict)
+    released_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id: str, amount: int):
         if self.quantity < amount:
@@ -325,9 +327,9 @@ class Inventory(Aggregate):
 
 
 class Shipment(Aggregate):
-    order_id: Identifier(required=True)
-    status: String(max_length=20, default="PENDING")
-    tracking_number: String(max_length=50)
+    order_id: str
+    status: str = field(max_length=20, default="PENDING")
+    tracking_number: str | None = field(max_length=50, default=None)
 
     def create_shipment(self, address: str):
         """Attempt to create a shipment. May fail if address is invalid."""
@@ -350,50 +352,50 @@ class Shipment(Aggregate):
 
 # Events
 class OrderConfirmed(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(max_length=150, required=True)
-    items = List(content_type=Dict)
+    order_id: str
+    customer_name: str = field(max_length=150)
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class InventoryReserved(Event, part_of=Inventory):
-    order_id: Identifier(required=True)
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_title: str = field(max_length=200)
+    quantity: int
 
 
 class ShipmentCreated(Event, part_of=Shipment):
-    order_id: Identifier(required=True)
-    tracking_number: String(max_length=50)
+    order_id: str
+    tracking_number: str | None = field(max_length=50, default=None)
 
 
 class ShipmentFailed(Event, part_of=Shipment):
-    order_id: Identifier(required=True)
-    reason: String(max_length=500)
+    order_id: str
+    reason: str | None = field(max_length=500, default=None)
 
 
 # Commands
 class ReserveInventory(Command, part_of=Inventory):
-    order_id: Identifier(required=True)
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_title: str = field(max_length=200)
+    quantity: int
 
 
 class CreateShipment(Command, part_of=Shipment):
-    order_id: Identifier(required=True)
-    address: String(max_length=500)
+    order_id: str
+    address: str | None = field(max_length=500, default=None)
 
 
 class CompleteOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ReleaseInventory(Command, part_of=Inventory):
-    order_id: Identifier(required=True)
-    book_title: String(max_length=200, required=True)
+    order_id: str
+    book_title: str = field(max_length=200)
 
 
 class OrderFulfillmentPM(
@@ -402,9 +404,9 @@ class OrderFulfillmentPM(
 ):
     """Coordinates the order fulfillment workflow across aggregates."""
 
-    order_id: Identifier(required=True)
-    items = List(content_type=Dict)
-    awaiting_titles = List(content_type=String)
+    order_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    awaiting_titles: list[str] = field(default_factory=list)
 
     @handle(OrderConfirmed, start=True, correlate="order_id")
     def on_order_confirmed(self, event: OrderConfirmed):

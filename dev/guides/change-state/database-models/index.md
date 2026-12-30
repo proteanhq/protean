@@ -25,9 +25,9 @@ Declare a class on the `DatabaseModel` base with `part_of`:
 
 ```
 class Product(Aggregate):
-    name = String(required=True)
-    description = Text()
-    price = Float()
+    name: str
+    description: str | None = None
+    price: float | None = None
 
 
 class ProductModel(DatabaseModel, part_of=Product, schema_name="products"):
@@ -62,9 +62,9 @@ from elasticsearch.dsl import Text as ESText
 
 
 class Article(Aggregate):
-    title = String(required=True)
-    body = Text()
-    category = String()
+    title: str = field(max_length=255)
+    body: str | None = None
+    category: str | None = field(max_length=255, default=None)
 
 
 class ArticleSearchModel(DatabaseModel, part_of=Article):
@@ -90,8 +90,8 @@ import sqlalchemy as sa
 
 
 class Customer(Aggregate):
-    name = String(max_length=50, required=True)
-    email = String(max_length=254)
+    name: str = field(max_length=50)
+    email: str | None = field(max_length=254, default=None)
 
 
 class CustomerModel(DatabaseModel, part_of=Customer, database_type="sqlite"):
@@ -128,8 +128,8 @@ Register multiple models for the same aggregate, each targeting a different data
 
 ```
 class Customer(Aggregate):
-    name = String(required=True)
-    email = String()
+    name: str
+    email: str | None = None
 
 
 class CustomerWriteModel(

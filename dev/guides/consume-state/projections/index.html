@@ -4928,9 +4928,10 @@ They're the "read side" of CQRS.</p>
 <a href="../projectors/">projectors</a>.</p>
 <h2 id="defining-a-projection">Defining a Projection</h2>
 <p>A projection is a class that subclasses <code>Projection</code>.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Projection</span><span class="p">,</span> <span class="n">ValueObject</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">DateTime</span><span class="p">,</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">Text</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Projection</span><span class="p">,</span> <span class="n">ValueObject</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Inventory"</span><span class="p">)</span>
 
@@ -4938,12 +4939,12 @@ They're the "read side" of CQRS.</p>
 <span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">ProductInventory</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 </span><span class="w">    </span><span class="sd">"""Projection for product inventory data optimized for querying."""</span>
 
-    <span class="n">product_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">description</span><span class="p">:</span> <span class="n">Text</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">price</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">stock_quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-    <span class="n">last_updated</span><span class="p">:</span> <span class="n">DateTime</span><span class="p">()</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">price</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">stock_quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">last_updated</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <h3 id="configuration-options">Configuration Options</h3>
 <p>The <a href="../../../reference/domain-elements/element-bases/#projection"><code>Projection</code></a>
@@ -4959,8 +4960,8 @@ projection has more than 100 records and you query without an explicit
 <code>limit</code> class keyword or use <code>.limit(n)</code> in queries:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Override the default limit on the projection</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">LargeReport</span><span class="p">(</span><span class="n">Projection</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">500</span><span class="p">):</span>
-    <span class="n">report_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">title</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
+    <span class="n">report_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
 
 <span class="c1"># Or override per-query</span>
@@ -4993,19 +4994,17 @@ A field whose type names an entity or an aggregate raises
 field. A quoted name raises once it resolves, when the class statement runs
 or at <code>domain.init()</code>. Declare a value object with the
 fields the projection needs, and use it as the type.</p>
-<p>The database stores a <code>ValueObject</code> field as one column per inner field:</p>
+<p>The database stores a value object field as one column per inner field:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">street</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">city</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+    <span class="n">street</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">city</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderSummary</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">total_amount</span> <span class="o">=</span> <span class="n">Float</span><span class="p">()</span>
-    <span class="n">shipping_address</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span>
-        <span class="n">Address</span>
-    <span class="p">)</span>  <span class="c1"># Stored as shipping_address_street, etc.</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">total_amount</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">shipping_address</span><span class="p">:</span> <span class="n">Address</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Stored as shipping_address_street, etc.</span>
 </code></pre></div>
 <p>A query names an inner field by its path, <code>&lt;field&gt;__&lt;inner field&gt;</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="n">springfield_orders</span> <span class="o">=</span> <span class="p">(</span>
@@ -5016,8 +5015,8 @@ fields the projection needs, and use it as the type.</p>
 </code></pre></div>
 <p>The constructor takes the value object, and <code>from_dict</code> takes a dict of its
 fields. A keyword with a column name, such as <code>shipping_address_city="Pune"</code>, raises a <code>ValidationError</code>
-that says to pass <code>shipping_address=Address(...)</code> instead. A <code>ValueObject</code> field
-declared with <code>required=True</code> must be given when the projection is built.
+that says to pass <code>shipping_address=Address(...)</code> instead. An annotated
+value object field with no default must be given when the projection is built.
 Leaving it out raises <code>ValidationError</code> with <code>{'&lt;field&gt;': ['is required']}</code>.</p>
 <h2 id="querying-projections">Querying Projections</h2>
 <p>Use <code>domain.view_for()</code> to get a read-only interface for any projection:</p>

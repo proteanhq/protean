@@ -8,51 +8,50 @@ The field name `element_type` is reserved, because Protean stores the element's 
 
 ## Field-function annotation style
 
-Fields are declared as type annotations using Protean's field functions:
+A field function can stand in the place of the type, as in `description: String(required=True, max_length=200)`. The example declares that field and the others in the [plain type style](#plain-type-style):
 
 ```
 from protean import Aggregate, Domain, Entity
-from protean.fields import Float, HasMany, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class LineItem(Entity, part_of="Order"):
-    description: String(max_length=200, required=True)
-    quantity: Integer(min_value=1, default=1)
-    unit_price: Float(min_value=0)
+    description: str = field(max_length=200)
+    quantity: int = field(min_value=1, default=1)
+    unit_price: float | None = field(min_value=0, default=None)
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=100, required=True)
-    items = HasMany("LineItem")
+    customer_name: str = field(max_length=100)
+    items: list["LineItem"] = field(default_factory=list)
 ```
 
-This style reads as a declaration ("description IS a String"). It fits domain modeling, where you state what something **is** instead of assigning it a value.
+The field-function annotation reads as a declaration ("description IS a String"). It fits domain modeling, where you state what something **is** instead of assigning it a value.
 
 ## Assignment style
 
-Fields are assigned as class variables, using the same field functions:
+A field function can also be the value of a class variable, as in `name = String(required=True, max_length=100)`. The example declares that field and the others in the [plain type style](#plain-type-style):
 
 ```
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasOne, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class InventoryManager(Entity, part_of="Warehouse"):
-    name = String(max_length=100)
-    warehouse_ref = String()
+    name: str | None = field(max_length=100, default=None)
 
 
 class Warehouse(Aggregate):
-    name = String(max_length=100, required=True)
-    capacity = Integer(min_value=0)
-    manager = HasOne("InventoryManager", via="warehouse_ref")
+    name: str = field(max_length=100)
+    capacity: int | None = field(min_value=0, default=None)
+    manager: "InventoryManager | None" = field(via="warehouse_ref", default=None)
 ```
 
-This style is familiar if you have used Django models or earlier versions of Protean. It reads as "name equals a String with max_length 100." The semantics are identical to annotation style. Both produce the same runtime behavior, validation, and persistence.
+The assignment style is familiar if you have used Django models or earlier versions of Protean. It reads as "name equals a String with max_length 100." The semantics are identical to annotation style. Both produce the same runtime behavior, validation, and persistence.
 
 ## Plain type style
 
@@ -289,13 +288,13 @@ A free-form JSON field holds any JSON value:
 from typing import Any
 
 from protean import Aggregate, Domain
-from protean.fields import String, field
+from protean.fields import field
 
 domain = Domain()
 
 
 class Metric(Aggregate):
-    name: String(max_length=100, required=True)
+    name: str = field(max_length=100)
     score: float = 0.0
     metadata: dict[str, Any] = field(default_factory=dict)
 ```
@@ -484,27 +483,27 @@ ______________________________________________________________________
 
 ## Mixing styles
 
-All three styles can coexist in a single class. Each field is processed according to its form:
+All three styles can coexist in a single class, and Protean processes each field according to its form. The example uses the plain type style for every field:
 
 ```
 from typing import Any
 
 from protean import Aggregate, Domain
-from protean.fields import Boolean, Float, String, field
+from protean.fields import field
 
 domain = Domain()
 
 
 class Product(Aggregate):
-    # Annotation style (recommended)
-    name: String(max_length=50, required=True)
-    sku: String(max_length=20, unique=True)
+    # Text with a length rule
+    name: str = field(max_length=50)
+    sku: str | None = field(max_length=20, unique=True, default=None)
 
-    # Assignment style
-    price = Float(min_value=0)
-    in_stock = Boolean(default=True)
+    # A number rule and a plain default
+    price: float | None = field(min_value=0, default=None)
+    in_stock: bool = True
 
-    # Plain type
+    # Free-form JSON
     metadata: dict[str, Any] = field(default_factory=dict)
 ```
 
@@ -534,14 +533,14 @@ from __future__ import annotations
 from typing import Any
 
 from protean import Aggregate, Domain
-from protean.fields import Float, String, field
+from protean.fields import field
 
 domain = Domain(name="Catalog")
 
 
 class Product(Aggregate):
-    name: String(max_length=50, required=True)
-    price = Float(min_value=0)
+    name: str = field(max_length=50)
+    price: float | None = field(min_value=0, default=None)
     stock: int = field(default=0)
     metadata: dict[str, Any] = field(default_factory=dict)
 ```

@@ -23,8 +23,8 @@ class Customer(
         Index("status"),
     ],
 ):
-    email = String(max_length=255, required=True)
-    status = String(max_length=32, default="active")
+    email: str = field(max_length=255)
+    status: str = field(max_length=32, default="active")
 ```
 
 `Index("email", unique=True)` enforces uniqueness; `Index("status")` is a plain lookup index. That is the whole surface for the common case.
@@ -42,8 +42,8 @@ class Job(
         Index("status", "priority", desc=("priority",)),
     ],
 ):
-    status = String(max_length=32)
-    priority = Integer(default=0)
+    status: str | None = field(max_length=32, default=None)
+    priority: int = 0
 ```
 
 This index supports a query that filters on `status` and returns the highest `priority` first. The database uses the one index for both the filter and the sort.
@@ -64,7 +64,7 @@ class Task(
         Index("status", where=Q(status__in=["pending", "failed"]), name="ix_active"),
     ],
 ):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 ```
 
 Only `pending` and `failed` rows are indexed, not the (usually far larger) completed archive. Partial indexes are honored on PostgreSQL and SQLite. On other backends, Protean drops the predicate with a warning and creates a full index instead, so your declaration stays portable.
@@ -82,8 +82,8 @@ class Job(
         Index("status", include=("priority",), name="ix_status_cover"),
     ],
 ):
-    status = String(max_length=32)
-    priority = Integer()
+    status: str | None = field(max_length=32, default=None)
+    priority: int | None = None
 ```
 
 Covering columns are honored on PostgreSQL and SQL Server; elsewhere they are dropped (with a warning).
@@ -96,13 +96,13 @@ Entities accept the same `indexes=` option as aggregates:
 
 ```
 class Order(Aggregate):
-    customer_id = String(max_length=64)
-    items = HasMany("LineItem")
+    customer_id: str | None = field(max_length=64, default=None)
+    items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of=Order, indexes=[Index("sku", unique=True)]):
-    sku = String(max_length=64)
-    quantity = Integer()
+    sku: str | None = field(max_length=64, default=None)
+    quantity: int | None = None
 ```
 
 ______________________________________________________________________
@@ -119,9 +119,9 @@ Projections are read-optimized query models, so they are often the most importan
 
 ```
 class OrderSummary(Projection, indexes=[Index("status"), Index("customer_id")]):
-    id = Identifier(identifier=True)
-    status = String(max_length=32)
-    customer_id = String(max_length=64)
+    id: str = auto(identifier=True)
+    status: str | None = field(max_length=32, default=None)
+    customer_id: str | None = field(max_length=64, default=None)
 ```
 
 Database-backed projections get the indexes at table creation. Cache-backed projections (for example a Redis-backed projection) silently ignore them.
@@ -141,9 +141,9 @@ ACTIVE_TASKS = Index(
 
 
 class Task(Aggregate, indexes=[ACTIVE_TASKS, Index("correlation_id")]):
-    status = String(max_length=32)
-    priority = Integer(default=0)
-    correlation_id = String(max_length=64)
+    status: str | None = field(max_length=32, default=None)
+    priority: int = 0
+    correlation_id: str | None = field(max_length=64, default=None)
 ```
 
 ______________________________________________________________________
@@ -154,7 +154,7 @@ For an index the portable API cannot express (a GIN index on a JSON column, an e
 
 ```
 class Document(Aggregate):
-    data = Dict()
+    data: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class DocumentModel(

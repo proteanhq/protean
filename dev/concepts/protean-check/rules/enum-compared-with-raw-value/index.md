@@ -47,7 +47,7 @@ Flagged. The method compares the `status` field with a text:
 from enum import Enum
 
 from protean import Aggregate, Domain
-from protean.fields import Identifier
+from protean.fields import auto
 
 domain = Domain(name="app")
 
@@ -58,7 +58,7 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
     status: OrderStatus = OrderStatus.DRAFT
 
     def is_shipped(self) -> bool:
@@ -79,7 +79,7 @@ Compliant. The method compares the field with the member:
 from enum import Enum
 
 from protean import Aggregate, Domain
-from protean.fields import Identifier
+from protean.fields import auto
 
 domain = Domain(name="app")
 
@@ -90,7 +90,7 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
     status: OrderStatus = OrderStatus.DRAFT
 
     def is_shipped(self) -> bool:
@@ -110,7 +110,7 @@ Suppress the rule for one element with `suppress_checks`:
 from enum import Enum
 
 from protean import Aggregate, Domain
-from protean.fields import Identifier
+from protean.fields import auto
 
 domain = Domain(name="app")
 
@@ -121,7 +121,7 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate, suppress_checks=["ENUM_COMPARED_WITH_RAW_VALUE"]):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
     status: OrderStatus = OrderStatus.DRAFT
 
     def is_shipped(self) -> bool:

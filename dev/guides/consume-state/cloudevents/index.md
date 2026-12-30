@@ -12,7 +12,6 @@ Any Protean `Message` can be serialized to a CloudEvents v1.0 JSON object. Here 
 
 ```
 from protean import Aggregate, Domain, Event
-from protean.fields import Float, Identifier
 from protean.utils.eventing import Message
 
 domain = Domain(name="MyApp")
@@ -20,14 +19,14 @@ domain.config["source_uri"] = "https://orders.example.com"
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    customer_id: str
+    total: float
 
     def place(self):
         self.raise_(
@@ -152,15 +151,15 @@ When consuming events from a non-Protean system, the `type` string won't match a
 ```
 # fragment
 class ImportedOrder(Aggregate):
-    external_id: Identifier(required=True)
-    source: String(required=True)
-    subject: String()
+    external_id: str
+    source: str
+    subject: str | None = None
 
 
 class ImportOrder(Command, part_of=ImportedOrder):
-    external_id: Identifier(required=True)
-    source: String(required=True)
-    subject: String()
+    external_id: str
+    source: str
+    subject: str | None = None
 
 
 class ExternalOrderSubscriber(Subscriber, stream="external-orders"):

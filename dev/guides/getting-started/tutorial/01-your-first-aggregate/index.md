@@ -35,23 +35,23 @@ Let's define a `Book`:
 # fragment
 from protean import Aggregate, Domain
 
-from protean.fields import Float, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price: Float()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: float | None = None
 ```
 
 Notice that:
 
 - `Book` inherits from `Aggregate`, and `domain.init()` registers it with the domain.
-- **Fields** define the aggregate's data. `String` and `Float` are two of the many field types Protean provides.
-- `required=True` means the field must be present when creating a `Book`. `max_length` constrains the string length.
+- **Fields** define the aggregate's data. Each annotation, such as `str` or `float`, states the type of a field.
+- `title` and `author` have no default, so they must be present when creating a `Book`. `isbn` and `price` default to `None`. `max_length` constrains the string length.
 - Every aggregate automatically gets an `id` field, a unique identifier generated for you.
 
 ## Creating a Book
@@ -179,16 +179,16 @@ bookshelf.py after chapter 1
 ```
 from protean import Aggregate, Domain
 
-from protean.fields import Float, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price: Float()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: float | None = None
 
 
 

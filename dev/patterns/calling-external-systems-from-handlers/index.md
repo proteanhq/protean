@@ -38,7 +38,7 @@ from datetime import UTC, datetime
 import httpx
 
 from protean import Aggregate, Domain, Event, EventHandler, current_domain, handle
-from protean.fields import DateTime, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Orders")
 
@@ -50,19 +50,19 @@ def post_to_partner(payload: dict) -> None:
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    confirmed_at: DateTime(required=True)
+    order_id: str
+    confirmed_at: datetime
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    status: String(default="PLACED")
-    fulfilment_status: String(default="PENDING")
-    confirmed_at: DateTime()
+    order_id: str = auto(identifier=True)
+    status: str = "PLACED"
+    fulfilment_status: str = "PENDING"
+    confirmed_at: datetime | None = None
 
     @classmethod
     def place(cls, order_id):
@@ -155,21 +155,21 @@ FLAGS_FOR_TIER = {
 
 
 class SubscriberSyncRequested(Event, part_of="Subscriber"):
-    subscriber_id: Identifier(required=True)
+    subscriber_id: str
 
 
 class ProfileSnapshotStored(Event, part_of="ProfileSnapshot"):
-    snapshot_id: Identifier(required=True)
-    subscriber_id: Identifier(required=True)
+    snapshot_id: str
+    subscriber_id: str
 
 
 class ProfileSnapshot(Aggregate):
-    snapshot_id: Auto(identifier=True)
-    subscriber_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True)
-    tier: String(required=True)
-    seats: Integer(required=True)
+    snapshot_id: str = auto(identifier=True)
+    subscriber_id: str
+    email: str
+    name: str
+    tier: str
+    seats: int
 
     @classmethod
     def from_payload(cls, subscriber_id, payload):
@@ -190,13 +190,13 @@ class ProfileSnapshot(Aggregate):
 
 
 class Subscriber(Aggregate):
-    subscriber_id: Identifier(identifier=True)
-    email: String()
-    name: String()
-    tier: String(default="free")
-    seats: Integer(default=1)
-    flags: List(content_type=String)
-    applied_snapshot_ids: List(content_type=String)
+    subscriber_id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
+    tier: str = "free"
+    seats: int = 1
+    flags: list[str] = field(default_factory=list)
+    applied_snapshot_ids: list[str] = field(default_factory=list)
 
     def request_sync(self):
         self.raise_(SubscriberSyncRequested(subscriber_id=self.subscriber_id))
@@ -244,8 +244,8 @@ Persisting the snapshot and giving it an identity keeps the payload out of the e
 
 ```
 class ApplyProfileSnapshot(Command, part_of=Subscriber):
-    subscriber_id: Identifier(identifier=True)
-    snapshot_id: Identifier(required=True)
+    subscriber_id: str = field(identifier=True)
+    snapshot_id: str
 
 
 class ProfileSnapshotHandler(EventHandler, part_of=ProfileSnapshot):
@@ -290,21 +290,21 @@ A notification dispatcher sends a message through a channel, then records whethe
 
 ```
 class NotificationDispatchStarted(Event, part_of="Notification"):
-    notification_id: Identifier(required=True)
-    recipient: String(required=True)
-    body: String(required=True)
+    notification_id: str
+    recipient: str
+    body: str
 
 
 class RecordDispatchResult(Command, part_of="Notification"):
-    notification_id: Identifier(identifier=True)
-    status: String(required=True)
+    notification_id: str = field(identifier=True)
+    status: str
 
 
 class Notification(Aggregate):
-    notification_id: Identifier(identifier=True)
-    recipient: String(required=True)
-    body: String(required=True)
-    status: String(default="PENDING")
+    notification_id: str = auto(identifier=True)
+    recipient: str
+    body: str
+    status: str = "PENDING"
 
     def start_dispatch(self):
         self.status = "DISPATCHING"
@@ -363,13 +363,13 @@ VALIDATOR_URL = "https://address-validator.example.com/normalize"
 
 
 class AddressSubmitted(Event, part_of="Customer"):
-    customer_id: Identifier(required=True)
-    raw_address: String(required=True)
+    customer_id: str
+    raw_address: str
 
 
 class Customer(Aggregate):
-    customer_id: Identifier(identifier=True)
-    address: String()
+    customer_id: str = auto(identifier=True)
+    address: str | None = None
 
     def submit_address(self, raw_address):
         self.raise_(

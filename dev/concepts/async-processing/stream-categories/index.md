@@ -98,7 +98,7 @@ Commands are routed by their target aggregate's stream category too. They go to 
 
 ```
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
     # Routes to Order's command stream ("ecommerce::order:command")
 ```
 
@@ -112,7 +112,7 @@ An event handler subscribes to its aggregate's stream category by default:
 
 ```
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 handled_orders = []
@@ -152,8 +152,8 @@ When an event on one aggregate's stream must change another aggregate, the handl
 
 ```
 class Order(Aggregate):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    product_id: str
+    quantity: int
 
     def ship(self):
         self.raise_(
@@ -166,15 +166,15 @@ class Order(Aggregate):
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    in_stock: Integer(required=True)
-    applied_order_ids: List(content_type=String)
+    product_id: str = auto(identifier=True)
+    in_stock: int
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reduce_stock(self, order_id, quantity):
         self.in_stock -= quantity
@@ -182,9 +182,9 @@ class Inventory(Aggregate):
 
 
 class ReduceStock(Command, part_of=Inventory):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 ```
 
 The event handler on `Order` issues the command, and Inventory's command handler applies it:
@@ -291,8 +291,8 @@ For event-sourced aggregates (marked with `event_sourced=True`), stream categori
 
 ```
 class Account(Aggregate, event_sourced=True):
-    account_number: String(required=True)
-    balance: Float(default=0.0)
+    account_number: str
+    balance: float = 0.0
 ```
 
 In event-sourced aggregates:
@@ -419,7 +419,7 @@ class Order(Aggregate): ...
 
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderNotificationHandler(EventHandler, part_of=Order): ...
@@ -451,7 +451,7 @@ class Product(Aggregate): ...
 
 
 class SalesDashboard(Projection):
-    dashboard_id: Identifier(identifier=True)
+    dashboard_id: str = auto(identifier=True)
 
 
 class SalesDashboardProjector(

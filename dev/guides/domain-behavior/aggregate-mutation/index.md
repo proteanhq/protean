@@ -13,20 +13,20 @@ An Application Service (or another element from the Application Layer, like [Com
 ```
 from protean import Aggregate, Domain, Event, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier
+from protean.fields import field
 
 banking = Domain()
 
 
 class AccountWithdrawn(Event, part_of="Account"):
-    account_number: Identifier(required=True)
-    amount: Float(required=True)
+    account_number: str
+    amount: float
 
 
 class Account(Aggregate):
-    account_number: Identifier(required=True, unique=True)
-    balance: Float()
-    overdraft_limit: Float(default=0.0)
+    account_number: str = field(max_length=50, unique=True)
+    balance: float | None = None
+    overdraft_limit: float = 0.0
 
     @invariant.post
     def balance_must_be_greater_than_or_equal_to_overdraft_limit(self):
@@ -49,9 +49,9 @@ You change state within an aggregate by updating its attributes.
 
 ```
 class Account(Aggregate):
-    account_number: Identifier(required=True, unique=True)
-    balance: Float()
-    overdraft_limit: Float(default=0.0)
+    account_number: str = field(max_length=50, unique=True)
+    balance: float | None = None
+    overdraft_limit: float = 0.0
 
     @invariant.post
     def balance_must_be_greater_than_or_equal_to_overdraft_limit(self):
@@ -120,15 +120,15 @@ For **event-sourced aggregates**, state is never mutated directly in business me
 
 ```
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate, event_sourced=True):
-    status: String(max_length=20, default="PENDING")
+    status: str = field(max_length=20, default="PENDING")
 
     @classmethod
     def place(cls):

@@ -60,13 +60,22 @@ MSSQL supports some of the [`Index`](https://docs.proteanhq.com/dev/reference/do
 SQL Server rejects an unbounded `VARCHAR` in a primary key or a unique constraint. Protean gives every string identifier column a length, so `String(identifier=True, max_length=None)` becomes `VARCHAR(255)`. A unique column can still have no length. When a field function such as `String()` declares that column, Protean raises `IncorrectUsageError` with the field's name as it generates the schema. For a unique field annotated `str`, [the length rule](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md) raises earlier, at registration. Without these checks, the database fails with its own message about a column being invalid as a key:
 
 ```
+from enum import Enum
+
+
 class User(Aggregate):
-    email: String(max_length=255, unique=True)  # length is required here
-    bio: String(max_length=None)  # fine, not a key column
+    # length is required here
+    email: str | None = field(max_length=255, unique=True, default=None)
+    bio: str | None = field(max_length=None, default=None)  # fine, not a key column
+
+
+class CouponCode(Enum):
+    SPRING = "SPRING"
+    SUMMER = "SUMMER"
 
 
 class Coupon(Aggregate):
-    code: String(max_length=None, unique=True)  # raises: a key column with no length
+    code: CouponCode = field(unique=True)  # raises: a key column with no length
 ```
 
 `String()` has a default `max_length` of 255, so it is a valid key column. A field that is not the identifier and sets `max_length=None` gets a column with no length. That is fine on MSSQL as an ordinary column. Protean raises `IncorrectUsageError` when that column is `unique=True` or is a key column of a declared `Index`. An Enum field with `str` values takes no `max_length`, so it cannot be a key column.
@@ -119,7 +128,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import mssql
 
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Accounts")
 domain.config["databases"]["default"] = {
@@ -133,8 +142,8 @@ domain.config["databases"]["default"] = {
 
 
 class User(Aggregate):
-    name: String(max_length=100)
-    email: String(max_length=255)
+    name: str | None = field(max_length=100, default=None)
+    email: str | None = field(max_length=255, default=None)
 
 
 class UserModel(DatabaseModel, part_of=User):

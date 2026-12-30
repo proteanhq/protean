@@ -120,7 +120,7 @@ You can supply a custom SQLAlchemy Model to replace the one Protean generates in
 import sqlalchemy as sa
 
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Accounts")
 domain.config["databases"]["default"] = {
@@ -130,8 +130,8 @@ domain.config["databases"]["default"] = {
 
 
 class User(Aggregate):
-    name: String(max_length=100)
-    email: String(max_length=255)
+    name: str | None = field(max_length=100, default=None)
+    email: str | None = field(max_length=255, default=None)
 
 
 class UserModel(DatabaseModel, part_of=User):

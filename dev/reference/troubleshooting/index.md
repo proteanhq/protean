@@ -20,15 +20,15 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="Sales")
 
 
 class Order(Aggregate):
-    customer_id: String(required=True)
-    total: Float(min_value=0)
-    status: String(default="new")
+    customer_id: str
+    total: float | None = field(min_value=0, default=None)
+    status: str = "new"
 
     def place(self):
         self.status = "placed"
@@ -38,11 +38,11 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id: String(required=True)
+    customer_id: str
 ```
 
 ______________________________________________________________________
@@ -107,9 +107,9 @@ Events must be raised with `self.raise_()` inside an aggregate method:
 ```
 # fragment
 class Order(Aggregate):
-    customer_id: String(required=True)
-    total: Float(min_value=0)
-    status: String(default="new")
+    customer_id: str
+    total: float | None = field(min_value=0, default=None)
+    status: str = "new"
 
     def place(self):
         self.status = "placed"
@@ -199,8 +199,8 @@ ______________________________________________________________________
 ```
 # fragment
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    status: String()
+    order_id: str = auto(identifier=True)
+    status: str | None = None
 
 
 class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):

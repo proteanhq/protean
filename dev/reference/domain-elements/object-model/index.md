@@ -12,15 +12,15 @@ Options are passed as class keywords on the class statement:
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain(name="Accounts")
 
 
 class User(Aggregate, stream_category="account"):
-    first_name: String(max_length=50)
-    last_name: String(max_length=50)
-    age: Integer()
+    first_name: str | None = field(max_length=50, default=None)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int | None = None
 ```
 
 ```

@@ -75,7 +75,7 @@ from datetime import UTC, datetime
 from enum import Enum
 
 from protean import Aggregate, ApplicationService, Domain, Event, apply
-from protean.fields import Auto, DateTime, Float, Identifier, String
+from protean.fields import auto
 
 compliance = Domain(name="Compliance")
 
@@ -87,46 +87,43 @@ class VerificationStatus(Enum):
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id = Identifier()
-    holder_name = String()
-    email = String()
+    account_id: str | None = None
+    holder_name: str | None = None
+    email: str | None = None
 
 
 class IdentityVerified(Event, part_of="Account"):
-    account_id = Identifier()
-    verification_level = String()
-    verified_at = DateTime()
-    verified_by = String()
+    account_id: str | None = None
+    verification_level: str | None = None
+    verified_at: datetime | None = None
+    verified_by: str | None = None
 
 
 class TransactionLimitChanged(Event, part_of="Account"):
-    account_id = Identifier()
-    previous_limit = Float()
-    new_limit = Float()
-    reason = String()
+    account_id: str | None = None
+    previous_limit: float | None = None
+    new_limit: float | None = None
+    reason: str | None = None
 
 
 class AccountSuspended(Event, part_of="Account"):
-    account_id = Identifier()
-    reason = String()
-    suspended_at = DateTime()
+    account_id: str | None = None
+    reason: str | None = None
+    suspended_at: datetime | None = None
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id = Auto(identifier=True)
-    holder_name = String()
-    email = String()
-    verification_status = String(
-        choices=VerificationStatus,
-        default=VerificationStatus.UNVERIFIED.value,
-    )
-    verification_level = String()
-    verified_at = DateTime()
-    verified_by = String()
-    daily_transaction_limit = Float(default=1000.00)
-    status = String(default="active")
-    suspended_at = DateTime()
-    suspension_reason = String()
+    account_id: str = auto(identifier=True)
+    holder_name: str | None = None
+    email: str | None = None
+    verification_status: VerificationStatus = VerificationStatus.UNVERIFIED
+    verification_level: str | None = None
+    verified_at: datetime | None = None
+    verified_by: str | None = None
+    daily_transaction_limit: float = 1000.00
+    status: str = "active"
+    suspended_at: datetime | None = None
+    suspension_reason: str | None = None
 
     @classmethod
     def open(cls, account_id: str, holder_name: str, email: str) -> Account:
@@ -176,13 +173,13 @@ class Account(Aggregate, event_sourced=True):
         self.account_id = event.account_id
         self.holder_name = event.holder_name
         self.email = event.email
-        self.verification_status = VerificationStatus.UNVERIFIED.value
+        self.verification_status = VerificationStatus.UNVERIFIED
         self.daily_transaction_limit = 1000.00
         self.status = "active"
 
     @apply
     def on_identity_verified(self, event: IdentityVerified) -> None:
-        self.verification_status = VerificationStatus.VERIFIED.value
+        self.verification_status = VerificationStatus.VERIFIED
         self.verification_level = event.verification_level
         self.verified_at = event.verified_at
         self.verified_by = event.verified_by
@@ -194,7 +191,7 @@ class Account(Aggregate, event_sourced=True):
     @apply
     def on_suspended(self, event: AccountSuspended) -> None:
         self.status = "suspended"
-        self.verification_status = VerificationStatus.SUSPENDED.value
+        self.verification_status = VerificationStatus.SUSPENDED
         self.suspended_at = event.suspended_at
         self.suspension_reason = event.reason
 ```
@@ -244,7 +241,7 @@ def inspect_account_at_version_1() -> None:
 
     # State at version 1: just verified, limit still at default
     account_v1 = repo.get("acct-1001", at_version=1)
-    assert account_v1.verification_status == "verified"
+    assert account_v1.verification_status is VerificationStatus.VERIFIED
     assert account_v1.daily_transaction_limit == 1000.00
     assert account_v1.status == "active"
     assert account_v1._version == 1
@@ -260,7 +257,7 @@ def account_at_quarter_end(quarter_end: datetime) -> Account:
     repo = current_domain.repository_for(Account)
     account_at_quarter = repo.get("acct-1001", as_of=quarter_end)
 
-    print(f"Verification: {account_at_quarter.verification_status}")
+    print(f"Verification: {account_at_quarter.verification_status.value}")
     print(f"Limit: {account_at_quarter.daily_transaction_limit}")
     print(f"Version at that time: {account_at_quarter._version}")
     return account_at_quarter

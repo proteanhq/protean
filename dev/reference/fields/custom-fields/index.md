@@ -196,19 +196,16 @@ def parse_color(value: object) -> Color:
 Declare the field with `Custom`, passing the parser and serializer the type needs:
 
 ```
-from pydantic import PlainSerializer, PlainValidator
+from protean.fields import field
 
-from protean.fields import Custom, String
+
+def color_to_hex(color: Color) -> str:
+    return color.hex
 
 
 class Palette(Aggregate, fact_events=True):
-    name: String(required=True)
-    brand: Custom(
-        Color,
-        validators=[PlainValidator(parse_color)],
-        serializers=[PlainSerializer(lambda color: color.hex, return_type=str)],
-        required=True,
-    )
+    name: str
+    brand: Color = field(converter=parse_color, serializer=color_to_hex)
 ```
 
 `brand` now behaves like any other field: `Palette(name="sky", brand="#3366ff")` parses the string into a `Color`, and `brand=Color("#3366FF")` passes an existing instance straight through.

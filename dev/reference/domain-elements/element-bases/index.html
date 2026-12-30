@@ -6741,7 +6741,7 @@
 on that base declares the element. <strong>Class keywords</strong> on the class statement
 set the element's options:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">fact_events</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-    <span class="n">name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
 </code></pre></div>
 <p>All options are accessible at runtime via <code>element.meta_</code>. The
 <code>event_sourced</code> keyword is stored as <code>meta_.is_event_sourced</code>. Each section below,
@@ -6890,12 +6890,12 @@ or when a version is not a string.</p>
    alone, and keep its options on the class statement.</li>
 </ol>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">fact_events</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-    <span class="n">name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">addresses</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"Address"</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">addresses</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"Address"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">User</span><span class="p">):</span>
-    <span class="n">city</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">city</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <p>When two of these name different domains, the class statement raises
 <code>IncorrectUsageError</code>. A concrete class that gets no domain from <code>domain=</code>,
@@ -7015,16 +7015,16 @@ past tense (<code>OrderPlaced</code>, <code>CustomerRegistered</code>).</p>
 <p>The schema version can be declared <strong>either</strong> with the <code>version=</code> class
 keyword <strong>or</strong> with a <code>__version__</code> class attribute (both default to <code>1</code>):</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">status</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span> <span class="n">version</span><span class="o">=</span><span class="mi">2</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderShipped</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="n">__version__</span> <span class="o">=</span> <span class="mi">2</span>  <span class="c1"># class attribute</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <p>Guide: <a href="../../../guides/domain-definition/events/">Events</a> ·
 Reference: <a href="../../compatibility/">Compatibility</a></p>

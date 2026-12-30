@@ -3519,8 +3519,8 @@ detect the impossible state sequence.</p>
 <hr />
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
 <h3 id="step-1-define-a-closed-set-of-states">Step 1: Define a closed set of states</h3>
-<p>Use <code>String(choices=...)</code> to restrict the status field to a known set of
-values. Protean rejects any value not in the list at the field level.</p>
+<p>Annotate the status field with an <code>Enum</code> to restrict it to a known set of
+values. Protean rejects any value outside the <code>Enum</code> at the field level.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 
@@ -3543,68 +3543,65 @@ current state, performs the transition, and raises a domain event.</p>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Auto</span><span class="p">,</span> <span class="n">DateTime</span><span class="p">,</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"OrderStateMachine"</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">total</span> <span class="o">=</span> <span class="n">Float</span><span class="p">()</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPaid</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">total</span> <span class="o">=</span> <span class="n">Float</span><span class="p">()</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderShipped</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">tracking_number</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">tracking_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderDelivered</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">delivered_at</span> <span class="o">=</span> <span class="n">DateTime</span><span class="p">()</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">delivered_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderCancelled</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">reason</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderRefunded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">refund_amount</span> <span class="o">=</span> <span class="n">Float</span><span class="p">()</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">refund_amount</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">status</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span>
-        <span class="n">choices</span><span class="o">=</span><span class="n">OrderStatus</span><span class="p">,</span>
-        <span class="n">default</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="o">.</span><span class="n">value</span><span class="p">,</span>
-    <span class="p">)</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">total</span> <span class="o">=</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
-    <span class="n">tracking_number</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
-    <span class="n">shipped_at</span> <span class="o">=</span> <span class="n">DateTime</span><span class="p">()</span>
-    <span class="n">delivered_at</span> <span class="o">=</span> <span class="n">DateTime</span><span class="p">()</span>
-    <span class="n">cancelled_at</span> <span class="o">=</span> <span class="n">DateTime</span><span class="p">()</span>
-    <span class="n">cancellation_reason</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
-    <span class="n">refunded_at</span> <span class="o">=</span> <span class="n">DateTime</span><span class="p">()</span>
+    <span class="n">status</span><span class="p">:</span> <span class="n">OrderStatus</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
+    <span class="n">tracking_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">shipped_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">delivered_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">cancelled_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">cancellation_reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">refunded_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="c1"># --- Transition: draft → placed ---</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Place this order, moving it from draft to placed."""</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
-                <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Cannot place an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">' status"</span><span class="p">]}</span>
+                <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Cannot place an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">' status"</span><span class="p">]}</span>
             <span class="p">)</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="o">.</span><span class="n">value</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">OrderPlaced</span><span class="p">(</span>
@@ -3618,12 +3615,12 @@ current state, performs the transition, and raises a domain event.</p>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">pay</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Record payment, moving the order from placed to paid."""</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
-                <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Cannot pay an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">' status"</span><span class="p">]}</span>
+                <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Cannot pay an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">' status"</span><span class="p">]}</span>
             <span class="p">)</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PAID</span><span class="o">.</span><span class="n">value</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PAID</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">OrderPaid</span><span class="p">(</span>
@@ -3637,12 +3634,12 @@ current state, performs the transition, and raises a domain event.</p>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">ship</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tracking_number</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Ship this order with the given tracking number."""</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PAID</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PAID</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
-                <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Cannot ship an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">' status"</span><span class="p">]}</span>
+                <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Cannot ship an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">' status"</span><span class="p">]}</span>
             <span class="p">)</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="o">.</span><span class="n">value</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">tracking_number</span> <span class="o">=</span> <span class="n">tracking_number</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">shipped_at</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span>
 
@@ -3657,12 +3654,12 @@ current state, performs the transition, and raises a domain event.</p>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">deliver</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Mark this order as delivered."""</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
-                <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Cannot deliver an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">' status"</span><span class="p">]}</span>
+                <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Cannot deliver an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">' status"</span><span class="p">]}</span>
             <span class="p">)</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DELIVERED</span><span class="o">.</span><span class="n">value</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DELIVERED</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">delivered_at</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
@@ -3676,20 +3673,20 @@ current state, performs the transition, and raises a domain event.</p>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">cancel</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Cancel this order. Only draft or placed orders can be cancelled."""</span>
-        <span class="n">allowed</span> <span class="o">=</span> <span class="p">{</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="o">.</span><span class="n">value</span><span class="p">}</span>
+        <span class="n">allowed</span> <span class="o">=</span> <span class="p">{</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="p">,</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="p">}</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">allowed</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
                 <span class="p">{</span>
                     <span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span>
                         <span class="p">(</span>
-                            <span class="sa">f</span><span class="s2">"Cannot cancel an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">' status; "</span>
+                            <span class="sa">f</span><span class="s2">"Cannot cancel an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">' status; "</span>
                             <span class="s2">"only draft or placed orders can be cancelled"</span>
                         <span class="p">)</span>
                     <span class="p">]</span>
                 <span class="p">}</span>
             <span class="p">)</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CANCELLED</span><span class="o">.</span><span class="n">value</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CANCELLED</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">cancelled_at</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">cancellation_reason</span> <span class="o">=</span> <span class="n">reason</span>
 
@@ -3704,12 +3701,12 @@ current state, performs the transition, and raises a domain event.</p>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">refund</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Refund this order. Only paid orders can be refunded."""</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PAID</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PAID</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
-                <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Cannot refund an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">' status"</span><span class="p">]}</span>
+                <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Cannot refund an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">' status"</span><span class="p">]}</span>
             <span class="p">)</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">REFUNDED</span><span class="o">.</span><span class="n">value</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">REFUNDED</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">refunded_at</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
@@ -3734,17 +3731,17 @@ per-method guards.</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ShipOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">tracking_number</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">tracking_number</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CancelOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">reason</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
@@ -3783,12 +3780,12 @@ calls and no infrastructure:</p>
 
         <span class="n">order</span><span class="o">.</span><span class="n">place</span><span class="p">()</span>
 
-        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="o">.</span><span class="n">value</span>
+        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span>
         <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">_events</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span>
         <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">_events</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">OrderPlaced</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">test_cannot_place_already_placed_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">test_domain</span><span class="p">):</span>
-        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="p">)</span>
 
         <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
             <span class="n">order</span><span class="o">.</span><span class="n">place</span><span class="p">()</span>
@@ -3799,19 +3796,19 @@ calls and no infrastructure:</p>
         <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span> <span class="n">total</span><span class="o">=</span><span class="mf">49.99</span><span class="p">)</span>
 
         <span class="n">order</span><span class="o">.</span><span class="n">place</span><span class="p">()</span>
-        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="o">.</span><span class="n">value</span>
+        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span>
 
         <span class="n">order</span><span class="o">.</span><span class="n">pay</span><span class="p">()</span>
-        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PAID</span><span class="o">.</span><span class="n">value</span>
+        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PAID</span>
 
         <span class="n">order</span><span class="o">.</span><span class="n">ship</span><span class="p">(</span><span class="n">tracking_number</span><span class="o">=</span><span class="s2">"TRK-001"</span><span class="p">)</span>
-        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="o">.</span><span class="n">value</span>
+        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span>
 
         <span class="n">order</span><span class="o">.</span><span class="n">deliver</span><span class="p">()</span>
-        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DELIVERED</span><span class="o">.</span><span class="n">value</span>
+        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DELIVERED</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">test_cannot_ship_cancelled_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">test_domain</span><span class="p">):</span>
-        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="p">)</span>
         <span class="n">order</span><span class="o">.</span><span class="n">cancel</span><span class="p">(</span><span class="n">reason</span><span class="o">=</span><span class="s2">"Customer changed mind"</span><span class="p">)</span>
 
         <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
@@ -3820,7 +3817,7 @@ calls and no infrastructure:</p>
         <span class="k">assert</span> <span class="s2">"Cannot ship an order in 'cancelled' status"</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">test_cancel_not_allowed_after_shipping</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">test_domain</span><span class="p">):</span>
-        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="p">)</span>
 
         <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
             <span class="n">order</span><span class="o">.</span><span class="n">cancel</span><span class="p">(</span><span class="n">reason</span><span class="o">=</span><span class="s2">"Too late"</span><span class="p">)</span>
@@ -3881,20 +3878,20 @@ invariants that run on every mutation to catch anything that slips through:</p>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">invariant</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Auto</span><span class="p">,</span> <span class="n">DateTime</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">status</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="n">OrderStatus</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
-    <span class="n">tracking_number</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
-    <span class="n">shipped_at</span> <span class="o">=</span> <span class="n">DateTime</span><span class="p">()</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">status</span><span class="p">:</span> <span class="n">OrderStatus</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span>
+    <span class="n">tracking_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">shipped_at</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="n">TERMINAL_STATES</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{</span>
-        <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DELIVERED</span><span class="o">.</span><span class="n">value</span><span class="p">,</span>
-        <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CANCELLED</span><span class="o">.</span><span class="n">value</span><span class="p">,</span>
-        <span class="n">OrderStatus</span><span class="o">.</span><span class="n">REFUNDED</span><span class="o">.</span><span class="n">value</span><span class="p">,</span>
+        <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DELIVERED</span><span class="p">,</span>
+        <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CANCELLED</span><span class="p">,</span>
+        <span class="n">OrderStatus</span><span class="o">.</span><span class="n">REFUNDED</span><span class="p">,</span>
     <span class="p">}</span>
 
     <span class="nd">@invariant</span><span class="o">.</span><span class="n">pre</span>
@@ -3902,13 +3899,17 @@ invariants that run on every mutation to catch anything that slips through:</p>
 <span class="w">        </span><span class="sd">"""Safety net: no mutations allowed on orders in terminal states."""</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">TERMINAL_STATES</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
-                <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">' status cannot be modified"</span><span class="p">]}</span>
+                <span class="p">{</span>
+                    <span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span>
+                        <span class="sa">f</span><span class="s2">"Order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">' status cannot be modified"</span>
+                    <span class="p">]</span>
+                <span class="p">}</span>
             <span class="p">)</span>
 
     <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">shipped_order_must_have_tracking</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""A shipped order must always have a tracking number."""</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="o">.</span><span class="n">value</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">tracking_number</span><span class="p">:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">tracking_number</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
                 <span class="p">{</span><span class="s2">"tracking_number"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Shipped orders must have a tracking number"</span><span class="p">]}</span>
             <span class="p">)</span>
@@ -3916,7 +3917,7 @@ invariants that run on every mutation to catch anything that slips through:</p>
     <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">shipped_order_must_have_timestamp</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""A shipped order must always have a shipped_at timestamp."""</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="o">.</span><span class="n">value</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">shipped_at</span><span class="p">:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">shipped_at</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
                 <span class="p">{</span><span class="s2">"shipped_at"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Shipped orders must have a shipped_at timestamp"</span><span class="p">]}</span>
             <span class="p">)</span>
@@ -3946,11 +3947,11 @@ Use both together for comprehensive protection.</p>
 <p><strong>Fix:</strong> Add a guard at the top of every transition method:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">ship</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tracking_number</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PAID</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
+    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PAID</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
-            <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Cannot ship an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">' status"</span><span class="p">]}</span>
+            <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Cannot ship an order in '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">' status"</span><span class="p">]}</span>
         <span class="p">)</span>
-    <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="o">.</span><span class="n">value</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">tracking_number</span> <span class="o">=</span> <span class="n">tracking_number</span>
 </code></pre></div>
 <h3 id="open-ended-status-field">Open-ended status field</h3>
@@ -3962,10 +3963,7 @@ Use both together for comprehensive protection.</p>
 <p>Without <code>choices</code>, the field accepts <code>"shiped"</code> (typo), <code>"DRAFT"</code> (wrong
 case), or <code>"pending_review"</code> (invented state). Use an enum:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">status</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span>
-        <span class="n">choices</span><span class="o">=</span><span class="n">OrderStatus</span><span class="p">,</span>
-        <span class="n">default</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="o">.</span><span class="n">value</span><span class="p">,</span>
-    <span class="p">)</span>
+    <span class="n">status</span><span class="p">:</span> <span class="n">OrderStatus</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span>
 </code></pre></div>
 <h3 id="generic-update_status-method">Generic <code>update_status</code> method</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>

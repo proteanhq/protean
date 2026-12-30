@@ -97,12 +97,12 @@ Failed messages are automatically retried with configurable delays:
 
 ```
 class Order(Aggregate):
-    total: Float(required=True)
+    total: float
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    total: float
 
 
 class OrderEventHandler(
@@ -284,8 +284,8 @@ Or using a profile:
 
 ```
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    total: Float()
+    order_id: str = auto(identifier=True)
+    total: float | None = None
 
 
 class OrderProjector(

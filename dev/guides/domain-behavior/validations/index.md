@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from enum import Enum
 
 from protean import Aggregate, Domain
-from protean.fields import DateTime, Float, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -30,10 +30,10 @@ class AccountType(Enum):
 
 
 class Account(Aggregate):
-    account_number: Integer(required=True, unique=True)
-    account_type: String(required=True, max_length=7, choices=AccountType)
-    balance: Float(default=0.0)
-    opened_at: DateTime(default=utc_now)
+    account_number: int = field(unique=True)
+    account_type: AccountType
+    balance: float = 0.0
+    opened_at: datetime = field(default_factory=utc_now)
 ```
 
 Violating any of these constraints will throw exceptions:
@@ -60,7 +60,7 @@ In [2]: account.account_type = "CHECKING"
 ValidationError: {'account_type': ["Input should be 'SAVINGS' or 'CURRENT'"]}
 ```
 
-Every Protean field also has options that help constrain the field value. For example, we can specify that the field is mandatory with the `required` option and stores a unique value with the `unique` option.
+`field()` also takes options that constrain the field value. For example, `unique=True` declares that no two stored elements hold the same value.
 
 [Field arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md) defines these options, along with `identifier` and `choices`.
 
@@ -68,7 +68,7 @@ Note
 
 Note that some constraints, like uniqueness, will only be enforced when the element is persisted.
 
-Since `Account.account_number` was declared `required` earlier, skipping it will throw an exception:
+`Account.account_number` is annotated `int` and has no default, so leaving it out raises an exception:
 
 ```
 In [5]: account = Account(
@@ -82,20 +82,20 @@ A full list of field types and their options is available in the [Fields](https:
 
 ## In-built Validations
 
-Many field classes in Protean come pre-equipped with basic validations, like length and value.
+`field()` takes basic validations, like length and value.
 
-For example, `Integer` fields have `min_value` and `max_value` validators, while `String` fields have `min_length` and `max_length` validators. These validators are typically activated by supplying them as a parameter during field initialization.
+For example, `int` fields take `min_value` and `max_value`, and `str` fields take `min_length` and `max_length`. Pass each rule as an argument of `field()`.
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True, min_length=3, max_length=50)
-    age: Integer(required=True, min_value=0, max_value=120)
+    name: str = field(min_length=3, max_length=50)
+    age: int = field(min_value=0, max_value=120)
 ```
 
 Violating these constraints results in an immediate exception:
@@ -118,7 +118,7 @@ You can also add validations at the field level by defining custom validators. A
 import re
 
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
@@ -137,8 +137,8 @@ class EmailValidator:
 
 
 class Person(Aggregate):
-    name: String(required=True, max_length=50)
-    email: String(required=True, max_length=254, validators=[EmailValidator()])
+    name: str = field(max_length=50)
+    email: str = field(max_length=254, validators=[EmailValidator()])
 ```
 
 Now, an email address assigned to the field is validated with the custom regex pattern. Protean catches the validator's `ValueError` and raises a `ValidationError` that carries its message under the field name:

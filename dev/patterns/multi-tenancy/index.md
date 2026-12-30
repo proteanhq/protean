@@ -173,25 +173,25 @@ The endpoint reads `g.tenant_id` and stores it on the new order. `Order` is defi
 The `tenant_id` field on aggregates is a **domain modeling decision**. It's how you ensure data belongs to the right tenant:
 
 ```
-from protean.fields import Auto, Float, Identifier, Integer, String
+from protean.fields import auto
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    product_id = Identifier()
-    quantity = Integer(default=1)
-    total = Float()
+    order_id: str
+    customer_id: str
+    product_id: str | None = None
+    quantity: int = 1
+    total: float | None = None
 
 
 class Order(Aggregate):
-    order_id = Auto(identifier=True)
-    tenant_id = String(required=True)
-    customer_id = Identifier(required=True)
-    product_id = Identifier()
-    quantity = Integer(default=1)
-    status = String(default="draft")
-    total = Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    tenant_id: str
+    customer_id: str
+    product_id: str | None = None
+    quantity: int = 1
+    status: str = "draft"
+    total: float = 0.0
 
     def place(self):
         self.status = "placed"
@@ -254,10 +254,10 @@ from protean import handle
 
 
 class Inventory(Aggregate):
-    tenant_id = String(required=True)
-    product_id = Identifier(required=True)
-    available = Integer(default=0)
-    reserved = Integer(default=0)
+    tenant_id: str
+    product_id: str
+    available: int = 0
+    reserved: int = 0
 
     def reserve(self, order_id, quantity):
         self.available -= quantity

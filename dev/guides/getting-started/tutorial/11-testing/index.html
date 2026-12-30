@@ -2996,7 +2996,7 @@ state transitions:</p>
 <h2 id="integration-testing">Integration Testing</h2>
 <p>Test complete flows from command to final state:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.commands</span><span class="w"> </span><span class="kn">import</span> <span class="n">AddBook</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Money</span><span class="p">,</span> <span class="n">Order</span><span class="p">,</span> <span class="n">OrderItem</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Money</span><span class="p">,</span> <span class="n">Order</span><span class="p">,</span> <span class="n">OrderItem</span><span class="p">,</span> <span class="n">OrderStatus</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
 
@@ -3020,7 +3020,7 @@ state transitions:</p>
     <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
 
     <span class="n">saved</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-    <span class="k">assert</span> <span class="n">saved</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"CONFIRMED"</span>
+    <span class="k">assert</span> <span class="n">saved</span><span class="o">.</span><span class="n">status</span> <span class="ow">is</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CONFIRMED</span>
 </code></pre></div>
 <h2 id="running-tests">Running Tests</h2>
 <p>The tests import <code>bookshelf</code>, so pytest needs the project folder on the import

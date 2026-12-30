@@ -84,14 +84,14 @@ Which gives you:
 ```
 # Pattern: Order references Customer by identity
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)  # Just the identity
-    items = HasMany("OrderItem")
-    status: String(default="pending")
-    total: Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    customer_id: str  # Just the identity
+    items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
+    status: str = "pending"
+    total: float = 0.0
 ```
 
-Now the Order knows *which* customer placed it without owning or embedding them. The `Identifier` field holds the identity, a string, integer, or UUID, and nothing more.
+Now the Order knows *which* customer placed it without owning or embedding them. The `customer_id` field holds the identity and nothing more. Its annotation is the type of the Customer's identity, a string, integer, or UUID.
 
 ### When you need data, not the aggregate
 
@@ -103,11 +103,11 @@ The caller already holds the data, so it goes in the command:
 
 ```
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    customer_name: String(required=True)  # Included by the caller
-    customer_email: String(required=True)  # Included by the caller
-    items: List(required=True)
+    order_id: str = field(identifier=True)
+    customer_id: str
+    customer_name: str  # Included by the caller
+    customer_email: str  # Included by the caller
+    items: list[Any]
 ```
 
 The handler never loads the Customer. The command carries everything the Order needs.
@@ -118,17 +118,17 @@ When you want another aggregate's data frozen as it was:
 
 ```
 class CustomerSnapshot(ValueObject):
-    customer_id: String(required=True)
-    name: String(required=True)
-    email: String(required=True)
+    customer_id: str
+    name: str
+    email: str
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer = ValueObjectField(CustomerSnapshot)  # Snapshot, not the live aggregate
-    items = HasMany("OrderItem")
-    status: String(default="pending")
-    total: Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    customer: CustomerSnapshot | None = None  # Snapshot, not the live aggregate
+    items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
+    status: str = "pending"
+    total: float = 0.0
 ```
 
 `CustomerSnapshot` is a value object: immutable, embedded, and holding the customer's details as of the moment the order was placed. Later profile edits do not touch it.
@@ -167,21 +167,21 @@ ______________________________________________________________________
 
 Protean gives you four pieces for keeping aggregates small:
 
-### The `Identifier` field
+### Identity fields
 
-`Identifier` exists for exactly this. It holds another aggregate's identity without embedding it:
+A field annotated with the type of an identity, such as `str`, holds another aggregate's identity without embedding it:
 
 ```
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)  # References Customer aggregate
-    product_id: Identifier(required=True)  # References Product aggregate
+    order_id: str = auto(identifier=True)
+    customer_id: str  # References Customer aggregate
+    product_id: str  # References Product aggregate
 
 
 class Shipment(Aggregate):
-    shipment_id: Auto(identifier=True)
-    order_id: Identifier(required=True)  # References Order aggregate
-    carrier_id: Identifier(required=True)  # References Carrier aggregate
+    shipment_id: str = auto(identifier=True)
+    order_id: str  # References Order aggregate
+    carrier_id: str  # References Carrier aggregate
 ```
 
 Each aggregate stands alone, and the relationships between them are identities.
@@ -192,10 +192,10 @@ When data really does belong inside the aggregate, because it has to be consiste
 
 ```
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    status: String(default="draft")
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
 
     def add_item(self, product_id, product_name, quantity, unit_price):
         item = OrderItem(
@@ -204,7 +204,7 @@ class Order(Aggregate):
             quantity=quantity,
             unit_price=unit_price,
         )
-        self.add_items(item)
+        self.items.append(item)
 
     @invariant.post
     def order_must_have_items(self):
@@ -213,10 +213,10 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    product_name: String(required=True)
-    quantity: Integer(min_value=1, required=True)
-    unit_price: Float(required=True)
+    product_id: str
+    product_name: str
+    quantity: int = field(min_value=1)
+    unit_price: float
 ```
 
 `Order` contains `OrderItem` because:
@@ -231,24 +231,24 @@ When data describes part of the aggregate but has no identity of its own:
 
 ```
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
 
 class ShippingAddress(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
-    state: String(required=True)
-    postal_code: String(required=True)
-    country: String(required=True)
+    street: str
+    city: str
+    state: str
+    postal_code: str
+    country: str
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    total = ValueObjectField(Money)
-    shipping_address = ValueObjectField(ShippingAddress)  # Snapshot at order time
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
+    total: Money | None = None
+    shipping_address: ShippingAddress | None = None  # Snapshot at order time
 ```
 
 `ShippingAddress` is embedded as a value object, a frozen record of where this order goes. It does not point at an `Address` aggregate, because the order needs the address *as it was when the order was placed*, even after the customer changes it.
@@ -259,18 +259,18 @@ When something in one aggregate has to change another, raise a domain event:
 
 ```
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total_amount: Float(required=True)
-    items: List(required=True)  # Each item: product_id, quantity
+    order_id: str
+    customer_id: str
+    total_amount: float
+    items: list[Any]  # Each item: product_id, quantity
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    status: String(default="draft")
-    total = ValueObjectField(Money)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: Money | None = None
 
     def place(self):
         if self.status != "draft":
@@ -292,9 +292,9 @@ class Order(Aggregate):
 
 # A separate aggregate, changed only by its own command handler
 class CustomerLoyalty(Aggregate):
-    customer_id: Identifier(identifier=True)
-    points: Integer(default=0)
-    applied_order_ids: List(content_type=String)
+    customer_id: str = auto(identifier=True)
+    points: int = 0
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def add_points(self, order_id, points):
         self.points += points
@@ -302,9 +302,9 @@ class CustomerLoyalty(Aggregate):
 
 
 class AwardPoints(Command, part_of=CustomerLoyalty):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    points: Integer(required=True)
+    order_id: str
+    customer_id: str
+    points: int
 
 
 class OrderEventHandler(EventHandler, part_of=Order):
@@ -365,8 +365,8 @@ Split it. The command handler changes only the Order. An event handler on `Order
 ```
 # Pattern: one aggregate per handler, an event and a command for the rest
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    items: List(required=True)
+    order_id: str = field(identifier=True)
+    items: list[Any]
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -379,10 +379,10 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available: Integer(default=0)
-    reserved: Integer(default=0)
-    applied_order_ids: List(content_type=String)
+    product_id: str = auto(identifier=True)
+    available: int = 0
+    reserved: int = 0
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id, quantity):
         self.available -= quantity
@@ -391,9 +391,9 @@ class Inventory(Aggregate):
 
 
 class ReserveStock(Command, part_of=Inventory):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class OrderEventHandler(EventHandler, part_of=Order):
@@ -473,11 +473,11 @@ Put each relationship through the consistency boundary test:
 
 ```
 class Project(Aggregate):
-    project_id: Auto(identifier=True)
-    name: String(required=True)
-    description: Text()
-    status: String(default="active")
-    progress: Float(default=0.0)
+    project_id: str = auto(identifier=True)
+    name: str
+    description: str | None = None
+    status: str = "active"
+    progress: float = 0.0
 
     def update_progress(self, completed_count, total_count):
         if total_count > 0:
@@ -485,23 +485,23 @@ class Project(Aggregate):
 
 
 class Team(Aggregate):
-    team_id: Auto(identifier=True)
-    project_id: Identifier(required=True)  # References Project
-    members = HasMany("TeamMember")
+    team_id: str = auto(identifier=True)
+    project_id: str  # References Project
+    members: list["TeamMember"] = field(via="team_team_id", default_factory=list)
 
 
 class TeamMember(Entity, part_of=Team):
-    user_id: Identifier(required=True)
-    role: String(default="member")
+    user_id: str
+    role: str = "member"
 
 
 class Task(Aggregate):
-    task_id: Auto(identifier=True)
-    project_id: Identifier(required=True)  # References Project
-    assignee_id: Identifier()  # References a User
-    title: String(required=True)
-    status: String(default="open")
-    comments = HasMany("Comment")
+    task_id: str = auto(identifier=True)
+    project_id: str  # References Project
+    assignee_id: str | None = None  # References a User
+    title: str
+    status: str = "open"
+    comments: list["Comment"] = field(via="task_task_id", default_factory=list)
 
     def complete(self):
         if self.status == "completed":
@@ -516,22 +516,22 @@ class Task(Aggregate):
 
 
 class TaskCompleted(Event, part_of=Task):
-    task_id: Identifier(required=True)
-    project_id: Identifier(required=True)
+    task_id: str
+    project_id: str
 
 
 class Comment(Entity, part_of=Task):
-    author_id: Identifier(required=True)
-    content: Text(required=True)
-    posted_at: DateTime()
+    author_id: str
+    content: str
+    posted_at: datetime.datetime | None = None
 
 
 class TimeEntry(Aggregate):
-    entry_id: Auto(identifier=True)
-    task_id: Identifier(required=True)  # References Task
-    user_id: Identifier(required=True)  # References User
-    hours: Float(required=True)
-    description: Text()
+    entry_id: str = auto(identifier=True)
+    task_id: str  # References Task
+    user_id: str  # References User
+    hours: float
+    description: str | None = None
 ```
 
 Each aggregate is now small:
@@ -545,7 +545,7 @@ Completing a task raises an event. The event handler on `Task` issues a `Recalcu
 
 ```
 class RecalculateProgress(Command, part_of=Project):
-    project_id: Identifier(required=True)
+    project_id: str
 
 
 class TaskEventHandler(EventHandler, part_of=Task):
@@ -609,12 +609,12 @@ class Order(Aggregate):
     customer = HasOne(Customer)  # This embeds Customer inside Order
 ```
 
-`HasOne` and `HasMany` are for entities **inside** the aggregate. To point at another aggregate, use `Identifier`:
+`HasOne` and `HasMany` are for entities **inside** the aggregate. To point at another aggregate, declare a field that holds its identity:
 
 ```
 # Correct: identity reference to another aggregate
 class Order(Aggregate):
-    customer_id: Identifier(required=True)  # References Customer
+    customer_id: str  # References Customer
 ```
 
 ### Mistake 3: splitting too early
@@ -625,16 +625,16 @@ ______________________________________________________________________
 
 ## Summary
 
-| Aspect                    | Large Aggregates       | Small Aggregates          |
-| ------------------------- | ---------------------- | ------------------------- |
-| Boundary criterion        | Data relationships     | Consistency requirements  |
-| Cross-aggregate reference | Embed (HasOne/HasMany) | Identity (Identifier)     |
-| Cross-aggregate changes   | Same transaction       | Domain events             |
-| Loading cost              | Entire object graph    | Only what's needed        |
-| Concurrency               | High contention        | Low contention            |
-| Transaction scope         | Large (risky)          | Small (safe)              |
-| Scalability               | Limited                | Independent per aggregate |
-| Testability               | Requires full graph    | Isolated units            |
+| Aspect                    | Large Aggregates       | Small Aggregates              |
+| ------------------------- | ---------------------- | ----------------------------- |
+| Boundary criterion        | Data relationships     | Consistency requirements      |
+| Cross-aggregate reference | Embed (HasOne/HasMany) | Identity (`customer_id: str`) |
+| Cross-aggregate changes   | Same transaction       | Domain events                 |
+| Loading cost              | Entire object graph    | Only what's needed            |
+| Concurrency               | High contention        | Low contention                |
+| Transaction scope         | Large (risky)          | Small (safe)                  |
+| Scalability               | Limited                | Independent per aggregate     |
+| Testability               | Requires full graph    | Isolated units                |
 
 Draw the boundary around what has to stay consistent. Point at other aggregates by identity, and let domain events carry the work between them.
 

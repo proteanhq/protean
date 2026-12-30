@@ -91,9 +91,9 @@ The `User` aggregate under test
 ```
 # fragment
 class User(Aggregate):
-    name: String(max_length=100, required=True)
-    email: String(max_length=254)
-    status: String(max_length=20, default="INACTIVE")
+    name: str = field(max_length=100)
+    email: str | None = field(max_length=254, default=None)
+    status: str = field(max_length=20, default="INACTIVE")
 
     def activate(self):
         if not self.email:
@@ -211,11 +211,10 @@ A library's tests have no application domain. They declare element classes at mo
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields import String
 
 
 class Customer(Aggregate):
-    name = String(required=True)
+    name: str
 
 
 @pytest.fixture

@@ -19,7 +19,7 @@ Create a file called `fidelis.py`. Every Protean application begins with a **Dom
 ```
 # fragment
 from protean import Aggregate, Domain, Event, apply
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 
 domain = Domain(name="fidelis")
 ```
@@ -33,10 +33,10 @@ In Event Sourcing, we define what **happened** before we define the aggregate. O
 ```
 # fragment
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_id: str
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 ```
 
 Events are past-tense descriptions of facts. `AccountOpened` captures everything we need to know about the account's creation: who opened it, what number it was assigned, and how much was deposited.
@@ -48,10 +48,10 @@ Now let's define the `Account` aggregate with `event_sourced=True`:
 ```
 # fragment
 class Account(Aggregate, event_sourced=True):
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
 
     @classmethod
     def open(cls, account_number: str, holder_name: str, opening_deposit: float):
@@ -180,23 +180,23 @@ fidelis.py after chapter 1
 
 ```
 from protean import Aggregate, Domain, Event, apply
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 
 domain = Domain(name="fidelis")
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_id: str
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class Account(Aggregate, event_sourced=True):
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
 
     @classmethod
     def open(cls, account_number: str, holder_name: str, opening_deposit: float):

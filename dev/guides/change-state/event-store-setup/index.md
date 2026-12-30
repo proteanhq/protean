@@ -102,15 +102,15 @@ Only aggregates marked with `event_sourced=True` use the event store for persist
 
 ```
 class AccountOpened(Event, part_of="Account"):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class Deposited(Event, part_of="Account"):
-    amount = Float(required=True)
+    amount: float
 
 
 class Account(Aggregate, event_sourced=True):
-    balance = Float(default=0.0)
+    balance: float = 0.0
 
     @classmethod
     def open(cls, account_id):

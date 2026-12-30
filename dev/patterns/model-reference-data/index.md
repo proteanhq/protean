@@ -70,14 +70,16 @@ When a value is just a constrained string, `choices` makes invalid values unrepr
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Auto, String
+from protean.fields import auto, field
 
 domain = Domain(name="ReferenceDataChoices")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    status: String(choices=["draft", "placed", "shipped", "delivered"], default="draft")
+    order_id: str = auto(identifier=True)
+    status: str = field(
+        choices=["draft", "placed", "shipped", "delivered"], default="draft"
+    )
 ```
 
 ### Enumeration value objects for richer closed sets
@@ -117,15 +119,14 @@ order.status_id = 4471   # what does 4471 mean? a join will tell you.
 ```
 from protean import Aggregate, Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto
 
 domain = Domain(name="ReferenceDataEnumeration")
 
 
 class OrderStatus(ValueObject):
-    code: String(required=True)
-    label: String(required=True)
+    code: str
+    label: str
 
     @invariant.post
     def code_must_be_known(self):
@@ -153,8 +154,8 @@ Now the status is a typed concept, the registry is the single source of truth, a
 
 ```
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    status = ValueObjectField(OrderStatus)
+    order_id: str = auto(identifier=True)
+    status: OrderStatus | None = None
 
 
 def valid_order() -> Order:
@@ -175,21 +176,21 @@ Currencies are administered at runtime: a back-office user adds a new one, deact
 ```
 from protean import Aggregate, Domain, Event, Repository, current_domain, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Boolean, Integer, String
+from protean.fields import field
 
 domain = Domain(name="ReferenceDataCurrencies")
 
 
 class CurrencyDeactivated(Event, part_of="Currency"):
-    code: String(required=True)
+    code: str
 
 
 class Currency(Aggregate):
-    code: String(identifier=True, max_length=3)  # "USD" is the identity
-    name: String(required=True)
-    symbol: String(max_length=4)
-    minor_units: Integer(default=2)  # 2 for USD, 0 for JPY
-    is_active: Boolean(default=True)
+    code: str = field(identifier=True, max_length=3)  # "USD" is the identity
+    name: str
+    symbol: str | None = field(max_length=4, default=None)
+    minor_units: int = 2  # 2 for USD, 0 for JPY
+    is_active: bool = True
 
     @invariant.post
     def code_must_be_iso_4217(self):
@@ -260,23 +261,23 @@ Reference data is read on nearly every request and written a handful of times a 
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Boolean, String
+from protean.fields import field
 
 class CurrencyAdded(Event, part_of="Currency"):
-    code: String(required=True)
-    name: String(required=True)
-    symbol: String(max_length=4)
+    code: str
+    name: str
+    symbol: str | None = field(max_length=4, default=None)
 
 
 class CurrencyDeactivated(Event, part_of="Currency"):
-    code: String(required=True)
+    code: str
 
 
 class Currency(Aggregate):
-    code: String(identifier=True, max_length=3)
-    name: String(required=True)
-    symbol: String(max_length=4)
-    is_active: Boolean(default=True)
+    code: str = field(identifier=True, max_length=3)
+    name: str
+    symbol: str | None = field(max_length=4, default=None)
+    is_active: bool = True
 
     @classmethod
     def add(cls, code: str, name: str, symbol: str) -> "Currency":
@@ -290,9 +291,9 @@ class Currency(Aggregate):
 
 
 class CurrencyOption(Projection, cache="catalog"):
-    code: String(identifier=True)
-    name: String(required=True)
-    symbol: String(max_length=4)
+    code: str = field(identifier=True, max_length=3)
+    name: str
+    symbol: str | None = field(max_length=4, default=None)
 
 
 class CurrencyCatalogProjector(

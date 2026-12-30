@@ -134,17 +134,17 @@ The aggregate holds the starting values of `_create_for_reconstitution()`. The c
 
 ```
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_name: String(required=True)
+    order_id: str
+    customer_name: str
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate, event_sourced=True):
-    customer_name: String(required=True)
-    status: String(required=True)
+    customer_name: str
+    status: str
 
     @classmethod
     def place(cls, customer_name):

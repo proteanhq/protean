@@ -3698,8 +3698,9 @@ aggregate.</p>
 <p>Compliant. A bounded <code>String</code> field is indexed, and the unbounded field is left
 out of every index:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Article</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">indexes</span><span class="o">=</span><span class="p">[</span><span class="n">Index</span><span class="p">(</span><span class="s2">"slug"</span><span class="p">)]):</span>
-    <span class="n">slug</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">120</span><span class="p">)</span>  <span class="c1"># bounded; indexed -&gt; no finding</span>
-    <span class="n">body</span> <span class="o">=</span> <span class="n">Text</span><span class="p">()</span>  <span class="c1"># unbounded but not indexed -&gt; no finding</span>
+    <span class="c1"># bounded; indexed -&gt; no finding</span>
+    <span class="n">slug</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">120</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">body</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># unbounded but not indexed -&gt; no finding</span>
 </code></pre></div>
 <h2 id="how-to-fix">How to fix</h2>
 <ul>

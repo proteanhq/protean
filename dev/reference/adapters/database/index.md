@@ -170,15 +170,15 @@ You can check provider capabilities with `in` and `&` on `provider.capabilities`
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 domain = Domain(name="Capabilities")
 
 
 class User(Aggregate):
-    name: String(max_length=50, required=True)
-    age: Integer(required=True)
+    name: str = field(max_length=50)
+    age: int
 
 
 domain.init()
@@ -321,7 +321,7 @@ Every SQL provider (PostgreSQL, SQLite, MSSQL, MySQL) has a `metadata` property.
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Tables")
 domain.config["databases"]["default"] = {
@@ -331,7 +331,7 @@ domain.config["databases"]["default"] = {
 
 
 class Customer(Aggregate):
-    name: String(max_length=50, required=True)
+    name: str = field(max_length=50)
 
 
 domain.init()

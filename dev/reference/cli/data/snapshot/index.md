@@ -100,19 +100,19 @@ The domain this example uses
 
 ```
 from protean import Aggregate, Domain, Event, apply
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Identity")
 
 
 class Registered(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    email: String(required=True)
+    user_id: str
+    email: str
 
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
+    user_id: str = auto(identifier=True)
+    email: str
 
     @classmethod
     def register(cls, user_id: str, email: str) -> "User":
@@ -127,13 +127,13 @@ class User(Aggregate, event_sourced=True):
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    user_id: Identifier(required=True)
+    order_id: str
+    user_id: str
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id: Identifier(identifier=True)
-    user_id: Identifier(required=True)
+    order_id: str = auto(identifier=True)
+    user_id: str
 
     @classmethod
     def place(cls, order_id: str, user_id: str) -> "Order":

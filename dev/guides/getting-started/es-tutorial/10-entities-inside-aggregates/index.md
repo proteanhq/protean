@@ -9,9 +9,9 @@ An entity is an object with identity that is part of an aggregate:
 ```
 # fragment
 class AuthorizedSignatory(Entity, part_of="Account"):
-    name: String(max_length=100, required=True)
-    role: String(max_length=50, default="OPERATOR")
-    email: String(max_length=255, required=True)
+    name: str = field(max_length=100)
+    role: str = field(max_length=50, default="OPERATOR")
+    email: str = field(max_length=255)
 ```
 
 The entity is declared with `part_of=Account`. It cannot exist independently. It is always accessed and persisted through its parent aggregate.
@@ -23,24 +23,24 @@ Adding and removing signatories are state changes, so the aggregate raises an ev
 ```
 # fragment
 class SignatoryAdded(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    signatory_name: String(required=True)
-    signatory_role: String(required=True)
-    signatory_email: String(required=True)
+    account_id: str
+    signatory_name: str
+    signatory_role: str
+    signatory_email: str
 
 
 class SignatoryRemoved(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    signatory_email: String(required=True)
+    account_id: str
+    signatory_email: str
 ```
 
 ## Connecting Entities to the Aggregate
 
-The `Account` aggregate uses `HasMany` to declare a collection of signatories. Its `@apply` handlers add entities to that collection and remove them:
+The `Account` aggregate declares a collection of signatories with a `list[...]` annotation, which Protean builds into a `HasMany` field. Its `@apply` handlers add entities to that collection and remove them:
 
 ```
 # fragment
-    signatories: HasMany(AuthorizedSignatory)
+    signatories: list[AuthorizedSignatory] = field(default_factory=list)
 
     def add_signatory(self, name: str, email: str, role: str = "OPERATOR") -> None:
         self.raise_(
@@ -54,7 +54,7 @@ The `Account` aggregate uses `HasMany` to declare a collection of signatories. I
 
     @apply
     def on_signatory_added(self, event: SignatoryAdded):
-        self.add_signatories(
+        self.signatories.append(
             AuthorizedSignatory(
                 name=event.signatory_name,
                 role=event.signatory_role,
@@ -65,7 +65,7 @@ The `Account` aggregate uses `HasMany` to declare a collection of signatories. I
 
 Key points:
 
-- **`self.add_signatories()`** is a dynamic method injected by `HasMany`. It adds a child entity to the collection.
+- **`self.signatories.append()`** adds a child entity to the collection.
 - During **event replay** (`from_events()`), the same `@apply` handler runs, rebuilding the entity collection from events.
 - Protean generates an identifier for each signatory, because the handler passes none. Each replay generates a new one. To keep the same identifier, carry it on the event and pass it to the entity in the handler.
 
@@ -78,9 +78,9 @@ Because the `@apply` handler makes every change, each replay gives the same sign
 ## What We Built
 
 - An **AuthorizedSignatory** entity inside the Account aggregate.
-- **`HasMany`** to declare entity collections.
+- A **`list[AuthorizedSignatory]`** annotation to declare the entity collection.
 - Events for entity lifecycle (**SignatoryAdded**, **SignatoryRemoved**).
-- `@apply` handlers that use **`self.add_signatories()`** and **`self.remove_signatories()`**.
+- `@apply` handlers that use **`self.signatories.append()`** and **`self.signatories.remove()`**.
 - The principle that entity changes flow through events, just like all other state.
 
 That completes Part II. We have a growing platform with projections, event handlers, async processing, cross-aggregate coordination, and child entities. In Part III, we will face real-world challenges: changing requirements, performance problems, regulatory inquiries, and external integrations.
@@ -102,57 +102,57 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Identifier, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="fidelis")
 
 
 class AuthorizedSignatory(Entity, part_of="Account"):
-    name: String(max_length=100, required=True)
-    role: String(max_length=50, default="OPERATOR")
-    email: String(max_length=255, required=True)
+    name: str = field(max_length=100)
+    role: str = field(max_length=50, default="OPERATOR")
+    email: str = field(max_length=255)
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_id: str
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class DepositMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class SignatoryAdded(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    signatory_name: String(required=True)
-    signatory_role: String(required=True)
-    signatory_email: String(required=True)
+    account_id: str
+    signatory_name: str
+    signatory_role: str
+    signatory_email: str
 
 
 class SignatoryRemoved(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    signatory_email: String(required=True)
+    account_id: str
+    signatory_email: str
 
 
 
 
 class Account(Aggregate, event_sourced=True):
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
-    signatories: HasMany(AuthorizedSignatory)
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
+    signatories: list[AuthorizedSignatory] = field(default_factory=list)
 
     @invariant.post
     def balance_must_not_be_negative(self):
@@ -237,7 +237,7 @@ class Account(Aggregate, event_sourced=True):
 
     @apply
     def on_signatory_added(self, event: SignatoryAdded):
-        self.add_signatories(
+        self.signatories.append(
             AuthorizedSignatory(
                 name=event.signatory_name,
                 role=event.signatory_role,
@@ -252,37 +252,37 @@ class Account(Aggregate, event_sourced=True):
             (s for s in self.signatories if s.email == event.signatory_email), None
         )
         if signatory:
-            self.remove_signatories(signatory)
+            self.signatories.remove(signatory)
 
 
 class OpenAccount(Command, part_of=Account):
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class MakeDeposit(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class MakeWithdrawal(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class AddSignatory(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    name: String(required=True)
-    email: String(required=True)
-    role: String(default="OPERATOR")
+    account_id: str
+    name: str
+    email: str
+    role: str = "OPERATOR"
 
 
 class RemoveSignatory(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    email: String(required=True)
+    account_id: str
+    email: str
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

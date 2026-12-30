@@ -52,12 +52,10 @@ def place_then_ship():
 
 ## Defining a Status field
 
-A `Status` field holds the member values of an Enum. It requires the Enum class as its first argument:
+An Enum annotation declares a status field that holds Enum members:
 
 ```
 from enum import Enum
-
-from protean.fields import Status
 
 
 class OrderStatus(Enum):
@@ -70,28 +68,29 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    status = Status(OrderStatus, default="DRAFT")
+    status: OrderStatus = OrderStatus.DRAFT
 ```
 
-Without a `transitions` argument, `Status` behaves like `String(choices=OrderStatus)`. It constrains the field to valid Enum values but does not enforce transition rules.
+Without `transitions`, the field accepts only the states of the Enum and enforces no transition rules.
+
+The field function `Status(OrderStatus)` declares a field that holds the member values, such as `"DRAFT"`. It requires the Enum class as its first argument. Without a `transitions` argument, it behaves like `String(choices=OrderStatus)`.
 
 ## Adding transitions
 
-Pass a `transitions` dict mapping each state to its allowed next states. A key or a target may be an Enum member or a member value. A member of another Enum raises `IncorrectUsageError` when the class is created:
+Pass a `transitions` dict mapping each state to its allowed next states. In the map of a `Status` field, a key or a target may also be a member value. A member of another Enum raises `IncorrectUsageError` when the class is created:
 
 ```
 class Order(Aggregate):
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
+    status: OrderStatus = field(
         transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
             OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
             OrderStatus.CONFIRMED: [OrderStatus.SHIPPED],
             OrderStatus.SHIPPED: [OrderStatus.DELIVERED],
         },
+        default=OrderStatus.DRAFT,
     )
-    amount = Float()
+    amount: float | None = None
 ```
 
 The `amount` field is used in the `atomic_change` examples further down.
@@ -106,7 +105,7 @@ When you assign a new status value, the framework validates the transition immed
 
 ```
 def place_then_ship():
-    order = Order()  # status = "DRAFT"
+    order = Order()  # status = OrderStatus.DRAFT
     order.status = "PLACED"  # OK: DRAFT → PLACED is allowed
     order.status = "SHIPPED"  # ValidationError: PLACED → SHIPPED is not allowed
 ```
@@ -129,7 +128,7 @@ By default, assigning a status to its current value is **rejected**. It is treat
 
 ```
 def reenter_draft():
-    order = Order()  # status = "DRAFT"
+    order = Order()  # status = OrderStatus.DRAFT
     order.status = "DRAFT"  # ValidationError: DRAFT is not in DRAFT's target list
 ```
 
@@ -143,9 +142,7 @@ To make a transition **idempotent** (e.g., `cancel()` on an already-cancelled or
 
 ```
 class Order(Aggregate):
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
+    status: OrderStatus = field(
         transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
             OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
@@ -154,6 +151,7 @@ class Order(Aggregate):
             # CANCELLED is idempotent: re-entry is explicitly allowed
             OrderStatus.CANCELLED: [OrderStatus.CANCELLED],
         },
+        default=OrderStatus.DRAFT,
     )
 ```
 
@@ -173,7 +171,7 @@ Setting the initial value (from `None`) is always allowed, regardless of the tra
 
 ```
 def create_orders():
-    draft = Order()  # status = "DRAFT" (via default): OK
+    draft = Order()  # status = OrderStatus.DRAFT (via default): OK
     placed = Order(status="PLACED")  # Also OK: initial assignment
     return draft, placed
 ```
@@ -187,7 +185,7 @@ from protean import atomic_change
 
 
 def place_with_amount():
-    order = Order()  # status = "DRAFT"
+    order = Order()  # status = OrderStatus.DRAFT
 
     with atomic_change(order):
         order.status = "PLACED"
@@ -213,17 +211,16 @@ For event-sourced aggregates, `raise_()` wraps the `@apply` handler in `atomic_c
 
 ```
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate, event_sourced=True):
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
+    status: OrderStatus = field(
         transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED],
             OrderStatus.PLACED: [OrderStatus.CONFIRMED],
         },
+        default=OrderStatus.DRAFT,
     )
 
     def place(self):
@@ -287,21 +284,19 @@ class FulfillmentStatus(Enum):
 
 
 class Order(Aggregate):
-    payment = Status(
-        PaymentStatus,
-        default="PENDING",
+    payment: PaymentStatus = field(
         transitions={
             PaymentStatus.PENDING: [PaymentStatus.PAID],
             PaymentStatus.PAID: [PaymentStatus.REFUNDED],
         },
+        default=PaymentStatus.PENDING,
     )
-    fulfillment = Status(
-        FulfillmentStatus,
-        default="UNFULFILLED",
+    fulfillment: FulfillmentStatus = field(
         transitions={
             FulfillmentStatus.UNFULFILLED: [FulfillmentStatus.FULFILLED],
             FulfillmentStatus.FULFILLED: [FulfillmentStatus.RETURNED],
         },
+        default=FulfillmentStatus.UNFULFILLED,
     )
 ```
 

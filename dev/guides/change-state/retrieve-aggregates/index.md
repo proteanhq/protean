@@ -6,14 +6,14 @@ An aggregate can be retrieved with the repository's `get` method, if you know it
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True, max_length=50)
-    email: String(required=True, max_length=254)
+    name: str = field(max_length=50)
+    email: str = field(max_length=254)
 
 
 domain.init()
@@ -54,15 +54,15 @@ For the purposes of this guide, assume that the following `Person` aggregates ex
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True, max_length=50)
-    age: Integer(default=21)
-    country: String(max_length=2)
+    name: str = field(max_length=50)
+    age: int = 21
+    country: str | None = field(max_length=2, default=None)
 ```
 
 The code below activates the domain and adds six people. The examples on this page query this data:
@@ -276,8 +276,8 @@ Use the `isnull` lookup for fields that may be unset:
 ```
 # fragment
 class Article(Aggregate):
-    title: String(max_length=100)
-    archived_at: DateTime()
+    title: str | None = field(max_length=100, default=None)
+    archived_at: datetime | None = None
 
 
 
@@ -297,13 +297,13 @@ A query names an attribute of a value object by its path: the field name, two un
 ```
 # fragment
 class Address(ValueObject):
-    street: String(max_length=100)
-    city: String(max_length=50)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Shipment(Aggregate):
-    carrier: String(max_length=50)
-    destination: ValueObjectField(Address)
+    carrier: str | None = field(max_length=50, default=None)
+    destination: Address | None = None
 
 
 
@@ -332,8 +332,8 @@ By default the right-hand side of a lookup is a literal value. To compare one fi
 from protean import Aggregate, F
 
 class Notification(Aggregate):
-    retry_count: Integer(default=0)
-    max_retries: Integer(default=3)
+    retry_count: int = 0
+    max_retries: int = 3
 
 
 
@@ -434,11 +434,11 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 class Order(Aggregate):
-    status: String(max_length=20, default="pending")
-    total: Float()
-    shipping_region: String(max_length=10)
-    placed_at: DateTime()
-    due_date: DateTime()
+    status: str = field(max_length=20, default="pending")
+    total: float | None = None
+    shipping_region: str | None = field(max_length=10, default=None)
+    placed_at: datetime | None = None
+    due_date: datetime | None = None
 
 
 def overdue_orders(grace_days: int = 0) -> Q:
@@ -662,8 +662,8 @@ By default, Protean limits the number of records returned by a query to 100. You
 # fragment
 class Person(Aggregate, limit=50):
     # Queries will return at most 50 records by default
-    id: Integer(identifier=True)
-    name: String(required=True, max_length=50)
+    id: int = field(identifier=True)
+    name: str = field(max_length=50)
 ```
 
 Setting the limit to `None` removes the limit entirely.
@@ -930,8 +930,8 @@ from protean import Index
 
 
 class Customer(Aggregate, indexes=[Index("country", "age", desc=("age",))]):
-    country = String(max_length=2)
-    age = Integer()
+    country: str | None = field(max_length=2, default=None)
+    age: int | None = None
 ```
 
 This backs `filter(country="US").order_by("-age")` with a single index. See [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) for the full workflow and [Index Aggregates for Query Paths](https://docs.proteanhq.com/dev/patterns/index-aggregates-for-query-paths/index.md) for choosing what to index.

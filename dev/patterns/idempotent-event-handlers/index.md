@@ -45,32 +45,32 @@ The examples on this page react to events from an `Order` aggregate:
 
 ```
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    customer_name: String()
-    total: Float(required=True)
-    items: List(content_type=Dict)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    customer_name: str | None = None
+    total: float
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_name: String()
-    total: Float(required=True)
-    items: List(content_type=Dict)
-    placed_at: DateTime()
+    order_id: str
+    customer_id: str
+    customer_name: str | None = None
+    total: float
+    items: list[dict[str, Any]] = field(default_factory=list)
+    placed_at: datetime.datetime | None = None
 
 
 class OrderPaid(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
+    order_id: str
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    shipped_at: DateTime()
-    tracking_number: String()
+    order_id: str
+    shipped_at: datetime.datetime | None = None
+    tracking_number: str | None = None
 ```
 
 Each handler that reacts to `OrderPlaced`, `OrderPaid` or `OrderShipped` is declared with `part_of=Order`, even when it changes another aggregate. A handler listens to the stream of the aggregate it is part of, so a handler declared with `part_of=CustomerLoyalty` would never receive `OrderPlaced`.
@@ -103,10 +103,10 @@ Operations that **set** state rather than **add** to it are naturally idempotent
 
 ```
 class OrderStatus(Aggregate):
-    order_id: Identifier(identifier=True)
-    status: String(default="placed")
-    shipped_at: DateTime()
-    tracking_number: String()
+    order_id: str = auto(identifier=True)
+    status: str = "placed"
+    shipped_at: datetime.datetime | None = None
+    tracking_number: str | None = None
 
 
 class OrderStatusEventHandler(EventHandler, part_of=Order):
@@ -149,10 +149,10 @@ Consider maintaining the full state. `record_order` keeps the orders keyed by or
 
 ```
 class OrderStats(Aggregate):
-    stats_id: Identifier(identifier=True)
-    order_totals: Dict()
-    order_count: Integer(default=0)
-    total_revenue: Float(default=0.0)
+    stats_id: str = auto(identifier=True)
+    order_totals: dict[str, Any] | list[Any] = field(default_factory=dict)
+    order_count: int = 0
+    total_revenue: float = 0.0
 
     def record_order(self, order_id: str, total: float) -> None:
         # Keyed by order ID: recording the same order twice is a no-op
@@ -183,9 +183,9 @@ The simplest deduplication: check whether the event has already been processed b
 
 ```
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available_quantity: Integer(default=0)
-    reserved_for_orders: List(content_type=String)
+    product_id: str = auto(identifier=True)
+    available_quantity: int = 0
+    reserved_for_orders: list[str] = field(default_factory=list)
 
     def reserve(self, quantity: int, order_id: str) -> None:
         self.available_quantity -= quantity
@@ -222,9 +222,9 @@ For handlers that process many event types, maintain a set of processed event id
 
 ```
 class CustomerLoyalty(Aggregate):
-    customer_id: Identifier(identifier=True)
-    points: Integer(default=0)
-    processed_events: List(content_type=String)
+    customer_id: str = auto(identifier=True)
+    points: int = 0
+    processed_events: list[str] = field(default_factory=list)
 
     def add_points(self, amount: int) -> None:
         self.points += amount
@@ -254,10 +254,10 @@ When a handler reads events strictly in event store order, the event's global po
 
 ```
 class ProjectionState(Aggregate):
-    state_id: Identifier(identifier=True)
-    order_count: Integer(default=0)
-    total_revenue: Float(default=0.0)
-    last_processed_position: Integer(default=-1)
+    state_id: str = auto(identifier=True)
+    order_count: int = 0
+    total_revenue: float = 0.0
+    last_processed_position: int = -1
 
     def apply_order_placed(self, event: OrderPlaced) -> None:
         self.order_count += 1
@@ -299,11 +299,11 @@ Projectors are a common case where idempotency matters. When a projector process
 from protean.exceptions import ObjectNotFoundError
 
 class OrderSummaryProjection(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String()
-    total: Float()
-    placed_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str | None = None
+    total: float | None = None
+    placed_at: datetime.datetime | None = None
 
 
 class OrderSummaryProjector(
@@ -348,11 +348,11 @@ For handlers that create an aggregate, check whether one already exists for the 
 
 ```
 class Shipment(Aggregate):
-    shipment_id: Auto(identifier=True)
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
-    status: String(default="pending")
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    status: str = "pending"
 
 
 class ShipmentRepository(Repository, part_of=Shipment):
@@ -389,15 +389,17 @@ Loyalty points are additive, so awarding points twice doubles the reward. This r
 
 ```
 class PointTransaction(Entity, part_of="CustomerLoyalty"):
-    source_id: Identifier(required=True)
-    amount: Integer(required=True)
-    type: String(required=True)
+    source_id: str
+    amount: int
+    type: str
 
 
 class CustomerLoyalty(Aggregate):
-    customer_id: Identifier(identifier=True)
-    points: Integer(default=0)
-    point_transactions = HasMany(PointTransaction)
+    customer_id: str = auto(identifier=True)
+    points: int = 0
+    point_transactions: list[PointTransaction] = field(
+        via="customer_loyalty_customer_id", default_factory=list
+    )
 
     def award_points(self, order_id: str, amount: int) -> None:
         """Award loyalty points for an order, idempotently."""
@@ -407,7 +409,7 @@ class CustomerLoyalty(Aggregate):
                 return  # Already awarded
 
         self.points += amount
-        self.add_point_transactions(
+        self.point_transactions.append(
             PointTransaction(
                 source_id=order_id,
                 amount=amount,
@@ -437,20 +439,22 @@ The idempotency logic runs in the aggregate's `award_points` method, not in the 
 from protean.exceptions import ValidationError
 
 class InventoryReserved(Event, part_of="Inventory"):
-    product_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    product_id: str
+    order_id: str
+    quantity: int
 
 
 class Reservation(Entity, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    quantity: int
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available_quantity: Integer(default=0)
-    reservations = HasMany(Reservation)
+    product_id: str = auto(identifier=True)
+    available_quantity: int = 0
+    reservations: list[Reservation] = field(
+        via="inventory_product_id", default_factory=list
+    )
 
     def reserve(self, order_id: str, quantity: int) -> None:
         """Reserve inventory for an order, idempotently."""
@@ -469,7 +473,7 @@ class Inventory(Aggregate):
             )
 
         self.available_quantity -= quantity
-        self.add_reservations(
+        self.reservations.append(
             Reservation(
                 order_id=order_id,
                 quantity=quantity,
@@ -508,19 +512,20 @@ The `Reservation` entity within the `Inventory` aggregate acts as a deduplicatio
 External side effects (sending emails, calling APIs) require special care because they cannot be rolled back:
 
 ```
-from datetime import UTC, datetime
+import datetime
+from typing import Any
 
 class Notification(Aggregate):
-    notification_id: Auto(identifier=True)
-    recipient_id: Identifier(required=True)
-    type: String(required=True)
-    source_event_id: Identifier(required=True)
-    status: String(default="pending")
-    sent_at: DateTime()
+    notification_id: str = auto(identifier=True)
+    recipient_id: str
+    type: str
+    source_event_id: str
+    status: str = "pending"
+    sent_at: datetime.datetime | None = None
 
     def mark_sent(self) -> None:
         self.status = "sent"
-        self.sent_at = datetime.now(UTC)
+        self.sent_at = datetime.datetime.now(datetime.UTC)
 
 
 class NotificationRepository(Repository, part_of=Notification):
@@ -589,12 +594,12 @@ Projectors maintain read-optimized projections. They're typically idempotent by 
 
 ```
 class OrderDashboardProjection(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String()
-    total: Float()
-    placed_at: DateTime()
-    shipped_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str | None = None
+    total: float | None = None
+    placed_at: datetime.datetime | None = None
+    shipped_at: datetime.datetime | None = None
 
 
 class OrderDashboardProjector(
@@ -637,19 +642,19 @@ Event handlers that modify domain aggregates need more care because aggregates h
 
 ```
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    balance: Float(default=0.0)
-    processed_transfers: List(content_type=String)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    processed_transfers: list[str] = field(default_factory=list)
 
     def credit(self, amount: float) -> None:
         self.balance += amount
 
 
 class MoneyDebited(Event, part_of=Account):
-    account_id: Identifier(required=True)
-    target_account_id: Identifier(required=True)
-    transfer_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    target_account_id: str
+    transfer_id: str
+    amount: float
 
 
 class AccountEventHandler(EventHandler, part_of=Account):

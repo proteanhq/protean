@@ -186,7 +186,6 @@ A typical FastAPI application using both utilities:
 from fastapi import FastAPI
 
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Identifier, String
 from protean.integrations.fastapi import (
     DomainContextMiddleware,
     register_exception_handlers,
@@ -197,12 +196,12 @@ domain = Domain(__file__, name="Ordering")
 
 
 class Order(Aggregate):
-    customer_id = Identifier(required=True)
-    status = String(default="PLACED")
+    customer_id: str
+    status: str = "PLACED"
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id = Identifier(required=True)
+    customer_id: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -285,24 +284,22 @@ When your application serves multiple bounded contexts, initialize each domain i
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
 
 identity_domain = Domain(name="Identity")
 
 
 class Customer(Aggregate):
-    name = String(required=True)
+    name: str
 ```
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
 
 catalogue_domain = Domain(name="Catalogue")
 
 
 class Product(Aggregate):
-    title = String(required=True)
+    title: str
 ```
 
 ```

@@ -72,117 +72,113 @@ ______________________________________________________________________
 Four aggregates participate in order fulfillment: `Order`, `Payment`, `Inventory`, and `Shipping`. Each publishes events that the PM reacts to, and each accepts commands that the PM issues:
 
 ```
-from protean.fields import Identifier
-
-
 # Cut down to one field each. Their own state and rules are not part of
 # this pattern.
 class Order(Aggregate):
-    customer_id: Identifier()
+    customer_id: str | None = None
 
 
 class Payment(Aggregate):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class Inventory(Aggregate):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class Shipping(Aggregate):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
-from protean.fields import Float, Identifier, String
 
 # --- Events the PM reacts to ---
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Float()
+    order_id: str
+    customer_id: str
+    total: float | None = None
 
 
 class PaymentConfirmed(Event, part_of="Payment"):
-    payment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    amount: Float()
+    payment_id: str
+    order_id: str
+    amount: float | None = None
 
 
 class PaymentFailed(Event, part_of="Payment"):
-    payment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    reason: String()
+    payment_id: str
+    order_id: str
+    reason: str | None = None
 
 
 class InventoryReserved(Event, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
+    order_id: str
+    product_id: str
 
 
 class InventoryReservationFailed(Event, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    reason: String()
+    order_id: str
+    reason: str | None = None
 
 
 class ShipmentCreated(Event, part_of="Shipping"):
-    shipment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
+    shipment_id: str
+    order_id: str
 
 
 class ShipmentDelivered(Event, part_of="Shipping"):
-    shipment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
+    shipment_id: str
+    order_id: str
 
 
 class ShipmentRejected(Event, part_of="Shipping"):
-    shipment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    reason: String()
+    shipment_id: str
+    order_id: str
+    reason: str | None = None
 
 
 # --- Timeout event (published by an external scheduled job) ---
 
 
 class OrderFulfillmentTimedOut(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    stalled_status: String()
+    order_id: str
+    stalled_status: str | None = None
 
 
 # --- Commands the PM issues ---
 
 
 class ReserveInventory(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ReleaseInventory(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class RequestPayment(Command, part_of="Payment"):
-    order_id: Identifier(required=True)
-    amount: Float()
+    order_id: str
+    amount: float | None = None
 
 
 class RefundPayment(Command, part_of="Payment"):
-    order_id: Identifier(required=True)
-    payment_id: Identifier(required=True)
+    order_id: str
+    payment_id: str
 
 
 class CreateShipment(Command, part_of="Shipping"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class CancelShipment(Command, part_of="Shipping"):
-    order_id: Identifier(required=True)
-    shipment_id: Identifier(required=True)
+    order_id: str
+    shipment_id: str
 
 
 class CancelOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    reason: String()
+    order_id: str
+    reason: str | None = None
 ```
 
 ### The Process Manager
@@ -191,7 +187,6 @@ A production-ready PM is built around five principles: design it as a state mach
 
 ```
 from protean import current_domain, handle
-from protean.fields import Identifier, String
 
 
 class OrderFulfillmentPM(
@@ -203,10 +198,10 @@ class OrderFulfillmentPM(
         "ecommerce::shipping",
     ],
 ):
-    order_id: Identifier()
-    payment_id: Identifier()
-    shipment_id: Identifier()
-    status: String(default="new")
+    order_id: str | None = None
+    payment_id: str | None = None
+    shipment_id: str | None = None
+    status: str = "new"
 
     # -----------------------------------------------------------
     # Step 1: Order placed -- start the process

@@ -28,25 +28,25 @@ Protean constructs a graph of all elements registered with a domain and exposes 
 
 ```
 from protean import Aggregate, Domain, Entity, Event
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class User(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Credentials(Entity, part_of=User):
-    email: String(max_length=254)
-    password_hash: String(max_length=128)
+    email: str | None = field(max_length=254, default=None)
+    password_hash: str | None = field(max_length=128, default=None)
 
 
 class Registered(Event, part_of=User):
-    id: Identifier()
-    email: String()
-    name: String()
-    password_hash: String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 domain.init()
@@ -95,11 +95,11 @@ Examples of checks include:
 ```
 # fragment
 class Account(Entity, part_of="User"):
-    email: String(max_length=254)
+    email: str | None = field(max_length=254, default=None)
 
 
 class User(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 ```
 
 1. Setting up Aggregate clusters and their shared settings. Protean uses the object graph it constructed earlier to apply the same settings, like the stream category and database provider, to all elements under an aggregate.

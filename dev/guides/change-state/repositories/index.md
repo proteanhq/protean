@@ -12,14 +12,14 @@ Every aggregate gets a default repository. You access it with `domain.repository
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True, max_length=50)
-    email: String(required=True, max_length=254)
+    name: str = field(max_length=50)
+    email: str = field(max_length=254)
 ```
 
 ```
@@ -46,15 +46,15 @@ When you need domain-named query methods (such as finding all overdue orders or 
 
 ```
 from protean import Aggregate, Domain, Repository
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True, max_length=50)
-    email: String(required=True, max_length=254)
-    age: Integer(default=21)
+    name: str = field(max_length=50)
+    email: str = field(max_length=254)
+    age: int = 21
 
 
 class CustomPersonRepository(Repository, part_of=Person):  # (1)
@@ -85,16 +85,16 @@ A repository can contain as many query methods as needed. Name them after the do
 
 ```
 from protean import Aggregate, Domain, Repository
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True, max_length=50)
-    email: String(required=True, max_length=254)
-    age: Integer(default=21)
-    country: String(max_length=2)
+    name: str = field(max_length=50)
+    email: str = field(max_length=254)
+    age: int = 21
+    country: str | None = field(max_length=2, default=None)
 
 
 class PersonRepository(Repository, part_of=Person):  # (1)!
@@ -221,7 +221,7 @@ The aggregate's `database` option picks which configured provider stores it. Her
 
 ```
 from protean import Aggregate, Domain, Repository
-from protean.fields import Boolean, String
+from protean.fields import field
 
 domain = Domain(
     config={
@@ -234,8 +234,8 @@ domain = Domain(
 
 
 class Person(Aggregate, database="reporting"):
-    name: String(required=True, max_length=50)
-    active: Boolean(default=True)
+    name: str = field(max_length=50)
+    active: bool = True
 
 
 class PersonReportingRepository(Repository, part_of=Person, database_type="memory"):

@@ -20,23 +20,23 @@ Add `published=True` to any event that is part of your bounded context's public 
 
 ```
 class Order(Aggregate):
-    status: String(max_length=20, default="PLACED")
+    status: str = field(max_length=20, default="PLACED")
 
     def ship(self, tracking_number: str) -> None:
         self.status = "SHIPPED"
         self.raise_(
             OrderShipped(
                 order_id=self.id,
-                shipped_at=datetime.now(UTC),
+                shipped_at=datetime.datetime.now(datetime.UTC),
                 tracking_number=tracking_number,
             )
         )
 
 
 class OrderShipped(Event, part_of=Order, published=True):
-    order_id: Identifier(required=True)
-    shipped_at: DateTime(required=True)
-    tracking_number: String(max_length=50)
+    order_id: str
+    shipped_at: datetime.datetime
+    tracking_number: str | None = field(max_length=50, default=None)
 ```
 
 Events without `published=True` are dispatched only to the internal broker.

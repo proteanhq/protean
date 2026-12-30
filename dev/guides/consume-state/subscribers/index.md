@@ -22,7 +22,7 @@ A subscriber is a class that subclasses `Subscriber`:
 import logging
 
 from protean import Aggregate, Domain, Subscriber
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 
 logger = logging.getLogger(__name__)
 
@@ -31,9 +31,9 @@ domain.config["message_processing"] = "sync"
 
 
 class Payment(Aggregate):
-    order_id: Identifier(required=True)
-    amount: Float(required=True)
-    status: String(choices=["PENDING", "CONFIRMED", "FAILED"], default="PENDING")
+    order_id: str
+    amount: float
+    status: str = field(choices=["PENDING", "CONFIRMED", "FAILED"], default="PENDING")
 
     def confirm(self):
         self.status = "CONFIRMED"
@@ -296,7 +296,7 @@ The Protean Engine sets `g.message_in_context` during subscriber processing, usi
 import logging
 
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
-from protean.fields import Identifier, List, String, Text
+from protean.fields import field
 from protean.utils.globals import current_domain, g
 from protean.utils.query import Q
 
@@ -357,7 +357,7 @@ Below is a comprehensive example showing two subscribers processing webhooks fro
 import logging
 
 from protean import Aggregate, Domain, Subscriber
-from protean.fields import Float, String
+from protean.fields import field
 
 logger = logging.getLogger(__name__)
 
@@ -366,9 +366,9 @@ domain.config["message_processing"] = "sync"
 
 
 class Order(Aggregate):
-    customer_email: String(max_length=255, required=True)
-    total_amount: Float(required=True)
-    status: String(
+    customer_email: str = field(max_length=255)
+    total_amount: float
+    status: str = field(
         choices=["PENDING", "PAID", "SHIPPED", "CANCELLED"], default="PENDING"
     )
 

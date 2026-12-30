@@ -6,14 +6,14 @@ Aggregates are saved into the configured database using `add` method of the repo
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True, max_length=50)
-    email: String(required=True, max_length=254)
+    name: str = field(max_length=50)
+    email: str = field(max_length=254)
 
 
 domain.init()
@@ -59,15 +59,15 @@ Outside a Unit of Work, `add` commits at once. It stores the events the aggregat
 
 ```
 from protean import Aggregate, Domain, Event
-from protean.fields import Boolean, Identifier, String, Text
+from protean.fields import field
 
 domain = Domain()
 
 
 class Post(Aggregate):
-    title: String(required=True, max_length=100)
-    body: Text()
-    published: Boolean(default=False)
+    title: str = field(max_length=100)
+    body: str | None = None
+    published: bool = False
 
     def publish(self):
         self.published = True
@@ -75,8 +75,8 @@ class Post(Aggregate):
 
 
 class PostPublished(Event, part_of=Post):
-    post_id: Identifier(required=True)
-    body: Text()
+    post_id: str
+    body: str | None = None
 ```
 
 ```

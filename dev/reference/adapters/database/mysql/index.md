@@ -123,9 +123,10 @@ InnoDB caps an index key at 3072 bytes. A `utf8mb4` character takes up to four b
 
 ```
 class User(Aggregate):
-    email: String(max_length=255, unique=True)  # fine
-    bio: String(max_length=4000)  # fine, not a key column
-    token: String(max_length=1000, unique=True)  # raises: past the key limit
+    email: str | None = field(max_length=255, unique=True, default=None)  # fine
+    bio: str | None = field(max_length=4000, default=None)  # fine, not a key column
+    # raises: past the key limit
+    token: str | None = field(max_length=1000, unique=True, default=None)
 ```
 
 A `String` field with `max_length=None` becomes a `TEXT` column, because MySQL cannot create a `VARCHAR` without a length. A `TEXT` column cannot be a key column without an index prefix length either, so `unique=True` on a `String` field with `max_length=None` raises the same error. `String(identifier=True, max_length=None)` becomes `VARCHAR(255)`, which MySQL can index. MySQL stores a `ValueObjectList(..., pickled=True)` as a BLOB, which cannot be a key column without a prefix length either, so `unique=True` on one raises too. An Enum field with `str` values takes no `max_length`, so it becomes a `TEXT` column and cannot be a key column. A `bytes` field becomes a `LONGBLOB` column, so `unique=True` on one raises, and so does an `Index` over one. No `max_length` fits a `bytes` field. To use one as a key, declare a `VARBINARY(n)` column for it in a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md). The `unique=True` check skips a column whose type the model declares, whatever the type is. A model that only renames the column still raises.
@@ -134,8 +135,9 @@ The cap applies to a declared [`Index`](https://docs.proteanhq.com/dev/reference
 
 ```
 class Document(Aggregate, indexes=[Index("tenant", "slug")]):
-    tenant: String(max_length=500)  # 2000 bytes
-    slug: String(max_length=500)  # 2000 bytes, and 4000 together: raises
+    tenant: str | None = field(max_length=500, default=None)  # 2000 bytes
+    # 2000 bytes, and 4000 together: raises
+    slug: str | None = field(max_length=500, default=None)
 ```
 
 Each field fits on its own; together they overrun the key.
@@ -219,12 +221,13 @@ You can supply a custom SQLAlchemy model in place of the one Protean generates, 
 ```
 # fragment
 import os
+from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import mysql
 
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import Dict, String
+from protean.fields import field
 
 domain = Domain(name="Preferences")
 domain.config["databases"]["default"] = {
@@ -236,8 +239,8 @@ domain.config["databases"]["default"] = {
 
 
 class User(Aggregate):
-    name: String(max_length=100)
-    preferences: Dict()
+    name: str | None = field(max_length=100, default=None)
+    preferences: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class UserModel(DatabaseModel, part_of=User):

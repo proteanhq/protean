@@ -45,13 +45,13 @@ Flagged, a domain method constructs a concrete broker adapter:
 ```
 import protean
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="app")
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def provision(self):
         # calls protean.adapters.* -> ADAPTER_CALL_IN_DOMAIN
@@ -62,7 +62,7 @@ Compliant, the domain names no adapter; a self-rooted repository call resolves t
 
 ```
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def total(self):
         return self._dao.filter(name="x")  # self-rooted -> no finding
@@ -79,7 +79,7 @@ Suppress the rule for a single element with `suppress_checks`:
 
 ```
 class Order(Aggregate, suppress_checks=["ADAPTER_CALL_IN_DOMAIN"]):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def provision(self):
         return protean.adapters.broker.inline.InlineBroker("default", None, {})

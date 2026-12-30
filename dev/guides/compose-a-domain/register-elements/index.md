@@ -8,15 +8,15 @@ Each domain element is a class statement on the base class of its kind. `domain.
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class User(Aggregate):
-    first_name: String(max_length=50)
-    last_name: String(max_length=50)
-    age: Integer()
+    first_name: str | None = field(max_length=50, default=None)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int | None = None
 ```
 
 The [element bases](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/index.md) reference lists the base of every element kind.
@@ -27,15 +27,15 @@ Each element takes options as class keywords. The options depend on the element 
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class User(Aggregate, stream_category="account"):
-    first_name: String(max_length=50)
-    last_name: String(max_length=50)
-    age: Integer()
+    first_name: str | None = field(max_length=50, default=None)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int | None = None
 ```
 
 In the above example, the `User` aggregate's default stream category **`user`** is customized to **`account`**.
@@ -129,15 +129,15 @@ A class statement with `domain=` registers the class when Python runs it. Use `d
 ```
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class User(Aggregate, domain=domain, stream_category="account"):
-    first_name: String(max_length=50)
-    last_name: String(max_length=50)
-    age: Integer()
+    first_name: str | None = field(max_length=50, default=None)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int | None = None
 ```
 
 `domain.register(cls)` registers a class declared with no domain. A library's tests declare their classes at module level and register them in a per-test domain with `register()`. Pass `register()` the class alone. The class keeps the options of its class statement. The [testing guide](https://docs.proteanhq.com/dev/guides/testing/index.md) shows both test paths.

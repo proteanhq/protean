@@ -6403,19 +6403,16 @@ events:</p>
     <span class="k">return</span> <span class="n">Color</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]</span>
 </code></pre></div>
 <p>Declare the field with <code>Custom</code>, passing the parser and serializer the type needs:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">PlainSerializer</span><span class="p">,</span> <span class="n">PlainValidator</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Custom</span><span class="p">,</span> <span class="n">String</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">color_to_hex</span><span class="p">(</span><span class="n">color</span><span class="p">:</span> <span class="n">Color</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">color</span><span class="o">.</span><span class="n">hex</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Palette</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">fact_events</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">brand</span><span class="p">:</span> <span class="n">Custom</span><span class="p">(</span>
-        <span class="n">Color</span><span class="p">,</span>
-        <span class="n">validators</span><span class="o">=</span><span class="p">[</span><span class="n">PlainValidator</span><span class="p">(</span><span class="n">parse_color</span><span class="p">)],</span>
-        <span class="n">serializers</span><span class="o">=</span><span class="p">[</span><span class="n">PlainSerializer</span><span class="p">(</span><span class="k">lambda</span> <span class="n">color</span><span class="p">:</span> <span class="n">color</span><span class="o">.</span><span class="n">hex</span><span class="p">,</span> <span class="n">return_type</span><span class="o">=</span><span class="nb">str</span><span class="p">)],</span>
-        <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">brand</span><span class="p">:</span> <span class="n">Color</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">converter</span><span class="o">=</span><span class="n">parse_color</span><span class="p">,</span> <span class="n">serializer</span><span class="o">=</span><span class="n">color_to_hex</span><span class="p">)</span>
 </code></pre></div>
 <p><code>brand</code> now behaves like any other field: <code>Palette(name="sky", brand="#3366ff")</code>
 parses the string into a <code>Color</code>, and <code>brand=Color("#3366FF")</code> passes an existing

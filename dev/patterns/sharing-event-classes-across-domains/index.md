@@ -74,34 +74,34 @@ The Fulfillment domain doesn't need every field the Order domain publishes. With
 
 ```
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class Shipment(Aggregate):
-    shipment_id: Auto(identifier=True)
+    shipment_id: str = auto(identifier=True)
 
 
 # Order domain publishes this
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_email: String(required=True)
-    items: List(required=True)
-    subtotal: Float(required=True)
-    tax: Float(required=True)
-    total: Float(required=True)
-    currency: String(required=True)
-    discount_code: String()
-    placed_at: DateTime(required=True)
-    ip_address: String()
-    user_agent: String()
+    order_id: str
+    customer_id: str
+    customer_email: str
+    items: list[Any]
+    subtotal: float
+    tax: float
+    total: float
+    currency: str
+    discount_code: str | None = None
+    placed_at: datetime.datetime
+    ip_address: str | None = None
+    user_agent: str | None = None
 
 
 # Fulfillment domain only needs this
 class ExternalOrderPlaced(Event, part_of=Shipment):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
 ```
 
 The Fulfillment domain keeps `order_id`, `customer_id`, and `items`. It ignores `customer_email`, `subtotal`, `tax`, `total`, `currency`, `discount_code`, `placed_at`, `ip_address`, and `user_agent`. It doesn't need them and shouldn't depend on them.
@@ -192,7 +192,7 @@ class TestOrderPlacedContract:
             customer_id="cust-123",
             total=100.0,
         )
-        order.add_items(OrderItem(product_id="prod-1", quantity=2))
+        order.items.append(OrderItem(product_id="prod-1", quantity=2))
         order.place()
 
         event = order._events[0]
@@ -267,15 +267,16 @@ In DDD, the **Shared Kernel** pattern means two bounded contexts explicitly agre
 ```
 # fragment
 # shared_kernel/events.py -- intentionally shared
+from typing import Any
+
 from protean import Event
-from protean.fields import Float, Identifier, List
 
 
 class OrderPlacedEvent(Event):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
 ```
 
 A shared kernel is a conscious architectural decision, not an accidental dependency. It should be small, stable, and explicitly agreed upon by both teams.
@@ -287,16 +288,14 @@ If two domains are always deployed together (e.g., a monolith with logical bound
 Protean supports this scenario with `register_external_event()`. Each domain defines its own event class and registers it with the external event's type string. There is no code-level import between domains, but you get typed events and IDE support:
 
 ```
-from protean.fields import Float, Identifier
-
 fulfillment_domain = Domain(name="Fulfillment")
 
 
 # Fulfillment domain's own class, not imported from Billing
 class PaymentReceived(Event):
-    payment_id = Identifier(required=True)
-    order_id = Identifier(required=True)
-    amount = Float()
+    payment_id: str
+    order_id: str
+    amount: float | None = None
 
 
 # Register with the type string the Billing domain publishes

@@ -2754,10 +2754,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#overriding-with-referenced_as" class="md-nav__link">
+  <a href="#renaming-the-stored-column" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Overriding with referenced_as
+        Renaming the stored column
       
     </span>
   </a>
@@ -3607,10 +3607,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#overriding-with-referenced_as" class="md-nav__link">
+  <a href="#renaming-the-stored-column" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Overriding with referenced_as
+        Renaming the stored column
       
     </span>
   </a>
@@ -3805,19 +3805,18 @@ under a column name. A repository filter takes a path, such as
 <h3 id="valueobject-fields">ValueObject fields</h3>
 <p>Each field inside an embedded value object produces one shadow field, which
 names a column of the parent entity's table:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">street</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
-    <span class="n">city</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">zip_code</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+    <span class="n">street</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">city</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">zip_code</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">billing_address</span><span class="p">:</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Address</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">billing_address</span><span class="p">:</span> <span class="n">Address</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <p><code>Customer</code> gets three shadow fields:</p>
 <ul>
@@ -3828,16 +3827,13 @@ names a column of the parent entity's table:</p>
 <h3 id="reference-fields">Reference fields</h3>
 <p>A <code>Reference</code> stores its link, the foreign key, in a shadow field. The link of a
 child can also be a field that the child declares, as described below for <code>via</code>.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Reference</span><span class="p">,</span> <span class="n">String</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">placed_by</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">placed_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"LineItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">LineItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">description</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Reference</span><span class="p">(</span><span class="s2">"Order"</span><span class="p">)</span>
+    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 <p><code>LineItem</code> gets one shadow field:</p>
 <ul>
@@ -3883,36 +3879,37 @@ entity annotation keeps <code>order_id</code>, the <code>&lt;parent&gt;_id</code
 </tr>
 </tbody>
 </table>
-<p>You can override both shadow field names with <code>referenced_as</code>.</p>
-<h3 id="overriding-with-referenced_as">Overriding with <code>referenced_as</code></h3>
-<p>Use <code>referenced_as</code> on a Reference field to control the shadow field name
-(i.e. the database column name):</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Reference</span><span class="p">,</span> <span class="n">String</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">LineItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">description</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Reference</span><span class="p">(</span><span class="s2">"Order"</span><span class="p">,</span> <span class="n">referenced_as</span><span class="o">=</span><span class="s2">"order_number"</span><span class="p">)</span>
+<p>The <code>ValueObject</code> and <code>Reference</code> field functions take another shadow field name in
+<code>referenced_as</code>. An annotated field takes no <code>referenced_as</code>. For a child entity
+annotation, <code>via</code> on the parent's field names the link.</p>
+<h3 id="renaming-the-stored-column">Renaming the stored column</h3>
+<p>A <a href="../../../guides/change-state/database-models/">database model</a> gives a shadow
+field another stored name (the database column name). The shadow field keeps its
+own name:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">LineItemMemoryModel</span><span class="p">(</span><span class="n">DatabaseModel</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">LineItem</span><span class="p">,</span> <span class="n">database_type</span><span class="o">=</span><span class="s2">"memory"</span><span class="p">):</span>
+    <span class="n">order_id</span> <span class="o">=</span> <span class="s2">"order_number"</span>
 </code></pre></div>
-<p>Without <code>referenced_as</code>, the shadow field would be <code>order_id</code>. With it,
-the shadow field becomes <code>order_number</code>.</p>
-<p>For ValueObject fields, apply <code>referenced_as</code> on the inner fields of the
-Value Object itself:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">SupplierAddress</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">street</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">referenced_as</span><span class="o">=</span><span class="s2">"addr_street"</span><span class="p">)</span>
-    <span class="n">city</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">referenced_as</span><span class="o">=</span><span class="s2">"addr_city"</span><span class="p">)</span>
+<p>The database stores the link in <code>order_number</code>, and <code>attributes(LineItem)</code> lists
+<code>order_id</code>.</p>
+<p>The database model of an element renames the shadow fields of its value objects
+too:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SupplierAddress</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
+    <span class="n">street</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">city</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Supplier</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">billing_address</span><span class="p">:</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">SupplierAddress</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">billing_address</span><span class="p">:</span> <span class="n">SupplierAddress</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">SupplierMemoryModel</span><span class="p">(</span><span class="n">DatabaseModel</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Supplier</span><span class="p">,</span> <span class="n">database_type</span><span class="o">=</span><span class="s2">"memory"</span><span class="p">):</span>
+    <span class="n">billing_address_street</span> <span class="o">=</span> <span class="s2">"addr_street"</span>
+    <span class="n">billing_address_city</span> <span class="o">=</span> <span class="s2">"addr_city"</span>
 </code></pre></div>
-<p>Instead of the default <code>billing_address_street</code> and <code>billing_address_city</code>,
-the shadow fields become <code>addr_street</code> and <code>addr_city</code>.</p>
+<p>The database stores the values in <code>addr_street</code> and <code>addr_city</code>.
+<code>attributes(Supplier)</code> lists <code>billing_address_street</code> and
+<code>billing_address_city</code>.</p>
 <hr />
 <h2 id="where-shadow-fields-live">Where shadow fields live</h2>
 <p>Shadow fields are not Pydantic model fields. <code>model_fields</code>, <code>model_dump()</code>
@@ -3962,10 +3959,10 @@ value object or <code>Reference</code> field:</p>
 <span class="n">attributes</span><span class="p">(</span><span class="n">Customer</span><span class="p">)</span>
 <span class="c1"># Returns: {</span>
 <span class="c1">#   "name": &lt;ResolvedField for name&gt;,</span>
-<span class="c1">#   "id": &lt;ResolvedField for id&gt;,</span>
 <span class="c1">#   "billing_address_street": &lt;_ShadowField for street&gt;,</span>
 <span class="c1">#   "billing_address_city": &lt;_ShadowField for city&gt;,</span>
 <span class="c1">#   "billing_address_zip_code": &lt;_ShadowField for zip_code&gt;,</span>
+<span class="c1">#   "id": &lt;ResolvedField for id&gt;,</span>
 <span class="c1">#   "_version": &lt;ResolvedField for _version&gt;,</span>
 <span class="c1"># }</span>
 </code></pre></div>

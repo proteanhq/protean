@@ -24,8 +24,7 @@ Below is a sample implementation of the `Email` concept as a Value Object:
 from protean import Aggregate, ValueObject
 from protean.domain import Domain
 from protean.exceptions import ValidationError
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -62,13 +61,13 @@ class Email(ValueObject):
     """
 
     # This is the external facing data attribute
-    address: String(max_length=254, required=True, validators=[EmailValidator()])
+    address: str = field(max_length=254, validators=[EmailValidator()])
 
 
 class User(Aggregate):
-    email = ValueObjectField(Email)
-    name: String(max_length=30)
-    timezone: String(max_length=30)
+    email: Email | None = None
+    name: str | None = field(max_length=30, default=None)
+    timezone: str | None = field(max_length=30, default=None)
 ```
 
 The complex validation logic of an email address is contained in a validator class attached to the `Email` Value Object. Assigning an invalid email address now raises a `ValidationError`.
@@ -94,14 +93,13 @@ The [`ValueObject`](https://docs.proteanhq.com/dev/reference/domain-elements/ele
 
 ## Embedding Value Objects
 
-Value Objects can be embedded into Aggregates and Entities with the `ValueObject` field:
+Value Objects can be embedded into Aggregates and Entities by naming the class in a field's annotation:
 
 ```
 from protean import Aggregate, ValueObject
 from protean.domain import Domain
 from protean.exceptions import ValidationError
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -138,24 +136,24 @@ class Email(ValueObject):
     """
 
     # This is the external facing data attribute
-    address: String(max_length=254, required=True, validators=[EmailValidator()])
+    address: str = field(max_length=254, validators=[EmailValidator()])
 
 
 class User(Aggregate):
-    email = ValueObjectField(Email)
-    name: String(max_length=30)
-    timezone: String(max_length=30)
+    email: Email | None = None
+    name: str | None = field(max_length=30, default=None)
+    timezone: str | None = field(max_length=30, default=None)
 ```
 
 Note
 
-You can also specify a Value Object's class name as input to the `ValueObject` field, which will be resolved when the domain is initialized. This can help avoid the problem of circular references.
+You can also put a Value Object's class name in quotes in the annotation. Protean resolves the name when the domain is initialized. This can help avoid the problem of circular references.
 
 ```
 class User(Aggregate):
-    email = ValueObjectField("Email")
-    name: String(max_length=30)
-    timezone: String(max_length=30)
+    email: "Email | None" = None
+    name: str | None = field(max_length=30, default=None)
+    timezone: str | None = field(max_length=30, default=None)
 ```
 
 You can supply an email address when you create a user object. The `Email` value object runs its own validations.
@@ -170,10 +168,10 @@ In [1]: user = User(
 
 In [2]: user.to_dict()
 Out[2]:
-{'name': 'John Doe',
+{'email': {'address': 'john.doe@gmail.com'},
+ 'name': 'John Doe',
  'timezone': 'America/Los_Angeles',
  'id': '9b03b7ff-ccfa-41f8-9467-b98588aa4302',
- 'email': {'address': 'john.doe@gmail.com'},
  '_version': -1}
 ```
 
@@ -193,10 +191,11 @@ ValidationError: {'address': ['Invalid email address']}
 Value Objects are typically initialized along with the enclosing entity.
 
 ```
+import decimal
+
 from protean import Aggregate, ValueObject
 from protean.domain import Domain
-from protean.fields import Decimal, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -207,16 +206,16 @@ class Balance(ValueObject):
     * amount - a decimal value
     """
 
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True, min_value=0)
+    currency: str = field(max_length=3)
+    amount: decimal.Decimal = field(precision=19, scale=4, min_value=0)
 
 
 class Account(Aggregate):
-    balance = ValueObjectField(Balance)
-    name: String(max_length=30)
+    balance: Balance | None = None
+    name: str | None = field(max_length=30, default=None)
 ```
 
-`Balance` holds money, so `amount` is a `Decimal` field. The examples import Python's `decimal.Decimal` as `D` so it does not clash with the field of the same name: `from decimal import Decimal as D`.
+`Balance` holds money, so `amount` is a `decimal.Decimal`. The shell sessions import the class as `D`: `from decimal import Decimal as D`.
 
 You assign a value by passing a `Balance` object:
 
@@ -229,9 +228,9 @@ In [1]: account = Account(
 
 In [2]: account.to_dict()
 Out[2]:
-{'name': 'Checking',
+{'balance': {'currency': 'USD', 'amount': '100.00'},
+ 'name': 'Checking',
  'id': '74731f8b-a58e-4666-858b-b2e57e42ce68',
- 'balance': {'currency': 'USD', 'amount': '100.00'},
  '_version': -1}
 ```
 
@@ -245,15 +244,15 @@ Value objects can be composed of other value objects, forming richer domain conc
 
 ```
 class GeoLocation(ValueObject):
-    latitude: Float(required=True)
-    longitude: Float(required=True)
+    latitude: float
+    longitude: float
 
 
 class Address(ValueObject):
-    street: String(max_length=200)
-    city: String(max_length=100)
-    zip_code: String(max_length=10)
-    location = ValueObjectField(GeoLocation)
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
+    zip_code: str | None = field(max_length=10, default=None)
+    location: GeoLocation | None = None
 ```
 
 A value object can also name a nested value object by a string, such as `location = ValueObject("GeoLocation")`. At `domain.init()`, the domain looks the name up among its registered value objects, by class name or by fully qualified name. The nested class can then come later in the module or live in another module. Sometimes the registry holds no value object with that name, or holds two. The field then takes the class that Pydantic finds in the defining function or module, and that class must be a value object. `domain.init()` raises `ConfigurationError` when the name leads to no value object.
@@ -275,8 +274,8 @@ Build a nested value object and pass it in:
 
 ```
 class Store(Aggregate):
-    name: String(max_length=100)
-    address = ValueObjectField(Address)
+    name: str | None = field(max_length=100, default=None)
+    address: Address | None = None
 
 
 domain.init()
@@ -328,16 +327,18 @@ An assignment raises the same error. See [`from_dict`](https://docs.proteanhq.co
 When a validation spans across multiple fields, you can specify it in an `invariant` method. These methods are executed every time the value object is initialized.
 
 ```
+import decimal
+
 from protean import Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Balance(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: decimal.Decimal = field(precision=19, scale=4)
 
     @invariant.post
     def check_balance_is_positive_if_currency_is_USD(self):
@@ -371,9 +372,9 @@ from datetime import datetime
 
 
 class Duration(ValueObject):
-    start: DateTime(required=True)
-    end: DateTime(required=True)
-    total_seconds: Float()
+    start: datetime
+    end: datetime
+    total_seconds: float | None = None
 
     @classmethod
     def between(
@@ -391,15 +392,17 @@ class Duration(ValueObject):
 Two value objects are considered to be equal if their values are equal.
 
 ```
+import decimal
+
 from protean import Domain, ValueObject
-from protean.fields import Decimal, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Balance(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: decimal.Decimal = field(precision=19, scale=4)
 ```
 
 ```
@@ -428,8 +431,8 @@ For example, when you mark a Value Object field with `unique = True` or `identif
 
 ```
 In [1]: class Balance(ValueObject):
-   ...:     currency = String(max_length=3, unique=True)
-   ...:     amount = Decimal(precision=19, scale=4)
+   ...:     currency: str = field(max_length=3, unique=True)
+   ...:     amount: decimal.Decimal = field(precision=19, scale=4)
 ...
 IncorrectUsageError: "Value Objects cannot contain fields marked 'unique' (field 'currency')"
 ```
@@ -476,16 +479,18 @@ assert balance.amount == D("100.00")  # original is not modified
 
 ```
 # fragment
+import decimal
+
 from protean import Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Balance(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: decimal.Decimal = field(precision=19, scale=4)
 
     @invariant.post
     def check_balance_is_positive_if_currency_is_USD(self):
@@ -506,8 +511,8 @@ Passing `field=None` explicitly sets the field to `None`. It does not keep the o
 
 ```
 class Profile(ValueObject):
-    name: String(max_length=50, required=True)
-    nickname: String(max_length=50)
+    name: str = field(max_length=50)
+    nickname: str | None = field(max_length=50, default=None)
 
 
 profile = Profile(name="Alice", nickname="Ali")
@@ -547,30 +552,31 @@ unique_emails = {Email(address="a@b.com"), Email(address="c@d.com")}
 
 ## Projecting Entities into Value Objects
 
-When building commands and events, you often need a value object that mirrors an entity's fields, for example, to carry `OrderItem` data in a `PlaceOrder` command. Manually duplicating the fields is tedious and error-prone. Protean provides `value_object_from_entity()` to auto-generate the VO class:
+When building commands and events, you often need a value object that mirrors an entity's fields, for example, to carry `OrderItem` data in a `PlaceOrder` command. Manually duplicating the fields is tedious and error-prone. Protean provides `value_object_from_entity()` to auto-generate the VO class. The example writes `OrderItemVO` by hand. The class has the fields that `value_object_from_entity(OrderItem)` copies, and it also declares the `max_length`, `precision` and `scale` limits of `OrderItem`:
 
 ```
-from protean import value_object_from_entity
-from protean.fields import List
-
-
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
+    customer_id: str
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer()
-    unit_price: Decimal(precision=19, scale=4)
-    internal_notes: String(max_length=500)
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
+    unit_price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
+    internal_notes: str | None = field(max_length=500, default=None)
 
 
-# Auto-generate a VO mirroring OrderItem's fields
-OrderItemVO = value_object_from_entity(OrderItem)
+# A VO mirroring OrderItem's fields
+class OrderItemVO(ValueObject):
+    id: str | None = None
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
+    unit_price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
+    internal_notes: str | None = field(max_length=500, default=None)
 ```
 
-The generated `OrderItemVO` has the same fields as `OrderItem`, with these adjustments:
+The call returns a class named `OrderItemValueObject`. The generated class has the same fields as `OrderItem`, with these adjustments:
 
 - **Identity fields become optional**: Identifier and unique fields are made optional with `None` defaults, since identity is not a value concern.
 - **`Reference` fields are excluded**: Foreign key references are infrastructure concerns, not domain values.
@@ -578,30 +584,27 @@ The generated `OrderItemVO` has the same fields as `OrderItem`, with these adjus
 - **Private fields (prefixed with `_`) are skipped.**
 - **Most limits are not copied**: each field keeps its type, `choices`, required flag, default and `min_length`. The copy drops the field's own `max_length`, `min_value`, `max_value`, `precision` and `scale`, with two exceptions. A [`Custom` field](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md) still checks each of these limits, and a field with a `converter` still checks `min_value` and `max_value`. A collection still checks the limits that a [shared type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) sets on its items.
 
-You can customize the generated class name and exclude specific fields:
+The `name` argument sets the generated class name, and `exclude` takes the names of the fields to leave out. The example writes `OrderItemPayload` by hand. The class leaves out `internal_notes` and declares the limits of the other fields:
 
 ```
-OrderItemVO = value_object_from_entity(
-    OrderItem,
-    name="OrderItemPayload",
-    exclude={"internal_notes"},
-)
+class OrderItemPayload(ValueObject):
+    id: str | None = None
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
+    unit_price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
 ```
 
 ### Inline field descriptor
 
-For inline use in commands and events, use the `ValueObjectFromEntity` field descriptor instead of calling `value_object_from_entity()` separately:
+For inline use in commands and events, use the `ValueObjectFromEntity` field descriptor instead of calling `value_object_from_entity()` separately. The annotated form of such a field names a written class:
 
 ```
-from protean.fields import ValueObjectFromEntity
-
-
 class PlaceOrder(Command, part_of=Order):
-    customer_id: Identifier(required=True)
-    items: List(content_type=ValueObjectFromEntity(OrderItem))
+    customer_id: str
+    items: list[OrderItemVO] = field(default_factory=list)
 ```
 
-This derives the VO class from the entity at class-body evaluation time, no separate variable needed.
+`ValueObjectFromEntity(OrderItem)` derives the VO class from the entity at class-body evaluation time, with no separate variable.
 
 ### Round-trip: VO back to Entity
 

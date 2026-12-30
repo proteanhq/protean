@@ -167,59 +167,59 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Auto, DateTime, Float, HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="EncapsulateStateChangesOrders")
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1)
-    unit_price: Float()
+    product_id: str
+    quantity: int | None = field(min_value=1, default=None)
+    unit_price: float | None = None
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    tracking_number: String(required=True)
+    order_id: str
+    customer_id: str
+    tracking_number: str
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    reason: String()
+    order_id: str
+    customer_id: str
+    reason: str | None = None
 
 
 class OrderPaid(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Float()
+    order_id: str
+    customer_id: str
+    total: float | None = None
 
 
 class ShipOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    tracking_number: String(required=True)
+    order_id: str
+    tracking_number: str
 
 
 class CancelOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    reason: String()
+    order_id: str
+    reason: str | None = None
 
 
 class PayOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
-    shipped_at: DateTime()
-    tracking_number: String()
-    cancelled_at: DateTime()
-    cancellation_reason: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
+    shipped_at: datetime | None = None
+    tracking_number: str | None = None
+    cancelled_at: datetime | None = None
+    cancellation_reason: str | None = None
 
     def ship(self, tracking_number: str) -> None:
         """Ship this order with the given tracking number."""
@@ -362,21 +362,21 @@ Protean's `@invariant.post` decorator provides a safety net that works alongside
 ```
 from protean import Aggregate, Domain, Event, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, Identifier
+from protean.fields import auto
 
 domain = Domain(name="EncapsulateStateChangesAccounts")
 
 
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    new_balance: Float(required=True)
+    account_id: str
+    amount: float
+    new_balance: float
 
 
 class Account(Aggregate):
-    account_id: Auto(identifier=True)
-    balance: Float(default=0.0)
-    overdraft_limit: Float(default=50.0)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    overdraft_limit: float = 50.0
 
     def withdraw(self, amount: float) -> None:
         """Withdraw the specified amount."""
@@ -408,24 +408,24 @@ For event-sourced aggregates, methods and events are even more tightly coupled. 
 ```
 from protean import Aggregate, Domain, Event, apply
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, Identifier
+from protean.fields import auto
 
 domain = Domain(name="EncapsulateStateChangesLedger")
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    opening_balance: Float(required=True)
+    account_id: str
+    opening_balance: float
 
 
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    amount: float
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: Auto(identifier=True)
-    balance: Float(default=0.0)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
 
     @classmethod
     def open(cls, opening_balance: float) -> "Account":
@@ -469,15 +469,15 @@ In event-sourced aggregates, the method validates and raises the event, while th
 ```
 from protean import Aggregate, Domain, Entity, atomic_change, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, HasMany, Identifier, Integer
+from protean.fields import auto, field
 
 domain = Domain(name="EncapsulateStateChangesRestructure")
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1)
-    unit_price: Float()
+    product_id: str
+    quantity: int | None = field(min_value=1, default=None)
+    unit_price: float | None = None
 
     @property
     def line_total(self) -> float:
@@ -485,16 +485,16 @@ class OrderItem(Entity, part_of="Order"):
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    items = HasMany(OrderItem)
-    total: Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    total: float = 0.0
 
     def restructure_order(self, new_items: list, new_total: float) -> None:
         """Replace all items and recalculate total atomically."""
         with atomic_change(self):
             self.items = []
             for item_data in new_items:
-                self.add_items(OrderItem(**item_data))
+                self.items.append(OrderItem(**item_data))
             self.total = new_total
         # Invariants checked here, after all changes are applied
 
@@ -598,15 +598,15 @@ A named factory classmethod computes a default that depends on other values. `Or
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain, Entity, Event
-from protean.fields import Auto, DateTime, Float, HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="EncapsulateStateChangesPlacement")
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1)
-    unit_price: Float()
+    product_id: str
+    quantity: int | None = field(min_value=1, default=None)
+    unit_price: float | None = None
 
     @property
     def line_total(self) -> float:
@@ -614,17 +614,17 @@ class OrderItem(Entity, part_of="Order"):
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    total: Float()
-    placed_at: DateTime()
+    order_id: str
+    total: float | None = None
+    placed_at: datetime | None = None
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float()
-    placed_at: DateTime()
+    order_id: str = auto(identifier=True)
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float | None = None
+    placed_at: datetime | None = None
 
     @classmethod
     def create(cls, items: list[OrderItem], total: float | None = None) -> "Order":
@@ -726,24 +726,23 @@ This is not a business method because the aggregate might have a method that wra
 ```
 from protean import Aggregate, Domain, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Auto, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto
 
 domain = Domain(name="EncapsulateStateChangesAddresses")
 
 
 class ShippingAddress(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
-    state: String(required=True)
-    postal_code: String(required=True)
-    country: String(required=True)
+    street: str
+    city: str
+    state: str
+    postal_code: str
+    country: str
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    status: String(default="draft")
-    shipping_address = ValueObjectField(ShippingAddress)
+    order_id: str = auto(identifier=True)
+    status: str = "draft"
+    shipping_address: ShippingAddress | None = None
 
     def update_shipping_address(self, new_address: ShippingAddress) -> None:
         if self.status != "draft":

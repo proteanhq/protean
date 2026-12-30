@@ -8,13 +8,13 @@ A string field, for small- to large-sized strings. For large amounts of text, us
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True, min_length=2, max_length=50, sanitize=True)
+    name: str = field(min_length=2, max_length=50, sanitize=True)
 ```
 
 **Optional Arguments**
@@ -37,14 +37,14 @@ A text field for large amounts of text. Text fields do not have size constraints
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String, Text
+from protean.fields import field
 
 domain = Domain()
 
 
 class Book(Aggregate):
-    title: String(max_length=255)
-    content: Text(required=True)
+    title: str | None = field(max_length=255, default=None)
+    content: str
 ```
 
 **Optional Arguments**
@@ -57,14 +57,14 @@ An integer. The field accepts an `int`, or a float or string that holds a whole 
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(max_length=255)
-    age: Integer(required=True)
+    name: str | None = field(max_length=255, default=None)
+    age: int
 ```
 
 **Optional Arguments**
@@ -80,14 +80,14 @@ A floating-point number represented in Python by a float instance. The field acc
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Float, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Account(Aggregate):
-    name: String(max_length=255)
-    balance: Float(default=0.0)
+    name: str | None = field(max_length=255, default=None)
+    balance: float = 0.0
 ```
 
 **Optional Arguments**
@@ -102,11 +102,13 @@ Each bound must be a finite number. The field raises `ValidationError` when you 
 An exact decimal number, represented in Python by a `decimal.Decimal` instance. Prefer this over `Float` for money and other values where binary floating-point rounding is unacceptable.
 
 ```
-from protean.fields import Decimal
+from protean.fields import field
 
 
 class Product(Aggregate):
-    price = Decimal(precision=19, scale=4, min_value=0)
+    price: decimal.Decimal | None = field(
+        precision=19, scale=4, min_value=0, default=None
+    )
 ```
 
 Declare `precision` and `scale` together, or neither. A field that sets only one raises `IncorrectUsageError`, on every element and every database. The error comes as Python creates the class, or at `domain.init()` when the annotation holds a name that Python cannot resolve while it creates the class. The rule also covers an item of a list or a set and a value of a dict. Protean checks the combined declaration, so a [shared type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) can set `precision` and the field can add `scale`.
@@ -139,17 +141,17 @@ Each bound must be a finite number. The field raises `ValidationError` when you 
 A date, represented in Python by a `datetime.date` instance.
 
 ```
-from datetime import datetime
+from datetime import date, datetime
 
 from protean import Aggregate, Domain
-from protean.fields import Date, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Post(Aggregate):
-    title: String(max_length=255)
-    published_on: Date(default=lambda: datetime.today().date())
+    title: str | None = field(max_length=255, default=None)
+    published_on: date = field(default_factory=lambda: datetime.today().date())
 ```
 
 ```
@@ -200,14 +202,14 @@ Compare a field that follows the rule with an aware value, such as `datetime.now
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain
-from protean.fields import DateTime, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Post(Aggregate):
-    title: String(max_length=255)
-    created_at: DateTime(default=lambda: datetime.now(UTC))
+    title: str | None = field(max_length=255, default=None)
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 ```
 
 ```
@@ -228,15 +230,21 @@ Out[2]:
 - **`auto_now_add=True`**: Set to the current UTC time on the **create** save, then never touched again. Use it for `created_at`.
 - **`auto_now=True`**: Set to the current UTC time on **every** save (create and update). Use it for `updated_at`.
 
+The annotated form states the same two roles with [`timestamp()`](#timestamp):
+
 ```
-from protean.fields import DateTime, String
+import datetime
+
+from protean.fields import field, timestamp
 
 
 class Article(Aggregate):
-    title: String(max_length=100)
-    created_at: DateTime(auto_now_add=True)
-    updated_at: DateTime(auto_now=True)
+    title: str | None = field(max_length=100, default=None)
+    created_at: datetime.datetime = timestamp(on="create")
+    updated_at: datetime.datetime = timestamp(on="save")
 ```
+
+Outside event sourcing, the constructor fills both `timestamp()` fields, and the values are equal until the first save.
 
 The two flags are mutually exclusive, are only valid on `DateTime`/`Date` fields, and cannot be combined with `required=True` (the value is filled at save time, so the field must be optional). Unlike a construction-time `default=utc_now`, an `auto_now*` field is `None` until the first save. Protean stamps the value on the `repository.add()` → save path. Pass `apply_hooks=False` to the DAO's `save()` to skip the stamp.
 
@@ -254,9 +262,9 @@ See [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/t
 
 ```
 class Order(Aggregate):
-    customer: String(max_length=50)
-    placed_at: datetime = timestamp(on="create")
-    updated_at: datetime = timestamp(on="save")
+    customer: str | None = field(max_length=50, default=None)
+    placed_at: datetime.datetime = timestamp(on="create")
+    updated_at: datetime.datetime = timestamp(on="save")
 ```
 
 - **`on="create"`**: Protean sets the value when it builds the object.
@@ -371,14 +379,13 @@ A `True`/`False` field.
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Boolean, String
 
 domain = Domain()
 
 
 class User(Aggregate):
-    name: String(required=True)
-    subscribed: Boolean(default=False)
+    name: str
+    subscribed: bool = False
 ```
 
 ```
@@ -437,13 +444,13 @@ An aggregate, an entity or a projection that declares no identifier gets a field
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True, min_length=2, max_length=50, sanitize=True)
+    name: str = field(min_length=2, max_length=50, sanitize=True)
 ```
 
 ```
@@ -469,9 +476,11 @@ The [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity
 
 An Identifier. It always holds its value as a string. The `identity_type` configuration attribute does not change that, and `Identifier` takes no `identity_type` argument. On a SQL provider the column type does follow the domain's `identity_type`, so on an `integer` domain the string is stored in an integer column. An `Identifier` with no default then gets a 128-bit integer under the `uuid` strategy, which `Domain.init()` refuses (see [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type)).
 
+An identifier declared by annotation holds a value of its annotated type. Here `user_id` is an `int`:
+
 ```
 from protean import Aggregate, Domain
-from protean.fields import Boolean, Identifier, String
+from protean.fields import auto
 from protean.utils import IdentityType
 
 domain = Domain()
@@ -481,16 +490,16 @@ domain.config["identity_type"] = IdentityType.INTEGER.value
 
 
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    name: String(required=True)
-    subscribed: Boolean(default=False)
+    user_id: int = auto(identifier=True)
+    name: str
+    subscribed: bool = False
 ```
 
 ```
 In [1]: user = User(user_id=1, name="John Doe")
 
 In [2]: user.to_dict()
-Out[2]: {'user_id': '1', 'name': 'John Doe', 'subscribed': False, '_version': -1}
+Out[2]: {'user_id': 1, 'name': 'John Doe', 'subscribed': False, '_version': -1}
 ```
 
 Refer to [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) section for more on identities in Protean.
@@ -499,12 +508,10 @@ Refer to [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/ide
 
 ## Status
 
-A status field for modeling aggregate lifecycle states with enforced transitions. Requires an Enum class as the first argument. Valid values are the Enum members' `value` attributes.
+A status field for modeling aggregate lifecycle states with enforced transitions. `Status(OrderStatus)` requires an Enum class as the first argument. Its valid values are the Enum members' `value` attributes. The annotated form names the Enum and holds its members:
 
 ```
 from enum import Enum
-
-from protean.fields import Status
 
 
 class OrderStatus(Enum):
@@ -517,7 +524,7 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    status = Status(OrderStatus, default="DRAFT")
+    status: OrderStatus = OrderStatus.DRAFT
 ```
 
 Without `transitions`, `Status` accepts only the values of its Enum and enforces no transition rules. The values may be of any type, so an Enum with integer values builds a `Status` field. The same Enum raises `IncorrectUsageError` as the choices of a `String` field. See [`choices`](https://docs.proteanhq.com/dev/reference/fields/arguments/#choices).
@@ -528,9 +535,7 @@ Pass a `transitions` dict mapping each state to its allowed next states:
 
 ```
 class Order(Aggregate):
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
+    status: OrderStatus = field(
         transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
             OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
@@ -538,6 +543,7 @@ class Order(Aggregate):
             OrderStatus.SHIPPED: [OrderStatus.DELIVERED],
             # DELIVERED and CANCELLED are terminal: absent from keys
         },
+        default=OrderStatus.DRAFT,
     )
 ```
 

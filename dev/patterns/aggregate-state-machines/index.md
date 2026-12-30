@@ -89,7 +89,7 @@ ______________________________________________________________________
 
 ### Step 1: Define a closed set of states
 
-Use `String(choices=...)` to restrict the status field to a known set of values. Protean rejects any value not in the list at the field level.
+Annotate the status field with an `Enum` to restrict it to a known set of values. Protean rejects any value outside the `Enum` at the field level.
 
 ```
 from enum import Enum
@@ -117,68 +117,65 @@ from datetime import UTC, datetime
 
 from protean import Aggregate, Command, CommandHandler, Domain, Event
 from protean.exceptions import ValidationError
-from protean.fields import Auto, DateTime, Float, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="OrderStateMachine")
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    total = Float()
+    order_id: str
+    customer_id: str
+    total: float | None = None
 
 
 class OrderPaid(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    total = Float()
+    order_id: str
+    customer_id: str
+    total: float | None = None
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    tracking_number = String()
+    order_id: str
+    tracking_number: str | None = None
 
 
 class OrderDelivered(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    delivered_at = DateTime()
+    order_id: str
+    delivered_at: datetime | None = None
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    reason = String()
+    order_id: str
+    reason: str | None = None
 
 
 class OrderRefunded(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    refund_amount = Float()
+    order_id: str
+    refund_amount: float | None = None
 
 
 class Order(Aggregate):
-    status = String(
-        choices=OrderStatus,
-        default=OrderStatus.DRAFT.value,
-    )
-    order_id = Auto(identifier=True)
-    customer_id = Identifier(required=True)
-    total = Float(default=0.0)
-    tracking_number = String()
-    shipped_at = DateTime()
-    delivered_at = DateTime()
-    cancelled_at = DateTime()
-    cancellation_reason = String()
-    refunded_at = DateTime()
+    status: OrderStatus = OrderStatus.DRAFT
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    total: float = 0.0
+    tracking_number: str | None = None
+    shipped_at: datetime | None = None
+    delivered_at: datetime | None = None
+    cancelled_at: datetime | None = None
+    cancellation_reason: str | None = None
+    refunded_at: datetime | None = None
 
     # --- Transition: draft → placed ---
 
     def place(self) -> None:
         """Place this order, moving it from draft to placed."""
-        if self.status != OrderStatus.DRAFT.value:
+        if self.status != OrderStatus.DRAFT:
             raise ValidationError(
-                {"status": [f"Cannot place an order in '{self.status}' status"]}
+                {"status": [f"Cannot place an order in '{self.status.value}' status"]}
             )
 
-        self.status = OrderStatus.PLACED.value
+        self.status = OrderStatus.PLACED
 
         self.raise_(
             OrderPlaced(
@@ -192,12 +189,12 @@ class Order(Aggregate):
 
     def pay(self) -> None:
         """Record payment, moving the order from placed to paid."""
-        if self.status != OrderStatus.PLACED.value:
+        if self.status != OrderStatus.PLACED:
             raise ValidationError(
-                {"status": [f"Cannot pay an order in '{self.status}' status"]}
+                {"status": [f"Cannot pay an order in '{self.status.value}' status"]}
             )
 
-        self.status = OrderStatus.PAID.value
+        self.status = OrderStatus.PAID
 
         self.raise_(
             OrderPaid(
@@ -211,12 +208,12 @@ class Order(Aggregate):
 
     def ship(self, tracking_number: str) -> None:
         """Ship this order with the given tracking number."""
-        if self.status != OrderStatus.PAID.value:
+        if self.status != OrderStatus.PAID:
             raise ValidationError(
-                {"status": [f"Cannot ship an order in '{self.status}' status"]}
+                {"status": [f"Cannot ship an order in '{self.status.value}' status"]}
             )
 
-        self.status = OrderStatus.SHIPPED.value
+        self.status = OrderStatus.SHIPPED
         self.tracking_number = tracking_number
         self.shipped_at = datetime.now(UTC)
 
@@ -231,12 +228,12 @@ class Order(Aggregate):
 
     def deliver(self) -> None:
         """Mark this order as delivered."""
-        if self.status != OrderStatus.SHIPPED.value:
+        if self.status != OrderStatus.SHIPPED:
             raise ValidationError(
-                {"status": [f"Cannot deliver an order in '{self.status}' status"]}
+                {"status": [f"Cannot deliver an order in '{self.status.value}' status"]}
             )
 
-        self.status = OrderStatus.DELIVERED.value
+        self.status = OrderStatus.DELIVERED
         self.delivered_at = datetime.now(UTC)
 
         self.raise_(
@@ -250,20 +247,20 @@ class Order(Aggregate):
 
     def cancel(self, reason: str) -> None:
         """Cancel this order. Only draft or placed orders can be cancelled."""
-        allowed = {OrderStatus.DRAFT.value, OrderStatus.PLACED.value}
+        allowed = {OrderStatus.DRAFT, OrderStatus.PLACED}
         if self.status not in allowed:
             raise ValidationError(
                 {
                     "status": [
                         (
-                            f"Cannot cancel an order in '{self.status}' status; "
+                            f"Cannot cancel an order in '{self.status.value}' status; "
                             "only draft or placed orders can be cancelled"
                         )
                     ]
                 }
             )
 
-        self.status = OrderStatus.CANCELLED.value
+        self.status = OrderStatus.CANCELLED
         self.cancelled_at = datetime.now(UTC)
         self.cancellation_reason = reason
 
@@ -278,12 +275,12 @@ class Order(Aggregate):
 
     def refund(self) -> None:
         """Refund this order. Only paid orders can be refunded."""
-        if self.status != OrderStatus.PAID.value:
+        if self.status != OrderStatus.PAID:
             raise ValidationError(
-                {"status": [f"Cannot refund an order in '{self.status}' status"]}
+                {"status": [f"Cannot refund an order in '{self.status.value}' status"]}
             )
 
-        self.status = OrderStatus.REFUNDED.value
+        self.status = OrderStatus.REFUNDED
         self.refunded_at = datetime.now(UTC)
 
         self.raise_(
@@ -308,17 +305,17 @@ from protean import current_domain, handle
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class ShipOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    tracking_number = String(required=True)
+    order_id: str
+    tracking_number: str
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    reason = String()
+    order_id: str
+    reason: str | None = None
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -360,12 +357,12 @@ class TestOrderStateMachine:
 
         order.place()
 
-        assert order.status == OrderStatus.PLACED.value
+        assert order.status == OrderStatus.PLACED
         assert len(order._events) == 1
         assert isinstance(order._events[0], OrderPlaced)
 
     def test_cannot_place_already_placed_order(self, test_domain):
-        order = Order(customer_id="cust-1", status=OrderStatus.PLACED.value)
+        order = Order(customer_id="cust-1", status=OrderStatus.PLACED)
 
         with pytest.raises(ValidationError) as exc:
             order.place()
@@ -376,19 +373,19 @@ class TestOrderStateMachine:
         order = Order(customer_id="cust-1", total=49.99)
 
         order.place()
-        assert order.status == OrderStatus.PLACED.value
+        assert order.status == OrderStatus.PLACED
 
         order.pay()
-        assert order.status == OrderStatus.PAID.value
+        assert order.status == OrderStatus.PAID
 
         order.ship(tracking_number="TRK-001")
-        assert order.status == OrderStatus.SHIPPED.value
+        assert order.status == OrderStatus.SHIPPED
 
         order.deliver()
-        assert order.status == OrderStatus.DELIVERED.value
+        assert order.status == OrderStatus.DELIVERED
 
     def test_cannot_ship_cancelled_order(self, test_domain):
-        order = Order(customer_id="cust-1", status=OrderStatus.PLACED.value)
+        order = Order(customer_id="cust-1", status=OrderStatus.PLACED)
         order.cancel(reason="Customer changed mind")
 
         with pytest.raises(ValidationError) as exc:
@@ -397,7 +394,7 @@ class TestOrderStateMachine:
         assert "Cannot ship an order in 'cancelled' status" in str(exc.value)
 
     def test_cancel_not_allowed_after_shipping(self, test_domain):
-        order = Order(customer_id="cust-1", status=OrderStatus.SHIPPED.value)
+        order = Order(customer_id="cust-1", status=OrderStatus.SHIPPED)
 
         with pytest.raises(ValidationError) as exc:
             order.cancel(reason="Too late")
@@ -459,20 +456,20 @@ from typing import ClassVar
 
 from protean import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, DateTime, Identifier, String
+from protean.fields import auto
 
 
 class Order(Aggregate):
-    order_id = Auto(identifier=True)
-    customer_id = Identifier(required=True)
-    status = String(choices=OrderStatus, default=OrderStatus.DRAFT.value)
-    tracking_number = String()
-    shipped_at = DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    status: OrderStatus = OrderStatus.DRAFT
+    tracking_number: str | None = None
+    shipped_at: datetime.datetime | None = None
 
     TERMINAL_STATES: ClassVar[set[str]] = {
-        OrderStatus.DELIVERED.value,
-        OrderStatus.CANCELLED.value,
-        OrderStatus.REFUNDED.value,
+        OrderStatus.DELIVERED,
+        OrderStatus.CANCELLED,
+        OrderStatus.REFUNDED,
     }
 
     @invariant.pre
@@ -480,13 +477,17 @@ class Order(Aggregate):
         """Safety net: no mutations allowed on orders in terminal states."""
         if self.status in self.TERMINAL_STATES:
             raise ValidationError(
-                {"status": [f"Order in '{self.status}' status cannot be modified"]}
+                {
+                    "status": [
+                        f"Order in '{self.status.value}' status cannot be modified"
+                    ]
+                }
             )
 
     @invariant.post
     def shipped_order_must_have_tracking(self):
         """A shipped order must always have a tracking number."""
-        if self.status == OrderStatus.SHIPPED.value and not self.tracking_number:
+        if self.status == OrderStatus.SHIPPED and not self.tracking_number:
             raise ValidationError(
                 {"tracking_number": ["Shipped orders must have a tracking number"]}
             )
@@ -494,7 +495,7 @@ class Order(Aggregate):
     @invariant.post
     def shipped_order_must_have_timestamp(self):
         """A shipped order must always have a shipped_at timestamp."""
-        if self.status == OrderStatus.SHIPPED.value and not self.shipped_at:
+        if self.status == OrderStatus.SHIPPED and not self.shipped_at:
             raise ValidationError(
                 {"shipped_at": ["Shipped orders must have a shipped_at timestamp"]}
             )
@@ -527,11 +528,11 @@ Without a guard, the method silently permits impossible transitions.
 ```
 # fragment
 def ship(self, tracking_number: str) -> None:
-    if self.status != OrderStatus.PAID.value:
+    if self.status != OrderStatus.PAID:
         raise ValidationError(
-            {"status": [f"Cannot ship an order in '{self.status}' status"]}
+            {"status": [f"Cannot ship an order in '{self.status.value}' status"]}
         )
-    self.status = OrderStatus.SHIPPED.value
+    self.status = OrderStatus.SHIPPED
     self.tracking_number = tracking_number
 ```
 
@@ -548,10 +549,7 @@ Without `choices`, the field accepts `"shiped"` (typo), `"DRAFT"` (wrong case), 
 
 ```
 class Order(Aggregate):
-    status = String(
-        choices=OrderStatus,
-        default=OrderStatus.DRAFT.value,
-    )
+    status: OrderStatus = OrderStatus.DRAFT
 ```
 
 ### Generic `update_status` method

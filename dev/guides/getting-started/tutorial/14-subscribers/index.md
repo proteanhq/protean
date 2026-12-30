@@ -54,8 +54,8 @@ We need a new command and handler for restocking. The command goes in `bookshelf
 ```
 # fragment
 class RestockInventory(Command, part_of=Inventory):
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    book_id: str
+    quantity: int
 ```
 
 Add the `restock` method to the `InventoryCommandHandler` in `bookshelf/handlers.py`, next to `reserve` from Chapter 13. Do not define a second `InventoryCommandHandler`:
@@ -153,33 +153,33 @@ bookshelf.py after chapter 14
 
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
-from protean.fields import Float, Identifier, Integer, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="bookshelf")
 
 
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price: Float(default=0.0)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: float = 0.0
 
 
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    quantity: Integer(default=0)
+    book_id: str
+    title: str = field(max_length=200)
+    quantity: int = 0
 
     def adjust_stock(self, amount: int):
         self.quantity += amount
 
 
 class AddBook(Command, part_of=Book):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price_amount: Float(required=True)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price_amount: float
 
 
 class BookCommandHandler(CommandHandler, part_of=Book):
@@ -195,8 +195,8 @@ class BookCommandHandler(CommandHandler, part_of=Book):
 
 
 class RestockInventory(Command, part_of=Inventory):
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    book_id: str
+    quantity: int
 
 
 

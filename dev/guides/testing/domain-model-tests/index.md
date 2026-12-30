@@ -56,20 +56,20 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Identifier, Integer, String, Text
+from protean.fields import field
 
 domain = Domain(name="Bookstore")
 
 
 class BookPublished(Event, part_of="Book"):
-    book_id: Identifier(required=True)
+    book_id: str
 
 
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=100, required=True)
-    body: Text()
-    status: String(max_length=20, default="DRAFT")
+    title: str = field(max_length=200)
+    author: str = field(max_length=100)
+    body: str | None = None
+    status: str = field(max_length=20, default="DRAFT")
 
     def publish(self):
         self.status = "PUBLISHED"
@@ -77,8 +77,8 @@ class Book(Aggregate):
 
 
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, default="USD")
+    amount: float
+    currency: str = field(max_length=3, default="USD")
 
     def add(self, other):
         if other.currency != self.currency:
@@ -89,17 +89,17 @@ class Money(ValueObject):
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: String(max_length=50, required=True)
-    quantity: Integer(min_value=1, required=True)
-    price: Float(default=0.0)
-    subtotal: Float(default=0.0)
+    product_id: str = field(max_length=50)
+    quantity: int = field(min_value=1)
+    price: float = 0.0
+    subtotal: float = 0.0
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=100, required=True)
-    total_amount: Float(default=0.0)
-    status: String(max_length=20, default="PENDING")
-    items = HasMany(OrderItem)
+    customer_name: str = field(max_length=100)
+    total_amount: float = 0.0
+    status: str = field(max_length=20, default="PENDING")
+    items: list[OrderItem] = field(default_factory=list)
 
     @invariant.post
     def total_should_be_sum_of_item_prices(self):
@@ -113,7 +113,7 @@ class Order(Aggregate):
 
     def add_item(self, product_id, quantity, price):
         with atomic_change(self):
-            self.add_items(
+            self.items.append(
                 OrderItem(
                     product_id=product_id,
                     quantity=quantity,
@@ -126,14 +126,14 @@ class Order(Aggregate):
     def cancel_item(self, product_id):
         item = next(i for i in self.items if i.product_id == product_id)
         with atomic_change(self):
-            self.remove_items(item)
+            self.items.remove(item)
             self.total_amount = sum(i.subtotal for i in self.items)
 
 
 class Inventory(Aggregate):
-    product_id: String(max_length=50, required=True)
-    title: String(max_length=200, required=True)
-    quantity: Integer(default=0)
+    product_id: str = field(max_length=50)
+    title: str = field(max_length=200)
+    quantity: int = 0
 
 
 class OrderFulfillmentService(DomainService, part_of=[Order, Inventory]):

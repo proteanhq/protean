@@ -120,7 +120,6 @@ import sqlalchemy as sa
 
 from protean import Aggregate, DatabaseModel, Domain
 from protean.adapters.database.sqlalchemy import SqlalchemyModel
-from protean.fields import Integer, String
 
 domain = Domain()
 domain.config["databases"]["default"] = {
@@ -132,8 +131,8 @@ domain.config["databases"]["default"] = {
 
 
 class Provider(Aggregate):
-    name: String()
-    age: Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 class ProviderCustomModel(DatabaseModel, part_of=Provider):
@@ -160,7 +159,7 @@ Use the `raw()` method to execute SQL directly:
 import os
 
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain(name="Accounts")
 domain.config["databases"]["default"] = {
@@ -172,8 +171,8 @@ domain.config["databases"]["default"] = {
 
 
 class User(Aggregate):
-    name: String(max_length=50)
-    age: Integer()
+    name: str | None = field(max_length=50, default=None)
+    age: int | None = None
 
 
 class UserModel(DatabaseModel, part_of=User, schema_name="users"):

@@ -25,25 +25,25 @@ from protean import (
     current_domain,
     use_case,
 )
-from protean.fields import Float, HasMany, Identifier, Integer, String
+from protean.fields import field
 from protean.integrations.fastapi import DomainContextMiddleware
 
 domain = Domain(name="Shop")
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id = Identifier(required=True)
-    quantity = Integer(min_value=1, default=1)
+    product_id: str
+    quantity: int = field(min_value=1, default=1)
 
 
 class Order(Aggregate):
-    customer_id = Identifier(required=True)
-    status = String(default="draft")
-    total = Float()
-    items = HasMany(OrderItem)
+    customer_id: str
+    status: str = "draft"
+    total: float | None = None
+    items: list[OrderItem] = field(default_factory=list)
 
     def add_item(self, product_id, quantity=1):
-        self.add_items(OrderItem(product_id=product_id, quantity=quantity))
+        self.items.append(OrderItem(product_id=product_id, quantity=quantity))
 
 
 class OrderService(ApplicationService, part_of=Order):
@@ -61,9 +61,9 @@ class OrderService(ApplicationService, part_of=Order):
 ```
 # 1. Define the command
 class PlaceOrder(Command, part_of=Order):
-    customer_id = Identifier(required=True)
-    items = List(required=True)
-    total = Float(required=True)
+    customer_id: str
+    items: list[Any]
+    total: float
 
 
 # 2. Create a command handler
@@ -149,19 +149,19 @@ Replace direct aggregate queries with purpose-built projections.
 
 ```
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    total = Float()
-    item_count = Integer()
+    order_id: str
+    customer_id: str
+    total: float | None = None
+    item_count: int | None = None
 
 
 # Define a read model
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_id = Identifier()
-    total = Float()
-    status = String()
-    item_count = Integer()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    total: float | None = None
+    status: str | None = None
+    item_count: int | None = None
 
 
 # Populate it with a projector
@@ -200,23 +200,22 @@ The core shift: instead of persisting aggregate state directly, persist the even
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Float, Identifier, String
 
 domain = Domain(name="Shop")
 
 # Before (CQRS)
 class Order(Aggregate):
-    customer_id = Identifier(required=True)
-    status = String(default="draft")
-    total = Float()
+    customer_id: str
+    status: str = "draft"
+    total: float | None = None
 
 
 
 # After (Event Sourcing)
 class Order(Aggregate, event_sourced=True):
-    customer_id = Identifier(required=True)
-    status = String(default="draft")
-    total = Float()
+    customer_id: str
+    status: str = "draft"
+    total: float | None = None
 ```
 
 ### Step 2: Add @apply methods
@@ -225,15 +224,15 @@ Event-sourced aggregates must define `@apply` methods that reconstruct state fro
 
 ```
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    total = Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 class Order(Aggregate, event_sourced=True):
-    customer_id = Identifier(required=True)
-    status = String(default="draft")
-    total = Float()
+    customer_id: str
+    status: str = "draft"
+    total: float | None = None
 
     @classmethod
     def place(cls, order_id, customer_id, total):
@@ -265,9 +264,9 @@ Command handlers for event-sourced aggregates use the same pattern: the reposito
 
 ```
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    total = Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

@@ -8,13 +8,13 @@ But some events are part of your **public contract**. Other bounded contexts, pa
 
 ```
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderShipped(Event, part_of=Order, published=True):
-    order_id: Identifier(required=True)
-    shipped_at: DateTime(required=True)
-    tracking_number: String(max_length=50)
+    order_id: str
+    shipped_at: datetime.datetime
+    tracking_number: str | None = field(max_length=50, default=None)
 ```
 
 Without external dispatch, `published=True` is a semantic marker with no runtime effect. The event only flows through the internal broker. External consumers never see it.
@@ -159,16 +159,16 @@ ______________________________________________________________________
 
 ```
 class OrderShipped(Event, part_of=Order, published=True):
-    order_id: Identifier(required=True)
-    shipped_at: DateTime(required=True)
-    tracking_number: String(max_length=50)
+    order_id: str
+    shipped_at: datetime.datetime
+    tracking_number: str | None = field(max_length=50, default=None)
 
 
 class OrderNoteAdded(Event, part_of=Order):
     """Internal-only event — not published."""
 
-    order_id: Identifier(required=True)
-    note: Text()
+    order_id: str
+    note: str | None = None
 ```
 
 Only `OrderShipped` will be dispatched to external brokers. `OrderNoteAdded` flows only through the internal broker.

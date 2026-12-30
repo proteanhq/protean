@@ -10,10 +10,10 @@ Consider this scenario. A product team has been running an e-commerce platform f
 
 ```
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String(max_length=100)
-    total: Float()
-    status: String(max_length=20)
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    total: float | None = None
+    status: str | None = field(max_length=20, default=None)
 ```
 
 A developer trained by years of traditional database migrations usually writes an `ALTER TABLE` first:
@@ -63,18 +63,18 @@ The examples use this `Order` aggregate. Its `OrderPlaced` event already carries
 
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector, handle
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=100, required=True)
-    subtotal: Float(default=0.0)
-    tax: Float(default=0.0)
-    shipping: Float(default=0.0)
-    status: String(max_length=20, default="draft")
+    customer_name: str = field(max_length=100)
+    subtotal: float = 0.0
+    tax: float = 0.0
+    shipping: float = 0.0
+    status: str = field(max_length=20, default="draft")
 
     def place(self) -> None:
         self.status = "placed"
@@ -94,38 +94,38 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(max_length=100)
-    subtotal: Float()
-    tax: Float()
-    shipping: Float()
+    order_id: str
+    customer_name: str | None = field(max_length=100, default=None)
+    subtotal: float | None = None
+    tax: float | None = None
+    shipping: float | None = None
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 ```
 
 **Before**, original projection:
 
 ```
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String(max_length=100)
-    total: Float()
-    status: String(max_length=20)
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    total: float | None = None
+    status: str | None = field(max_length=20, default=None)
 ```
 
 **After**: the updated projection, with the total decomposed:
 
 ```
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String(max_length=100)
-    subtotal: Float()
-    tax: Float()
-    shipping: Float()
-    total: Float()
-    status: String(max_length=20)
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    subtotal: float | None = None
+    tax: float | None = None
+    shipping: float | None = None
+    total: float | None = None
+    status: str | None = field(max_length=20, default=None)
 ```
 
 The projector is updated to populate the new fields:
@@ -186,21 +186,21 @@ Keep the old `OrderSummary` running. Deploy a new class alongside it. Its databa
 ```
 # The existing projection -- still serving traffic
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String(max_length=100)
-    total: Float()
-    status: String(max_length=20)
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    total: float | None = None
+    status: str | None = field(max_length=20, default=None)
 
 
 # The new projection. Its database model names a new table for the same data.
 class OrderSummaryV2(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String(max_length=100)
-    subtotal: Float()
-    tax: Float()
-    shipping: Float()
-    total: Float()
-    status: String(max_length=20)
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    subtotal: float | None = None
+    tax: float | None = None
+    shipping: float | None = None
+    total: float | None = None
+    status: str | None = field(max_length=20, default=None)
 
 
 class OrderSummaryV2Model(

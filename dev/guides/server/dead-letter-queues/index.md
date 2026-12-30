@@ -28,12 +28,12 @@ The examples on this page use a handler that fails when a book has no ISBN:
 
 ```
 class Book(Aggregate):
-    isbn: String(max_length=13)
+    isbn: str | None = field(max_length=13, default=None)
 
 
 class BookAdded(Event, part_of=Book):
-    book_id: Identifier(required=True)
-    isbn: String(max_length=13)
+    book_id: str
+    isbn: str | None = field(max_length=13, default=None)
 
 
 shelf_labels: dict[str, str] = {}

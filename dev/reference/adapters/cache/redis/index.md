@@ -79,7 +79,7 @@ Projections are automatically stored in the cache when a projector writes to a c
 import os
 
 from protean import Domain, Projection
-from protean.fields import Float, Identifier
+from protean.fields import auto
 
 domain = Domain(name="Orders")
 domain.config["caches"]["default"] = {
@@ -90,8 +90,8 @@ domain.config["caches"]["default"] = {
 
 
 class OrderSummary(Projection, cache="default"):
-    order_id: Identifier(identifier=True)
-    total: Float()
+    order_id: str = auto(identifier=True)
+    total: float | None = None
 
 
 domain.init()

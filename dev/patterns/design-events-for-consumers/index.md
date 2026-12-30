@@ -104,36 +104,36 @@ Delta events capture **the specific change** that occurred. They carry the data 
 
 ```
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
+    order_id: str = auto(identifier=True)
+    customer_id: str
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_name: String(required=True)
-    customer_email: String(required=True)
-    items: List(required=True)
-    total: Float(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str
+    customer_id: str
+    customer_name: str
+    customer_email: str
+    items: list[Any]
+    total: float
+    placed_at: datetime.datetime
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_email: String(required=True)
-    tracking_number: String(required=True)
-    carrier: String(required=True)
-    shipped_at: DateTime(required=True)
+    order_id: str
+    customer_id: str
+    customer_email: str
+    tracking_number: str
+    carrier: str
+    shipped_at: datetime.datetime
 
 
 class OrderItemAdded(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    product_name: String(required=True)
-    quantity: Integer(required=True)
-    unit_price: Float(required=True)
-    new_total: Float(required=True)
+    order_id: str
+    product_id: str
+    product_name: str
+    quantity: int
+    unit_price: float
+    new_total: float
 ```
 
 Delta events are **specific and intentional**. Each event type carries exactly the data relevant to that operation. This is the primary style for hand-crafted domain events.
@@ -151,16 +151,16 @@ Fact events capture **the aggregate's complete state** after a change. Protean c
 
 ```
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
 
 
 class Order(Aggregate, fact_events=True):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
 ```
 
 With `fact_events=True`, Protean automatically raises an `OrderFactEvent` when a repository saves a change to the order. The fact event contains the aggregate's complete state as a snapshot. [Fact Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) lists the changes that raise one.
@@ -189,17 +189,17 @@ You can use both delta and fact events on the same aggregate. Raise specific del
 
 ```
 class Order(Aggregate, fact_events=True):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    customer_email: String(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
-    placed_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    customer_email: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
+    placed_at: datetime.datetime | None = None
 
     def place(self):
         self.status = "placed"
-        self.placed_at = datetime.now(UTC)
+        self.placed_at = datetime.datetime.now(datetime.UTC)
         # Delta event with specific operation semantics
         self.raise_(
             OrderPlaced(
@@ -226,9 +226,9 @@ Put the identity of every aggregate that a consumer might need to correlate in t
 
 ```
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)  # This aggregate
-    customer_id: Identifier(required=True)  # Referenced aggregate
-    shipping_address_id: Identifier()  # Referenced aggregate
+    order_id: str  # This aggregate
+    customer_id: str  # Referenced aggregate
+    shipping_address_id: str | None = None  # Referenced aggregate
 ```
 
 Even if a consumer doesn't need all of them, including identifiers is cheap and enables future consumers without changing the event.
@@ -245,13 +245,13 @@ Think about what each consumer does with this event:
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_name: String(required=True)  # For notifications
-    customer_email: String(required=True)  # For notifications
-    items: List(required=True)  # For projections, analytics
-    total: Float(required=True)  # For loyalty, analytics
-    placed_at: DateTime(required=True)  # For analytics, projections
+    order_id: str
+    customer_id: str
+    customer_name: str  # For notifications
+    customer_email: str  # For notifications
+    items: list[Any]  # For projections, analytics
+    total: float  # For loyalty, analytics
+    placed_at: datetime.datetime  # For analytics, projections
 ```
 
 ### 3. Include Cross-Aggregate Data at Event Time
@@ -260,17 +260,17 @@ When the event references data from another aggregate, include a snapshot of tha
 
 ```
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_name: String(required=True)
-    customer_email: String(required=True)
+    order_id: str
+    customer_name: str
+    customer_email: str
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
 
     def place(self, customer_name: str, customer_email: str):
         self.status = "placed"
@@ -283,7 +283,7 @@ class Order(Aggregate):
                 customer_email=customer_email,
                 items=[item.to_dict() for item in self.items],
                 total=self.total,
-                placed_at=datetime.now(UTC),
+                placed_at=datetime.datetime.now(datetime.UTC),
             )
         )
 
@@ -336,13 +336,13 @@ Projections are the most common event consumers. A practical approach to event d
 
 ```
 class OrderSummaryProjection(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String()
-    item_count: Integer()
-    total: Float()
-    placed_at: DateTime()
-    shipped_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str | None = None
+    item_count: int | None = None
+    total: float | None = None
+    placed_at: datetime.datetime | None = None
+    shipped_at: datetime.datetime | None = None
 ```
 
 ### Step 2: Identify What Data Each Event Must Carry
@@ -356,16 +356,16 @@ For the projector to build this projection:
 
 ```
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(required=True)
-    items: List(required=True)
-    total: Float(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str
+    customer_name: str
+    items: list[Any]
+    total: float
+    placed_at: datetime.datetime
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    shipped_at: DateTime(required=True)
+    order_id: str
+    shipped_at: datetime.datetime
 ```
 
 ### Step 4: Write the Projector
@@ -412,17 +412,17 @@ domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_email: String(required=True)
-    items: List(required=True)
-    total: Float(required=True)
-    currency: String(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str
+    customer_id: str
+    customer_email: str
+    items: list[Any]
+    total: float
+    currency: str
+    placed_at: datetime.datetime
 ```
 
 ```
@@ -459,7 +459,7 @@ Events used purely for internal framework mechanics (e.g., triggering a projecti
 # fragment
 # Internal trigger -- no external consumers
 class OrderProjectionStale(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 ```
 
 ### Events with Fact Event Fallback
@@ -470,8 +470,8 @@ If you use `fact_events=True` on the aggregate, delta events can be thinner beca
 # fragment
 # Thin delta event for specific consumers
 class OrderCancelled(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    reason: String(required=True)
+    order_id: str
+    reason: str
     # Consumers that need full order state use the OrderFactEvent instead
 ```
 

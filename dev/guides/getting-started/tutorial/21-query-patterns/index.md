@@ -121,12 +121,12 @@ Add the projection to `bookshelf/projections.py`:
 class StorefrontView(Projection):
     """Cross-aggregate projection combining Book and Inventory data."""
 
-    book_id: Identifier(identifier=True, required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price: Float()
-    quantity: Integer(default=0)
-    in_stock: Boolean(default=False)
+    book_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price: float | None = None
+    quantity: int = 0
+    in_stock: bool = False
 ```
 
 ### The StorefrontProjector
@@ -243,47 +243,47 @@ from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
 from protean.core.queryset import ResultSet
 from protean.core.view import ReadView
-from protean.fields import Boolean, Float, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="bookshelf")
 
 
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price: Float(default=0.0)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: float = 0.0
 
 
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    quantity: Integer(default=0)
+    book_id: str
+    title: str = field(max_length=200)
+    quantity: int = 0
 
 
 class BookAdded(Event, part_of=Book):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price: Float()
+    book_id: str
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price: float | None = None
 
 
 class InventoryStocked(Event, part_of=Inventory):
-    book_id: Identifier(required=True)
-    title: String(max_length=200)
-    quantity: Integer()
+    book_id: str
+    title: str | None = field(max_length=200, default=None)
+    quantity: int | None = None
 
 
 class StorefrontView(Projection):
     """Cross-aggregate projection combining Book and Inventory data."""
 
-    book_id: Identifier(identifier=True, required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price: Float()
-    quantity: Integer(default=0)
-    in_stock: Boolean(default=False)
+    book_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price: float | None = None
+    quantity: int = 0
+    in_stock: bool = False
 
 
 

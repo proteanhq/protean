@@ -92,7 +92,7 @@ For "Customer", this is typically the Sales or Identity context:
 from enum import Enum
 
 from protean import Aggregate, Domain, Event
-from protean.fields import Auto, Identifier, String
+from protean.fields import auto, field
 
 sales = Domain(__file__, "Sales")
 
@@ -103,10 +103,10 @@ class CustomerSegment(Enum):
 
 
 class Customer(Aggregate):
-    customer_id: Auto(identifier=True)
-    name: String(required=True, max_length=100)
-    email: String(required=True)
-    segment: String(choices=CustomerSegment, default="STANDARD")
+    customer_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    email: str
+    segment: CustomerSegment = CustomerSegment.STANDARD
 ```
 
 This aggregate owns the `customer_id`. When a customer is registered, this context generates the identity (following the [Creating Identities Early](https://docs.proteanhq.com/dev/patterns/creating-identities-early/index.md) pattern) and publishes the fact through events.
@@ -119,26 +119,26 @@ The authoritative context raises events for every significant lifecycle change. 
 
 ```
 class CustomerRegistered(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    name: String(required=True)
-    email: String(required=True)
+    customer_id: str
+    name: str
+    email: str
 
 
 class CustomerEmailUpdated(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_email: String(required=True)
+    customer_id: str
+    new_email: str
 
 
 class CustomerAddressUpdated(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    street: String(required=True)
-    city: String(required=True)
-    zip_code: String(required=True)
+    customer_id: str
+    street: str
+    city: str
+    zip_code: str
 
 
 class CustomerDeactivated(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    reason: String()
+    customer_id: str
+    reason: str | None = None
 ```
 
 ### Delta Events vs. Fact Events
@@ -165,10 +165,10 @@ def on_address_updated(self, event): ...
 ```
 # Sales context: enable fact events
 class Customer(Aggregate, fact_events=True):
-    customer_id: Auto(identifier=True)
-    name: String(required=True, max_length=100)
-    email: String(required=True)
-    segment: String(choices=CustomerSegment, default="STANDARD")
+    customer_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    email: str
+    segment: CustomerSegment = CustomerSegment.STANDARD
 ```
 
 With `fact_events=True`, Protean automatically generates a fact event containing the full aggregate state whenever the aggregate changes. Consuming contexts overwrite their local representation with the latest snapshot.
@@ -204,43 +204,43 @@ When multiple aggregates exist within the same Protean domain, the event handler
 
 ```
 class CustomerRegistered(Event, part_of="Customer"):
-    customer_id: Identifier(required=True)
-    name: String(required=True)
-    email: String(required=True)
+    customer_id: str
+    name: str
+    email: str
 
 
 class CustomerDeactivated(Event, part_of="Customer"):
-    customer_id: Identifier(required=True)
-    reason: String()
+    customer_id: str
+    reason: str | None = None
 
 
 class Customer(Aggregate):
     """Authority for customer lifecycle."""
 
-    customer_id: Auto(identifier=True)
-    name: String(required=True)
-    email: String(required=True)
+    customer_id: str = auto(identifier=True)
+    name: str
+    email: str
 
 
 class BillingAccount(Aggregate):
     """Billing context's local model of a customer."""
 
-    account_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)  # Correlation ID
-    email: String(required=True)
-    account_status: String(default="ACTIVE")
+    account_id: str = auto(identifier=True)
+    customer_id: str  # Correlation ID
+    email: str
+    account_status: str = "ACTIVE"
 
     def suspend(self):
         self.account_status = "SUSPENDED"
 
 
 class OpenBillingAccount(Command, part_of=BillingAccount):
-    customer_id: Identifier(required=True)
-    email: String(required=True)
+    customer_id: str
+    email: str
 
 
 class SuspendBillingAccount(Command, part_of=BillingAccount):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 
 class CustomerLifecycleHandler(EventHandler, part_of=Customer):
@@ -296,25 +296,24 @@ When bounded contexts are deployed as separate services communicating through a 
 ```
 # Shipping context: a separate domain
 from protean import Aggregate, Domain, Subscriber, ValueObject
-from protean.fields import Auto, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 shipping = Domain(__file__, "Shipping")
 
 
 class Address(ValueObject):
-    street: String(max_length=200)
-    city: String(max_length=100)
-    zip_code: String(max_length=20)
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
+    zip_code: str | None = field(max_length=20, default=None)
 
 
 class Recipient(Aggregate):
     """Shipping context's model of a customer."""
 
-    recipient_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)  # Correlation ID
-    name: String(required=True)
-    delivery_address = ValueObjectField(Address)
+    recipient_id: str = auto(identifier=True)
+    customer_id: str  # Correlation ID
+    name: str
+    delivery_address: Address | None = None
 
     def update_address(self, address: Address) -> None:
         self.delivery_address = address
@@ -372,20 +371,20 @@ from protean.utils.globals import current_domain
 
 
 class InvoiceIssued(Event, part_of=BillingAccount):
-    invoice_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    amount: Float(required=True)
+    invoice_id: str
+    customer_id: str
+    amount: float
 
 
 class CustomerDashboard(Projection):
     """Read model combining data from Customer and BillingAccount."""
 
-    customer_id: Identifier(identifier=True)
-    name: String()
-    email: String()
-    account_status: String()
-    total_invoiced: Float(default=0.0)
-    invoice_ids: List(content_type=String)
+    customer_id: str = auto(identifier=True)
+    name: str | None = None
+    email: str | None = None
+    account_status: str | None = None
+    total_invoiced: float = 0.0
+    invoice_ids: list[str] = field(default_factory=list)
 
 
 class CustomerDashboardProjector(
@@ -465,10 +464,10 @@ Complex workflows may involve concepts from several source contexts. A local mod
 
 ```
 class Shipment(Aggregate):
-    shipment_id: Auto(identifier=True)
-    order_id: Identifier(required=True)  # Correlates to Order context
-    customer_id: Identifier(required=True)  # Correlates to Sales context
-    warehouse_id: Identifier(required=True)  # Correlates to Inventory context
+    shipment_id: str = auto(identifier=True)
+    order_id: str  # Correlates to Order context
+    customer_id: str  # Correlates to Sales context
+    warehouse_id: str  # Correlates to Inventory context
 ```
 
 Each identifier traces back to a different authoritative context. Events from any of these contexts can be routed to the correct `Shipment` instance using the appropriate correlation ID.
@@ -520,10 +519,10 @@ Sometimes a consuming context doesn't need a full aggregate. It only needs a rea
 class CustomerReference(Projection):
     """Read-only reference to a customer, built from Sales events."""
 
-    customer_id: Identifier(identifier=True)
-    name: String()
-    email: String()
-    is_active: Boolean(default=True)
+    customer_id: str = auto(identifier=True)
+    name: str | None = None
+    email: str | None = None
+    is_active: bool = True
 ```
 
 Projections are simpler than aggregates. They have no business logic, no invariants, and no lifecycle. They are just data, kept up-to-date by a projector that listens to the source context's stream.

@@ -4035,13 +4035,13 @@ numbers are included in commands for precise tracking of origin and intent.</p>
 <p>Protean assigns each command a version number (defaulting to <code>1</code>), so commands
 can evolve over time. Set <code>__version__</code> on the class to override:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
 <span class="hll">    <span class="n">__version__</span> <span class="o">=</span> <span class="mi">2</span>
 </span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
 </code></pre></div>
 <p>Since commands are handled by a single aggregate through a command handler,
 there is seldom a need to support multiple versions of commands at the same

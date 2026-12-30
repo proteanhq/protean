@@ -32,9 +32,9 @@ from protean.exceptions import ValidationError
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    status = String(default="draft")
+    customer_id: str
+    items: list["OrderItem"] = field(default_factory=list)
+    status: str = "draft"
 
     @invariant.post
     def must_have_items(self):
@@ -43,9 +43,9 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, default=1)
-    price: Float(min_value=0.0, default=0.0)
+    product_id: str
+    quantity: int = field(min_value=1, default=1)
+    price: float = field(min_value=0.0, default=0.0)
 ```
 
 ### From domain methods
@@ -57,7 +57,7 @@ from protean.exceptions import InvalidStateError
 
 
 class Order(Aggregate):
-    status = String(default="draft")
+    status: str = "draft"
 
     def cancel(self):
         if self.status == "shipped":
@@ -86,8 +86,8 @@ Let exceptions propagate. Don't wrap them:
 
 ```
 class PlaceOrder(Command, part_of=Order):
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

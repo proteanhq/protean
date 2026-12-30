@@ -75,25 +75,25 @@ The examples below use this event-sourced `Account`, with one account `acc-001` 
 
 ```
 from protean import Aggregate, Domain, Event, apply
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Banking")
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    holder: String(required=True)
+    account_id: str
+    holder: str
 
 
 class MoneyDeposited(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    amount: float
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    holder: String(required=True)
-    balance: Float(default=0.0)
+    account_id: str = auto(identifier=True)
+    holder: str
+    balance: float = 0.0
 
     @classmethod
     def open(cls, account_id: str, holder: str) -> "Account":

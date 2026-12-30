@@ -299,8 +299,8 @@ To assign an aggregate a specific database, name the persistence store defined h
 
 ```
 class User(Aggregate, database="sqlite"):  # (1)
-    name: String(max_length=50)
-    email: String(max_length=254)
+    name: str | None = field(max_length=50, default=None)
+    email: str | None = field(max_length=254, default=None)
 ```
 
 1. `sqlite` is the key of the database definition in the `[databases.sqlite]` section.

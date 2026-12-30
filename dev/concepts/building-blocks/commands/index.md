@@ -46,13 +46,13 @@ Protean assigns each command a version number (defaulting to `1`), so commands c
 
 ```
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 
 class PlaceOrder(Command, part_of=Order):
     __version__ = 2
 
-    customer_id: Identifier(required=True)
+    customer_id: str
 ```
 
 Since commands are handled by a single aggregate through a command handler, there is seldom a need to support multiple versions of commands at the same time.

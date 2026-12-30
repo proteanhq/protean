@@ -266,20 +266,20 @@ Commands that overwrite state rather than accumulate it are inherently idempoten
 
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Users")
 
 
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
+    user_id: str = auto(identifier=True)
+    email: str
 
 
 class UpdateEmail(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    new_email: String(required=True)
+    user_id: str = field(identifier=True)
+    new_email: str
 
 
 class UserCommandHandler(CommandHandler, part_of=User):
@@ -309,22 +309,22 @@ Commands that create new aggregates can use existence checks:
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, handle
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Float, Identifier, List, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Orders")
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    items: List(content_type=String)
-    total: Float()
+    order_id: str = auto(identifier=True)
+    items: list[str] = field(default_factory=list)
+    total: float | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    items: List(content_type=String)
-    total: Float()
+    order_id: str = field(identifier=True)
+    items: list[str] = field(default_factory=list)
+    total: float | None = None
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -359,17 +359,17 @@ With idempotency keys, the approach this page recommends, the framework deduplic
 
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Identifier, Integer, List, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Carts")
 
 
 class Cart(Aggregate):
-    cart_id: Identifier(identifier=True)
-    product_id: String()
-    quantity: Integer(default=0)
-    processed_commands: List(content_type=String)
+    cart_id: str = auto(identifier=True)
+    product_id: str | None = None
+    quantity: int = 0
+    processed_commands: list[str] = field(default_factory=list)
 
     def add_item(self, product_id: str, quantity: int) -> None:
         self.product_id = product_id
@@ -377,9 +377,9 @@ class Cart(Aggregate):
 
 
 class AddItemToCart(Command, part_of=Cart):
-    cart_id: Identifier(identifier=True)
-    product_id: String(required=True)
-    quantity: Integer(required=True)
+    cart_id: str = field(identifier=True)
+    product_id: str
+    quantity: int
 
 
 class CartCommandHandler(CommandHandler, part_of=Cart):
@@ -410,29 +410,29 @@ Event-sourced aggregates in Protean use optimistic concurrency. A handler loads 
 
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, Event, apply, handle
-from protean.fields import Float, Identifier
+from protean.fields import auto
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Banking")
 
 
 class AccountOpened(Event, part_of="BankAccount"):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class MoneyDeposited(Event, part_of="BankAccount"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    amount: float
 
 
 class DepositMoney(Command, part_of="BankAccount"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    amount: float
 
 
 class BankAccount(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    balance: Float(default=0.0)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
 
     @classmethod
     def open(cls, account_id: str) -> "BankAccount":
@@ -487,17 +487,17 @@ from protean import (
     EventHandler,
     handle,
 )
-from protean.fields import Float, Identifier, List, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Transfers")
 
 
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    balance: Float(default=0.0)
-    debited_transfers: List(content_type=String)
-    credited_transfers: List(content_type=String)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    debited_transfers: list[str] = field(default_factory=list)
+    credited_transfers: list[str] = field(default_factory=list)
 
     def debit(self, amount: float, transfer_id: str, to_account: str) -> None:
         # The source account remembers which transfers it has sent, so a
@@ -525,17 +525,17 @@ class Account(Aggregate):
 
 
 class MoneyDebited(Event, part_of=Account):
-    transfer_id: Identifier(required=True)
-    from_account: Identifier(required=True)
-    to_account: Identifier(required=True)
-    amount: Float(required=True)
+    transfer_id: str
+    from_account: str
+    to_account: str
+    amount: float
 
 
 class TransferMoney(Command, part_of=Account):
-    transfer_id: Identifier(identifier=True)
-    from_account: String(required=True)
-    to_account: String(required=True)
-    amount: Float(required=True)
+    transfer_id: str = field(identifier=True)
+    from_account: str
+    to_account: str
+    amount: float
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

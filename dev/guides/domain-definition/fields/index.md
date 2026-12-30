@@ -8,13 +8,13 @@ Here is the everyday work of **putting fields on a domain element**: picking the
 
 ## Declaring a field
 
-Fields are declared inside a domain element using one of Protean's field functions, `String`, `Integer`, `Float`, `DateTime`, `List`, and so on. The recommended form is an annotation:
+Fields are declared inside a domain element. The recommended form is an annotation that states the type, with `field()` for the rules:
 
 ```
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain
-from protean.fields import DateTime, Float, String
+from protean.fields import field
 
 domain = Domain(name="Catalogue")
 
@@ -24,14 +24,14 @@ def utc_now():
 
 
 class Product(Aggregate):
-    name: String(max_length=100, required=True)
-    price: Float(min_value=0)
-    created_at: DateTime(default=utc_now)
+    name: str = field(max_length=100)
+    price: float | None = field(min_value=0, default=None)
+    created_at: datetime = field(default_factory=utc_now)
 ```
 
-You can also assign fields as class attributes (`name = String(...)`). The two styles are interchangeable and can be mixed freely.
+You can also declare a field with one of Protean's field functions, such as `String`, `Integer` or `DateTime`, as in `name = String(...)`. A class can mix the two styles.
 
-A field can state its type as a plain Python annotation. `field()` sets its default:
+`field()` also sets a default:
 
 ```
 from datetime import date
@@ -72,7 +72,7 @@ A typical aggregate uses all three:
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain, Entity
-from protean.fields import DateTime, Float, HasMany, Integer, List, String
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
@@ -82,16 +82,16 @@ def utc_now():
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=100, required=True)  # simple
-    placed_at: DateTime(default=utc_now)  # simple
-    tags: List(content_type=String)  # container
-    items = HasMany("LineItem")  # association
+    customer_name: str = field(max_length=100)  # simple
+    placed_at: datetime = field(default_factory=utc_now)  # simple
+    tags: list[str] = field(default_factory=list)  # container
+    items: list["LineItem"] = field(default_factory=list)  # association
 
 
 class LineItem(Entity, part_of=Order):
-    product_name: String(max_length=100, required=True)
-    quantity: Integer(min_value=1, default=1)
-    price: Float(min_value=0)
+    product_name: str = field(max_length=100)
+    quantity: int = field(min_value=1, default=1)
+    price: float | None = field(min_value=0, default=None)
 ```
 
 Lifecycle state gets its own type. Use [`Status`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#status) when the value must move through a defined state machine. See the [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md) guide for patterns like `atomic_change` and event-sourced flows.
@@ -100,12 +100,12 @@ ______________________________________________________________________
 
 ## Making a field required
 
-A field declared with a field function, such as `String()`, is optional unless it sets `required=True` or `identifier=True`. With `required=True`, Protean rejects construction when the value is missing or blank:
+A bare annotation, such as `name: str`, declares a required field. Protean rejects construction when the value is missing or blank:
 
 ```
 class Customer(Aggregate):
-    email: String(required=True)
-    name: String(max_length=100)
+    email: str
+    name: str | None = field(max_length=100, default=None)
 ```
 
 When you build a `Customer` without an email, Protean raises a `ValidationError`. Its `messages` dict names the offending field:
@@ -116,6 +116,8 @@ In [1]: Customer(name="Jane Doe")
 ValidationError: {'email': ['is required']}
 ```
 
+A field declared with a field function, such as `String()`, is optional unless it sets `required=True` or `identifier=True`.
+
 Protean generates a value for an `Auto` field, an `Identifier(identifier=True)` field, an `auto()` field and the `id` field it adds when you don't provide one. An `Auto` or `Identifier` field with a `default` or a `default_factory` takes its default instead. Any other identifier field, such as `String(identifier=True)`, is required unless it has a `default` or a `default_factory`. An identifier declared with `field(identifier=True)` is required unless it has a `default_factory`, and it cannot have a `default`. See [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) for how identity generation is configured.
 
 A field annotated with a Python type, such as `body: str`, is required unless it has a default or is declared with `auto()`. A `str` field with no `| None` refuses `""`, with or without a default. A `list`, `set` or `dict` field with no default refuses an empty value. So `body: str` refuses `""`, and `slots: list[str]` refuses `[]` and an item of `""`. `notes: str | None` accepts `""`, and `tags: list[str] | None = None` accepts `[]`. When an empty value is valid for a field, declare it with `field(min_length=0)`, as in `caption: str = field(min_length=0)`. A `list`, `set` or `dict` field also accepts an empty value when it has a default factory, as in `tags: list[str] = field(default_factory=list)`. See [Plain type style](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style) for the full rule.
@@ -124,13 +126,13 @@ ______________________________________________________________________
 
 ## Setting defaults
 
-A field function such as `String(...)` takes a literal value or a callable as `default`. Pass the callable itself, not its result, so Protean can call it at construction time:
+A field takes a literal value as its default. `field()` takes a callable as `default_factory`. Pass the callable itself, so that Protean can call it at construction time:
 
 ```
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain
-from protean.fields import DateTime, String
+from protean.fields import field
 
 domain = Domain(name="Shopping")
 
@@ -140,13 +142,13 @@ def _utc_now():
 
 
 class ShoppingCart(Aggregate):
-    created_at: DateTime(default=_utc_now)
-    currency: String(default="USD")
+    created_at: datetime = field(default_factory=_utc_now)
+    currency: str = "USD"
 ```
 
 List and dict defaults are copied for each instance
 
-Protean turns `default=[]` and `default={}` into a fresh list or dict for each instance. The copy is shallow, so objects nested inside the default are still shared. A callable such as `default=list` gives the same result:
+A field function such as `String(...)` takes a literal value or a callable as `default`. Protean turns `default=[]` and `default={}` into a fresh list or dict for each instance. The copy is shallow, so objects nested inside the default are still shared. A callable such as `default=list` gives the same result:
 
 ```
 # fragment
@@ -169,19 +171,22 @@ Most field types accept constraints as arguments. The common ones:
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Float, Integer, String
+from protean.fields import field
 
 domain = Domain(name="Marketplace")
 
 
 class Listing(Aggregate):
-    title: String(max_length=200, min_length=3)  # length bounds
-    priority: Integer(min_value=1, max_value=5)  # numeric bounds
-    discount: Float(min_value=0, max_value=1)
-    status: String(choices=["DRAFT", "PUBLISHED", "SOLD"])  # enumerated
+    # length bounds
+    title: str | None = field(max_length=200, min_length=3, default=None)
+    # numeric bounds
+    priority: int | None = field(min_value=1, max_value=5, default=None)
+    discount: float | None = field(min_value=0, max_value=1, default=None)
+    # enumerated
+    status: str | None = field(choices=["DRAFT", "PUBLISHED", "SOLD"], default=None)
 ```
 
-`choices` also accepts an `Enum` class, which is the preferred form when the set of values is reused across the domain. See the [Arguments reference](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md) for the full list of options.
+Annotate the field with an `Enum` when the set of values is reused across the domain. See the [Arguments reference](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md) for the full list of options.
 
 ### Sharing a field type
 
@@ -215,8 +220,8 @@ Add `unique=True` to require that no two aggregates share the same value for a f
 
 ```
 class User(Aggregate):
-    email: String(required=True, unique=True)
-    name: String(max_length=100)
+    email: str = field(max_length=255, unique=True)
+    name: str | None = field(max_length=100, default=None)
 ```
 
 An event-sourced aggregate cannot declare `unique=True` on a field other than its identifier. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique) for the reason.
@@ -287,7 +292,7 @@ For single-field format checks that go beyond length or numeric bounds (email ad
 ```
 from protean import Aggregate, Domain
 from protean.exceptions import ValidationError
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Staffing")
 
@@ -302,7 +307,9 @@ class EmailDomainValidator:
 
 
 class Employee(Aggregate):
-    email: String(validators=[EmailDomainValidator("mydomain.com")])
+    email: str | None = field(
+        validators=[EmailDomainValidator("mydomain.com")], default=None
+    )
 ```
 
 Validators run on every assignment and raise `ValidationError` if the value is rejected. Empty values (`None`, `""`, and empty collections) skip validators, so an optional field left unset is never validated and your validators do not need to be `None`-aware.
@@ -323,44 +330,43 @@ Associations connect aggregates to the entities they own and let entities refere
 
 ```
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany, String
+from protean.fields import field
 
 domain = Domain(name="Publishing")
 
 
 class Post(Aggregate):
-    title: String(max_length=200, required=True)
-    comments = HasMany("Comment")
+    title: str = field(max_length=200)
+    comments: list["Comment"] = field(default_factory=list)
 
 
 class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
+    content: str | None = field(max_length=500, default=None)
 ```
 
-Aggregates never reference each other directly. Cross-aggregate links are modeled as `Identifier` fields. See [Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md) for the full treatment, including bidirectional navigation, `via`, and shadow fields.
+Aggregates never reference each other directly. Cross-aggregate links are modeled as fields that hold the other aggregate's identity. See [Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md) for the full treatment, including bidirectional navigation, `via`, and shadow fields.
 
 ______________________________________________________________________
 
 ## Embedding value objects
 
-When a group of fields always travels together and represents a single concept (money, an address, a coordinate), promote them to a [value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) and embed it with `ValueObject`:
+When a group of fields always travels together and represents a single concept (money, an address, a coordinate), promote them to a [value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) and embed it by naming it in the annotation:
 
 ```
 from protean import Aggregate, Domain, ValueObject
-from protean.fields import Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain(name="Banking")
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Float(min_value=0, required=True)
+    currency: str = field(max_length=3)
+    amount: float = field(min_value=0)
 
 
 class Account(Aggregate):
-    owner: String(max_length=100, required=True)
-    balance = ValueObjectField(Money)
+    owner: str = field(max_length=100)
+    balance: Money | None = None
 ```
 
 You pass the value as a `Money(...)` instance. The database stores it as one column per inner field (`balance_currency`, `balance_amount`). A keyword with a column name, such as `balance_currency="USD"`, raises a `ValidationError`.
@@ -369,15 +375,19 @@ ______________________________________________________________________
 
 ## Mapping to a different storage name
 
-Use `referenced_as` when the persisted column or document key needs to differ from the Python attribute name, typically when matching an existing database schema:
+Declare the name in a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) when the persisted column or document key needs to differ from the Python attribute name, typically when matching an existing database schema:
 
 ```
 class Person(Aggregate):
-    name: String(required=True, referenced_as="full_name")
-    email: String()
+    name: str
+    email: str | None = None
+
+
+class PersonMemoryModel(DatabaseModel, part_of=Person, database_type="memory"):
+    name = "full_name"
 ```
 
-The attribute on the aggregate stays `name`, but the persisted field is `full_name`. Domain code reads and writes `person.name`. Reflection helpers that describe storage, such as `attributes()`, list the field as `full_name`.
+The attribute on the aggregate stays `name`, but the persisted field is `full_name`. Domain code reads and writes `person.name`. `attributes()` lists the field as `name`, and `PersonMemoryModel.stored_names()` gives its stored name.
 
 ______________________________________________________________________
 
@@ -387,9 +397,11 @@ Mark a field as deprecated before you remove it. `since` is the version of your 
 
 ```
 class Customer(Aggregate):
-    email: String(required=True, max_length=254)
-    phone: String(max_length=20)
-    fax: String(max_length=20, deprecated={"since": "2.1", "removal": "2.3"})
+    email: str = field(max_length=254)
+    phone: str | None = field(max_length=20, default=None)
+    fax: str | None = field(
+        max_length=20, deprecated={"since": "2.1", "removal": "2.3"}, default=None
+    )
 ```
 
 Write both versions as strings. `removal` is optional, and `deprecated="2.1"` is the short form for a field with no removal version. The field keeps working, so existing code can read and write `fax`.

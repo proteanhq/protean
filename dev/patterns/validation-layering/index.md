@@ -7,15 +7,15 @@ A developer adds email validation to a `User` aggregate:
 ```
 from protean import Aggregate, Domain, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, String
+from protean.fields import auto, field
 
 domain = Domain(name="ValidationLayeringProblem")
 
 
 class User(Aggregate):
-    user_id: Auto(identifier=True)
-    email: String(required=True, max_length=254)
-    role: String(required=True, choices=["admin", "member", "guest"])
+    user_id: str = auto(identifier=True)
+    email: str = field(max_length=254)
+    role: str = field(choices=["admin", "member", "guest"])
 
     @invariant.post
     def email_must_be_valid(self):
@@ -71,28 +71,28 @@ ______________________________________________________________________
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import Auto, Float, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="ValidationLayeringFields")
 
 
 class Product(Aggregate):
-    product_id: Auto(identifier=True)
-    name: String(required=True, max_length=200)
-    sku: String(required=True, max_length=20)
-    price: Float(required=True, min_value=0.0)
-    weight_kg: Float(min_value=0.0)
-    stock_count: Integer(min_value=0, default=0)
-    status: String(choices=["draft", "active", "discontinued"], default="draft")
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=200)
+    sku: str = field(max_length=20)
+    price: float = field(min_value=0.0)
+    weight_kg: float | None = field(min_value=0.0, default=None)
+    stock_count: int = field(min_value=0, default=0)
+    status: str = field(choices=["draft", "active", "discontinued"], default="draft")
 ```
 
 **What this catches:**
 
-- `name=None` when `required=True` → Validation error
+- `name=None` when the annotation is `str` → Validation error
 - `name="x" * 201` when `max_length=200` → Validation error
 - `price=-5.0` when `min_value=0.0` → Validation error
 - `status="invalid"` when `choices=[...]` → Validation error
-- `stock_count="abc"` when type is `Integer` → Type conversion error
+- `stock_count="abc"` when the annotation is `int` → Type conversion error
 
 **What this should NOT catch:**
 
@@ -113,6 +113,8 @@ ______________________________________________________________________
 **When it runs:** At value object construction (which triggers during aggregate construction or field assignment).
 
 ```
+from datetime import date
+
 from protean import (
     Aggregate,
     Command,
@@ -124,13 +126,13 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Date, Float, String
+from protean.fields import auto, field
 
 domain = Domain(name="ValidationLayering")
 
 
 class Email(ValueObject):
-    address: String(required=True, max_length=254)
+    address: str = field(max_length=254)
 
     @invariant.post
     def must_have_valid_format(self):
@@ -142,8 +144,8 @@ class Email(ValueObject):
 
 
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
     @invariant.post
     def amount_must_be_non_negative(self):
@@ -157,8 +159,8 @@ class Money(ValueObject):
 
 
 class DateRange(ValueObject):
-    start_date: Date(required=True)
-    end_date: Date(required=True)
+    start_date: date
+    end_date: date
 
     @invariant.post
     def end_must_be_after_start(self):
@@ -193,25 +195,22 @@ ______________________________________________________________________
 ```
 from datetime import UTC, datetime
 
-from protean.fields import Auto, DateTime, HasMany, Identifier, Integer
-from protean.fields import ValueObject as ValueObjectField
-
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Float(required=True, min_value=0.0)
+    product_id: str
+    quantity: int = field(min_value=1)
+    unit_price: float = field(min_value=0.0)
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total = ValueObjectField(Money)
-    discount = ValueObjectField(Money)
-    placed_at: DateTime()
-    cancellation_reason: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: Money | None = None
+    discount: Money | None = None
+    placed_at: datetime | None = None
+    cancellation_reason: str | None = None
 
     @invariant.post
     def must_have_items_when_placed(self):
@@ -286,16 +285,16 @@ ______________________________________________________________________
 
 ```
 from datetime import timedelta
+from typing import Any
 
 from protean import current_domain, handle
-from protean.fields import Boolean
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    cancelled_by: Identifier(required=True)
-    cancelled_by_role: String(required=True)
-    reason: String()
+    order_id: str
+    cancelled_by: str
+    cancelled_by_role: str
+    reason: str | None = None
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -327,12 +326,12 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 class Account(Aggregate):
-    balance: Float(default=0.0)
-    is_frozen: Boolean(default=False)
+    balance: float = 0.0
+    is_frozen: bool = False
 
 
 class CreditPolicy(Aggregate):
-    max_single_transfer: Float(required=True)
+    max_single_transfer: float
 
 
 class TransferValidationService(DomainService, part_of=[Account, CreditPolicy]):
@@ -375,15 +374,12 @@ ______________________________________________________________________
 Commands validate their own fields at Layer 1, ensuring that the data structure is correct before it reaches the handler:
 
 ```
-from protean.fields import List
-
-
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True, min_value=0.0)
-    currency: String(required=True, max_length=3)
+    order_id: str = field(identifier=True)
+    customer_id: str
+    items: list[Any]
+    total: float = field(min_value=0.0)
+    currency: str = field(max_length=3)
 ```
 
 If `total` is negative or `customer_id` is missing, the error is caught at command construction, before the handler even runs. This is the earliest possible feedback.
@@ -400,8 +396,8 @@ Consider a complete flow for placing an order with the `PlaceOrder` command abov
 
 ```
 class CustomerCredit(Aggregate):
-    customer_id: Identifier(identifier=True)
-    is_suspended: Boolean(default=False)
+    customer_id: str = auto(identifier=True)
+    is_suspended: bool = False
 
 
 def submit_order():
@@ -489,13 +485,14 @@ This embeds a business rule in the field definition. When the business changes t
 ```
 from protean import Aggregate, Domain, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float
+from protean.fields import field
 
 domain = Domain(name="ValidationLayeringDiscountPolicy")
 
 
 class Order(Aggregate):
-    discount_percent: Float(min_value=0.0, max_value=100.0)  # Physical range
+    # Physical range
+    discount_percent: float | None = field(min_value=0.0, max_value=100.0, default=None)
 
     @invariant.post
     def discount_within_policy(self):

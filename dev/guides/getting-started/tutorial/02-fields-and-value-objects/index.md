@@ -1,6 +1,6 @@
 # Chapter 2: Rich Fields and Value Objects
 
-We enrich our `Book` aggregate with more field types and replace the plain `Float` price with a `Money` value object that captures both amount and currency.
+We enrich our `Book` aggregate with more field types and replace the plain `float` price with a `Money` value object that captures both amount and currency.
 
 ## Enriching the Book Aggregate
 
@@ -8,11 +8,11 @@ Our Book currently has just `title`, `author`, `isbn`, and `price`. A real books
 
 ```
 # fragment
+import datetime
 from enum import Enum
 
 from protean import Aggregate, Domain, ValueObject
-from protean.fields import Boolean, Date, Float, Integer, List, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 ```
@@ -29,47 +29,45 @@ class Genre(Enum):
     MYSTERY = "MYSTERY"
 ```
 
-`protean` exports the `ValueObject` base class, and `protean.fields` exports a `ValueObject` field class with the same name, so the code imports the field class as `ValueObjectField`.
-
 ### The Money Value Object
 
-A `Float` stores only a number, but a price also has a currency. Let's create a `Money` value object to capture both. A value object is an immutable object defined by its attributes, with no identity of its own (see [Value Objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) for more).
+A `float` stores only a number, but a price also has a currency. Let's create a `Money` value object to capture both. A value object is an immutable object defined by its attributes, with no identity of its own (see [Value Objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) for more).
 
 ```
 # fragment
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 ```
 
 ### The New Book Fields
 
-Now declare `Book` with the new fields, and embed `Money` with a `ValueObjectField`:
+Now declare `Book` with the new fields, and embed `Money` by naming it in the annotation of `price`:
 
 ```
 # fragment
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
-    description: Text()
-    publication_date: Date()
-    page_count: Integer()
-    in_print: Boolean(default=True)
-    genre: String(max_length=20, choices=Genre)
-    tags: List(content_type=String)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: Money | None = None
+    description: str | None = None
+    publication_date: datetime.date | None = None
+    page_count: int | None = None
+    in_print: bool = True
+    genre: Genre | None = None
+    tags: list[str] = field(default_factory=list)
 ```
 
 We have added:
 
-- **`ValueObjectField(Money)`** for `price`, in place of `Float()`.
-- **`Text`** for `description`. Long-form text, unlike `String` which has a `max_length` cap.
-- **`Date`** for `publication_date`, a date without time.
-- **`Integer`** for `page_count`, whole numbers.
-- **`Boolean`** for `in_print`, true/false with a default of `True`.
-- **`List`** for `tags`, a list of strings.
-- **`choices=Genre`** on the `genre` field restricts values to a Python `Enum`.
+- **`Money`** for `price`, in place of `float`.
+- **`str`** for `description`, with no `max_length`, so it holds long-form text.
+- **`datetime.date`** for `publication_date`, a date without time.
+- **`int`** for `page_count`, whole numbers.
+- **`bool`** for `in_print`, true/false with a default of `True`.
+- **`Genre`** for `genre`, which restricts values to the members of the `Enum`.
+- **`list[str]`** for `tags`, a list of strings.
 
 For the complete list of field types and options, see the [Fields reference](https://docs.proteanhq.com/dev/reference/fields/index.md).
 
@@ -96,7 +94,7 @@ The `genre` field uses a Python `Enum` to restrict valid values. Attempting to c
 
 ```
 >>> Book(title="Test", author="Test", genre="ROMANCE")
-ValidationError: {'genre': ["Value 'ROMANCE' is not a valid choice. ..."]}
+ValidationError: {'genre': ["Input should be 'FICTION', 'NON_FICTION', ..."]}
 ```
 
 Protean checks field values when you create or change the aggregate. It raises an error on an invalid value, so your domain never holds an invalid aggregate.
@@ -124,11 +122,11 @@ Let's also create an `Address` value object for shipping addresses:
 ```
 # fragment
 class Address(ValueObject):
-    street: String(max_length=200, required=True)
-    city: String(max_length=100, required=True)
-    state: String(max_length=50)
-    zip_code: String(max_length=20, required=True)
-    country: String(max_length=50, default="US")
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    zip_code: str = field(max_length=20)
+    country: str = field(max_length=50, default="US")
 ```
 
 We will use this in the next chapter when we build the `Order` aggregate.
@@ -149,14 +147,14 @@ if __name__ == "__main__":
             price=Money(amount=12.99),
             description="A story of the mysteriously wealthy Jay Gatsby.",
             page_count=180,
-            genre=Genre.FICTION.value,
+            genre=Genre.FICTION,
             tags=["classic", "american", "jazz-age"],
         )
         repo.add(gatsby)
 
         print(f"Book: {gatsby.title}")
         print(f"Price: ${gatsby.price.amount} {gatsby.price.currency}")
-        print(f"Genre: {gatsby.genre}, Pages: {gatsby.page_count}")
+        print(f"Genre: {gatsby.genre.value}, Pages: {gatsby.page_count}")
         print(f"Tags: {gatsby.tags}")
 
         # Value objects are equal by value, not identity
@@ -216,10 +214,10 @@ The repository saved the `Money` value object and loaded it back unchanged. You 
 
 ## What We Built
 
-- **Rich field types**: `Text`, `Date`, `Integer`, `Boolean`, `List`, and `choices` for constraining values.
+- **Rich field types**: `str`, `datetime.date`, `int`, `bool`, `list[str]`, and an `Enum` for constraining values.
 - **`Money` value object**: An immutable object that groups amount and currency together.
 - **`Address` value object**: Ready for use in orders.
-- **`ValueObject` field**: Embeds a value object inside an aggregate.
+- **`Money` annotation**: Embeds a value object inside an aggregate.
 
 Our Book aggregate now has more field types and a price that carries its currency. In the next chapter, we will build the `Order` aggregate with child entities.
 
@@ -230,11 +228,11 @@ Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it be
 bookshelf.py after chapter 2
 
 ```
+import datetime
 from enum import Enum
 
 from protean import Aggregate, Domain, ValueObject
-from protean.fields import Boolean, Date, Float, Integer, List, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -252,33 +250,33 @@ class Genre(Enum):
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 
 
 class Address(ValueObject):
-    street: String(max_length=200, required=True)
-    city: String(max_length=100, required=True)
-    state: String(max_length=50)
-    zip_code: String(max_length=20, required=True)
-    country: String(max_length=50, default="US")
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    zip_code: str = field(max_length=20)
+    country: str = field(max_length=50, default="US")
 
 
 
 
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
-    description: Text()
-    publication_date: Date()
-    page_count: Integer()
-    in_print: Boolean(default=True)
-    genre: String(max_length=20, choices=Genre)
-    tags: List(content_type=String)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: Money | None = None
+    description: str | None = None
+    publication_date: datetime.date | None = None
+    page_count: int | None = None
+    in_print: bool = True
+    genre: Genre | None = None
+    tags: list[str] = field(default_factory=list)
 
 
 
@@ -319,14 +317,14 @@ if __name__ == "__main__":
             price=Money(amount=12.99),
             description="A story of the mysteriously wealthy Jay Gatsby.",
             page_count=180,
-            genre=Genre.FICTION.value,
+            genre=Genre.FICTION,
             tags=["classic", "american", "jazz-age"],
         )
         repo.add(gatsby)
 
         print(f"Book: {gatsby.title}")
         print(f"Price: ${gatsby.price.amount} {gatsby.price.currency}")
-        print(f"Genre: {gatsby.genre}, Pages: {gatsby.page_count}")
+        print(f"Genre: {gatsby.genre.value}, Pages: {gatsby.page_count}")
         print(f"Tags: {gatsby.tags}")
 
         # Value objects are equal by value, not identity

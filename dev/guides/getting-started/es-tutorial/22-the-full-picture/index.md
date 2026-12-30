@@ -12,12 +12,12 @@ class ActivityFeed(Projection):
     """A cross-aggregate projection that tracks all account activity,
     including deposits, withdrawals, and completed transfers."""
 
-    entry_id: Identifier(identifier=True, required=True, max_length=255)
-    account_id: String(max_length=50, required=True)
-    entry_type: String(max_length=30, required=True)
-    amount: Float(default=0.0)
-    description: String(max_length=255)
-    timestamp: DateTime()
+    entry_id: str = auto(identifier=True, max_length=255)
+    account_id: str = field(max_length=50)
+    entry_type: str = field(max_length=30)
+    amount: float = 0.0
+    description: str | None = field(max_length=255, default=None)
+    timestamp: datetime.datetime | None = None
 ```
 
 ```
@@ -258,6 +258,8 @@ projectors, command handlers, event handlers, process managers, and a
 production-ready configuration.
 """
 
+import datetime
+
 from protean import (
     Aggregate,
     Command,
@@ -274,7 +276,7 @@ from protean import (
 )
 from protean.core.projector import on
 from protean.exceptions import ValidationError
-from protean.fields import DateTime, Float, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="fidelis")
@@ -284,50 +286,50 @@ domain = Domain(name="fidelis")
 # Account Aggregate
 # ---------------------------------------------------------------------------
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_id: str
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class DepositMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
-    transfer_id: Identifier()
+    account_id: str
+    amount: float
+    reference: str | None = None
+    transfer_id: str | None = None
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
-    transfer_id: Identifier()
+    account_id: str
+    amount: float
+    reference: str | None = None
+    transfer_id: str | None = None
 
 
 class WithdrawalDeclined(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    transfer_id: Identifier(required=True)
-    reason: String(required=True)
+    account_id: str
+    amount: float
+    transfer_id: str
+    reason: str
 
 
 class DepositDeclined(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    transfer_id: Identifier(required=True)
-    reason: String(required=True)
+    account_id: str
+    amount: float
+    transfer_id: str
+    reason: str
 
 
 class AccountClosed(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    reason: String()
+    account_id: str
+    reason: str | None = None
 
 
 class Account(Aggregate, event_sourced=True, fact_events=True):
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
 
     @invariant.post
     def balance_must_not_be_negative(self):
@@ -450,28 +452,28 @@ class Account(Aggregate, event_sourced=True, fact_events=True):
 
 
 class OpenAccount(Command, part_of=Account):
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class MakeDeposit(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
-    transfer_id: Identifier()
+    account_id: str
+    amount: float
+    reference: str | None = None
+    transfer_id: str | None = None
 
 
 class MakeWithdrawal(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
-    transfer_id: Identifier()
+    account_id: str
+    amount: float
+    reference: str | None = None
+    transfer_id: str | None = None
 
 
 class CloseAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    reason: String()
+    account_id: str
+    reason: str | None = None
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
@@ -519,26 +521,26 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 # Transfer Aggregate
 # ---------------------------------------------------------------------------
 class TransferInitiated(Event, part_of="Transfer"):
-    transfer_id: Identifier(required=True)
-    source_account_id: String(required=True)
-    destination_account_id: String(required=True)
-    amount: Float(required=True)
+    transfer_id: str
+    source_account_id: str
+    destination_account_id: str
+    amount: float
 
 
 class TransferCompleted(Event, part_of="Transfer"):
-    transfer_id: Identifier(required=True)
+    transfer_id: str
 
 
 class TransferFailed(Event, part_of="Transfer"):
-    transfer_id: Identifier(required=True)
-    reason: String(required=True)
+    transfer_id: str
+    reason: str
 
 
 class Transfer(Aggregate, event_sourced=True):
-    source_account_id: String(max_length=50, required=True)
-    destination_account_id: String(max_length=50, required=True)
-    amount: Float(required=True)
-    status: String(max_length=20, default="INITIATED")
+    source_account_id: str = field(max_length=50)
+    destination_account_id: str = field(max_length=50)
+    amount: float
+    status: str = field(max_length=20, default="INITIATED")
 
     @classmethod
     def initiate(
@@ -584,18 +586,18 @@ class Transfer(Aggregate, event_sourced=True):
 
 
 class InitiateTransfer(Command, part_of=Transfer):
-    source_account_id: String(required=True)
-    destination_account_id: String(required=True)
-    amount: Float(required=True)
+    source_account_id: str
+    destination_account_id: str
+    amount: float
 
 
 class CompleteTransfer(Command, part_of=Transfer):
-    transfer_id: Identifier(required=True)
+    transfer_id: str
 
 
 class FailTransfer(Command, part_of=Transfer):
-    transfer_id: Identifier(required=True)
-    reason: String(required=True)
+    transfer_id: str
+    reason: str
 
 
 class TransferCommandHandler(CommandHandler, part_of=Transfer):
@@ -666,12 +668,12 @@ class NotificationHandler(EventHandler, part_of=Account):
 class AccountSummary(Projection):
     """A read-optimized view of account data built from domain events."""
 
-    account_id: Identifier(identifier=True, required=True)
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    transaction_count: Integer(default=0)
-    last_transaction_at: DateTime()
+    account_id: str = auto(identifier=True)
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    transaction_count: int = 0
+    last_transaction_at: datetime.datetime | None = None
 
 
 class AccountSummaryProjector(
@@ -718,12 +720,12 @@ class AccountReport(Projection):
     """A projection built from fact events -- always reflects the latest
     aggregate state without incremental calculations."""
 
-    account_id: Identifier(identifier=True, required=True)
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
-    last_updated: DateTime()
+    account_id: str = auto(identifier=True)
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
+    last_updated: datetime.datetime | None = None
 
 
 class AccountReportHandler(
@@ -763,12 +765,12 @@ class ActivityFeed(Projection):
     """A cross-aggregate projection that tracks all account activity,
     including deposits, withdrawals, and completed transfers."""
 
-    entry_id: Identifier(identifier=True, required=True, max_length=255)
-    account_id: String(max_length=50, required=True)
-    entry_type: String(max_length=30, required=True)
-    amount: Float(default=0.0)
-    description: String(max_length=255)
-    timestamp: DateTime()
+    entry_id: str = auto(identifier=True, max_length=255)
+    account_id: str = field(max_length=50)
+    entry_type: str = field(max_length=30)
+    amount: float = 0.0
+    description: str | None = field(max_length=255, default=None)
+    timestamp: datetime.datetime | None = None
 
 
 class ActivityFeedProjector(
@@ -823,11 +825,11 @@ class FundsTransferPM(
     ProcessManager,
     stream_categories=["fidelis::transfer", "fidelis::account"],
 ):
-    transfer_id: Identifier()
-    source_account_id: String()
-    destination_account_id: String()
-    amount: Float()
-    status: String(default="new")
+    transfer_id: str | None = None
+    source_account_id: str | None = None
+    destination_account_id: str | None = None
+    amount: float | None = None
+    status: str = "new"
 
     @handle(TransferInitiated, start=True, correlate="transfer_id")
     def on_transfer_initiated(self, event: TransferInitiated) -> None:

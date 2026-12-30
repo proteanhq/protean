@@ -11,20 +11,20 @@ When an aggregate mutates, it should also raise one or more events that record t
 ```
 from protean import Aggregate, Domain, Event, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier
+from protean.fields import field
 
 banking = Domain()
 
 
 class AccountWithdrawn(Event, part_of="Account"):
-    account_number: Identifier(required=True)
-    amount: Float(required=True)
+    account_number: str
+    amount: float
 
 
 class Account(Aggregate):
-    account_number: Identifier(required=True, unique=True)
-    balance: Float()
-    overdraft_limit: Float(default=0.0)
+    account_number: str = field(max_length=50, unique=True)
+    balance: float | None = None
+    overdraft_limit: float = 0.0
 
     @invariant.post
     def balance_must_be_greater_than_or_equal_to_overdraft_limit(self):
@@ -72,31 +72,35 @@ An entity that generates an event can reach its parent through the `_owner` prop
 from datetime import date
 
 from protean import Aggregate, Domain, Entity, Event
-from protean.fields import Date, HasMany, Identifier, String
+from protean.exceptions import ObjectNotFoundError
+from protean.fields import field
 
 domain = Domain()
 
 
 class Patron(Aggregate):
-    name: String(required=True, max_length=50)
-    status: String(choices=["ACTIVE", "INACTIVE"], default="ACTIVE")
-    holds = HasMany("Hold")
+    name: str = field(max_length=50)
+    status: str = field(choices=["ACTIVE", "INACTIVE"], default="ACTIVE")
+    holds: list["Hold"] = field(default_factory=list)
 
     def cancel_hold(self, hold_id):
-        self.get_one_from_holds(id=hold_id).cancel_hold()
+        hold = next((hold for hold in self.holds if hold.id == hold_id), None)
+        if hold is None:
+            raise ObjectNotFoundError(f"No hold with id {hold_id}")
+        hold.cancel_hold()
 
 
 class HoldCanceled(Event, part_of="Patron"):
-    hold_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    patron_id: Identifier(required=True)
-    canceled_on: Date(default=date.today())
+    hold_id: str
+    book_id: str
+    patron_id: str
+    canceled_on: date = field(default_factory=date.today)
 
 
 class Hold(Entity, part_of="Patron"):
-    book_id: Identifier(required=True)
-    status: String(choices=["ACTIVE", "EXPIRED", "CANCELLED"], default="ACTIVE")
-    placed_on: Date(default=date.today())
+    book_id: str
+    status: str = field(choices=["ACTIVE", "EXPIRED", "CANCELLED"], default="ACTIVE")
+    placed_on: date = field(default_factory=date.today)
 
     def cancel_hold(self):
         self.status = "CANCELLED"
@@ -164,17 +168,17 @@ For **event-sourced aggregates** (`event_sourced=True`), `raise_()` does more th
 
 ```
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_name: String(max_length=150, required=True)
+    order_id: str
+    customer_name: str = field(max_length=150)
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate, event_sourced=True):
-    customer_name: String(max_length=150, required=True)
-    status: String(max_length=20, default="PENDING")
+    customer_name: str = field(max_length=150)
+    status: str = field(max_length=20, default="PENDING")
 
     @classmethod
     def place(cls, customer_name):
@@ -241,21 +245,21 @@ The event name has the format `<AggregateName>FactEvent`. The stream name is `<s
 import json
 
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasOne, String
+from protean.fields import field
 
 domain = Domain(name="Authentication")
 
 
 class User(Aggregate, fact_events=True):
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=["ACTIVE", "ARCHIVED"])
+    name: str = field(max_length=50)
+    email: str
+    status: str | None = field(choices=["ACTIVE", "ARCHIVED"], default=None)
 
-    account = HasOne("Account")
+    account: "Account | None" = None
 
 
 class Account(Entity, part_of=User):
-    password_hash: String(max_length=512)
+    password_hash: str | None = field(max_length=512, default=None)
 
 
 domain.init()
@@ -275,8 +279,8 @@ with domain.domain_context():
         "name": "John Doe",
         "email": "john.doe@example.com",
         "status": null,
-        "id": "1c0d7a89-2fb1-4851-aede-f01558adbd55",
         "account": null,
+        "id": "1c0d7a89-2fb1-4851-aede-f01558adbd55",
         "_metadata": {
             "headers": {
                 "id": "authentication::user-fact-1c0d7a89-2fb1-4851-aede-f01558adbd55-0.1",

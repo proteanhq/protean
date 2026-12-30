@@ -6,18 +6,18 @@ A developer models a `User` aggregate:
 
 ```
 class User(Aggregate):
-    user_id: Auto(identifier=True)
-    name: String(required=True)
-    email: String(required=True)
-    phone: String()
-    address_line1: String()
-    address_line2: String()
-    city: String()
-    state: String()
-    postal_code: String()
-    country: String()
-    balance_amount: Float(default=0.0)
-    balance_currency: String(default="USD")
+    user_id: str = auto(identifier=True)
+    name: str
+    email: str
+    phone: str | None = None
+    address_line1: str | None = None
+    address_line2: str | None = None
+    city: str | None = None
+    state: str | None = None
+    postal_code: str | None = None
+    country: str | None = None
+    balance_amount: float = 0.0
+    balance_currency: str = "USD"
 ```
 
 This compiles, tests pass, and the application works, until it doesn't.
@@ -68,8 +68,8 @@ The simplest case, a string with format rules.
 
 ```
 class User(Aggregate):
-    user_id: Auto(identifier=True)
-    email: String(required=True)
+    user_id: str = auto(identifier=True)
+    email: str
 
     @invariant.post
     def email_must_be_valid(self):
@@ -83,7 +83,7 @@ The validation is on the aggregate, but it's a concern of the email concept itse
 
 ```
 class Email(ValueObject):
-    address: String(required=True, max_length=254)
+    address: str = field(max_length=254)
 
     @invariant.post
     def must_be_valid_format(self):
@@ -96,8 +96,8 @@ class Email(ValueObject):
 
 
 class User(Aggregate):
-    user_id: Auto(identifier=True)
-    email = ValueObjectField(Email, required=True)
+    user_id: str = auto(identifier=True)
+    email: Email
 ```
 
 Now `Email` validates itself. Creating `Email(address="bad")` raises a `ValidationError`. The `User` aggregate doesn't need an email validation invariant. Any aggregate that uses `Email` gets validation automatically.
@@ -121,12 +121,12 @@ Two fields that are meaningless apart.
 
 ```
 class Product(Aggregate):
-    product_id: Auto(identifier=True)
-    name: String(required=True)
-    price_amount: Float(required=True)
-    price_currency: String(max_length=3, required=True)
-    cost_amount: Float(required=True)
-    cost_currency: String(max_length=3, required=True)
+    product_id: str = auto(identifier=True)
+    name: str
+    price_amount: float
+    price_currency: str = field(max_length=3)
+    cost_amount: float
+    cost_currency: str = field(max_length=3)
 ```
 
 Can you calculate margin? `price_amount - cost_amount`, but only if the currencies match. Nothing enforces that. The currency fields are just strings. You could set `price_currency="XYZ"` and the system would happily store it.
@@ -135,8 +135,8 @@ Can you calculate margin? `price_amount - cost_amount`, but only if the currenci
 
 ```
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
     @invariant.post
     def amount_must_be_non_negative(self):
@@ -168,10 +168,10 @@ class Money(ValueObject):
 
 
 class Product(Aggregate):
-    product_id: Auto(identifier=True)
-    name: String(required=True)
-    price = ValueObjectField(Money, required=True)
-    cost = ValueObjectField(Money, required=True)
+    product_id: str = auto(identifier=True)
+    name: str
+    price: Money
+    cost: Money
 
     def margin(self) -> Money:
         return self.price.subtract(self.cost)
@@ -209,18 +209,18 @@ Five fields that form a single concept.
 
 ```
 class Customer(Aggregate):
-    customer_id: Auto(identifier=True)
-    name: String(required=True)
-    shipping_street: String()
-    shipping_city: String()
-    shipping_state: String()
-    shipping_postal_code: String()
-    shipping_country: String()
-    billing_street: String()
-    billing_city: String()
-    billing_state: String()
-    billing_postal_code: String()
-    billing_country: String()
+    customer_id: str = auto(identifier=True)
+    name: str
+    shipping_street: str | None = None
+    shipping_city: str | None = None
+    shipping_state: str | None = None
+    shipping_postal_code: str | None = None
+    shipping_country: str | None = None
+    billing_street: str | None = None
+    billing_city: str | None = None
+    billing_state: str | None = None
+    billing_postal_code: str | None = None
+    billing_country: str | None = None
 ```
 
 Ten address fields on one aggregate. To add a "work address," you'd add five more. To validate that a complete address was provided, you check each field individually.
@@ -229,11 +229,11 @@ Ten address fields on one aggregate. To add a "work address," you'd add five mor
 
 ```
 class Address(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
-    state: String(required=True)
-    postal_code: String(required=True)
-    country: String(max_length=2, required=True)
+    street: str
+    city: str
+    state: str
+    postal_code: str
+    country: str = field(max_length=2)
 
     @invariant.post
     def country_must_be_iso_code(self):
@@ -242,10 +242,10 @@ class Address(ValueObject):
 
 
 class Customer(Aggregate):
-    customer_id: Auto(identifier=True)
-    name: String(required=True)
-    shipping_address = ValueObjectField(Address)
-    billing_address = ValueObjectField(Address)
+    customer_id: str = auto(identifier=True)
+    name: str
+    shipping_address: Address | None = None
+    billing_address: Address | None = None
 ```
 
 The ten address fields became two `Address` fields. To add a work address, you add one more field. The `Address` value object validates itself. You can't create a partial address with only a city and no street.
@@ -278,8 +278,8 @@ A concept with operations beyond storage.
 
 ```
 class DateRange(ValueObject):
-    start_date: Date(required=True)
-    end_date: Date(required=True)
+    start_date: datetime.date
+    end_date: datetime.date
 
     @invariant.post
     def end_must_be_after_start(self):
@@ -297,9 +297,9 @@ class DateRange(ValueObject):
 
 
 class Campaign(Aggregate):
-    campaign_id: Auto(identifier=True)
-    name: String(required=True)
-    active_period = ValueObjectField(DateRange, required=True)
+    campaign_id: str = auto(identifier=True)
+    name: str
+    active_period: DateRange
 
     def is_active_on(self, date) -> bool:
         return self.active_period.contains(date)
@@ -330,8 +330,8 @@ When you introduce value objects, you move the format validation from the aggreg
 
 ```
 class User(Aggregate):
-    email: String(required=True)
-    phone: String()
+    email: str
+    phone: str | None = None
 
     @invariant.post
     def email_must_be_valid(self):
@@ -350,7 +350,7 @@ class User(Aggregate):
 
 ```
 class Email(ValueObject):
-    address: String(required=True, max_length=254)
+    address: str = field(max_length=254)
 
     @invariant.post
     def must_be_valid(self):
@@ -359,7 +359,7 @@ class Email(ValueObject):
 
 
 class Phone(ValueObject):
-    number: String(required=True, max_length=20)
+    number: str = field(max_length=20)
 
     @invariant.post
     def must_be_valid(self):
@@ -369,9 +369,9 @@ class Phone(ValueObject):
 
 
 class User(Aggregate):
-    user_id: Auto(identifier=True)
-    email = ValueObjectField(Email, required=True)
-    phone = ValueObjectField(Phone)
+    user_id: str = auto(identifier=True)
+    email: Email
+    phone: Phone | None = None
     # No email or phone validation invariants needed on User
 ```
 
@@ -385,8 +385,8 @@ Value objects can contain other value objects:
 
 ```
 class GeoLocation(ValueObject):
-    latitude: Float(required=True)
-    longitude: Float(required=True)
+    latitude: float
+    longitude: float
 
     @invariant.post
     def coordinates_must_be_valid(self):
@@ -399,12 +399,12 @@ class GeoLocation(ValueObject):
 
 
 class Address(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
-    state: String(required=True)
-    postal_code: String(required=True)
-    country: String(max_length=2, required=True)
-    location = ValueObjectField(GeoLocation)  # Optional geo coordinates
+    street: str
+    city: str
+    state: str
+    postal_code: str
+    country: str = field(max_length=2)
+    location: GeoLocation | None = None  # Optional geo coordinates
 ```
 
 An `Address` can optionally include a `GeoLocation`. Both are value objects, both are immutable, and both validate themselves.

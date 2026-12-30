@@ -6951,10 +6951,11 @@ decorator's options become keywords of the class statement:</p>
   <code>from protean import Command as BaseCommand</code>, and keeps each use. It does the
   same when the scope of the import, or a class inside that scope, binds the
   old name a second time.</li>
-<li><strong>Imports:</strong> the added bases join the module's <code>from protean import ...</code> line,
-  or a new one. A new line goes before the first import outside the standard
-  library. With no such import, it follows the last import or the module
-  docstring, after a blank line. In a module with neither, it opens the module,
+<li><strong>Imports:</strong> the added bases join a <code>from protean import ...</code> line that runs
+  before their first use, or a new one. The new line goes before the first import
+  outside the standard library, counting only the imports above that first use.
+  With no such import, it follows the last import above the first use, or the
+  module docstring, after a blank line. In a module with neither, it opens the module,
   followed by the blank lines that ruff's formatter puts after an import. An
   import of a <code>Base*</code> name from any <code>protean</code> submodule, such as
   <code>protean.core.aggregate</code>, moves to <code>from protean import ...</code>. The command deletes a module-level <code>from</code>
@@ -7330,6 +7331,16 @@ before it writes a file.</p>
   Protean defines, or the domains of one folder disagree. A domain that owns no
   folder passes a <code>config=</code> whose identity settings differ from the config file,
   or unpacks <code>*args</code> or <code>**options</code> that may hold a <code>config</code>.</li>
+<li>A statement after <code>Domain(...)</code> can change <code>identity_strategy</code> or
+  <code>identity_type</code>, such as <code>domain.config["identity_type"] = "integer"</code>. The
+  command also follows the domain, or its <code>config</code>, into a module-level function
+  when the call states it as the argument for a named parameter, as in
+  <code>setup(domain)</code>. The function must not assign that parameter again. The command
+  can miss a change made in any other way. Examples are a domain passed to a
+  method or through <code>*args</code> or <code>**kwargs</code>, a change through <code>setattr()</code> or
+  <code>__setitem__()</code>, and a change through a variable such as <code>shop</code> after
+  <code>shop = domain</code>. Check the rewritten identifiers of a project that has such a
+  change.</li>
 <li>An identifier that needs a length has none. The command lists it as
   <code>IDENTIFIER_NEEDS_MAX_LENGTH</code> when the
   <a href="#identifiers-that-need-a-length">length rule</a> reads its call.</li>

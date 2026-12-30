@@ -204,27 +204,27 @@ When multiple domains live in the same repository and share the same event store
 ```
 # fragment
 from protean import Event
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 
 
 # Define the external event class in your domain.
 # This is YOUR domain's representation of the external event.
 # It does not import from the other domain's package.
 class PaymentReceived(Event):
-    payment_id = Identifier(required=True)
-    order_id = Identifier(required=True)
-    amount = Float()
+    payment_id: str
+    order_id: str
+    amount: float | None = None
 
 
 class StockReserved(Event):
-    order_id = Identifier(required=True)
-    inventory_item_id = Identifier(required=True)
-    quantity = Float()
+    order_id: str
+    inventory_item_id: str
+    quantity: float | None = None
 
 
 class StockUnavailable(Event):
-    order_id = Identifier(required=True)
-    inventory_item_id = Identifier(required=True)
+    order_id: str
+    inventory_item_id: str
 
 
 # Register external events with their type strings
@@ -246,11 +246,11 @@ from protean import Aggregate, ProcessManager, handle
 
 # The fulfillment domain's own order and event
 class Order(Aggregate):
-    status = String(default="new")
+    status: str = "new"
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderFulfillmentPM(
@@ -261,8 +261,8 @@ class OrderFulfillmentPM(
         "inventory::inventory_item",  # External domain stream
     ],
 ):
-    order_id = Identifier()
-    status = String(default="new")
+    order_id: str | None = None
+    status: str = "new"
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:
@@ -306,8 +306,8 @@ from protean import EventHandler, current_domain
 
 # Fulfillment's own copy of the identity event, and its shipment aggregate
 class CustomerRegistered(Event):
-    customer_id = Identifier(required=True)
-    name = String(required=True)
+    customer_id: str
+    name: str
 
 
 fulfillment_domain.register_external_event(
@@ -316,7 +316,7 @@ fulfillment_domain.register_external_event(
 
 
 class Shipment(Aggregate):
-    recipient_id = Identifier(required=True)
+    recipient_id: str
 
 
 class CustomerSyncHandler(
@@ -340,13 +340,12 @@ When domains run as independent services with separate brokers, or when you cons
 ```
 # fragment
 from protean import Command, CommandHandler, Subscriber
-from protean.fields import Text
 
 
 class CreateRecipient(Command, part_of="Recipient"):
-    customer_id = Identifier(required=True)
-    name = String(required=True)
-    address = Text()
+    customer_id: str
+    name: str
+    address: str | None = None
 
 
 class RecipientCommandHandler(CommandHandler, part_of="Recipient"):
@@ -397,13 +396,12 @@ When an external consumer needs complete aggregate state (not granular deltas), 
 
 ```
 # fragment
-from protean.fields import String
 
 
 class Customer(Aggregate, fact_events=True):
-    name = String(required=True)
-    email = String(required=True)
-    segment = String()
+    name: str
+    email: str
+    segment: str | None = None
 ```
 
 Fact events publish a full snapshot with every change, making downstream consumers simpler. They replace their local copy wholesale instead of applying incremental updates.
@@ -419,27 +417,26 @@ The same real-world entity (e.g. a customer) often appears in multiple bounded c
 ```
 # fragment
 from protean import Aggregate
-from protean.fields import Auto, String
+from protean.fields import auto
 
 
 # Identity context: the authority for customer data
 class Customer(Aggregate):
-    customer_id = Auto(identifier=True)
-    name = String(required=True)
-    email = String(required=True)
+    customer_id: str = auto(identifier=True)
+    name: str
+    email: str
 
 
 
 
-from protean.fields import Auto
 
 
 # Fulfillment context: local representation with only relevant fields
 class Recipient(Aggregate):
-    recipient_id = Auto(identifier=True)
-    customer_id = Identifier(required=True)  # Correlation ID
-    name = String(required=True)
-    delivery_address = Text()
+    recipient_id: str = auto(identifier=True)
+    customer_id: str  # Correlation ID
+    name: str
+    delivery_address: str | None = None
 ```
 
 The `customer_id` in `Recipient` is a correlation ID. It links back to the authoritative `Customer` in the identity context without creating a code dependency.

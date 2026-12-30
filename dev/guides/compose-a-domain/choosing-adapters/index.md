@@ -45,9 +45,9 @@ Then route specific aggregates or projections to the named database:
 
 ```
 class ProductSearchIndex(Projection, database="search"):
-    product_id: Identifier(identifier=True)
-    name: String(max_length=200)
-    description: String()
+    product_id: str = auto(identifier=True)
+    name: str | None = field(max_length=200, default=None)
+    description: str | None = None
 ```
 
 See the [Database capability matrix](https://docs.proteanhq.com/dev/reference/adapters/database/#provider-capability-matrix) for the exhaustive per-feature breakdown.

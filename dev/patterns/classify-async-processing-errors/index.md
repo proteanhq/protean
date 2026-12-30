@@ -5,8 +5,10 @@
 An e-commerce platform uses a projector to maintain an `OrderDashboard` projection:
 
 ```
+import datetime
 import logging
 import socket
+from typing import Any
 
 from protean import (
     Aggregate,
@@ -18,44 +20,44 @@ from protean import (
     handle,
 )
 from protean.core.projector import on
-from protean.fields import DateTime, Dict, Float, Identifier, Integer, List, String
+from protean.fields import auto, field
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
 
 logger = logging.getLogger(__name__)
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_name: String(required=True)
-    items: List(content_type=Dict)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    customer_name: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    total: float
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    shipped_at: DateTime(required=True)
+    order_id: str
+    shipped_at: datetime.datetime
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    customer_name: String(required=True)
-    items: List(content_type=Dict)
-    total: Float(required=True)
-    status: String(default="new")
+    customer_id: str
+    customer_name: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    total: float
+    status: str = "new"
 
 
 class OrderDashboard(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String(required=True)
-    total: Float()
-    shipped_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str
+    total: float | None = None
+    shipped_at: datetime.datetime | None = None
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    on_hand: Integer(default=0)
-    reserved: Integer(default=0)
+    product_id: str = auto(identifier=True)
+    on_hand: int = 0
+    reserved: int = 0
 
     def reserve(self, order_id, quantity):
         self.on_hand -= quantity
@@ -63,10 +65,10 @@ class Inventory(Aggregate):
 
 
 class Shipment(Aggregate):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
-    status: String(default="pending")
+    order_id: str
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    status: str = "pending"
 
 
 class OrderDashboardProjector(

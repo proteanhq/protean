@@ -71,15 +71,16 @@ One of the most critical decisions in Domain-Driven Design is choosing the right
 #### Order (Aggregate)
 
 ```
+import decimal
 from datetime import UTC, datetime
 
 
 class Order(Aggregate):
-    order_number: String(max_length=20, required=True)
-    customer_id: String(required=True)
-    status: String(choices=["pending", "confirmed", "shipped"], default="pending")
-    total_amount = ValueObjectField("Money")
-    created_at: DateTime(default=lambda: datetime.now(UTC))
+    order_number: str = field(max_length=20)
+    customer_id: str
+    status: str = field(choices=["pending", "confirmed", "shipped"], default="pending")
+    total_amount: "Money | None" = None
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 ```
 
 **Why Aggregate?**
@@ -93,10 +94,10 @@ class Order(Aggregate):
 
 ```
 class OrderItem(Entity, part_of=Order):
-    product_id: String(required=True)
-    quantity: Integer(min_value=1, required=True)
-    unit_price = ValueObjectField("Money")
-    line_total = ValueObjectField("Money")
+    product_id: str
+    quantity: int = field(min_value=1)
+    unit_price: "Money | None" = None
+    line_total: "Money | None" = None
 ```
 
 **Why Entity?**
@@ -110,8 +111,8 @@ class OrderItem(Entity, part_of=Order):
 
 ```
 class Money(ValueObject):
-    amount = Decimal(required=True, precision=19, scale=4, min_value=0)
-    currency: String(max_length=3, required=True)
+    amount: decimal.Decimal = field(precision=19, scale=4, min_value=0)
+    currency: str = field(max_length=3)
 
     def add(self, other):
         if self.currency != other.currency:
@@ -133,20 +134,20 @@ class Money(ValueObject):
 
 ```
 class Post(Aggregate):
-    title: String(max_length=200, required=True)
-    content: Text()
-    author_id: String(required=True)
-    published_at: DateTime()
-    status: String(choices=["draft", "published"], default="draft")
+    title: str = field(max_length=200)
+    content: str | None = None
+    author_id: str
+    published_at: datetime | None = None
+    status: str = field(choices=["draft", "published"], default="draft")
 ```
 
 #### Comment (Entity)
 
 ```
 class Comment(Entity, part_of=Post):
-    content: String(max_length=500, required=True)
-    author_id: String(required=True)
-    created_at: DateTime(default=lambda: datetime.now(UTC))
+    content: str = field(max_length=500)
+    author_id: str
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 ```
 
 #### Email (Value Object)
@@ -157,7 +158,7 @@ from protean.exceptions import ValidationError
 
 
 class Email(ValueObject):
-    address: String(max_length=255, required=True)
+    address: str = field(max_length=255)
 
     @invariant.post
     def must_contain_an_at_sign(self):
@@ -200,7 +201,7 @@ class Order(Aggregate):
 # fragment
 # ❌ Bad: Entity without an aggregate
 class Comment(Entity):
-    content: String(max_length=500)
+    content: str | None = field(max_length=500, default=None)
 
 
 # Error: Entity needs to be associated with an Aggregate
@@ -245,9 +246,9 @@ address.street = "456 Oak Ave"  # Will raise IncorrectUsageError
 # fragment
 # ❌ Bad: Adding identity to value object
 class Money(ValueObject):
-    id: Auto(identifier=True)  # Will raise IncorrectUsageError
-    amount = Decimal()
-    currency: String()
+    id: str = field(identifier=True, max_length=36)  # Will raise IncorrectUsageError
+    amount: decimal.Decimal | None = None
+    currency: str | None = None
 ```
 
 **Primitive Obsession**
@@ -255,12 +256,12 @@ class Money(ValueObject):
 ```
 # ❌ Bad: Using primitives instead of value objects
 class User(Aggregate):
-    email: String()  # Should be ValueObject(Email)
-    phone: String()  # Should be ValueObject(Phone)
-    address_line1: String()  # Should be ValueObject(Address)
-    address_line2: String()
-    city: String()
-    postal_code: String()
+    email: str | None = None  # Should be ValueObject(Email)
+    phone: str | None = None  # Should be ValueObject(Phone)
+    address_line1: str | None = None  # Should be ValueObject(Address)
+    address_line2: str | None = None
+    city: str | None = None
+    postal_code: str | None = None
 ```
 
 ## Team Decision Flow

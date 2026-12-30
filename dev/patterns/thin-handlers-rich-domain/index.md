@@ -158,47 +158,47 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Auto, DateTime, Float, HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="ThinHandlersRefunds")
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1)
-    unit_price: Float()
+    product_id: str
+    quantity: int | None = field(min_value=1, default=None)
+    unit_price: float | None = None
 
 
 class RequestRefund(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    amount: Float()
-    reason: String()
+    order_id: str
+    amount: float | None = None
+    reason: str | None = None
 
 
 class RefundRequested(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    amount: Float()
-    reason: String()
+    order_id: str
+    customer_id: str
+    amount: float | None = None
+    reason: str | None = None
 
 
 class ShipmentInterceptRequested(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    tracking_number: String()
+    order_id: str
+    tracking_number: str | None = None
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
-    partial_refund_amount: Float(default=0.0)
-    refund_amount: Float()
-    refund_reason: String()
-    refund_requested_at: DateTime()
-    delivered_at: DateTime()
-    tracking_number: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
+    partial_refund_amount: float = 0.0
+    refund_amount: float | None = None
+    refund_reason: str | None = None
+    refund_requested_at: datetime | None = None
+    delivered_at: datetime | None = None
+    tracking_number: str | None = None
 
     REFUND_WINDOW_DAYS = 30
 
@@ -303,29 +303,29 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Date, Float, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="ThinHandlersAccounts")
 
 
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    new_balance: Float(required=True)
+    account_id: str
+    amount: float
+    new_balance: float
 
 
 class WithdrawMoney(Command, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    amount: float
 
 
 class Account(Aggregate):
-    account_id: Auto(identifier=True)
-    balance: Float(default=0.0)
-    overdraft_limit: Float(default=0.0)
-    status: String(default="active")
-    daily_withdrawal_total: Float(default=0.0)
-    last_withdrawal_date: Date()
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    overdraft_limit: float = 0.0
+    status: str = "active"
+    daily_withdrawal_total: float = 0.0
+    last_withdrawal_date: date | None = None
 
     DAILY_WITHDRAWAL_LIMIT = 5000.0
 
@@ -406,23 +406,23 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, Identifier
+from protean.fields import auto
 
 domain = Domain(name="ThinHandlersTransfers")
 
 
 class MoneyDebited(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    transfer_id: Identifier(required=True)
-    target_account_id: Identifier(required=True)
+    account_id: str
+    amount: float
+    transfer_id: str
+    target_account_id: str
 
 
 class Account(Aggregate):
-    account_id: Auto(identifier=True)
-    balance: Float(default=0.0)
-    risk_score: Float(default=0.0)
-    credit_policy_id: Identifier(required=True)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    risk_score: float = 0.0
+    credit_policy_id: str
 
     def debit(self, amount: float, transfer_id: str, target_account_id: str) -> None:
         if amount <= 0:
@@ -443,16 +443,16 @@ class Account(Aggregate):
 
 
 class CreditPolicy(Aggregate):
-    policy_id: Auto(identifier=True)
-    max_transfer_amount: Float(required=True)
-    max_risk_score: Float(required=True)
+    policy_id: str = auto(identifier=True)
+    max_transfer_amount: float
+    max_risk_score: float
 
 
 class TransferMoney(Command, part_of=Account):
-    transfer_id: Identifier(required=True)
-    from_account_id: Identifier(required=True)
-    to_account_id: Identifier(required=True)
-    amount: Float(required=True)
+    transfer_id: str
+    from_account_id: str
+    to_account_id: str
+    amount: float
 
 
 class TransferService(DomainService, part_of=[Account, CreditPolicy]):
@@ -514,14 +514,14 @@ Logic intrinsic to a domain concept belongs in the value object:
 ```
 from protean import Domain, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Float, String
+from protean.fields import field
 
 domain = Domain(name="ThinHandlersMoney")
 
 
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -704,30 +704,31 @@ Event handlers should be equally thin:
 
 ```
 from collections import defaultdict
+from typing import Any
 
 from protean import Aggregate, Domain, Event, EventHandler, current_domain, handle
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Dict, Identifier, Integer, List, String
+from protean.fields import auto, field
 
 domain = Domain(name="warehouse")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    status: String(default="draft")
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    status: str = "draft"
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    items: List(content_type=Dict)
+    order_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available: Integer(default=0)
-    reserved: Integer(default=0)
-    reserved_for: List(content_type=String)
+    product_id: str = auto(identifier=True)
+    available: int = 0
+    reserved: int = 0
+    reserved_for: list[str] = field(default_factory=list)
 
     def reserve(self, order_id: str, quantities: list[int]) -> None:
         """Reserve stock for an order's lines, once per order."""
@@ -794,37 +795,36 @@ from protean import (
     use_case,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 domain = Domain(name="ThinHandlersOrdering")
 
 
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, required=True)
-    unit_price: Float(required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
+    unit_price: float
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
+    order_id: str
+    customer_id: str
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    total = ValueObjectField(Money)
-    status: String(default="draft")
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    total: Money | None = None
+    status: str = "draft"
 
     def add_item(self, product_id: str, quantity: int, unit_price: float) -> None:
-        self.add_items(
+        self.items.append(
             OrderItem(product_id=product_id, quantity=quantity, unit_price=unit_price)
         )
 

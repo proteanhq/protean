@@ -6,7 +6,7 @@ Each element kind has a base class in the `protean` module. A class statement on
 
 ```
 class User(Aggregate, limit=50, fact_events=True):
-    name = String(required=True)
+    name: str
 ```
 
 All options are accessible at runtime via `element.meta_`. The `event_sourced` keyword is stored as `meta_.is_event_sourced`. Each section below, except `EventSourcedRepository`, links to the API reference of the element's base class, which describes each option.
@@ -82,12 +82,12 @@ A class registers in a domain in one of these ways:
 
 ```
 class User(Aggregate, limit=50, fact_events=True):
-    name = String(required=True)
-    addresses = HasMany("Address")
+    name: str
+    addresses: list["Address"] = field(default_factory=list)
 
 
 class Address(Entity, part_of=User):
-    city = String()
+    city: str | None = None
 ```
 
 When two of these name different domains, the class statement raises `IncorrectUsageError`. A concrete class that gets no domain from `domain=`, a base class or a class it names raises `IncorrectUsageError` when its statement runs in the domain's folder after `domain.init()`, because `init()` has already assigned the folder's classes. Declare element classes at module level.
@@ -191,16 +191,16 @@ The schema version can be declared **either** with the `version=` class keyword 
 
 ```
 class Order(Aggregate):
-    status = String()
+    status: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order, version=2):
-    order_id = String()
+    order_id: str | None = None
 
 
 class OrderShipped(Event, part_of=Order):
     __version__ = 2  # class attribute
-    order_id = String()
+    order_id: str | None = None
 ```
 
 Guide: [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md) · Reference: [Compatibility](https://docs.proteanhq.com/dev/reference/compatibility/index.md)

@@ -835,11 +835,11 @@ Put runnable code in a file under `docs_src` and include it on the page by a nam
 
 ```
 class Order(Aggregate):
-    status = String()
+    status: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 ```
 
 The page includes it with `--8<-- "path/to/file.py:place_order"` inside a `python` fence. The test replaces that line with the section's code before it runs the block. Prefer a named section to a line range like `file.py:10:24`, because a line range points at the wrong lines once the file changes.

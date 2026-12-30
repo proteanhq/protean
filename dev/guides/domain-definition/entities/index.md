@@ -15,20 +15,22 @@ In Protean, Aggregates are actually entities that have taken on the additional r
 An Entity is a class that subclasses `Entity`:
 
 ```
+import datetime
+
 from protean import Aggregate, Entity
 from protean.domain import Domain
-from protean.fields import Date, String
+from protean.fields import field
 
 publishing = Domain()
 
 
 class Post(Aggregate):
-    name: String(max_length=50)
-    created_on: Date()
+    name: str | None = field(max_length=50, default=None)
+    created_on: datetime.date | None = None
 
 
 class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
+    content: str | None = field(max_length=500, default=None)
 ```
 
 An Entity has to be associated with an Aggregate. When `domain.init()` registers an entity declared with no `part_of`, it raises `IncorrectUsageError`:
@@ -54,13 +56,13 @@ from protean import Index
 
 
 class Order(Aggregate):
-    number: String(max_length=20)
-    line_items = HasMany("LineItem")
+    number: str | None = field(max_length=20, default=None)
+    line_items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of=Order, indexes=[Index("sku", unique=True)]):
-    sku = String(max_length=64)
-    quantity = Integer()
+    sku: str | None = field(max_length=64, default=None)
+    quantity: int | None = None
 ```
 
 See [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) for the full workflow.
@@ -79,8 +81,8 @@ from protean.utils.reflection import declared_fields
 
 
 class BaseLineItem(Entity, abstract=True):
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(precision=19, scale=4, required=True)
+    quantity: int = field(min_value=1)
+    unit_price: decimal.Decimal = field(precision=19, scale=4)
 
     @property
     def subtotal(self):
@@ -88,7 +90,7 @@ class BaseLineItem(Entity, abstract=True):
 
 
 class ProductLineItem(BaseLineItem, Entity, part_of=Order):
-    sku: String(max_length=64, required=True)
+    sku: str = field(max_length=64)
 
 
 print(list(declared_fields(ProductLineItem)))
@@ -123,8 +125,8 @@ from protean.exceptions import ValidationError
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer()
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
 
     @invariant.post
     def quantity_must_be_positive(self):
@@ -143,10 +145,10 @@ import decimal
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer(default=1)
-    unit_price: Decimal(precision=19, scale=4)
-    line_total: Decimal(precision=19, scale=4)
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int = 1
+    unit_price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
+    line_total: decimal.Decimal | None = field(precision=19, scale=4, default=None)
 
     @classmethod
     def for_product(
@@ -191,12 +193,17 @@ When commands and events carry entity data as value objects (see [Projecting Ent
 
 ```
 from protean import handle
-from protean.fields import List, ValueObjectFromEntity
+
+
+class OrderItemValueObject(ValueObject):
+    id: str | None = None
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    number: String(max_length=20)
-    items: List(content_type=ValueObjectFromEntity(OrderItem))
+    number: str | None = field(max_length=20, default=None)
+    items: list[OrderItemValueObject] = field(default_factory=list)
 
 
 class PlaceOrderHandler(CommandHandler, part_of=Order):
@@ -211,9 +218,13 @@ The conversion itself needs no handler. With `OrderItem` as defined above:
 
 ```
 # fragment
-from protean import value_object_from_entity
+class OrderItemData(ValueObject):
+    id: str | None = None
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
 
-OrderItemData = value_object_from_entity(OrderItem)
+
+domain.init()
 
 with domain.domain_context():
     data = OrderItemData(product_name="Widget", quantity=2)
@@ -232,36 +243,35 @@ Entities can enclose other entities within them using `HasOne` and `HasMany` rel
 When an entity is associated with an aggregate, Protean automatically creates a `Reference` field that points back to the parent:
 
 ```
-class Order(Aggregate):
-    number: String(max_length=20)
-    items = HasMany("OrderItem")
-
-
-class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer()
+class OrderItem(Entity, part_of="Order"):
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
     # Automatically gets: order = Reference(Order)
     # Automatically gets: order_id, a shadow field holding the order's id
-```
 
-### Explicit Reference Fields
 
-You can also define the reference field yourself, for example to rename its shadow field, the attribute that holds the parent's identity. Tell the aggregate's `HasMany` about the new name with `via`:
-
-```
 class Order(Aggregate):
-    number: String(max_length=20)
-    items = HasMany("OrderItem", via="parent_order_id")
-
-
-class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer()
-    order = Reference(Order, referenced_as="parent_order_id")
-    # Creates shadow field 'parent_order_id' instead of 'order_id'
+    number: str | None = field(max_length=20, default=None)
+    items: list[OrderItem] = field(default_factory=list)
 ```
 
-A `Reference` field points to the entity's parent: the aggregate root, or the parent entity when the entity is nested. To link to a different aggregate, store its identity in an `Identifier` field.
+### Renaming the Shadow Field
+
+The shadow field of a `Reference` is the attribute that holds the parent's identity. Name it with `via` on the aggregate's field:
+
+```
+class OrderItem(Entity, part_of="Order"):
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
+    # Creates shadow field 'parent_order_id' instead of 'order_id'
+
+
+class Order(Aggregate):
+    number: str | None = field(max_length=20, default=None)
+    items: list[OrderItem] = field(via="parent_order_id", default_factory=list)
+```
+
+A `Reference` field points to the entity's parent: the aggregate root, or the parent entity when the entity is nested. To link to a different aggregate, store its identity in a field of its own.
 
 ### Navigation Between Entities
 

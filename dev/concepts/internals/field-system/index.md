@@ -49,14 +49,14 @@ The metaclass runs before Pydantic processes the class. It replaces every FieldS
 
 ```
 # fragment
-from protean.fields import Float, String
+from protean.fields import field
 
 
 # What you write:
 class Product(Entity, part_of=Catalogue):
-    name: String(max_length=50, required=True)
-    price: Float(min_value=0, default=0.0)
-    status: String(choices=("active", "discontinued"), default="active")
+    name: str = field(max_length=50)
+    price: float = field(min_value=0, default=0.0)
+    status: str = field(choices=["active", "discontinued"], default="active")
 
 
 from typing import Annotated, Literal
@@ -69,7 +69,7 @@ class Product(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=50)]
     price: Annotated[float, Field(ge=0, default=0.0)]
     status: Annotated[
-        Literal["active", "discontinued"], Field(default="active", max_length=255)
+        Literal["active", "discontinued"], Field(default="active", min_length=1)
     ]
 ```
 
@@ -79,17 +79,17 @@ ______________________________________________________________________
 
 ## Why three definition styles
 
-Protean supports three ways to define fields:
+Protean supports three ways to define fields. The example declares each field in the [plain type style](#plain-type-style):
 
 ```
 # fragment
-from protean.fields import Float, String
+from protean.fields import field
 
 
 class Product(Entity, part_of=Catalogue):
-    name: String(max_length=50)  # annotation
-    price = Float(min_value=0)  # assignment
-    sku: str | None = None  # plain type
+    name: str | None = field(max_length=50, default=None)  # a length rule
+    price: float | None = field(min_value=0, default=None)  # a number rule
+    sku: str | None = None  # no rule
 ```
 
 ### Field-function annotation style

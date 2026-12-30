@@ -90,12 +90,12 @@ One subscription handles its batch one message at a time. Two events for the sam
 
 ```
 class Order(Aggregate):
-    total: Float(required=True)
+    total: float
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    total: float
 
 
 class OrderHandler(EventHandler, part_of=Order, sequential_by="order_id"):

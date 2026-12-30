@@ -29,7 +29,7 @@ from protean import (
     handle,
     on,
 )
-from protean.fields import Identifier, String, Text
+from protean.fields import auto, field
 
 domain = Domain()
 ```
@@ -44,16 +44,16 @@ Here is the `Post`:
 
 ```
 class Post(Aggregate):
-    title: String(max_length=100, required=True)
-    body: Text(required=True)
-    status: String(max_length=20, default="DRAFT")
+    title: str = field(max_length=100)
+    body: str
+    status: str = field(max_length=20, default="DRAFT")
 
     def publish(self):
         self.status = "PUBLISHED"
         self.raise_(PostPublished(post_id=self.id, title=self.title))
 ```
 
-`String` and `Text` are fields. They declare the aggregate's data and validate it with options like `max_length` and `required`. The `publish()` method changes the post's status and raises an event to record what happened.
+Each annotated name, such as `title: str`, is a field. Fields declare the aggregate's data, and `field()` adds rules such as `max_length`. `body` has no default, so it is required. The `publish()` method changes the post's status and raises an event to record what happened.
 
 ## Define an event
 
@@ -61,8 +61,8 @@ Events record things that happened. They are named in the past tense and are rai
 
 ```
 class PostPublished(Event, part_of=Post):
-    post_id: Identifier(required=True)
-    title: String(required=True)
+    post_id: str
+    title: str
 ```
 
 The `part_of` option connects the event to its aggregate. `PostPublished` carries the post's id and title, the facts a reader of the event needs.
@@ -73,8 +73,8 @@ Commands carry the intent to change state. They are named as imperative verbs. A
 
 ```
 class PublishPost(Command, part_of=Post):
-    title: String(max_length=100, required=True)
-    body: Text(required=True)
+    title: str = field(max_length=100)
+    body: str
 
 
 class PostCommandHandler(CommandHandler, part_of=Post):
@@ -109,8 +109,8 @@ A projection is a read-optimized view, kept current by a projector that reacts t
 class PublishedPostsFeed(Projection):
     """A read-optimized feed of published posts."""
 
-    post_id: Identifier(identifier=True, required=True)
-    title: String(max_length=100, required=True)
+    post_id: str = auto(identifier=True)
+    title: str = field(max_length=100)
 
 
 class PublishedPostsFeedProjector(
@@ -198,15 +198,15 @@ from protean import (
     handle,
     on,
 )
-from protean.fields import Identifier, String, Text
+from protean.fields import auto, field
 
 domain = Domain()
 
 
 class Post(Aggregate):
-    title: String(max_length=100, required=True)
-    body: Text(required=True)
-    status: String(max_length=20, default="DRAFT")
+    title: str = field(max_length=100)
+    body: str
+    status: str = field(max_length=20, default="DRAFT")
 
     def publish(self):
         self.status = "PUBLISHED"
@@ -214,13 +214,13 @@ class Post(Aggregate):
 
 
 class PostPublished(Event, part_of=Post):
-    post_id: Identifier(required=True)
-    title: String(required=True)
+    post_id: str
+    title: str
 
 
 class PublishPost(Command, part_of=Post):
-    title: String(max_length=100, required=True)
-    body: Text(required=True)
+    title: str = field(max_length=100)
+    body: str
 
 
 class PostCommandHandler(CommandHandler, part_of=Post):
@@ -241,8 +241,8 @@ class PostEventHandler(EventHandler, part_of=Post):
 class PublishedPostsFeed(Projection):
     """A read-optimized feed of published posts."""
 
-    post_id: Identifier(identifier=True, required=True)
-    title: String(max_length=100, required=True)
+    post_id: str = auto(identifier=True)
+    title: str = field(max_length=100)
 
 
 class PublishedPostsFeedProjector(

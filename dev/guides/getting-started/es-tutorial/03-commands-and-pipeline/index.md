@@ -9,21 +9,21 @@ Commands are imperative: they describe what we want to happen.
 ```
 # fragment
 class OpenAccount(Command, part_of=Account):
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class MakeDeposit(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class MakeWithdrawal(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 ```
 
 Commands and events follow different naming conventions:
@@ -189,36 +189,36 @@ fidelis.py after chapter 3
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, Event, apply, handle
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="fidelis")
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_id: str
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class DepositMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class Account(Aggregate, event_sourced=True):
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
 
     @classmethod
     def open(cls, account_number: str, holder_name: str, opening_deposit: float):
@@ -275,21 +275,21 @@ class Account(Aggregate, event_sourced=True):
 
 
 class OpenAccount(Command, part_of=Account):
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class MakeDeposit(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class MakeWithdrawal(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

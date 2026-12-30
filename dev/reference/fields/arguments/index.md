@@ -8,15 +8,13 @@ A long form description of the field. This value can be used by database adapter
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import List, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Building(Aggregate):
-    permit: List(
-        content_type=String, description="Licences and Approvals", required=True
-    )
+    permit: list[str] = field(description="Licences and Approvals")
 ```
 
 ## `required`
@@ -29,13 +27,12 @@ A field annotated with a Python type, such as `name: str` or `name: str = field(
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True)
+    name: str
 ```
 
 When you leave the field blank or give it no value, Protean raises a `ValidationError`:
@@ -52,14 +49,14 @@ If True, the field is an identifier for the entity, like a *primary key* in an R
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    email: String(identifier=True)
-    name: String(required=True)
+    email: str = field(identifier=True, max_length=255)
+    name: str
 ```
 
 The field is validated to be unique and non-blank:
@@ -141,7 +138,7 @@ from datetime import UTC, datetime
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import DateTime, String
+from protean.fields import field
 
 publishing = Domain()
 
@@ -151,8 +148,8 @@ def utc_now():
 
 
 class Post(Aggregate):
-    title: String(max_length=50)
-    created_at: DateTime(default=utc_now)
+    title: str | None = field(max_length=50, default=None)
+    created_at: datetime = field(default_factory=utc_now)
 ```
 
 ```
@@ -170,12 +167,14 @@ Out[2]:
 
 Protean copies a `list` or `dict` default of a field function for each instance, so `List(default=[])` and `Dict(default={})` are safe. The copy is shallow: objects nested inside the list or dict are still shared between instances. When the default holds mutable objects, wrap it in a callable that builds a new one each time.
 
-For example, to give a `List` field a default list of topics, use a function:
+For example, to give a list field a default list of topics, use a function:
 
 ```
+from typing import Any
+
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import List, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -185,8 +184,8 @@ def standard_topics():
 
 
 class Adult(Aggregate):
-    name: String(max_length=255)
-    topics: List(default=standard_topics)
+    name: str | None = field(max_length=255, default=None)
+    topics: list[Any] = field(default_factory=standard_topics)
 ```
 
 Initializing an Adult aggregate will populate the defaults correctly:
@@ -211,7 +210,7 @@ import random
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Integer
+from protean.fields import field
 
 domain = Domain()
 
@@ -219,7 +218,7 @@ dice_sides = [4, 6, 8, 10, 12, 20]
 
 
 class Dice(Aggregate):
-    sides: Integer(default=lambda: random.choice(dice_sides))
+    sides: int = field(default_factory=lambda: random.choice(dice_sides))
 
     def throw(self):
         return random.randint(1, self.sides)
@@ -243,14 +242,14 @@ Indicates if the field values must be unique within the repository. If `True`, t
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True)
-    email: String(unique=True)
+    name: str
+    email: str | None = field(max_length=255, unique=True, default=None)
 ```
 
 The database layer enforces this field's integrity when the repository persists an entity. If an entity instance specifies a duplicate value in a field marked `unique`, a `ValidationError` will be raised:
@@ -298,13 +297,13 @@ Two tickets can share a row or a number. Saving a second ticket with the same ro
 
 ## `choices`
 
-The values a field accepts. A field function such as `String()` takes a list or an `Enum` class. `String(choices=BuildingStatus)` accepts the values of the `BuildingStatus` members.
+The values a field accepts. A field function such as `String()` takes a list or an `Enum` class. `String(choices=BuildingStatus)` accepts the values of the `BuildingStatus` members. An annotated field names the Enum as its type and holds its members:
 
 ```
 from enum import Enum
 
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -315,9 +314,9 @@ class BuildingStatus(Enum):
 
 
 class Building(Aggregate):
-    name: String(max_length=50)
-    floors: Integer()
-    status: String(choices=BuildingStatus)
+    name: str | None = field(max_length=50, default=None)
+    floors: int | None = None
+    status: BuildingStatus | None = None
 ```
 
 The choices are enforced when the field is initialized or updated:
@@ -394,19 +393,25 @@ A field-function argument. Field functions such as `String()` take `referenced_a
 
 The name of the field as referenced in the database or external systems. Defaults to the field's name.
 
+A field declared by annotation takes its stored name from a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md):
+
 ```
-from protean import Aggregate, Domain
-from protean.fields import String
+from protean import Aggregate, DatabaseModel, Domain
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    email: String(unique=True)
-    name: String(referenced_as="fullname", required=True)
+    email: str | None = field(max_length=255, unique=True, default=None)
+    name: str
+
+
+class PersonMemoryModel(DatabaseModel, part_of=Person, database_type="memory"):
+    name = "fullname"
 ```
 
-Protean will now persist the value under `fullname` instead of `name`.
+Protean persists the value under `fullname` instead of `name`. `attributes()` lists the field as `name`.
 
 ```
 In [1]: from protean.utils.reflection import declared_fields, attributes
@@ -415,7 +420,7 @@ In [2]: list(declared_fields(Person))
 Out[2]: ['email', 'name', 'id']
 
 In [3]: list(attributes(Person))
-Out[3]: ['email', 'fullname', 'id', '_version']
+Out[3]: ['email', 'name', 'id', '_version']
 ```
 
 ## `validators`
@@ -429,7 +434,7 @@ from typing import Any
 
 from protean import Aggregate, Domain
 from protean.exceptions import ValidationError
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
@@ -445,7 +450,11 @@ class EmailDomainValidator:
 
 
 class Employee(Aggregate):
-    email: String(identifier=True, validators=[EmailDomainValidator("mydomain.com")])
+    email: str = field(
+        identifier=True,
+        max_length=255,
+        validators=[EmailDomainValidator("mydomain.com")],
+    )
 ```
 
 If the field value fails a validator, Protean raises a `ValidationError` with the validator's custom error message. A validator that raises a dict has its keys joined to the field name with a dot. The [error shape](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/#error-shape) section lists each form.
@@ -538,13 +547,15 @@ The old name (or a list of old names) this field was renamed from. Declaring a r
 
 ```
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
-    customer_name = String(renamed_from="name")  # single old name
-    total = Float(renamed_from=["amount", "sum"])  # or a list of aliases
+    order_id: str = field(identifier=True)
+    # single old name
+    customer_name: str | None = field(renamed_from="name", default=None)
+    # or a list of aliases
+    total: float | None = field(renamed_from=["amount", "sum"], default=None)
 ```
 
 When a stored `OrderPlaced` payload carries the old `name` key, Protean loads the value into `customer_name`. If a payload carries both keys, Protean keeps the value under the current name. Protean drops any stale alias keys. Protean also writes the rename into the IR, so `protean ir diff` reports a safe `field_renamed` change instead of a breaking remove + add on a command, an event, a value object, or an event-sourced aggregate and its entities. That entry is for the element that declares the field. When you rename an entity's field, other than a `ValueObject` field, the command also reports a breaking `field_removed` on each aggregate, entity, value object, command, event and projection that holds an unregistered [value object built from the entity](https://docs.proteanhq.com/dev/reference/compatibility/#value-objects-built-from-an-entity). The aggregate's fact event is one example. On an aggregate that is not event-sourced and its entities, and on a projection, a field with a column is safe to rename only when the element has a database model and each of its database models keeps the [stored name](https://docs.proteanhq.com/dev/reference/compatibility/#stored-names). The rename can still be breaking when only one of the two IRs holds one of the element's database models, because the check compares that model with the field's default stored name in the other IR. A field annotated with child entities, such as `items: list[Item]`, has no column, so its rename is safe there too. The IR does not record a `renamed_from` passed to `HasOne()` or `HasMany()`, so `protean ir diff` reports that rename as a breaking `field_removed`. On an event, a rename that moves a Protobuf field number within one `__version__` is also reported as a breaking `field_number_changed` change. The generated Avro schema carries an `aliases` entry, so an external Avro consumer resolves the old name on the wire. See [Evolving Events Over Time](https://docs.proteanhq.com/dev/guides/evolving-events/index.md) for the end-to-end workflow and [Event Versioning and Evolution](https://docs.proteanhq.com/dev/patterns/event-versioning-and-evolution/index.md) for the strategies behind it.

@@ -66,8 +66,9 @@ Compliant. A bounded `String` field is indexed, and the unbounded field is left 
 
 ```
 class Article(Aggregate, indexes=[Index("slug")]):
-    slug = String(max_length=120)  # bounded; indexed -> no finding
-    body = Text()  # unbounded but not indexed -> no finding
+    # bounded; indexed -> no finding
+    slug: str | None = field(max_length=120, default=None)
+    body: str | None = None  # unbounded but not indexed -> no finding
 ```
 
 ## How to fix

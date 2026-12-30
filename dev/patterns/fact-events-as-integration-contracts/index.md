@@ -9,35 +9,35 @@ customers = Domain(name="Customers")
 
 
 class Customer(Aggregate):
-    customer_id: Auto(identifier=True)
+    customer_id: str = auto(identifier=True)
 
 
 class CustomerAddressChanged(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_street: String(required=True)
-    new_city: String(required=True)
-    new_zip: String(required=True)
+    customer_id: str
+    new_street: str
+    new_city: str
+    new_zip: str
 
 
 class CustomerPhoneUpdated(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_phone: String(required=True)
+    customer_id: str
+    new_phone: str
 
 
 class CustomerNameCorrected(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_first_name: String(required=True)
-    new_last_name: String(required=True)
+    customer_id: str
+    new_first_name: str
+    new_last_name: str
 
 
 class CustomerEmailVerified(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    verified_email: String(required=True)
+    customer_id: str
+    verified_email: str
 
 
 class CustomerTierUpgraded(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_tier: String(required=True)
+    customer_id: str
+    new_tier: str
 ```
 
 The Fulfillment domain needs customer data to ship orders. It subscribes to the Customer domain's broker stream and tries to build a local representation of each customer:
@@ -136,27 +136,26 @@ In the Customer domain, add `fact_events=True` to the aggregate that external co
 
 ```
 from protean import Aggregate, Domain, Event, EventHandler, ValueObject, handle
-from protean.fields import Auto, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 customers = Domain(name="Customers")
 
 
 class Address(ValueObject):
-    street: String(max_length=200)
-    city: String(max_length=100)
-    zip_code: String(max_length=20)
-    country: String(max_length=50)
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
+    zip_code: str | None = field(max_length=20, default=None)
+    country: str | None = field(max_length=50, default=None)
 
 
 class Customer(Aggregate, fact_events=True):
-    customer_id: Auto(identifier=True)
-    first_name: String(required=True, max_length=50)
-    last_name: String(required=True, max_length=50)
-    email: String(required=True)
-    phone: String()
-    tier: String(default="STANDARD")
-    shipping_address = ValueObjectField(Address)
+    customer_id: str = auto(identifier=True)
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    email: str
+    phone: str | None = None
+    tier: str = "STANDARD"
+    shipping_address: Address | None = None
 
     def correct_name(self, first_name: str, last_name: str):
         self.first_name = first_name
@@ -200,21 +199,21 @@ Within the Customer domain, event handlers and projectors subscribe to granular 
 
 ```
 class CustomerNameCorrected(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_first_name: String(required=True)
-    new_last_name: String(required=True)
+    customer_id: str
+    new_first_name: str
+    new_last_name: str
 
 
 class CustomerAddressChanged(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_street: String(required=True)
-    new_city: String(required=True)
-    new_zip: String(required=True)
+    customer_id: str
+    new_street: str
+    new_city: str
+    new_zip: str
 
 
 class CustomerTierUpgraded(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_tier: String(required=True)
+    customer_id: str
+    new_tier: str
 
 
 class CustomerNotificationHandler(EventHandler, part_of=Customer):
@@ -245,7 +244,7 @@ The Fulfillment domain subscribes to the Customer domain's fact event stream. It
 ```
 from protean import Aggregate, Domain, Subscriber
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Auto, Identifier, String
+from protean.fields import auto
 
 fulfillment = Domain(name="Fulfillment")
 
@@ -253,15 +252,15 @@ fulfillment = Domain(name="Fulfillment")
 class ShippingProfile(Aggregate):
     """Fulfillment domain's local model of a customer."""
 
-    profile_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    full_name: String()
-    email: String()
-    phone: String()
-    street: String()
-    city: String()
-    zip_code: String()
-    tier: String(default="STANDARD")
+    profile_id: str = auto(identifier=True)
+    customer_id: str
+    full_name: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    street: str | None = None
+    city: str | None = None
+    zip_code: str | None = None
+    tier: str = "STANDARD"
 
 
 class CustomerFactEventSubscriber(Subscriber, stream="customer_fact_events"):
@@ -311,17 +310,16 @@ class CustomerFactEventSubscriber(Subscriber, stream="customer_fact_events"):
 # ── Analytics Domain ────────────────────────────────────────────
 from protean import Aggregate, Domain, Subscriber
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Boolean, Identifier, String
 
 analytics = Domain(name="Analytics")
 
 
 class CustomerMetrics(Aggregate):
-    customer_id: Identifier(required=True)
-    tier: String()
-    email_domain: String()
-    has_phone: Boolean(default=False)
-    has_address: Boolean(default=False)
+    customer_id: str
+    tier: str | None = None
+    email_domain: str | None = None
+    has_phone: bool = False
+    has_address: bool = False
 
 
 class CustomerAnalyticsSubscriber(Subscriber, stream="customer_fact_events"):

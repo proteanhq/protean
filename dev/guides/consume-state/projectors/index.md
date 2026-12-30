@@ -24,9 +24,11 @@ A projector is a class that subclasses `Projector`. It must be associated with a
 The elements this example uses
 
 ```
+import datetime
+
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import DateTime, Float, Identifier, Integer, String, Text
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -36,10 +38,10 @@ domain.config["event_processing"] = "sync"
 
 
 class Product(Aggregate):
-    name: String(max_length=100, required=True)
-    description: Text()
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
+    name: str = field(max_length=100)
+    description: str | None = None
+    price: float
+    stock_quantity: int = 0
 
     def adjust_stock(self, quantity):
         self.stock_quantity += quantity
@@ -72,38 +74,38 @@ class Product(Aggregate):
 
 
 class ProductAdded(Event, part_of=Product):
-    product_id: Identifier(required=True)
-    name: String(max_length=100, required=True)
-    description: Text(required=True)
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str
+    name: str = field(max_length=100)
+    description: str
+    price: float
+    stock_quantity: int = 0
 
 
 class StockAdjusted(Event, part_of=Product):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    new_stock_quantity: Integer(required=True)
+    product_id: str
+    quantity: int
+    new_stock_quantity: int
 
 
 class ProductInventory(Projection):
     """Projection for product inventory data optimized for querying."""
 
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    description: Text(required=True)
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
-    last_updated: DateTime()
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    description: str
+    price: float
+    stock_quantity: int = 0
+    last_updated: datetime.datetime | None = None
 
 
 class ProductCatalog(Projection):
     """Projection for product catalog data optimized for browsing."""
 
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    description: Text(required=True)
-    price: Float(required=True)
-    in_stock: String(choices=["YES", "NO"], default="YES")
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    description: str
+    price: float
+    in_stock: str = field(choices=["YES", "NO"], default="YES")
 ```
 
 ```
@@ -195,38 +197,38 @@ The elements this example uses
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Shop")
 
 
 class Order(Aggregate):
-    customer_name: String(required=True)
+    customer_name: str
 
 
 class OrderCreated(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(required=True)
+    order_id: str
+    customer_name: str
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    carrier: String(required=True)
+    order_id: str
+    carrier: str
 
 
 class OrderCancelled(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str | None = None
 
 
 class ShippingReport(Projection):
-    order_id: Identifier(identifier=True)
-    carrier: String()
+    order_id: str = auto(identifier=True)
+    carrier: str | None = None
 ```
 
 ```
@@ -281,58 +283,58 @@ The elements this example uses
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Float, Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="Shop")
 
 
 class Customer(Aggregate):
-    name: String(required=True)
+    name: str
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    customer_id: str
+    total: float
 
 
 class Payment(Aggregate):
-    customer_id: Identifier(required=True)
-    amount: Float(required=True)
+    customer_id: str
+    amount: float
 
 
 class Inventory(Aggregate):
-    sku: String(required=True)
+    sku: str
 
 
 class CustomerRegistered(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    name: String(required=True)
+    customer_id: str
+    name: str
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 class PaymentProcessed(Event, part_of=Payment):
-    payment_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    amount: Float(required=True)
+    payment_id: str
+    customer_id: str
+    amount: float
 
 
 class CustomerOrderSummary(Projection):
-    customer_id: Identifier(identifier=True)
-    name: String()
-    order_count: Integer(default=0)
-    order_total: Float(default=0.0)
-    amount_paid: Float(default=0.0)
+    customer_id: str = auto(identifier=True)
+    name: str | None = None
+    order_count: int = 0
+    order_total: float = 0.0
+    amount_paid: float = 0.0
 
 
 class SystemMetrics(Projection):
-    name: String(identifier=True)
-    customers: Integer(default=0)
-    orders: Integer(default=0)
+    name: str = field(identifier=True, max_length=50)
+    customers: int = 0
+    orders: int = 0
 ```
 
 ```
@@ -407,26 +409,26 @@ The elements this example uses
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Accounts")
 
 
 class User(Aggregate):
-    email: String(required=True)
-    name: String(required=True)
+    email: str
+    name: str
 
 
 class UserRegistered(Event, part_of=User):
-    user_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True)
+    user_id: str
+    email: str
+    name: str
 
 
 class UserProfile(Projection):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 ```
 
 ```
@@ -466,23 +468,23 @@ The elements this example uses
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto
 
 domain = Domain(name="Catalog")
 
 
 class Product(Aggregate):
-    name: String(required=True)
+    name: str
 
 
 class ReviewApproved(Event, part_of=Product):
-    review_id: Identifier(required=True)
-    product_id: Identifier(required=True)
+    review_id: str
+    product_id: str
 
 
 class ProductStats(Projection):
-    product_id: Identifier(identifier=True)
-    total_reviews: Integer(default=0)
+    product_id: str = auto(identifier=True)
+    total_reviews: int = 0
 ```
 
 ```
@@ -519,25 +521,25 @@ The elements this example uses
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto
 
 domain = Domain(name="Warehouse")
 
 
 class InventoryItem(Aggregate):
-    sku: String(required=True)
-    quantity: Integer(default=0)
+    sku: str
+    quantity: int = 0
 
 
 class StockDepleted(Event, part_of=InventoryItem):
-    item_id: Identifier(required=True)
-    sku: String(required=True)
+    item_id: str
+    sku: str
 
 
 class LowStockReport(Projection):
-    item_id: Identifier(identifier=True)
-    sku: String()
-    status: String()
+    item_id: str = auto(identifier=True)
+    sku: str | None = None
+    status: str | None = None
 ```
 
 ```
@@ -572,29 +574,31 @@ Be aware that events may not always arrive in the expected order. Design project
 The elements this example uses
 
 ```
+import datetime
+
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import DateTime, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Shop")
 
 
 class Order(Aggregate):
-    customer_name: String(required=True)
+    customer_name: str
 
 
 class OrderCreated(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderStatus(Projection):
-    order_id: Identifier(identifier=True)
-    status: String()
-    last_updated: DateTime()
+    order_id: str = auto(identifier=True)
+    status: str | None = None
+    last_updated: datetime.datetime | None = None
 ```
 
 ```
@@ -637,7 +641,7 @@ import logging
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Float, Identifier, Integer, String
+from protean.fields import auto, field
 
 logger = logging.getLogger(__name__)
 
@@ -645,22 +649,22 @@ domain = Domain(name="Catalog")
 
 
 class Product(Aggregate):
-    name: String(required=True)
-    price: Float(required=True)
+    name: str
+    price: float
 
 
 class ProductAdded(Event, part_of=Product):
-    product_id: Identifier(required=True)
-    name: String(required=True)
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str
+    name: str
+    price: float
+    stock_quantity: int = 0
 
 
 class ProductInventory(Projection):
-    product_id: Identifier(identifier=True)
-    name: String(max_length=50)
-    price: Float()
-    stock_quantity: Integer(default=0)
+    product_id: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    price: float | None = None
+    stock_quantity: int = 0
 ```
 
 ```
@@ -706,28 +710,28 @@ The elements this example uses
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Shop")
 
 
 class Order(Aggregate):
-    customer_name: String(required=True)
+    customer_name: str
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(required=True)
+    order_id: str
+    customer_name: str
 
 
 class OrderDelivered(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ActiveOrder(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str | None = None
 ```
 
 ```
@@ -756,9 +760,11 @@ class ActiveOrderProjector(Projector, projector_for=ActiveOrder, aggregates=[Ord
 In the example below, two projectors maintain two read models from a single aggregate:
 
 ```
+import datetime
+
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import DateTime, Float, Identifier, Integer, String, Text
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -768,10 +774,10 @@ domain.config["event_processing"] = "sync"
 
 
 class Product(Aggregate):
-    name: String(max_length=100, required=True)
-    description: Text()
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
+    name: str = field(max_length=100)
+    description: str | None = None
+    price: float
+    stock_quantity: int = 0
 
     def adjust_stock(self, quantity):
         self.stock_quantity += quantity
@@ -804,38 +810,38 @@ class Product(Aggregate):
 
 
 class ProductAdded(Event, part_of=Product):
-    product_id: Identifier(required=True)
-    name: String(max_length=100, required=True)
-    description: Text(required=True)
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str
+    name: str = field(max_length=100)
+    description: str
+    price: float
+    stock_quantity: int = 0
 
 
 class StockAdjusted(Event, part_of=Product):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    new_stock_quantity: Integer(required=True)
+    product_id: str
+    quantity: int
+    new_stock_quantity: int
 
 
 class ProductInventory(Projection):
     """Projection for product inventory data optimized for querying."""
 
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    description: Text(required=True)
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
-    last_updated: DateTime()
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    description: str
+    price: float
+    stock_quantity: int = 0
+    last_updated: datetime.datetime | None = None
 
 
 class ProductCatalog(Projection):
     """Projection for product catalog data optimized for browsing."""
 
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    description: Text(required=True)
-    price: Float(required=True)
-    in_stock: String(choices=["YES", "NO"], default="YES")
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    description: str
+    price: float
+    in_stock: str = field(choices=["YES", "NO"], default="YES")
 
 
 class ProductInventoryProjector(

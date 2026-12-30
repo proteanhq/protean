@@ -22,7 +22,7 @@ from enum import Enum
 
 from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Date, Float, HasMany, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -34,11 +34,11 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    customer_id: Identifier()
-    order_date: Date()
-    total_amount: Float()
-    status: String(max_length=50, choices=OrderStatus)
-    items = HasMany("OrderItem")
+    customer_id: str | None = None
+    order_date: date | None = None
+    total_amount: float | None = None
+    status: OrderStatus | None = None
+    items: list["OrderItem"] = field(default_factory=list)
 
     @invariant.post
     def total_amount_of_order_must_equal_sum_of_subtotal_of_all_items(self):
@@ -48,7 +48,7 @@ class Order(Aggregate):
     @invariant.post
     def order_date_must_be_within_the_last_30_days_if_status_is_pending(self):
         if (
-            self.status == OrderStatus.PENDING.value
+            self.status == OrderStatus.PENDING
             and not date.today() - timedelta(days=30) <= self.order_date <= date.today()
         ):
             raise ValidationError(
@@ -72,10 +72,10 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier()
-    quantity: Integer()
-    price: Float()
-    subtotal: Float()
+    product_id: str | None = None
+    quantity: int | None = None
+    price: float | None = None
+    subtotal: float | None = None
 
     @invariant.post
     def the_quantity_must_be_a_positive_integer_and_the_subtotal_must_be_correctly_calculated(
@@ -112,15 +112,15 @@ Pre-invariants are useful when you want to guard against invalid transitions. Fo
 ```
 from protean import Aggregate, Domain, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Account(Aggregate):
-    account_number: Identifier(required=True, unique=True)
-    balance: Float(default=0.0)
-    status: String(choices=["ACTIVE", "FROZEN"], default="ACTIVE")
+    account_number: str = field(max_length=50, unique=True)
+    balance: float = 0.0
+    status: str = field(choices=["ACTIVE", "FROZEN"], default="ACTIVE")
 
     @invariant.pre
     def account_must_be_active_to_transact(self):
@@ -196,13 +196,13 @@ The `post` invariants first run when the item joins the order. The item joins th
 
 ```
 class Order(Aggregate):
-    max_quantity: Integer(default=10)
-    items = HasMany("OrderItem")
+    max_quantity: int = 10
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer(default=1)
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int = 1
 
     @invariant.post
     def quantity_must_fit_the_order(self):
@@ -212,7 +212,7 @@ class OrderItem(Entity, part_of=Order):
 
 def add_large_item(order):
     item = OrderItem(product_name="Widget", quantity=50)  # Runs the field checks
-    order.add_items(item)  # Runs the invariant, which raises
+    order.items.append(item)  # Runs the invariant, which raises
 ```
 
 The error comes from the `Order`, so its `location` is `"Order"`. The message keeps the key that the invariant raised, `quantity`. The refused item stays out of `order.items`.
@@ -282,7 +282,7 @@ from protean import atomic_change
 def add_third_item(order):
     with atomic_change(order):
         order.total_amount = 120.0
-        order.add_items(
+        order.items.append(
             OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0)
         )
 ```

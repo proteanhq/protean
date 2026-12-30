@@ -6,7 +6,7 @@ Applies to: DDD · CQRS · Event Sourcing
 
 ```
 from protean import Aggregate, Domain, Index, Q
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
@@ -19,9 +19,9 @@ class Order(
         Index("status", where=Q(status__in=["pending", "failed"]), name="ix_active"),
     ],
 ):
-    email: String(max_length=254)
-    status: String(max_length=20)
-    priority: Integer()
+    email: str | None = field(max_length=254, default=None)
+    status: str | None = field(max_length=20, default=None)
+    priority: int | None = None
 ```
 
 [ADR-0014](https://docs.proteanhq.com/dev/adr/0014-aggregate-metadata-decorator-params-over-meta-class/index.md) records why indexes are element options instead of a `class Meta:` block, and why portable indexes go on the aggregate while storage-specific tuning goes on the model. [ADR-0051](https://docs.proteanhq.com/dev/adr/0051-declare-an-element-with-a-class-statement/index.md) records why element options are class keywords.
@@ -82,7 +82,7 @@ A raw index belongs to the storage, so you declare it in the `indexes=` option o
 
 ```
 class Order(Aggregate):
-    data: Dict()
+    data: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class OrderModel(

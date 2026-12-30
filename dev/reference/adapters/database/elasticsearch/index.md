@@ -167,7 +167,7 @@ import os
 from elasticsearch import dsl
 
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Articles")
 domain.config["databases"]["default"] = {
@@ -179,9 +179,9 @@ domain.config["databases"]["default"] = {
 
 
 class Article(Aggregate):
-    title: String()
-    body: String()
-    category: String()
+    title: str | None = None
+    body: str | None = None
+    category: str | None = field(max_length=255, default=None)
 
 
 class ArticleModel(DatabaseModel, part_of=Article, schema_name="articles"):

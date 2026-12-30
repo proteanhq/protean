@@ -6150,23 +6150,23 @@ transaction should span across aggregates. Read more in
 This field is used to define a relationship where an aggregate is associated
 with at most one instance of a child entity.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">HasOne</span><span class="p">,</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-<span class="hll">    <span class="n">author</span> <span class="o">=</span> <span class="n">HasOne</span><span class="p">(</span><span class="s2">"Author"</span><span class="p">)</span>
+    <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+<span class="hll">    <span class="n">author</span><span class="p">:</span> <span class="s2">"Author | None"</span> <span class="o">=</span> <span class="kc">None</span>
 </span>
 
 <span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">Author</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Book"</span><span class="p">):</span>
-</span>    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+</span>    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
 </code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>If you carefully observe the <code>HasOne</code> field declaration, the child entity's
-name is a string value. This is the usual way to avoid circular references.
+<p>Protean builds a <code>HasOne</code> field from the annotation of <code>author</code>. The
+annotation is a string that names the child entity. This is the usual way to avoid circular references.
 Every part of Protean that links two entities accepts the entity name as a
 string. Protean resolves the string value to the class at runtime.</p>
 </div>
@@ -6182,10 +6182,10 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<spa
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Book<span class="o">)</span>.query.all<span class="o">()</span>.items<span class="o">[</span><span class="m">0</span><span class="o">]</span>.to_dict<span class="o">()</span>
 Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:
 <span class="o">{</span><span class="s1">'title'</span>:<span class="w"> </span><span class="s1">'The Great Gatsby'</span>,
-<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'a4a642d9-87ed-44de-9889-c687466f171b'</span>,
 <span class="hll"><span class="w"> </span><span class="s1">'author'</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'F. Scott Fitzgerald'</span>,
 </span><span class="hll"><span class="w">  </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'1f275e92-9872-4d96-b999-4ef0fbe61013'</span><span class="o">}</span>,
-</span><span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span><span class="m">0</span><span class="o">}</span>
+</span><span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'a4a642d9-87ed-44de-9889-c687466f171b'</span>,
+<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span><span class="m">0</span><span class="o">}</span>
 </code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -6209,20 +6209,20 @@ same transaction. See
 to define a relationship where an aggregate has multiple instances of a child
 entity.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">HasMany</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">Text</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Post</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">body</span><span class="p">:</span> <span class="n">Text</span><span class="p">()</span>
-<span class="hll">    <span class="n">comments</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"Comment"</span><span class="p">)</span>
+    <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">body</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="hll">    <span class="n">comments</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"Comment"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Comment</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Post</span><span class="p">):</span>
-    <span class="n">content</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
-    <span class="n">rating</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">max_value</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+    <span class="n">content</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+    <span class="n">rating</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_value</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 <p>Protean provides helper methods that begin with <code>add_</code> and <code>remove_</code> to add
 and remove child entities from the <code>HasMany</code> relationship.</p>
@@ -6238,10 +6238,10 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
 <span class="o">{</span><span class="s1">'title'</span>:<span class="w"> </span><span class="s1">'Foo'</span>,
 <span class="w"> </span><span class="s1">'body'</span>:<span class="w"> </span>None,
-<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'29943ac9-a9eb-497b-b6d2-466b30ecd5f5'</span>,
 <span class="hll"><span class="w"> </span><span class="s1">'comments'</span>:<span class="w"> </span><span class="o">[{</span><span class="s1">'content'</span>:<span class="w"> </span><span class="s1">'Bar'</span>,<span class="w"> </span><span class="s1">'rating'</span>:<span class="w"> </span>None,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'085ed011-15b3-48e3-9363-99a53bc9362a'</span><span class="o">}</span>,
 </span><span class="hll"><span class="w">  </span><span class="o">{</span><span class="s1">'content'</span>:<span class="w"> </span><span class="s1">'Baz'</span>,<span class="w"> </span><span class="s1">'rating'</span>:<span class="w"> </span>None,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'4790cf87-c234-42b6-bb03-1e0599bd6c0f'</span><span class="o">}]</span>,
-</span><span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
+</span><span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'29943ac9-a9eb-497b-b6d2-466b30ecd5f5'</span>,
+<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 
 <span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>post.add_comments<span class="o">(</span>Comment<span class="o">(</span><span class="nv">content</span><span class="o">=</span><span class="s2">"Qux"</span><span class="o">))</span>
 </span>
@@ -6249,11 +6249,11 @@ In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span 
 Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:
 <span class="o">{</span><span class="s1">'title'</span>:<span class="w"> </span><span class="s1">'Foo'</span>,
 <span class="w"> </span><span class="s1">'body'</span>:<span class="w"> </span>None,
-<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'29943ac9-a9eb-497b-b6d2-466b30ecd5f5'</span>,
 <span class="w"> </span><span class="s1">'comments'</span>:<span class="w"> </span><span class="o">[{</span><span class="s1">'content'</span>:<span class="w"> </span><span class="s1">'Bar'</span>,<span class="w"> </span><span class="s1">'rating'</span>:<span class="w"> </span>None,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'085ed011-15b3-48e3-9363-99a53bc9362a'</span><span class="o">}</span>,
 <span class="w">  </span><span class="o">{</span><span class="s1">'content'</span>:<span class="w"> </span><span class="s1">'Baz'</span>,<span class="w"> </span><span class="s1">'rating'</span>:<span class="w"> </span>None,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'4790cf87-c234-42b6-bb03-1e0599bd6c0f'</span><span class="o">}</span>,
 <span class="hll"><span class="w">  </span><span class="o">{</span><span class="s1">'content'</span>:<span class="w"> </span><span class="s1">'Qux'</span>,<span class="w"> </span><span class="s1">'rating'</span>:<span class="w"> </span>None,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'b1a7aeda-81ca-4d0b-9d7e-6fe0c000b8af'</span><span class="o">}]</span>,
-</span><span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
+</span><span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'29943ac9-a9eb-497b-b6d2-466b30ecd5f5'</span>,
+<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
 <p>The field returns a list, and its <code>append</code>, <code>extend</code>, <code>+=</code>, <code>remove</code>, <code>pop</code>,
 <code>clear</code> and <code>del</code> add and remove child entities too. Assigning a list replaces
@@ -6443,16 +6443,15 @@ under another name, or a field named after the parent that does not refer to
 it.</p>
 <h2 id="reference"><code>Reference</code></h2>
 <p>A <code>Reference</code> field establishes the inverse relationship from child entities to their parent aggregate. While <code>HasOne</code> and <code>HasMany</code> define the forward relationship (parent to child), the <code>Reference</code> field enables navigation from child to parent.</p>
-<p>Protean adds a <code>Reference</code> field to every entity an aggregate holds. The field takes the aggregate's name, such as <code>post</code> for <code>Post</code>. An entity that a <code>HasMany</code> or <code>HasOne</code> field holds may declare this <code>Reference</code> itself, under the same name.</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Post</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">comments</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"Comment"</span><span class="p">)</span>
+<p>Protean adds a <code>Reference</code> field to every entity an aggregate holds. The field takes the aggregate's name, such as <code>post</code> for <code>Post</code>. An entity that a <code>HasMany</code> or <code>HasOne</code> field holds may declare this <code>Reference</code> itself, under the same name. A child held by an annotated field declares none, as <code>Comment</code> shows:</p>
+<div class="highlight"><pre><span></span><code><span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">Comment</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Post"</span><span class="p">):</span>
+</span>    <span class="n">content</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">Comment</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Post</span><span class="p">):</span>
-    <span class="n">content</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
-<span class="hll">    <span class="n">post</span> <span class="o">=</span> <span class="n">Reference</span><span class="p">(</span><span class="n">Post</span><span class="p">)</span>  <span class="c1"># Explicit reference field</span>
-</span></code></pre></div>
+<span class="k">class</span><span class="w"> </span><span class="nc">Post</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">comments</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Comment</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+</code></pre></div>
 <h3 id="shadow-fields">Shadow Fields</h3>
 <p>A <code>Reference</code> field stores the identifier in its link, a foreign key attribute. Protean adds the link as a shadow field named <code>&lt;field_name&gt;_&lt;id_field&gt;</code>, such as <code>post_id</code>. For a child entity annotation with no <code>via</code>, the shadow field is <code>&lt;parent&gt;_id</code>.</p>
 <p>When one field of the parent holds the child and sets <code>via</code>, the <code>via</code> field is the link. The <code>via</code> name is a shadow field when Protean adds it, and a declared field when the child declares it. When several fields of the parent hold the child, the <code>Reference</code> has one link per link name.</p>
@@ -6462,28 +6461,26 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 <span class="hll">Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'content'</span>,<span class="w"> </span><span class="s1">'id'</span>,<span class="w"> </span><span class="s1">'post_id'</span><span class="o">]</span>
 </span></code></pre></div>
 <h3 id="custom-shadow-field-names">Custom Shadow Field Names</h3>
-<p>Use <code>referenced_as</code> to specify a custom name for the shadow field:</p>
+<p>A <code>Reference</code> that the child declares takes a custom shadow field name in <code>referenced_as</code>. A child held by an annotated field declares no <code>Reference</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">()</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Reference</span><span class="p">(</span><span class="s2">"Order"</span><span class="p">,</span> <span class="n">referenced_as</span><span class="o">=</span><span class="s2">"order_number"</span><span class="p">)</span>
-    <span class="c1"># Creates shadow field 'order_number' instead of 'order_id'</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
-<p>The same name has to be specified on the <code>HasOne</code> or <code>HasMany</code> field with the <code>via</code> option, to establish the two-way relationship.</p>
+<p>The <code>via</code> option on the parent's field names the shadow field. A <code>HasOne</code> or <code>HasMany</code> field has to state the same name in <code>via</code> as the <code>Reference</code> states in <code>referenced_as</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">ordered_at</span><span class="p">:</span> <span class="n">DateTime</span><span class="p">()</span>
-    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">,</span> <span class="n">via</span><span class="o">=</span><span class="s2">"order_number"</span><span class="p">)</span>
+    <span class="n">ordered_at</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1"># Adds the shadow field `order_number` to OrderItem, in place of `order_id`</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">via</span><span class="o">=</span><span class="s2">"order_number"</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="customizing-foreign-keys-with-via">Customizing Foreign Keys with <code>via</code></h2>
-<p>By default, association fields name the foreign key <code>&lt;aggregate_name&gt;_&lt;identifier_name&gt;</code>, such as <code>product_id</code> for a <code>Product</code> whose identifier is <code>id</code>. The <code>via</code> parameter allows you to specify a custom field name for the foreign key relationship:</p>
+<p>By default, a <code>HasMany</code> or <code>HasOne</code> field names the foreign key <code>&lt;aggregate_name&gt;_&lt;identifier_name&gt;</code>, such as <code>customer_email</code> for a <code>Customer</code> whose identifier is <code>email</code>. A child entity annotation names it <code>&lt;aggregate_name&gt;_id</code>, whatever the identifier is called. The <code>via</code> parameter allows you to specify a custom field name for the foreign key relationship:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-<span class="hll">    <span class="n">reviews</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"Review"</span><span class="p">,</span> <span class="n">via</span><span class="o">=</span><span class="s2">"product_sku"</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<span class="hll">    <span class="n">reviews</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"Review"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">via</span><span class="o">=</span><span class="s2">"product_sku"</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Review</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Product</span><span class="p">):</span>
-    <span class="n">content</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
-<span class="hll">    <span class="n">product_sku</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>  <span class="c1"># Custom foreign key field</span>
-</span></code></pre></div>
+    <span class="n">content</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</code></pre></div>
 <p>When the foreign key has to match a column name in an existing schema, use the <code>via</code> parameter. The <code>via</code> field stores the parent's identifier. When no other field of the parent holds the child, the child's <code>Reference</code> to its parent reads and writes the <code>via</code> field. The child gets no <code>&lt;aggregate_name&gt;_&lt;identifier_name&gt;</code> field (<code>product_id</code> here) unless another field of the same parent links through that name.</p>
 <p>The child of a <code>HasMany</code> or <code>HasOne</code> field declares the <code>via</code> field, and the declared options apply to it. The child can instead declare a <code>Reference</code> named after the parent that sets <a href="#custom-shadow-field-names"><code>referenced_as</code></a> to the <code>via</code> name. For a child entity annotation, Protean adds the <code>via</code> field, and a child that also declares it raises <code>IncorrectUsageError</code>. A parent object given to the child's constructor passes its identifier through the checks of a declared <code>via</code> field.</p>
 <p>When two fields of one parent hold the same child type through different links:</p>

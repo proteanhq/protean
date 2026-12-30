@@ -99,9 +99,9 @@ Create an aggregate or entity and it has its identity immediately:
 ```
 # fragment
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier()
-    total: Float()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    total: float | None = None
 
 
 # Identity is assigned the moment the object is created
@@ -110,15 +110,15 @@ with domain.domain_context():
     print(order.order_id)  # '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7'
 ```
 
-`Auto` generates a UUID at construction time. No database round-trip, no sequence query, no central coordinator. The aggregate reads the identity settings from the domain, so construct it inside `domain.domain_context()`.
+`auto(identifier=True)` generates a UUID at construction time. No database round-trip, no sequence query, no central coordinator. The aggregate reads the identity settings from the domain, so construct it inside `domain.domain_context()`.
 
 Declare no identity field and Protean adds a field named `id`, whose Python value depends on the [identity type](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types):
 
 ```
 # fragment
 class Cart(Aggregate):
-    customer_id: Identifier()
-    total: Float()
+    customer_id: str | None = None
+    total: float | None = None
 
 
 with domain.domain_context():
@@ -142,7 +142,7 @@ with domain.domain_context():
     print(order.order_id)  # 'ord-a1b2c3d4'
 ```
 
-`Auto` takes an explicit value and uses it as given. Leave it out and you get a generated one. The same aggregate definition covers both.
+An `auto()` identifier takes an explicit value and uses it as given. Leave it out and you get a generated one. The same aggregate definition covers both.
 
 ### Strategies and types
 
@@ -170,29 +170,24 @@ def gen_epoch_id():
 
 
 class Measurement(Aggregate):
-    measurement_id: Auto(
-        identifier=True,
-        identity_strategy="function",
-        identity_function=gen_epoch_id,
-        identity_type="integer",
-    )
-    value: Float()
+    measurement_id: int = field(identifier=True, default_factory=gen_epoch_id)
+    value: float | None = None
 ```
 
-### `Identifier` on commands
+### Identities on commands
 
-Commands carry aggregate identities in `Identifier` fields. A plain `Identifier` field generates nothing, so the caller supplies the value. Marked `identifier=True`, it falls back to the domain's configured identity generator when the caller leaves it out, a UUID by default. So pass the caller's identity in whenever it has to be preserved:
+Commands carry aggregate identities in fields annotated with the identity's type. A plain field such as `customer_id` generates nothing, and holds `None` when the caller leaves it out. A field declared with `auto(identifier=True)`, such as `order_id`, falls back to the domain's configured identity generator when the caller leaves it out, a UUID by default. So pass the caller's identity in whenever it has to be preserved:
 
 ```
 # fragment
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier()
-    items: List()
-    total: Float()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    items: list[Any] = field(default_factory=list)
+    total: float | None = None
 ```
 
-The `Identifier` field type matches the pattern: the identity starts at the caller and moves through the command into the aggregate.
+The `order_id` field matches the pattern: the identity starts at the caller and moves through the command into the aggregate.
 
 ______________________________________________________________________
 
@@ -358,8 +353,8 @@ Start here by default, but two cases call for something different.
 
 ```
 class Book(Aggregate):
-    isbn: String(max_length=13, identifier=True)
-    title: String(max_length=200, required=True)
+    isbn: str = field(identifier=True, max_length=13)
+    title: str = field(max_length=200)
 ```
 
 The creation command carries the `isbn` from the caller, so you keep the benefits and skip the UUID. Only take this route for a key that never changes. An email or a username reads like an identity until someone updates it, and then every command, event, and reference holding the old value points at nothing.
@@ -370,7 +365,7 @@ The creation command carries the `isbn` from the caller, so you keep the benefit
 import itertools
 
 from protean import Aggregate, Domain
-from protean.fields import Auto, String, field
+from protean.fields import auto, field
 
 domain = Domain(name="CreatingIdentitiesEarlyInvoices")
 
@@ -382,7 +377,7 @@ def next_invoice_number() -> int:
 
 
 class Invoice(Aggregate):
-    invoice_id: Auto(identifier=True)
+    invoice_id: str = auto(identifier=True)
     invoice_number: int = field(default_factory=next_invoice_number, unique=True)
     # ...
 ```

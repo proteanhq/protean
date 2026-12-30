@@ -17,10 +17,10 @@ class DepositMade(Event, part_of="Account"):
 
     __version__ = 2
 
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
-    source_type: String(default="unknown")
+    account_id: str
+    amount: float
+    reference: str | None = None
+    source_type: str = "unknown"
 ```
 
 The `__version__ = 2` attribute tells Protean this is the current schema. Historical events stored as `"v1"` will need transformation.
@@ -73,11 +73,11 @@ Later, regulations add a `currency` field. Bump to v3:
 class DepositMade(Event, part_of="Account"):
     __version__ = 3
 
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    source_type: String(default="unknown")
-    currency: String(default="USD")  # NEW in v3
-    reference: String()
+    account_id: str
+    amount: float
+    source_type: str = "unknown"
+    currency: str = "USD"  # NEW in v3
+    reference: str | None = None
 
 
 class UpcastDepositV2ToV3(
@@ -143,17 +143,17 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="fidelis")
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_id: str
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class DepositMade(Event, part_of="Account"):
@@ -161,28 +161,28 @@ class DepositMade(Event, part_of="Account"):
 
     __version__ = 2
 
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
-    source_type: String(default="unknown")
+    account_id: str
+    amount: float
+    reference: str | None = None
+    source_type: str = "unknown"
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class AccountClosed(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    reason: String()
+    account_id: str
+    reason: str | None = None
 
 
 class Account(Aggregate, event_sourced=True):
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
 
     @invariant.post
     def balance_must_not_be_negative(self):
@@ -284,27 +284,27 @@ class UpcastDepositV1ToV2(
 
 
 class OpenAccount(Command, part_of=Account):
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class MakeDeposit(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
-    source_type: String(default="manual")
+    account_id: str
+    amount: float
+    reference: str | None = None
+    source_type: str = "manual"
 
 
 class MakeWithdrawal(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class CloseAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    reason: String()
+    account_id: str
+    reason: str | None = None
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

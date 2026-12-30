@@ -10,42 +10,44 @@ Here is where we start, `OrderPlaced` at its original, implicit **version 1**:
 
 ```
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
-    amount = Integer(required=True)
-    customer_name = String(required=True)
+    order_id: str = field(identifier=True)
+    amount: int
+    customer_name: str
 ```
 
 Over the rest of this guide we evolve it to version 3. Here is the version-3 event. The sections below explain each change and add the upcasters that make it work:
 
 ```
+import datetime
+
 from protean import Aggregate, Domain, Event, EventHandler, Upcaster
-from protean.fields import DateTime, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.utils.mixins import handle
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
     __version__ = 3
-    order_id = Identifier(identifier=True)
-    amount = Integer(required=True)
-    customer = String(required=True, renamed_from=["customer_name"])
-    currency = String(default="USD")
-    placed_at = DateTime()
+    order_id: str = field(identifier=True)
+    amount: int
+    customer: str = field(renamed_from=["customer_name"])
+    currency: str = "USD"
+    placed_at: datetime.datetime | None = None
 ```
 
 ## Add a field with a default (a backward-compatible change)
@@ -126,7 +128,7 @@ class OrderCreated(
     deprecated={"since": "0.16", "removal": "0.19"},
     superseded_by="OrderPlaced",
 ):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 ```
 
 When code raises a deprecated event, Protean emits a `ProteanDeprecationWarning` at runtime that names the replacement, so callers still producing the old event find out. The [deprecation lifecycle](https://docs.proteanhq.com/dev/reference/compatibility/#deprecation-lifecycle) states how often the warning fires and which `protean check` diagnostic reports the event. The IR and the event catalog also carry the deprecation metadata, and the compatibility checker's deprecation-aware removal rules read it.
@@ -145,18 +147,18 @@ lenient_deserialization = true
 
 ```
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier, Integer
+from protean.fields import auto, field
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order, lenient=True):
-    order_id = Identifier(identifier=True)
-    amount = Integer(required=True)
+    order_id: str = field(identifier=True)
+    amount: int
 ```
 
 Use lenience only on the read path for genuinely legacy data. For *structural* evolution, an upcaster is the precise tool.
@@ -233,14 +235,14 @@ message OrderPlaced {
 }
 ```
 
-The JSON Schema carries the same default for `currency`, and the field's maximum length:
+The JSON Schema carries the same default for `currency`, and the field's minimum length:
 
 OrderPlaced.v3.json (excerpt)
 
 ```
 "currency": {
   "default": "USD",
-  "maxLength": 255,
+  "minLength": 1,
   "type": "string"
 }
 ```

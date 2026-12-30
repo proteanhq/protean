@@ -13,19 +13,18 @@ ______________________________________________________________________
 Each field inside an embedded value object produces one shadow field, which names a column of the parent entity's table:
 
 ```
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Address(ValueObject):
-    street: String(max_length=200)
-    city: String(max_length=100)
-    zip_code: String(max_length=10)
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
+    zip_code: str | None = field(max_length=10, default=None)
 
 
 class Customer(Aggregate):
-    name: String(max_length=100, required=True)
-    billing_address: ValueObjectField(Address)
+    name: str = field(max_length=100)
+    billing_address: Address | None = None
 ```
 
 `Customer` gets three shadow fields:
@@ -39,16 +38,13 @@ class Customer(Aggregate):
 A `Reference` stores its link, the foreign key, in a shadow field. The link of a child can also be a field that the child declares, as described below for `via`.
 
 ```
-from protean.fields import Reference, String
-
-
 class Order(Aggregate):
-    placed_by: String(max_length=100)
+    placed_by: str | None = field(max_length=100, default=None)
+    items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of="Order"):
-    description: String(max_length=200)
-    order = Reference("Order")
+    description: str | None = field(max_length=200, default=None)
 ```
 
 `LineItem` gets one shadow field:
@@ -70,41 +66,38 @@ ______________________________________________________________________
 | ValueObject | `{field_name}_{embedded_field_name}` | `billing_address_street` |
 | Reference   | `{field_name}_{target_id_field}`     | `order_id`               |
 
-You can override both shadow field names with `referenced_as`.
+The `ValueObject` and `Reference` field functions take another shadow field name in `referenced_as`. An annotated field takes no `referenced_as`. For a child entity annotation, `via` on the parent's field names the link.
 
-### Overriding with `referenced_as`
+### Renaming the stored column
 
-Use `referenced_as` on a Reference field to control the shadow field name (i.e. the database column name):
-
-```
-from protean.fields import Reference, String
-
-
-class LineItem(Entity, part_of="Order"):
-    description: String(max_length=200)
-    order = Reference("Order", referenced_as="order_number")
-```
-
-Without `referenced_as`, the shadow field would be `order_id`. With it, the shadow field becomes `order_number`.
-
-For ValueObject fields, apply `referenced_as` on the inner fields of the Value Object itself:
+A [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) gives a shadow field another stored name (the database column name). The shadow field keeps its own name:
 
 ```
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+class LineItemMemoryModel(DatabaseModel, part_of=LineItem, database_type="memory"):
+    order_id = "order_number"
+```
 
+The database stores the link in `order_number`, and `attributes(LineItem)` lists `order_id`.
 
+The database model of an element renames the shadow fields of its value objects too:
+
+```
 class SupplierAddress(ValueObject):
-    street: String(max_length=200, referenced_as="addr_street")
-    city: String(max_length=100, referenced_as="addr_city")
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
 
 
 class Supplier(Aggregate):
-    name: String(max_length=100, required=True)
-    billing_address: ValueObjectField(SupplierAddress)
+    name: str = field(max_length=100)
+    billing_address: SupplierAddress | None = None
+
+
+class SupplierMemoryModel(DatabaseModel, part_of=Supplier, database_type="memory"):
+    billing_address_street = "addr_street"
+    billing_address_city = "addr_city"
 ```
 
-Instead of the default `billing_address_street` and `billing_address_city`, the shadow fields become `addr_street` and `addr_city`.
+The database stores the values in `addr_street` and `addr_city`. `attributes(Supplier)` lists `billing_address_street` and `billing_address_city`.
 
 ______________________________________________________________________
 
@@ -168,10 +161,10 @@ from protean.utils.reflection import attributes
 attributes(Customer)
 # Returns: {
 #   "name": <ResolvedField for name>,
-#   "id": <ResolvedField for id>,
 #   "billing_address_street": <_ShadowField for street>,
 #   "billing_address_city": <_ShadowField for city>,
 #   "billing_address_zip_code": <_ShadowField for zip_code>,
+#   "id": <ResolvedField for id>,
 #   "_version": <ResolvedField for _version>,
 # }
 ```

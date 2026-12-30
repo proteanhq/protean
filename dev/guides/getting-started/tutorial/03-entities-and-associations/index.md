@@ -11,8 +11,7 @@ A bookstore doesn't just sell books. It takes orders. An order contains multiple
 from enum import Enum
 
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import Float, HasMany, Integer, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 ```
 
 ```
@@ -25,20 +24,18 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=150, required=True)
-    customer_email: String(max_length=254, required=True)
-    shipping_address = ValueObjectField(Address)
-    status: String(
-        max_length=20, choices=OrderStatus, default=OrderStatus.PENDING.value
-    )
-    items = HasMany("OrderItem")
+    customer_name: str = field(max_length=150)
+    customer_email: str = field(max_length=254)
+    shipping_address: Address | None = None
+    status: OrderStatus = OrderStatus.PENDING
+    items: list["OrderItem"] = field(default_factory=list)
 ```
 
 Notice that:
 
 - `shipping_address` uses the `Address` value object we created in the previous chapter.
 - `status` uses a Python `Enum` with a default of `PENDING`.
-- `items` is a `HasMany` association. It holds a collection of `OrderItem` entities.
+- `items` is a `HasMany` association, built from the `list[...]` annotation. It holds a collection of `OrderItem` entities.
 
 ## Child Entities
 
@@ -47,9 +44,9 @@ Each order item is an **entity**. An object with its own identity that belongs t
 ```
 # fragment
 class OrderItem(Entity, part_of=Order):
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
-    unit_price = ValueObjectField(Money)
+    book_title: str = field(max_length=200)
+    quantity: int
+    unit_price: Money | None = None
 ```
 
 The `part_of=Order` parameter tells Protean this entity belongs to the Order aggregate. It cannot exist independently. It is always accessed through its parent.
@@ -87,7 +84,7 @@ Let's create an order with items and a shipping address:
         )
 
         print(f"Order for: {order.customer_name}")
-        print(f"Status: {order.status}")
+        print(f"Status: {order.status.value}")
         print(f"Ship to: {order.shipping_address.city}, {order.shipping_address.state}")
         print(f"Items ({len(order.items)}):")
         for item in order.items:
@@ -118,7 +115,7 @@ We can also add items to an existing order:
 ```
 # fragment
         # Add another item to the order
-        saved_order.add_items(
+        saved_order.items.append(
             OrderItem(
                 book_title="Sapiens",
                 quantity=1,
@@ -165,31 +162,30 @@ bookshelf.py after chapter 3
 from enum import Enum
 
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import Float, HasMany, Integer, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 class Address(ValueObject):
-    street: String(max_length=200, required=True)
-    city: String(max_length=100, required=True)
-    state: String(max_length=50)
-    zip_code: String(max_length=20, required=True)
-    country: String(max_length=50, default="US")
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    zip_code: str = field(max_length=20)
+    country: str = field(max_length=50, default="US")
 
 
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: Money | None = None
+    description: str | None = None
 
 
 class OrderStatus(Enum):
@@ -200,21 +196,19 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=150, required=True)
-    customer_email: String(max_length=254, required=True)
-    shipping_address = ValueObjectField(Address)
-    status: String(
-        max_length=20, choices=OrderStatus, default=OrderStatus.PENDING.value
-    )
-    items = HasMany("OrderItem")
+    customer_name: str = field(max_length=150)
+    customer_email: str = field(max_length=254)
+    shipping_address: Address | None = None
+    status: OrderStatus = OrderStatus.PENDING
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 
 
 class OrderItem(Entity, part_of=Order):
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
-    unit_price = ValueObjectField(Money)
+    book_title: str = field(max_length=200)
+    quantity: int
+    unit_price: Money | None = None
 
 
 
@@ -251,7 +245,7 @@ if __name__ == "__main__":
         )
 
         print(f"Order for: {order.customer_name}")
-        print(f"Status: {order.status}")
+        print(f"Status: {order.status.value}")
         print(f"Ship to: {order.shipping_address.city}, {order.shipping_address.state}")
         print(f"Items ({len(order.items)}):")
         for item in order.items:
@@ -267,7 +261,7 @@ if __name__ == "__main__":
         print(f"Items: {len(saved_order.items)}")
 
         # Add another item to the order
-        saved_order.add_items(
+        saved_order.items.append(
             OrderItem(
                 book_title="Sapiens",
                 quantity=1,

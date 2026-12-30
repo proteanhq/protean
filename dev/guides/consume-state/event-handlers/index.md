@@ -25,7 +25,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, Integer, List, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -33,23 +33,23 @@ domain.config["command_processing"] = "sync"
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    total_amount: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
+    total_amount: int
 
 
 class ReduceStock(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class Order(Aggregate):
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    total_amount: Integer(required=True)
-    status: String(choices=["PENDING", "SHIPPED", "DELIVERED"], default="PENDING")
+    book_id: str
+    quantity: int
+    total_amount: int
+    status: str = field(choices=["PENDING", "SHIPPED", "DELIVERED"], default="PENDING")
 
     def ship_order(self):
         self.status = "SHIPPED"
@@ -65,9 +65,9 @@ class Order(Aggregate):
 
 
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    in_stock: Integer(required=True)
-    applied_order_ids: List(content_type=String)
+    book_id: str
+    in_stock: int
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reduce_stock(self, order_id: str, quantity: int) -> None:
         self.in_stock -= quantity
@@ -189,7 +189,6 @@ A single event handler class can contain multiple `@handle` methods, each proces
 
 ```
 from protean import Domain, current_domain
-from protean.fields import Identifier, Integer, String
 
 domain = Domain(name="Bookshop")
 domain.config["event_processing"] = "sync"
@@ -197,27 +196,27 @@ domain.config["command_processing"] = "sync"
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class Order(Aggregate):
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    status: String(default="PLACED")
+    book_id: str
+    quantity: int
+    status: str = "PLACED"
 
     def place(self):
         self.raise_(
@@ -240,20 +239,20 @@ class Order(Aggregate):
 
 
 class ReduceStock(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class RestoreStock(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    in_stock: Integer(required=True)
+    book_id: str
+    in_stock: int
 
 
 class ManageInventory(EventHandler, part_of=Order):
@@ -298,8 +297,8 @@ To process *every* event on the handler's stream with a single method, pass the 
 
 ```
 class AuditEntry(Aggregate):
-    event_type: String(required=True)
-    payload: Dict()
+    event_type: str
+    payload: dict[str, Any] | list[Any] = field(default_factory=dict)
 
     @classmethod
     def from_event(cls, event):

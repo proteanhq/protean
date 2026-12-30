@@ -123,9 +123,9 @@ The simplest fix. If both events target the same aggregate, a single handler ser
 
 ```
 class Client(Aggregate):
-    hubspot_id: String(required=True, unique=True)
-    name: String(max_length=200)
-    contacts: List(content_type=String)
+    hubspot_id: str = field(max_length=255, unique=True)
+    name: str | None = field(max_length=200, default=None)
+    contacts: list[str] = field(default_factory=list)
 
     def update_contacts(self, contacts: list[str]) -> None:
         self.contacts = contacts
@@ -137,13 +137,13 @@ class ClientRepository(Repository, part_of=Client):
 
 
 class HubspotClientCreated(Event, part_of=Client):
-    hubspot_id: String(required=True)
-    name: String(required=True)
+    hubspot_id: str
+    name: str
 
 
 class HubspotAssociationChanged(Event, part_of=Client):
-    hubspot_id: String(required=True)
-    contacts: List(content_type=String)
+    hubspot_id: str
+    contacts: list[str] = field(default_factory=list)
 
 
 class HubspotClientHandler(EventHandler, part_of=Client):
@@ -175,13 +175,13 @@ When the integration involves multiple aggregates or complex state tracking, a P
 
 ```
 class CreateClient(Command, part_of=Client):
-    hubspot_id: String(required=True)
-    name: String(required=True)
+    hubspot_id: str
+    name: str
 
 
 class UpdateClientContacts(Command, part_of=Client):
-    hubspot_id: String(required=True)
-    contacts: List(content_type=String)
+    hubspot_id: str
+    contacts: list[str] = field(default_factory=list)
 
 
 class ClientCommandHandler(CommandHandler, part_of=Client):
@@ -200,9 +200,9 @@ class ClientCommandHandler(CommandHandler, part_of=Client):
 
 
 class HubspotClientOnboarding(ProcessManager, stream_categories=["hubspot::client"]):
-    hubspot_id: String(identifier=True)
-    client_created: Boolean(default=False)
-    pending_contacts: List(content_type=String)
+    hubspot_id: str = field(identifier=True)
+    client_created: bool = False
+    pending_contacts: list[str] = field(default_factory=list)
 
     @handle(HubspotClientCreated, start=True, correlate="hubspot_id")
     def on_created(self, event: HubspotClientCreated):
@@ -257,9 +257,9 @@ If the aggregate has a unique business key, the database prevents duplicates, an
 
 ```
 class Client(Aggregate):
-    hubspot_id: String(required=True, unique=True)
-    name: String(max_length=200)
-    contacts: List(content_type=String)
+    hubspot_id: str = field(max_length=255, unique=True)
+    name: str | None = field(max_length=200, default=None)
+    contacts: list[str] = field(default_factory=list)
 
     def update_contacts(self, contacts: list[str]) -> None:
         self.contacts = contacts  # Set-based, naturally idempotent

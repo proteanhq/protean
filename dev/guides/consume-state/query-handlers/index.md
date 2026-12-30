@@ -12,18 +12,18 @@ A query is an immutable DTO representing a read intent. It is a class that subcl
 
 ```
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_id = Identifier()
-    customer_name = String(max_length=100)
-    status = String(max_length=20)
-    total_amount = Float()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    customer_name: str | None = field(max_length=100, default=None)
+    status: str | None = field(max_length=20, default=None)
+    total_amount: float | None = None
 
 
 class GetOrdersByCustomer(Query, part_of=OrderSummary):
-    customer_id = Identifier(required=True)
-    status = String()
-    page = Integer(default=1)
-    page_size = Integer(default=20)
+    customer_id: str
+    status: str | None = None
+    page: int = 1
+    page_size: int = 20
 ```
 
 Queries are immutable once created, attempting to modify a field after construction raises `IncorrectUsageError`. An in-place change to a list, dict or set field value raises the same error. [Container fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/#in-place-changes) states which nested values refuse changes. Fields support the same validation constraints as other domain elements (`required`, `max_length`, `min_value`, `max_value`, `choices`). Invalid inputs raise `ValidationError` at construction time, before the query reaches the handler.
@@ -49,30 +49,30 @@ A query handler is a class that subclasses `QueryHandler`:
 
 ```
 from protean import Domain, Projection, Query, QueryHandler, current_domain, read
-from protean.fields import Float, Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="Orders")
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_id = Identifier()
-    customer_name = String(max_length=100)
-    status = String(max_length=20)
-    total_amount = Float()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    customer_name: str | None = field(max_length=100, default=None)
+    status: str | None = field(max_length=20, default=None)
+    total_amount: float | None = None
 
 
 class GetOrdersByCustomer(Query, part_of=OrderSummary):
-    customer_id = Identifier(required=True)
-    status = String()
-    page = Integer(default=1)
-    page_size = Integer(default=20)
+    customer_id: str
+    status: str | None = None
+    page: int = 1
+    page_size: int = 20
 
 
 
 
 class GetOrderById(Query, part_of=OrderSummary):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
@@ -142,19 +142,19 @@ By default `domain.dispatch()` returns `Any`. A query can declare the type its h
 
 ```
 from protean import Domain, Projection, Query, QueryHandler, current_domain, read
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="Orders")
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    status = String(max_length=20)
-    total_amount = Float()
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
+    total_amount: float | None = None
 
 
 class GetOrderById(Query[OrderSummary], Query, part_of=OrderSummary):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):

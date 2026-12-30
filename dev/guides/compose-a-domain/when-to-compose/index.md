@@ -20,7 +20,7 @@ Protean provides built-in middleware for FastAPI that pushes and pops the domain
 from fastapi import FastAPI
 
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 from protean.integrations.fastapi import (
     DomainContextMiddleware,
     register_exception_handlers,
@@ -30,7 +30,7 @@ domain = Domain(name="Tasks")
 
 
 class Task(Aggregate):
-    title: String(max_length=200, required=True)
+    title: str = field(max_length=200)
 
 
 # Initialize the domain at module load time
@@ -61,15 +61,15 @@ from flask import Flask, g
 
 from protean import Aggregate, Domain
 from protean.domain.context import has_domain_context
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class User(Aggregate):
-    first_name: String(max_length=50)
-    last_name: String(max_length=50)
-    age: Integer()
+    first_name: str | None = field(max_length=50, default=None)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int | None = None
 
 
 def create_app(config):
@@ -104,13 +104,13 @@ In simple console applications, compose the domain in a `main` function and use 
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Task(Aggregate):
-    title: String(max_length=200, required=True)
+    title: str = field(max_length=200)
 
 
 def main():

@@ -60,7 +60,6 @@ The script works on this `Customer` aggregate. Priority lanes are switched on in
 
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, Event, handle
-from protean.fields import Float, Identifier, String
 from protean.utils.globals import current_domain
 
 domain = Domain(
@@ -76,9 +75,9 @@ domain = Domain(
 
 
 class Customer(Aggregate):
-    name: String(required=True)
-    lifetime_spend: Float(default=0.0)
-    loyalty_tier: String()
+    name: str
+    lifetime_spend: float = 0.0
+    loyalty_tier: str | None = None
 
     def assign_tier(self, tier: str) -> None:
         self.loyalty_tier = tier
@@ -86,13 +85,13 @@ class Customer(Aggregate):
 
 
 class LoyaltyTierAssigned(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    loyalty_tier: String(required=True)
+    customer_id: str
+    loyalty_tier: str
 
 
 class UpdateCustomerTier(Command, part_of=Customer):
-    customer_id: Identifier(required=True)
-    loyalty_tier: String(required=True)
+    customer_id: str
+    loyalty_tier: str
 
 
 class CustomerCommandHandler(CommandHandler, part_of=Customer):

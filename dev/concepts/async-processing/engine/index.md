@@ -48,13 +48,13 @@ For each event handler and projector, the Engine creates one subscription per ha
 
 ```
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    total: Float(required=True)
+    order_id: str = auto(identifier=True)
+    total: float
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    total: float
 
 
 placed_orders = []
@@ -84,18 +84,18 @@ When multiple command handlers belong to the same aggregate (and therefore the s
 
 ```
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
-    active: Boolean(default=True)
+    user_id: str = auto(identifier=True)
+    email: str
+    active: bool = True
 
 
 class RegisterUser(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
+    user_id: str = field(identifier=True)
+    email: str
 
 
 class DeactivateUser(Command, part_of=User):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 # Two command handlers for the same aggregate

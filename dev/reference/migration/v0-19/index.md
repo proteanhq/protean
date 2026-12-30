@@ -4970,11 +4970,11 @@ identifier. No event needs to carry `retries`, because its default is a constant
 
 import datetime
 
-from protean import Aggregate, Domain, Event, apply from protean.fields import Identifier, field
+from protean import Aggregate, Domain, Event, apply from protean.fields import field
 
 domain = Domain(name="Shop")
 
-class OrderPlaced(Event, part_of="Order"): order_id: Identifier(required=True) customer_name: str placed_on: datetime.date
+class OrderPlaced(Event, part_of="Order"): order_id: str customer_name: str placed_on: datetime.date
 
 class Order(Aggregate, event_sourced=True): customer_name: str placed_on: datetime.date = field(default_factory=datetime.date.today) retries: int = 3
 

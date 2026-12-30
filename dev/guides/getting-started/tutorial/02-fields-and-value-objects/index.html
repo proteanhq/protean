@@ -2676,18 +2676,18 @@
 
 <h1 id="chapter-2-rich-fields-and-value-objects">Chapter 2: Rich Fields and Value Objects</h1>
 <p>We enrich our <code>Book</code> aggregate with more field types and replace the plain
-<code>Float</code> price with a <code>Money</code> value object that captures both amount and
+<code>float</code> price with a <code>Money</code> value object that captures both amount and
 currency.</p>
 <h2 id="enriching-the-book-aggregate">Enriching the Book Aggregate</h2>
 <p>Our Book currently has just <code>title</code>, <code>author</code>, <code>isbn</code>, and <code>price</code>. A real
 bookstore needs more fields, and a price needs a currency. Start with the
 imports and a <code>Genre</code> enum:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Boolean</span><span class="p">,</span> <span class="n">Date</span><span class="p">,</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">List</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">Text</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 </code></pre></div>
@@ -2701,46 +2701,42 @@ imports and a <code>Genre</code> enum:</p>
     <span class="n">FANTASY</span> <span class="o">=</span> <span class="s2">"FANTASY"</span>
     <span class="n">MYSTERY</span> <span class="o">=</span> <span class="s2">"MYSTERY"</span>
 </code></pre></div>
-<p><code>protean</code> exports the <code>ValueObject</code> base class, and <code>protean.fields</code> exports a
-<code>ValueObject</code> field class with the same name, so the code imports the field
-class as <code>ValueObjectField</code>.</p>
 <h3 id="the-money-value-object">The Money Value Object</h3>
-<p>A <code>Float</code> stores only a number, but a price also has a currency. Let's
+<p>A <code>float</code> stores only a number, but a price also has a currency. Let's
 create a <code>Money</code> value object to capture both. A value object is an
 immutable object defined by its attributes, with no identity of its own
 (see <a href="../../../../concepts/building-blocks/value-objects/">Value Objects</a>
 for more).</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Money</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">currency</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">currency</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
 </code></pre></div>
 <h3 id="the-new-book-fields">The New Book Fields</h3>
-<p>Now declare <code>Book</code> with the new fields, and embed <code>Money</code> with a
-<code>ValueObjectField</code>:</p>
+<p>Now declare <code>Book</code> with the new fields, and embed <code>Money</code> by naming it in
+the annotation of <code>price</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">author</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
-    <span class="n">price</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Money</span><span class="p">)</span>
-    <span class="n">description</span><span class="p">:</span> <span class="n">Text</span><span class="p">()</span>
-    <span class="n">publication_date</span><span class="p">:</span> <span class="n">Date</span><span class="p">()</span>
-    <span class="n">page_count</span><span class="p">:</span> <span class="n">Integer</span><span class="p">()</span>
-    <span class="n">in_print</span><span class="p">:</span> <span class="n">Boolean</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">genre</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">choices</span><span class="o">=</span><span class="n">Genre</span><span class="p">)</span>
-    <span class="n">tags</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">String</span><span class="p">)</span>
+    <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
+    <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
+    <span class="n">isbn</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">price</span><span class="p">:</span> <span class="n">Money</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">publication_date</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">date</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">page_count</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">in_print</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="n">genre</span><span class="p">:</span> <span class="n">Genre</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
 <p>We have added:</p>
 <ul>
-<li><strong><code>ValueObjectField(Money)</code></strong> for <code>price</code>, in place of <code>Float()</code>.</li>
-<li><strong><code>Text</code></strong> for <code>description</code>. Long-form text, unlike <code>String</code> which has a
-  <code>max_length</code> cap.</li>
-<li><strong><code>Date</code></strong> for <code>publication_date</code>, a date without time.</li>
-<li><strong><code>Integer</code></strong> for <code>page_count</code>, whole numbers.</li>
-<li><strong><code>Boolean</code></strong> for <code>in_print</code>, true/false with a default of <code>True</code>.</li>
-<li><strong><code>List</code></strong> for <code>tags</code>, a list of strings.</li>
-<li><strong><code>choices=Genre</code></strong> on the <code>genre</code> field restricts values to a Python <code>Enum</code>.</li>
+<li><strong><code>Money</code></strong> for <code>price</code>, in place of <code>float</code>.</li>
+<li><strong><code>str</code></strong> for <code>description</code>, with no <code>max_length</code>, so it holds long-form text.</li>
+<li><strong><code>datetime.date</code></strong> for <code>publication_date</code>, a date without time.</li>
+<li><strong><code>int</code></strong> for <code>page_count</code>, whole numbers.</li>
+<li><strong><code>bool</code></strong> for <code>in_print</code>, true/false with a default of <code>True</code>.</li>
+<li><strong><code>Genre</code></strong> for <code>genre</code>, which restricts values to the members of the <code>Enum</code>.</li>
+<li><strong><code>list[str]</code></strong> for <code>tags</code>, a list of strings.</li>
 </ul>
 <p>For the complete list of field types and options, see the
 <a href="../../../../reference/fields/">Fields reference</a>.</p>
@@ -2763,7 +2759,7 @@ field. The <code>price</code> field now holds both the amount and the currency i
 <p>The <code>genre</code> field uses a Python <code>Enum</code> to restrict valid values.
 Attempting to create a book with an invalid genre raises a <code>ValidationError</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="n">Book</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Test"</span><span class="p">,</span> <span class="n">author</span><span class="o">=</span><span class="s2">"Test"</span><span class="p">,</span> <span class="n">genre</span><span class="o">=</span><span class="s2">"ROMANCE"</span><span class="p">)</span>
-<span class="go">ValidationError: {'genre': ["Value 'ROMANCE' is not a valid choice. ..."]}</span>
+<span class="go">ValidationError: {'genre': ["Input should be 'FICTION', 'NON_FICTION', ..."]}</span>
 </code></pre></div>
 <p>Protean checks field values when you create or change the aggregate. It
 raises an error on an invalid value, so your domain never holds an invalid
@@ -2785,11 +2781,11 @@ not matter, only the values:</p>
 <p>Let's also create an <code>Address</code> value object for shipping addresses:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">street</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">city</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">state</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
-    <span class="n">zip_code</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">country</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"US"</span><span class="p">)</span>
+    <span class="n">street</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
+    <span class="n">city</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">state</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">zip_code</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+    <span class="n">country</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"US"</span><span class="p">)</span>
 </code></pre></div>
 <p>We will use this in the next chapter when we build the <code>Order</code> aggregate.</p>
 <h2 id="putting-it-together">Putting It Together</h2>
@@ -2806,14 +2802,14 @@ not matter, only the values:</p>
             <span class="n">price</span><span class="o">=</span><span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">12.99</span><span class="p">),</span>
             <span class="n">description</span><span class="o">=</span><span class="s2">"A story of the mysteriously wealthy Jay Gatsby."</span><span class="p">,</span>
             <span class="n">page_count</span><span class="o">=</span><span class="mi">180</span><span class="p">,</span>
-            <span class="n">genre</span><span class="o">=</span><span class="n">Genre</span><span class="o">.</span><span class="n">FICTION</span><span class="o">.</span><span class="n">value</span><span class="p">,</span>
+            <span class="n">genre</span><span class="o">=</span><span class="n">Genre</span><span class="o">.</span><span class="n">FICTION</span><span class="p">,</span>
             <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"classic"</span><span class="p">,</span> <span class="s2">"american"</span><span class="p">,</span> <span class="s2">"jazz-age"</span><span class="p">],</span>
         <span class="p">)</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">gatsby</span><span class="p">)</span>
 
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Book: </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">title</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Price: $</span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">currency</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Genre: </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">genre</span><span class="si">}</span><span class="s2">, Pages: </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">page_count</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Genre: </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">genre</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">, Pages: </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">page_count</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Tags: </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">tags</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="c1"># Value objects are equal by value, not identity</span>
@@ -2870,12 +2866,12 @@ All<span class="w"> </span>checks<span class="w"> </span>passed!
 write no extra persistence code for a value object.</p>
 <h2 id="what-we-built">What We Built</h2>
 <ul>
-<li><strong>Rich field types</strong>: <code>Text</code>, <code>Date</code>, <code>Integer</code>, <code>Boolean</code>, <code>List</code>, and
-  <code>choices</code> for constraining values.</li>
+<li><strong>Rich field types</strong>: <code>str</code>, <code>datetime.date</code>, <code>int</code>, <code>bool</code>, <code>list[str]</code>, and
+  an <code>Enum</code> for constraining values.</li>
 <li><strong><code>Money</code> value object</strong>: An immutable object that groups amount and
   currency together.</li>
 <li><strong><code>Address</code> value object</strong>: Ready for use in orders.</li>
-<li><strong><code>ValueObject</code> field</strong>: Embeds a value object inside an aggregate.</li>
+<li><strong><code>Money</code> annotation</strong>: Embeds a value object inside an aggregate.</li>
 </ul>
 <p>Our Book aggregate now has more field types and a price that carries its
 currency. In the next chapter, we will build the <code>Order</code> aggregate with child
@@ -2885,11 +2881,11 @@ entities.</p>
 before you run the chapter.</p>
 <details class="example">
 <summary>bookshelf.py after chapter 2</summary>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Boolean</span><span class="p">,</span> <span class="n">Date</span><span class="p">,</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">List</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">Text</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
@@ -2907,33 +2903,33 @@ before you run the chapter.</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Money</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">currency</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">currency</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
 
 
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">street</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">city</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">state</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
-    <span class="n">zip_code</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">country</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"US"</span><span class="p">)</span>
+    <span class="n">street</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
+    <span class="n">city</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">state</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">zip_code</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+    <span class="n">country</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"US"</span><span class="p">)</span>
 
 
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">author</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
-    <span class="n">price</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Money</span><span class="p">)</span>
-    <span class="n">description</span><span class="p">:</span> <span class="n">Text</span><span class="p">()</span>
-    <span class="n">publication_date</span><span class="p">:</span> <span class="n">Date</span><span class="p">()</span>
-    <span class="n">page_count</span><span class="p">:</span> <span class="n">Integer</span><span class="p">()</span>
-    <span class="n">in_print</span><span class="p">:</span> <span class="n">Boolean</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">genre</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">choices</span><span class="o">=</span><span class="n">Genre</span><span class="p">)</span>
-    <span class="n">tags</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">String</span><span class="p">)</span>
+    <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
+    <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
+    <span class="n">isbn</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">price</span><span class="p">:</span> <span class="n">Money</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">publication_date</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">date</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">page_count</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">in_print</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="n">genre</span><span class="p">:</span> <span class="n">Genre</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 
 
 
@@ -2974,14 +2970,14 @@ before you run the chapter.</p>
             <span class="n">price</span><span class="o">=</span><span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">12.99</span><span class="p">),</span>
             <span class="n">description</span><span class="o">=</span><span class="s2">"A story of the mysteriously wealthy Jay Gatsby."</span><span class="p">,</span>
             <span class="n">page_count</span><span class="o">=</span><span class="mi">180</span><span class="p">,</span>
-            <span class="n">genre</span><span class="o">=</span><span class="n">Genre</span><span class="o">.</span><span class="n">FICTION</span><span class="o">.</span><span class="n">value</span><span class="p">,</span>
+            <span class="n">genre</span><span class="o">=</span><span class="n">Genre</span><span class="o">.</span><span class="n">FICTION</span><span class="p">,</span>
             <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"classic"</span><span class="p">,</span> <span class="s2">"american"</span><span class="p">,</span> <span class="s2">"jazz-age"</span><span class="p">],</span>
         <span class="p">)</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">gatsby</span><span class="p">)</span>
 
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Book: </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">title</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Price: $</span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">currency</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Genre: </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">genre</span><span class="si">}</span><span class="s2">, Pages: </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">page_count</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Genre: </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">genre</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">, Pages: </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">page_count</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Tags: </span><span class="si">{</span><span class="n">gatsby</span><span class="o">.</span><span class="n">tags</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="c1"># Value objects are equal by value, not identity</span>

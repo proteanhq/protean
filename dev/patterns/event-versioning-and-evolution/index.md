@@ -6,17 +6,17 @@ Six months after launch, the business asks for a change: orders should now track
 
 ```
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    discount_code: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    discount_code: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True)
-    discount_code: String()  # New field
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
+    discount_code: str | None = None  # New field
 ```
 
 The change works for new orders. But in an event-sourced system, the event store contains thousands of old `OrderPlaced` events that were written *without* `discount_code`. When the system replays these events to rebuild an aggregate, the old events don't match the new class definition. If `discount_code` were marked `required=True`, every historical event would fail validation.
@@ -58,21 +58,21 @@ The most common evolution. Add a new field with a default value that preserves t
 ```
 # Before: original event
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
 
 
 # After: added discount_code and channel (both sort before order_id, so
 # `protean ir diff` asks for a __version__ bump)
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True)
-    discount_code: String(default=None)  # New, optional
-    channel: String(default="web")  # New, with sensible default
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
+    discount_code: str | None = None  # New, optional
+    channel: str = "web"  # New, with sensible default
 ```
 
 Old events deserialize successfully: `discount_code` is `None`, `channel` is `"web"`. Consumers that don't know about the new fields ignore them. Consumers that do know about them treat `None` / `"web"` as the legacy case.
@@ -92,9 +92,9 @@ When a new business operation is introduced, create a new event type:
 ```
 # New business operation: gift wrapping
 class OrderGiftWrapped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    wrapping_style: String(required=True)
-    gift_message: String()
+    order_id: str
+    wrapping_style: str
+    gift_message: str | None = None
 ```
 
 Existing consumers keep working when you add a new event type. Consumers that don't handle `OrderGiftWrapped` ignore it.
@@ -121,14 +121,14 @@ Renaming a field is normally a breaking change: the old key disappears and a new
 ```
 # Before
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    name = String(required=True)
+    order_id: str
+    name: str
 
 
 # After: `name` becomes `customer_name`
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_name = String(required=True, renamed_from="name")
+    order_id: str
+    customer_name: str = field(renamed_from="name")
 ```
 
 A stored payload written with the old `name` key now deserializes into `customer_name` without an upcaster. `renamed_from` also accepts a list of aliases (`renamed_from=["name", "full_name"]`) when a field has been renamed more than once. The compatibility checker reads the declared rename and reports a safe `field_renamed` change rather than a breaking remove + add, with the exceptions below. Keep the `renamed_from` declaration for as long as payloads written under the old name may still be read.
@@ -158,21 +158,21 @@ The cleanest approach for significant schema changes. Create a new event type an
 ```
 # Original event (keep for historical data)
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
 
 
 # New event for the updated business process
 class OrderPlacedV2(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    line_items: List(required=True)  # Renamed from 'items'
-    subtotal: Float(required=True)  # Changed semantics
-    tax: Float(required=True)  # New required field
-    total: Float(required=True)
-    currency: String(required=True)  # New required field
+    order_id: str
+    customer_id: str
+    line_items: list[Any]  # Renamed from 'items'
+    subtotal: float  # Changed semantics
+    tax: float  # New required field
+    total: float
+    currency: str  # New required field
 ```
 
 The aggregate now raises `OrderPlacedV2`. Consumers must handle both types:
@@ -180,10 +180,10 @@ The aggregate now raises `OrderPlacedV2`. Consumers must handle both types:
 ```
 # fragment
 class Fulfillment(Aggregate):
-    order_id: Identifier(required=True)
-    items: List()
-    total: Float()
-    currency: String()
+    order_id: str
+    items: list[Any] = field(default_factory=list)
+    total: float | None = None
+    currency: str | None = None
 
 
 class FulfillmentEventHandler(
@@ -239,10 +239,10 @@ class OrderPlaced(
     deprecated={"since": "0.16", "removal": "0.19"},
     superseded_by=OrderPlacedV2,
 ):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    items = List(required=True)
-    total = Float(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
 ```
 
 The old class stays registered so historical events keep deserializing, while a deprecation warning and a `protean check` diagnostic flag its continued use. See the [deprecation lifecycle](https://docs.proteanhq.com/dev/reference/compatibility/#deprecation-lifecycle).
@@ -257,13 +257,13 @@ Protean provides built-in upcasting via the `Upcaster` base. Each upcaster trans
 # Current event definition (v3)
 class OrderPlaced(Event, part_of=Order):
     __version__ = 3
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    line_items = List(required=True)
-    subtotal = Float(required=True)
-    tax = Float(required=True)
-    total = Float(required=True)
-    currency = String(required=True)
+    order_id: str
+    customer_id: str
+    line_items: list[Any]
+    subtotal: float
+    tax: float
+    total: float
+    currency: str
 
 
 # v1 → v2: added currency field
@@ -306,11 +306,11 @@ Design consumers to be tolerant of fields an event may not carry:
 
 ```
 class Analytics(Aggregate):
-    order_id: Identifier(required=True)
-    total: Float()
-    channel: String()
-    has_discount: Boolean()
-    currency: String()
+    order_id: str
+    total: float | None = None
+    channel: str | None = None
+    has_discount: bool | None = None
+    currency: str | None = None
 
 
 class AnalyticsEventHandler(
@@ -352,17 +352,17 @@ This simplifies some evolution scenarios but creates others:
 
 ```
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
 
 
 class Order(Aggregate, fact_events=True):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
-    currency: String(default="USD")  # New field
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
+    currency: str = "USD"  # New field
 ```
 
 **Benefits:**
@@ -413,10 +413,10 @@ Events in the store are immutable historical records. Never update, delete, or "
 
 # Instead, raise a correcting event:
 class OrderTotalCorrected(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    old_total: Float(required=True)
-    new_total: Float(required=True)
-    correction_reason: String(required=True)
+    order_id: str
+    old_total: float
+    new_total: float
+    correction_reason: str
 ```
 
 ### Stream Position After Schema Changes
@@ -435,11 +435,11 @@ If you replay an event-sourced aggregate from the beginning of its stream, it wi
 
 ```
 class Order(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    customer_id = Identifier()
-    items = List()
-    total = Float()
-    currency = String()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    items: list[Any] = field(default_factory=list)
+    total: float | None = None
+    currency: str | None = None
 
     @apply
     def on_order_placed(self, event: OrderPlaced):
@@ -455,11 +455,11 @@ class Order(Aggregate, event_sourced=True):
 
 ```
 class Order(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    customer_id = Identifier()
-    items = List()
-    total = Float()
-    currency = String()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    items: list[Any] = field(default_factory=list)
+    total: float | None = None
+    currency: str | None = None
 
     @apply
     def on_order_placed(self, event: OrderPlaced):

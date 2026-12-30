@@ -93,17 +93,17 @@ The intended usage: one aggregate per UoW.
 
 ```
 class OrderItem(ValueObject):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    price: Float(required=True)
+    product_id: str
+    quantity: int
+    price: float
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    items: List(content_type=ValueObjectField(OrderItem))
-    total: Float(default=0.0)
-    status: String(max_length=20, default="new")
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(default_factory=list)
+    total: float = 0.0
+    status: str = field(max_length=20, default="new")
 
     def place(self):
         self.status = "placed"
@@ -119,9 +119,9 @@ class Order(Aggregate):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -149,20 +149,20 @@ Events are the mechanism for cross-aggregate communication. When an aggregate ra
 
 ```
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
 ```
 
 The event carries all the data the downstream handler needs. The handler stays with `Order`, the aggregate that owns the event, and does not write `Inventory` itself. It issues one `ReserveStock` command for each product, and `Inventory`'s command handler does the write:
 
 ```
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available: Integer(default=0)
-    reserved: Integer(default=0)
-    applied_order_ids: List(content_type=String)
+    product_id: str = auto(identifier=True)
+    available: int = 0
+    reserved: int = 0
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id, quantity):
         self.available -= quantity
@@ -171,9 +171,9 @@ class Inventory(Aggregate):
 
 
 class ReserveStock(Command, part_of=Inventory):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class OrderEventHandler(EventHandler, part_of=Order):
@@ -247,28 +247,28 @@ def transfer(self, command: TransferMoney):
 ```
 from protean import current_domain, handle
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, Identifier, List, String
+from protean.fields import auto, field
 
 
 class MoneyDebited(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    transfer_id: Identifier(required=True)
-    target_account_id: Identifier(required=True)
+    account_id: str
+    amount: float
+    transfer_id: str
+    target_account_id: str
 
 
 class TransferMoney(Command, part_of="Account"):
-    transfer_id: Identifier(required=True)
-    from_account_id: Identifier(required=True)
-    to_account_id: Identifier(required=True)
-    amount: Float(required=True)
+    transfer_id: str
+    from_account_id: str
+    to_account_id: str
+    amount: float
 
 
 class Account(Aggregate):
-    account_id: Auto(identifier=True)
-    balance: Float(default=0.0)
-    overdraft_limit: Float(default=0.0)
-    applied_transfer_ids: List(content_type=String)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    overdraft_limit: float = 0.0
+    applied_transfer_ids: list[str] = field(default_factory=list)
 
     def debit(self, amount, transfer_id, target_account_id):
         if self.balance - amount < -self.overdraft_limit:
@@ -392,8 +392,8 @@ A domain service can validate a business rule that requires data from multiple a
 
 ```
 class CreditPolicy(Aggregate):
-    policy_id: Identifier(identifier=True)
-    max_transfer_amount: Float(required=True)
+    policy_id: str = auto(identifier=True)
+    max_transfer_amount: float
 
 
 class TransferEligibilityService(DomainService, part_of=[Account, CreditPolicy]):

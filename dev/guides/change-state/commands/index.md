@@ -16,7 +16,7 @@ A command is a class that subclasses `Command`:
 from datetime import UTC, datetime
 
 from protean import Aggregate, Command, Domain
-from protean.fields import DateTime, Identifier
+from protean.fields import field
 
 publishing = Domain(name="Publishing")
 
@@ -26,13 +26,13 @@ def utc_now():
 
 
 class PublishArticle(Command, part_of="Article"):
-    article_id: Identifier(required=True)
-    published_at: DateTime(default=utc_now)
+    article_id: str
+    published_at: datetime = field(default_factory=utc_now)
 
 
 class Article(Aggregate):
-    article_id: Identifier(required=True)
-    published_at: DateTime(default=utc_now)
+    article_id: str
+    published_at: datetime = field(default_factory=utc_now)
 ```
 
 A command is always associated with an aggregate class with the `part_of` option, as seen in the example above. You can use a class reference or a string forward reference (`part_of="Article"`) when the aggregate is defined later in the same module.
@@ -98,20 +98,20 @@ The examples from here on use this `Order` aggregate and its commands:
 
 ```
 class Order(Aggregate):
-    items: List(content_type=String)
+    items: list[str] = field(default_factory=list)
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    items: List(content_type=String, required=True)
+    order_id: str
+    items: list[str]
 
 
 class ReserveStock(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ChargeCard(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 ```
 
 ### Idempotency Keys

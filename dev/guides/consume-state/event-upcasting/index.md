@@ -32,20 +32,20 @@ An upcaster is a class that subclasses `Upcaster` and implements a single method
 
 ```
 from protean import Aggregate, Domain, Event, Upcaster
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
     __version__ = 2
-    order_id = Identifier(required=True)
-    amount = Float(required=True)
-    currency = String(required=True)
+    order_id: str
+    amount: float
+    currency: str
 
 
 
@@ -86,8 +86,8 @@ Your `OrderPlaced` event originally had no `currency` field. Now you need to tra
 
 ```
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    amount = Float(required=True)
+    order_id: str
+    amount: float
 ```
 
 **After (v2):**
@@ -95,9 +95,9 @@ class OrderPlaced(Event, part_of=Order):
 ```
 class OrderPlaced(Event, part_of=Order):
     __version__ = 2
-    order_id = Identifier(required=True)
-    amount = Float(required=True)
-    currency = String(required=True)
+    order_id: str
+    amount: float
+    currency: str
 ```
 
 **Upcaster:**
@@ -123,29 +123,28 @@ The field `customer_name` was split into `first_name` and `last_name`. A plain r
 
 ```
 from protean import Aggregate, Domain, Event, Upcaster, ValueObject
-from protean.fields import Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto
 
 domain = Domain(name="Customers")
 
 
 class Address(ValueObject):
-    street = String()
-    city = String()
-    state = String()
-    zip_code = String()
+    street: str | None = None
+    city: str | None = None
+    state: str | None = None
+    zip_code: str | None = None
 
 
 class Customer(Aggregate):
-    customer_id = Identifier(identifier=True)
+    customer_id: str = auto(identifier=True)
 
 
 class CustomerRegistered(Event, part_of=Customer):
     __version__ = 3
-    customer_id = Identifier(required=True)
-    first_name = String(required=True)
-    last_name = String()
-    address = ValueObjectField(Address)
+    customer_id: str
+    first_name: str
+    last_name: str | None = None
+    address: Address | None = None
 
 
 
@@ -195,7 +194,7 @@ When events evolve through multiple versions, each step gets its own upcaster. T
 ```
 from protean import Aggregate, Domain, Event, EventHandler, Upcaster
 from protean.core.aggregate import apply
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 from protean.utils.mixins import handle
 
 domain = Domain(name="Ordering")
@@ -208,9 +207,9 @@ domain = Domain(name="Ordering")
 
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 3
-    order_id = Identifier(required=True)
-    total_amount = Float(required=True)
-    currency = String(required=True)
+    order_id: str
+    total_amount: float
+    currency: str
 
 
 class UpcastOrderPlacedV1ToV2(
@@ -281,9 +280,9 @@ Upcasting is especially important for event-sourced aggregates because every agg
 
 ```
 class Order(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    total_amount = Float()
-    currency = String()
+    order_id: str = auto(identifier=True)
+    total_amount: float | None = None
+    currency: str | None = None
 
     @apply
     def on_placed(self, event: OrderPlaced) -> None:
