@@ -774,11 +774,10 @@ def _saved_twice(test_domain) -> ClaimJob:
 )
 @pytest.mark.parametrize("hold_back", [None, HOLD_BY_KEY], ids=["plain", "held-back"])
 class TestClaimInsideAUnitOfWork:
-    """A portable claim works on the instance the Unit of Work holds."""
+    """A claim works on the instance the Unit of Work holds."""
 
     @staticmethod
     def _batches(test_domain, *part_names):
-        _skip_if_native_claim(test_domain)
         repo = test_domain.repository_for(KeyedBatch)
         parts = [BatchPart(name=name) for name in part_names]
         repo.add(KeyedBatch(id="b1", key="k1", seq=0, parts=parts))
@@ -798,15 +797,19 @@ class TestClaimInsideAUnitOfWork:
         batches = self._batches(test_domain, "one")
         uow = UnitOfWork()
         uow.start()
-        batch = batches.get("b1")
-        batch.parts.append(BatchPart(name="two"))
+        try:
+            batch = batches.get("b1")
+            version = batch._version
+            batch.parts.append(BatchPart(name="two"))
 
-        (claimed,) = self._claim(batches, hold_back)
+            (claimed,) = self._claim(batches, hold_back)
 
-        assert claimed is batch
-        assert batch.status == "claimed"
-        assert [part.name for part in batch.parts] == ["one", "two"]
-        uow.rollback()
+            assert claimed is batch
+            assert batch.status == "claimed"
+            assert batch._version == version + 1
+            assert [part.name for part in batch.parts] == ["one", "two"]
+        finally:
+            uow.rollback()
 
     def test_the_claim_and_an_unsaved_child_commit_together(
         self, test_domain, hold_back
@@ -835,6 +838,7 @@ class TestClaimInsideAUnitOfWork:
 
         with UnitOfWork():
             batch = batches.get("b1")
+            version = batch._version
             batch.parts.remove(batch.parts[0])
 
             with pytest.raises(ValidationError) as err:
@@ -842,6 +846,28 @@ class TestClaimInsideAUnitOfWork:
 
             assert err.value.messages == {"parts": ["are not two"]}
             assert batch.status == "ready"
+            assert batch._version == version
+
+        stored = batches.get("b1")
+        assert (stored.status, stored._version) == ("ready", version)
+
+    def test_a_save_before_and_after_the_claim_commit_with_it(
+        self, test_domain, hold_back
+    ):
+        batches = self._batches(test_domain, "one", "two")
+
+        with UnitOfWork():
+            batch = batches.get("b1")
+            version = batch._version
+            batch.seq = 5
+            batches.add(batch)
+            self._claim(batches, hold_back)
+            batch.key = "k2"
+            batches.add(batch)
+
+        stored = batches.get("b1")
+        assert (stored.seq, stored.status, stored.key) == (5, "claimed", "k2")
+        assert stored._version > version + 1
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD)
@@ -917,6 +943,21 @@ class TestClaimAdvancesVersion:
 
         assert claimed == []
         assert repo.get(job.id).status == "ready"
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD)
+@pytest.mark.requires_any(
+    DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
+)
+def test_a_projection_is_claimed_inside_a_unit_of_work(test_domain):
+    repo = test_domain.repository_for(ClaimJobView)
+    repo.add(ClaimJobView(job_id="j1"))
+
+    with UnitOfWork():
+        claimed = repo._dao.claim(Q(status="ready"), {"status": "claimed"}, limit=10)
+
+    assert [(view.job_id, view.status) for view in claimed] == [("j1", "claimed")]
+    assert repo.get("j1").status == "claimed"
 
 
 @pytest.mark.requires_any(

@@ -455,6 +455,12 @@ class UnitOfWork:
         provider_map = self._identity_map.get(aggregate_cls.meta_.database, {})
         return provider_map.get((aggregate_cls, identifier))
 
+    def _tracked_instances(
+        self, aggregate_cls: "type[BaseAggregate]"
+    ) -> "list[BaseAggregate]":
+        provider_map = self._identity_map.get(aggregate_cls.meta_.database, {})
+        return [item for (cls, _), item in provider_map.items() if cls is aggregate_cls]
+
     def _add_to_identity_map(self, aggregate: Any, saved: bool = False) -> None:
         provider_name = aggregate.meta_.database
         key = self._identity_key(aggregate)

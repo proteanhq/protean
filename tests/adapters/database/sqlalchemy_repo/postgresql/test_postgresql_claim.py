@@ -8,11 +8,16 @@ import datetime
 import threading
 
 import pytest
+from sqlalchemy import event
 
-from protean import Aggregate, DatabaseModel
+from protean import Aggregate, DatabaseModel, invariant
+from protean.core.unit_of_work import UnitOfWork
+from protean.exceptions import ValidationError
 from protean.fields import field
+from protean.infra.dao import DAO
 from protean.integrations.pytest import assert_query_count
 from protean.port.dao import HoldBack
+from protean.utils import occ_trace
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
@@ -211,3 +216,254 @@ class TestPostgresClaim:
         all_ids = [jid for ids in results.values() for jid in ids]
         assert len(all_ids) == total
         assert len(set(all_ids)) == total
+
+
+class GuardedClaimJob(Aggregate):
+    id: str = field(identifier=True, max_length=20)
+    status: str = field(max_length=20, default="ready")
+    key: str | None = field(max_length=20, default=None)
+    seq: int
+    note: str | None = field(max_length=20, default=None)
+
+    @invariant.post
+    def a_claimed_job_is_not_blocked(self):
+        if self.status == "claimed" and self.note == "blocked":
+            raise ValidationError({"note": ["is blocked"]})
+
+
+class GuardedClaimJobModel(
+    DatabaseModel,
+    part_of=GuardedClaimJob,
+    schema_name="pg_guarded_claim_job",
+):
+    pass
+
+
+HOLD_BY_KEY = HoldBack(
+    group_by=("key",),
+    applies=Q(key__isnull=False),
+    holds=Q(status__in=["ready", "claimed", "failed"]),
+    order=("seq",),
+    lane_of=lambda row: None if row.key is None else 0,
+)
+
+plain_and_held_back = pytest.mark.parametrize(
+    "hold_back", [None, HOLD_BY_KEY], ids=["plain", "held-back"]
+)
+
+
+@pytest.fixture
+def jobs(test_domain):
+    test_domain.register(GuardedClaimJob)
+    test_domain.register(GuardedClaimJobModel)
+    test_domain.init(traverse=False)
+    repo = test_domain.repository_for(GuardedClaimJob)
+    dao = repo._dao
+    provider = provider_adapter(test_domain, "default")
+    provider._metadata.create_all(provider._engine)
+    dao.delete_all()
+    return repo
+
+
+def _claim_jobs(jobs, hold_back=None, limit=10):
+    return jobs._dao.claim(
+        Q(status="ready"),
+        {"status": "claimed"},
+        limit=limit,
+        order_by=["seq"],
+        hold_back=hold_back,
+    )
+
+
+def _another_transaction_writes(jobs, job_id, **values):
+    """Commit ``values`` and the next version to the row of ``job_id``."""
+    dao = jobs._dao.outside_uow()
+    version = dao.get(job_id)._version
+    updated = dao.update_all(Q(id=job_id), {**values, "_version": version + 1})
+    assert updated == 1
+
+
+def _stored(jobs, job_id):
+    row = jobs._dao.outside_uow().get(job_id)
+    return row.status, row.note, row._version
+
+
+@pytest.mark.postgresql
+class TestPostgresClaimInsideAUnitOfWork:
+    @plain_and_held_back
+    def test_a_held_row_another_transaction_moved_on_is_not_claimed(
+        self, jobs, hold_back
+    ):
+        jobs.add(GuardedClaimJob(id="a", seq=0))
+
+        with UnitOfWork():
+            job = jobs.get("a")
+            version = job._version
+            _another_transaction_writes(jobs, "a", note="theirs")
+
+            assert _claim_jobs(jobs, hold_back) == []
+            assert (job.status, job.note, job._version) == ("ready", None, version)
+
+        assert _stored(jobs, "a") == ("ready", "theirs", version + 1)
+
+    @plain_and_held_back
+    def test_a_stale_held_row_leaves_its_place_in_the_limit(self, jobs, hold_back):
+        jobs.add(GuardedClaimJob(id="a", seq=0, key="k1"))
+        jobs.add(GuardedClaimJob(id="b", seq=1, key="k2"))
+        jobs.add(GuardedClaimJob(id="c", seq=2, key="k3"))
+
+        with UnitOfWork():
+            jobs.get("a")
+            current = jobs.get("b")
+            _another_transaction_writes(jobs, "a", note="theirs")
+
+            (claimed,) = _claim_jobs(jobs, hold_back, limit=1)
+
+            assert claimed is current
+
+        assert [_stored(jobs, job_id)[0] for job_id in "abc"] == [
+            "ready",
+            "claimed",
+            "ready",
+        ]
+
+    def test_a_stale_held_row_holds_back_the_later_row_of_its_key(self, jobs):
+        jobs.add(GuardedClaimJob(id="a", seq=0, key="k1"))
+        jobs.add(GuardedClaimJob(id="b", seq=1, key="k1"))
+        jobs.add(GuardedClaimJob(id="c", seq=2, key="k2"))
+
+        with UnitOfWork():
+            jobs.get("a")
+            _another_transaction_writes(jobs, "a", note="theirs")
+
+            claimed = _claim_jobs(jobs, HOLD_BY_KEY)
+
+        assert [job.id for job in claimed] == ["c"]
+        assert _stored(jobs, "b")[0] == "ready"
+
+    @plain_and_held_back
+    def test_a_refusal_on_a_later_row_undoes_the_held_row_before_it(
+        self, jobs, hold_back
+    ):
+        jobs.add(GuardedClaimJob(id="a", seq=0))
+        jobs.add(GuardedClaimJob(id="b", seq=1))
+
+        with UnitOfWork():
+            first = jobs.get("a")
+            second = jobs.get("b")
+            versions = (first._version, first._next_version)
+            second.note = "blocked"
+
+            with pytest.raises(ValidationError) as err:
+                _claim_jobs(jobs, hold_back)
+
+            assert err.value.messages == {"note": ["is blocked"]}
+            assert first.status == "ready"
+            assert (first._version, first._next_version) == versions
+            assert not first.state_.is_changed
+            assert (second.status, second.note) == ("ready", "blocked")
+
+        assert _stored(jobs, "a") == ("ready", None, versions[0])
+        assert _stored(jobs, "b") == ("ready", None, versions[0])
+
+    @plain_and_held_back
+    def test_a_refusal_on_a_later_row_leaves_an_unheld_row_untracked(
+        self, jobs, hold_back
+    ):
+        jobs.add(GuardedClaimJob(id="a", seq=0))
+        jobs.add(GuardedClaimJob(id="b", seq=1, note="blocked"))
+        version = _stored(jobs, "a")[2]
+
+        with UnitOfWork():
+            with pytest.raises(ValidationError) as err:
+                _claim_jobs(jobs, hold_back)
+
+            assert err.value.messages == {"note": ["is blocked"]}
+            loaded = jobs.get("a")
+            assert (loaded.status, loaded._version) == ("ready", version)
+
+        assert _stored(jobs, "a") == ("ready", None, version)
+        assert _stored(jobs, "b") == ("ready", "blocked", version)
+
+    @plain_and_held_back
+    def test_the_claim_is_one_update_in_one_savepoint(
+        self, test_domain, jobs, hold_back
+    ):
+        jobs.add(GuardedClaimJob(id="a", seq=0))
+        jobs.add(GuardedClaimJob(id="b", seq=1))
+        engine = provider_adapter(test_domain, "default")._engine
+        savepoints = []
+
+        def record_savepoint(conn, name):
+            savepoints.append(name)
+
+        with UnitOfWork():
+            jobs.get("a")
+            event.listen(engine, "savepoint", record_savepoint)
+            try:
+                with assert_query_count(1, engine) as statements:
+                    claimed = _claim_jobs(jobs, hold_back)
+            finally:
+                event.remove(engine, "savepoint", record_savepoint)
+
+        assert [job.id for job in claimed] == ["a", "b"]
+        (statement,) = [text for text in statements if "RETURNING" in text]
+        assert "UPDATE" in statement
+        assert len(savepoints) == 1
+
+    @plain_and_held_back
+    def test_a_claim_outside_a_unit_of_work_tracks_nothing_in_one_statement(
+        self, test_domain, jobs, hold_back, monkeypatch
+    ):
+        jobs.add(GuardedClaimJob(id="a", seq=0))
+        engine = provider_adapter(test_domain, "default")._engine
+
+        def fail(self, entity):
+            raise AssertionError("a claim outside a Unit of Work must not track")
+
+        monkeypatch.setattr(DAO, "track", fail)
+        statements = []
+
+        def record(conn, cursor, statement, parameters, context, executemany):
+            statements.append(statement)
+
+        event.listen(engine, "before_cursor_execute", record)
+        try:
+            (claimed,) = _claim_jobs(jobs, hold_back)
+        finally:
+            event.remove(engine, "before_cursor_execute", record)
+
+        assert claimed.status == "claimed"
+        assert len(statements) == 1
+        assert "RETURNING" in statements[0]
+
+    def test_a_standalone_dao_claims_a_new_instance_in_a_unit_of_work(self, jobs):
+        jobs.add(GuardedClaimJob(id="a", seq=0))
+
+        with UnitOfWork():
+            held = jobs.get("a")
+
+            (claimed,) = jobs._dao.outside_uow().claim(
+                Q(status="ready"), {"status": "claimed"}, limit=1
+            )
+
+            assert claimed is not held
+            assert held.status == "ready"
+            assert _stored(jobs, "a")[0] == "claimed"
+
+    def test_an_aggregate_added_claimed_and_saved_in_one_unit_of_work_commits(
+        self, jobs
+    ):
+        # While ``occ_trace`` is active, the session keeps each model it inserts,
+        # so the second save finds the model from before the claim's UPDATE.
+        with occ_trace.capture(), UnitOfWork():
+            job = GuardedClaimJob(id="a", seq=0)
+            jobs.add(job)
+            (claimed,) = _claim_jobs(jobs)
+            assert claimed is job
+            job.note = "mine"
+            jobs.add(job)
+
+        status, note, version = _stored(jobs, "a")
+        assert (status, note) == ("claimed", "mine")
+        assert version == job._version

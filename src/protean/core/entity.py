@@ -2529,10 +2529,24 @@ def _raise_child_rule_errors(entity: BaseEntity) -> None:
         raise ValidationError(errors, location=type(entity).__qualname__)
 
 
-# The entity class that ``rebuild_without_invariants`` is constructing.
+# The entity class that ``_post_invariants_off`` names.
 _unchecked_cls: ContextVar[type[Any] | None] = ContextVar(
     "_unchecked_cls", default=None
 )
+
+
+@contextmanager
+def _post_invariants_off(element_cls: type[Any]) -> Iterator[None]:
+    """Construct instances of ``element_cls`` in the block without their own ``post`` invariants.
+
+    The caller runs the invariants later. A subclass of ``element_cls`` still
+    runs its invariants, and so does a nested value object.
+    """
+    token = _unchecked_cls.set(element_cls)
+    try:
+        yield
+    finally:
+        _unchecked_cls.reset(token)
 
 
 def rebuild_without_invariants[T](element_cls: type[T], values: Mapping[str, Any]) -> T:
@@ -2541,11 +2555,8 @@ def rebuild_without_invariants[T](element_cls: type[T], values: Mapping[str, Any
     The field checks of rebuild mode and the invariants of nested value objects
     still run. The caller runs the invariants on the entity that takes the values.
     """
-    token = _unchecked_cls.set(element_cls)
-    try:
+    with _post_invariants_off(element_cls):
         return build_from_dict(element_cls, dict(values), rebuild=True)
-    finally:
-        _unchecked_cls.reset(token)
 
 
 def _raise_post_init_invariants(

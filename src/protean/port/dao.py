@@ -323,7 +323,8 @@ class NativeClaimPort(Protocol):
     A DAO class subclasses this port when it implements :meth:`claim`.
     :meth:`protean.infra.dao.DAO.claim` calls it when the provider declares
     ``DatabaseCapabilities.NATIVE_CLAIM``, and calls the portable claim
-    otherwise.
+    otherwise. A DAO class that also overrides ``_claim_savepoint`` lets a
+    claim inside a Unit of Work return the aggregates the Unit of Work holds.
     """
 
     @abstractmethod
@@ -343,8 +344,22 @@ class NativeClaimPort(Protocol):
         Raises:
             ValidationError: A row's entity refuses ``claim_fields``. Every row
                 is unchanged, also when a caller inside a Unit of Work catches
-                the error and commits.
+                the error and commits. When ``_claim_savepoint`` returns a
+                savepoint, the ``DAO`` service rolls it back to undo the claim.
+                Otherwise this method undoes the claim itself.
         """
+
+    def _claim_savepoint(
+        self, session: SessionProtocol
+    ) -> AbstractContextManager[object] | None:
+        """Return a savepoint for a claim inside a Unit of Work.
+
+        The savepoint opens when the block starts. It rolls back when the
+        block raises. ``None``, the default, means the adapter offers no
+        savepoint. The service then returns the entities from :meth:`claim`
+        as they are.
+        """
+        return None
 
 
 class ClaimCandidatesPort(Protocol):
