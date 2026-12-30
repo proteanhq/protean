@@ -242,6 +242,7 @@ paths = [
     "src/protean/utils/dlq.py",
     "tests/ir/diagnostics/test_es_append_mixed_with_database_write.py",
     "tests/aggregate/test_container_tracking_persistence.py",
+    "tests/value_object/test_value_object_columns_persistence.py",
     "tests/value_object/test_vo_annotation_embedding.py",
     "tests/docs/guides/getting_started/test_es_tutorial_operations.py",
     "tests/upgrade/test_database_model_pass.py",
