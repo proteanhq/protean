@@ -107,9 +107,10 @@ remove the constraint or declare a `VARBINARY(n)` column for it. The check skips
 declared type of any kind. SQL Server itself refuses a declared `LargeBinary`
 column as a key.
 
-When a value object with several fields is unique, each of its columns is a key
-column, except the column of a `@computed` field. Protean raises
-`IncorrectUsageError` when one of them has no bounded length. This check also reads the type that a custom database model declares.
+When a value object with two or more fields that are not `@computed` is unique,
+the column of each of those fields is a key column. Protean raises
+`IncorrectUsageError` when one of them has no bounded length. This check also
+reads the type that a custom database model declares.
 
 SQL Server ignores trailing zero bytes when it compares two binary values, so it
 counts `b"hi"` and `b"hi\x00"` as equal:
@@ -121,9 +122,9 @@ counts `b"hi"` and `b"hi\x00"` as equal:
 - A unique or primary key column holds one of the two values. Protean raises
   `ValidationError` for the second, and an `exact` or `in` filter on the column
   finds the stored value for either.
-- A column of a unique value object with several fields can hold both values when
-  another of its columns differs. An `exact` or `in` filter on the column finds
-  both for either.
+- When a unique value object has two or more fields that are not `@computed`, the
+  column of one of those fields can hold both values if the column of another
+  differs. An `exact` or `in` filter on the column finds both for either.
 - A unique `Index` over the column refuses the second value too. A filter on the
   column still compares the lengths.
 - The `gt`, `gte`, `lt` and `lte` filters and `order_by` treat the two values as

@@ -267,7 +267,7 @@ An index names a value object's attribute by its path (`Index("address__city")`
 for a `city` field on an embedded `Address`). The check measures its column the
 same way, from the value object's own field.
 
-When a value object with several fields that are not `@computed` is unique, the
+When a value object with two or more fields that are not `@computed` is unique, the
 columns of those fields share one constraint, and the cap applies to their total.
 Protean raises `IncorrectUsageError` in each of these cases:
 

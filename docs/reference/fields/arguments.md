@@ -259,9 +259,9 @@ the value object field on the aggregate, entity or projection itself with
 Two tickets can share a row or a number. Saving a second ticket with the same
 row and number raises `ValidationError`.
 
-A SQL database holds a `UNIQUE` constraint over the columns of the value
-object's fields that are not `@computed`, here `seat_row` and `seat_number`. A
-value object with one such field gets a unique column. A
+When a value object has two or more fields that are not `@computed`, a SQL
+database holds a `UNIQUE` constraint over their columns, here `seat_row` and
+`seat_number`. A value object with one such field gets a unique column. A
 [custom database model](../../guides/change-state/database-models.md) that
 declares this one column without renaming it must set `unique=True` on it. A
 value object with no such field gets no constraint, and the repository check
