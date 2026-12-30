@@ -517,6 +517,18 @@ def _has_item_floor(spec: FieldSpec) -> bool:
     )
 
 
+@dataclass(eq=False)
+class _LateTimeCheck:
+    """Field metadata that marks a ``List`` whose item type did not resolve at class creation.
+
+    ``Domain.init()`` replaces it with the check for an aware ``time`` when the
+    type is or holds a ``time``. ``replaced_default`` is the plain value that
+    replaced the default of an inherited field.
+    """
+
+    replaced_default: Any = _UNSET
+
+
 @dataclass(frozen=True)
 class _ItemFloor:
     """Field metadata that validates the field as ``annotation``, a type whose items have a floor."""
@@ -1050,6 +1062,8 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     # as equal.
     if naive_time_reader := _naive_time_reader(spec.python_type):
         validators.append(BeforeValidator(naive_time_reader))
+    elif _holds_string(spec.python_type) or _holds_unresolved_alias(spec.python_type):
+        validators.append(_LateTimeCheck())
 
     # Before, not after: Pydantic's lax mode has already turned a bool into
     # ``1`` or ``1.0`` by the time an after-validator sees it.
@@ -2863,9 +2877,8 @@ _UNRESOLVED = object()
 # did not resolve when the class was created.
 DEFERRED_FIELDS = "__protean_deferred_fields__"
 
-# The class attribute that names the fields whose type did not resolve when the
-# class was created: a plain annotation, or a ``type`` statement in the
-# ``content_type`` of a field function.
+# The class attribute that names the fields whose annotation, with no
+# ``field()``, did not resolve when the class was created.
 _UNRESOLVED_FIELDS = "__protean_unresolved_fields__"
 
 # The class attribute that maps each field in the class body whose annotation did not
@@ -2886,6 +2899,11 @@ _LATE_MIXIN_FIELDS = "__protean_late_mixin_fields__"
 # The class attribute that maps the name of each ``field()`` taken from a plain mixin to
 # that mixin, when the annotation holds a name that did not resolve.
 _ADOPTED_FROM = "__protean_adopted_from__"
+
+# The class attribute that holds the Pydantic validator the class had when
+# ``Domain.init()`` added the ``time`` check to a field. A rebuild replaces the
+# validator.
+_UNCHECKED_VALIDATOR = "__protean_unchecked_validator__"
 
 # Class attribute that maps each inherited field that takes only another default on
 # the class to the class whose body holds that default. An entry in the class's own
@@ -3589,27 +3607,83 @@ def _holds_type_statement(annotation: Any) -> bool:
 def add_naive_time_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) -> bool:
     """Add the check for an aware ``time`` to the fields of ``cls`` whose type did not resolve at class creation.
 
-    The type is a plain annotation, or the ``content_type`` of a field function
-    that names a ``type`` statement. A type that still does not resolve is left
-    as it is. The caller rebuilds the model when the function returns ``True``,
-    which means that a field got the check.
+    The type is a plain annotation, or the item type of a ``List``. A type that
+    still does not resolve in ``namespace`` is left as it is. The caller rebuilds
+    the model when the function returns ``True``, which means that a field got
+    the check in this call, or in an earlier call with no rebuild after it.
 
     Raises:
-        IncorrectUsageError: The default of a plain annotation fails the
-            field's validation.
+        IncorrectUsageError: The default of a plain annotation, or a plain value
+            that replaces the default of an inherited ``List``, fails the
+            field's validation. No field of ``cls`` gets the check.
     """
     reader = _NamespaceReader(namespace)
-    added = False
-    for name, info in list(cls.__pydantic_fields__.items()):
-        if not _is_unresolved_field(cls, name) or naive_time_validator(info):
+    checked: dict[str, FieldInfo] = {}
+    for name, info in cls.__pydantic_fields__.items():
+        if naive_time_validator(info):
+            continue
+        late_check = _late_time_check(info)
+        if late_check is None and not _is_unresolved_field(cls, name):
             continue
         annotation = _resolve_strings(info.annotation, reader)
-        if read := _naive_time_reader(annotation):
-            cls.__pydantic_fields__[name] = _time_checked_field(
-                cls, name, info, annotation, read
+        read = _naive_time_reader(annotation)
+        if read is None:
+            continue
+        if late_check is None:
+            checked[name] = _time_checked_field(cls, name, info, annotation, read)
+        else:
+            checked[name] = _time_checked_list(
+                cls, name, info, annotation, read, late_check
             )
-            added = True
-    return added
+    validator = vars(cls).get("__pydantic_validator__")
+    if checked:
+        cls.__pydantic_fields__.update(checked)
+        setattr(cls, _UNCHECKED_VALIDATOR, validator)
+    # An error in another class can end ``Domain.init()`` before the rebuild, and
+    # the model then still has the validator that lacks the check.
+    return validator is not None and vars(cls).get(_UNCHECKED_VALIDATOR) is validator
+
+
+def _late_time_check(info: FieldInfo) -> _LateTimeCheck | None:
+    # On some Pydantic versions, a field with a replaced default also holds the
+    # base's marker, after its own.
+    return next(
+        (item for item in info.metadata if isinstance(item, _LateTimeCheck)), None
+    )
+
+
+def _time_checked_list(
+    cls: type[BaseModel],
+    name: str,
+    info: FieldInfo,
+    annotation: Any,
+    read: Callable[[Any], Any],
+    late_check: _LateTimeCheck,
+) -> FieldInfo:
+    """Return a copy of ``info`` with the check in place of its ``_LateTimeCheck``."""
+    metadata = [
+        BeforeValidator(read) if item is late_check else item
+        for item in info.metadata
+        if item is late_check or not isinstance(item, _LateTimeCheck)
+    ]
+    if late_check.replaced_default is not _UNSET:
+        _check_late_default(
+            cls,
+            name,
+            late_check.replaced_default,
+            Annotated[annotation, *metadata],
+            _type_name(annotation),
+        )
+    # A ``FieldInfo`` built from the annotation loses the options of the ``List``,
+    # such as its description and default factory.
+    checked_info = copy.copy(info)
+    checked_info.annotation = annotation
+    # A subclass's ``FieldInfo`` can share the metadata list.
+    checked_info.metadata = metadata
+    # Pydantic builds an incomplete field again from its first annotation, which
+    # has no check.
+    checked_info._complete = True
+    return checked_info
 
 
 def _time_checked_field(
@@ -3619,19 +3693,19 @@ def _time_checked_field(
     annotation: Any,
     read: Callable[[Any], Any],
 ) -> FieldInfo:
-    if name in getattr(cls, "__protean_field_meta__", {}):
-        # A ``FieldInfo`` built from the annotation loses the options of the field
-        # function, such as its description and default factory. A subclass's
-        # ``FieldInfo`` can share the metadata list, so the copy gets a new one.
-        checked_info = copy.copy(info)
-        checked_info.metadata = [*info.metadata, BeforeValidator(read)]
-        return checked_info
     default = info.default
     # The metadata holds the floor of 1 item of a required collection.
     checked: Any = Annotated[annotation, *info.metadata, BeforeValidator(read)]
     if default is PydanticUndefined:
         return FieldInfo.from_annotation(checked)
-    declared = _DeclaredDefault(name, default, checked, _type_name(annotation))
+    _check_late_default(cls, name, default, checked, _type_name(annotation))
+    return FieldInfo.from_annotated_attribute(checked, default)
+
+
+def _check_late_default(
+    cls: type[BaseModel], name: str, default: Any, checked: Any, type_name: str
+) -> None:
+    declared = _DeclaredDefault(name, default, checked, type_name)
     _check_default(
         _skip_type_check(declared, _fields_with_input_validators(cls)),
         cls.model_config,
@@ -3639,11 +3713,10 @@ def _time_checked_field(
         # copies one that comes from a base.
         allow_mutable=True,
     )
-    return FieldInfo.from_annotated_attribute(checked, default)
 
 
 def _is_unresolved_field(cls: type, name: str) -> bool:
-    """Return whether the type of the field ``name`` of ``cls``, declared on an element class, did not resolve at class creation."""
+    """Return whether the annotation that declares the field ``name`` of ``cls``, on an element class, did not resolve at class creation."""
     source: type | None = cls
     while source is not None and name not in inspect.get_annotations(source):
         source = _inherited_field_source(source, name)
@@ -5013,7 +5086,7 @@ class _ReplacedDefaults:
     and leaves out a field that stays a class attribute for Pydantic. ``specs`` holds
     the spec of each field that has one. ``deferred`` holds each ``field()`` that waits
     for ``Domain.init()``. ``unresolved`` names the fields in ``annotations`` whose
-    type did not resolve when the class that declares them was created.
+    annotation did not resolve when the class that declares them was created.
     """
 
     annotations: dict[str, Any] = dataclass_field(default_factory=dict)
@@ -5079,19 +5152,29 @@ def _replace_inherited_default(
         replaced.deferred[name] = _declaration_with_default(declaration, inherited)
     replaced.holders[name] = inherited.holder
     field_info = _info_with_default(info, spec, inherited.value)
+    metadata = _metadata_with_default(info, inherited.value)
     if _holds_string(info.annotation) or name in getattr(
         base, "__value_object_names__", {}
     ):
         # ``Domain.init()`` resolves the name in the base's annotation, and
         # reads the options from the class attribute.
-        field_info.metadata = list(info.metadata)
+        field_info.metadata = metadata
         setattr(cls, name, field_info)
         return
     # Pydantic would read the default from a base's value.
     _hide_base_value(cls, name, include_annotated=True)
-    replaced.annotations[name] = Annotated[info.annotation, field_info, *info.metadata]
+    replaced.annotations[name] = Annotated[info.annotation, field_info, *metadata]
     if _is_unresolved_field(base, name):
         replaced.unresolved.add(name)
+
+
+def _metadata_with_default(info: FieldInfo, value: Any) -> list[Any]:
+    """Return the metadata of ``info``, with ``value`` as the default that a ``_LateTimeCheck`` in it checks."""
+    late_check = _LateTimeCheck(_UNSET if value is Ellipsis else value)
+    return [
+        late_check if isinstance(item, _LateTimeCheck) else item
+        for item in info.metadata
+    ]
 
 
 def _with_status_value(
@@ -6323,8 +6406,9 @@ def resolve_fieldspecs(
     ``datetime | None`` or ``time | None``. A bare annotation with a name that
     does not resolve here goes to Pydantic, and
     ``Domain.init()`` adds the ``time`` check to it. ``Domain.init()`` also adds
-    the check to a field function whose ``content_type`` is a ``type`` statement
-    that does not evaluate here. Any other legal annotation
+    the check to a ``List`` whose ``content_type`` is or holds a string or a
+    ``type`` statement that does not evaluate here, when the resolved type is or
+    holds a ``time``. Any other legal annotation
     goes to Pydantic as written. So do a name that starts
     with ``_``, a ``ClassVar``, a name whose class attribute is a descriptor, and
     every bare annotation of a class the framework builds, such as a fact event.
@@ -6513,12 +6597,7 @@ def resolve_fieldspecs(
         for name, annotation in evaluated.items()
         if name not in field_meta and name not in deferred
     }
-    late_aliases = {
-        name
-        for name, spec in field_meta.items()
-        if _holds_unresolved_alias(spec.python_type)
-    }
-    _record_unresolved_fields(cls, waiting, late_aliases | replaced.unresolved)
+    _record_unresolved_fields(cls, waiting, replaced.unresolved)
     late = {
         name: _LateDeclaration(
             own_annots[name],
@@ -6556,20 +6635,20 @@ def _inherited_specs(cls: type) -> dict[str, FieldSpec]:
 
 
 def _record_unresolved_fields(
-    cls: type, evaluated: Mapping[str, Any], unresolved: set[str]
+    cls: type, evaluated: Mapping[str, Any], inherited: set[str]
 ) -> None:
-    """Store the names of the fields whose type ``Domain.init()`` resolves.
+    """Store the names of the fields whose annotation ``Domain.init()`` resolves.
 
-    They are the names in ``unresolved``, and each name in ``evaluated`` whose
-    annotation did not evaluate.
+    ``inherited`` is ``_ReplacedDefaults.unresolved``.
     """
     if vars(cls).get(FRAMEWORK_BUILT):
         return
-    unresolved = unresolved | {
+    unresolved = {
         name
         for name, annotation in evaluated.items()
         if annotation is _UNRESOLVED or _holds_string(annotation)
     }
+    unresolved |= inherited
     if unresolved:
         setattr(cls, _UNRESOLVED_FIELDS, unresolved)
 

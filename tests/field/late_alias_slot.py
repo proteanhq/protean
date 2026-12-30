@@ -1,4 +1,4 @@
-"""Elements with a ``List`` of a ``type`` statement whose value the module imports below the classes."""
+"""Elements with a ``List`` of a ``type`` statement whose value names something the module binds below the classes."""
 
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean.fields import Identifier, List

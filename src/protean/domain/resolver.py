@@ -406,7 +406,7 @@ class ElementResolver:
                 self._resolve_annotations_of(cls, lookup)
 
     def _resolve_annotations_of(self, cls: Any, lookup: _NameLookup) -> None:
-        """Resolve the names in the field annotations of ``cls``, and rebuild it when one resolves."""
+        """Resolve the names in the field annotations of ``cls``, and rebuild it when one resolves or a field gets the ``time`` check."""
         namespace = lookup.namespace(cls)
         resolved_any = self._build_resolved_child_fields(cls)
         # Registering a value object after the first step can make a name resolve.

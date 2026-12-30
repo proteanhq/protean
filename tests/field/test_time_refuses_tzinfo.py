@@ -17,6 +17,7 @@ from pydantic import ConfigDict
 from protean import (
     Aggregate,
     Command,
+    Domain,
     Entity,
     Event,
     Projection,
@@ -630,13 +631,311 @@ class TestAListOfATypeStatementThatResolvesAtInit:
 
         test_domain.register(Shelf)
         test_domain.init(traverse=False)
-        assert Shelf.model_fields["slots"].metadata == []
+        assert naive_time_validator(Shelf.model_fields["slots"]) is None
 
         Slot = time
         test_domain.init(traverse=False)
         with pytest.raises(ValidationError) as exc:
             Shelf(slots=[Slot(9, tzinfo=UTC)])
         assert exc.value.messages == {"slots": [MESSAGE]}
+
+    def test_a_string_content_type(self, test_domain):
+        class Shelf(ValueObject):
+            slots = List(content_type="time", max_length=2, description="Slots")
+
+        class Rack(Aggregate):
+            slots = List(content_type="time", max_length=2, description="Slots")
+
+        for cls in (Shelf, Rack):
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+
+        for cls in (Shelf, Rack):
+            with pytest.raises(ValidationError) as exc:
+                cls(slots=[time(9, tzinfo=UTC)])
+            assert exc.value.messages == {"slots": [MESSAGE]}
+            assert cls(slots=["09:00:00"]).slots == [NINE]
+            assert cls().slots == []
+            assert cls.model_fields["slots"].description == "Slots"
+            with pytest.raises(ValidationError):
+                cls(slots=[NINE, NINE, NINE])
+
+    def test_a_string_that_names_something_bound_later(self, test_domain, monkeypatch):
+        class Shelf(Aggregate):
+            slots = List(content_type="BoundLater", max_length=2, description="Slots")
+
+        class Defaults:
+            slots = ["10:00:00"]
+
+        class TopShelf(Defaults, Shelf):
+            pass
+
+        class OpenShelf(Shelf):
+            slots = ...
+
+        monkeypatch.setitem(globals(), "BoundLater", time)
+        for cls in (Shelf, TopShelf, OpenShelf):
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+
+        for cls in (Shelf, TopShelf, OpenShelf):
+            with pytest.raises(ValidationError) as exc:
+                cls(slots=[time(9, tzinfo=UTC)])
+            assert exc.value.messages == {"slots": [MESSAGE]}
+            assert cls(slots=["09:00:00"]).slots == [NINE]
+            assert cls.model_fields["slots"].description == "Slots"
+        assert Shelf().slots == []
+        assert TopShelf().slots == [time(10)]
+
+    def test_a_mixins_aware_default_over_a_string_bound_later(
+        self, test_domain, monkeypatch
+    ):
+        class Shelf(Aggregate):
+            slots = List(content_type="BoundLater")
+
+        class Defaults:
+            slots = ["09:00:00Z"]
+
+        class TopShelf(Defaults, Shelf):
+            pass
+
+        monkeypatch.setitem(globals(), "BoundLater", time)
+        test_domain.register(TopShelf)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+        assert MESSAGE in str(exc.value)
+
+    def test_a_subclass_that_requires_the_field(self, test_domain):
+        type Slots = Unready
+
+        class Shelf(Aggregate):
+            slots = List(content_type=Slots)
+
+        class OpenShelf(Shelf):
+            slots = ...
+
+        Unready = time
+        test_domain.register(OpenShelf)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            OpenShelf()
+        assert exc.value.messages == {"slots": ["is required"]}
+        assert OpenShelf(slots=[NINE]).slots == [NINE]
+
+    def test_an_alias_of_a_dict(self, test_domain):
+        type Slot = Unready
+        type Named = dict[str, Slot]
+
+        class Shelf(Aggregate):
+            slots = List(content_type=Named)
+
+        Unready = time
+        test_domain.register(Shelf)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Shelf(slots=[{"mon": Unready(9, tzinfo=UTC)}])
+        assert exc.value.messages == {"slots": [MESSAGE]}
+        assert Shelf(slots=[{"mon": NINE}]).slots == [{"mon": NINE}]
+
+    def test_aliases_that_refer_to_each_other(self, test_domain):
+        type Left = list[Right]
+        type Right = list[Left]
+
+        class Shelf(Aggregate):
+            slots = List(content_type=Left)
+
+        test_domain.register(Shelf)
+        test_domain.init(traverse=False)
+
+        assert naive_time_validator(Shelf.model_fields["slots"]) is None
+        assert Shelf(slots=[[[]]]).slots == [[[]]]
+
+    def test_a_subclass_with_an_empty_body_keeps_the_options(self, test_domain):
+        type Slots = Unready
+
+        class Shelf(ValueObject):
+            slots = List(content_type=Slots, description="Slots")
+
+        class TopShelf(Shelf):
+            pass
+
+        Unready = time
+        base_metadata = Shelf.model_fields["slots"].metadata
+        own_metadata = TopShelf.model_fields["slots"].metadata
+        before = list(base_metadata)
+        test_domain.register(TopShelf)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            TopShelf(slots=[Unready(9, tzinfo=UTC)])
+        assert exc.value.messages == {"slots": [MESSAGE]}
+        assert TopShelf().slots == []
+        assert TopShelf.model_fields["slots"].description == "Slots"
+        # The domain does not hold the base, so the base gets no check.
+        assert Shelf.model_fields["slots"].metadata is base_metadata
+        assert base_metadata == before
+        # Some Pydantic versions share one list between the base and the subclass.
+        assert own_metadata == before
+
+    def test_a_field_from_a_second_base_keeps_its_options(self, test_domain):
+        type Slots = Unready
+
+        class Plain:
+            slots: str
+
+        class Label(ValueObject):
+            label = String()
+
+        class Shelf(ValueObject):
+            slots = List(content_type=Slots, max_length=2, description="Slots")
+
+        class LabelledShelf(Plain, Label, Shelf):
+            pass
+
+        Unready = time
+        for cls in (Label, Shelf, LabelledShelf):
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+
+        assert LabelledShelf().slots == []
+        assert LabelledShelf.model_fields["slots"].description == "Slots"
+        with pytest.raises(ValidationError) as exc:
+            LabelledShelf(slots=[Unready(9, tzinfo=UTC)])
+        assert exc.value.messages == {"slots": [MESSAGE]}
+
+    @pytest.mark.parametrize("value", ["09:00:00Z", time(9, tzinfo=UTC)])
+    @pytest.mark.parametrize("named_by_text", [True, False])
+    def test_a_mixins_aware_default_raises_at_init(
+        self, test_domain, value, named_by_text
+    ):
+        type Slots = Unready
+
+        class Defaults:
+            slots = [value]
+
+        class Shelf(Aggregate):
+            slots = List(content_type="time" if named_by_text else Slots)
+
+        class TopShelf(Defaults, Shelf):
+            pass
+
+        Unready = time
+        test_domain.register(TopShelf)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+        assert "`slots`" in str(exc.value)
+        assert MESSAGE in str(exc.value)
+
+    def test_a_value_object_built_before_init(self, test_domain):
+        type Slots = Unready
+
+        class Shelf(ValueObject):
+            slots = List(content_type=Slots)
+
+        Unready = time
+        aware = Unready(9, tzinfo=UTC)
+        assert Shelf(slots=[aware]).slots == [aware]
+
+        test_domain.register(Shelf)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Shelf(slots=[aware])
+        assert exc.value.messages == {"slots": [MESSAGE]}
+
+
+class TestAnInitThatRaises:
+    @pytest.mark.parametrize("plain", [True, False])
+    def test_the_next_init_adds_the_check(self, plain):
+        LocalTime = time
+
+        type Slots = Unready
+
+        class Shelf(ValueObject):
+            if plain:
+                slots: "list[LocalTime]"
+            else:
+                slots = List(content_type=Slots)
+
+        class Holder(Aggregate):
+            shelf: Shelf
+
+        class Refused(ValueObject):
+            opens: "LocalTime" = time(9, tzinfo=UTC)
+
+        Unready = time
+        aware = Unready(9, tzinfo=UTC)
+        assert Shelf(slots=[aware]).slots == [aware]
+
+        failing = Domain(name="Failing")
+        for cls in (Shelf, Refused):
+            failing.register(cls)
+        with pytest.raises(IncorrectUsageError):
+            failing.init(traverse=False)
+
+        domain = Domain(name="Retried")
+        for cls in (Shelf, Holder):
+            domain.register(cls)
+        domain.init(traverse=False)
+
+        with domain.domain_context():
+            with pytest.raises(ValidationError) as exc:
+                Shelf(slots=[aware])
+            assert exc.value.messages == {"slots": [MESSAGE]}
+            shelf = Shelf(slots=[NINE])
+            assert Holder(shelf=shelf).shelf == shelf
+
+
+class TestAPlainAnnotationBesideAStaleSpec:
+    """A mixin annotates the name, and another base declares it with a field function."""
+
+    def test_the_field_refuses_an_aware_time(self, test_domain, monkeypatch):
+        class Plain:
+            opens: "BoundLater"  # noqa: F821 - bound after the class
+
+        class Hours(ValueObject):
+            opens: "BoundLater"  # noqa: F821 - bound after the class
+
+        class Text(ValueObject):
+            opens = String()
+
+        class Both(Plain, Hours, Text):
+            pass
+
+        monkeypatch.setitem(globals(), "BoundLater", time)
+        for cls in (Hours, Text, Both):
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Both(opens=time(9, tzinfo=UTC))
+        assert exc.value.messages == {"opens": [MESSAGE]}
+
+    def test_an_aware_default_raises_at_init(self, test_domain):
+        LocalTime = time
+
+        class Plain:
+            opens: "LocalTime"
+
+        class Hours(ValueObject):
+            opens: "LocalTime" = time(9, tzinfo=UTC)
+
+        class Text(ValueObject):
+            opens = String()
+
+        class Both(Plain, Hours, Text):
+            pass
+
+        test_domain.register(Both)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+        assert "`opens`" in str(exc.value)
+        assert MESSAGE in str(exc.value)
 
 
 class TestCopiedClasses:
