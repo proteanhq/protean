@@ -15129,7 +15129,7 @@ optimistic-concurrency version check still applies.</p>
                 <p>The entity's aggregate is inside an open
 <code>atomic_change</code> block. Also raised inside a <code>pre</code> invariant that a
 write to the aggregate runs, and inside a <code>post</code> invariant that a
-<code>HasOne</code> assignment, <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> runs.
+<code>HasOne</code> assignment or a change to a child list runs.
 Nothing is written and no hook runs.</p>
               </div>
             </td>
@@ -15194,7 +15194,7 @@ validation.</p>
 <span class="sd">        IncorrectUsageError: The entity's aggregate is inside an open</span>
 <span class="sd">            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a</span>
 <span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that a</span>
-<span class="sd">            ``HasOne`` assignment, ``add_&lt;field&gt;()`` or ``remove_&lt;field&gt;()`` runs.</span>
+<span class="sd">            ``HasOne`` assignment or a change to a child list runs.</span>
 <span class="sd">            Nothing is written and no hook runs.</span>
 <span class="sd">        ValidationError: A field value or a uniqueness constraint fails</span>
 <span class="sd">            validation.</span>
@@ -15355,7 +15355,7 @@ store with no such index, such as Elasticsearch, keeps both rows.</p>
                 <p>The entity's aggregate is inside an open
 <code>atomic_change</code> block. Also raised inside a <code>pre</code> invariant that a
 write to the aggregate runs, and inside a <code>post</code> invariant that a
-<code>HasOne</code> assignment, <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> runs.
+<code>HasOne</code> assignment or a change to a child list runs.
 Nothing is written, even when another row holds the unique key.</p>
               </div>
             </td>
@@ -15501,7 +15501,7 @@ this method flushes the session first.</p>
 <span class="sd">        IncorrectUsageError: The entity's aggregate is inside an open</span>
 <span class="sd">            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a</span>
 <span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that a</span>
-<span class="sd">            ``HasOne`` assignment, ``add_&lt;field&gt;()`` or ``remove_&lt;field&gt;()`` runs.</span>
+<span class="sd">            ``HasOne`` assignment or a change to a child list runs.</span>
 <span class="sd">            Nothing is written, even when another row holds the unique key.</span>
 <span class="sd">        ValidationError: ``save`` rejected the entity, and no other row</span>
 <span class="sd">            holds the unique key.</span>
@@ -15680,7 +15680,7 @@ version check still applies. See :meth:<code>save</code>.</p>
                 <p>The entity's aggregate is inside an open
 <code>atomic_change</code> block. Also raised inside a <code>pre</code> invariant that a
 write to the aggregate runs, and inside a <code>post</code> invariant that a
-<code>HasOne</code> assignment, <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> runs.
+<code>HasOne</code> assignment or a change to a child list runs.
 Nothing is applied or written.</p>
               </div>
             </td>
@@ -15836,7 +15836,7 @@ validation.</p>
 <span class="sd">        IncorrectUsageError: The entity's aggregate is inside an open</span>
 <span class="sd">            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a</span>
 <span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that a</span>
-<span class="sd">            ``HasOne`` assignment, ``add_&lt;field&gt;()`` or ``remove_&lt;field&gt;()`` runs.</span>
+<span class="sd">            ``HasOne`` assignment or a change to a child list runs.</span>
 <span class="sd">            Nothing is applied or written.</span>
 <span class="sd">        ObjectNotFoundError: ``entity_obj`` was never persisted.</span>
 <span class="sd">        TransactionError: The Unit of Work started in another domain than</span>

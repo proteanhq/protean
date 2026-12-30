@@ -6395,9 +6395,10 @@ passes the same object. The command does not look inside the methods of the chil
 <a href="../../domain-elements/element-bases/#aggregate"><code>reserved</code></a>. The command rewrites <code>add_&lt;name&gt;</code>
 and <code>remove_&lt;name&gt;</code> on <code>self</code> for such a name too, on a state-stored aggregate as well as
 an event-sourced one. It leaves the call alone when the aggregate or a base class defines a
-method of that name. Replay of an event-sourced aggregate ignores the old call and the new
-one. Outside replay, both raise. The argument of <code>add_&lt;name&gt;</code> can therefore be any value,
-and several removals need no <code>atomic_change</code>.</p>
+method of that name. Replay of an event-sourced aggregate ignores the new call and raises
+<code>AttributeError</code> for the old one. Outside replay, both raise. The command therefore accepts
+any value as the argument of <code>add_&lt;name&gt;</code>, and adds no <code>atomic_change</code> around several
+removals.</p>
 <p>Two behaviour findings accompany the rewrite. <code>CHILD_LOOKUP_RETURNS_FIRST</code> marks each
 rewritten <code>get_one_from_&lt;field&gt;</code>, which raised <code>TooManyObjectsError</code> when several children
 matched. <code>CHILD_REMOVE_RAISES_IF_ABSENT</code> marks each rewritten <code>remove_&lt;field&gt;</code> on a

@@ -375,9 +375,16 @@ from_value_object(vo: BaseValueObject) -> Self
 
 Build an entity from a value object.
 
-The method reverses `value_object_from_entity()`. It turns a value object payload, usually carried in a command or event, back into an entity::
+A command or an event carries the values of an entity as a value object class that declares the same fields. The method turns such a value object back into an entity::
 
 ```
+class OrderItemData(BaseValueObject):
+    sku: str
+    quantity: int
+
+class PlaceOrder(BaseCommand, part_of=Order):
+    items: list[OrderItemData]
+
 items = [OrderItem.from_value_object(item) for item in command.items]
 ```
 
@@ -392,9 +399,16 @@ Source code in `src/protean/core/entity.py`
 def from_value_object(cls, vo: "BaseValueObject") -> Self:
     """Build an entity from a value object.
 
-    The method reverses ``value_object_from_entity()``. It turns a value
-    object payload, usually carried in a command or event, back into an
-    entity::
+    A command or an event carries the values of an entity as a value object
+    class that declares the same fields. The method turns such a value object
+    back into an entity::
+
+        class OrderItemData(BaseValueObject):
+            sku: str
+            quantity: int
+
+        class PlaceOrder(BaseCommand, part_of=Order):
+            items: list[OrderItemData]
 
         items = [OrderItem.from_value_object(item) for item in command.items]
 
@@ -482,8 +496,6 @@ def __copy__(self) -> Self:
     copied._temp_cache = AssociationCache(
         {name: changes.copy() for name, changes in self._temp_cache.items()}
     )
-    # The pseudo-methods in the copied ``__dict__`` are bound to this entity.
-    _bind_association_methods(copied)
     # A shallow copy shares the field's lists, dicts and sets, which belong to
     # this entity, so a change through the copy would assign this entity.
     bind_fields(copied)

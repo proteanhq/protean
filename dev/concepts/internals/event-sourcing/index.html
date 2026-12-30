@@ -3701,15 +3701,14 @@ events:</p>
 <p><code>_replaying</code> is the replay-only signal that lets an assignment to a
 <a href="../../../reference/domain-elements/element-bases/"><code>reserved</code></a> (removed)
 field name drop instead of raising. <code>Aggregate.__getattr__</code> reads the same
-flag: while it is set, a call to the <code>add_&lt;name&gt;</code> or <code>remove_&lt;name&gt;</code> helper of
-a reserved association does nothing, so the child entities that the call would
-have added are not rebuilt. The list calls <code>append</code>, <code>extend</code>, <code>+=</code>, <code>remove</code>,
-<code>pop</code>, <code>clear</code> and <code>del</code> on a reserved name do nothing either, and <code>pop</code> returns
-<code>None</code>. A handler that reads, compares or reorders the list, as <code>len()</code>,
-iteration and <code>sort()</code> do, gets an <code>AttributeError</code>. <code>get_one_from_&lt;name&gt;</code> and
-<code>filter_&lt;name&gt;</code> raise it too. The live <code>raise_()</code> path calls <code>_apply_handler()</code>
-directly and never sets the flag, so a live write, list call or helper call on
-a removed field still raises.</p>
+flag: while it is set, the list calls <code>append</code>, <code>extend</code>, <code>+=</code>, <code>remove</code>, <code>pop</code>,
+<code>clear</code> and <code>del</code> on a reserved name do nothing, and <code>pop</code> returns <code>None</code>. The
+child entities that those calls would have added are not rebuilt. Reading,
+comparing or reordering the list, as <code>len()</code>, iteration, <code>==</code> and <code>sort()</code> do,
+raises an <code>AttributeError</code> that names the field. <code>is None</code> and <code>isinstance()</code> on
+the name return <code>False</code>. The live <code>raise_()</code> path calls
+<code>_apply_handler()</code> directly and never sets the flag, so a live write or list call
+on a removed field still raises.</p>
 <h2 id="aggregate-construction">Aggregate Construction</h2>
 <h3 id="_create_for_reconstitution"><code>_create_for_reconstitution()</code></h3>
 <p>Creates a blank aggregate instance for event replay. It uses <code>__new__</code> to skip
@@ -3734,7 +3733,6 @@ method takes these steps:</p>
 </ul>
 </li>
 <li>Sets each shadow field that holds another element's identifier to <code>None</code></li>
-<li>Sets up the methods of each <code>list[Child]</code> field (<code>add_*</code>, <code>remove_*</code>, etc.)</li>
 <li>Discovers invariants from the MRO</li>
 </ol>
 <p><code>_create_for_reconstitution()</code> calls no other factory and generates no identity. A
@@ -3894,9 +3892,8 @@ on an ES aggregate, the framework skips the database query. With no children, a
 <code>list[Child]</code> field reads as an empty list, and a <code>Child | None</code> field reads as
 <code>None</code>. <code>Association.__get__</code> makes this check.</p>
 <p>An <code>@apply</code> handler changes the child entities of an ES aggregate. It assigns a
-child entity field, calls the <code>add_&lt;name&gt;</code> or <code>remove_&lt;name&gt;</code> helper of
-a <code>list[Child]</code> field, or calls a method such as <code>append</code> on the field's list.
-On an aggregate that is already built, each of these raises
+child entity field, or calls a method such as <code>append</code> on the list of a
+<code>list[Child]</code> field. On an aggregate that is already built, each of these raises
 <code>IncorrectUsageError</code> outside an <code>@apply</code> handler.</p>
 <h2 id="event-upcasting">Event Upcasting</h2>
 <p>When the event store contains events from older schema versions, the upcasting

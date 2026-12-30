@@ -3007,7 +3007,7 @@ builds an <code>Order</code>, calls a method and asserts the resulting state:</p
             <span class="n">status</span><span class="o">=</span><span class="s2">"draft"</span><span class="p">,</span>
             <span class="n">total</span><span class="o">=</span><span class="mf">50.0</span><span class="p">,</span>
         <span class="p">)</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">add_items</span><span class="p">(</span>
+        <span class="n">order</span><span class="o">.</span><span class="n">items</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
             <span class="n">OrderItem</span><span class="p">(</span>
                 <span class="n">product_id</span><span class="o">=</span><span class="s2">"prod-1"</span><span class="p">,</span>
                 <span class="n">quantity</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>

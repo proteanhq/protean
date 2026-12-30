@@ -177,11 +177,11 @@ Inside an active Unit of Work, the changes are written in its transaction and co
 | ------- | ------------------- |
 | `Any`   | The item passed in. |
 
-| RAISES                | DESCRIPTION                                                                                                                                                                                                                                    |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError` | The aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that a HasOne assignment, add\_<field>() or remove\_<field>() runs. No row is written. |
-| `ValidationError`     | A new object in a HasOne field has the identity of the stored child, and an invariant fails without the stored entities that the save deletes. No row is written.                                                                              |
-| `TransactionError`    | The active Unit of Work started in another domain, or no Unit of Work is active and another domain's context is. No row is written.                                                                                                            |
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | The aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that a HasOne assignment or a change to a child list runs. No row is written. |
+| `ValidationError`     | A new object in a HasOne field has the identity of the stored child, and an invariant fails without the stored entities that the save deletes. No row is written.                                                                     |
+| `TransactionError`    | The active Unit of Work started in another domain, or no Unit of Work is active and another domain's context is. No row is written.                                                                                                   |
 
 Source code in `src/protean/core/repository.py`
 
@@ -200,8 +200,7 @@ def add(self, item: Any) -> Any:
         IncorrectUsageError: The aggregate is inside an open ``atomic_change``
             block. Also raised inside a ``pre`` invariant that a write to the
             aggregate runs, and inside a ``post`` invariant that a ``HasOne``
-            assignment, ``add_<field>()`` or ``remove_<field>()`` runs. No row is
-            written.
+            assignment or a change to a child list runs. No row is written.
         ValidationError: A new object in a ``HasOne`` field has the identity of
             the stored child, and an invariant fails without the stored
             entities that the save deletes. No row is written.

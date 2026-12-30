@@ -5457,10 +5457,6 @@ both classes have a <a href="../../fields/defining-fields/#computed-fields"><cod
 method. Protean names both copies <code>abc.MoneyValueObject</code>. When their fields are the
 same, the file defines the type once, and both fields refer to that definition.
 When their fields differ, the generator raises <code>ValueError</code>.</p>
-<p>The same rule covers a value object that Protean built and a registered one with
-its name, such as a class you register from <code>value_object_from_entity(Item)</code>. When
-one file holds both, it defines the type and does not refer to the registered
-value object's own file.</p>
 <h5 id="cycles">Cycles</h5>
 <p>Value objects or entities that refer to each other form a cycle, such as two
 entities that hold each other as child entities. A JSON Schema

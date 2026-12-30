@@ -182,8 +182,6 @@ Protean's own repository ships this configuration in its `.vscode/settings.json`
 
 - **`abstract` and `auto_add_id_field` as a name**: The plugin reads only the literal `abstract=True` or `auto_add_id_field=False` in the class statement. A name or an expression in its place still adds the `id`.
 
-- **`add_<field>` and the other child methods**: mypy reports a call such as `order.add_items(item)` as an unknown attribute, for a child list declared by its annotation. Call the list methods, as in `order.items.append(item)`.
-
 - **Autocomplete for added members**: The plugin adds `id` for mypy only. IDE engines that do not run the plugin, such as Pylance, may not show it in suggestions.
 
 - **Identifiers the plugin does not detect**: The plugin reads only the top-level statements of the class's own body. It detects only a field call with the literal `identifier=True`. When the plugin misses an identifier, mypy accepts `id` on the element. At runtime, the element has no `id` unless that is the identifier's name. The plugin misses these identifiers:

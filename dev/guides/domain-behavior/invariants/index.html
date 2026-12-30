@@ -5245,9 +5245,11 @@ withdrawal:</p>
 </ol>
 <p>If a method changes two fields and the second change breaks a post-invariant, the
 first change stays.</p>
-<p>A <code>pre</code> invariant can itself change the aggregate. When the assignment, or the
-<code>add_&lt;field&gt;()</code>, <code>remove_&lt;field&gt;()</code> or list call that ran it, then fails, Protean
-undoes those changes too. They include a field the invariant deleted with <code>del</code>.
+<p>A <code>pre</code> invariant can itself change the aggregate. When the assignment or the list
+call that ran it then fails, Protean undoes those changes too. It also undoes what
+a <code>post</code> invariant changed during a failed list call or a failed assignment to a
+child list field or a single child field. These changes include a field the
+invariant deleted with <code>del</code>.
 Protean also discards the events raised on the aggregate during the failed write.
 The events stay when a <code>post</code> invariant saved the aggregate in that write and the
 save was not rolled back before the write failed.
@@ -5260,11 +5262,11 @@ Two kinds of change stay:</p>
 <p>Rollback applies to every kind of field, on the aggregate and on its child
 entities: plain fields, value object fields with their embedded attributes,
 a child entity's parent object with its <code>&lt;parent&gt;_id</code> attribute, and child
-entity fields. A failed <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> call is undone
-the same way, including the removal of the child's own children. So is a failed
-list call on a <code>list[Child]</code> field, such as <code>order.items.append(item)</code>. The
-assignment is also undone when an invariant fails with an error other than
-<code>ValidationError</code>, such as a <code>TypeError</code> from comparing <code>None</code>.</p>
+entity fields. A failed list call on a <code>list[Child]</code> field, such as
+<code>order.items.append(item)</code>, is undone the same way. A failed <code>remove</code> also
+restores the child's own children. The assignment is also undone when an invariant
+fails with an error other than <code>ValidationError</code>, such as a <code>TypeError</code> from
+comparing <code>None</code>.</p>
 <p>A change made to a list, dict or set field in place, such as
 <code>self.tags.append("x")</code>, <code>self.tags += ["x"]</code> or <code>self.labels.add("x")</code>, counts
 as an assignment of the changed value. When a check fails, the call raises
@@ -5317,8 +5319,8 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 runs the item's field checks and the transition checks of its <code>Enum</code> fields. Its <code>pre</code> and
 <code>post</code> invariants wait, because they can read the parent through <code>self.order</code>.</p>
 <p>The <code>post</code> invariants first run when the item joins the order. The item joins
-through the <code>Order</code> constructor, <code>add_items()</code>, a list call such as
-<code>order.items.append(item)</code> or an assignment. The <code>pre</code> invariants first run
+through the <code>Order</code> constructor, a list call such as <code>order.items.append(item)</code>
+or an assignment. The <code>pre</code> invariants first run
 before the next change to the order. This example adds an item that fails a
 <code>post</code> invariant:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>

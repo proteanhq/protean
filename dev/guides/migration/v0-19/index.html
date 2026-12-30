@@ -6000,6 +6000,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#generated-child-methods-and-valueobjectfromentity-are-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generated child methods and ValueObjectFromEntity are removed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Generated child methods and ValueObjectFromEntity are removed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#differences-between-the-old-methods-and-the-list-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Differences between the old methods and the list calls
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8317,6 +8345,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#generated-child-methods-and-valueobjectfromentity-are-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generated child methods and ValueObjectFromEntity are removed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Generated child methods and ValueObjectFromEntity are removed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#differences-between-the-old-methods-and-the-list-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Differences between the old methods and the list calls
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8498,6 +8554,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#a-load-checks-every-stored-value">A load checks every stored value</a></li>
 <li><a href="#a-child-with-via-stores-one-link-to-its-parent">A child with <code>via</code> stores one link to its parent</a></li>
 <li><a href="#an-event-sourced-rebuild-checks-the-state-after-the-last-event">An event-sourced rebuild checks the state after the last event</a></li>
+<li><a href="#generated-child-methods-and-valueobjectfromentity-are-removed">Generated child methods and <code>ValueObjectFromEntity</code> are removed</a></li>
 </ul>
 </li>
 <li><strong>Check the change tables.</strong> Each row under <a href="#changes">Changes</a> names what
@@ -8546,7 +8603,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-save-inside-atomic_change-raises">A save inside <code>atomic_change</code> raises</strong></td>
-<td><code>repository.add()</code>, <code>DAO.save()</code>, <code>DAO.save_if_absent()</code> and <code>DAO.update()</code> raise <code>IncorrectUsageError</code> when the aggregate has an <code>atomic_change</code> block open, for the aggregate and for any of its child entities. <code>UnitOfWork.commit()</code> raises it for a saved aggregate with a block open, and the Unit of Work stays in progress. No row or event is written. A save of the aggregate raises the same error inside an <code>@invariant.pre</code> method that a field assignment, a list call on a child list field, <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> runs. It also raises inside an <code>@invariant.post</code> method that <code>add_&lt;field&gt;()</code>, <code>remove_&lt;field&gt;()</code> or an assignment to a single child field runs. <code>UnitOfWork.commit()</code> raises it inside the same methods for a saved aggregate.</td>
+<td><code>repository.add()</code>, <code>DAO.save()</code>, <code>DAO.save_if_absent()</code> and <code>DAO.update()</code> raise <code>IncorrectUsageError</code> when the aggregate has an <code>atomic_change</code> block open, for the aggregate and for any of its child entities. <code>UnitOfWork.commit()</code> raises it for a saved aggregate with a block open, and the Unit of Work stays in progress. No row or event is written. A save of the aggregate raises the same error inside an <code>@invariant.pre</code> method that a field assignment or a list call on a child list field runs. It also raises inside an <code>@invariant.post</code> method that a list call on a child list field, or an assignment to a child list field or a single child field, runs. <code>UnitOfWork.commit()</code> raises it inside the same methods for a saved aggregate.</td>
 <td>Move the save or the commit after the <code>atomic_change</code> block exits, and out of the invariant into the code that changes the aggregate. Check aggregate enrichers and <code>@apply</code> handlers that save the aggregate, because Protean runs both inside a block.</td>
 </tr>
 <tr>
@@ -8776,7 +8833,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-save-removes-children-from-a-list-field-before-it-writes-edited-ones">A save removes children from a list field before it writes edited ones</strong></td>
-<td>For each child list field of one parent object, a save makes its deletes first, then writes the edited children in the order the field holds them, then writes the added children. An edited child can take a <code>unique=True</code> value from a child that the same save deletes from the same field of the same parent object. In 0.18, that save raised a unique-constraint error on a SQL database. A child that you edit and also pass to <code>add_&lt;field&gt;</code> of the field that holds it is saved once. In 0.18, the repository saved it twice. On a SQL database, an edited child cannot take a <code>unique=True</code> value that a later child in the field frees in the same save. The database raises its unique-constraint error. In 0.18, that save could succeed when your code held the SQLAlchemy rows of both children in the session and the later child had the lower identifier. The memory and Elasticsearch databases have no unique constraint, so they store both changes unless the unique field holds a value object. For a value object, the save raises <code>ValidationError</code> on every database.</td>
+<td>For each child list field of one parent object, a save makes its deletes first, then writes the edited children in the order the field holds them, then writes the added children. An edited child can take a <code>unique=True</code> value from a child that the same save deletes from the same field of the same parent object. In 0.18, that save raised a unique-constraint error on a SQL database. A child that you edit and also assign again to the field that holds it is saved once. In 0.18, the repository saved a child twice when you edited it and passed it to <code>add_&lt;field&gt;</code>. On a SQL database, an edited child cannot take a <code>unique=True</code> value that a later child in the field frees in the same save. The database raises its unique-constraint error. In 0.18, that save could succeed when your code held the SQLAlchemy rows of both children in the session and the later child had the lower identifier. The memory and Elasticsearch databases have no unique constraint, so they store both changes unless the unique field holds a value object. For a value object, the save raises <code>ValidationError</code> on every database.</td>
 <td>Merge the two saves if your code saves the removal first to free the value. When an edited child takes a value from a later child, change the later child and save the aggregate, then change the other child and save again.</td>
 </tr>
 <tr>
@@ -8806,7 +8863,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-failed-write-undoes-the-changes-of-its-pre-invariants">A failed write undoes the changes of its <code>pre</code> invariants</strong></td>
-<td>When a write to an aggregate or its child entity fails a check, the field and association changes that an <code>@invariant.pre</code> method made for that write, including a field it deleted, are undone too. The events raised on the aggregate during the failed write are discarded. They stay when an <code>@invariant.post</code> method saved the aggregate in that write and the save was not rolled back before the write failed. A change that the method made to another aggregate stays. So does a change it made when an <code>atomic_change</code> block started.</td>
+<td>When a write to an aggregate or its child entity fails a check, the field and association changes that an <code>@invariant.pre</code> method made for that write, including a field it deleted, are undone too. When a change to a child list fails, the changes that an <code>@invariant.post</code> method made to the aggregate and its child entities are undone as well. The events raised on the aggregate during the failed write are discarded. They stay when an <code>@invariant.post</code> method saved the aggregate in that write and the save was not rolled back before the write failed. A change that the method made to another aggregate stays. So does a change it made when an <code>atomic_change</code> block started.</td>
 <td>Make a change or raise an event that must outlast a failed write in a separate step before that write.</td>
 </tr>
 <tr>
@@ -8816,7 +8873,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-shallow-copy-of-an-aggregate-has-its-own-state-and-events">A shallow copy of an aggregate has its own state and events</strong></td>
-<td>On a copy from <code>copy.copy(order)</code> or <code>order.model_copy()</code>, a write to the copy itself that breaks an invariant raises <code>ValidationError</code>. A new value for a simple field on the copy no longer marks <code>order</code> changed, and an event raised on the copy no longer reaches <code>order</code>. <code>add_&lt;field&gt;()</code> and <code>remove_&lt;field&gt;()</code> on the copy no longer change which children <code>order</code> holds in memory. The copy still holds the same child entities, so a change to one of these children shows on both. <code>order</code> stays the root of each child, and adding or assigning a shared child to the copy raises <code>IncorrectUsageError</code>. A write to a shared child therefore runs the invariants of <code>order</code>, and an event raised through a shared child goes to <code>order</code>. Saving the copy does not store that event. On a copy of an event-sourced aggregate, an <code>@apply</code> method that changes a field of a shared child raises <code>IncorrectUsageError</code>. An annotated field such as <code>list[Item]</code> with <code>via</code> can add a second link to a child class that another field of the aggregate holds. Removing a shared child of that class from the copy then clears the child's link to <code>order</code>. The next save of <code>order</code> stores the cleared link.</td>
+<td>On a copy from <code>copy.copy(order)</code> or <code>order.model_copy()</code>, a write to the copy itself that breaks an invariant raises <code>ValidationError</code>. A new value for a simple field on the copy no longer marks <code>order</code> changed, and an event raised on the copy no longer reaches <code>order</code>. A list call on the copy, such as <code>copied.items.append(item)</code>, does not change which children <code>order</code> holds in memory. The copy still holds the same child entities, so a change to one of these children shows on both. <code>order</code> stays the root of each child, and adding or assigning a shared child to the copy raises <code>IncorrectUsageError</code>. A write to a shared child therefore runs the invariants of <code>order</code>, and an event raised through a shared child goes to <code>order</code>. Saving the copy does not store that event. On a copy of an event-sourced aggregate, an <code>@apply</code> method that changes a field of a shared child raises <code>IncorrectUsageError</code>. An annotated field such as <code>list[Item]</code> with <code>via</code> can add a second link to a child class that another field of the aggregate holds. Removing a shared child of that class from the copy then clears the child's link to <code>order</code>. The next save of <code>order</code> stores the cleared link.</td>
 <td>Change <code>order</code> itself, and raise its events on it, where the code relied on the copy to do so. Use <code>copy.deepcopy(order)</code> when the code changes children, removes them, or raises events through them on the copy. Wrap a series of writes to the fields of the copy that passes only as a whole in <code>atomic_change(copy)</code>.</td>
 </tr>
 <tr>
@@ -8827,7 +8884,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="model_copyupdate-refuses-a-hasone-or-hasmany-field"><code>model_copy(update=...)</code> refuses a <code>HasOne</code> or <code>HasMany</code> field</strong></td>
 <td><code>order.model_copy(update={"lines": [...]})</code> raises <code>IncorrectUsageError</code> when <code>lines</code> is a <code>HasOne</code> or <code>HasMany</code> field. In 0.18, the call returned a copy with the old children and dropped the new value. The error covers aggregates and child entities, for a shallow and a deep copy. An <code>@apply</code> method that makes this call raises the error too, also on replay, so an event stream that loads in 0.18 can fail to load.</td>
-<td>Remove the field name from <code>update</code>. Then assign the field on the copy, as in <code>copied.lines = [...]</code>, or call <code>add_&lt;field&gt;()</code> for a <code>HasMany</code> field. When the code keeps or changes existing children on the copy of an aggregate that is not event-sourced, make the copy with <code>copy.deepcopy(order)</code>. Build the new list from the children of the copy, as in <code>copied.lines = [*copied.lines, new_line]</code>. The assignment raises <code>IncorrectUsageError</code> when the list holds children of <code>order</code>. On a copy of an aggregate that is not event-sourced, or of one of its entities, a <code>frozen</code> association refuses both changes with <code>ValidationError</code>, so pass its children when you construct the object. An <code>@apply</code> method can make these changes on a shallow copy of a child entity that its aggregate holds, also to a <code>frozen</code> association, and only with new children. To keep existing children, call <code>add_&lt;field&gt;()</code> for the new ones. A deep copy of that entity and every copy of the aggregate refuse the changes, so change the children on <code>self</code> instead. Outside an <code>@apply</code> method, every copy of an event-sourced aggregate or its entities refuses the changes, so raise an event and change the children in its <code>@apply</code> method.</td>
+<td>Remove the field name from <code>update</code>. Then assign the field on the copy, as in <code>copied.lines = [...]</code>, or call <code>append</code> on a child list, as in <code>copied.lines.append(new_line)</code>. When the code keeps or changes existing children on the copy of an aggregate that is not event-sourced, make the copy with <code>copy.deepcopy(order)</code>. Build the new list from the children of the copy, as in <code>copied.lines = [*copied.lines, new_line]</code>. The assignment raises <code>IncorrectUsageError</code> when the list holds children of <code>order</code>. On a copy of an aggregate that is not event-sourced, or of one of its entities, a <code>frozen</code> association refuses both changes with <code>ValidationError</code>, so pass its children when you construct the object. An <code>@apply</code> method can make these changes on a shallow copy of a child entity that its aggregate holds, also to a <code>frozen</code> association, and only with new children. To keep existing children, call <code>append</code> for the new ones. A deep copy of that entity and every copy of the aggregate refuse the changes, so change the children on <code>self</code> instead. Outside an <code>@apply</code> method, every copy of an event-sourced aggregate or its entities refuses the changes, so raise an event and change the children in its <code>@apply</code> method.</td>
 </tr>
 <tr>
 <td><strong id="a-field-typed-by-a-type-statement-gets-a-typed-column">A field typed by a <code>type</code> statement gets a typed column</strong></td>
@@ -8953,7 +9010,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="the-ir-schema-is-now-v050-and-a-fields-kind-follows-what-it-holds">The IR schema is now v0.5.0, and a field's kind follows what it holds</strong></td>
-<td><code>protean ir check</code> reports a version mismatch and exits 3, and the <code>protean-check-staleness</code> hook fails. Field entries change <code>kind</code> and <code>type</code> by the <a href="#ir-field-entries-before-and-after">kind and type table</a>. A field that accepts <code>None</code> carries <code>"nullable": true</code>. <code>invariants.pre</code> and <code>invariants.post</code> hold <code>{"name", "hash"}</code> entries in place of method names. A field annotated with an <code>Enum</code> carries <code>choices</code> and <code>enum_type</code>, and a <code>has_many</code> field carries its declared <code>min_length</code> and <code>max_length</code>, so <code>protean ir diff</code> against a v0.4.0 baseline lists changed attributes on those fields. On an aggregate, an entity, a value object or an event, it reports each added <code>choices</code> or length as a breaking <code>field_check_tightened</code> when the field's type stays the same. The exception is the <code>max_length</code> of 36 on an <code>auto()</code> identifier or on the added <code>id</code>, which it does not report when the baseline records the field with the type <code>Auto</code> and meets the conditions in <a href="../../../reference/compatibility/#comparing-with-an-older-ir">Comparing with an older IR</a>. A field annotated with an <code>Enum</code> of <code>int</code> values changes from <code>String</code> to <code>Integer</code>, so it reports only a breaking <code>field_type_changed</code>. A value object held by a list or set on a command, an event or a value object joins a cluster. Against a v0.4.0 baseline, <code>protean ir diff</code> reports a breaking <code>field_type_changed</code> for each other type or value type that names another value, such as the type <code>String</code> to <code>UUID</code> or the value type <code>time</code> to <code>Time</code>, and a breaking <code>element_removed</code> for each value object that moves into a cluster. A field of type <code>Text</code>, <code>Status</code> or <code>Identifier</code> in the baseline compares as the type it is stored as, so a change such as <code>Text</code> to <code>String</code> is not reported. A field of type <code>Auto</code> in the baseline compares as <code>String</code>. The <code>int</code> field that replaces an <code>Auto(increment=True)</code> field therefore reports a breaking <code>field_type_changed</code>. An <code>auto(identifier=True)</code> field annotated <code>int</code> or <code>uuid.UUID</code> that replaces an <code>Auto(identifier=True)</code> field reports it too. An identifier field of type <code>Identifier</code> in the baseline, and the added <code>id</code>, compare as the type that the domain's <code>identity_type</code> gives. In a domain whose <code>identity_type</code> is <code>integer</code> or <code>uuid</code>, an <code>Identifier(identifier=True)</code> that becomes a <code>str</code> identifier reports a breaking <code>field_type_changed</code>, because the v0.5.0 IR records it as <code>String</code>. Under <code>strictness = "strict"</code>, it exits 1 and the <code>protean-check-compat</code> hook fails. <code>protean check</code> can report new <code>UNBOUNDED_INDEXED_STRING</code> warnings for an indexed field annotated with an <code>Enum</code> of <code>str</code> values, or a <code>bytes</code> field, each with no <code>max_length</code>. An <code>auto()</code> identifier that holds generated UUID text gets no warning, because the IR records <code>max_length: 36</code> for it. An indexed field annotated with an <code>Enum</code> of <code>int</code> values no longer gets the warning. On a domain whose <code>identity_type</code> is <code>integer</code>, <code>protean schema generate</code> writes the added <code>id</code> of an aggregate, an entity or a projection, the copy of the added <code>id</code> in a fact event or in a value object built with <code>value_object_from_entity()</code>, and each <code>auto()</code> field annotated <code>int</code>, as an integer: <code>integer</code> in JSON Schema, <code>long</code> in Avro and <code>int64</code> in Protobuf. In 0.18 it wrote the added <code>id</code> as a string, and the JSON Schema rejected the payload. Avro <code>long</code> and Protobuf <code>int64</code> hold 64 bits. On the <code>uuid</code> identity strategy, a generated integer has up to 128 bits and fails to encode in either format. In JSON Schema, <code>maxLength</code> 36 is new on an identifier of an aggregate, an entity or a projection that declares no <code>max_length</code> and gets its value from the <code>uuid</code> identity strategy. It applies to the added <code>id</code>, an <code>Auto</code> identifier and an <code>Identifier</code> identifier when the <code>identity_type</code> is <code>string</code>, and to each <code>auto()</code> identifier annotated <code>str</code>. An added <code>id</code> that holds a <code>uuid.UUID</code> gets the <code>uuid</code> format in JSON Schema and the <code>uuid</code> logical type in Avro. <code>protean schema generate</code> writes a <code>uuid.UUID</code> field with the <code>uuid</code> format, a <code>bytes</code> field with <code>base64</code> encoding, and a set as an array of unique items. <code>--format avro</code> gives a <code>uuid.UUID</code> field the <code>uuid</code> logical type, and <code>--format protobuf</code> writes a <code>bytes</code> field as <code>bytes</code> and a typed <code>dict</code> of scalars as a map of the value's Protobuf type, such as <code>map&lt;string, int64&gt;</code> for <code>dict[str, int]</code>.</td>
+<td><code>protean ir check</code> reports a version mismatch and exits 3, and the <code>protean-check-staleness</code> hook fails. Field entries change <code>kind</code> and <code>type</code> by the <a href="#ir-field-entries-before-and-after">kind and type table</a>. A field that accepts <code>None</code> carries <code>"nullable": true</code>. <code>invariants.pre</code> and <code>invariants.post</code> hold <code>{"name", "hash"}</code> entries in place of method names. A field annotated with an <code>Enum</code> carries <code>choices</code> and <code>enum_type</code>, and a <code>has_many</code> field carries its declared <code>min_length</code> and <code>max_length</code>, so <code>protean ir diff</code> against a v0.4.0 baseline lists changed attributes on those fields. On an aggregate, an entity, a value object or an event, it reports each added <code>choices</code> or length as a breaking <code>field_check_tightened</code> when the field's type stays the same. The exception is the <code>max_length</code> of 36 on an <code>auto()</code> identifier or on the added <code>id</code>, which it does not report when the baseline records the field with the type <code>Auto</code> and meets the conditions in <a href="../../../reference/compatibility/#comparing-with-an-older-ir">Comparing with an older IR</a>. A field annotated with an <code>Enum</code> of <code>int</code> values changes from <code>String</code> to <code>Integer</code>, so it reports only a breaking <code>field_type_changed</code>. A value object held by a list or set on a command, an event or a value object joins a cluster. Against a v0.4.0 baseline, <code>protean ir diff</code> reports a breaking <code>field_type_changed</code> for each other type or value type that names another value, such as the type <code>String</code> to <code>UUID</code> or the value type <code>time</code> to <code>Time</code>, and a breaking <code>element_removed</code> for each value object that moves into a cluster. A field of type <code>Text</code>, <code>Status</code> or <code>Identifier</code> in the baseline compares as the type it is stored as, so a change such as <code>Text</code> to <code>String</code> is not reported. A field of type <code>Auto</code> in the baseline compares as <code>String</code>. The <code>int</code> field that replaces an <code>Auto(increment=True)</code> field therefore reports a breaking <code>field_type_changed</code>. An <code>auto(identifier=True)</code> field annotated <code>int</code> or <code>uuid.UUID</code> that replaces an <code>Auto(identifier=True)</code> field reports it too. An identifier field of type <code>Identifier</code> in the baseline, and the added <code>id</code>, compare as the type that the domain's <code>identity_type</code> gives. In a domain whose <code>identity_type</code> is <code>integer</code> or <code>uuid</code>, an <code>Identifier(identifier=True)</code> that becomes a <code>str</code> identifier reports a breaking <code>field_type_changed</code>, because the v0.5.0 IR records it as <code>String</code>. Under <code>strictness = "strict"</code>, it exits 1 and the <code>protean-check-compat</code> hook fails. <code>protean check</code> can report new <code>UNBOUNDED_INDEXED_STRING</code> warnings for an indexed field annotated with an <code>Enum</code> of <code>str</code> values, or a <code>bytes</code> field, each with no <code>max_length</code>. An <code>auto()</code> identifier that holds generated UUID text gets no warning, because the IR records <code>max_length: 36</code> for it. An indexed field annotated with an <code>Enum</code> of <code>int</code> values no longer gets the warning. On a domain whose <code>identity_type</code> is <code>integer</code>, <code>protean schema generate</code> writes the added <code>id</code> of an aggregate, an entity or a projection, the copy of the added <code>id</code> in a fact event, and each <code>auto()</code> field annotated <code>int</code>, as an integer: <code>integer</code> in JSON Schema, <code>long</code> in Avro and <code>int64</code> in Protobuf. In 0.18 it wrote the added <code>id</code> as a string, and the JSON Schema rejected the payload. Avro <code>long</code> and Protobuf <code>int64</code> hold 64 bits. On the <code>uuid</code> identity strategy, a generated integer has up to 128 bits and fails to encode in either format. In JSON Schema, <code>maxLength</code> 36 is new on an identifier of an aggregate, an entity or a projection that declares no <code>max_length</code> and gets its value from the <code>uuid</code> identity strategy. It applies to the added <code>id</code>, an <code>Auto</code> identifier and an <code>Identifier</code> identifier when the <code>identity_type</code> is <code>string</code>, and to each <code>auto()</code> identifier annotated <code>str</code>. An added <code>id</code> that holds a <code>uuid.UUID</code> gets the <code>uuid</code> format in JSON Schema and the <code>uuid</code> logical type in Avro. <code>protean schema generate</code> writes a <code>uuid.UUID</code> field with the <code>uuid</code> format, a <code>bytes</code> field with <code>base64</code> encoding, and a set as an array of unique items. <code>--format avro</code> gives a <code>uuid.UUID</code> field the <code>uuid</code> logical type, and <code>--format protobuf</code> writes a <code>bytes</code> field as <code>bytes</code> and a typed <code>dict</code> of scalars as a map of the value's Protobuf type, such as <code>map&lt;string, int64&gt;</code> for <code>dict[str, int]</code>.</td>
 <td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>). Update each tool that reads <code>kind</code> or <code>type</code> from the IR by the <a href="#ir-field-entries-before-and-after">kind and type table</a>. Update each tool that reads invariant names to read <code>name</code> from each entry. Review each break that <code>protean ir diff</code> reports against the <a href="#ir-field-entries-before-and-after">kind and type table</a>. Give each newly flagged indexed field a <code>max_length</code>, and take a flagged <code>bytes</code> field out of the index. Register the new generated schemas with every registry and consumer that holds the old ones, including the schema of each element with an integer identifier. For Avro or Protobuf with an integer identifier, use an identity function that returns integers of at most 64 bits (<a href="../../../reference/configuration/#identity_type"><code>identity_type</code></a>).</td>
 </tr>
 <tr>
@@ -8993,8 +9050,8 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-fact-events-schemas-list-the-fields-of-each-child-entity">A fact event's schemas list the fields of each child entity</strong></td>
-<td><code>protean schema generate</code> lists the fields of each child entity in the schemas of a fact event. In 0.18, those definitions were empty, such as <code>message ItemValueObject { }</code>. A command or event field annotated with a class that <code>value_object_from_entity()</code> returns gets a definition with the entity's fields. In 0.18, the schemas wrote a single value as a string. For a list or dict of them, the 0.18 JSON Schema gave no item or value schema, and the Avro and Protobuf schemas wrote each item or value as a string. The IR entry of each such field gains a <code>fields</code> map, so the committed <code>.protean/ir.json</code> is out of date. <code>protean ir diff</code> between two IRs that hold these maps <a href="../../../reference/compatibility/#value-objects-built-from-an-entity">reports a changed child field</a> on the fact event, command or event too. When one schema would define two of these value objects with the same fully qualified name and different fields, generation fails with a <code>ValueError</code> that asks for distinct names.</td>
-<td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>). Register the new generated schemas with every registry and consumer that holds the old ones. Rename one of two entities that share a class name. For two copies of one entity, pass <code>name</code> to <code>value_object_from_entity()</code>.</td>
+<td><code>protean schema generate</code> lists the fields of each child entity in the schemas of a fact event. In 0.18, those definitions were empty, such as <code>message ItemValueObject { }</code>. The IR entry of each such field gains a <code>fields</code> map, so the committed <code>.protean/ir.json</code> is out of date. <code>protean ir diff</code> between two IRs that hold these maps <a href="../../../reference/compatibility/#value-objects-built-from-an-entity">reports a changed child field</a> on the fact event too. When one schema would define two of these value objects with the same fully qualified name and different fields, generation fails with a <code>ValueError</code> that asks for distinct names.</td>
+<td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>). Register the new generated schemas with every registry and consumer that holds the old ones. Rename one of two entities that share a class name.</td>
 </tr>
 <tr>
 <td><strong id="value-objects-held-by-a-dict-on-a-message-or-by-another-value-object-join-a-cluster">Value objects held by a <code>dict</code> on a message or by another value object join a cluster</strong></td>
@@ -9267,12 +9324,12 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-hasmany-field-records-changes-to-its-list">A child list field records changes to its list</strong></td>
-<td>Assigning a list to a <code>list[X]</code> field of child entities replaces the children. 0.18 added the assigned children to the current ones. <code>append</code>, <code>extend</code>, <code>+=</code>, <code>remove</code>, <code>pop</code>, <code>clear</code> and <code>del</code> on the list add and remove stored children, and run the invariants. 0.18 changed the list in memory and saved nothing. <code>insert</code>, <code>sort</code>, <code>reverse</code>, <code>*=</code>, <code>items[i] = x</code> and a slice assignment raise <code>NotSupportedError</code>. <code>append</code>, <code>extend</code> and <code>+=</code> raise <code>IncorrectUsageError</code> for a child that the list holds. Those three and an assignment raise it for another object with the identity of a held child, and for a child given twice. <code>add_&lt;field&gt;()</code> and <code>remove_&lt;field&gt;()</code> change the list in place, where 0.18 built a new list. A loop over <code>order.items</code> that calls <code>order.remove_items(item)</code> therefore skips children and raises no error. During replay, a name in <code>reserved</code>, such as <code>self.items</code>, now returns a stand-in. <code>append</code>, <code>extend</code>, <code>+=</code>, <code>remove</code>, <code>pop</code>, <code>clear</code> and <code>del</code> on it do nothing, and code that reads it, such as a loop or <code>or</code>, raises <code>AttributeError</code>. <code>hasattr(self, "items")</code> is now true there.</td>
-<td>To keep the current children, call <code>append</code>, <code>extend</code> or <code>add_&lt;field&gt;()</code> in place of the assignment. Replace <code>insert</code> and <code>items[i] = x</code> with <code>append</code>, after a <code>remove</code> where the new child takes the place of an old one. Replace <code>sort</code> and <code>reverse</code> with <code>sorted(order.items, key=...)</code> where you read the list. Change a current child in place, and do not assign a copy of it. To edit a list without changing the aggregate, copy it with <code>list(order.items)</code>. Loop over <code>list(order.items)</code> when the loop adds or removes children. In an <code>@apply</code> method of an old event, delete a guard such as <code>getattr(self, "items", None) or []</code> or <code>hasattr(self, "items")</code>, and delete the code that reads the removed list.</td>
+<td>Assigning a list to a <code>list[X]</code> field of child entities replaces the children. 0.18 added the assigned children to the current ones. <code>append</code>, <code>extend</code>, <code>+=</code>, <code>remove</code>, <code>pop</code>, <code>clear</code> and <code>del</code> on the list add and remove stored children, and run the invariants. 0.18 changed the list in memory and saved nothing. <code>insert</code>, <code>sort</code>, <code>reverse</code>, <code>*=</code>, <code>items[i] = x</code> and a slice assignment raise <code>NotSupportedError</code>. <code>append</code>, <code>extend</code> and <code>+=</code> raise <code>IncorrectUsageError</code> for a child that the list holds. Those three and an assignment raise it for another object with the identity of a held child, and for a child given twice. A loop over <code>order.items</code> that calls <code>order.items.remove(item)</code> skips children and raises no error. During replay, a name in <code>reserved</code>, such as <code>self.items</code>, now returns a stand-in. <code>append</code>, <code>extend</code>, <code>+=</code>, <code>remove</code>, <code>pop</code>, <code>clear</code> and <code>del</code> on it do nothing, and code that reads it, such as a loop or <code>or</code>, raises <code>AttributeError</code>. <code>hasattr(self, "items")</code> is now true there.</td>
+<td>To keep the current children, call <code>append</code> or <code>extend</code> in place of the assignment. Replace <code>insert</code> and <code>items[i] = x</code> with <code>append</code>, after a <code>remove</code> where the new child takes the place of an old one. Replace <code>sort</code> and <code>reverse</code> with <code>sorted(order.items, key=...)</code> where you read the list. Change a current child in place, and do not assign a copy of it. To edit a list without changing the aggregate, copy it with <code>list(order.items)</code>. Loop over <code>list(order.items)</code> when the loop adds or removes children. In an <code>@apply</code> method of an old event, delete a guard such as <code>getattr(self, "items", None) or []</code> or <code>hasattr(self, "items")</code>, and delete the code that reads the removed list.</td>
 </tr>
 <tr>
 <td><strong id="a-child-entitys-invariants-run-once-an-aggregate-holds-it">A child entity's invariants run once an aggregate holds it</strong></td>
-<td>Until an entity first joins an aggregate, building or changing it runs its field checks and <code>transitions</code> only. Its <code>@invariant.pre</code> and <code>@invariant.post</code> methods no longer run in that time. The <code>post</code> methods first run when the entity joins, through the constructor, an <code>add_&lt;field&gt;()</code> call, a list call or an assignment. The <code>pre</code> methods first run before the next change to that aggregate. The <code>ValidationError</code> has the aggregate's class as <code>location</code>, and each message keeps the key the invariant raises, such as <code>code</code> or <code>_entity</code>. A failed <code>badge={...}</code> invariant is therefore keyed <code>code</code> in place of <code>badge.code</code>. <code>from_dict</code> runs the invariants of an aggregate and its entities only after every nested entity builds and every value of the aggregate passes its field check. The <code>min_length</code>, <code>max_length</code> and <code>validators</code> rules of the aggregate's own child entity fields run with the invariants, and one error holds both failures. In create mode, an omitted required child entity field is reported with failed field checks too. A nested value object runs its own invariants when <code>from_dict</code> builds it. An entity that never joined an aggregate also runs none when its own repository loads or saves it. That repository can store a value that breaks an invariant, and loading the aggregate then raises <code>ValidationError</code>. An entity that has not joined an aggregate runs the required, length and <code>validators</code> rules of its own child fields on each <code>add_&lt;field&gt;()</code> and <code>remove_&lt;field&gt;()</code> call. An <code>@apply</code> method that calls <code>add_&lt;field&gt;()</code> on a new entity runs them in replay too, so a stored event that breaks a rule tightened later raises <code>ValidationError</code>.</td>
+<td>Until an entity first joins an aggregate, building or changing it runs its field checks and <code>transitions</code> only. Its <code>@invariant.pre</code> and <code>@invariant.post</code> methods no longer run in that time. The <code>post</code> methods first run when the entity joins, through the constructor, a list call or an assignment. The <code>pre</code> methods first run before the next change to that aggregate. The <code>ValidationError</code> has the aggregate's class as <code>location</code>, and each message keeps the key the invariant raises, such as <code>code</code> or <code>_entity</code>. A failed <code>badge={...}</code> invariant is therefore keyed <code>code</code> in place of <code>badge.code</code>. <code>from_dict</code> runs the invariants of an aggregate and its entities only after every nested entity builds and every value of the aggregate passes its field check. The <code>min_length</code>, <code>max_length</code> and <code>validators</code> rules of the aggregate's own child entity fields run with the invariants, and one error holds both failures. In create mode, an omitted required child entity field is reported with failed field checks too. A nested value object runs its own invariants when <code>from_dict</code> builds it. An entity that never joined an aggregate also runs none when its own repository loads or saves it. That repository can store a value that breaks an invariant, and loading the aggregate then raises <code>ValidationError</code>. An entity that has not joined an aggregate runs the required, length and <code>validators</code> rules of its own child fields on each list call that changes one of them. An <code>@apply</code> method that appends a child to a new entity runs them in replay too, so a stored event that breaks a rule tightened later raises <code>ValidationError</code>.</td>
 <td>Add the entity to its aggregate in a test that expects an invariant to raise. Move an <code>except ValidationError</code> from the entity's constructor to the call that adds the entity. Read the key the invariant raises in <code>messages</code>. Change an entity through its aggregate in place of its own repository. Keep a rule on a child's own child field wide enough for the stored events, or move the rule to an <code>@invariant.post</code> method.</td>
 </tr>
 <tr>
@@ -9297,18 +9354,18 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-state-stored-aggregate-refuses-a-child-of-another-aggregate">A state-stored aggregate refuses a child of another aggregate</strong></td>
-<td>Linking a child under a parent outside the aggregate object that holds the child raises <code>IncorrectUsageError</code>. The rule covers <code>add_&lt;field&gt;()</code>, an assignment to a child entity field, <code>append</code>, <code>extend</code> and <code>+=</code> on a child list, and a child passed to a constructor. It also covers a child that holds such a child, such as a shallow copy of a child with nested children. A deep copy of a child, from <code>copy.deepcopy(item)</code>, <code>item.model_copy(deep=True)</code> or <code>pickle</code>, belongs to a copy of the aggregate, so another aggregate refuses it. A child removed from its aggregate still belongs to it. Two loaded objects of one aggregate count as two aggregates, and so do an aggregate and its shallow copy. A new parent that has not joined the aggregate, as in <code>Note(tags=order.note.tags)</code>, refuses the child too. In 0.18, <code>append</code> and <code>extend</code> changed the list in memory only, and the child stayed with its aggregate. <code>+=</code> changed the child's root to the new aggregate. It changed the child's parent link only for a stored child with unsaved changes, so any other child was not saved under the new parent. The other calls moved the child to the new parent and left it in the old aggregate's field. After <code>+=</code> or one of those calls, later changes to the child skipped the old aggregate's invariants.</td>
-<td>Call <code>remove_&lt;field&gt;()</code> on the old aggregate, or set its single child field to <code>None</code>. Then add a new child built from the values of the old one, with new nested children, and leave out the old identities. To move a child inside one aggregate, remove it from its old parent, and add the new parent to the aggregate. When the child goes into a child list field, save the aggregate at this point. Without that save, the final save can raise <code>ValidationError</code>, because the row of the child still exists. Then add the child to the new parent. In place of a child from a second load of the aggregate, use the child of the object you change. In code that retries after a <code>UnitOfWork</code> rolls back, build a new child for each attempt.</td>
+<td>Linking a child under a parent outside the aggregate object that holds the child raises <code>IncorrectUsageError</code>. The rule covers an assignment to a child entity field, <code>append</code>, <code>extend</code> and <code>+=</code> on a child list, and a child passed to a constructor. It also covers a child that holds such a child, such as a shallow copy of a child with nested children. A deep copy of a child, from <code>copy.deepcopy(item)</code>, <code>item.model_copy(deep=True)</code> or <code>pickle</code>, belongs to a copy of the aggregate, so another aggregate refuses it. A child removed from its aggregate still belongs to it. Two loaded objects of one aggregate count as two aggregates, and so do an aggregate and its shallow copy. A new parent that has not joined the aggregate, as in <code>Note(tags=order.note.tags)</code>, refuses the child too. In 0.18, <code>append</code> and <code>extend</code> changed the list in memory only, and the child stayed with its aggregate. <code>+=</code> changed the child's root to the new aggregate. It changed the child's parent link only for a stored child with unsaved changes, so any other child was not saved under the new parent. <code>add_&lt;field&gt;()</code>, an assignment and a constructor moved the child to the new parent and left it in the old aggregate's field. After any of these except <code>append</code> and <code>extend</code>, later changes to the child skipped the old aggregate's invariants.</td>
+<td>Call <code>remove</code> on the child list of the old aggregate, or set its single child field to <code>None</code>. Then add a new child built from the values of the old one, with new nested children, and leave out the old identities. To move a child inside one aggregate, remove it from its old parent, and add the new parent to the aggregate. When the child goes into a child list field, save the aggregate at this point. Without that save, the final save can raise <code>ValidationError</code>, because the row of the child still exists. Then add the child to the new parent. In place of a child from a second load of the aggregate, use the child of the object you change. In code that retries after a <code>UnitOfWork</code> rolls back, build a new child for each attempt.</td>
 </tr>
 <tr>
 <td><strong id="a-new-hasone-object-with-the-stored-identity-replaces-the-stored-child">A new object with the stored identity replaces the stored child in a single child field</strong></td>
 <td>Assigning a new object such as <code>Note(id=order.note.id, text="n2")</code> to a single child field, directly or after <code>None</code>, now stores the values of the new object. The save deletes the stored child and the entities enclosed in it. It raises <code>ValidationError</code> when an invariant fails without those entities. In 0.18, the save after a direct assignment kept the row of the stored child and dropped the new values of its plain fields without an error. An entity passed in a child list field of the new object was stored beside the enclosed ones. An entity passed in a single child field replaced the enclosed one, and <code>None</code> passed there deleted it. The save after <code>None</code> and the new object raised <code>ValidationError</code>.</td>
-<td>To keep the enclosed entities, change the fields of the stored child in place, as in <code>order.note.text = "n2"</code>. You can also assign the new object first, and then add those entities to it with <code>add_&lt;field&gt;()</code> or assign them to its single child fields.</td>
+<td>To keep the enclosed entities, change the fields of the stored child in place, as in <code>order.note.text = "n2"</code>. You can also assign the new object first, and then call <code>clear()</code> on its child list and <code>extend()</code> with those entities, or assign them to its single child fields. The child list of the new object loads the enclosed entities, so <code>append</code> with no <code>clear()</code> before it raises <code>IncorrectUsageError</code> for one of their identities.</td>
 </tr>
 <tr>
 <td><strong id="a-new-hasmany-object-with-a-removed-childs-identity-replaces-the-stored-child">A new object with a removed child's identity replaces the stored child in a child list</strong></td>
 <td>Removing a stored child from a child list field and adding a new object with its identity, such as <code>Line(id=line.id, name="new")</code>, deletes the entities enclosed in the stored child. The save stores the new object with the entities you gave it, also when one of them carries the identity of an enclosed entity. In 0.18, the save kept the enclosed entities. An entity with a stored identity that you added to the new object with <code>add_&lt;field&gt;()</code>, or assigned to its single child field, was dropped without an error, and one passed in a child list field of its constructor raised <code>ValidationError</code>.</td>
-<td>To keep the enclosed entities, change the fields of the stored child in place. You can also add the new object first, and then give it those entities with <code>add_&lt;field&gt;()</code>, or assign them to its single child fields.</td>
+<td>To keep the enclosed entities, change the fields of the stored child in place. You can also add the new object first, and then call <code>clear()</code> on its child list and <code>extend()</code> with those entities, or assign them to its single child fields. The child list of the new object loads the enclosed entities, so <code>append</code> with no <code>clear()</code> before it raises <code>IncorrectUsageError</code> for one of their identities.</td>
 </tr>
 <tr>
 <td><strong id="abstract-events-and-commands-cannot-be-created">Abstract events and commands cannot be created</strong></td>
@@ -9432,7 +9489,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="an-event-sourced-aggregate-refuses-a-field-change-outside-apply">An event-sourced aggregate refuses a field change outside <code>@apply</code></strong></td>
-<td>Assigning or deleting a field of an event-sourced aggregate or one of its entities outside an <code>@apply</code> method raises <code>IncorrectUsageError</code>. So does an in-place change to a list, dict or set field, such as <code>append()</code>, and <code>model_copy(update=...)</code>. An <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> call outside an <code>@apply</code> method raises it too. So does a call that adds or removes a child through a child list, such as <code>self.items.append(item)</code>, and so does linking a child under a parent outside the aggregate that holds it or has removed it. 0.18 accepted the change, and the repository did not save it, because it stores only the aggregate's events. An identifier reassignment, a frozen-field write or an illegal status move outside <code>@apply</code> now raises <code>IncorrectUsageError</code> in place of <code>InvalidOperationError</code> or <code>ValidationError</code>. A method that sets a field and then raises an event whose <code>@apply</code> method sets the same field raises at the assignment. <code>protean check</code> reports the writes it can match in a method body as <code>ES_STATE_CHANGED_OUTSIDE_APPLY</code>.</td>
+<td>Assigning or deleting a field of an event-sourced aggregate or one of its entities outside an <code>@apply</code> method raises <code>IncorrectUsageError</code>. So does an in-place change to a list, dict or set field, such as <code>append()</code>, and <code>model_copy(update=...)</code>. So does a call that adds or removes a child through a child list, such as <code>self.items.append(item)</code>, and so does linking a child under a parent outside the aggregate that holds it or has removed it. 0.18 accepted the change, and the repository did not save it, because it stores only the aggregate's events. An identifier reassignment, a frozen-field write or an illegal status move outside <code>@apply</code> now raises <code>IncorrectUsageError</code> in place of <code>InvalidOperationError</code> or <code>ValidationError</code>. A method that sets a field and then raises an event whose <code>@apply</code> method sets the same field raises at the assignment. <code>protean check</code> reports the writes it can match in a method body as <code>ES_STATE_CHANGED_OUTSIDE_APPLY</code>.</td>
 <td>Delete the assignment when the event's <code>@apply</code> method sets the field. Otherwise raise an event and change the field in its <code>@apply</code> method. In a test, build the state by raising events.</td>
 </tr>
 <tr>
@@ -9524,7 +9581,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-field-with-choices-reads-text-as-the-field-without-them-does">A field with <code>choices</code> reads text as the field without them does</strong></td>
-<td>A <code>time</code>, <code>date</code>, <code>timedelta</code>, <code>Decimal</code>, <code>int</code>, <code>float</code>, <code>bool</code> or <code>IntEnum</code> field, or a field over another Enum that subclasses <code>int</code>, with <code>choices</code> accepts the text of a choice, such as <code>"2.0"</code> for <code>Decimal("2.00")</code>, and holds the choice. In 0.18, such text raised <code>ValidationError</code>. Fact events and <code>value_object_from_entity()</code> classes read the text of a choice too. A list item, a set item and a dict value with <code>choices</code> read text by the same rule. A list whose item type is a shared type with <code>choices</code>, such as <code>type Day = Annotated[date, field(choices=[...])]</code>, follows it too. On a model with <code>strict=True</code>, a field or an item of any of these types except <code>time</code> still refuses text. A field or an item annotated with an Enum of <code>int</code> values that does not subclass <code>int</code> still refuses text.</td>
+<td>A <code>time</code>, <code>date</code>, <code>timedelta</code>, <code>Decimal</code>, <code>int</code>, <code>float</code>, <code>bool</code> or <code>IntEnum</code> field, or a field over another Enum that subclasses <code>int</code>, with <code>choices</code> accepts the text of a choice, such as <code>"2.0"</code> for <code>Decimal("2.00")</code>, and holds the choice. In 0.18, such text raised <code>ValidationError</code>. Fact events read the text of a choice too. A list item, a set item and a dict value with <code>choices</code> read text by the same rule. A list whose item type is a shared type with <code>choices</code>, such as <code>type Day = Annotated[date, field(choices=[...])]</code>, follows it too. On a model with <code>strict=True</code>, a field or an item of any of these types except <code>time</code> still refuses text. A field or an item annotated with an Enum of <code>int</code> values that does not subclass <code>int</code> still refuses text.</td>
 <td>Change each test or caller that expects <code>ValidationError</code> for the text of a choice. To refuse text, check the type before you pass the value. See <a href="../../../reference/fields/arguments/#choices"><code>choices</code></a>.</td>
 </tr>
 <tr>
@@ -11841,10 +11898,6 @@ as the item type:</p>
   in one column, so its fields raise no error. An event-sourced aggregate and its
   entities have no table, so their fields raise no error. PostgreSQL stores a
   value with neither number exactly, and the declaration still works there.</li>
-<li><strong>A value object class from <code>value_object_from_entity()</code></strong>: A <code>Decimal</code>
-  field of the class declares neither number, even when the entity's field declares
-  both. When a stored element on MySQL, MariaDB or SQL Server embeds the class,
-  write the value object by hand and declare both.</li>
 </ul>
 <p>The field of a command or an event, and a collection item, need neither.</p>
 <h3 id="choose-the-two-numbers">Choose the two numbers</h3>
@@ -13230,11 +13283,8 @@ fields <a href="#a-constructor-refuses-a-dict-where-an-object-is-expected">also 
 <p>The column names stay in the database. A repository filter names the
 attribute by its path, as in <code>filter(shipping_address__city="Pune")</code>. See
 <a href="#queries-and-indexes-take-domain-names">Queries and indexes take domain names</a>.
-The generated
-<code>filter_&lt;children&gt;()</code> and <code>get_one_from_&lt;children&gt;()</code> methods on an aggregate
-match child attributes, so a column name there now raises <code>AttributeError</code>.
-Pass the whole value object, as in
-<code>order.get_one_from_lines(return_address=Address(city="Pune"))</code>.</p>
+To find a child by its value object, compare the whole value, as in
+<code>next(line for line in order.lines if line.return_address == Address(city="Pune"))</code>.</p>
 <p>These rules apply to every field annotated with a value object, such as
 <code>Address</code> or <code>Address | None</code>:</p>
 <ul>
@@ -13582,7 +13632,6 @@ The message names <code>from_dict</code>:</p>
   entity</li>
 <li><code>append()</code>, <code>extend()</code> and <code>+=</code> on a <code>list[Address]</code> field of an aggregate, an
   entity or a projection</li>
-<li><code>add_&lt;field&gt;()</code> on an aggregate or an entity</li>
 <li><code>replace()</code> on a value object</li>
 </ul>
 <p>A list field of a value object, an event, a command or a query refuses every
@@ -14159,8 +14208,8 @@ apply the rule, declare the field on the element class.</p>
 <code>at = datetime(2026, 1, 1)</code> on a plain mixin,
 <a href="#a-plain-value-over-an-inherited-field-keeps-the-fields-rules">replaces only the default</a>.</p>
 <p>The rule also covers the fact event class of an aggregate with
-<code>fact_events=True</code> and a value object class from <code>value_object_from_entity()</code>.
-It covers the value objects that either class holds for child entity fields too.
+<code>fact_events=True</code>. It covers the value objects that the class holds for child
+entity fields too.
 The copy of a declared field follows the rule of that field, so the copy of a field
 that skips the rule skips it too. One copy differs. When a
 Pydantic model types a field with a
@@ -14191,11 +14240,8 @@ of a copy that skips the rule stays naive.</p>
 </code></pre></div>
 <p><code>update_all()</code> and <code>claim()</code> convert each <code>datetime</code> in the list, set and dict
 fields above to UTC before they store it. A filter on one of these fields
-converts each <code>datetime</code> in its value the same way, and so does
-<code>filter_&lt;children&gt;()</code> on a parent. Each of them also parses text inside the
-collection, such as <code>["2026-01-01T09:00:00"]</code>, as the field does. On a scalar
-<code>datetime</code> field, <code>filter_&lt;children&gt;()</code> compares with <code>==</code>, so pass it an aware
-value.</p>
+converts each <code>datetime</code> in its value the same way. Each of them also parses text
+inside the collection, such as <code>["2026-01-01T09:00:00"]</code>, as the field does.</p>
 <p>SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON
 text. A row saved before the upgrade can hold a <code>datetime</code> there with no offset,
 or with an offset other than UTC. The row loads in UTC, but an <code>exact</code> or <code>in</code>
@@ -14405,8 +14451,7 @@ accepted <code>[]</code> and <code>[""]</code>, and <code>nick: str = ""</code> 
   <code>min_length</code> that declares <code>max_length=0</code> raises the same error.</li>
 <li>The IR records <code>"min_length": 1</code> on a <code>str</code> field with no <code>| None</code>, and on a
   <code>list</code>, <code>set</code> or <code>dict</code> field with no default.</li>
-<li>A fact event or a value object that <code>value_object_from_entity</code> builds keeps
-  the <code>min_length</code> of each field it copies.</li>
+<li>A fact event keeps the <code>min_length</code> of each field it copies.</li>
 <li>An annotation on a plain mixin follows the same rules when it has no value, a
   plain default or a <code>field()</code>. A plain mixin is a base class that is neither a
   Protean element nor a Pydantic model.
@@ -14854,6 +14899,154 @@ hold the values of a full replay.</p>
 <h3 id="read-an-unset-valueobjectlist-as-none">Read an unset <code>ValueObjectList</code> as <code>None</code></h3>
 <p><code>to_dict()</code> returns <code>None</code> for a <code>ValueObjectList</code> field that holds no value. In 0.18,
 it raised <code>TypeError</code>. Update code that catches the <code>TypeError</code>.</p>
+<hr />
+<h2 id="generated-child-methods-and-valueobjectfromentity-are-removed">Generated child methods and <code>ValueObjectFromEntity</code> are removed</h2>
+<p>An aggregate or entity with a child list no longer gets the methods
+<code>add_&lt;field&gt;()</code>, <code>remove_&lt;field&gt;()</code>, <code>get_one_from_&lt;field&gt;()</code> and
+<code>filter_&lt;field&gt;()</code>. A call to one raises <code>AttributeError</code>. The <code>HasMany</code> field
+object loses <code>add()</code>, <code>remove()</code>, <code>get()</code> and <code>filter()</code> too. Replace a call such as
+<code>field_obj.add(order, item)</code> with the list call in the table below. Importing
+<code>value_object_from_entity</code> from <code>protean</code> or <code>ValueObjectFromEntity</code> from
+<code>protean.fields</code> raises <code>ImportError</code>.</p>
+<p><a href="../../../reference/cli/upgrade/#child-methods-and-value-objects-made-from-an-entity"><code>protean upgrade</code></a>
+rewrites the uses that it can resolve. Change each other use by hand:</p>
+<table>
+<thead>
+<tr>
+<th>0.18</th>
+<th>0.19</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>order.add_items(item)</code></td>
+<td><code>order.items.append(item)</code></td>
+</tr>
+<tr>
+<td><code>order.add_items([first, second])</code></td>
+<td><code>order.items.extend([first, second])</code></td>
+</tr>
+<tr>
+<td><code>order.add_items([])</code>, which removed every child</td>
+<td><code>order.items.clear()</code></td>
+</tr>
+<tr>
+<td><code>order.remove_items(item)</code></td>
+<td><code>order.items.remove(item)</code></td>
+</tr>
+<tr>
+<td><code>order.remove_items([first, second])</code></td>
+<td>One <code>order.items.remove(...)</code> for each child, inside <code>with atomic_change(order):</code></td>
+</tr>
+<tr>
+<td><code>order.get_one_from_items(sku="pen")</code></td>
+<td><code>next(item for item in order.items if item.sku == "pen")</code></td>
+</tr>
+<tr>
+<td><code>order.filter_items(sku="pen")</code></td>
+<td><code>[item for item in order.items if item.sku == "pen"]</code></td>
+</tr>
+<tr>
+<td><code>ValueObjectFromEntity(OrderItem)</code> or <code>value_object_from_entity(OrderItem)</code></td>
+<td>A value object class that declares the fields the message carries</td>
+</tr>
+</tbody>
+</table>
+<p>Before:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"OrderItem"</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">replace</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">remove_items</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">get_one_from_items</span><span class="p">(</span><span class="n">sku</span><span class="o">=</span><span class="n">sku</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">add_items</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">sku</span><span class="o">=</span><span class="n">sku</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">quantity</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">large_items</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">item</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">filter_items</span><span class="p">()</span> <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">quantity</span> <span class="o">&gt;=</span> <span class="mi">10</span><span class="p">]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">items</span> <span class="o">=</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">ValueObjectFromEntity</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">))</span>
+</code></pre></div>
+<p>After:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">Aggregate</span><span class="p">,</span>
+    <span class="n">Command</span><span class="p">,</span>
+    <span class="n">CommandHandler</span><span class="p">,</span>
+    <span class="n">Domain</span><span class="p">,</span>
+    <span class="n">Entity</span><span class="p">,</span>
+    <span class="n">ValueObject</span><span class="p">,</span>
+    <span class="n">atomic_change</span><span class="p">,</span>
+    <span class="n">handle</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Shop"</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">replace</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">item</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span> <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">sku</span> <span class="o">==</span> <span class="n">sku</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">atomic_change</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">found</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">sku</span><span class="o">=</span><span class="n">sku</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">quantity</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">large_items</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">item</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span> <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">quantity</span> <span class="o">&gt;=</span> <span class="mi">10</span><span class="p">]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItemData</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
+    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItemData</span><span class="p">]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="n">items</span> <span class="o">=</span> <span class="p">[</span><span class="n">OrderItem</span><span class="o">.</span><span class="n">from_value_object</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">command</span><span class="o">.</span><span class="n">items</span><span class="p">]</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">items</span><span class="o">=</span><span class="n">items</span><span class="p">)</span>
+        <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">id</span>
+</code></pre></div>
+<p><code>from_value_object()</code> still builds an entity from a value object that has the
+entity's fields.</p>
+<h3 id="differences-between-the-old-methods-and-the-list-calls">Differences between the old methods and the list calls</h3>
+<ul>
+<li><strong>Adding a child twice</strong>: <code>append</code> and <code>extend</code> raise <code>IncorrectUsageError</code> for
+  a child that the list holds, and for another object with its identity. Change
+  the held child in place, or remove it first.</li>
+<li><strong>Removing a child the list does not hold</strong>: <code>remove</code> raises <code>ValueError</code>.
+  <code>remove_&lt;field&gt;()</code> ignored such a child.</li>
+<li><strong>Finding a child</strong>: <code>next(...)</code> raises <code>StopIteration</code> when no child matches,
+  and returns the first of several matches. <code>get_one_from_&lt;field&gt;()</code> raised
+  <code>ObjectNotFoundError</code> and <code>TooManyObjectsError</code>.</li>
+<li><strong>Several changes</strong>: Each list call runs the invariants. Wrap changes that pass
+  only as a whole in <code>atomic_change(order)</code>.</li>
+<li><strong>A method of your own with one of these names</strong>: Your <code>add_items()</code> now runs.
+  In 0.18, the generated method replaced it.</li>
+<li><strong>An undeclared attribute whose name starts with <code>add_</code>, <code>remove_</code>,
+  <code>get_one_from_</code> or <code>filter_</code></strong>: Assigning one, such as
+  <code>self.filter_cache = {}</code>, raises <code>pydantic.ValidationError</code>, as it does for any
+  other undeclared name. In 0.18, the assignment worked on every aggregate and
+  entity. Declare a field, or a private attribute with Pydantic's <code>PrivateAttr</code>,
+  such as <code>_filter_cache: dict = PrivateAttr(default_factory=dict)</code>.</li>
+<li><strong>An <code>@apply</code> method of an old event</strong>: Rewrite <code>self.add_items(...)</code> as
+  <code>self.items.append(...)</code> also when <code>items</code> is in <code>reserved</code>. During replay,
+  <code>append</code>, <code>extend</code>, <code>+=</code>, <code>remove</code>, <code>pop</code>, <code>clear</code> and <code>del</code> on a reserved name
+  do nothing. Other list calls on it, such as <code>insert</code>, <code>sort</code> and <code>index</code>, raise
+  <code>AttributeError</code>, and so does <code>self.add_items</code>.</li>
+</ul>
 <hr />
 <h2 id="for-adapter-authors">For adapter authors</h2>
 <p>These changes affect a custom database provider, DAO, event store, broker or cache, and the adapter conformance tests.</p>

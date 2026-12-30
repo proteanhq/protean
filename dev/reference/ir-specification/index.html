@@ -6737,7 +6737,7 @@ type, such as <code>list[float]</code>, is a <code>standard</code> field of type
 </tr>
 <tr>
 <td><code>fields</code></td>
-<td>Map of field name to field entry, for the value object in <code>target</code>. A <code>value_object</code>, <code>value_object_list</code>, <code>value_object_set</code> or <code>value_object_dict</code> entry carries it when Protean built the value object from an entity or another value object and the domain does not register it. A fact event's child entity fields, its fields that hold a value object with a <a href="../fields/defining-fields/#computed-fields"><code>@computed</code></a> method and a field that holds a class from <code>value_object_from_entity()</code> give such entries, and the fields of a grandchild nest inside them. When the field entry has a <code>shared_type</code> that holds such a value object, the <code>shared_types</code> entry holds the map and the field entry leaves it out. A value object that holds itself has no <code>fields</code> on the inner entry. The entry of a registered value object has no <code>fields</code> (added in v0.5.0)</td>
+<td>Map of field name to field entry, for the value object in <code>target</code>. A <code>value_object</code>, <code>value_object_list</code>, <code>value_object_set</code> or <code>value_object_dict</code> entry carries it when Protean built the value object from an entity or another value object and the domain does not register it. A fact event's child entity fields and its fields that hold a value object with a <a href="../fields/defining-fields/#computed-fields"><code>@computed</code></a> method give such entries, and the fields of a grandchild nest inside them. When the field entry has a <code>shared_type</code> that holds such a value object, the <code>shared_types</code> entry holds the map and the field entry leaves it out. A value object that holds itself has no <code>fields</code> on the inner entry. The entry of a registered value object has no <code>fields</code> (added in v0.5.0)</td>
 </tr>
 <tr>
 <td><code>via</code></td>
@@ -6846,8 +6846,7 @@ change to the arguments of either one leaves its entry unchanged.</p>
 <code>Integer</code>, <code>str</code> gives <code>String</code> and <code>uuid.UUID</code> gives <code>UUID</code>. The <code>id</code> that
 Protean adds to an aggregate, an entity or a projection has the type of the
 domain's <code>identity_type</code>: <code>Integer</code> for <code>integer</code>, <code>String</code> for <code>string</code> and
-<code>UUID</code> for <code>uuid</code>. The copy of that <code>id</code> in a fact event, or in a value object
-built with <code>value_object_from_entity()</code>, has the same type. An <code>Enum</code> field has the type of its values, so an
+<code>UUID</code> for <code>uuid</code>. The copy of that <code>id</code> in a fact event has the same type. An <code>Enum</code> field has the type of its values, so an
 enum with integer values gives <code>Integer</code>. <code>Decimal</code> was added in v0.3.0. Earlier versions recorded a <code>Decimal</code>
 field as <code>String</code>. v0.5.0 added <code>Time</code>, <code>Duration</code>, <code>UUID</code>, <code>Bytes</code> and <code>Set</code>,
 and removed <code>Text</code>, <code>Identifier</code>, <code>Status</code> and <code>Auto</code>.

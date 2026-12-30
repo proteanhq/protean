@@ -4878,11 +4878,6 @@ cannot read the plugin. The settings combination:</p>
   A name or an expression in its place still adds the <code>id</code>.</p>
 </li>
 <li>
-<p><strong><code>add_&lt;field&gt;</code> and the other child methods</strong>: mypy reports a call such as
-  <code>order.add_items(item)</code> as an unknown attribute, for a child list declared by
-  its annotation. Call the list methods, as in <code>order.items.append(item)</code>.</p>
-</li>
-<li>
 <p><strong>Autocomplete for added members</strong>: The plugin adds <code>id</code> for mypy only. IDE
   engines that do not run the plugin, such as Pylance, may not show it in
   suggestions.</p>

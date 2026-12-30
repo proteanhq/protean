@@ -62,8 +62,7 @@ The rule reads the methods of each event-sourced aggregate and of each entity in
 - It assigns the field: `self.balance = amount`.
 - It augments the field: `self.balance += amount`.
 - It deletes the field: `del self.nickname`.
-- It calls the `add_<field>` or `remove_<field>` helper of a list of child entities: `self.add_entries(entry)`.
-- It calls a method that changes a list or dict field in place: `self.tags.append(tag)` or `self.meta.update(values)`. The methods are `append`, `extend`, `insert`, `pop`, `remove`, `clear`, `sort`, `reverse`, `update`, `setdefault` and `popitem`.
+- It calls a method that changes a `List` or `Dict` field in place: `self.tags.append(tag)` or `self.meta.update(values)`. The methods are `append`, `extend`, `insert`, `pop`, `remove`, `clear`, `sort`, `reverse`, `update`, `setdefault` and `popitem`.
 - It assigns or deletes an item of a list or dict field: `self.tags[0] = tag` or `del self.meta[key]`. An item nested inside the field's value counts too: `self.meta["history"].append(value)`.
 
 A field is a declared field or an attribute that a field stores, such as the `<parent>_id` link of a child entity. The rule reports each field once per method, at its first change.
@@ -74,11 +73,12 @@ The rule reads the methods of aggregates and entities. It reads only `self` writ
 
 - A write through another name, such as `line.quantity = 2` on a child in an aggregate method, or through an alias bound with `:=`.
 - A write to an attribute of a value that `self` holds, such as `self.rows[0].label = "x"`.
+- A call of a list method that adds or removes a child entity, such as `self.entries.append(entry)`. Outside an `@apply` method, the call raises `IncorrectUsageError`. The rule reports `self.entries += [entry]`, because it assigns the field.
 - A write in a nested function or a lambda.
 - A write through `setattr`.
 - A write in an inherited method.
 - A write in a property setter. The rule reads only the first method of each name, which for a property is its getter.
-- An assignment, an augmented assignment, a delete or a helper call in a method whose expressions nest deeper than Python's recursion limit. The rule reads no facts for such a method and reports only its in-place changes.
+- An assignment, an augmented assignment or a delete in a method whose expressions nest deeper than Python's recursion limit. The rule reads no facts for such a method and reports only its in-place changes.
 - A write in a command handler, an event handler or an application service.
 - An in-place change to a list or dict that a call returns, such as `self.meta.get("history").append(value)`.
 - A method call that changes a set field, such as `self.labels.add("x")`. The rule does report an augmented assignment, such as `self.labels |= {"x"}`.

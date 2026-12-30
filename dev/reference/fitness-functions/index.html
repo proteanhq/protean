@@ -5772,9 +5772,7 @@ inside one. It reports a method that changes a field of its own class through
 <li>It assigns the field: <code>self.balance = amount</code>.</li>
 <li>It augments the field: <code>self.balance += amount</code>.</li>
 <li>It deletes the field: <code>del self.nickname</code>.</li>
-<li>It calls the <code>add_&lt;field&gt;</code> or <code>remove_&lt;field&gt;</code> helper of a list of child entities:
-  <code>self.add_entries(entry)</code>.</li>
-<li>It calls a method that changes a list or dict field in place:
+<li>It calls a method that changes a <code>List</code> or <code>Dict</code> field in place:
   <code>self.tags.append(tag)</code> or <code>self.meta.update(values)</code>. The methods are
   <code>append</code>, <code>extend</code>, <code>insert</code>, <code>pop</code>, <code>remove</code>, <code>clear</code>, <code>sort</code>, <code>reverse</code>,
   <code>update</code>, <code>setdefault</code> and <code>popitem</code>.</li>
@@ -5809,12 +5807,16 @@ writes in the method's own body. It does not report these writes:</p>
   aggregate method, or through an alias bound with <code>:=</code>.</li>
 <li>A write to an attribute of a value that <code>self</code> holds, such as
   <code>self.rows[0].label = "x"</code>.</li>
+<li>A call of a list method that adds or removes a child entity, such as
+  <code>self.entries.append(entry)</code>. Outside an <code>@apply</code> method, the call raises
+  <code>IncorrectUsageError</code>. The rule reports <code>self.entries += [entry]</code>, because
+  it assigns the field.</li>
 <li>A write in a nested function or a lambda.</li>
 <li>A write through <code>setattr</code>.</li>
 <li>A write in an inherited method.</li>
 <li>A write in a property setter. The rule reads only the first method of each
   name, which for a property is its getter.</li>
-<li>An assignment, an augmented assignment, a delete or a helper call in a
+<li>An assignment, an augmented assignment or a delete in a
   method whose expressions nest deeper than Python's recursion limit. The rule
   reads no facts for such a method and reports only its in-place changes.</li>
 <li>A write in a command handler, an event handler or an application service.</li>

@@ -5246,8 +5246,7 @@ runs. The field checks run, with these exceptions:</p>
   on an identifier with no <code>max_length</code> does not apply.</li>
 <li><strong>Time field that no event has set:</strong> Rebuild mode accepts a stored <code>None</code> in a
   <code>timestamp()</code> field of an event-sourced aggregate or its entity. It also accepts
-  one in the copy of any <code>timestamp()</code> field in a fact event or in a value object
-  class made by <code>value_object_from_entity()</code>.</li>
+  one in the copy of any <code>timestamp()</code> field in a fact event.</li>
 </ul>
 <p>The object differs from its source, or the build raises, in these cases:</p>
 <ul>
@@ -5288,7 +5287,7 @@ dict with no <code>_metadata</code> gets new metadata, stamped with the current 
 <td><code>ValidationError</code> keyed by the field</td>
 </tr>
 <tr>
-<td>Time field of an event-sourced aggregate or its entity, and its copy in a fact event or in a value object class made by <code>value_object_from_entity()</code></td>
+<td>Time field of an event-sourced aggregate or its entity, and its copy in a fact event</td>
 <td>The field stays unset, because an event sets it. A stored <code>None</code> also leaves it unset</td>
 </tr>
 <tr>
@@ -5296,7 +5295,7 @@ dict with no <code>_metadata</code> gets new metadata, stamped with the current 
 <td><code>ValidationError</code> keyed by the field</td>
 </tr>
 <tr>
-<td>Copy of an identifier or a unique field in a value object class made by <code>value_object_from_entity()</code></td>
+<td>Copy of a child entity's identifier or unique field in a fact event</td>
 <td><code>None</code></td>
 </tr>
 <tr>
