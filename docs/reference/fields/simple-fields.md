@@ -753,6 +753,8 @@ the constructor reads the JSON form of each type in the table below.
 `Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values when
 each value object and entity that `Order` holds also keeps that configuration. A
 [`Custom()`](./custom-fields.md) field reads what its type or converter accepts.
+An untyped [`List()`](./container-fields.md#list) field is an exception. It keeps
+the JSON form of each item, so a `date` item comes back as text.
 
 On these elements, a field does not read back the text of these values:
 
