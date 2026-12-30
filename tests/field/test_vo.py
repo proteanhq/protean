@@ -4,7 +4,7 @@ from protean import Aggregate, Entity, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Reference, String, field
 from protean.fields import ValueObject as ValueObjectField
-from protean.fields.embedded import _ShadowField
+from protean.fields.embedded import _ShadowField, stored_columns
 from protean.utils.reflection import fields
 
 
@@ -361,3 +361,24 @@ def test_shadow_field_stored_required_needs_owner_and_inner_required(
 
     assert shadow_field.stored_required is stored_required
     assert shadow_field.required is inner_required
+
+
+@pytest.mark.parametrize("element_cls", [Aggregate, Entity, Projection])
+@pytest.mark.parametrize(
+    "annotation, stored_required",
+    [(MoneyWithRequiredAmount, True), (MoneyWithRequiredAmount | None, False)],
+)
+def test_columns_of_a_required_annotated_field_follow_whether_it_accepts_none(
+    element_cls, annotation, stored_required
+):
+    namespace = {"__annotations__": {"price": annotation}, "price": field()}
+    if element_cls is Projection:
+        namespace["__annotations__"]["id"] = str
+        namespace["id"] = field(identifier=True)
+    holder = type("Holder", (element_cls,), namespace)
+    price = fields(holder)["price"]
+
+    assert price.required
+    assert [column.stored_required for column in stored_columns(price).values()] == [
+        stored_required
+    ]

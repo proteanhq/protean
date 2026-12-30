@@ -56,6 +56,13 @@ class Contact(Aggregate):
     phone: Phone | None = field(unique=True, default=None)
 
 
+class ExplicitContact(Aggregate):
+    """Its phone has no default, so the caller passes a phone or ``None``."""
+
+    name: str = field(max_length=50)
+    phone: Phone | None = field(unique=True)
+
+
 class FunctionContact(Aggregate):
     name: str = field(max_length=50)
     phone = ValueObjectField(Phone, unique=True)
@@ -290,6 +297,16 @@ class TestOnEachDatabase:
         expected = 1 if database[0] == "mssql" else 2
         assert saved(PlainContact) == expected
         assert saved(Contact) == expected
+
+    def test_a_field_with_no_default_stores_none(self, database):
+        with repository(database, ExplicitContact) as contacts:
+            contacts.add(ExplicitContact(name="first", phone=None))
+            with suppress(TransactionError):
+                contacts.add(ExplicitContact(name="second", phone=None))
+            phones = [contact.phone for contact in contacts.query.all()]
+
+        # SQL Server counts two NULLs as equal in a unique constraint.
+        assert phones == ([None] if database[0] == "mssql" else [None, None])
 
     def test_a_changed_value_frees_the_old_one(self, database):
         with repository(database, Contact) as contacts:

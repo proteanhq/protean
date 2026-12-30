@@ -311,10 +311,11 @@ The error from `domain.init()` names the field and the value object's field. Whe
 value object needs such a field, move the fields that identify the value into a
 value object of their own, and declare `unique=True` on that one.
 
-The value object field itself can be optional, as in
-`seat: Seat | None = field(unique=True, default=None)`. SQLite, PostgreSQL, MySQL
-and MariaDB store any number of records with no value. SQL Server stores one,
-because it counts two `NULL` values as equal in a unique constraint.
+The value object field itself can accept `None`, as in
+`seat: Seat | None = field(unique=True)`, with or without `default=None`.
+SQLite, PostgreSQL, MySQL and MariaDB store any number of records with no value.
+SQL Server stores one, because it counts two `NULL` values as equal in a unique
+constraint.
 
 [Persist Aggregates](../../guides/change-state/persist-aggregates.md) shows how a
 repository saves an aggregate.

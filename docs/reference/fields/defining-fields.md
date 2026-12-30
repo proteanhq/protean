@@ -127,7 +127,8 @@ A field is required unless it has a default:
 - `notes: str | None = field()` is required, and it accepts `None` as its value.
   A SQL database stores a required field in a `NOT NULL` column, so saving
   `None` in `notes` fails there. Declare `notes: str | None = None` to store
-  `None`.
+  `None`. A value object field is the exception: `address: Address | None` gets
+  nullable columns, so it stores `None`.
 
 A field declared by its annotation refuses an empty value:
 
