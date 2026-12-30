@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from protean import Aggregate, Entity
-from protean.fields import field
+from protean.fields import Auto, HasMany, HasOne, field
 
 
 class Post(Aggregate):
@@ -31,3 +31,45 @@ class Team(Aggregate):
 class Member(Entity, part_of=Team):
     name: str = field(max_length=100)
     score: int = 0
+
+
+class Room(Aggregate):
+    seats: list["Seat"] = field(default_factory=list)
+
+
+class Seat(Entity, part_of=Room):
+    label: str = field(max_length=10, unique=True)
+
+
+class Hall(Aggregate):
+    chairs: list["Chair"] = field(default_factory=list)
+
+
+class Chair(Entity, part_of=Hall):
+    name: str = field(max_length=10)
+    next_id: str | None = None
+
+
+# An annotated list refuses two children with one identity before the save. ``Wagon``
+# and ``Crate`` use ``HasMany``, so the save sees both.
+class Wagon(Aggregate):
+    fitted = HasMany("tests.repository.child_entities.Wheel", via="fitted_to")
+    spare = HasMany("tests.repository.child_entities.Wheel", via="spare_of")
+    steering = HasOne("tests.repository.child_entities.Wheel", via="steers")
+
+
+class Wheel(Entity, part_of=Wagon):
+    name: str = field(max_length=20)
+    fitted_to: str | None = None
+    spare_of: str | None = None
+    steers: str | None = None
+    next_id: str | None = None
+
+
+class Crate(Aggregate):
+    bottles = HasMany("tests.repository.child_entities.Bottle")
+
+
+class Bottle(Entity, part_of=Crate):
+    number = Auto(identifier=True, default=None)
+    name: str = field(max_length=20)

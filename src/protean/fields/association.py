@@ -987,9 +987,12 @@ class HasMany(Association):
 
         # The rules of an annotated field report a child given twice to the
         # constructor, with the parent's other errors. A field declared with
-        # ``HasMany`` has no rules, and its constructor accepts the child twice.
+        # ``HasMany`` has no rules. Its constructor accepts an unsaved child twice,
+        # and keeps the last object given for a stored one.
         if instance._initialized:
             _refuse_duplicates(self, instance, values)
+        else:
+            values = _last_of(values, _stored_keys(self, values))
 
         def replaced(children: list[Any]) -> list[Any]:
             _refuse_held_identities(self, instance, children, values)
@@ -1005,7 +1008,9 @@ class HasMany(Association):
         The parent's ``_temp_cache`` records an entity whose identity is not yet
         linked as added, unless the add cancels a removal. It records an entity
         that cancels a removal, and a linked entity that is persisted and changed,
-        as updated. The repository reads this record to decide what to persist.
+        as updated. When that linked entity is still recorded as added, the added
+        record takes the new object too. The repository reads this record to decide
+        what to persist.
 
         A new parent can have the identity of a stored parent. When its constructor
         did not set the field, the first read of the field loads the entities stored
@@ -1019,7 +1024,8 @@ class HasMany(Association):
         the removal when the same entities are stored under both. Any other entity
         with that identity replaces the removed one, and the removal stays pending.
         When one call gives the identity of a removed entity twice, the field holds
-        only the last entity given.
+        only the last entity given. A field declared with ``HasMany`` does the same
+        for a stored entity that it does not hold yet.
 
         Each child's link field takes the parent's identity. An empty list removes
         every current child. The aggregate checks its invariants before and after
@@ -1056,7 +1062,8 @@ class HasMany(Association):
 
         cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
         cache.rekey()
-        for item in _last_of_removed(items, cache.removed.keys() - current_keys):
+        given_once = cache.removed.keys() | _stored_keys(self, items)
+        for item in _last_of(items, given_once - set(current_keys)):
             key = child_key(item)
             if key not in current_keys:
                 if _cancels_removal(cache, item):
@@ -1069,7 +1076,7 @@ class HasMany(Association):
                 _replace_by_identity(data, item)
             elif item.state_.is_persisted and item.state_.is_changed:
                 _link_has_many_child(self, instance, item, instance_id_name)
-                cache.updated[key] = item
+                _record_updated(cache, item)
                 _replace_by_identity(data, item)
 
         _postcheck_root(instance)
@@ -1377,13 +1384,24 @@ def _replace_children(
     instance._change_children(field, plan)
 
 
-def _last_of_removed(items: list[Any], removed_keys: set[Any]) -> list[Any]:
-    """Return ``items`` with only the last one for each identity in ``removed_keys``."""
+def _stored_keys(field: HasMany, items: list[Any]) -> set[Any]:
+    """Return the key of each stored item, or no key when ``field`` has child rules."""
+    from protean.fields.child import child_rules  # noqa: PLC0415
+
+    # The rules of an annotated field report a child given twice, so it must stay
+    # in the list for them to find.
+    if child_rules(field) is not None:
+        return set()
+    return {child_key(item) for item in items if item.state_.is_persisted}
+
+
+def _last_of(items: list[Any], keys: set[Any]) -> list[Any]:
+    """Return ``items`` with only the last one for each identity in ``keys``."""
     last = {child_key(item): index for index, item in enumerate(items)}
     return [
         item
         for index, item in enumerate(items)
-        if (key := child_key(item)) not in removed_keys or last[key] == index
+        if (key := child_key(item)) not in keys or last[key] == index
     ]
 
 
@@ -1436,6 +1454,19 @@ def _record_over_loaded(
         _record_added(field, instance, cache, item)
 
 
+def _record_updated(cache: HasManyChanges, item: Any) -> None:
+    """Record a changed ``item`` as updated.
+
+    ``item`` also replaces the object with its identity in ``cache.added``, if there is one.
+    """
+    key = child_key(item)
+    cache.updated[key] = item
+    if key in cache.added:
+        # The save writes the object in ``added``, so it must be the one the field
+        # holds.
+        cache.added[key] = item
+
+
 def _record_loaded(cache: HasManyChanges, items: Iterable[Any]) -> None:
     # The record tells the save that the caller gave these children. When a ``HasOne``
     # holds the new parent, the save drops a loaded child that has no record.
@@ -1451,7 +1482,7 @@ def _link_added(field: HasMany, instance: Any, item: Any) -> None:
 
 def _record_removed(cache: HasManyChanges, item: Any) -> None:
     key = child_key(item)
-    # A removed child needs no update, or the save would write it again.
+    # ``given_children`` would return a removed child that stays in ``updated``.
     cache.updated.pop(key, None)
     added_item = cache.added.pop(key, None)
     if added_item is None:

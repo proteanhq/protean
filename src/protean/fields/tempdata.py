@@ -99,8 +99,8 @@ def _merge_has_many(older: HasManyChanges, newer: HasManyChanges) -> HasManyChan
     # The rollback puts back the row of the child that was removed first. A child
     # removed later under the same key can be an object that replaced it.
     merged.removed = {**newer_removed, **_by_key(older.removed)}
-    # An added or removed child is written from ``added`` or ``removed``, so
-    # an update of it would write the row twice or update a deleted row.
+    # ``given_children`` returns every child in ``added`` and ``updated``. It must
+    # return an added child once, and a removed child not at all.
     merged.updated = {
         key: item
         for key, item in {

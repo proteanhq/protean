@@ -3,14 +3,14 @@
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import ForeignKeyConstraint, event
 
 from protean import Aggregate, Entity, UnitOfWork
 from protean.core import repository
 from protean.fields import HasMany, HasOne, Identifier, String, field
 from protean.infra.dao import DAO
 from protean.utils.globals import current_domain
-from tests.shared import provider_adapter
+
+from .foreign_keys import recreate_with_foreign_key
 
 _MODULE = "tests.repository.test_has_one_move"
 
@@ -673,26 +673,10 @@ class TestPromotionOfAnEnclosedChild:
         assert _load(tree).top.name == "b"
 
 
-def _enforce_foreign_keys(connection, _record):
-    connection.execute("PRAGMA foreign_keys = ON")
-
-
 @pytest.fixture
 def enforced_foreign_key(test_domain):
     """Recreate the ``Node`` table with an enforced foreign key from ``up_id`` to its parent row."""
-    provider = provider_adapter(test_domain, "default")
-    engine = getattr(provider, "_engine", None)
-    if engine is None:
-        pytest.skip("the provider has no foreign keys")
-    provider.drop_schema()
-    table = test_domain.repository_for(Node)._database_model.__table__
-    # SQL Server requires both columns of a foreign key to have the same type.
-    table.c.up_id.type = table.c.id.type
-    table.append_constraint(ForeignKeyConstraint([table.c.up_id], [table.c.id]))
-    if engine.dialect.name == "sqlite":
-        event.listen(engine, "connect", _enforce_foreign_keys)
-        engine.dispose()
-    provider.create_schema()
+    recreate_with_foreign_key(test_domain, Node, "up_id")
 
 
 @pytest.mark.basic_storage

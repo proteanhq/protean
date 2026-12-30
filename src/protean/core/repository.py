@@ -588,7 +588,7 @@ def _sync_has_many(
     rows: _SavedRows,
     moved: set[tuple[type[Any], Any]],
 ) -> None:
-    """Write the direct updates, removals, updates and additions of one ``HasMany``.
+    """Write the removals, updates and additions of one ``HasMany``, in that order.
 
     An added child in ``moved`` already has a row, so the write updates it. A held
     child whose row an earlier save deleted is inserted.
@@ -599,17 +599,21 @@ def _sync_has_many(
     if cache is None:
         cache = HasManyChanges()
 
-    for item in _changed_and_not_added(getattr(entity, field_name), cache):
-        repo._persist_child(child_cls, item)
-
+    # An edited child can take a unique value that a removed child still holds in
+    # storage, so the removals come first.
     for item in cache.removed.values():
         if not _stored_outside_field(entity, field, item):
             _remove_with_descendants(repo, child_cls, item, rows)
 
-    for item in cache.updated.values():
-        # A child the field holds is already written, and has no change left.
-        if item.state_.is_changed and not item.state_.is_destroyed:
-            repo._persist_child(child_cls, item)
+    for index, item in enumerate(
+        _changed_and_not_added(getattr(entity, field_name), cache)
+    ):
+        if index or cache.removed:
+            # The write runs no query when the session already holds the row, so it
+            # can wait for one flush together with the writes before it. The ORM
+            # then sends the updates by primary key, and the deletes last.
+            repo._dao.flush()
+        repo._persist_child(child_cls, item)
 
     # The loop takes each child out of ``cache.added``, so it reads a copy.
     for key, item in list(cache.added.items()):
