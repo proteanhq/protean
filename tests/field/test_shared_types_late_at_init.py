@@ -3,6 +3,7 @@
 import sys
 from datetime import datetime, time
 from fractions import Fraction
+from types import ModuleType
 from typing import TypeAliasType, get_args
 
 import pytest
@@ -689,6 +690,36 @@ def test_an_inherited_late_field_reads_the_module_of_the_base(owner, other_type)
 
     assert spec_of(other.Night, "x") == spec_of(early.Slot, "x")
     assert info_of(other.Night, "x") == info_of(early.Slot, "x")
+
+
+@pytest.mark.parametrize("annotation", ["list[Count]", 'list["Count"]'])
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_a_late_field_call_of_a_mixin_reads_the_module_of_the_mixin(owner, annotation):
+    slots = []
+
+    def add_classes(module):
+        add_window(module)
+        fields = {"x": (annotation, lambda: field(default_factory=list))}
+        mixin = add_class(module, "Mixin", object, fields)
+        other = ModuleType("other_module")
+        sys.modules["other_module"] = other
+        other.Window = module.Window
+        add_class(other, "Slot", (mixin, Aggregate), OWNERS[owner][1])
+
+    for late in (False, True):
+        build_module(module_name(late), add_classes, late=late)
+        other = sys.modules["other_module"]
+        initialize(other)
+        assert other.Slot().x == []
+        assert other.Slot(x=[2]).x == [2]
+        with pytest.raises(ValidationError) as exc:
+            other.Slot(x=["a"])
+        assert list(exc.value.messages) == ["x"]
+        assert_no_alias(other.Slot)
+        slots.append(other.Slot)
+
+    assert spec_of(slots[0], "x") == spec_of(slots[1], "x")
+    assert info_of(slots[0], "x") == info_of(slots[1], "x")
 
 
 @pytest.mark.parametrize("owner", AGGREGATES)

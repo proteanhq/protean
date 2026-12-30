@@ -290,6 +290,10 @@ A field can use a shared type in these positions:
 A shared type in any other position, such as `list[Email | None]`, raises
 `IncorrectUsageError`.
 
+A plain mixin that uses a shared type gives the field its own `field()`. With no
+`field()`, as in `buyer_email: Email` on the mixin, Protean raises
+`IncorrectUsageError`.
+
 Declare a shared type that has a `field()` before each class that uses it.
 Under `from __future__ import annotations`, Python also accepts one declared
 after the class. Protean then raises `IncorrectUsageError` at the first instance

@@ -271,7 +271,7 @@ Protean leaves a bare annotation with such a name to Pydantic, and holds a
 name, builds each held `field()` call and rebuilds the class. When the name
 belongs to a `type` statement with no `field()`, `domain.init()` replaces the
 name with the statement's value and builds the field's `FieldSpec`. It raises
-`ConfigurationError` when nothing defines the name.
+`ConfigurationError` for a name that stays unresolved.
 
 ### IDE type checkers and `FieldSpec`
 

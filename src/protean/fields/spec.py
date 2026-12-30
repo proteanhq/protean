@@ -4887,7 +4887,7 @@ def adopt_mixin_declarations(cls: type) -> None:
                 continue
             annotation = _resolve_nested(reader.evaluate(raw), reader)
             adopted[name] = raw if annotation is _UNRESOLVED else annotation
-            if annotation is _UNRESOLVED:
+            if annotation is _UNRESOLVED or _holds_string(annotation):
                 adopted_from[name] = mixin
             setattr(cls, name, declaration)
     if adopted_from:
