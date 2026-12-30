@@ -4,6 +4,7 @@ The rule is the same on every database. The constraint itself is tested in
 ``tests/adapters/database/sqlalchemy_repo/test_unique_value_object_constraints.py``.
 """
 
+import json
 from typing import Any
 
 import pytest
@@ -139,6 +140,18 @@ class SerializedDictPart(ValueObject):
     part: Hours = field(converter=read_hours, serializer=write_hours)
 
 
+def write_hours_as_text(hours: Hours) -> str:
+    return json.dumps(hours.opens)
+
+
+class SerializedStrPart(ValueObject):
+    part: Hours = field(converter=read_hours, serializer=write_hours_as_text)
+
+
+class DefaultedOptionalPart(ValueObject):
+    part: str | None = field(max_length=5, default="a")
+
+
 class UnlengthedPart(ValueObject):
     part: str
 
@@ -165,6 +178,7 @@ class TestARefusedInnerField:
         [
             (OptionalWithNoDefault, "accepts `None`"),
             (OptionalByFunction, "accepts `None`"),
+            (DefaultedOptionalPart, "accepts `None`"),
             (NestedByAnnotation, "holds another value object"),
             (NestedByFunction, "holds another value object"),
             (DictPart, "holds a dict"),
@@ -174,6 +188,7 @@ class TestARefusedInnerField:
             (SetPart, "holds a set"),
             (SerializedDictPart, "holds a dict"),
             (UnlengthedPart, "is a `str` with no `max_length`"),
+            (SerializedStrPart, "is a `str` with no `max_length`"),
         ],
     )
     def test_each_kind(self, test_domain, declare, value_object_cls, fault):

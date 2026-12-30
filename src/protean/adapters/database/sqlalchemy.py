@@ -3337,7 +3337,8 @@ def _prepare_composite_unique_values(
 
     Raises:
         IncorrectUsageError: On MySQL and MariaDB, a column is ``JSON``,
-            ``TEXT`` or a BLOB, or the columns together exceed InnoDB's key cap.
+            ``TEXT``, a BLOB or a string with no length, or the columns
+            together exceed InnoDB's key cap.
             On SQL Server, a column has no bounded length.
     """
     entity_cls = model_cls.__dict__["meta_"].part_of

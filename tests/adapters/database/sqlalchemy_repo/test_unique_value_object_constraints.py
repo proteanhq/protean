@@ -388,6 +388,29 @@ class WithItsOwnConstraint(DatabaseModel, part_of=Contact):
 
 class TestACustomModel:
     @on(ALL_DIALECTS)
+    @pytest.mark.parametrize(
+        ("column", "is_unique"),
+        [
+            (lambda: sa.Column(sa.String(100)), False),
+            (lambda: sa.Column(sa.String(100), unique=True), True),
+            (lambda: sa.Column("mail"), True),
+        ],
+        ids=["silent", "unique", "renamed"],
+    )
+    def test_the_model_decides_for_a_value_of_one_field(
+        self, dialect, column, is_unique
+    ):
+        provider = "mysql" if dialect == "mariadb" else dialect
+
+        class Declared(DatabaseModel, part_of=Mailbox, database_type=provider):
+            email_address = column()
+
+        table = table_of(Mailbox, dialect, Declared)
+
+        stored = table.c["mail" if "mail" in table.c else "email_address"]
+        assert bool(stored.unique) is is_unique
+
+    @on(ALL_DIALECTS)
     @pytest.mark.parametrize("column", [sa.Column, orm.mapped_column])
     def test_a_renamed_column(self, dialect, column):
         provider = "mysql" if dialect == "mariadb" else dialect
@@ -449,6 +472,10 @@ class TextModel(DatabaseModel, part_of=Contact):
     phone_number = sa.Column(sa.Text)
 
 
+class UnlengthedModel(DatabaseModel, part_of=Contact):
+    phone_number = sa.Column(sa.String)
+
+
 class JsonModel(DatabaseModel, part_of=Contact):
     phone_number = sa.Column(sa.JSON)
 
@@ -500,7 +527,7 @@ class TestAKeyTheDatabaseCannotHold:
         assert max(map(len, unique_columns(table_of(aggregate_cls, dialect)))) == 2
 
     @on(["mysql", "mariadb"])
-    @pytest.mark.parametrize("model_cls", [TextModel, JsonModel])
+    @pytest.mark.parametrize("model_cls", [TextModel, UnlengthedModel, JsonModel])
     def test_a_custom_column_type_on_mysql(self, dialect, model_cls):
         assert refusal(Contact, dialect, model_cls) == (
             "The value object field 'phone' on 'Contact' is unique over the columns "

@@ -261,6 +261,8 @@ row and number raises `ValidationError`.
 
 A SQL database holds a `UNIQUE` constraint over the value object's columns, here
 `seat_row` and `seat_number`. A value object with one field gets a unique column.
+A [custom database model](../../guides/change-state/database-models.md) that
+declares this one column without renaming it must set `unique=True` on it.
 When two saves of the same value run at once, both can pass the repository's
 check. The database then refuses the second, and the save raises
 `TransactionError`. The memory and Elasticsearch databases have the repository
@@ -272,9 +274,12 @@ object field only when every field of the value object fits in the constraint.
 the value object:
 
 - accepts `None`. SQL databases differ on whether two values with an empty column
-  are equal. A field with a default other than `None` passes.
+  are equal. `code: str | None = field(max_length=5, default="a")` accepts `None`
+  too. `code: str = field(max_length=5, default="a")` passes.
 - holds another value object, a dict, a list or a set.
 - is annotated `str` and has no `max_length`.
+- is annotated with a class whose `serializer` returns `str`. Such a field takes no
+  `max_length`.
 
 The error names the field and the value object's field. When a value object needs
 such a field, move the fields that identify the value into a value object of their

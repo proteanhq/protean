@@ -267,11 +267,13 @@ An index names a value object's attribute by its path (`Index("address__city")`
 for a `city` field on an embedded `Address`). The check measures its column the
 same way, from the value object's own field.
 
-A value object field with `unique=True` gets one constraint over the columns of
-its value object, and the cap applies to their total. Protean raises
-`IncorrectUsageError` with the field's name when the total is over the cap, or
-when one of the columns is a `TEXT`, BLOB or `JSON` column. This check reads the
-column that a custom database model declares.
+When a value object with several fields is unique, its columns share one
+constraint, and the cap applies to their total. Protean raises
+`IncorrectUsageError` with the value object field's name when the total is over
+the cap. It raises the same error when one of the columns is a `TEXT`, BLOB or
+`JSON` column, or a string column with no length. This check reads the columns
+that a custom database model declares. A value object with one field gets a unique
+column, which follows the rules of a plain unique field.
 
 An association column holds the identity of the entity it references, so it
 has the type and width of that entity's identifier column. A link to
