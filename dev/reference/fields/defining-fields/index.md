@@ -157,7 +157,7 @@ Protean checks each default when it creates the class, and raises `IncorrectUsag
 - a function or a class. Pass it as `field(default_factory=...)`.
 - a value the field rejects, such as `quantity: int = "one"`.
 
-The same check covers a plain default such as `tags: list[str] = []`. A default whose annotation holds a string that does not evaluate, such as a class declared later in the module, gets no type check at class creation. Neither does the default of a field that a `before`, `wrap` or `plain` field validator receives, because the validator can convert it. Pydantic validates both when it builds an instance.
+The same check covers a plain default such as `tags: list[str] = []`. A default whose annotation holds a string that does not evaluate, such as a class declared later in the module, gets no type check at class creation. Neither does the default of a field that a `before`, `wrap` or `plain` field validator receives, because the validator can convert it. [Timing of the default checks](https://docs.proteanhq.com/dev/concepts/internals/field-system/#timing-of-the-default-checks) lists when each one raises.
 
 `field(default_factory=...)` raises `IncorrectUsageError` when the function has a positional or keyword parameter with no default. A function that takes only `*args` or `**kwargs` passes. Protean never calls the factory at class creation. It validates the factory's return value when it builds an instance.
 
@@ -202,7 +202,13 @@ A field can use a shared type in these positions:
 
 A shared type in any other position, such as `list[Email | None]`, raises `IncorrectUsageError`.
 
-Declare each shared type before the class that uses it. Under `from __future__ import annotations`, a shared type declared after the class skips the field reader. Protean then raises `IncorrectUsageError` when Pydantic first builds the class, such as at the first instance.
+A plain mixin that uses a shared type gives the field its own `field()`. With no `field()`, as in `buyer_email: Email` on the mixin, Protean raises `IncorrectUsageError`.
+
+Declare a shared type that has a `field()` before each class that uses it. Under `from __future__ import annotations`, Python also accepts one declared after the class. Protean then raises `IncorrectUsageError` at the first instance or at `domain.init()`, whichever comes first.
+
+A module can declare a shared type with no `field()`, such as `type CustomerId = str`, after an element class that annotates a field with it. `domain.init()` replaces the shared type with its value and builds the same `FieldSpec` as for one declared before the class. Create instances after `domain.init()`. An instance created earlier skips the field's checks: a `type Quantity = int` field accepts `True`, and a `type Opens = time` field accepts a value with a UTC offset.
+
+An element class can inherit a field from a Pydantic model that is not a Protean element. Declare the field's shared type before that model. When the shared type comes after the model, `domain.init()` raises `IncorrectUsageError`.
 
 A collection item takes the options of its shared type. The collection field takes the options of its own `field()`, so `field(default_factory=list)` on `cc` gives each order its own list.
 

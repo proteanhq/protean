@@ -628,7 +628,7 @@ These fields skip the base64 rule:
 
 - A field that a plain mixin annotates without `field()`.
 - A field that the element takes from a Pydantic model that is not a Protean element.
-- A field declared without `field()` whose annotation holds a name that Python cannot resolve while it creates the class, such as an alias of `bytes` defined later in the module.
+- A field declared without `field()` whose annotation holds a name that Python cannot resolve while it creates the class, such as the alias `Blob = bytes` defined later in the module. When a `type` statement defines the name, as in `type Blob = bytes`, the field skips the rule only until `domain.init()`.
 
 When the element keeps the [default model configuration](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#pydantic-validators-and-settings) and the field has no constraint or validator, such a field encodes the text as UTF-8. It holds `b"AP9oaQ=="` for the text `"AP9oaQ=="`. To apply the rule, declare the field on the element class with `field()`.
 

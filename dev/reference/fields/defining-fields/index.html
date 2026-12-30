@@ -5001,7 +5001,8 @@ annotation that does not accept <code>None</code>, such as <code>str</code>. Ann
 default whose annotation holds a string that does not evaluate, such as a class declared later in the module,
 gets no type check at class creation. Neither does the default of a field that
 a <code>before</code>, <code>wrap</code> or <code>plain</code> field validator receives, because the validator
-can convert it. Pydantic validates both when it builds an instance.</p>
+can convert it. <a href="../../../concepts/internals/field-system/#timing-of-the-default-checks">Timing of the default checks</a>
+lists when each one raises.</p>
 <p><code>field(default_factory=...)</code> raises <code>IncorrectUsageError</code> when the function
 has a positional or keyword parameter with no default. A function that takes
 only <code>*args</code> or <code>**kwargs</code> passes. Protean never calls the factory at class
@@ -5049,10 +5050,23 @@ collection field holds its item's shared type name in <code>content_shared_type<
 </ul>
 <p>A shared type in any other position, such as <code>list[Email | None]</code>, raises
 <code>IncorrectUsageError</code>.</p>
-<p>Declare each shared type before the class that uses it. Under
-<code>from __future__ import annotations</code>, a shared type declared after the class
-skips the field reader. Protean then raises <code>IncorrectUsageError</code> when
-Pydantic first builds the class, such as at the first instance.</p>
+<p>A plain mixin that uses a shared type gives the field its own <code>field()</code>. With no
+<code>field()</code>, as in <code>buyer_email: Email</code> on the mixin, Protean raises
+<code>IncorrectUsageError</code>.</p>
+<p>Declare a shared type that has a <code>field()</code> before each class that uses it.
+Under <code>from __future__ import annotations</code>, Python also accepts one declared
+after the class. Protean then raises <code>IncorrectUsageError</code> at the first instance
+or at <code>domain.init()</code>, whichever comes first.</p>
+<p>A module can declare a shared type with no <code>field()</code>, such as
+<code>type CustomerId = str</code>, after an element class that annotates a field with it.
+<code>domain.init()</code> replaces the shared type with its value and builds the same
+<code>FieldSpec</code> as for one declared before the class. Create instances after
+<code>domain.init()</code>. An instance created earlier skips the field's checks: a
+<code>type Quantity = int</code> field accepts <code>True</code>, and a <code>type Opens = time</code> field
+accepts a value with a UTC offset.</p>
+<p>An element class can inherit a field from a Pydantic model that is not a Protean
+element. Declare the field's shared type before that model. When the shared type
+comes after the model, <code>domain.init()</code> raises <code>IncorrectUsageError</code>.</p>
 <p>A collection item takes the options of its shared type. The collection field
 takes the options of its own <code>field()</code>, so <code>field(default_factory=list)</code> on
 <code>cc</code> gives each order its own list.</p>

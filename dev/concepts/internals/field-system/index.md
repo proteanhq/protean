@@ -165,7 +165,20 @@ The type check builds a Pydantic `TypeAdapter` for the field, with the class's `
 - `copy.deepcopy()` raises `TypeError` or `copy.Error` on the default. Protean validates a copy because validation can consume the default, such as an iterator.
 - The class is one the framework builds, such as a fact event, whose defaults copy the source element's. Protean skips every check for it.
 
-In the first five cases, Pydantic validates the default when it builds an instance.
+In the first case, the [timing table](#timing-of-the-default-checks) says when Protean checks the default. In the next four, Pydantic validates the default when it builds an instance.
+
+### Timing of the default checks
+
+The table says when a refused default raises, for a field that a Protean element class declares. The default can come from that class, from the body of a subclass or from a plain mixin of a subclass. A late name is one that Python cannot resolve while it creates the class.
+
+| Annotation of the field                                             | Function, class or mutable value as a plain value | Function, class or mutable value in `field(default=...)` | Value that the field rejects |
+| ------------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------- | ---------------------------- |
+| No late name                                                        | Class creation                                    | Class creation                                           | Class creation               |
+| A late `type` statement with no `field()`                           | Class creation                                    | `domain.init()`                                          | `domain.init()`              |
+| Another late name, on a field that uses `field()` or holds a `time` | Class creation                                    | `domain.init()`                                          | `domain.init()`              |
+| Another late name, on any other field                               | Class creation                                    | Not possible                                             | First instance               |
+
+An error at class creation or at `domain.init()` is an `IncorrectUsageError`. The first instance that takes the default raises `ValidationError`. A mutable value from a plain mixin raises only when the field rejects it, at the time in the last column. When a `before`, `wrap` or `plain` Pydantic validator receives the field, a rejected value raises at the first instance in every row.
 
 ### `str` with no `max_length`
 
@@ -179,7 +192,7 @@ A bare `name: str` is a required field that refuses an empty string and sets no 
 
 When `from __future__ import annotations` is active, Python stores each annotation as a string, so `str | None` becomes the string `"str | None"`. Protean evaluates each string annotation on its own, against the class's module and the class body, before it resolves the fields.
 
-A string that names a class declared later in the module does not evaluate when the class is built. A name local to the function that declares the class does not evaluate either, because the class's module does not hold it. Protean leaves a bare annotation with such a name to Pydantic, and holds a `field()` call with one until `domain.init()`. `domain.init()` resolves each name, builds each held `field()` call and rebuilds the class. It raises `ConfigurationError` when no class has the name.
+A string that names a class declared later in the module does not evaluate when the class is built. A name local to the function that declares the class does not evaluate either, because the class's module does not hold it. Protean leaves a bare annotation with such a name to Pydantic, and holds a `field()` call with one until `domain.init()`. `domain.init()` resolves each name, builds each held `field()` call and rebuilds the class. When the name belongs to a `type` statement with no `field()`, `domain.init()` replaces the name with the statement's value and builds the field's `FieldSpec`. It raises `ConfigurationError` for a name that stays unresolved.
 
 ### IDE type checkers and `FieldSpec`
 

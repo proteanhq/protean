@@ -5825,8 +5825,9 @@ length.</p>
 <li>A field that the element takes from a Pydantic model that is not a Protean
   element.</li>
 <li>A field declared without <code>field()</code> whose annotation holds a name that Python
-  cannot resolve while it creates the class, such as an alias of <code>bytes</code> defined
-  later in the module.</li>
+  cannot resolve while it creates the class, such as the alias <code>Blob = bytes</code>
+  defined later in the module. When a <code>type</code> statement defines the name, as in
+  <code>type Blob = bytes</code>, the field skips the rule only until <code>domain.init()</code>.</li>
 </ul>
 <p>When the element keeps the
 <a href="../../domain-elements/object-model/#pydantic-validators-and-settings">default model configuration</a>
