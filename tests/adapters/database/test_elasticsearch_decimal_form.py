@@ -10,6 +10,7 @@ import pytest
 from elasticsearch.dsl import (
     Byte,
     Double,
+    Field,
     Float,
     HalfFloat,
     Integer,
@@ -19,7 +20,6 @@ from elasticsearch.dsl import (
     SearchAsYouType,
     Short,
     Text,
-    UnsignedLong,
 )
 from pydantic import BaseModel
 
@@ -614,6 +614,11 @@ def price_dao():
     with domain.domain_context():
         yield _price_dao
     domain.close()
+
+
+class UnsignedLong(Field):
+    # The oldest supported client has no class for this type.
+    name = "unsigned_long"
 
 
 @pytest.mark.parametrize("base", [DatabaseModel, ElasticsearchModel])
