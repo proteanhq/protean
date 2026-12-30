@@ -566,6 +566,31 @@ class TestAssociations:
         assert "Name `order_id` in the index" in result.left("oref = ")
         assert "changes together with `Item.oref`" in result.left("items_too = ")
 
+    @pytest.mark.parametrize(("index", "left"), [("oref", True), ("label", False)])
+    def test_an_index_of_an_extending_class_with_no_field_of_the_parent(
+        self, tmp_path, index, left
+    ):
+        text = _case("special_item.py").replace(
+            'specials = HasMany("Special")', 'items_too = HasMany("Item", via="oref")'
+        )
+        text = text.replace(
+            "sku = String", "oref = String(max_length=5)\n    sku = String", 1
+        )
+        text = text.replace(
+            "@d.entity(part_of=Order)\nclass Special",
+            f'@d.entity(part_of=Order, indexes=[Index("{index}")])\nclass Special',
+        ).replace("import Domain", "import Domain, Index")
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.has("oref = String(max_length=5)") == left
+        if left:
+            assert "an index names `oref`" in result.left("oref = ")
+        else:
+            assert result.has(
+                'items_too: list["Item"] = field(via="oref", default_factory=list)'
+            )
+
     def test_a_link_to_an_unsettled_identifier_is_left(self, tmp_path):
         result = _shop(tmp_path, "identifier_unsettled.py")
 
@@ -1070,6 +1095,37 @@ class TestAssociations:
         assert result.exit_code == 0, result.output
         assert result.has('items: list["Item"] = field(default_factory=list)')
         assert not result.has(link)
+        _imports(tmp_path, result.after["shop.py"])
+
+    @pytest.mark.parametrize("index", ["lead_ref", "backup_ref"])
+    def test_two_links_of_one_child_are_indexed_by_their_own_names(
+        self, tmp_path, index
+    ):
+        items = (
+            'items = HasMany("Item", via="lead_ref")\n'
+            'spares = HasMany("Item", via="backup_ref")\n'
+            "code = String(identifier=True, max_length=5)"
+        )
+        link = (
+            "lead_ref = String(max_length=5)\n"
+            "backup_ref = String(max_length=5)\n"
+            "order_code: int = 0"
+        )
+        text = _case("pair.py", items=items, link=link).replace(
+            "part_of=Order", f'part_of=Order, indexes=[Index("{index}")]'
+        )
+        text = text.replace(
+            "from protean import Domain", "from protean import Domain, Index"
+        )
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.exit_code == 0, result.output
+        assert result.has(
+            'items: list["Item"] = field(via="lead_ref", default_factory=list)'
+        )
+        assert not result.has("lead_ref = String(max_length=5)")
+        assert result.has("order_code: int = 0")
         _imports(tmp_path, result.after["shop.py"])
 
     def test_a_new_field_that_states_its_via_is_indexed_by_the_identifier_name(

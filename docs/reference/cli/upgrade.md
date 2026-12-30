@@ -696,9 +696,12 @@ same run leaves the field out.
 - An index of the child names a link field that the rewrite would delete, or the
   command cannot read `indexes`. The indexes of each project class that extends the
   child count too. This rule excludes a link field with the name that a
-  query gives the link. When the new field has no `via=`, that name is
-  `<parent>_id`, such as `order_id`. When it has one, the name is the parent's class
-  name in snake case, followed by the parent's identifier, such as `book_isbn`.
+  query gives the link. That is the link's own name when the new field has no
+  `via=`, or when another field of the parent holds the same child. Otherwise it is
+  the parent's class name in snake case, followed by the parent's identifier, such
+  as `book_isbn`. When several fields of the parent hold the child, an index of a
+  class that extends the child still counts if a query gives the link of that class
+  another name.
 - A statement that the rewrite keeps, such as a method, has the name of the link, the
   name of the parent object or the name that a query gives the link. The command
   checks the body of the child and of each project class that the child extends.
