@@ -1053,6 +1053,59 @@ class TestAssociations:
         if left and " = " in link:
             assert "Name `order_id` in the index" in result.left("oref = ")
 
+    def test_a_link_with_no_via_in_the_new_form_is_indexed_by_its_own_name(
+        self, tmp_path
+    ):
+        items = 'items = HasMany("Item", via="order_id")\ncode = String(identifier=True, max_length=5)'
+        link = "order_id = String(max_length=5)"
+        text = _case("pair.py", items=items, link=link).replace(
+            "part_of=Order", 'part_of=Order, indexes=[Index("order_id")]'
+        )
+        text = text.replace(
+            "from protean import Domain", "from protean import Domain, Index"
+        )
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.exit_code == 0, result.output
+        assert result.has('items: list["Item"] = field(default_factory=list)')
+        assert not result.has(link)
+        _imports(tmp_path, result.after["shop.py"])
+
+    def test_a_new_field_that_states_its_via_is_indexed_by_the_identifier_name(
+        self, tmp_path
+    ):
+        items = 'items: list["Item"] = field(via="order_id")\ncode = String(identifier=True, max_length=5)'
+        link = "order_id = String(max_length=5)"
+        text = _case("pair.py", items=items, link=link).replace(
+            "part_of=Order", 'part_of=Order, indexes=[Index("order_id")]'
+        )
+        text = text.replace("import (", "import (field,", 1)
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.has(link)
+        assert "Name `order_code` in the index" in result.left("order_id = ")
+
+    @pytest.mark.parametrize(("via", "left"), [("order_id", False), ("oref", True)])
+    def test_the_identifier_name_is_free_when_the_new_form_states_no_via(
+        self, tmp_path, via, left
+    ):
+        old = f'items = HasMany("Item", via="{via}")'
+        code = "code = String(identifier=True, max_length=5)"
+
+        result = _shop(
+            tmp_path, "pair.py", items=f"{old}\n{code}", link="order_code: int = 0"
+        )
+
+        assert result.has(old) == left
+        if left:
+            assert "Rename `Item.order_code`" in result.left("items = ")
+        else:
+            assert result.has('items: list["Item"] = field(default_factory=list)')
+            assert result.has("order_code: int = 0")
+            _imports(tmp_path, result.after["shop.py"])
+
     @pytest.mark.parametrize(
         ("link", "dropped"),
         [

@@ -126,7 +126,7 @@ the check reports that rename as a breaking `field_removed`.
 | Rename `name` to `full_name` with neither | **Breaking** (`field_removed`, and `required_field_added` when `full_name` is required and has no default) |
 | Swap the names of `name` and `label`, with `renamed_from` on both fields, and no database model keeps the old stored names | **Breaking** (`stored_name_changed` for each field) |
 | Give `name` another stored name in the database model | **Breaking** (`stored_name_changed`) |
-| Give the link of a child, such as `order_id`, another stored name in the database model of the child | **Breaking** (`stored_name_changed`, for the `Reference` field that holds the link) |
+| Give the link of a child, such as `order_id`, another stored name in the database model of the child | **Breaking** (`stored_name_changed`, for the link field when the child declares one, and otherwise for the `Reference` to the parent) |
 | Rename an attribute, with `renamed_from`, of a value object that the element holds in a list, set or dict | **Breaking** (`stored_name_changed`, for the key in the stored document) |
 | Change `schema_name` in the database model | **Breaking** (`stored_name_changed`) |
 
@@ -195,18 +195,20 @@ it:
 - With `items: list[Item]` as the only field that holds the child, the name is
   the field's `via`. With no `via`, it is `<parent>_id`, such as `order_id`.
 
-The IR records a renamed link only in a database model of the child. When neither
-IR has a database model for the child, the check reports no change to the link
-of the `Reference`. A `via` field that `Item` declares is also a field of
-`Item`, so a rename of it follows the rows above for a renamed field.
+The IR records the name that a database model gives a link only in the entry of
+that model. When neither IR has a database model for the child, the check reports
+no change to the link of the `Reference`. A `via` field that `Item` declares is
+also a field of `Item`, so a rename of it follows the rows above for a renamed
+field.
 The IR also records a `via` on the parent's field, and `ir diff` lists a changed
 `via` as a changed attribute that is neither safe nor breaking.
 When only one IR has a model, the check compares it with the attribute that the
 other IR records for the link in
 [`links`](../ir-specification.md#field-attributes). An IR written before v0.5.0 of
-the IR schema has no `links`, and the check reads the name
-`<parent>_<identifier>` for it. The check then can report a break although the
-column stays the same.
+the IR schema has no `links`. The check then reads the name
+`<parent>_<identifier>`, and can report a break although the column stays the
+same. When the other IR records several links for the `Reference`, the check
+assumes that the older IR had those links too.
 
 The check does not report a link that moves from one declared field of `Item` to
 another.

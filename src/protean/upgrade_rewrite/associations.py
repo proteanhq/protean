@@ -403,18 +403,25 @@ class Links:
 
     def via(self, association: Association) -> str | None:
         """Return the ``via`` that keeps the link of an association, or ``None`` when it needs none."""
+        if self._takes_default_link(association):
+            return None
+        return association.links[association.parent]
+
+    @staticmethod
+    def _takes_default_link(association: Association) -> bool:
+        """Return whether the new form of an association states no ``via``."""
+        if association.call is None:
+            return association.via == ""
         link = association.links[association.parent]
         default = f"{underscore(association.parent.name)}_id"
-        if link == default and not (association.via and len(association.links) > 1):
-            return None
-        return link
+        return link == default and not (association.via and len(association.links) > 1)
 
     def child_names(self) -> set[str]:
         """Return each name that a parent's field can give its link on a child."""
         found = set()
         for association in self._associations.values():
             for owner, link in association.links.items():
-                found.update({link, self._query_name(owner)})
+                found.update({link, self._query_name(association, owner)})
         return {name for name in found if name}
 
     # --- settling a group ---------------------------------------------------
@@ -607,7 +614,7 @@ class Links:
         deleted = {d.statement for d in group.declarations}
         identifier = self.classes.identifier(child)
         for owner, link in association.links.items():
-            query = self._query_name(owner)
+            query = self._query_name(association, owner)
             names = _new_names(owner, link, query)
             if identifier is not None and identifier.name in names:
                 return _clash(child, identifier.name, names)
@@ -671,8 +678,15 @@ class Links:
             return None if name.startswith(f"{field_name}_") else False
         return name == f"{field_name}_{identifier.attribute}"
 
-    def _query_name(self, owner: ClassRef) -> str | None:
-        """Return the name that a query on a child gives its link to ``owner``, whatever ``via`` says."""
+    def _query_name(self, association: Association, owner: ClassRef) -> str | None:
+        """Return the name that a query gives the link to ``owner`` in the new form.
+
+        A link that ``via`` names is queried as ``<parent>_<identifier>``. The
+        name is ``None`` when the source does not settle that identifier. This
+        holds for a child that one field of ``owner`` holds.
+        """
+        if self._takes_default_link(association):
+            return f"{underscore(owner.name)}_id"
         identifier = self.classes.identifier(owner)
         if identifier is None:
             return None
@@ -769,7 +783,7 @@ class Links:
     def _index_reason(self, declaration: Declaration) -> str | None:
         """Return why an index of the child stops the rewrite from deleting its link field."""
         name, owner = declaration.name, declaration.owner
-        query = self._query_name(owner)
+        query = self._query_name(declaration.association, owner)
         if (
             name == query
             or indexed(self.classes, declaration.child, name, keys_only=False) is False

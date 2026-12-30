@@ -394,7 +394,10 @@ def _share_stored_name(
 def _pair_columns(
     old: _StoredField, new: _StoredField, models: list[_ModelPair]
 ) -> tuple[list[_ColumnPair], list[_ColumnPair]]:
-    """Pair the columns of one field, as those with the same attribute name and those renamed."""
+    """Pair the columns of one field, and list the renamed value object attributes apart.
+
+    The first list holds every other pair, which includes each pair of links.
+    """
     if not old.is_embedded and not new.is_embedded:
         return _pair_links(old, new), []
     same = [
