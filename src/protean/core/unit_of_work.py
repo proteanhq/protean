@@ -3,6 +3,7 @@
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, Self, cast
 
@@ -467,6 +468,22 @@ class UnitOfWork:
         self._identity_map[provider_name][key] = aggregate
         if saved:
             self._saved.add((provider_name, *key))
+
+    @contextmanager
+    def _undo_tracking_on_failure(self) -> Iterator[None]:
+        """Restore the tracked and the saved aggregates when the block raises.
+
+        A later load then reads an aggregate that the block loaded from the
+        store again.
+        """
+        identity_map = {name: dict(items) for name, items in self._identity_map.items()}
+        saved = set(self._saved)
+        try:
+            yield
+        except BaseException:
+            self._identity_map = defaultdict(dict, identity_map)
+            self._saved = saved
+            raise
 
     def _record_write(self, provider_name: str, entity_cls: type) -> None:
         """Record that a DAO wrote an ``entity_cls`` row on this transaction's ``provider_name`` session."""

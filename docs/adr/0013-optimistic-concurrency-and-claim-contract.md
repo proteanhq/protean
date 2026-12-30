@@ -382,16 +382,21 @@ Work holds.
 - The statement claims the row of a held aggregate only when the stored
   `_version` equals the held instance's `_version`. The portable claim makes
   the same check. A row that another transaction has moved on stays unclaimed.
-  With `hold_back`, that row also holds the later rows of its group.
+  With `hold_back`, that row also holds the later rows of its group while its
+  stored values match `hold_back.holds`.
 - The claim writes `claim_fields` and the new `_version` onto the held
-  instance. It then runs the instance's post-invariants before the savepoint
-  closes. A refusal rolls back the savepoint and restores every held instance.
+  instance. A value object that the claim writes in part keeps the unsaved
+  changes to its other attributes.
+- The post-invariants run before the savepoint closes, once the Unit of Work
+  holds every claimed instance. A refusal rolls back the savepoint, restores
+  every held instance and stops tracking each aggregate loaded during the claim.
 - The claim builds an aggregate that the Unit of Work does not hold from its
   row. The Unit of Work then tracks it, so a later load returns the same
   instance.
 - A claim outside a Unit of Work stays one statement and tracks nothing.
 - A custom adapter's native claim takes part when its DAO supplies a savepoint
-  for the claim. Without one, the claim returns new instances.
+  for the claim. Without one, the claim returns new instances and does not
+  compare the versions of held aggregates.
 
 **Alternative considered:**
 

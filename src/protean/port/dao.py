@@ -344,9 +344,11 @@ class NativeClaimPort(Protocol):
         Raises:
             ValidationError: A row's entity refuses ``claim_fields``. Every row
                 is unchanged, also when a caller inside a Unit of Work catches
-                the error and commits. When ``_claim_savepoint`` returns a
-                savepoint, the ``DAO`` service rolls it back to undo the claim.
-                Otherwise this method undoes the claim itself.
+                the error and commits. Outside a Unit of Work, the ``DAO``
+                service rolls back the session to undo the claim. Inside one,
+                it rolls back the savepoint from ``_claim_savepoint``. When
+                that method returns ``None``, this method undoes the claim
+                itself.
         """
 
     def _claim_savepoint(

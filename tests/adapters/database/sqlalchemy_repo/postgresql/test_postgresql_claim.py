@@ -14,10 +14,11 @@ from protean import Aggregate, DatabaseModel, invariant
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
 from protean.fields import field
-from protean.infra.dao import DAO
+from protean.infra import dao_tracking
 from protean.integrations.pytest import assert_query_count
 from protean.port.dao import HoldBack
 from protean.utils import occ_trace
+from protean.utils.globals import current_domain
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
@@ -218,12 +219,23 @@ class TestPostgresClaim:
         assert len(set(all_ids)) == total
 
 
+LOADED_BY_INVARIANT: list["GuardedClaimJob"] = []
+
+
 class GuardedClaimJob(Aggregate):
     id: str = field(identifier=True, max_length=20)
     status: str = field(max_length=20, default="ready")
     key: str | None = field(max_length=20, default=None)
     seq: int
     note: str | None = field(max_length=20, default=None)
+    # The job that the invariant below loads from the repository.
+    loads: str | None = field(max_length=20, default=None)
+
+    @invariant.post
+    def a_claimed_job_loads_another_job_claimed(self):
+        if self.status == "claimed" and self.loads:
+            loaded = current_domain.repository_for(GuardedClaimJob).get(self.loads)
+            LOADED_BY_INVARIANT.append(loaded)
 
     @invariant.post
     def a_claimed_job_is_not_blocked(self):
@@ -234,7 +246,7 @@ class GuardedClaimJob(Aggregate):
 class GuardedClaimJobModel(
     DatabaseModel,
     part_of=GuardedClaimJob,
-    schema_name="pg_guarded_claim_job",
+    schema_name="pg_invariant_claim_job",
 ):
     pass
 
@@ -262,6 +274,7 @@ def jobs(test_domain):
     provider = provider_adapter(test_domain, "default")
     provider._metadata.create_all(provider._engine)
     dao.delete_all()
+    LOADED_BY_INVARIANT.clear()
     return repo
 
 
@@ -386,6 +399,62 @@ class TestPostgresClaimInsideAUnitOfWork:
         assert _stored(jobs, "b") == ("ready", "blocked", version)
 
     @plain_and_held_back
+    def test_an_unheld_row_at_another_version_than_the_held_ones_is_claimed(
+        self, jobs, hold_back
+    ):
+        for seq, job_id in enumerate("abc"):
+            jobs.add(GuardedClaimJob(id=job_id, seq=seq))
+        _another_transaction_writes(jobs, "b", note="one save")
+        _another_transaction_writes(jobs, "c", note="one save")
+        _another_transaction_writes(jobs, "c", note="two saves")
+
+        with UnitOfWork():
+            held = [jobs.get("a"), jobs.get("b")]
+            assert held[0]._version != held[1]._version
+
+            claimed = _claim_jobs(jobs, hold_back)
+
+            assert [job.id for job in claimed] == ["a", "b", "c"]
+            assert claimed[0] is held[0]
+            assert claimed[1] is held[1]
+
+    @plain_and_held_back
+    def test_an_invariant_that_loads_a_claimed_job_gets_the_claimed_instance(
+        self, jobs, hold_back
+    ):
+        jobs.add(GuardedClaimJob(id="a", seq=0))
+        jobs.add(GuardedClaimJob(id="b", seq=1, loads="a"))
+
+        with UnitOfWork():
+            first, _ = _claim_jobs(jobs, hold_back)
+
+            (loaded,) = LOADED_BY_INVARIANT
+            assert loaded is first
+            assert jobs.get("a") is first
+
+    @plain_and_held_back
+    def test_a_refusal_drops_a_job_that_an_invariant_loaded(self, jobs, hold_back):
+        jobs.add(GuardedClaimJob(id="a", seq=0, loads="b"))
+        jobs.add(GuardedClaimJob(id="b", seq=1))
+        jobs.add(GuardedClaimJob(id="c", seq=2, note="blocked"))
+        jobs.add(GuardedClaimJob(id="d", seq=3, status="done"))
+        version = _stored(jobs, "b")[2]
+
+        with UnitOfWork():
+            held = jobs.get("d")
+            with pytest.raises(ValidationError):
+                _claim_jobs(jobs, hold_back)
+
+            assert [job.id for job in LOADED_BY_INVARIANT] == ["b"]
+            assert jobs.get("d") is held
+            loaded = jobs.get("b")
+            assert (loaded.status, loaded._version) == ("ready", version)
+            loaded.note = "mine"
+            jobs.add(loaded)
+
+        assert _stored(jobs, "b") == ("ready", "mine", version + 1)
+
+    @plain_and_held_back
     def test_the_claim_is_one_update_in_one_savepoint(
         self, test_domain, jobs, hold_back
     ):
@@ -418,10 +487,11 @@ class TestPostgresClaimInsideAUnitOfWork:
         jobs.add(GuardedClaimJob(id="a", seq=0))
         engine = provider_adapter(test_domain, "default")._engine
 
-        def fail(self, entity):
+        def fail(*args):
             raise AssertionError("a claim outside a Unit of Work must not track")
 
-        monkeypatch.setattr(DAO, "track", fail)
+        monkeypatch.setattr(dao_tracking, "track", fail)
+        monkeypatch.setattr(dao_tracking, "sync_event_position", fail)
         statements = []
 
         def record(conn, cursor, statement, parameters, context, executemany):

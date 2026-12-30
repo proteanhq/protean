@@ -2537,10 +2537,12 @@ _unchecked_cls: ContextVar[type[Any] | None] = ContextVar(
 
 @contextmanager
 def _post_invariants_off(element_cls: type[Any]) -> Iterator[None]:
-    """Construct instances of ``element_cls`` in the block without their own ``post`` invariants.
+    """Construct instances of ``element_cls`` in the block without the checks that follow construction.
 
-    The caller runs the invariants later. A subclass of ``element_cls`` still
-    runs its invariants, and so does a nested value object.
+    The skipped checks are the ``post`` invariants of the instance and of its
+    children. The children are not marked as joined either. The caller runs the
+    invariants later. A subclass of ``element_cls`` still runs these checks, and
+    a nested value object still runs its invariants.
     """
     token = _unchecked_cls.set(element_cls)
     try:
