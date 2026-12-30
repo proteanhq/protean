@@ -622,7 +622,8 @@ class _EntityMetaclass(ElementModelMetaclass):
             keyword of its ``HasOne`` or ``HasMany`` field takes back the links and
             field values it had before the override ran. A child that the override
             receives under another name takes back those it had when the override
-            passed it to ``super().__init__()``.
+            passed it to ``super().__init__()``. A child saved during the call keeps
+            the identifier it was saved with.
             """
             children = _SuppliedChildren()
             children.capture(_split_association_values(cls, kwargs)[1])
