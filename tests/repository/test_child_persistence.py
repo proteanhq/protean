@@ -460,6 +460,29 @@ class TestHasManyUniqueValue:
         reloaded = room_repo.get(room.id)
         assert {s.id: s.label for s in reloaded.seats} == stored
 
+    def test_a_database_with_no_constraint_stores_the_value_of_a_later_child(
+        self, test_domain
+    ):
+        """An edited child takes a later child's value where no constraint checks it (#3062)."""
+        if getattr(provider_adapter(test_domain, "default"), "_engine", None):
+            pytest.skip("the provider enforces the constraint on an update")
+        room_repo = test_domain.repository_for(Room)
+        room = Room(seats=[Seat(label="p"), Seat(label="q")])
+        room_repo.add(room)
+
+        room = room_repo.get(room.id)
+        first, second = room.seats
+        freed = second.label
+        first.label = freed
+        second.label = "z"
+        room_repo.add(room)
+
+        reloaded = room_repo.get(room.id)
+        assert {s.id: s.label for s in reloaded.seats} == {
+            first.id: freed,
+            second.id: "z",
+        }
+
     def test_a_new_child_takes_the_unique_value_of_an_edited_child(self, test_domain):
         """The save writes the edited child before it writes the added one (#3062)."""
         room_repo = test_domain.repository_for(Room)
