@@ -1546,18 +1546,28 @@ it was:
 - A `register()` call with options, or a call such as `shop.aggregate(Order)`,
   on a class declared in another module.
 - A `register()` call, or a call such as `shop.aggregate(Order)`, on a class that this
-  module declares, when another statement also binds the name of the class. An example is
-  a class in a `try` block with a fallback in the `except` block. The command still
-  rewrites the call when the class statement is above it, in a block around the call and
-  in the same function, and no other statement binds the name between the two. When the
-  call is in a loop that starts below the class, no statement of that loop may bind the
-  name either. An assignment such as `Order = domain.aggregate(Order)`, which registers
-  the class, does not count as another binding, unless one of its arguments binds the name
-  with `:=`. The command always leaves the call when its own arguments do so, when a
-  function or a class body binds the name through `global` or `nonlocal`, when a generator
-  expression binds it with `:=`, or when the call is in a class body that binds the name
-  in another statement. A `register()` call with no options is listed only in a domain's
-  folder and outside a `with pytest.raises(...)` block.
+  module declares, when another statement or a parameter also binds the name of the
+  class. An example is a class in a `try` block with a fallback in the `except` block.
+  The command still rewrites the call when the class statement is above it, in a block
+  around the call and in the same function, and no other statement binds the name between
+  the two. When the call is in a loop that starts below the class, no statement of that
+  loop may bind the name either. An assignment such as `Order = domain.aggregate(Order)`,
+  which registers the class, does not count as another binding, unless one of its
+  arguments binds the name with `:=`.
+
+  The command always leaves the call in these cases:
+
+    - An argument of the call binds the name with `:=`.
+    - A function or a class body binds the name through `global` or `nonlocal`.
+    - A generator expression binds the name with `:=`.
+    - The call is in a class body that binds the name, or directly in the body of the
+      class itself.
+
+  A star import counts as a binding of the name, because it can bind any name. The command
+  does not count one above the class when the call is in a function and the class is
+  declared at the top level of the module. Check that call by hand when the function runs
+  before the class statement. A `register()` call with no options is listed only in a
+  domain's folder and outside a `with pytest.raises(...)` block.
 - A call whose options name a value that the class statement cannot read, such
   as a name the module binds after the class, or a name local to the function
   that holds the call.

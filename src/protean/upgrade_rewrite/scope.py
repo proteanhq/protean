@@ -300,33 +300,31 @@ class Scope:
     ) -> bool:
         """Return whether the source shows that the name of ``cls`` means ``cls`` at ``at``.
 
-        It does when no other statement binds the name in that scope. It also does
-        when ``cls`` is above ``at``, in a block around it and in the same function,
-        and no other statement binds the name between the two. When ``at`` is in a
-        loop that starts below ``cls``, no statement of that loop may bind the name
-        either. The ``registrations`` of ``cls`` do not count, because a statement
+        It does when no other statement or parameter binds the name in that scope. It
+        also does when ``cls`` is above ``at``, in a block around it and in the same
+        function, and no other statement binds the name between the two. When ``at``
+        is in a loop that starts below ``cls``, no statement of that loop may bind the
+        name either. The ``registrations`` of ``cls`` do not count, because a statement
         such as ``Order = domain.aggregate(Order)`` keeps the class. One that binds
         the name in its arguments through ``:=`` does count. The answer is no when
         ``at`` does so, when a nested scope binds the name in the scope around it,
-        and when the class body around ``at`` binds the name.
+        and when the class body around ``at`` binds the name or is the body of ``cls``,
+        which the name does not mean until that body ends.
         """
-        if (
-            cls.name in self._bound_from_inside
-            or self.class_around_binds(cls.name, at)
-            or _binds_inside(at, cls.name)
+        if cls.name in self._bound_from_inside or _binds_inside(at, cls.name):
+            return False
+        around_at = self._scope_around(at)
+        if isinstance(around_at, ast.ClassDef) and (
+            around_at is cls
+            or any(cls.name in names for _, names in class_bindings(around_at))
         ):
             return False
-        kept = {cls, *(r for r in registrations if not _binds_inside(r, cls.name))}
-        # A star import can bind any name, so one below the class counts.
-        stars = [s for s in self.bindings("*", at) if _start(s) > _start(cls)]
-        others = [
-            statement
-            for statement in [*self.bindings(cls.name, at), *stars]
-            if statement not in kept
-        ]
-        if not others:
+        functions = self.enclosing_functions(cls)
+        others = self._other_bindings(cls, at, registrations)
+        is_parameter = bool(functions) and cls.name in self._parameters(functions[0])
+        if not others and not is_parameter:
             return True
-        if self.enclosing_functions(cls) != self.enclosing_functions(at):
+        if functions != self.enclosing_functions(at):
             return False
         around = [at, *self._parents(at)]
         block = _block_of(self.source.parents[cls], cls)
@@ -340,6 +338,21 @@ class Scope:
         ]
         end = _end(loops[-1]) if loops else _start(at)
         return not any(_start(cls) < _start(other) < end for other in others)
+
+    def _other_bindings(
+        self, cls: ast.ClassDef, at: ast.stmt, registrations: list[ast.AST]
+    ) -> list[ast.stmt]:
+        """Return the statements that can give the name of ``cls`` another value for ``at``."""
+        kept = {cls, *(r for r in registrations if not _binds_inside(r, cls.name))}
+        others = [s for s in self.bindings(cls.name, at) if s not in kept]
+        if self.enclosing_functions(cls):
+            return others
+        # A star import can bind any name of the module. One above a class that the
+        # module always declares is replaced before most functions run.
+        stars = self.bindings("*", at)
+        if self.enclosing_functions(at) and cls in self.source.tree.body:
+            stars = [star for star in stars if _start(star) > _start(cls)]
+        return [*others, *stars]
 
     @cached_property
     def _bound_from_inside(self) -> set[str]:
