@@ -12,8 +12,10 @@ from tests.shared import provider_adapter
 
 from .child_entities import (
     Bottle,
+    Chair,
     Comment,
     Crate,
+    Hall,
     Member,
     Post,
     PostMeta,
@@ -23,6 +25,7 @@ from .child_entities import (
     Wagon,
     Wheel,
 )
+from .foreign_keys import recreate_with_foreign_key
 
 
 @pytest.fixture(autouse=True)
@@ -38,6 +41,8 @@ def register_elements(test_domain):
     test_domain.register(Wheel)
     test_domain.register(Crate)
     test_domain.register(Bottle)
+    test_domain.register(Hall)
+    test_domain.register(Chair)
     test_domain.init(traverse=False)
 
 
@@ -472,6 +477,64 @@ class TestHasManyUniqueValue:
             first.id: "z",
             second.id: freed,
         }
+
+
+@pytest.mark.database
+@pytest.mark.usefixtures("db")
+class TestHasManyForeignKeyBetweenChildren:
+    @staticmethod
+    def _stored_hall(hall_repo):
+        """Store and load a hall whose chair "b" links to its chair "a"."""
+        first = Chair(name="a")
+        hall = Hall(chairs=[first, Chair(name="b", next_id=first.id)])
+        hall_repo.add(hall)
+        hall = hall_repo.get(hall.id)
+        return hall, {chair.name: chair for chair in hall.chairs}
+
+    @staticmethod
+    def _links(hall_repo, hall):
+        return {chair.name: chair.next_id for chair in hall_repo.get(hall.id).chairs}
+
+    def test_a_removed_child_that_a_stored_link_refers_to_is_refused(self, test_domain):
+        """The save deletes the removed child before it clears the link of the edited one (#3062)."""
+        recreate_with_foreign_key(test_domain, Chair, "next_id")
+        hall_repo = test_domain.repository_for(Hall)
+        hall, chairs = self._stored_hall(hall_repo)
+
+        chairs["b"].next_id = None
+        hall.remove_chairs(chairs["a"])
+        with pytest.raises(Exception, match="(?i)foreign key|reference constraint"):
+            hall_repo.add(hall)
+
+        assert self._links(hall_repo, hall) == {"a": None, "b": chairs["a"].id}
+
+    def test_a_link_cleared_in_an_earlier_save_lets_the_child_go(self, test_domain):
+        recreate_with_foreign_key(test_domain, Chair, "next_id")
+        hall_repo = test_domain.repository_for(Hall)
+        hall, chairs = self._stored_hall(hall_repo)
+
+        chairs["b"].next_id = None
+        hall_repo.add(hall)
+        hall.remove_chairs(chairs["a"])
+        hall_repo.add(hall)
+
+        assert self._links(hall_repo, hall) == {"b": None}
+
+    def test_a_deferred_constraint_accepts_both_changes_in_one_save(self, test_domain):
+        engine = getattr(provider_adapter(test_domain, "default"), "_engine", None)
+        if engine is None or engine.dialect.name not in {"postgresql", "sqlite"}:
+            pytest.skip("the provider has no deferred foreign keys")
+        recreate_with_foreign_key(
+            test_domain, Chair, "next_id", deferrable=True, initially="DEFERRED"
+        )
+        hall_repo = test_domain.repository_for(Hall)
+        hall, chairs = self._stored_hall(hall_repo)
+
+        chairs["b"].next_id = None
+        hall.remove_chairs(chairs["a"])
+        hall_repo.add(hall)
+
+        assert self._links(hall_repo, hall) == {"b": None}
 
 
 @pytest.mark.database

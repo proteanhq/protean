@@ -1071,11 +1071,7 @@ class HasMany(Association):
                 _replace_by_identity(data, item)
             elif item.state_.is_persisted and item.state_.is_changed:
                 _link_has_many_child(self, instance, item, instance_id_name)
-                cache.updated[key] = item
-                if key in cache.added:
-                    # The save writes the object in ``added``, so it must be the one
-                    # the field holds.
-                    cache.added[key] = item
+                _record_updated(cache, item)
                 _replace_by_identity(data, item)
 
         _postcheck_root(instance)
@@ -1440,6 +1436,16 @@ def _record_over_loaded(
     else:
         cache.updated.pop(key, None)
         _record_added(field, instance, cache, item)
+
+
+def _record_updated(cache: HasManyChanges, item: Any) -> None:
+    """Record a changed ``item`` as updated, and as added when its identity is so recorded."""
+    key = child_key(item)
+    cache.updated[key] = item
+    if key in cache.added:
+        # The save writes the object in ``added``, so it must be the one the field
+        # holds.
+        cache.added[key] = item
 
 
 def _record_loaded(cache: HasManyChanges, items: Iterable[Any]) -> None:

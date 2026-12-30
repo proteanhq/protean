@@ -41,6 +41,15 @@ class Seat(Entity, part_of=Room):
     label: str = field(max_length=10, unique=True)
 
 
+class Hall(Aggregate):
+    chairs: list["Chair"] = field(default_factory=list)
+
+
+class Chair(Entity, part_of=Hall):
+    name: str = field(max_length=10)
+    next_id: str | None = None
+
+
 # An annotated list refuses two children with one identity before the save. ``Wagon``
 # and ``Crate`` use ``HasMany``, so the save sees both.
 class Wagon(Aggregate):
