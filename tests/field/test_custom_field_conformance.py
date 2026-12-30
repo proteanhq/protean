@@ -772,6 +772,41 @@ class TestConformanceHarnessGuards:
         with pytest.raises(error, match="no text for this point"):
             self._run(Point, declaration)
 
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ValueError("no number"),
+            AssertionError("no number"),
+            ValidationError({"sample": ["no number"]}),
+        ],
+        ids=lambda error: type(error).__name__,
+    )
+    def test_an_error_of_a_bounded_serializer_refuses_the_value(self, error):
+        def failing_x(point: Point) -> int:
+            raise error
+
+        declaration = field(converter=parse_point, serializer=failing_x, min_value=0)
+        with pytest.raises(
+            AssertionError, match="rejected the valid value .*no number"
+        ):
+            self._run(Point, declaration)
+
+    def test_a_bounded_serializer_can_refuse_the_invalid_input(self):
+        def point_number(point: Point) -> int:
+            if point.x > 9 or point.y > 9:
+                raise ValueError("each coordinate has one digit")
+            return point.x * 10 + point.y
+
+        def point_from_number(value: object) -> Point:
+            if isinstance(value, int):
+                return Point(*divmod(value, 10))
+            return parse_point(value)
+
+        declaration = field(
+            converter=point_from_number, serializer=point_number, min_value=0
+        )
+        self._run(Point, declaration, invalid_input="10,4")
+
     def test_flags_a_serializer_whose_output_does_not_fit_its_annotation(self):
         declaration = field(converter=parse_point, serializer=mistyped_text)
         with pytest.raises(AssertionError, match="does not fit its return annotation"):

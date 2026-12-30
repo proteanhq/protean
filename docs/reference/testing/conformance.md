@@ -576,15 +576,19 @@ The function raises these errors:
 | `IncorrectUsageError` | Protean refuses the declaration, such as a custom class with no `converter`. |
 
 A converter refuses a value by raising `ValueError`, `AssertionError` or Protean's
-`ValidationError`. Once the aggregate class is built, the function turns two more
-errors into an `AssertionError`:
+`ValidationError`. On a field with a bound, such as `min_value`, the serializer runs
+while the field validates the value. The same three errors from that serializer refuse
+the value too. The function raises `AssertionError` when the field refuses `valid_input`.
+
+Once the aggregate class is built, the function turns two more errors into an
+`AssertionError`:
 
 - An `IncorrectUsageError` from the converter or the serializer.
-- A `ValidationError` from the serializer.
+- A `ValidationError` from the serializer of a field with no bound.
 
-Any other error from the converter passes through unchanged, such as the
-`AttributeError` that `value.split(",")` raises for a number. Any other error from the
-serializer passes through too, such as a `ValueError` or a `TypeError`.
+Any other error from the converter or the serializer passes through unchanged. Examples
+are the `AttributeError` that `value.split(",")` raises for a number, and a `ValueError`
+from the serializer of a field with no bound.
 
 ## Related pages
 

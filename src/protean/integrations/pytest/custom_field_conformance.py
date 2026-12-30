@@ -44,17 +44,19 @@ def run_custom_field_conformance(
     Raises:
         AssertionError: The field breaks the custom-field contract. Once the
             aggregate class is built, an ``IncorrectUsageError`` from the converter
-            or the serializer becomes this error, and so does a
-            ``ValidationError`` from the serializer.
+            or the serializer becomes this error. So does a ``ValidationError``
+            from the serializer of a field with no bound.
         TypeError: ``field`` was not built by ``field()``, or the field has no
             converter and serializer.
         IncorrectUsageError: Protean refuses the declaration, such as a custom
             class with no converter.
-        Exception: The converter raises an error other than
-            ``IncorrectUsageError`` and the three that refuse a value:
-            ``ValueError``, ``AssertionError`` and ``ValidationError``. Or the
-            serializer raises an error other than ``IncorrectUsageError`` and
-            ``ValidationError``. The error passes through unchanged.
+        Exception: The converter or the serializer raises an error that neither
+            refuses the value nor becomes an ``AssertionError``. The error passes
+            through unchanged.
+
+    The converter refuses a value by raising ``ValueError``, ``AssertionError`` or
+    ``ValidationError``. On a field with a bound, such as ``min_value``, the same
+    errors from the serializer refuse the value too.
     """
     if not isinstance(field, _FieldDeclaration):
         raise TypeError(
