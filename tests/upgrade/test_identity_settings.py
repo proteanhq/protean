@@ -307,21 +307,25 @@ class TestConfigWrites:
         root = self._project(tmp_path, helper)
         assert _annotation(outcome(root / "order.py", root)) == "int"
 
-    @pytest.mark.parametrize(
-        "key, rewritten", [("identity_type", False), ("event_processing", True)]
-    )
-    def test_a_helper_module_without_the_word_config(self, tmp_path, key, rewritten):
-        root = self._project(
-            tmp_path, "from helper import setup\n\nsetup(domain.config)"
+    @pytest.mark.parametrize("key", ["identity_type", "event_processing"])
+    def test_a_helper_module_without_the_word_config(self, tmp_path, key):
+        root = project(
+            tmp_path,
+            "order.py",
+            "domain_plain.py",
+            "settings_helper.py",
+            "settings_helper_call.py",
+            config=INTEGER,
         )
-        (root / "helper.py").write_text(
-            f'def setup(settings):\n    settings["{key}"] = "string"\n'
-        )
+        (root / "__init__.py").touch()
+        helper = root / "settings_helper.py"
+        helper.write_text(helper.read_text().replace("identity_type", key))
+        assert "config" not in helper.read_text()
         result = outcome(root / "order.py", root)
-        if rewritten:
-            assert _annotation(result) == "int"
-        else:
+        if key == "identity_type":
             _assert_unreadable(result)
+        else:
+            assert _annotation(result) == "int"
 
     def test_a_relative_import_in_a_function(self, tmp_path):
         root = project(
