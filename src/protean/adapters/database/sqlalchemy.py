@@ -3012,8 +3012,9 @@ def _refuse_mssql_unbounded_key(
     """Refuse a SQL Server key column mapped to ``VARBINARY(max)`` or an unsized ``VARCHAR``.
 
     Raises:
-        IncorrectUsageError: The column is a primary key or unique, and holds
-            ``bytes`` or a string with no ``max_length``.
+        IncorrectUsageError: The column is a primary key, unique or one of the
+            columns of a unique value object, and holds ``bytes`` or a string
+            with no ``max_length``.
     """
     if dialect_name != "mssql" or not is_key_column:
         return
