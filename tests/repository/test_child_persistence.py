@@ -527,6 +527,32 @@ class TestHasManyUniqueValue:
         reloaded = room_repo.get(room.id)
         assert {s.id: s.label for s in reloaded.seats} == {"1": "q", "2": "z"}
 
+    def test_a_value_freed_in_an_earlier_save_can_be_taken_by_an_earlier_child(
+        self, test_domain
+    ):
+        """A save of the later child alone frees its value, inside one Unit of Work (#3062)."""
+        if getattr(provider_adapter(test_domain, "default"), "_engine", None) is None:
+            pytest.skip("the provider has no SQLAlchemy session")
+        room_repo = test_domain.repository_for(Room)
+        room = Room(seats=[Seat(id="1", label="p"), Seat(id="2", label="q")])
+        room_repo.add(room)
+
+        with UnitOfWork():
+            room = room_repo.get(room.id)
+            rows = _hold_rows(test_domain, Seat)
+            assert len(rows) == 2
+            seats = {seat.id: seat for seat in room.seats}
+            room.remove_seats(seats["1"])
+            room.add_seats(seats["1"])
+            assert [seat.id for seat in room.seats] == ["2", "1"]
+            seats["1"].label = "z"
+            room_repo.add(room)
+            seats["2"].label = "p"
+            room_repo.add(room)
+
+        reloaded = room_repo.get(room.id)
+        assert {s.id: s.label for s in reloaded.seats} == {"1": "z", "2": "p"}
+
     def test_field_order_decides_when_the_session_holds_the_rows(self, test_domain):
         """The save writes the earlier child first, also when the later one has the lower id (#3062)."""
         if getattr(provider_adapter(test_domain, "default"), "_engine", None) is None:
