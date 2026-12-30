@@ -9,7 +9,7 @@ name: CI
 # - A push to main or a release branch runs CORE the same way, and every
 #   adapter's service tests on 3.15 (`Python 3.15 Full`). The `Coverage` job
 #   combines the two 3.15 legs, uploads the result and enforces the project
-#   floor. A red run on main opens or updates the `ci-failure` issue.
+#   floor. A red run on main opens or updates its `ci-failure` issue.
 # - Every job that does not test a named older Python takes its version from
 #   .python-version.
 # - nightly.yml runs the full suite on every Python.
@@ -340,10 +340,10 @@ jobs:
         if: github.event_name == 'push' && needs.test.result == 'success'
         run: uv run --only-group test coverage report --fail-under=94
 
-  # A red push to main opens or updates the `ci-failure` issue, the same one
-  # the nightly run uses. A job that hits its timeout ends as `cancelled`, not
-  # `failure`, so that counts as red too. `cancelled()` is true only when the
-  # whole run was cancelled by hand, and that is not reported.
+  # A red push to main opens or updates the `ci-failure` issue for this
+  # workflow. A job that hits its timeout ends as `cancelled`, not `failure`, so
+  # that counts as red too. `cancelled()` is true only when the whole run was
+  # cancelled by hand, and that is not reported.
   report-main-failure:
     needs: [changes, test, coverage, mypy, lint, dx-pack]
     if: ${{ !cancelled() && (failure() || contains(needs.*.result, 'cancelled')) && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
