@@ -8601,57 +8601,78 @@ it was:</p>
   arguments with <code>*</code> or <code>**</code>.</li>
 <li>A <code>register()</code> call with options, or a call such as <code>shop.aggregate(Order)</code>,
   on a class declared in another module.</li>
-<li>A call whose options name a value that the class statement cannot read, such
+<li>A <code>register()</code> call, or a call such as <code>shop.aggregate(Order)</code>, on a class that this
+  module declares, when another statement or a parameter also binds the name of the
+  class. An example is a class in a <code>try</code> block with a fallback in the <code>except</code> block.
+  The command still rewrites the call when the class statement is above it, in a block
+  around the call and in the same function, and no other statement binds the name between
+  the two. When the call is in a loop that starts below the class, no statement of that
+  loop may bind the name either. An assignment such as <code>Order = domain.aggregate(Order)</code>,
+  which registers the class, does not count as another binding, unless one of its
+  arguments binds the name with <code>:=</code>.</li>
+</ul>
+<p>The command always leaves the call in these cases:</p>
+<pre><code>- An argument of the call binds the name with `:=`.
+- A function or a class body binds the name through `global` or `nonlocal`.
+- A generator expression binds the name with `:=`.
+- The call is in a class body that binds the name, or directly in the body of the
+  class itself.
+</code></pre>
+<p>A star import counts as a binding of the name, because it can bind any name. The command
+  does not count one above the class when the call is in a function and the class is
+  declared at the top level of the module. Check that call by hand when the function runs
+  before the class statement. A <code>register()</code> call with no options is listed only in a
+  domain's folder and outside a <code>with pytest.raises(...)</code> block.
+- A call whose options name a value that the class statement cannot read, such
   as a name the module binds after the class, or a name local to the function
-  that holds the call.</li>
-<li>A decorator or call that passes <code>internal</code>, <code>auto_generated</code> or <code>framework</code>, such as
+  that holds the call.
+- A decorator or call that passes <code>internal</code>, <code>auto_generated</code> or <code>framework</code>, such as
   <code>test_domain.register(Order, internal=True)</code>. A class statement has no keyword for
   them. Drop an argument that is <code>False</code>. The release that removes the old forms also
-  removes these arguments from <code>register()</code>.</li>
-<li>A decorator or call that gives a class its element kind or its options, when the
-  command leaves another such statement of the same class.</li>
-<li>A class whose <code>abstract</code> option is a constant other than <code>True</code> or <code>False</code>, such as
-  <code>abstract=1</code>. The class statement refuses that value.</li>
-<li>An abstract class when the same module holds a <code>register()</code> call on it with no
+  removes these arguments from <code>register()</code>.
+- A decorator or call that gives a class its element kind or its options, when the
+  command leaves another such statement of the same class.
+- A class whose <code>abstract</code> option is a constant other than <code>True</code> or <code>False</code>, such as
+  <code>abstract=1</code>. The class statement refuses that value.
+- An abstract class when the same module holds a <code>register()</code> call on it with no
   options that the rewrite keeps. The rewrite deletes such a call in the domain's
   folder, or when it writes <code>domain=</code> on the class. <code>register()</code> refuses an
   abstract class, so the kept call would raise. The command does not look for such a
   call in other modules. Delete a call in another module by hand. The command still
   rewrites the class when each call that it keeps is in a <code>with pytest.raises(...)</code>
-  block.</li>
-<li>A class whose <code>abstract</code> option is not a constant, such as <code>abstract=flag</code>, or
+  block.
+- A class whose <code>abstract</code> option is not a constant, such as <code>abstract=flag</code>, or
   whose class statement unpacks its keywords with <code>**</code>, when the rewrite would write a
   <code>register()</code> call for the class. The rewrite writes that call for a decorator on a
   <code>test_domain</code> fixture. It also writes one for a call it keeps, such as
   <code>shop.register(Order, abstract=flag)</code> outside every domain folder. With
   <code>abstract=flag</code>, the command also leaves the class when the same module holds a
-  <code>register()</code> call on it with no options that the rewrite keeps.</li>
-<li>A call in a <code>with pytest.raises(...)</code> block that gives a class its element kind or its
-  options. The class statement can raise the error before the block starts.</li>
-<li>A <code>register()</code> call in a domain's folder on a class whose class statement the
+  <code>register()</code> call on it with no options that the rewrite keeps.
+- A call in a <code>with pytest.raises(...)</code> block that gives a class its element kind or its
+  options. The class statement can raise the error before the block starts.
+- A <code>register()</code> call in a domain's folder on a class whose class statement the
   command cannot find under the project root. A call with no options in a
-  <code>with pytest.raises(...)</code> block is not listed.</li>
-<li>A class in a module that binds the name of the added base, such as
-  <code>Aggregate</code>, to a class other than Protean's.</li>
-<li>A decorator, or a <code>register()</code> call, that names a domain other than the one
-  whose folder holds the module.</li>
-<li>The classes of a folder where more than one domain file does not call
-  <code>init(traverse=False)</code>.</li>
-<li>The classes of a <code>Domain(...)</code> whose <code>root_path</code> is set to a value other
-  than <code>__file__</code> or <code>None</code>.</li>
-<li>A class declared inside a function in a domain's folder, whether a
+  <code>with pytest.raises(...)</code> block is not listed.
+- A class in a module that binds the name of the added base, such as
+  <code>Aggregate</code>, to a class other than Protean's.
+- A decorator, or a <code>register()</code> call, that names a domain other than the one
+  whose folder holds the module.
+- The classes of a folder where more than one domain file does not call
+  <code>init(traverse=False)</code>.
+- The classes of a <code>Domain(...)</code> whose <code>root_path</code> is set to a value other
+  than <code>__file__</code> or <code>None</code>.
+- A class declared inside a function in a domain's folder, whether a
   decorator, a <code>register()</code> call or a call such as <code>shop.aggregate(Order)</code>
   names it. A call inside a function in that folder on a class the module
-  does not declare is left too.</li>
-<li>A <code>Base*</code> name reached through an attribute, such as
-  <code>protean.core.aggregate.BaseAggregate</code>.</li>
-<li>A file that Python cannot parse.</li>
-<li>A file or folder that the command cannot read.</li>
-<li>The forms of a file whose rewritten text fails the compile check. The command compiles
+  does not declare is left too.
+- A <code>Base*</code> name reached through an attribute, such as
+  <code>protean.core.aggregate.BaseAggregate</code>.
+- A file that Python cannot parse.
+- A file or folder that the command cannot read.
+- The forms of a file whose rewritten text fails the compile check. The command compiles
   each rewritten file before it writes it. The check fails when Python cannot parse the
   new text. The check also fails when Python cannot compile the new text and could compile
-  the old text.</li>
-</ul>
+  the old text.</p>
 <p>When the command cannot write one of the changed files, it exits <code>2</code>. It puts back the
 old text of each file it had written, and the message names the file. The message also
 names each file whose old text the command could not put back.</p>
