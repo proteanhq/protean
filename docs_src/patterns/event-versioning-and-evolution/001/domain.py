@@ -7,14 +7,17 @@ domain = Domain(name="DiscountCodes")
 
 
 # --8<-- [start:problem]
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     discount_code: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
     total: float

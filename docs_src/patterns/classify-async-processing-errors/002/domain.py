@@ -38,8 +38,11 @@ ErrorClassificationMixin = _example.ErrorClassificationMixin
 domain = Domain(name="StorefrontWithMixin")
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_name: str
     items: list[dict[str, Any]] = field(default_factory=list)
@@ -47,11 +50,12 @@ class OrderPlaced(Event, part_of="Order"):
 
 
 class MarkOrderPaid(Command, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     amount: float
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     customer_name: str
     items: list[dict[str, Any]] = field(default_factory=list)
@@ -62,7 +66,7 @@ class Order(Aggregate):
         self.status = "placed"
         self.raise_(
             OrderPlaced(
-                order_id=self.id,
+                order_id=self.order_id,
                 customer_id=self.customer_id,
                 customer_name=self.customer_name,
                 items=self.items,
@@ -81,7 +85,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 class OrderDashboard(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_name: str | None = None
     status: str
     total: float | None = None

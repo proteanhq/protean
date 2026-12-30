@@ -6,13 +6,16 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Users")
 
 
+type UserId = str
+
+
 class User(Aggregate):
-    user_id: str = auto(identifier=True)
+    user_id: UserId = auto(identifier=True)
     email: str
 
 
 class UpdateEmail(Command, part_of=User):
-    user_id: str = field(identifier=True)
+    user_id: UserId = field(identifier=True)
     new_email: str
 
 

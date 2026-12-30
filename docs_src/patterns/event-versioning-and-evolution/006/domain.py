@@ -7,14 +7,17 @@ from protean.utils.globals import current_domain
 domain = Domain(name="NewEventType")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
 
 
 # --8<-- [start:event_types]
 # Original event (keep for historical data)
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
     total: float
@@ -22,7 +25,7 @@ class OrderPlaced(Event, part_of=Order):
 
 # New event for the updated business process
 class OrderPlacedV2(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     line_items: list[Any]  # Renamed from 'items'
     subtotal: float  # Changed semantics
@@ -36,7 +39,7 @@ class OrderPlacedV2(Event, part_of=Order):
 
 # --8<-- [start:handler]
 class Fulfillment(Aggregate):
-    order_id: str
+    order_id: OrderId
     items: list[Any] = field(default_factory=list)
     total: float | None = None
     currency: str | None = None

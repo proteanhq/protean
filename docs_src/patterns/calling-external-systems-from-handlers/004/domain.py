@@ -11,13 +11,16 @@ domain.config["event_processing"] = "sync"
 VALIDATOR_URL = "https://address-validator.example.com/normalize"
 
 
+type CustomerId = str
+
+
 class AddressSubmitted(Event, part_of="Customer"):
-    customer_id: str
+    customer_id: CustomerId
     raw_address: str
 
 
 class Customer(Aggregate):
-    customer_id: str = auto(identifier=True)
+    customer_id: CustomerId = auto(identifier=True)
     address: str | None = None
 
     def submit_address(self, raw_address):

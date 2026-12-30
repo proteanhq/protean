@@ -16,5 +16,5 @@ domain.init()
 # --8<-- [start:default-id-usage]
 with domain.domain_context():
     cart = Cart(customer_id="cust-789", total=149.99)
-    print(cart.id)  # Auto-generated UUID
+    print(cart.to_dict())  # "id" holds an auto-generated UUID
 # --8<-- [end:default-id-usage]

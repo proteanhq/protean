@@ -6,18 +6,21 @@ from protean.fields import auto
 domain = Domain(name="EncapsulateStateChangesLedger")
 
 
+type AccountId = str
+
+
 class AccountOpened(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     opening_balance: float
 
 
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
 
     @classmethod

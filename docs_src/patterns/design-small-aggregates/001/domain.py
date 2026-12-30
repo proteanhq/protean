@@ -18,9 +18,12 @@ domain.config["command_processing"] = "sync"
 
 
 # --8<-- [start:order]
+type OrderId = str
+
+
 # Pattern: Order references Customer by identity
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str  # Just the identity
     items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
     status: str = "pending"
@@ -37,7 +40,7 @@ class OrderItem(Entity, part_of=Order):
 
 # --8<-- [start:command]
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = field(identifier=True)
+    order_id: OrderId = field(identifier=True)
     customer_id: str
     customer_name: str  # Included by the caller
     customer_email: str  # Included by the caller

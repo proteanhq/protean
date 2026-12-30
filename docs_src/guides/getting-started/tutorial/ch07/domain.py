@@ -9,7 +9,11 @@ domain = Domain()
 domain.config["event_processing"] = "sync"
 
 
+type BookId = str
+
+
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -27,7 +31,7 @@ class Book(Aggregate):
         )
         book.raise_(
             BookAdded(
-                book_id=book.id,
+                book_id=book.book_id,
                 title=book.title,
                 author=book.author,
                 price=price,
@@ -41,7 +45,7 @@ class Book(Aggregate):
         self.price = new_price
         self.raise_(
             BookPriceUpdated(
-                book_id=self.id,
+                book_id=self.book_id,
                 new_price=new_price,
             )
         )
@@ -51,7 +55,7 @@ class Book(Aggregate):
 
 # --8<-- [start:events]
 class BookAdded(Event, part_of=Book):
-    book_id: str
+    book_id: BookId
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price: float | None = None
@@ -59,7 +63,7 @@ class BookAdded(Event, part_of=Book):
 
 
 class BookPriceUpdated(Event, part_of=Book):
-    book_id: str
+    book_id: BookId
     new_price: float
 
 
@@ -70,7 +74,7 @@ class BookPriceUpdated(Event, part_of=Book):
 class BookCatalog(Projection):
     """A read-optimized view of the book catalog for browsing."""
 
-    book_id: str = auto(identifier=True)
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price: float | None = None
@@ -153,7 +157,7 @@ if __name__ == "__main__":
         gatsby.update_price(15.99)
         book_repo.add(gatsby)
 
-        updated_entry = catalog.get(gatsby.id)
+        updated_entry = catalog.get(gatsby.book_id)
         print(f"Updated: {updated_entry.title} — ${updated_entry.price}")
 
         # Verify

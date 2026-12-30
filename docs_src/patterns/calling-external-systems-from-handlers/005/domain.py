@@ -29,19 +29,22 @@ channel = Channel()
 
 
 # --8<-- [start:model]
+type NotificationId = str
+
+
 class NotificationDispatchStarted(Event, part_of="Notification"):
-    notification_id: str
+    notification_id: NotificationId
     recipient: str
     body: str
 
 
 class RecordDispatchResult(Command, part_of="Notification"):
-    notification_id: str = field(identifier=True)
+    notification_id: NotificationId = field(identifier=True)
     status: str
 
 
 class Notification(Aggregate):
-    notification_id: str = auto(identifier=True)
+    notification_id: NotificationId = auto(identifier=True)
     recipient: str
     body: str
     status: str = "PENDING"

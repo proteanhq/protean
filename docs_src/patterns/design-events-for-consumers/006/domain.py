@@ -14,8 +14,11 @@ class OrderItem(Entity, part_of="Order"):
     quantity: int = field(min_value=1)
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_name: str
     customer_email: str
@@ -26,13 +29,13 @@ class OrderPlaced(Event, part_of="Order"):
 
 # --8<-- [start:place]
 class PlaceOrder(Command, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_name: str
     customer_email: str
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     status: str = "draft"

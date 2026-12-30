@@ -19,6 +19,7 @@ separation:
 ```
 bookshelf/
   __init__.py          # Domain instance
+  identities.py        # Identity types
   models.py            # Aggregates, entities, value objects
   commands.py          # Commands
   events.py            # Domain events
@@ -41,6 +42,18 @@ tests/
 # fragment
 --8<-- "guides/getting-started/tutorial/bookshelf/__init__.py:domain_init"
 ```
+
+### Identity Types
+
+The types of the aggregates' identities go in `bookshelf/identities.py`:
+
+```python
+# fragment
+--8<-- "guides/getting-started/tutorial/bookshelf/identities.py:identities"
+```
+
+`models.py` imports `events.py`, and both use these types, so the types have a
+module of their own.
 
 ### Models
 
@@ -201,8 +214,8 @@ All table data deleted successfully.
 
 ## What We Built
 
-- A proper **Python package** with separate modules for models, commands,
-  events, handlers, and projections.
+- A proper **Python package** with separate modules for identity types,
+  models, commands, events, handlers, and projections.
 - **Domain auto-discovery**: `domain.init()` scans the package
   automatically.
 - **CLI integration** with `--domain` and `PROTEAN_DOMAIN`.

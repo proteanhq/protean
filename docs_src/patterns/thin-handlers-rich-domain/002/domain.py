@@ -15,18 +15,24 @@ from protean.fields import auto
 domain = Domain(name="ThinHandlersTransfers")
 
 
+type AccountId = str
+
+
 class MoneyDebited(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     transfer_id: str
-    target_account_id: str
+    target_account_id: AccountId
+
+
+type CreditPolicyId = str
 
 
 class Account(Aggregate):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
     risk_score: float = 0.0
-    credit_policy_id: str
+    credit_policy_id: CreditPolicyId
 
     def debit(self, amount: float, transfer_id: str, target_account_id: str) -> None:
         if amount <= 0:
@@ -47,15 +53,15 @@ class Account(Aggregate):
 
 
 class CreditPolicy(Aggregate):
-    policy_id: str = auto(identifier=True)
+    policy_id: CreditPolicyId = auto(identifier=True)
     max_transfer_amount: float
     max_risk_score: float
 
 
 class TransferMoney(Command, part_of=Account):
     transfer_id: str
-    from_account_id: str
-    to_account_id: str
+    from_account_id: AccountId
+    to_account_id: AccountId
     amount: float
 
 

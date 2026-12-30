@@ -24,18 +24,24 @@ FLAGS_FOR_TIER = {
 }
 
 
+type SubscriberId = str
+
+
 class SubscriberSyncRequested(Event, part_of="Subscriber"):
-    subscriber_id: str
+    subscriber_id: SubscriberId
+
+
+type ProfileSnapshotId = str
 
 
 class ProfileSnapshotStored(Event, part_of="ProfileSnapshot"):
-    snapshot_id: str
-    subscriber_id: str
+    snapshot_id: ProfileSnapshotId
+    subscriber_id: SubscriberId
 
 
 class ProfileSnapshot(Aggregate):
-    snapshot_id: str = auto(identifier=True)
-    subscriber_id: str
+    snapshot_id: ProfileSnapshotId = auto(identifier=True)
+    subscriber_id: SubscriberId
     email: str
     name: str
     tier: str
@@ -60,13 +66,13 @@ class ProfileSnapshot(Aggregate):
 
 
 class Subscriber(Aggregate):
-    subscriber_id: str = auto(identifier=True)
+    subscriber_id: SubscriberId = auto(identifier=True)
     email: str | None = None
     name: str | None = None
     tier: str = "free"
     seats: int = 1
     flags: list[str] = field(default_factory=list)
-    applied_snapshot_ids: list[str] = field(default_factory=list)
+    applied_snapshot_ids: list[ProfileSnapshotId] = field(default_factory=list)
 
     def request_sync(self):
         self.raise_(SubscriberSyncRequested(subscriber_id=self.subscriber_id))
@@ -110,8 +116,8 @@ class ProfileFetch(EventHandler, part_of=Subscriber):
 
 # --8<-- [start:sync]
 class ApplyProfileSnapshot(Command, part_of=Subscriber):
-    subscriber_id: str = field(identifier=True)
-    snapshot_id: str
+    subscriber_id: SubscriberId = field(identifier=True)
+    snapshot_id: ProfileSnapshotId
 
 
 class ProfileSnapshotHandler(EventHandler, part_of=ProfileSnapshot):

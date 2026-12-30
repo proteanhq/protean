@@ -49,7 +49,7 @@ def _place_orders(example):
         )
         order.place()
         repo.add(order)
-        ids.append(order.id)
+        ids.append(order.order_id)
     Engine(example.domain, test_mode=True).run()
     return ids
 
@@ -138,7 +138,7 @@ def test_engine_after_a_rebuild_replays_into_v2_without_failing(blue_green):
     order.place()
     repo.add(order)
     blue_green.rebuild_v2()
-    order = repo.get(order.id)
+    order = repo.get(order.order_id)
     order.ship()
     repo.add(order)
 

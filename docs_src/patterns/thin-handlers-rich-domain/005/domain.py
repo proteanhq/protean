@@ -26,13 +26,16 @@ class OrderItem(Entity, part_of="Order"):
     unit_price: float
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     total: Money | None = None

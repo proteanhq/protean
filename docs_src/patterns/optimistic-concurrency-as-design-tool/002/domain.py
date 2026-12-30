@@ -25,8 +25,11 @@ class SeatAlreadyTaken(Exception):
         super().__init__(f"Seat {seat_number} was just reserved by another customer")
 
 
+type SeatReservationId = str
+
+
 class SeatReservation(Aggregate):
-    reservation_id: str = auto(identifier=True, max_length=255)
+    reservation_id: SeatReservationId = auto(identifier=True, max_length=255)
     event_id: str
     seat_number: str
     status: str = "available"
@@ -56,7 +59,7 @@ class SeatReservation(Aggregate):
 
 
 class SeatReserved(Event, part_of=SeatReservation):
-    reservation_id: str
+    reservation_id: SeatReservationId
     event_id: str
     seat_number: str
     customer_id: str
@@ -64,7 +67,7 @@ class SeatReserved(Event, part_of=SeatReservation):
 
 # --8<-- [start:handler]
 class ReserveSeat(Command, part_of=SeatReservation):
-    reservation_id: str
+    reservation_id: SeatReservationId
     customer_id: str
 
 

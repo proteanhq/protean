@@ -13,7 +13,7 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import field
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain()
@@ -26,7 +26,11 @@ class Money(ValueObject):
     amount: float
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     status: str = field(max_length=20, default="PENDING")
     shipping_address: str | None = field(max_length=500, default=None)
@@ -43,7 +47,7 @@ class Order(Aggregate):
         self.status = "CONFIRMED"
         self.raise_(
             OrderConfirmed(
-                order_id=self.id,
+                order_id=self.order_id,
                 customer_name=self.customer_name,
                 items=[
                     {"book_title": title, "quantity": quantity}
@@ -65,14 +69,18 @@ class OrderItem(Entity, part_of=Order):
     unit_price: Money | None = None
 
 
+type InventoryId = str
+
+
 class Inventory(Aggregate):
+    inventory_id: InventoryId = auto(identifier=True)
     book_id: str
     title: str = field(max_length=200)
     quantity: int = 0
-    reserved_order_ids: list[str] = field(default_factory=list)
+    reserved_order_ids: list[OrderId] = field(default_factory=list)
     # order id -> copies held for that order
     reserved_quantities: dict[str, Any] | list[Any] = field(default_factory=dict)
-    released_order_ids: list[str] = field(default_factory=list)
+    released_order_ids: list[OrderId] = field(default_factory=list)
 
     def reserve(self, order_id: str, amount: int):
         if self.quantity < amount:
@@ -107,7 +115,7 @@ class Inventory(Aggregate):
 
 # --8<-- [start:shipping]
 class Shipment(Aggregate):
-    order_id: str
+    order_id: OrderId
     status: str = field(max_length=20, default="PENDING")
     tracking_number: str | None = field(max_length=50, default=None)
 
@@ -133,49 +141,49 @@ class Shipment(Aggregate):
 
 # Events
 class OrderConfirmed(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_name: str = field(max_length=150)
     items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class InventoryReserved(Event, part_of=Inventory):
-    order_id: str
+    order_id: OrderId
     book_title: str = field(max_length=200)
     quantity: int
 
 
 class ShipmentCreated(Event, part_of=Shipment):
-    order_id: str
+    order_id: OrderId
     tracking_number: str | None = field(max_length=50, default=None)
 
 
 class ShipmentFailed(Event, part_of=Shipment):
-    order_id: str
+    order_id: OrderId
     reason: str | None = field(max_length=500, default=None)
 
 
 # Commands
 class ReserveInventory(Command, part_of=Inventory):
-    order_id: str
+    order_id: OrderId
     book_title: str = field(max_length=200)
     quantity: int
 
 
 class CreateShipment(Command, part_of=Shipment):
-    order_id: str
+    order_id: OrderId
     address: str | None = field(max_length=500, default=None)
 
 
 class CompleteOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class ReleaseInventory(Command, part_of=Inventory):
-    order_id: str
+    order_id: OrderId
     book_title: str = field(max_length=200)
 
 
@@ -186,7 +194,7 @@ class OrderFulfillmentPM(
 ):
     """Coordinates the order fulfillment workflow across aggregates."""
 
-    order_id: str
+    order_id: OrderId
     items: list[dict[str, Any]] = field(default_factory=list)
     awaiting_titles: list[str] = field(default_factory=list)
 
@@ -312,7 +320,7 @@ def place_confirmed_order(address: str) -> Order:
     repo.add(order)
     order.confirm()
     repo.add(order)  # with sync processing, the whole chain runs here
-    return repo.get(order.id)
+    return repo.get(order.order_id)
 
 
 def test_fulfillment_happy_path():
@@ -324,7 +332,9 @@ def test_fulfillment_happy_path():
         order = place_confirmed_order("123 Main St")
 
         assert order.status == "COMPLETED"
-        assert domain.repository_for(Inventory).get(inventory.id).quantity == 8
+        assert (
+            domain.repository_for(Inventory).get(inventory.inventory_id).quantity == 8
+        )
 
 
 def test_fulfillment_compensation():
@@ -336,7 +346,9 @@ def test_fulfillment_compensation():
         order = place_confirmed_order("")  # an empty address fails the shipment
 
         assert order.status == "CANCELLED"
-        assert domain.repository_for(Inventory).get(inventory.id).quantity == 10
+        assert (
+            domain.repository_for(Inventory).get(inventory.inventory_id).quantity == 10
+        )
 
 
 # --8<-- [end:tests]

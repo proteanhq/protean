@@ -16,19 +16,22 @@ from protean.fields import auto
 domain = Domain(name="ThinHandlersAccounts")
 
 
+type AccountId = str
+
+
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     new_balance: float
 
 
 class WithdrawMoney(Command, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
 
 
 class Account(Aggregate):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
     overdraft_limit: float = 0.0
     status: str = "active"

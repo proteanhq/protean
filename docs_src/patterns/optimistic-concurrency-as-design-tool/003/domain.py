@@ -21,8 +21,11 @@ class CartItem(Entity, part_of="SharedCart"):
     quantity: int = field(min_value=1)
 
 
+type SharedCartId = str
+
+
 class SharedCart(Aggregate):
-    cart_id: str = auto(identifier=True)
+    cart_id: SharedCartId = auto(identifier=True)
     team_id: str
     items: list[CartItem] = field(via="shared_cart_cart_id", default_factory=list)
     max_items: int = 50
@@ -66,13 +69,13 @@ class SharedCart(Aggregate):
 
 
 class CartItemAdded(Event, part_of=SharedCart):
-    cart_id: str
+    cart_id: SharedCartId
     product_id: str
     quantity: int
 
 
 class CartItemUpdated(Event, part_of=SharedCart):
-    cart_id: str
+    cart_id: SharedCartId
     product_id: str
     new_quantity: int
 

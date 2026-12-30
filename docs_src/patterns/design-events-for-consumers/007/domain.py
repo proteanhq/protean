@@ -9,15 +9,18 @@ domain = Domain(name="ProjectionDrivenEvents")
 domain.config["event_processing"] = "sync"
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_name: str
     status: str = "draft"
 
 
 # --8<-- [start:projection]
 class OrderSummaryProjection(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_name: str | None = None
     status: str | None = None
     item_count: int | None = None
@@ -31,7 +34,7 @@ class OrderSummaryProjection(Projection):
 
 # --8<-- [start:events]
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_name: str
     items: list[Any]
     total: float
@@ -39,7 +42,7 @@ class OrderPlaced(Event, part_of=Order):
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     shipped_at: datetime.datetime
 
 

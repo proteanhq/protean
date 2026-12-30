@@ -8,8 +8,11 @@ domain.config["command_processing"] = "sync"
 
 
 # --8<-- [start:aggregate]
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
     total: float | None = None
 
@@ -19,7 +22,7 @@ class Order(Aggregate):
 
 # --8<-- [start:command]
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
     items: list[Any] = field(default_factory=list)
     total: float | None = None

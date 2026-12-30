@@ -29,8 +29,11 @@ def enrich_event_with_audit(event, aggregate):
     }
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     items: list[dict[str, Any]] = field(default_factory=list)
 
     def place(self) -> None:
@@ -38,7 +41,7 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     items: list[dict[str, Any]]
 
 
@@ -80,7 +83,7 @@ class InventoryEventHandler(
 
 # --8<-- [start:projector]
 class OrderAuditProjection(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     action: str
     performed_by: str | None = None
     request_id: str | None = None

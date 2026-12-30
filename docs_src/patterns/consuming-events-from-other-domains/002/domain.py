@@ -9,8 +9,11 @@ domain.config["command_processing"] = "sync"
 domain.config["message_processing"] = "sync"
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     status: str = "PENDING"
     payment_id: str | None = None
     amount: float | None = None
@@ -19,7 +22,7 @@ class Order(Aggregate):
 
 
 class MarkOrderPaid(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
     payment_id: str
     amount: float
     currency: str

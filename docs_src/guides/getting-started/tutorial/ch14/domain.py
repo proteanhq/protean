@@ -1,20 +1,28 @@
 # --8<-- [start:full]
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
-from protean.fields import field
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="bookshelf")
 
 
+type BookId = str
+
+
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
     price: float = 0.0
 
 
+type InventoryId = str
+
+
 class Inventory(Aggregate):
-    book_id: str
+    inventory_id: InventoryId = auto(identifier=True)
+    book_id: BookId
     title: str = field(max_length=200)
     quantity: int = 0
 
@@ -43,7 +51,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
 
 # --8<-- [start:restock_command]
 class RestockInventory(Command, part_of=Inventory):
-    book_id: str
+    book_id: BookId
     quantity: int
 
 
@@ -130,7 +138,7 @@ def test_stock_replenished_webhook():
         {"event_type": "stock_replenished", "book_id": "book-42", "quantity": 15}
     )
 
-    assert inventory_repo.get(inventory.id).quantity == 25
+    assert inventory_repo.get(inventory.inventory_id).quantity == 25
 
 
 # --8<-- [end:tests]

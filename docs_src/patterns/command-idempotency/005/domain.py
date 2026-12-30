@@ -6,22 +6,25 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Banking")
 
 
+type BankAccountId = str
+
+
 class AccountOpened(Event, part_of="BankAccount"):
-    account_id: str
+    account_id: BankAccountId
 
 
 class MoneyDeposited(Event, part_of="BankAccount"):
-    account_id: str
+    account_id: BankAccountId
     amount: float
 
 
 class DepositMoney(Command, part_of="BankAccount"):
-    account_id: str
+    account_id: BankAccountId
     amount: float
 
 
 class BankAccount(Aggregate, event_sourced=True):
-    account_id: str = auto(identifier=True)
+    account_id: BankAccountId = auto(identifier=True)
     balance: float = 0.0
 
     @classmethod

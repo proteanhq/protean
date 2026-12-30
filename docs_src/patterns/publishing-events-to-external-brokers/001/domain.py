@@ -7,12 +7,15 @@ domain = Domain(name="MyApp")
 
 
 # --8<-- [start:published_event]
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
 
 
 class OrderShipped(Event, part_of=Order, published=True):
-    order_id: str
+    order_id: OrderId
     shipped_at: datetime.datetime
     tracking_number: str | None = field(max_length=50, default=None)
 

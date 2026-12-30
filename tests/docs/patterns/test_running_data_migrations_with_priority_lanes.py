@@ -61,11 +61,13 @@ def test_a_production_command_stays_on_the_primary_stream(example):
     (customer,) = example.domain.repository_for(example.Customer).query.all().items
 
     example.domain.process(
-        example.UpdateCustomerTier(customer_id=customer.id, loyalty_tier="silver")
+        example.UpdateCustomerTier(
+            customer_id=customer.customer_id, loyalty_tier="silver"
+        )
     )
 
     published = _published(example)
-    assert [e["customer_id"] for e in published[PRIMARY]] == [customer.id]
+    assert [e["customer_id"] for e in published[PRIMARY]] == [customer.customer_id]
     assert published[BACKFILL] == []
 
 
@@ -103,8 +105,8 @@ def test_paging_reaches_every_customer_when_an_earlier_one_is_deleted(example):
     for page in example.customers_in_batches(batch_size=2):
         if not seen:
             repo._dao.delete(page.items[0])
-        seen.extend(c.id for c in page.items)
+        seen.extend(c.customer_id for c in page.items)
 
-    expected = sorted(c.id for c in repo.query.limit(None).all().items)
+    expected = sorted(c.customer_id for c in repo.query.limit(None).all().items)
     assert len(expected) == 3
     assert set(expected) <= set(seen)

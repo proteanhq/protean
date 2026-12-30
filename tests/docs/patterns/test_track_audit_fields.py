@@ -65,7 +65,7 @@ def test_saving_without_a_user_leaves_the_audit_users_empty(example):
     article = example.Article(title="Anonymous", body="...")
     repo.add(article)
 
-    stored = repo.get(article.id)
+    stored = repo.get(article.article_id)
     assert stored.created_by is None
     assert stored.updated_by is None
     assert stored.created_at is not None
@@ -78,10 +78,10 @@ def test_a_later_update_does_not_claim_an_anonymous_create(example):
 
     with example.domain.domain_context(current_user="bob"):
         repo = example.domain.repository_for(example.Article)
-        stored = repo.get(article.id)
+        stored = repo.get(article.article_id)
         stored.title = "Edited"
         repo.add(stored)
 
-    final = example.domain.repository_for(example.Article).get(article.id)
+    final = example.domain.repository_for(example.Article).get(article.article_id)
     assert final.created_by is None
     assert final.updated_by == "bob"

@@ -20,7 +20,11 @@ class Money(ValueObject):
     amount: float
 
 
+type BookId = str
+
+
 class Book(Aggregate, fact_events=True):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -28,7 +32,7 @@ class Book(Aggregate, fact_events=True):
 
 
 class BookReport(Projection):
-    book_id: str = auto(identifier=True)
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price: float | None = None
@@ -46,10 +50,10 @@ class BookReportHandler(EventHandler, part_of=Book):
         repo = current_domain.repository_for(BookReport)
         price = event.price.amount if event.price is not None else None
 
-        report = repo.get_or_none(event.id)
+        report = repo.get_or_none(event.book_id)
         if report is None:
             report = BookReport(
-                book_id=event.id,
+                book_id=event.book_id,
                 title=event.title,
                 author=event.author,
                 price=price,

@@ -93,9 +93,11 @@ async def place_order(customer_id: str, product_id: str, quantity: int = 1):
 # --8<-- [start:aggregate]
 from protean.fields import auto
 
+type OrderId = str
+
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     product_id: str | None = None
     quantity: int = 1
@@ -103,7 +105,7 @@ class OrderPlaced(Event, part_of="Order"):
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     tenant_id: str
     customer_id: str
     product_id: str | None = None

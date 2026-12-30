@@ -23,26 +23,29 @@ class OrderItem(Entity, part_of="Order"):
     unit_price: float | None = None
 
 
+type OrderId = str
+
+
 class RequestRefund(Command, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     amount: float | None = None
     reason: str | None = None
 
 
 class RefundRequested(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     amount: float | None = None
     reason: str | None = None
 
 
 class ShipmentInterceptRequested(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     tracking_number: str | None = None
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     status: str = "draft"

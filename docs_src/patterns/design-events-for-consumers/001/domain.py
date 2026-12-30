@@ -8,13 +8,16 @@ domain = Domain(name="DeltaEvents")
 
 
 # --8<-- [start:delta_events]
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_name: str
     customer_email: str
@@ -24,7 +27,7 @@ class OrderPlaced(Event, part_of=Order):
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_email: str
     tracking_number: str
@@ -33,7 +36,7 @@ class OrderShipped(Event, part_of=Order):
 
 
 class OrderItemAdded(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     product_id: str
     product_name: str
     quantity: int

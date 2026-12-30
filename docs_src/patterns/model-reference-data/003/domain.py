@@ -6,12 +6,15 @@ from protean.fields import field
 domain = Domain(name="ReferenceDataCurrencies")
 
 
+type CurrencyId = str
+
+
 class CurrencyDeactivated(Event, part_of="Currency"):
-    code: str
+    code: CurrencyId
 
 
 class Currency(Aggregate):
-    code: str = field(identifier=True, max_length=3)  # "USD" is the identity
+    code: CurrencyId = field(identifier=True, max_length=3)  # "USD" is the identity
     name: str
     symbol: str | None = field(max_length=4, default=None)
     minor_units: int = 2  # 2 for USD, 0 for JPY

@@ -47,7 +47,7 @@ Three things:
    persistence abstraction. The default in-memory adapter stores everything in
    a dictionary. No database required.
 
-3. **You loaded it back**: `repo.get(task.id)` retrieves the task by its
+3. **You loaded it back**: `repo.get(task.task_id)` retrieves the task by its
    auto-generated ID. Everything round-trips cleanly.
 
 All of this ran in-memory. No database, no configuration, no boilerplate. When

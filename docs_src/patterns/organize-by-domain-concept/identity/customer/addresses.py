@@ -1,13 +1,14 @@
 # --8<-- [start:addresses]
 from identity import domain
 from identity.customer.customer import Customer
+from identity.identities import CustomerId
 
 from protean import Command, CommandHandler, handle
 from protean.utils.globals import current_domain
 
 
 class AddAddress(Command, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     street: str
     city: str
 
@@ -16,7 +17,7 @@ domain.register(AddAddress)
 
 
 class RemoveAddress(Command, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     address_id: str
 
 
@@ -24,7 +25,7 @@ domain.register(RemoveAddress)
 
 
 class SetDefaultAddress(Command, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     address_id: str
 
 

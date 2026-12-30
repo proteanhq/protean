@@ -6,8 +6,11 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Carts")
 
 
+type CartId = str
+
+
 class Cart(Aggregate):
-    cart_id: str = auto(identifier=True)
+    cart_id: CartId = auto(identifier=True)
     product_id: str | None = None
     quantity: int = 0
     processed_commands: list[str] = field(default_factory=list)
@@ -18,7 +21,7 @@ class Cart(Aggregate):
 
 
 class AddItemToCart(Command, part_of=Cart):
-    cart_id: str = field(identifier=True)
+    cart_id: CartId = field(identifier=True)
     product_id: str
     quantity: int
 

@@ -8,9 +8,10 @@ from bookshelf.events import (
     OrderConfirmed,
     OrderShipped,
 )
+from bookshelf.identities import BookId, InventoryId, OrderId
 from protean import Aggregate, Entity, Index, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import field
+from protean.fields import auto, field
 
 
 class Money(ValueObject):
@@ -45,6 +46,7 @@ class Book(
         Index("isbn", unique=True),
     ],
 ):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -54,7 +56,7 @@ class Book(
     def add_to_catalog(self):
         self.raise_(
             BookAdded(
-                book_id=self.id,
+                book_id=self.book_id,
                 title=self.title,
                 author=self.author,
                 price_amount=self.price.amount if self.price else 0,
@@ -63,13 +65,14 @@ class Book(
 
     def update_price(self, new_price: float):
         self.price = Money(amount=new_price)
-        self.raise_(BookPriceUpdated(book_id=self.id, new_price=new_price))
+        self.raise_(BookPriceUpdated(book_id=self.book_id, new_price=new_price))
 
 
 domain.register(Book)
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     status: OrderStatus = OrderStatus.PENDING
     items: list["OrderItem"] = field(default_factory=list)
@@ -81,11 +84,15 @@ class Order(Aggregate):
 
     def confirm(self):
         self.status = OrderStatus.CONFIRMED
-        self.raise_(OrderConfirmed(order_id=self.id, customer_name=self.customer_name))
+        self.raise_(
+            OrderConfirmed(order_id=self.order_id, customer_name=self.customer_name)
+        )
 
     def ship(self):
         self.status = OrderStatus.SHIPPED
-        self.raise_(OrderShipped(order_id=self.id, customer_name=self.customer_name))
+        self.raise_(
+            OrderShipped(order_id=self.order_id, customer_name=self.customer_name)
+        )
 
     @invariant.post
     def order_must_have_items(self):
@@ -115,7 +122,8 @@ domain.register(OrderItem)
 
 
 class Inventory(Aggregate):
-    book_id: str
+    inventory_id: InventoryId = auto(identifier=True)
+    book_id: BookId
     title: str = field(max_length=200)
     quantity: int = 0
 
