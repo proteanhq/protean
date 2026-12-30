@@ -9889,7 +9889,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="the-ir-records-the-stored-names-of-a-database-model">The IR records the stored names of a database model</strong></td>
-<td><code>protean ir check</code> reports a committed <code>.protean/ir.json</code> as stale, and the <code>protean-check-staleness</code> hook fails, when the domain has a database model. The IR entry of each database model gains an <code>element</code> key that names the aggregate, entity or projection it stores. The entry also gains a <code>stored_names</code> map of domain name to stored name in any of these cases: the model renames a field, a field of its aggregate, entity or projection that is not a value object sets <code>referenced_as</code>, an attribute of a value object in a single value object field sets <code>referenced_as</code>, or a child field declared by annotation, such as <code>items: list[Item] = field(via="parent_ref")</code>, is the only field that holds the child and sets a <code>via</code> other than <code>&lt;parent&gt;_&lt;identifier&gt;</code>, such as <code>order_id</code>. The model of a child in <code>items: list[Item]</code> with no <code>via</code> also gets the map when no other field holds the child and the parent's identifier is not <code>id</code>, such as <code>{"order_order_code": "order_id"}</code> for the identifier <code>order_code</code>. When several fields hold one child, the map holds none of their links unless the model renames one.</td>
+<td><code>protean ir check</code> reports a committed <code>.protean/ir.json</code> as stale, and the <code>protean-check-staleness</code> hook fails, when the domain has a database model, or a child entity that declares no <code>Reference</code> to its parent. The IR entry of each database model gains an <code>element</code> key that names the aggregate, entity or projection it stores. The entry also gains a <code>stored_names</code> map of domain name to stored name in any of these cases: the model renames a field, a field of its aggregate, entity or projection that is not a value object sets <code>referenced_as</code>, an attribute of a value object in a single value object field sets <code>referenced_as</code>, or a child field declared by annotation, such as <code>items: list[Item] = field(via="parent_ref")</code>, is the only field that holds the child and sets a <code>via</code> other than <code>&lt;parent&gt;_&lt;identifier&gt;</code>, such as <code>order_id</code>. When several fields hold one child, the map holds a link only when the model renames it or the child declares it as a field with <code>referenced_as</code>. The <code>Reference</code> that Protean adds to a child entity gains a <code>links</code> map, with or without a database model. The map gives the attribute that holds each link, such as <code>{"order_id": "order_id"}</code> for <code>items: list[Item]</code>.</td>
 <td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>).</td>
 </tr>
 <tr>
@@ -14320,6 +14320,11 @@ raises an error, on every adapter:</p>
 <tr>
 <td>A <code>Reference</code> field <code>order</code> with <code>referenced_as="parent_ref"</code>, when the identifier of <code>Order</code> is <code>id</code></td>
 <td><code>order</code> or <code>parent_ref</code></td>
+<td><code>order_id</code></td>
+</tr>
+<tr>
+<td>The link of a child, when the identifier of <code>Order</code> is <code>order_code</code> and you change <code>items = HasMany(Item)</code> to <code>items: list[Item]</code> with no <code>via</code></td>
+<td><code>order</code> or <code>order_order_code</code></td>
 <td><code>order_id</code></td>
 </tr>
 <tr>

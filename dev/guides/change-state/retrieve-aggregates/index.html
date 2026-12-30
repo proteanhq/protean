@@ -5943,6 +5943,9 @@ underscores, and the attribute name. <code>filter()</code>, <code>exclude()</cod
 <p>A query names a <code>Reference</code> field by its link. For <code>order = Reference(Order)</code>,
 the link is <code>order_id</code> when the identifier of <code>Order</code> is <code>id</code>, and
 <code>order_order_code</code> when it is <code>order_code</code>.</p>
+<p>A query names the link of a child by <code>&lt;parent&gt;_id</code> when an annotated field of the
+parent with no <code>via</code> holds the child. For <code>items: list[OrderItem]</code> on <code>Order</code>, the
+link is <code>order_id</code>, whatever the identifier of <code>Order</code> is called.</p>
 <p>A query names the attributes of the domain. A field's <code>referenced_as</code> option or
 the <a href="../database-models/#renaming-a-stored-column">database model</a> sets a
 different name for the database. A stored name, such as <code>destination_city</code> or a

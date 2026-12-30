@@ -4979,11 +4979,13 @@ it accepts NULL unless it states <code>nullable=False</code>.</p>
 name. It reads no database. For the model above it returns
 <code>{"id": "id", "name": "full_name", "email": "email"}</code>. A value object
 attribute takes the key <code>&lt;field&gt;__&lt;attribute&gt;</code>, such as
-<code>shipping_address__city</code>. A <code>HasMany</code> or <code>HasOne</code> field and <code>_version</code> have
-no entry. Call <code>stored_names()</code> after <code>domain.init()</code> for a model of a child
-entity, because <code>domain.init()</code> adds and names the links of the child. Call it
-after <code>domain.init()</code> also when <code>part_of</code>, or a value object field of the
-target, names its class by a string.</p>
+<code>shipping_address__city</code>. The link of a child takes the key <code>&lt;parent&gt;_id</code>, such
+as <code>order_id</code>, when an annotated field of the parent with no <code>via</code> holds the
+child. A <code>HasMany</code> or <code>HasOne</code> field and <code>_version</code> have no entry. Call
+<code>stored_names()</code> after <code>domain.init()</code> for a model of a child entity, because
+<code>domain.init()</code> adds and names the links of the child. Call it after
+<code>domain.init()</code> also when <code>part_of</code>, or a value object field of the target,
+names its class by a string.</p>
 <hr />
 <h2 id="class-keywords">Class keywords</h2>
 <p>The <a href="../../../reference/domain-elements/element-bases/#database-model"><code>DatabaseModel</code></a>
@@ -5065,8 +5067,9 @@ and <code>CustomerWriteModel</code> on PostgreSQL. The aggregate is not written 
 <li>A rename of <code>author_id</code> raises <code>IncorrectUsageError</code> when <code>via</code> names the
   link <code>writer_uuid</code>, unless another field of <code>Author</code> links the child through
   <code>author_id</code>. When the identifier of <code>Author</code> is <code>code</code>, an annotated field
-  with no <code>via</code> still names the link <code>author_id</code>, and a rename of <code>author_code</code>
-  raises <code>IncorrectUsageError</code>.</li>
+  with no <code>via</code> still names the link <code>author_id</code>. A model that uses
+  <code>author_code</code> for that link, in a rename or a typed column, raises
+  <code>IncorrectUsageError</code>.</li>
 <li>A model sets the column type of a link under the same name as a rename. When
   an annotated field of <code>Author</code> sets <code>via="writer_uuid"</code>, declare
   <code>writer_uuid = sa.Column(sa.String(40))</code>. A type declared for <code>author_id</code>

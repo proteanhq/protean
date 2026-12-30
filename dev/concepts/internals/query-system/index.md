@@ -296,7 +296,7 @@ A query holds **domain names**: the names in the element's class. A DAO class re
 | A `Reference`, or the link to a parent | `order_id`      | `order_id`          |
 | An attribute of a value object         | `address__city` | `address_city`      |
 
-When two fields of a parent reach one child class through separate links, the domain name of each link is its own name, such as `lead_id` and `backup_id`.
+The link to a parent is `<parent>_id` for any identifier when an annotated field of the parent with no `via` holds the child. When two fields of a parent reach one child class through separate links, the domain name of each link is its own name, such as `lead_id` and `backup_id`.
 
 The query layer reads a filter key in three steps:
 

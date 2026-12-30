@@ -617,6 +617,12 @@
         "kind": { "const": "reference" },
         "target": { "type": "string", "minLength": 1 },
         "linked_attribute": { "type": "string" },
+        "links": {
+          "description": "The attribute that holds each link of a generated reference, keyed by the domain name of the link",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
         "error_messages": { "$ref": "#/$defs/error_messages" },
         "validators": { "$ref": "#/$defs/validators" },
         "auto_generated": { "type": "boolean" }

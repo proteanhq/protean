@@ -7616,8 +7616,14 @@ same run leaves the field out.</p>
 <li>An index of the child names a link field that the rewrite would delete, or the
   command cannot read <code>indexes</code>. The indexes of each project class that extends the
   child count too. This rule excludes a link field with the name that a
-  query gives the link: the parent's class name in snake case, followed by the
-  parent's identifier, such as <code>order_id</code> or <code>book_isbn</code>.</li>
+  query gives the link. That is the link's own name when the new field has no
+  <code>via=</code>, or when another field of the parent holds the same child. Otherwise it is
+  the parent's class name in snake case, followed by the parent's identifier, such
+  as <code>book_isbn</code>. An index of a class that extends the child still counts when a
+  query gives each link of that class to the parent another name. When no field of
+  the parent holds that class, its link has the name with the identifier. This rule
+  does not count a field of the parent that stands in an <code>if</code> block, takes its value
+  from another name or names a class that the command cannot find.</li>
 <li>A statement that the rewrite keeps, such as a method, has the name of the link, the
   name of the parent object or the name that a query gives the link. The command
   checks the body of the child and of each project class that the child extends.</li>

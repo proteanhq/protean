@@ -4426,8 +4426,10 @@ the other adapters.</p>
 </tr>
 </tbody>
 </table>
-<p>When two fields of a parent reach one child class through separate links, the
-domain name of each link is its own name, such as <code>lead_id</code> and <code>backup_id</code>.</p>
+<p>The link to a parent is <code>&lt;parent&gt;_id</code> for any identifier when an annotated
+field of the parent with no <code>via</code> holds the child. When two fields of a parent
+reach one child class through separate links, the domain name of each link is
+its own name, such as <code>lead_id</code> and <code>backup_id</code>.</p>
 <p>The query layer reads a filter key in three steps:</p>
 <ol>
 <li>When the whole key is a domain name, the lookup is <code>exact</code>.</li>

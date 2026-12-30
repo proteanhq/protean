@@ -411,6 +411,9 @@ def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
     #: The links the child class declares as fields of its own. Each keeps
     #: its declared field, with its type, checks and column.
     self._declared_links: set[str] = set()
+    #: The link that an annotated field of the parent with no ``via`` reads.
+    #: A database model and a query name it by this name.
+    self._annotation_link: str | None = None
 ```
 
 ### to_cls
@@ -469,6 +472,28 @@ def link_fields(self) -> "list[tuple[str, _ReferenceField]]":
     if self.attribute_name is not None:
         links.insert(0, (self.attribute_name, self.relation))
     return links
+```
+
+### link_key
+
+```
+link_key(link: str) -> str
+```
+
+Return the domain name of the attribute `link`, which a query and a database model use.
+
+Source code in `src/protean/fields/association.py`
+
+```
+def link_key(self, link: str) -> str:
+    """Return the domain name of the attribute ``link``, which a query and a database model use."""
+    # With two links, the order of the parent's fields decides which one is
+    # the reference's own, so each goes by its own name. The link of an
+    # annotated field with no ``via`` is ``<parent>_id`` for any identifier,
+    # so it does too.
+    if self.extra_links or self._annotation_link or link in self._declared_links:
+        return link
+    return f"{self.field_name}_{self.linked_attribute}"
 ```
 
 ### add_extra_link

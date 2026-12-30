@@ -2675,9 +2675,11 @@ the <code>part_of</code> element otherwise.</p>
 <code>&lt;field&gt;__&lt;attribute&gt;</code>. A <code>Reference</code> that holds one link keys it by
 <code>&lt;field&gt;_&lt;linked attribute&gt;</code>, such as <code>order_id</code>, even when
 <code>referenced_as</code>, or <code>via</code> on the parent's field, names it
-otherwise. A <code>Reference</code> that holds more than one link keys each by
-the link's own name. A <code>via</code> link that the child declares as a field
-is keyed by that field's name. <code>_version</code> has no entry.
+otherwise. The link of a parent's annotated field with no <code>via</code> is
+keyed <code>&lt;parent&gt;_id</code>, whatever the parent's identifier is called. A
+<code>Reference</code> that holds more than one link keys each by the link's own
+name. A <code>via</code> link that the child declares as a field is keyed by
+that field's name. <code>_version</code> has no entry.
 Each value is the rename the model declares in its adapter's form,
 else the field's <code>referenced_as</code>, else the attribute name. The
 method opens no connection.</p>
@@ -2774,7 +2776,9 @@ registered adapter provides that <code>database_type</code>.</p>
 <span class="normal">182</span>
 <span class="normal">183</span>
 <span class="normal">184</span>
-<span class="normal">185</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">185</span>
+<span class="normal">186</span>
+<span class="normal">187</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">stored_names</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the stored name of each attribute the model stores, keyed by domain name.</span>
 
@@ -2782,9 +2786,11 @@ registered adapter provides that <code>database_type</code>.</p>
 <span class="sd">    ``&lt;field&gt;__&lt;attribute&gt;``. A ``Reference`` that holds one link keys it by</span>
 <span class="sd">    ``&lt;field&gt;_&lt;linked attribute&gt;``, such as ``order_id``, even when</span>
 <span class="sd">    ``referenced_as``, or ``via`` on the parent's field, names it</span>
-<span class="sd">    otherwise. A ``Reference`` that holds more than one link keys each by</span>
-<span class="sd">    the link's own name. A ``via`` link that the child declares as a field</span>
-<span class="sd">    is keyed by that field's name. ``_version`` has no entry.</span>
+<span class="sd">    otherwise. The link of a parent's annotated field with no ``via`` is</span>
+<span class="sd">    keyed ``&lt;parent&gt;_id``, whatever the parent's identifier is called. A</span>
+<span class="sd">    ``Reference`` that holds more than one link keys each by the link's own</span>
+<span class="sd">    name. A ``via`` link that the child declares as a field is keyed by</span>
+<span class="sd">    that field's name. ``_version`` has no entry.</span>
 <span class="sd">    Each value is the rename the model declares in its adapter's form,</span>
 <span class="sd">    else the field's ``referenced_as``, else the attribute name. The</span>
 <span class="sd">    method opens no connection.</span>
@@ -2851,9 +2857,7 @@ Elasticsearch <code>meta.id</code>, overrides the whole method.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/database_model.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">219</span>
-<span class="normal">220</span>
-<span class="normal">221</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">221</span>
 <span class="normal">222</span>
 <span class="normal">223</span>
 <span class="normal">224</span>
@@ -2873,7 +2877,9 @@ Elasticsearch <code>meta.id</code>, overrides the whole method.</p>
 <span class="normal">238</span>
 <span class="normal">239</span>
 <span class="normal">240</span>
-<span class="normal">241</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">241</span>
+<span class="normal">242</span>
+<span class="normal">243</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">to_entity</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">item</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"BaseEntity | BaseProjection"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Convert a storage record into an instance of the ``part_of`` element.</span>
 
@@ -2996,9 +3002,7 @@ adapter with storage-specific record access overrides it.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/database_model.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">243</span>
-<span class="normal">244</span>
-<span class="normal">245</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">245</span>
 <span class="normal">246</span>
 <span class="normal">247</span>
 <span class="normal">248</span>
@@ -3029,7 +3033,9 @@ adapter with storage-specific record access overrides it.</p>
 <span class="normal">273</span>
 <span class="normal">274</span>
 <span class="normal">275</span>
-<span class="normal">276</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">276</span>
+<span class="normal">277</span>
+<span class="normal">278</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">to_records</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">fields</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Record</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Build read-only ``Record`` objects that hold only the selected fields.</span>
 
