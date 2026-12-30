@@ -424,11 +424,17 @@ A plain value over a field inherited from another Protean element, such as
 `opens = time(1)`, replaces only the default. The field keeps these checks. The
 value can come from the class body or from a plain mixin.
 
-A default or a choice with a `tzinfo` raises `IncorrectUsageError`. The error comes as Python creates the
-class, or at `domain.init()` when the annotation holds a name that Python cannot
-resolve while it creates the class. On a field with a `before`, `wrap` or `plain`
-Pydantic validator, Protean skips this check of the default and validates the
-default when you build an instance with it.
+A default or a choice with a `tzinfo` raises `IncorrectUsageError`, except in the
+two cases below. The error comes as Python creates the class, or at
+`domain.init()` when the annotation or the `content_type` of a `List` holds a name
+that Python cannot resolve while it creates the class.
+
+In these cases, Protean validates the default when you build an instance with it,
+and an aware `time` raises `ValidationError`:
+
+- The default is the `default` in a `List(...)` call, or the value that a default
+  function returns.
+- The field has a `before`, `wrap` or `plain` Pydantic validator.
 
 A field that the element takes from a Pydantic model that is not a Protean element
 skips these checks. So does a field that a plain mixin annotates without
