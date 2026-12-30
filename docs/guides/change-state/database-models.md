@@ -162,19 +162,22 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
   field of `Author` names the link `author_id`, or the name that `via` sets,
   such as `field(via="writer_uuid")`.
 - A rename of `author_id` raises `IncorrectUsageError` when `via` names the
-  link `writer_uuid`, unless another field of `Author` links the child through
-  `author_id`. When the identifier of `Author` is `code`, an annotated field
+  link `writer_uuid` and the child stores no other attribute named `author_id`.
+  When the child declares its own field `author_id`, or another field of
+  `Author` links the child through `author_id`, the rename applies to that
+  attribute. When the identifier of `Author` is `code`, an annotated field
   with no `via` still names the link `author_id`. A model that uses
   `author_code` for that link, in a rename or a typed column, raises
   `IncorrectUsageError`.
 - A model sets the column type of a link under the same name as a rename. When
   an annotated field of `Author` sets `via="writer_uuid"`, declare
   `writer_uuid = sa.Column(sa.String(40))`. A type declared for `author_id`
-  raises `IncorrectUsageError`, unless another field of `Author` links the child
-  through `author_id`. When the identifier of `Author` is `code`, the same rule
-  covers a type declared for `author_code`. `domain.init()` and `domain.check()` raise the error. For
-  a model registered after either one, registration raises it when `part_of` is
-  a class.
+  raises `IncorrectUsageError` when the child stores no other attribute named
+  `author_id`. Otherwise the type applies to that attribute. When the
+  identifier of `Author` is `code`, the same rule covers a type declared for
+  `author_code`. `domain.init()` and `domain.check()` raise the error. For a
+  model registered after either one, registration raises it when `part_of` is a
+  class.
 - Protean raises `IncorrectUsageError` when a model renames a field that
   stores no attribute of its own name: a child entity field, the parent object
   of a child entity, or a value object field. Rename the attribute the field stores, such

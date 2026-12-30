@@ -49,7 +49,8 @@ per link name. A field with no `via` keeps the default link, such as
 `order_id`, and each other field names its link with `via`. Two fields that use
 the same link raise `IncorrectUsageError`. When a child holds more than one
 link, a query names each link by its own name, such as `lead_id` and
-`backup_id`.
+`backup_id`. A query also names a `via` link by its own name when the child
+declares a field under the default name, such as `order_id`.
 
 With `posts: list[Post] = field(default_factory=list, via="writer_uuid")`,
 Protean adds `writer_uuid` to `Post`. If `Post` declares it too, Protean raises
