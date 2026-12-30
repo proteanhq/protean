@@ -62,6 +62,15 @@ def _line(order, name):
     return line
 
 
+def _load_line(order, name):
+    """Load line ``name`` with the entities under it through its own DAO, so no aggregate holds it."""
+    line = current_domain.repository_for(Line)._dao.get(_line(order, name).id)
+    # Reading a field loads it now, before the test changes the rows.
+    assert all(part.stamps is not None for part in line.parts)
+    assert line.cover is None or line.cover.name
+    return line
+
+
 def _parts_by_line(order):
     """Return the part names of each line of ``order``, as storage holds them."""
     return {
@@ -150,7 +159,7 @@ def test_a_child_added_back_keeps_its_enclosed_entities_on_database(order, seque
 
 @both_sequences
 def test_a_loaded_copy_added_back_keeps_the_enclosed_entities(order, sequence):
-    copy = _line(_load(order), "a")
+    copy = _load_line(order, "a")
 
     sequence(order, lambda line: order.lines.append(copy))
 
@@ -197,13 +206,15 @@ def _give_enclosed_entities(line, part, cover):
 
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
-@pytest.mark.parametrize("give_first", [True, False])
 @pytest.mark.parametrize(
-    "give, part_name, cover_name",
+    "give, part_name, cover_name, give_first",
     [
-        (_give_new_entities, "x2", "c2"),
-        (_give_loaded_entities, "x", "c"),
-        (_give_enclosed_entities, "x", "c"),
+        (_give_new_entities, "x2", "c2", True),
+        (_give_new_entities, "x2", "c2", False),
+        (_give_loaded_entities, "x", "c", True),
+        (_give_loaded_entities, "x", "c", False),
+        # A new line takes the entities of a held one only after the order holds it.
+        (_give_enclosed_entities, "x", "c", False),
     ],
 )
 def test_a_new_object_stores_only_the_entities_given_under_stored_identities(
@@ -468,33 +479,8 @@ def test_a_part_moved_back_after_a_saved_move_stays_stored_on_retry(order, adder
 
 @both_ways_to_add
 @pytest.mark.parametrize("roll_back", [False, True])
-def test_a_line_moved_to_another_order_and_back_is_stored_again(
-    order, adder, roll_back
-):
-    other = Order(name="other")
-    _add(other)
-    other = _load(other)
-    line = _line(order, "a")
-
-    order.lines.remove(line)
-    adder(other, "lines")(line)
-    other.lines.remove(line)
-    adder(order, "lines")(line)
-    _add(other)
-    if roll_back:
-        with pytest.raises(RuntimeError, match="roll back"):
-            with UnitOfWork():
-                _add(order)
-                raise RuntimeError("roll back")
-    _add(order)
-
-    _assert_stored(order, {"a": ["x"], "b": []})
-
-
-@both_ways_to_add
-@pytest.mark.parametrize("roll_back", [False, True])
 def test_a_loaded_copy_added_after_a_second_removal_is_stored(order, adder, roll_back):
-    copy = _line(_load(order), "a")
+    copy = _load_line(order, "a")
 
     def add_remove_and_add_copy(line):
         order.lines.append(line)
@@ -519,7 +505,7 @@ def test_a_child_added_back_after_a_failed_save_is_stored_on_retry(
     order, adder, copied
 ):
     line = _line(order, "a")
-    added_back = _line(_load(order), "a") if copied else line
+    added_back = _load_line(order, "a") if copied else line
     other = Order(name="other", lines=[Line(name="taken")])
     _add(other)
     stored, clash = Line(name="new"), Line(id=other.lines[0].id)
@@ -613,7 +599,7 @@ def test_a_child_added_back_replaces_a_saved_replacement_on_retry(order, adder):
 
 @both_ways_to_add
 def test_a_copy_loaded_before_a_replacement_replaces_it(order, adder):
-    copy = _line(_load(order), "a")
+    copy = _load_line(order, "a")
     assert [part.name for part in copy.parts] == ["x"]
     line = _line(order, "a")
     replacement = Line(id=line.id, name="a2", parts=[Part(name="y")])
@@ -634,7 +620,7 @@ def test_a_copy_loaded_before_a_replacement_replaces_it(order, adder):
 def test_a_retry_stores_the_copy_that_took_the_place_of_a_saved_replacement(
     order, adder
 ):
-    copy = _line(_load(order), "a")
+    copy = _load_line(order, "a")
 
     def replace_then_add_copy(line):
         _replace_and_save(order, line)
@@ -654,7 +640,7 @@ def test_a_child_added_back_after_a_committed_removal_is_stored_again(
     line = _line(order, "a")
     line.cover = Cover(name="k")
     _add(order)
-    added_back = _line(_load(order), "a") if copied else line
+    added_back = _load_line(order, "a") if copied else line
     assert [part.name for part in added_back.parts] == ["x"]
     assert added_back.cover.name == "k"
 
@@ -693,7 +679,7 @@ def test_the_stored_child_added_after_its_replacement_changes_nothing(order):
 
 @both_ways_to_add
 def test_a_copy_replaces_a_line_that_differs_in_a_nested_entity(order, adder):
-    copy = _line(_load(order), "a")
+    copy = _load_line(order, "a")
     [x] = copy.parts
     assert x.stamps == []
     line = _line(order, "a")
@@ -780,7 +766,7 @@ def test_a_line_stored_again_keeps_the_cover_it_gave_away(order, roll_back):
 
 
 def test_a_copy_loaded_before_a_part_was_stored_replaces_the_child(order):
-    copy = _line(_load(order), "a")
+    copy = _load_line(order, "a")
     assert [part.name for part in copy.parts] == ["x"]
     line = _line(order, "a")
     line.parts.append(Part(name="y"))

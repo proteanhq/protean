@@ -513,6 +513,29 @@ class TestMoveBetweenSiblingEntities:
         assert _gifts(order)[target] == (moved.name, [])
         assert _gifts(order)[source] == (None, [])
 
+    @pytest.mark.parametrize("source", ["gift", "extras"])
+    @pytest.mark.parametrize(("giver", "taker"), [(0, 1), (1, 0)])
+    def test_child_moved_to_an_empty_field_of_a_sibling_stays(
+        self, source, giver, taker
+    ):
+        values = [{}, {}]
+        gift = _gift("g")
+        values[giver] = {source: gift if source == "gift" else [gift]}
+        order = _order(*values)
+        lines = _lines(order)
+
+        if source == "gift":
+            moved, lines[giver].gift = lines[giver].gift, None
+        else:
+            moved = lines[giver].extras.pop()
+        lines[taker].gift = moved
+        _save(order)
+
+        assert _stored(Gift, "name") == ["g"]
+        assert _stored(Label, "name") == ["g"]
+        assert _gifts(order)[taker] == ("g", [])
+        assert _gifts(order)[giver] == (None, [])
+
     def test_swap_with_a_has_many_child_of_a_later_sibling_keeps_both(self):
         one = Line(number="1", gift=_gift("g1"))
         other = Line(number="2", extras=[_gift("g2")])
@@ -531,99 +554,78 @@ class TestMoveBetweenSiblingEntities:
         assert _gifts(order) == [("g2", []), (None, ["g1"])]
 
 
-class TestMoveBetweenAggregates:
-    def _binders(self):
-        binders = [
-            Binder(front=_child(DESCRIPTOR, f"{n}-front"), back=_child(DESCRIPTOR, n))
-            for n in ("p", "q")
-        ]
-        for binder in binders:
-            _save(binder)
-        return [_load(binder) for binder in binders]
+class TestReplacedChildTakenByASibling:
+    def _lines(self):
+        """Load an order with two lines that each hold a gift and an extra."""
+        order = _order(
+            *({"gift": _gift(f"g{n}"), "extras": [_gift(f"e{n}")]} for n in (1, 2))
+        )
+        return order, *_lines(order)
 
-    def test_swapped_children_both_stay(self):
-        one, other = self._binders()
-        first, second = one.front, other.front
+    @staticmethod
+    def _replace_gift(line):
+        """Replace the gift of ``line`` with its extra, and return the replaced gift."""
+        replaced, [extra] = line.gift, line.extras
+        line.extras.remove(extra)
+        line.gift = extra
+        return replaced
 
-        one.front = other.front = None
-        one.front, other.front = second, first
-        _save(one)
-        _save(other)
-
-        assert _stored(Page) == ["p", "p-front", "q", "q-front"]
-        assert _stored(PageStamp, "name") == ["p", "p-front", "q", "q-front"]
-        assert _load(one).front.city == "q-front"
-        assert _load(other).front.city == "p-front"
-
-    @pytest.mark.parametrize("target", ["front", "back"])
     @pytest.mark.parametrize("taker_first", [True, False])
-    def test_replaced_child_taken_by_another_aggregate_stays(self, target, taker_first):
-        one, other = self._binders()
-        replaced = one.front
+    def test_replaced_child_taken_by_a_sibling_stays(self, taker_first):
+        order, first, second = self._lines()
+        giver, taker = (second, first) if taker_first else (first, second)
+        n, other = giver.number, taker.number
 
-        _move(one, "back", "front")
-        setattr(other, target, replaced)
-        for binder in (other, one) if taker_first else (one, other):
-            _save(binder)
+        taker.gift = self._replace_gift(giver)
+        _save(order)
 
-        assert _load(one).front.city == "p"
-        assert getattr(_load(other), target).city == "p-front"
-        assert _load(one).back is None
-        kept = "q" if target == "front" else "q-front"
-        assert _stored(Page) == sorted(["p", "p-front", kept])
-        assert _stored(PageStamp, "name") == sorted(["p", "p-front", kept])
+        kept = f"e{other}"
+        assert _stored(Gift, "name") == sorted([f"e{n}", f"g{n}", kept])
+        assert _stored(Label, "name") == sorted([f"e{n}", f"g{n}", kept])
+        gifts = dict(zip("12", _gifts(order), strict=True))
+        assert gifts[n] == (f"e{n}", [])
+        assert gifts[other] == (f"g{n}", [kept])
 
     def test_taken_child_edited_after_its_save_is_stored_by_the_next_save(self):
-        one, other = self._binders()
-        replaced = one.front
+        order, first, second = self._lines()
 
-        _move(one, "back", "front")
-        other.front = replaced
-        _save(other)
-        replaced.city = "edited"
-        _save(one)
-        _save(other)
+        replaced = self._replace_gift(first)
+        second.gift = replaced
+        _save(order)
+        replaced.name = "edited"
+        _save(order)
 
-        assert _load(other).front.city == "edited"
-        assert _load(other).front.stamp.name == "p-front"
-        assert _load(one).front.city == "p"
+        assert _gifts(order) == [("e1", []), ("edited", ["e2"])]
+        assert _stored(Label, "name") == ["e1", "e2", "g1"]
 
-    def test_entity_of_the_replaced_child_taken_by_another_aggregate_stays(self):
-        one, other = self._binders()
-        stamp = one.front.stamp
+    def test_entity_of_the_replaced_child_taken_by_a_sibling_stays(self):
+        order, first, second = self._lines()
+        label = first.gift.label
 
-        one.front.stamp = None
-        other.front.stamp = stamp
-        _save(other)
-        _move(one, "back", "front")
-        _save(one)
+        first.gift.label = None
+        second.gift.label = label
+        self._replace_gift(first)
+        _save(order)
 
-        assert _stored(PageStamp, "name") == ["p", "p-front", "q"]
-        assert _load(other).front.stamp.name == "p-front"
+        assert _stored(Label, "name") == ["e1", "e2", "g1"]
+        assert _lines(_load(order))[1].gift.label.name == "g1"
 
 
 class TestMoveToAParentOfAnotherClass:
-    @pytest.mark.parametrize(
-        ("clear_link", "stored"), [(True, ["x", "y"]), (False, ["y"])]
-    )
-    def test_child_stays_when_its_old_link_is_cleared(self, clear_link, stored):
-        old = Tree(top=Node(name="x"))
-        new = Tree(top=Node(name="y"))
-        _save(old)
-        _save(new)
-        old, new = _load(old), _load(new)
-        child = old.top
-        old.top = None
-        new.top.inner = child
-        if clear_link:
-            child.tree_id = None
+    def test_child_stays_when_its_old_link_is_cleared(self):
+        tree = Tree(top=Node(name="x"))
+        _save(tree)
+        tree = _load(tree)
+        child = tree.top
+        tree.top = Node(name="y")
+        tree.top.inner = child
+        child.tree_id = None
 
-        _save(new)
-        _save(old)
+        _save(tree)
 
-        assert _stored(Node, "name") == stored
-        inner = _load(new).top.inner
-        assert (inner.name if inner else None) == ("x" if clear_link else None)
+        assert _stored(Node, "name") == ["x", "y"]
+        top = _load(tree).top
+        assert (top.name, top.inner.name) == ("y", "x")
 
 
 class TestPromotionOfAnEnclosedChild:

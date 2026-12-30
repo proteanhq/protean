@@ -386,6 +386,21 @@ class TestAWriteOutsideApplyRaises:
 
         assert holder._root is account
 
+    def test_a_state_stored_aggregate_cannot_take_another_aggregates_child(self):
+        entry = Entry(note="opening")
+        ledger = Ledger(owner="Ann", entries=[entry])
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            Ledger(owner="Bob", entries=[entry])
+
+        assert str(exc.value) == (
+            "This `Entry` belongs to an aggregate object (`Ledger`), so it can "
+            "only be linked under a parent in that object. A removed child still "
+            "belongs to it. Add the new parent to that object first, or build a "
+            "new `Entry` from the values of this one."
+        )
+        assert entry._root is ledger
+
     def test_linking_one_child_leaves_the_check_on_for_another(self, account):
         linked = account.holders[0]
         other = Account.open(str(uuid4()), "Bob").holders[0]
@@ -490,12 +505,6 @@ class TestTheseWritesPass:
         account.raise_(BadgeMoved(account_id=account.account_id, holder="Bob"))
 
         assert [badge.label for badge in account.holders[-1].badges] == ["new"]
-
-    def test_a_state_stored_aggregate_takes_another_aggregates_child(self):
-        entry = Entry(note="opening")
-        Ledger(owner="Ann", entries=[entry])
-
-        assert Ledger(owner="Bob", entries=[entry]).entries == [entry]
 
     def test_a_snapshot_load_links_the_children(self, test_domain, account):
         repository = test_domain.repository_for(Account)

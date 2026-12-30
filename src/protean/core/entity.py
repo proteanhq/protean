@@ -3212,17 +3212,16 @@ def _loaded_children(entity: BaseEntity) -> Iterator[BaseEntity]:
 
 
 def refuse_moving_child(child: BaseEntity, parent: BaseEntity) -> None:
-    """Raise ``IncorrectUsageError`` when ``child`` belongs to another event-sourced aggregate.
+    """Raise ``IncorrectUsageError`` when an aggregate that does not hold ``parent`` holds ``child``.
 
     A child already under the root of ``parent`` passes. A child with no root
-    passes when every child below it does. A child removed from its aggregate
-    still counts as held by it, and so does a child under an entity that no
-    aggregate holds yet.
+    passes when every loaded child below it does. Aggregates are compared as
+    objects, so two loaded copies of one aggregate count as two. A child removed
+    from its aggregate still counts as held by it. A ``parent`` that no aggregate
+    holds yet takes only children with no root.
     """
     owner = child._root
     if owner is not None and owner is parent._root:
-        return
-    if not _in_event_sourced_cluster(type(child)):
         return
     if owner is None:
         # A shallow copy has no root, and the children it shares keep theirs.
@@ -3231,6 +3230,13 @@ def refuse_moving_child(child: BaseEntity, parent: BaseEntity) -> None:
         return
     name = type(child).__name__
     aggregate = type(owner).__name__
+    if not _in_event_sourced_cluster(type(child)):
+        raise IncorrectUsageError(
+            f"This `{name}` belongs to an aggregate object (`{aggregate}`), so it "
+            f"can only be linked under a parent in that object. A removed child "
+            f"still belongs to it. Add the new parent to that object first, or "
+            f"build a new `{name}` from the values of this one."
+        )
     raise IncorrectUsageError(
         f"This `{name}` belongs to an `{aggregate}`, so it can only be linked "
         f"under a parent in that `{aggregate}`. In the `@apply` method, add "

@@ -115,6 +115,10 @@ index or a slice raise `NotSupportedError`. The
 [relationships guide](../../guides/domain-definition/relationships.md#changing-the-list-directly)
 describes each operation.
 
+The constructor, an assignment to a child entity field and the list calls raise
+`IncorrectUsageError` for an entity that belongs to
+[another aggregate object](../../guides/domain-definition/relationships.md#entities-of-another-aggregate).
+
 A list comprehension finds specific child entities:
 
 ```shell hl_lines="9"
@@ -285,6 +289,6 @@ When two fields of one parent hold the same child type through different links:
 
 - Adding a child to a field stores the parent's identifier in that field's link and clears the other link. Protean keeps the other link while the other field holds the child too.
 - Removing the child from a field clears that field's link.
-- Assigning a parent object to the child's parent field writes the link of the field declared first, even if that field sets `via`. A child held through the other link then holds two identifiers and loads under both parents. To move the child, remove it from one parent and add it to the other.
+- Assigning a parent object to the child's parent field writes the link of the field declared first, even if that field sets `via`. A child held through the other link then holds two identifiers and loads under both parents. To move the child to another parent in the same aggregate, remove it from one parent and add it to the other.
 
 Assigning `None` to the child's parent field, or deleting it with `del`, clears each link that holds an identifier.

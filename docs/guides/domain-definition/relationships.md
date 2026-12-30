@@ -275,6 +275,27 @@ This keeps each aggregate independently loadable, persistable, and
 deployable. For keeping aggregates in sync after state changes, use
 [domain events](../domain-behavior/raising-events.md).
 
+## Entities of Another Aggregate
+
+An entity that has joined an aggregate belongs to that aggregate object, also
+after you remove it. Linking the entity under a parent outside that object raises
+`IncorrectUsageError`. The rule covers the constructor, an assignment to a
+child entity field and the list calls. A shallow copy of an
+entity holds the enclosed entities of the original, so adding that copy to another
+aggregate raises too.
+
+Protean compares aggregate objects and ignores their identities. These calls raise:
+
+- Adding an entity to a shallow copy of its aggregate.
+- Loading one aggregate twice, and adding an entity of the first object to the
+  second.
+- Passing an entity to a new parent that has not joined the aggregate. Add the new
+  parent to the aggregate first, and then add the entity to it.
+
+To give the data to another aggregate, remove the entity from the first one. Then
+build a new entity from its values and add that to the second. Build a new entity
+for each enclosed entity too.
+
 ## Cascade Behavior
 
 When an aggregate is persisted, all enclosed entities are persisted together as part of the same transaction.
@@ -304,10 +325,11 @@ keeps its row and the entities enclosed in it.
 
 A stored entity removed from a child list and added back to the same field
 before the save also keeps its row and the entities enclosed in it. This holds
-for the removed object. It also holds for another loaded copy when the same
-entities are stored under both. A copy loaded before an enclosed entity was
-stored or deleted replaces the stored entity, and the save stores what the copy
-holds.
+for the removed object. It also holds for a copy that you load through the entity's
+own repository, when the same entities are stored under both. An entity from a second
+load of the aggregate [raises](#entities-of-another-aggregate). A copy loaded before
+an enclosed entity was stored or deleted replaces the stored entity, and the save
+stores what the copy holds.
 
 A new object with the same identity replaces the stored entity. The save then
 deletes the entities enclosed in the stored entity, and stores the new object with
@@ -321,7 +343,8 @@ A new object assigned to a single-child field replaces the stored entity when it
 carries the same identity, also when you set the field to `None` first. The save
 deletes the stored entity and the entities enclosed in it, and then stores the new
 object with the entities you gave it. To keep an entity enclosed in the stored
-entity, pass it when you build the new object.
+entity, assign the new object first. Then add the enclosed entity
+to its child list, or assign the enclosed entity to its single-child field.
 
 A child entity field that you pass when you build the new object shows only
 what you passed. Until the save, a field that you leave out shows the entities of the
@@ -331,10 +354,10 @@ field. The save checks the invariants without the dropped entities, and raises
 `ValidationError` when an invariant fails.
 
 Assigning the stored object back to a single-child field before the save keeps its row
-and the entities enclosed in it. Assigning another loaded copy also keeps the row.
-The save writes the field values of the copy only when you edited the copy. An
-unedited copy with older values leaves the row as it is, and the aggregate in memory
-shows the older values.
+and the entities enclosed in it. Assigning a copy that you load through the
+entity's own repository also keeps the row. The save writes the field values of the
+copy only when you edited the copy. An unedited copy with older values leaves the row
+as it is, and the aggregate in memory shows the older values.
 
 The save does not compare the entities in that copy with the stored ones. An entity
 stored after the copy was loaded stays stored, and the save does not restore an
@@ -344,23 +367,15 @@ entity in the copy and its row was deleted after the copy was loaded.
 ### Entities saved under another parent
 
 You can take a stored entity out of one parent and assign it to a single-child field of
-another parent. The new parent can be an entity of the same aggregate, or another
-aggregate. The assignment replaces or clears the entity's link to the old parent,
-except in the case at the end of this section.
+another parent in the same aggregate. A parent in another aggregate
+[refuses the entity](#entities-of-another-aggregate). The save of the aggregate
+stores the entity under the new parent, with the entities enclosed in it.
 
-When the new parent is saved first, the save of the old parent keeps the entity and
-the entities enclosed in it. The entity must have no edit since the save of the new
-parent, and must not hold its link to the old parent. When it has an edit, the save of
-the old parent deletes the entity, and the next save of the new parent stores it
-again.
-
-When the old parent is saved first, its save deletes the entity. The save of the new
-parent then stores it again.
-
-The save of the old parent also deletes an entity that still holds its link to the old
-parent. The assignment leaves that link in place when the new parent is of a different
-class and uses another link field. Set the old link to `None` before you save the new
-parent, and the entity keeps its row.
+The assignment replaces or clears the entity's link to the old parent, except when the
+new parent is of a different class and uses another link field. An entity that keeps
+the old link can lose its row in the save, or load under both parents. The result
+depends on the order in which the class declares its fields. Set the old link to
+`None` before the save, and the entity keeps its row.
 
 ## Loading Behavior
 

@@ -437,7 +437,7 @@ class TestRecordedCalls:
         take_out(order.items, item)
         assert changes(order) == ([], [], [item])
         if reloaded:
-            item = load(order).items[0]
+            item = current_domain.repository_for(OrderItem)._dao.get(item.id)
         item.sku = "b"
         item.parts.append(Part(name="3"))
 
@@ -1546,20 +1546,14 @@ class TestCopies:
         part = a.parts[0]
         copied = copy.copy(order)
 
-        with pytest.raises(ValidationError):
-            copied.items = [a, OrderItem(sku="b"), OrderItem(sku="c")]
+        with pytest.raises(IncorrectUsageError, match="This `OrderItem` belongs to"):
+            copied.items = [a, OrderItem(sku="b")]
 
         assert a._root is order
         assert a._owner is order
         assert part._root is order
         assert copied.items == [a]
         assert changes(copied) == ([], [], [])
-
-        copied.items = [a, OrderItem(sku="b")]
-
-        assert a._root is copied
-        assert a._owner is copied
-        assert part._root is copied
         assert skus(order) == ["a"]
 
     def test_a_list_call_on_a_shallow_copy_of_a_child_changes_only_the_copy(self):

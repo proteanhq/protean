@@ -651,8 +651,10 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
             from protean.core.entity import refuse_moving_child  # noqa: PLC0415
 
             items = value if isinstance(value, list) else [value]
+            # The constructor undoes nothing, so a refused call must link no item.
             for item in items:
                 refuse_moving_child(item, instance)
+            for item in items:
                 item._set_root_and_owner(instance._root, instance)
 
     @override
@@ -687,8 +689,8 @@ class HasOne(Association):
     ``DELETED``. The repository reads this record to decide what to persist. Replacing or
     removing a stored child also records that child for deletion. The save keeps the
     child's row when another field of the same parent holds the child. It also keeps
-    the row when a save has stored the child under another parent, the child is
-    unchanged since, and the child no longer holds its link to this parent. A later
+    the row when the save has stored the child under another parent in the same
+    aggregate, and the child no longer holds its link to this parent. A later
     replacement leaves the recorded child in place.
     A new object that carries the stored child's identity replaces the stored child
     and the entities enclosed in it, also when ``None`` is assigned in between.
@@ -712,6 +714,8 @@ class HasOne(Association):
             ``<parent>_<identifier>``.
 
     Raises:
+        IncorrectUsageError: An assigned child, or a child below it, belongs to an
+            aggregate object that does not hold the parent.
         ValidationError: An assigned value is not an instance of the target entity.
     """
 
@@ -776,8 +780,10 @@ class _ChildList(list[Any]):
 
     Raises:
         IncorrectUsageError: An added child is in the list, or another object
-            with its identity is, or a call adds one identity twice. The parent
-            is in an event-sourced aggregate, and no ``@apply`` method runs.
+            with its identity is, or a call adds one identity twice. An added
+            child, or a child below it, belongs to an aggregate object that does
+            not hold the parent. The parent is in an event-sourced aggregate, and
+            no ``@apply`` method runs.
         IndexError: ``pop`` or ``del`` takes an index that the list does not have.
         NotSupportedError: A call places, repeats or reorders children.
         ValidationError: An added item is not an instance of the target entity,
@@ -956,8 +962,10 @@ class HasMany(Association):
 
     Raises:
         IncorrectUsageError: An assigned list holds one identity twice, or holds
-            another object with the identity of a current child. The parent is in
-            an event-sourced aggregate, and no ``@apply`` method runs.
+            another object with the identity of a current child. An assigned
+            child, or a child below it, belongs to an aggregate object that does
+            not hold the parent. The parent is in an event-sourced aggregate, and
+            no ``@apply`` method runs.
         ValidationError: An assigned item is not an instance of the target entity,
             the field is frozen, or a rule or an invariant fails.
     """
@@ -1015,9 +1023,11 @@ class HasMany(Association):
 
         When the field holds no entity with the identity of a removed one, adding
         the removed object back before the save cancels its removal. The entity then
-        keeps its row and the entities enclosed in it. Another stored copy cancels
-        the removal when the same entities are stored under both. Any other entity
-        with that identity replaces the removed one, and the removal stays pending.
+        keeps its row and the entities enclosed in it. A stored copy that no
+        aggregate holds, such as one read through the entity's own repository,
+        cancels the removal when the same entities are stored under both. Any other
+        entity with that identity replaces the removed one, and the removal stays
+        pending.
         When one call gives the identity of a removed entity twice, the field holds
         only the last entity given.
 
@@ -1035,6 +1045,8 @@ class HasMany(Association):
             items: The child entity or entities to add.
 
         Raises:
+            IncorrectUsageError: An item, or a child below it, belongs to an
+                aggregate object that does not hold the parent. No item is linked.
             ValidationError: An item is not an instance of the target entity.
         """
         # A copy, because the caller can pass the list this call changes.
@@ -1335,8 +1347,9 @@ def _replace_children(
     """Make ``held`` hold what ``edit`` returns, as one change of ``instance``.
 
     ``edit`` takes a copy of the children in ``held``. Records and links each
-    child that ``held`` gains, and records each child it loses. Moves each child
-    in ``assigned`` under ``instance``. The aggregate runs its invariants once
+    child that ``held`` gains, and records each child it loses. Links each child
+    in ``assigned`` that another parent owns to ``instance``, which raises when the
+    child belongs to another aggregate object. The aggregate runs its invariants once
     before and once after. A shallow copy of an entity that has joined an aggregate
     runs its own invariants at the same two points. Any other ``instance`` that has
     never joined an aggregate checks only the rules of its child fields, after the
@@ -1349,7 +1362,8 @@ def _replace_children(
         after = {child_key(child) for child in children}
         added = [child for child in children if child_key(child) not in before]
         removed = [child for key, child in before.items() if key not in after]
-        # A shallow copy of an aggregate holds children that belong to its source.
+        # A shallow copy of an aggregate holds children that belong to its source,
+        # and linking one of them raises.
         moved = [
             child
             for child in assigned
