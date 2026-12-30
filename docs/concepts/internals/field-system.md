@@ -247,7 +247,9 @@ instance.
 A bare `name: str` is a required field that refuses an empty string and sets no
 limit on length. Database adapters read `max_length` to size a column, so they
 give such a field a column type for text of any length, such as `TEXT` on MySQL.
-An identifier, an indexed field and a unique field need a `max_length`.
+An identifier, an indexed field and a unique field need a `max_length`. An
+`auto()` identifier on the `uuid` strategy needs none, because its text is a
+36-character UUID.
 
 ### A `field()` call with no annotation {#conflict-between-annotation-and-assignment}
 

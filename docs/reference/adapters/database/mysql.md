@@ -204,9 +204,11 @@ primary key or a unique constraint needs a full index. Protean raises
 --8<-- "adapters/database/mysql/001/domain.py:key_columns"
 ```
 
-A `str` field with no `max_length` becomes a `TEXT` column, because MySQL cannot
+An `auto()` identifier annotated `str` on the `uuid` strategy needs no
+`max_length`, because Protean stores it in a `VARCHAR(36)` column. Any other
+`str` field with no `max_length` becomes a `TEXT` column, because MySQL cannot
 create a `VARCHAR` without a length. A `TEXT` column cannot be a key column
-without an index prefix length either. For a unique field, an identifier or an
+without an index prefix length either. For any other unique field, identifier or
 index field annotated `str` with no `max_length`,
 [the length rule](../../fields/defining-fields.md) raises `IncorrectUsageError`
 at registration or in `domain.init()`. An Enum field with `str` values takes no

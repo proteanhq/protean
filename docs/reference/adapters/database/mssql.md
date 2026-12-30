@@ -79,11 +79,13 @@ and `protean db setup` creates the indexes:
 ## String columns used as keys
 
 SQL Server rejects an unbounded `VARCHAR` in a primary key or a unique
-constraint. For a unique field, an identifier or an index field annotated `str`
-with no `max_length`, [the length rule](../../fields/defining-fields.md) raises
-`IncorrectUsageError` at registration or in `domain.init()`. For a unique Enum field with `str`
-values, Protean raises `IncorrectUsageError` with the field's name as it
-generates the schema. Without these checks, the database fails with its own
+constraint. An `auto()` identifier annotated `str` on the `uuid` strategy needs
+no `max_length`, because Protean stores it in a `VARCHAR(36)` column. For any
+other unique field, identifier or index field annotated `str` with no
+`max_length`, [the length rule](../../fields/defining-fields.md) raises
+`IncorrectUsageError` at registration or in `domain.init()`. For a unique Enum
+field with `str` values, Protean raises `IncorrectUsageError` with the field's
+name as it generates the schema. Without these checks, the database fails with its own
 message about a column being invalid as a key:
 
 ```python
@@ -143,9 +145,10 @@ counts `b"hi"` and `b"hi\x00"` as equal:
   equal. These four filters fail with SQL Server's error 402 for a value longer
   than 8,000 bytes.
 
-SQL Server refuses a `max` type as a key column of an index. A `str` field that
-has no `max_length` maps to `VARCHAR(max)`, a `dict` or `list` field maps to
-`NVARCHAR(max)`, and a `bytes` field maps to `VARBINARY(max)`. When a declared
+SQL Server refuses a `max` type as a key column of an index. A `str` field with
+no `max_length` maps to `VARCHAR(max)`, unless it is an `auto()` identifier on
+the `uuid` strategy. A `dict` or `list` field maps to `NVARCHAR(max)`, and a
+`bytes` field maps to `VARBINARY(max)`. When a declared
 `Index` names such a field as a key column, Protean raises `IncorrectUsageError`
 with the index and the field. The model builder raises, and so does
 `protean schema render --indexes` for `mssql`. The model builder reads the column types

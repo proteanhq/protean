@@ -86,7 +86,7 @@ longest length your function returns:
 `field()` sets the rules of a type, such as `max_length`, `min_value` and
 `choices`:
 
-```python hl_lines="9-11 15"
+```python hl_lines="8-10 14"
 --8<-- "guides/domain-definition/fields/defining-fields/001/domain.py:full"
 ```
 
@@ -373,7 +373,7 @@ Enum outside this list, so Protean refuses each of them with both options too.
 
 A free-form JSON field holds any JSON value:
 
-```python hl_lines="4"
+```python hl_lines="5"
 --8<-- "guides/domain-definition/fields/defining-fields/005/domain.py:product"
 ```
 

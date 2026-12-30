@@ -64,8 +64,8 @@ Transitions](../domain-behavior/status-transitions.md) guide for patterns like
 
 ## Required and optional fields
 
-A field with no default is required, and a required field is never empty. A bare
-annotation, such as `email: str`, declares one:
+A field with no default is required. A bare annotation, such as `email: str`,
+declares one:
 
 ```python
 --8<-- "guides/domain-definition/fields/003/domain.py:aggregate"
