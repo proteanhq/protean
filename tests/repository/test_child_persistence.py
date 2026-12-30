@@ -329,6 +329,7 @@ class TestHasManyWriteCount:
         wagon_repo.add(stored)
         first, last = (_load_wheel(stored.fitted[0].id) for _ in range(2))
 
+        assert first is not last
         wagon = Wagon(spare=[first, last])
 
         assert [held is last for held in wagon.spare] == [True]
