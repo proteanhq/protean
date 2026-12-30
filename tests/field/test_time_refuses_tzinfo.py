@@ -26,7 +26,18 @@ from protean import (
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Date, Dict, List, String, field
+from protean.fields.naive_time import naive_time_validator
 from tests.field.future_time_slot import FutureSlot
+from tests.field.late_alias_slot import (
+    AliasChildSlot,
+    AliasDefaultSlot,
+    AliasShift,
+    AliasSlot,
+    AliasWindow,
+    BreakBoard,
+    BreaksPlanned,
+    PlanBreaks,
+)
 from tests.field.late_time_slot import LateChildSlot, LateSlot, LateWindow
 
 MESSAGE = (
@@ -505,6 +516,127 @@ class TestAnAnnotationThatResolvesAtInit:
         test_domain.init(traverse=False)
 
         assert Stall().opens == NINE
+
+
+class TestAListOfATypeStatementThatResolvesAtInit:
+    """The check starts at ``Domain.init()``, when the value of the ``type`` statement resolves."""
+
+    @pytest.fixture(autouse=True)
+    def register_late(self, test_domain):
+        for cls in (
+            AliasWindow,
+            AliasSlot,
+            AliasChildSlot,
+            AliasDefaultSlot,
+            AliasShift,
+            PlanBreaks,
+            BreaksPlanned,
+            BreakBoard,
+        ):
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+
+    @pytest.mark.parametrize(
+        ("value", "message"),
+        [
+            (time(9, tzinfo=UTC), MESSAGE),
+            ("09:00:00Z", MESSAGE),
+            (3600, NUMBER_MESSAGE),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("element", "extra"),
+        [
+            (lambda: AliasSlot, {}),
+            (lambda: AliasChildSlot, {}),
+            (lambda: AliasDefaultSlot, {}),
+            (lambda: AliasSlot._fact_event_cls, {"id": "s-1"}),
+            (lambda: value_object_from_entity(AliasSlot), {"id": "s-1"}),
+            (lambda: AliasShift, {}),
+            (lambda: AliasWindow, {}),
+            (lambda: PlanBreaks, {}),
+            (lambda: BreaksPlanned, {}),
+            (lambda: BreakBoard, {"slot_id": "s-1"}),
+        ],
+        ids=[
+            "aggregate",
+            "subclass",
+            "subclass with a mixin's default",
+            "fact event",
+            "copy",
+            "entity",
+            "value object",
+            "command",
+            "event",
+            "projection",
+        ],
+    )
+    def test_each_element(self, element, extra, value, message):
+        cls = element()
+
+        with pytest.raises(ValidationError) as exc:
+            cls(**extra, breaks=[value])
+
+        assert exc.value.messages == {"breaks": [message]}
+        assert cls(**extra, breaks=[NINE]).breaks == [NINE]
+        assert cls(**extra, breaks=["09:00:00"]).breaks == [NINE]
+
+    @pytest.mark.parametrize("aware", [time(9, tzinfo=UTC), "09:00:00Z"])
+    def test_assignment_refuses_an_aware_time(self, aware):
+        slot = AliasSlot(breaks=[NINE])
+
+        with pytest.raises(ValidationError) as exc:
+            slot.breaks = [aware]
+
+        assert exc.value.messages == {"breaks": [MESSAGE]}
+        assert slot.breaks == [NINE]
+
+    def test_a_list_of_lists(self):
+        with pytest.raises(ValidationError) as exc:
+            AliasSlot(nested=[[time(9, tzinfo=UTC)]])
+
+        assert exc.value.messages == {"nested": [MESSAGE]}
+        assert AliasSlot(nested=[[NINE]]).nested == [[NINE]]
+
+    def test_the_field_keeps_its_options(self):
+        assert AliasSlot.model_fields["breaks"].description == "Break times"
+        assert AliasSlot().breaks == []
+        assert AliasDefaultSlot().breaks == [time(10)]
+        with pytest.raises(ValidationError) as exc:
+            AliasSlot(breaks=[NINE, NINE, NINE])
+        assert list(exc.value.messages) == ["breaks"]
+
+    def test_an_aggregate_holds_the_value_object(self):
+        window = AliasWindow(breaks=[NINE])
+
+        assert AliasSlot(window=window).window == window
+
+    def test_a_list_of_another_type_keeps_its_values(self):
+        assert AliasSlot(notes=["09:00:00Z"]).notes == ["09:00:00Z"]
+
+    def test_a_second_init_adds_no_second_check(self, test_domain):
+        metadata = list(AliasSlot.model_fields["breaks"].metadata)
+        assert naive_time_validator(AliasSlot.model_fields["breaks"]) in metadata
+
+        test_domain.init(traverse=False)
+
+        assert AliasSlot.model_fields["breaks"].metadata == metadata
+
+    def test_a_name_that_is_still_undefined_at_init(self, test_domain):
+        type Unready = Slot
+
+        class Shelf(Aggregate):
+            slots = List(content_type=Unready)
+
+        test_domain.register(Shelf)
+        test_domain.init(traverse=False)
+        assert Shelf.model_fields["slots"].metadata == []
+
+        Slot = time
+        test_domain.init(traverse=False)
+        with pytest.raises(ValidationError) as exc:
+            Shelf(slots=[Slot(9, tzinfo=UTC)])
+        assert exc.value.messages == {"slots": [MESSAGE]}
 
 
 class TestCopiedClasses:

@@ -2178,11 +2178,8 @@ def _bare_type(python_type: Any, seen: tuple[TypeAliasType, ...] = ()) -> Any:
     if isinstance(tp, NewType):
         return _bare_type(tp.__supertype__, seen)
     if isinstance(tp, TypeAliasType) and tp not in seen:
-        try:
-            value = tp.__value__
-        except Exception:  # noqa: BLE001 - the value is user code, such as a name declared later
-            return tp
-        return _bare_type(value, (*seen, tp))
+        value = _alias_value(tp)
+        return tp if value is _UNRESOLVED else _bare_type(value, (*seen, tp))
     return tp
 
 
@@ -2866,8 +2863,9 @@ _UNRESOLVED = object()
 # did not resolve when the class was created.
 DEFERRED_FIELDS = "__protean_deferred_fields__"
 
-# The class attribute that names the fields whose annotation, with no
-# ``field()``, did not resolve when the class was created.
+# The class attribute that names the fields whose type did not resolve when the
+# class was created: a plain annotation, or a ``type`` statement in the
+# ``content_type`` of a field function.
 _UNRESOLVED_FIELDS = "__protean_unresolved_fields__"
 
 # The class attribute that maps each field in the class body whose annotation did not
@@ -3589,14 +3587,16 @@ def _holds_type_statement(annotation: Any) -> bool:
 
 
 def add_naive_time_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) -> bool:
-    """Add the check for an aware ``time`` to the plain annotations of ``cls`` that did not resolve at class creation.
+    """Add the check for an aware ``time`` to the fields of ``cls`` whose type did not resolve at class creation.
 
-    An annotation that does not resolve in ``namespace`` is left as it is. The
-    caller rebuilds the model when the function returns ``True``, which means
-    that a field got the check.
+    The type is a plain annotation, or the ``content_type`` of a field function
+    that names a ``type`` statement. A type that still does not resolve is left
+    as it is. The caller rebuilds the model when the function returns ``True``,
+    which means that a field got the check.
 
     Raises:
-        IncorrectUsageError: The field's default fails the field's validation.
+        IncorrectUsageError: The default of a plain annotation fails the
+            field's validation.
     """
     reader = _NamespaceReader(namespace)
     added = False
@@ -3619,6 +3619,13 @@ def _time_checked_field(
     annotation: Any,
     read: Callable[[Any], Any],
 ) -> FieldInfo:
+    if name in getattr(cls, "__protean_field_meta__", {}):
+        # A ``FieldInfo`` built from the annotation loses the options of the field
+        # function, such as its description and default factory. A subclass's
+        # ``FieldInfo`` can share the metadata list, so the copy gets a new one.
+        checked_info = copy.copy(info)
+        checked_info.metadata = [*info.metadata, BeforeValidator(read)]
+        return checked_info
     default = info.default
     # The metadata holds the floor of 1 item of a required collection.
     checked: Any = Annotated[annotation, *info.metadata, BeforeValidator(read)]
@@ -3636,7 +3643,7 @@ def _time_checked_field(
 
 
 def _is_unresolved_field(cls: type, name: str) -> bool:
-    """Return whether the annotation that declares the field ``name`` of ``cls``, on an element class, did not resolve at class creation."""
+    """Return whether the type of the field ``name`` of ``cls``, declared on an element class, did not resolve at class creation."""
     source: type | None = cls
     while source is not None and name not in inspect.get_annotations(source):
         source = _inherited_field_source(source, name)
@@ -5006,7 +5013,7 @@ class _ReplacedDefaults:
     and leaves out a field that stays a class attribute for Pydantic. ``specs`` holds
     the spec of each field that has one. ``deferred`` holds each ``field()`` that waits
     for ``Domain.init()``. ``unresolved`` names the fields in ``annotations`` whose
-    annotation did not resolve when the class that declares them was created.
+    type did not resolve when the class that declares them was created.
     """
 
     annotations: dict[str, Any] = dataclass_field(default_factory=dict)
@@ -6315,7 +6322,9 @@ def resolve_fieldspecs(
     builds a spec. So does a collection of ``bytes | None``,
     ``datetime | None`` or ``time | None``. A bare annotation with a name that
     does not resolve here goes to Pydantic, and
-    ``Domain.init()`` adds the ``time`` check to it. Any other legal annotation
+    ``Domain.init()`` adds the ``time`` check to it. ``Domain.init()`` also adds
+    the check to a field function whose ``content_type`` is a ``type`` statement
+    that does not evaluate here. Any other legal annotation
     goes to Pydantic as written. So do a name that starts
     with ``_``, a ``ClassVar``, a name whose class attribute is a descriptor, and
     every bare annotation of a class the framework builds, such as a fact event.
@@ -6504,7 +6513,12 @@ def resolve_fieldspecs(
         for name, annotation in evaluated.items()
         if name not in field_meta and name not in deferred
     }
-    _record_unresolved_fields(cls, waiting, replaced.unresolved)
+    late_aliases = {
+        name
+        for name, spec in field_meta.items()
+        if _holds_unresolved_alias(spec.python_type)
+    }
+    _record_unresolved_fields(cls, waiting, late_aliases | replaced.unresolved)
     late = {
         name: _LateDeclaration(
             own_annots[name],
@@ -6542,20 +6556,20 @@ def _inherited_specs(cls: type) -> dict[str, FieldSpec]:
 
 
 def _record_unresolved_fields(
-    cls: type, evaluated: Mapping[str, Any], inherited: set[str]
+    cls: type, evaluated: Mapping[str, Any], unresolved: set[str]
 ) -> None:
-    """Store the names of the fields whose annotation ``Domain.init()`` resolves.
+    """Store the names of the fields whose type ``Domain.init()`` resolves.
 
-    ``inherited`` is ``_ReplacedDefaults.unresolved``.
+    They are the names in ``unresolved``, and each name in ``evaluated`` whose
+    annotation did not evaluate.
     """
     if vars(cls).get(FRAMEWORK_BUILT):
         return
-    unresolved = {
+    unresolved = unresolved | {
         name
         for name, annotation in evaluated.items()
         if annotation is _UNRESOLVED or _holds_string(annotation)
     }
-    unresolved |= inherited
     if unresolved:
         setattr(cls, _UNRESOLVED_FIELDS, unresolved)
 
@@ -7066,6 +7080,28 @@ def _read_values(read: Callable[[Any], Any], v: Any) -> Any:
     return values if isinstance(v, dict) else types.MappingProxyType(values)
 
 
+def _alias_value(alias: TypeAliasType) -> Any:
+    """Return the value of a ``type`` statement, or ``_UNRESOLVED`` when it does not evaluate."""
+    try:
+        return alias.__value__
+    except Exception:  # noqa: BLE001 - the value is user code, such as a name declared later
+        return _UNRESOLVED
+
+
+def _holds_unresolved_alias(
+    python_type: Any, seen: tuple[TypeAliasType, ...] = ()
+) -> bool:
+    """Return whether the type is or holds a ``type`` statement whose value does not evaluate."""
+    if isinstance(python_type, TypeAliasType):
+        if python_type in seen:
+            return False
+        value = _alias_value(python_type)
+        return value is _UNRESOLVED or _holds_unresolved_alias(
+            value, (*seen, python_type)
+        )
+    return any(_holds_unresolved_alias(arg, seen) for arg in get_args(python_type))
+
+
 def _naive_time_reader(
     python_type: Any, seen: tuple[TypeAliasType, ...] = ()
 ) -> Callable[[Any], Any] | None:
@@ -7080,11 +7116,8 @@ def _naive_time_reader(
         # A type that refers to itself, as JSON does, has no end to unwrap.
         if tp in seen:
             return None
-        try:
-            value = tp.__value__
-        except Exception:  # noqa: BLE001 - the value is user code, such as a name declared later
-            return None
-        return _naive_time_reader(value, (*seen, tp))
+        value = _alias_value(tp)
+        return None if value is _UNRESOLVED else _naive_time_reader(value, (*seen, tp))
     if get_origin(tp) is Annotated:
         return _naive_time_reader(get_args(tp)[0], seen)
     if tp is _dt.time:
