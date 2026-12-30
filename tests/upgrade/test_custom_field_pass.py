@@ -174,7 +174,7 @@ class TestTree:
     def test_the_rewritten_aggregate_converts_and_serializes(self, tree):
         upgrade(tree)
 
-        old, new = (_run(SCRIPTS / "build_product.py", each) for each in (OLD, tree))
+        new = _run(SCRIPTS / "build_product.py", tree)
 
         assert new.returncode == 0, new.stderr
         assert json.loads(new.stdout.splitlines()[-1]) == {
@@ -184,12 +184,6 @@ class TestTree:
                 "origin": {"city": "Rome"},
                 "status": "draft",
             },
-        }
-        assert old.returncode == 0, old.stderr
-        assert json.loads(old.stdout.splitlines()[-1])["values"] == {
-            "brand": {"hex": "#ff0000"},
-            "origin": {"city": "Rome"},
-            "status": "draft",
         }
 
 
@@ -617,14 +611,15 @@ class TestTypesThatNeedNoFunction:
 
     def test_text_stays_raw_on_a_domain_that_sanitizes(self, tmp_path):
         result = _field(tmp_path, "x = Custom(str)")
-        for name, text in (("old", result.before), ("new", result.after)):
-            root = tmp_path / name
-            root.mkdir()
-            (root / "shop.py").write_text(text)
-            (root / "domain.toml").write_text("[field_defaults]\nsanitize = true\n")
-            done = _run(SCRIPTS / "raw_text.py", root)
-            assert done.returncode == 0, done.stderr
-            assert json.loads(done.stdout.splitlines()[-1]) == "<b>a</b> & <script>"
+        root = tmp_path / "new"
+        root.mkdir()
+        (root / "shop.py").write_text(result.after)
+        (root / "domain.toml").write_text("[field_defaults]\nsanitize = true\n")
+
+        done = _run(SCRIPTS / "raw_text.py", root)
+
+        assert done.returncode == 0, done.stderr
+        assert json.loads(done.stdout.splitlines()[-1]) == "<b>a</b> & <script>"
 
     def test_the_rewritten_enum_fields_load(self, tmp_path):
         names = ["Tone", "Size", "Grade", "Access", "Mode", "Deep"]

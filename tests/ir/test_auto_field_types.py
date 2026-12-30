@@ -28,7 +28,7 @@ from protean import (
 from protean.cli import app
 from protean.cli.ir import EXIT_DIFF_NON_BREAKING
 from protean.core.value_object import _value_object_from_entity
-from protean.fields import Auto, Custom, auto
+from protean.fields import Auto, auto
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schemas
@@ -110,10 +110,6 @@ class Member(Aggregate, fact_events=True):
 
 class Badge(Aggregate, fact_events=True):
     id = Auto(identifier=True)
-
-
-class Import(Aggregate):
-    source_ref = Custom(str | int | uuid.UUID)
 
 
 class ScanReading(BaseModel):
@@ -312,15 +308,6 @@ class TestGeneratedSchemas:
         assert _avro_types(ir, copy_cls)["id"] == ["null", "long"]
         assert _proto_lines(ir, copy_cls)["id"] == "optional int64"
         jsonschema.validate(payload, generate_schemas(ir)[fqn(copy_cls)])
-
-    def test_a_custom_field_over_the_identity_types_ignores_the_identity_type(self):
-        ir = _ir("integer", Import)
-
-        assert _fields(ir, Import)["source_ref"] == {
-            "kind": "standard",
-            "nullable": True,
-            "type": "String",
-        }
 
     def test_a_union_inherited_from_a_pydantic_model_ignores_the_identity_type(self):
         with _domain("integer", Customer, ScanRecorded) as domain:

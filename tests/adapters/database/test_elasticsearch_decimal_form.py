@@ -21,7 +21,6 @@ from elasticsearch.dsl import (
     Short,
     Text,
 )
-from pydantic import BaseModel
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
 from protean.adapters.database import elasticsearch as elasticsearch_adapter
@@ -36,8 +35,8 @@ from protean.adapters.database.elasticsearch import (
     _sort_key,
 )
 from protean.exceptions import DatabaseError, IncorrectUsageError, ValidationError
-from protean.fields import Custom, List, computed, field
 from protean.fields import Decimal as DecimalField
+from protean.fields import FieldSpec, List, computed, field
 from protean.utils.query import F, Q
 from protean.utils.reflection import attributes
 
@@ -70,10 +69,6 @@ class Instalment(Entity):
     amount: Decimal
 
 
-class Deposit(BaseModel):
-    amount: Decimal
-
-
 class Invoice(Aggregate):
     number = DecimalField(identifier=True)
     amount: Decimal | None = None
@@ -92,10 +87,10 @@ class Invoice(Aggregate):
     weights: list[float] = field(default_factory=list)
     adjustments = List()
     extras: dict[str, Any] | list[Any] = field(default_factory=dict)
-    deposit = Custom(Deposit)
-    fee = Custom(Fee)
-    optional_fee = Custom(OptionalFee)
-    levy = Custom(Levy)
+    fee: Fee | None = None
+    optional_fee: OptionalFee = None
+    # An annotation refuses a ``NewType``, and ``FieldSpec`` accepts one.
+    levy = FieldSpec(Levy)
     net = DecimalField(referenced_as="net_amount")
     copies: int = 1
     paid: bool = False
@@ -305,7 +300,6 @@ def test_the_stored_form_of_a_field(invoice_field, name, value, stored):
 
 
 def test_a_field_of_no_declared_decimal_stores_the_text():
-    """A ``Custom`` field gives its ``as_dict`` result, which can hold a ``Decimal``."""
     value = {"net": Decimal("1.10"), "parts": [Decimal("2.0")]}
 
     assert _es_stored_field_value(None, value) == {"net": "1.1", "parts": ["2"]}
@@ -325,15 +319,6 @@ def test_an_untyped_dict_refuses_a_decimal(daos):
 
     assert list(exc.value.messages) == ["extras"]
     assert "is of type Decimal, which is not a JSON type" in str(exc.value)
-
-
-def test_a_custom_pydantic_model_stores_and_loads_the_text(daos):
-    invoice = Invoice(number=Decimal(1), deposit=Deposit(amount=Decimal("1.10")))
-    document = daos[Invoice].database_model_cls.from_entity(invoice).to_dict()
-
-    assert document["deposit"] == {"amount": "1.1"}
-    loaded = Invoice(number=Decimal(1), deposit=document["deposit"])
-    assert loaded.deposit == Deposit(amount=Decimal("1.10"))
 
 
 def test_a_nested_value_object_stores_the_text_of_str(daos):

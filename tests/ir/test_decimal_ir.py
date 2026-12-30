@@ -4,7 +4,7 @@ import decimal
 import json
 import math
 import re
-from typing import Any, Literal
+from typing import Any
 
 import jsonschema
 import pytest
@@ -12,7 +12,7 @@ import pytest
 from protean import Aggregate, Domain
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
-from protean.fields import Custom, field
+from protean.fields import field
 from protean.ir import SCHEMA_PATH
 from protean.ir.builder import IRBuilder
 from protean.ir.constants import canonical_ir
@@ -129,12 +129,8 @@ class TestBuilder:
                     "nullable": True,
                 },
             ),
-            (
-                Custom(decimal.Decimal),
-                {"kind": "standard", "type": "Decimal", "nullable": True},
-            ),
         ],
-        ids=["bare-decimal", "zero-scale", "custom-decimal"],
+        ids=["bare-decimal", "zero-scale"],
     )
     def test_decimal_records_only_the_keys_it_declares(self, spec, expected):
         ir = _build(x=spec)
@@ -279,30 +275,13 @@ class TestDecimalBounds:
         assert type(bound) is type(expected)
         _validate(ir)
 
-    @pytest.mark.parametrize(
-        ("key", "written"),
-        [("min_value", "1.50"), ("max_value", "9.90")],
-    )
-    def test_custom_decimal_field_writes_its_bound_as_a_string(self, key, written):
-        ir = _build(x=Custom(decimal.Decimal, **{key: decimal.Decimal(written)}))
-
-        entry = _field(ir, "x")
-        assert entry["kind"] == "standard"
-        assert entry["type"] == "Decimal"
-        assert entry[key] == written
-        _validate(ir)
-
     def test_string_bound_on_an_integer_field_is_written_as_an_int(self):
         ir = _build(
             x=(int | None, field(min_value="5", default=None)),
-            y=Custom(int, max_value="7"),
         )
 
         assert _field(ir, "x")["min_value"] == 5
         assert type(_field(ir, "x")["min_value"]) is int
-        assert _field(ir, "y")["kind"] == "standard"
-        assert _field(ir, "y")["max_value"] == 7
-        assert type(_field(ir, "y")["max_value"]) is int
         _validate(ir)
 
     def test_string_bound_on_a_float_type_is_written_as_a_float(self):
@@ -431,10 +410,6 @@ class TestCheckMatchesTheIR:
                 },
                 id="float-choices",
             ),
-            pytest.param(
-                lambda: {"x": Custom(Literal["a", 1], max_value=_D("1E+400"))},
-                id="string-literal",
-            ),
         ],
     )
     def test_a_bound_the_ir_cannot_write_raises(self, fields):
@@ -453,16 +428,11 @@ class TestCheckMatchesTheIR:
                 },
                 10**400,
             ),
-            (
-                lambda: {"x": Custom(Literal[1, 2], max_value=_D("1E+400"))},
-                10**400,
-            ),
             (lambda: {"x": (int | None, field(max_value=_D("1E+400")))}, 10**400),
             (lambda: {"x": (int | None, field(max_value="100", default=None))}, 100),
         ],
         ids=[
             "integer-choices",
-            "integer-literal",
             "optional-int",
             "string",
         ],

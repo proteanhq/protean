@@ -75,10 +75,6 @@ disappears.
 - **`protean.fields`**: The functions that declare fields, such as `field()`,
   `auto()`, `timestamp()` and `computed`, and the `validators` module. Not every name in
   `protean.fields.__all__` is Stable: see the index.
-- **`Custom`**: The factory that builds a field over a custom Python type from
-  Pydantic validators and serializers. `field(converter=..., serializer=...)`
-  also declares a field over such a type, as the
-  [custom fields reference](fields/custom-fields.md) shows.
 - **`protean.exceptions`**: Every exception and warning class.
 - **`protean.testing`**: The public testing DSL.
 - **`protean.integrations.*` public names**, including the FastAPI helpers and
@@ -230,7 +226,6 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `use_case` | `protean` | Stable |
 | `Auto` | `protean.fields` | Stable |
 | `Boolean` | `protean.fields` | Stable |
-| `Custom` | `protean.fields` | Stable |
 | `Date` | `protean.fields` | Stable |
 | `DateTime` | `protean.fields` | Stable |
 | `Decimal` | `protean.fields` | Stable |

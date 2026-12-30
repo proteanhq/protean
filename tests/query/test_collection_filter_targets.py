@@ -6,7 +6,7 @@ import pytest
 
 from protean import Aggregate, DatabaseModel, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Custom, field
+from protean.fields import field
 from protean.utils.query import F, Q
 
 
@@ -25,7 +25,7 @@ class Article(Aggregate):
     marks: set[str] = field(default_factory=set)
     copies: set[str] = field(default_factory=set)
     labels: list[str] = field(default_factory=list)
-    corners = Custom(frozenset[Point])
+    corners: set[Point] = field(default_factory=set)
     history: list[Any] | None = None
     palette: Palette | None = None
 
@@ -154,21 +154,11 @@ def test_a_renamed_field_and_a_value_object_field_compare_whole(
     assert [item.title for item in items] == ["Equal"]
 
 
-@pytest.mark.parametrize(
-    "corners",
-    [
-        [Point(x=2, y=0), Point(x=1, y=5), Point(x=2, y=0)],
-        [{"x": 2, "y": 0}, {"x": 1, "y": 5}, {"x": 2, "y": 0}],
-    ],
-)
-def test_a_custom_set_field_ignores_order_and_repeated_items(
-    query, test_domain, corners
-):
+def test_a_set_of_value_objects_ignores_order_and_repeated_items(query, test_domain):
+    corners = [Point(x=2, y=0), Point(x=1, y=5), Point(x=2, y=0)]
     repo = test_domain.repository_for(Article)
-    repo.add(
-        Article(title="Equal", corners=frozenset({Point(x=1, y=5), Point(x=2, y=0)}))
-    )
-    repo.add(Article(title="Other", corners=frozenset({Point(x=1, y=5)})))
+    repo.add(Article(title="Equal", corners={Point(x=1, y=5), Point(x=2, y=0)}))
+    repo.add(Article(title="Other", corners={Point(x=1, y=5)}))
 
     for criteria in ({"corners": corners}, {"corners__in": [corners]}):
         items = query.filter(**criteria).all().items

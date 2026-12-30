@@ -28,7 +28,7 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Custom, Decimal, Reference, auto, computed, field
+from protean.fields import Decimal, FieldSpec, Reference, auto, computed, field
 from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
 from tests.support.ddl import unquoted_collations
 
@@ -135,20 +135,21 @@ class SizedPair(Aggregate):
     price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
 
 
+# An annotation refuses a union of several types, and ``FieldSpec`` accepts one.
 class SeveralTypes(Aggregate):
-    price = Custom(decimal.Decimal | int)
+    price = FieldSpec(decimal.Decimal | int)
 
 
 class IntegerFirst(Aggregate):
-    price = Custom(int | decimal.Decimal)
+    price = FieldSpec(int | decimal.Decimal)
 
 
 class TextFirst(Aggregate):
-    price = Custom(str | decimal.Decimal)
+    price = FieldSpec(str | decimal.Decimal)
 
 
 class IntegerOrText(Aggregate):
-    price = Custom(int | str)
+    price = FieldSpec(int | str)
 
 
 class IntegerFirstModel(DatabaseModel, part_of=IntegerFirst):

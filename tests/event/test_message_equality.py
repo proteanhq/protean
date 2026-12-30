@@ -2,10 +2,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from pydantic import PlainValidator
 
 from protean import Aggregate, Command, Event
-from protean.fields import Custom, field
+from protean.fields import FieldSpec, field
 from protean.utils.eventing import MessageHeaders, Metadata
 
 
@@ -50,7 +49,8 @@ class EqualsOne(Opaque):
 
 class OrderWrapped(Event, part_of=Order):
     order_id: str = field(identifier=True)
-    blob: Custom(Opaque, validators=[PlainValidator(lambda v: v)])
+    # A legal annotation holds no value that JSON cannot encode.
+    blob: FieldSpec(Any, required=True)
 
 
 class OrderCounted(Event, part_of=Order):

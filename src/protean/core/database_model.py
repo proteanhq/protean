@@ -296,12 +296,12 @@ def _entity_to_dict(
     for name in names.names.values():
         if name.is_path:
             continue
-        # A ``Custom`` field holds an instance of an application-defined type,
-        # and an Enum or ``uuid.UUID`` field holds a member or a ``UUID``. A
-        # SQL driver rejects a custom instance or an Enum member on write.
+        # A field with a converter holds an instance of an application-defined
+        # class, and an Enum or ``uuid.UUID`` field holds a member or a ``UUID``. A
+        # SQL driver rejects such an instance or an Enum member on write.
         # Every adapter's ``from_entity`` calls this function. Converting the
         # value here hands every adapter the same plain value. ``to_entity``
-        # hands that value back to the field's parser. An identifier keeps the
+        # hands that value back to the field, which converts it. An identifier keeps the
         # object the entity holds.
         item_dict[name.stored] = serialize_custom_value(
             name.field, _field_value(entity, name.python_name)

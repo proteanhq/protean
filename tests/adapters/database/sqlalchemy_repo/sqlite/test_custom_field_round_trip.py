@@ -1,10 +1,7 @@
-"""Run the save, reload and uniqueness paths of a ``Custom`` field against SQLite.
+"""Run the save, reload and uniqueness paths of a field over a custom class against SQLite.
 
 The in-memory store keeps whatever Python object it gets. Tests on it cannot show
 whether a driver accepts a custom value in the form that reaches the adapter.
-SQLAlchemy
-maps an unknown type to a string column. The driver then rejects an unserialized
-instance when it binds it.
 """
 
 import datetime
@@ -12,11 +9,10 @@ from decimal import Decimal
 from typing import Annotated, Any
 
 import pytest
-from pydantic import PlainSerializer, PlainValidator
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Custom, String, field
+from protean.fields import String, field
 from protean.fields import ValueObject as ValueObjectField
 from tests.field.coupons import (
     CouponCode,
@@ -28,15 +24,12 @@ from tests.shared import provider_adapter
 
 
 class Color:
-    """An RGB color stored as a ``#RRGGBB`` hex string."""
+    """An RGB color written as a ``#RRGGBB`` hex string."""
 
     __slots__ = ("hex",)
 
     def __init__(self, value: str) -> None:
         self.hex = str(value).upper()
-
-    def to_dict(self) -> str:
-        return self.hex
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Color) and other.hex == self.hex
@@ -45,20 +38,23 @@ class Color:
         return f"Color({self.hex!r})"
 
 
-def parse_color(value: object) -> Color:
-    if isinstance(value, Color):
-        return value
-    return Color(value)  # type: ignore[arg-type]
+def color_hex(color: Color) -> str:
+    return color.hex
+
+
+def color_from_number(value: str | int) -> Color:
+    return Color(f"#{value:06x}" if isinstance(value, int) else value)
+
+
+def color_number(color: Color) -> int:
+    return int(color.hex[1:], 16)
 
 
 class Brand(Aggregate):
     name = String(max_length=50, required=True)
-    color = Custom(
-        Color,
-        validators=[PlainValidator(parse_color)],
-        serializers=[PlainSerializer(lambda c: c.hex, return_type=str)],
-        required=True,
-        unique=True,
+    # A unique field refuses a serializer that returns ``str``.
+    color: Color = field(
+        converter=color_from_number, serializer=color_number, unique=True
     )
 
 
@@ -90,7 +86,7 @@ class TestCustomFieldAgainstSqlite:
 
         provider = test_domain.databases["default"]
         rows = provider.raw("SELECT color FROM brand")
-        assert [row[0] for row in rows] == ["#FF0000"]
+        assert [row[0] for row in rows] == [0xFF0000]
 
     def test_duplicate_custom_value_is_rejected(self, brand_repository):
         brand_repository.add(Brand(name="acme", color="#ff0000"))
@@ -104,16 +100,11 @@ class TestCustomFieldAgainstSqlite:
 
         dao = brand_repository._dao
         assert dao.find_by(color=Color("#FF0000")).id == brand.id
-        assert dao.find_by(color="#FF0000").id == brand.id
+        assert dao.find_by(color=0xFF0000).id == brand.id
 
 
 class Palette(ValueObject):
-    primary = Custom(
-        Color,
-        validators=[PlainValidator(parse_color)],
-        serializers=[PlainSerializer(lambda c: c.hex, return_type=str)],
-        required=True,
-    )
+    primary: Color = field(converter=Color, serializer=color_hex)
 
 
 class Product(Aggregate):

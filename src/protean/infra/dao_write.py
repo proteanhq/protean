@@ -572,8 +572,8 @@ def _save_if_key_free(dao: DAO, entity_obj: Any, *, apply_hooks: bool) -> Any:
 
 def _unique_key_taken(dao: DAO, entity_obj: Any) -> bool:
     # The criteria use the values as the store holds them. The model from
-    # ``from_entity`` applies a ``Reference``'s identifier, a serialized
-    # ``Custom`` field, stored names and any transform a custom database model adds.
+    # ``from_entity`` applies a ``Reference``'s identifier, the field
+    # serializers, stored names and any transform a custom database model adds.
     model_obj = dao.database_model_cls.from_entity(entity_obj)
     # The adapter's own check compares values as its unique index does, which
     # can differ from its ``exact`` filter.
