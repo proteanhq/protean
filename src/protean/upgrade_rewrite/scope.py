@@ -42,6 +42,10 @@ _SCOPES = (
 _WORDS = re.compile(r"[A-Za-z][a-z0-9]*")
 
 
+# The calls that can reach each function, each with the scope of its module.
+type Calls = dict[Function, list[tuple[Scope, ast.Call]]]
+
+
 class Scope:
     """Answer which binding a name has at a node of one module.
 
@@ -581,7 +585,7 @@ def _initialized_without_traverse(project: Project) -> Iterator[DomainInfo]:
         for node in ast.walk(source.tree)
         if is_init_without_traverse(node)
     ]
-    calls: dict[Function, list[tuple[Scope, ast.Call]]] | None = None
+    calls: Calls | None = None
     followed: set[tuple[Function, str]] = set()
     while pending:
         scope, receiver = pending.pop()
@@ -594,19 +598,27 @@ def _initialized_without_traverse(project: Project) -> Iterator[DomainInfo]:
             continue
         followed.add(parameter)
         if calls is None:
-            calls = _calls_by_function(project)
-        function, name = parameter
-        for caller, call in calls.get(function, []):
-            value = _argument(function, name, call)
-            if value is not None:
-                pending.append((caller, value))
+            calls = calls_by_function(project)
+        pending.extend(passed_values(scope, receiver, calls))
 
 
-def _calls_by_function(
-    project: Project,
-) -> dict[Function, list[tuple[Scope, ast.Call]]]:
+def passed_values(
+    scope: Scope, name: ast.expr, calls: Calls
+) -> Iterator[tuple[Scope, ast.expr]]:
+    """Yield each value that a call in ``calls`` passes for the parameter that ``name`` reads, with the scope of the call."""
+    parameter = scope.parameter(name)
+    if parameter is None:
+        return
+    function, parameter_name = parameter
+    for caller, call in calls.get(function, []):
+        value = _argument(function, parameter_name, call)
+        if value is not None:
+            yield caller, value
+
+
+def calls_by_function(project: Project) -> Calls:
     """Return the calls that can reach each module-level function of the project."""
-    found: dict[Function, list[tuple[Scope, ast.Call]]] = {}
+    found: Calls = {}
     for source in project.sources:
         scope = Scope.of(source, project)
         for node in ast.walk(source.tree):

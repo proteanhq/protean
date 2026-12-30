@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import ast
-import re
+import io
 import sys
+import tokenize
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from protean.upgrade_rewrite.scope import FUNCTIONS, Scope, _imported_paths
+from protean.upgrade_rewrite.scope import FUNCTIONS, Scope, _imported_paths, last_name
 from protean.upgrade_rewrite.source import Edit, SourceFile
 
 if TYPE_CHECKING:
@@ -48,9 +49,6 @@ FIELD_ALIAS = "ValueObjectField"
 LINE_LIMIT = 88
 
 Alias = tuple[str, str | None]
-
-# A name that starts an expression, so the ``date`` of ``datetime.date`` is none.
-_READ_NAME = re.compile(r"(?<![\w.])[^\W\d]\w*")
 
 
 @dataclass
@@ -141,44 +139,71 @@ def render_from(
 def first_uses(
     source: SourceFile, edits: Iterable[Edit], *, new: bool = False
 ) -> dict[str, int]:
-    """Return where ``edits`` first write each name that Python reads while it imports the module.
+    """Return the first place where the module can read each name that ``edits`` write.
 
-    A function body is left out, because it runs when something calls the function.
-    With ``new``, a name that the replaced text already holds is left out too.
+    A name in a function body counts too, because the module can call the function
+    while Python imports it. With ``new``, a name that the replaced code reads at the
+    same place is left out.
     """
-    bodies = [
-        (source.start(node.body[0]), source.end(node))
-        for node in ast.walk(source.tree)
-        if isinstance(node, FUNCTIONS[:2])
-    ]
+    loads = _loads(source) if new else []
     uses: dict[str, int] = {}
     for edit in edits:
-        if any(start <= edit.start < end for start, end in bodies):
-            continue
-        names = set(_READ_NAME.findall(edit.text))
-        if new:
-            names -= set(_READ_NAME.findall(source.text[edit.start : edit.end]))
+        names = _names_in(edit.text)
+        names -= {name for name, at in loads if edit.start <= at < edit.end}
         for name in names:
             uses[name] = min(edit.start, uses.get(name, edit.start))
     return uses
 
 
+def _names_in(text: str) -> set[str]:
+    """Return each name in the code of ``text`` that does not follow a dot."""
+    names: set[str] = set()
+    before = ""
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type == tokenize.NAME and before != ".":
+                names.add(token.string)
+            before = token.string
+    except (tokenize.TokenError, IndentationError):
+        # The text of an edit can be part of a statement. Its tokens come first.
+        pass
+    return names
+
+
+def _loads(source: SourceFile) -> list[tuple[str, int]]:
+    """Return each name that the module reads outside a lambda, with its place."""
+    found: list[tuple[str, int]] = []
+    waiting: list[ast.AST] = [source.tree]
+    while waiting:
+        node = waiting.pop()
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            found.append((node.id, source.start(node)))
+        if isinstance(node, ast.Lambda):
+            # Only the defaults run with the statement.
+            waiting.append(node.args)
+        else:
+            waiting.extend(ast.iter_child_nodes(node))
+    return found
+
+
 def require_late_imports(
     source: SourceFile, scope: Scope, edits: list[Edit], changes: ImportChanges
 ) -> None:
-    """Add the top-level imports that ``edits`` rely on and that the module runs only after the first use.
+    """Add the top-level imports that ``edits`` rely on and that the module runs only after the first use, or never.
 
     The import of a name is added only when every binding of the name is a top-level
-    import of one path in ``protean`` or the standard library. An earlier import of a
-    project module can form a cycle.
+    import, or an import under ``if TYPE_CHECKING:``, of one path in ``protean`` or
+    the standard library. An earlier import of a project module can form a cycle.
     """
     for name, place in first_uses(source, edits, new=True).items():
         statements = scope.bindings(name, source.tree)
-        if not statements or source.start(statements[0]) < place:
+        typing_only = [each for each in statements if _type_checking(source, each)]
+        running = [each for each in statements if each not in typing_only]
+        if not statements or (running and source.start(running[0]) < place):
             continue
         paths = {_imported_paths(statement).get(name) for statement in statements}
         path = paths.pop()
-        top = all(source.parents.get(each) is source.tree for each in statements)
+        top = all(source.parents.get(each) is source.tree for each in running)
         if paths or path is None or not top or not _outside_project(path):
             continue
         if isinstance(statements[0], ast.ImportFrom):
@@ -188,6 +213,17 @@ def require_late_imports(
             changes.plain.add(path)
         else:
             changes.aliased[path] = name
+
+
+def _type_checking(source: SourceFile, statement: ast.stmt) -> bool:
+    """Return whether ``statement`` is in the body of a top-level ``if TYPE_CHECKING:``."""
+    block = source.parents.get(statement)
+    return (
+        isinstance(block, ast.If)
+        and source.parents.get(block) is source.tree
+        and last_name(block.test) == "TYPE_CHECKING"
+        and statement in block.body
+    )
 
 
 def _outside_project(module: str) -> bool:

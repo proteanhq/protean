@@ -235,6 +235,10 @@ class TestConfigWrites:
             "domain.config[key] = value",
             'domain.config = {"identity_type": "string"}',
             "domain.config = {}",
+            'domain.config.update({"identity_type": "integer", "identity_type": "a"})',
+            'domain.config["identity_type"], other = "string", 1',
+            '[other, *domain.config["identity_type"]] = values',
+            'domain.config["identity_type"], other = values',
         ],
     )
     def test_a_changed_setting_leaves_the_sites(self, tmp_path, statement):
@@ -248,11 +252,71 @@ class TestConfigWrites:
             'domain.config["databases"]["default"] = {"provider": "sqlite"}',
             'domain.config.update({"event_processing": "sync"})',
             'domain.config["identity_type"] = "integer"',
+            'domain.config.update({"identity_type": "a", "identity_type": "integer"})',
+            'domain.config["identity_type"], other = "integer", 1',
         ],
     )
     def test_any_other_write_keeps_the_settings(self, tmp_path, statement):
         root = self._project(tmp_path, statement)
         assert _annotation(outcome(root / "order.py", root)) == "int"
+
+    @pytest.mark.parametrize(
+        "helper",
+        [
+            pytest.param(
+                "def configure(target):\n"
+                '    target.config["identity_type"] = "string"\n\n\n'
+                "configure(domain)",
+                id="the-domain",
+            ),
+            pytest.param(
+                "def configure(config):\n"
+                '    config["identity_type"] = "string"\n\n\n'
+                "configure(config=domain.config)",
+                id="the-config",
+            ),
+            pytest.param(
+                "def write(target):\n"
+                '    target.config["identity_type"] = "string"\n\n\n'
+                "def configure(target):\n    write(target)\n    configure(target)\n\n\n"
+                "configure(domain)",
+                id="a-helper-that-calls-a-helper",
+            ),
+        ],
+    )
+    def test_a_helper_that_changes_its_argument(self, tmp_path, helper):
+        root = self._project(tmp_path, helper)
+        _assert_unreadable(outcome(root / "order.py", root))
+
+    @pytest.mark.parametrize(
+        "helper",
+        [
+            pytest.param(
+                'def configure(target):\n    target.config["identity_type"] = "string"',
+                id="no-call",
+            ),
+            pytest.param(
+                "def configure(target, other=None):\n"
+                '    target.config["identity_type"] = "string"\n\n\n'
+                "configure(None, other=domain)",
+                id="another-argument",
+            ),
+        ],
+    )
+    def test_a_helper_that_never_gets_the_domain(self, tmp_path, helper):
+        root = self._project(tmp_path, helper)
+        assert _annotation(outcome(root / "order.py", root)) == "int"
+
+    def test_a_relative_import_in_a_function(self, tmp_path):
+        root = project(
+            tmp_path,
+            "order.py",
+            "domain_plain.py",
+            "relative_config_write.py",
+            config=INTEGER,
+        )
+        (root / "__init__.py").touch()
+        _assert_unreadable(outcome(root / "order.py", root))
 
     def test_a_write_to_another_domain(self, tmp_path):
         root = project(tmp_path, "order.py", "domain_plain.py", config=INTEGER)

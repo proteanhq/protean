@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from protean.upgrade_rewrite.imports import ImportChanges
+from protean.upgrade_rewrite.imports import ImportChanges, require_late_imports
+from protean.upgrade_rewrite.scope import Scope, load_project
+from protean.upgrade_rewrite.source import Edit
 from tests.support.upgrade_roles import upgrade
 
 
@@ -181,3 +183,146 @@ def test_an_early_alias_is_used_as_it_is(tmp_path):
     assert text.count("import Decimal as D") == 1
     assert "total: D = field(" in text or "total: D\n" in text
     _run(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(
+            'String(max_length=5, description="the field code")', id="a-string"
+        ),
+        pytest.param(
+            "String(\n        max_length=5,  # the field code\n    )", id="a-comment"
+        ),
+    ],
+)
+def test_a_word_of_the_old_text_is_no_use_of_the_name(tmp_path, call):
+    old = (
+        "from protean import Aggregate\nfrom protean.fields import String\n\n\n"
+        f"class Order(Aggregate):\n    code = {call}\n\n\n"
+        "from protean.fields import field\n"
+    )
+    text = _rewritten(tmp_path, old)
+    assert text.startswith(
+        "from protean import Aggregate\nfrom protean.fields import field\n"
+    )
+    assert "code: str | None = field(max_length=5" in text
+    _run(tmp_path)
+
+
+def test_a_class_in_a_function_that_the_module_calls(tmp_path):
+    old = (
+        "from protean import Aggregate\nfrom protean.fields import Date\n\n\n"
+        "def build():\n"
+        "    class Order(Aggregate):\n"
+        "        placed_on = Date(required=True)\n\n"
+        "    return Order\n\n\n"
+        "Order = build()\n\n"
+        "import datetime\n"
+    )
+    text = _rewritten(tmp_path, old)
+    assert text.startswith("import datetime\n")
+    assert "        placed_on: datetime.date\n" in text
+    assert "placed_on" in _run(tmp_path)["Order"].__annotations__
+
+
+def test_an_import_between_two_classes_that_both_read_the_name(tmp_path):
+    old = (
+        ORDER.format(function="List", name="lines", arguments="required=True")
+        + "from typing import Any\n\n\n"
+        + "class Cart(Aggregate):\n    lines = List(required=True)\n"
+    )
+    text = _rewritten(tmp_path, old)
+    assert text.startswith("from typing import Any\n")
+    assert text.count("lines: list[Any]") == 2
+    _run(tmp_path)
+
+
+def test_a_base_class_that_only_a_type_checker_imports(tmp_path):
+    old = (
+        "from typing import TYPE_CHECKING\n\n"
+        "from protean import Domain\n"
+        "from protean.fields import String\n\n"
+        "if TYPE_CHECKING:\n    from protean import Aggregate\n\n"
+        "domain = Domain()\n\n\n"
+        "@domain.aggregate\nclass Order:\n    code = String(max_length=5)\n"
+    )
+    text = _rewritten(tmp_path, old)
+    assert "\nfrom protean import Aggregate, Domain\n" in text
+    assert "class Order(Aggregate):" in text
+    _run(tmp_path)
+
+
+DATE = {"datetime": [("date", None)]}
+
+
+@pytest.mark.parametrize(
+    "text, new, added",
+    [
+        pytest.param(
+            "code = 1\nfrom datetime import date\n", "date()", DATE, id="a-late-import"
+        ),
+        pytest.param(
+            "code = lambda: date()\nfrom datetime import date\n",
+            "date()",
+            DATE,
+            id="the-old-code-reads-the-name-in-a-lambda",
+        ),
+        pytest.param(
+            "code = date\nfrom datetime import date\n",
+            "date()",
+            {},
+            id="the-old-code-reads-the-name",
+        ),
+        pytest.param(
+            "code = 1\nfrom datetime import date\n",
+            'order.date("date")  # date',
+            {},
+            id="an-attribute-a-string-and-a-comment",
+        ),
+        pytest.param(
+            "code = 1\nfrom datetime import date\nfrom calendar import date\n",
+            "date()",
+            {},
+            id="two-paths",
+        ),
+        pytest.param(
+            "code = 1\ntry:\n    from datetime import date\nfinally:\n    pass\n",
+            "date()",
+            {},
+            id="an-import-in-a-block",
+        ),
+        pytest.param(
+            "code = 1\nif DEBUG:\n    from datetime import date\n",
+            "date()",
+            {},
+            id="an-import-under-another-condition",
+        ),
+        pytest.param(
+            "code = 1\nif TYPE_CHECKING:\n    from datetime import date\n",
+            "date()",
+            DATE,
+            id="an-import-for-type-checkers",
+        ),
+        pytest.param(
+            "code = 1\nif TYPE_CHECKING:\n    pass\nelse:\n    from datetime import date\n",
+            "date()",
+            {},
+            id="an-import-that-type-checkers-skip",
+        ),
+        pytest.param(
+            "code = 1\nfrom shop import date\n", "date()", {}, id="a-project-module"
+        ),
+        pytest.param("code = 1\ndate = int\n", "date()", {}, id="no-import"),
+    ],
+)
+def test_the_late_imports_that_an_edit_needs(tmp_path, text, new, added):
+    (tmp_path / "pyproject.toml").touch()
+    path = tmp_path / "order.py"
+    path.write_text(text)
+    project = load_project(path)
+    source = project.parse(path).source
+    changes = ImportChanges()
+    edit = Edit(0, text.index("\n"), f"code = {new}")
+    require_late_imports(source, Scope.of(source, project), [edit], changes)
+    assert changes.add == added
