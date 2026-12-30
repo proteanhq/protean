@@ -113,7 +113,7 @@ the store unset.
 | **Exception** | `ConfigurationError` |
 | **Raised by** | `Config2._validate_field_defaults` |
 
-**Why.** `field_defaults.sanitize` decides whether String and Text fields that leave
+**Why.** `field_defaults.sanitize` decides whether `str` fields that leave
 `sanitize` unset are cleaned. Reading a malformed value as `false` would turn a typo
 into a silent fail-open, so the value is rejected at load time instead.
 

@@ -586,8 +586,8 @@ the elements that extend it.
 
 ## Deferred annotations
 
-Fields work the same way in a module that uses
-`from __future__ import annotations`:
+A bare annotation and a `field()`, `auto()` or `timestamp()` call work the same way
+in a module that uses `from __future__ import annotations`:
 
 ```python
 --8<-- "guides/domain-definition/fields/defining-fields/005/domain.py:full"

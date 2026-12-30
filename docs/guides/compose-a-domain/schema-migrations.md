@@ -243,10 +243,12 @@ For any other incompatible change, use expand-and-contract. It splits one
 change into compatible steps, one deploy for each. To replace a column with a
 new one:
 
-1. Add the new column as an additive change. Give the new field a
-   default, such as `None` or `0`. A field with a default maps to a nullable
-   column, even when its type refuses `None`. The default applies in Python only, so the column gets no
-   database default.
+1. Add the new column as an additive change. Declare the new field with `| None`
+   and a `None` default, so the field maps to a nullable column. Each existing row
+   holds `NULL` in the new column until step 3 fills it. A field that refuses
+   `None`, such as `count: int = 0`, raises `ValidationError` when Protean loads
+   such a row. The default applies in Python only, so the column gets no database
+   default.
 2. Deploy code that writes both the old and the new column and still reads the
    old one. In the same release, declare the old field with `| None` and a
    `None` default, so that a later release can stop writing it.
@@ -261,6 +263,10 @@ new one:
    select and write that column during the rollout. Before the rollout, run
    `protean db upgrade <revision>` up to the migration before the drop. Run
    `protean db upgrade` once the rollout completes.
+
+When the new field must always hold a value, remove its `| None` and its `None`
+default in a later release, after step 3 has filled every row. Ship that release
+with the migration that makes the column `NOT NULL`.
 
 An environment that is several releases behind takes the steps one deploy at
 a time. Upgrade it to each step's revision in turn, never straight to `head`.

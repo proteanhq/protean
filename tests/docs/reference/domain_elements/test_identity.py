@@ -4,7 +4,7 @@ import uuid
 
 import pytest
 
-from protean import Aggregate, Domain, Event
+from protean import Aggregate, Domain, Event, fields
 from protean.exceptions import (
     ConfigurationError,
     NotSupportedError,
@@ -164,6 +164,17 @@ def test_an_id_passed_outside_a_domain_context_keeps_its_value(make_domain):
     assert Person(id=TEXT, name="John Doe").id == TEXT
 
 
+def test_a_plain_identifier_holds_none(make_domain):
+    class Order(Aggregate):
+        customer_id = fields.Identifier()
+        supplier_id: str | None = None
+
+    with make_domain("string", Order).domain_context():
+        order = Order()
+        assert order.customer_id is None
+        assert order.supplier_id is None
+
+
 def test_field_generates_a_value_only_through_a_default_factory(make_domain):
     class Customer(Aggregate):
         email: str = field(identifier=True, max_length=254)
@@ -203,6 +214,19 @@ def test_a_default_factory_does_not_satisfy_the_function_strategy():
         order_id: str = field(
             identifier=True, max_length=20, default_factory=lambda: "A-1"
         )
+
+    domain = Domain(name="Orders", config={"identity_strategy": "function"})
+    try:
+        domain.register(Order)
+        with pytest.raises(ConfigurationError, match="no Identity Function"):
+            domain.init(traverse=False)
+    finally:
+        domain.close()
+
+
+def test_a_function_on_an_auto_field_does_not_satisfy_the_domain_strategy():
+    class Order(Aggregate):
+        order_id = fields.Auto(identifier=True, identity_function=lambda: "A-1")
 
     domain = Domain(name="Orders", config={"identity_strategy": "function"})
     try:

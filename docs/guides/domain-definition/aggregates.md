@@ -295,7 +295,7 @@ In [3]: comment1 = Comment(content='bar')
 
 In [4]: comment2 = Comment(content='baz')
 
-In [5]: post.add_comments([comment1, comment2])
+In [5]: post.comments.extend([comment1, comment2])
 
 In [6]: current_domain.repository_for(Post).add(post)
 Out[6]: <Post: Post object (id: 19031285-6e27-4b7e-8b06-47ba6766208a)>
@@ -313,7 +313,7 @@ Out[7]:
 
 ### Bidirectional Relationships
 
-Associations automatically create bidirectional relationships. Protean adds two fields to each child entity, the parent object and the parent's identity, enabling navigation in both directions:
+Associations automatically create bidirectional relationships. Protean adds two fields to each child entity, the parent object and the parent's identity. It names them after the class whose field holds the child, such as `post` and `post_id`. You can navigate in both directions:
 
 ```shell
 # Navigation from parent to child

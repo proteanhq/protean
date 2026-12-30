@@ -46,16 +46,16 @@ One aggregate can hold several child entity fields:
 The annotation and the default set whether the field is required:
 
 - `items: list[OrderItem]` with no default is required. The constructor, an
-  assignment, `remove_items` and a list call such as `items.remove(item)` each
-  raise `ValidationError` when the list would be empty.
+  assignment and a list call such as `items.remove(item)` each raise
+  `ValidationError` when the list would be empty.
 - `field(default_factory=list)` makes the list optional, so it starts empty.
 - `field(min_length=0)` keeps the list required and accepts an empty list.
 - `shipment: Shipment` is required, and `shipment: Shipment | None = None` is
   optional. A single child with no default is required, with or without
   `| None`. `shipment: Shipment | None = field(init=False)` is optional.
 
-Protean adds two fields to the child. One is named after the parent, such as
-`order`, and holds the parent object. The other is the link, such as `order_id`,
+Protean adds two fields to the child. One is named after the class that declares
+the field, such as `order` for `Order`, and holds the parent object. The other is the link, such as `order_id`,
 and stores the parent's identity. The link takes this
 name whatever the parent's identifier field is called. Pass
 `field(via="order_ref")` to give the link another name. When a child entity
@@ -93,12 +93,12 @@ The parent's field creates the link in the child entity that points back to the 
 
 ### Automatic Reference Creation
 
-Protean names the fields it adds after the class in the entity's `part_of`:
+Protean names the fields it adds after the class whose field holds the entity:
 
 ```python
 # fragment
 # After registration, Comment automatically gets:
-# post     # The parent Post object, named after the class in `part_of`
+# post     # The parent Post object, named after the class that holds the comments
 # post_id  # Shadow field that holds the Post's identity
 ```
 
@@ -151,24 +151,11 @@ the order's identity in `order_number`:
 --8<-- "guides/domain-definition/relationships/005/domain.py:entity"
 ```
 
-## Auto-Generated Helper Methods
+## Adding, Removing and Finding Children {#auto-generated-helper-methods}
 
-For a child list, Protean automatically generates helper methods
-on the parent object. Given a field named `comments`, the following methods
-are created:
-
-| Method | Behavior |
-|---|---|
-| `add_comments(item_or_list)` | Append one or more entities to the collection |
-| `remove_comments(item_or_list)` | Remove one or more entities from the collection |
-| `get_one_from_comments(**kwargs)` | Return a single entity matching the criteria (raises if zero or multiple matches) |
-| `filter_comments(**kwargs)` | Return all entities matching the criteria |
-
-The method names are derived from the field name: `add_<field>`,
-`remove_<field>`, `get_one_from_<field>`, `filter_<field>`.
-
-You can also change and search the list itself. This example calls `append()`,
-`extend()` and `remove()` on `post.comments`, and filters it with plain Python:
+Add, remove and find children with list code. This example calls `append()`,
+`extend()` and `remove()` on `post.comments`, and filters it with a list
+comprehension:
 
 ```python
 --8<-- "guides/domain-definition/relationships/002/domain.py:helpers"
@@ -181,7 +168,7 @@ raises `ExpectedVersionError`. A command or event handler
 by default.
 
 !!!note
-    A single-child field generates no helper methods. Assign the child directly (e.g. `blog.settings = BlogSettings(...)`).
+    Assign a single child directly, as in `blog.settings = BlogSettings(...)`.
 
 ## Changing the List Directly
 
@@ -210,7 +197,7 @@ the list holds. Those three and an assignment raise it for another object with
 the identity of an entity in the list. Change the entity in the list instead.
 They also raise it for an entity given twice.
 
-Each list call, `add_<field>` and `remove_<field>` change the list in place. A
+Each list call changes the list in place. A
 loop that adds or removes entities reads a copy, as in
 `for comment in list(post.comments)`.
 
@@ -296,7 +283,7 @@ cannot exist independently.
 
 Removing a stored entity from a child list marks it for deletion
 during the next persistence operation, unless
-[another parent has already saved it](#entities-saved-under-another-parent). This holds for `remove_<field>`, for the
+[another parent has already saved it](#entities-saved-under-another-parent). This holds for the
 list calls that remove an entity, and for an assigned list that leaves the
 entity out. Removing an entity
 that was never stored drops it from the pending changes, so the save writes
@@ -339,7 +326,7 @@ entity, pass it when you build the new object.
 A child entity field that you pass when you build the new object shows only
 what you passed. Until the save, a field that you leave out shows the entities of the
 stored entity. The save drops them, together with any edit you made to them. To keep
-one, add it to the new object with `add_<field>`, or assign it to its single-child
+one, pass it when you build the new object, or assign it to its single-child
 field. The save checks the invariants without the dropped entities, and raises
 `ValidationError` when an invariant fails.
 

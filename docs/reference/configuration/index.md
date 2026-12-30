@@ -261,7 +261,7 @@ Default: `10`
 ### `field_defaults`
 
 Domain-level defaults applied to fields that leave an option unset. Today it
-holds one key, `sanitize`, the default for String and Text fields declared
+holds one key, `sanitize`, the default for `str` fields declared
 without an explicit `sanitize=` kwarg.
 
 ```toml

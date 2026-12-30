@@ -33,7 +33,7 @@ An assignment outside the map raises `ValidationError`:
 `transitions` fits only an Enum annotation, alone or with `| None`. Any other
 annotation raises `IncorrectUsageError` when the class is created.
 
-## Defining a Status field
+## Defining a status field
 
 An Enum annotation declares a status field that holds Enum members:
 
@@ -229,7 +229,7 @@ its transitions independently:
 ---
 
 !!! seealso "See also"
-    **Reference:** [Status fields](../../reference/fields/simple-fields.md#status): Field options and argument details.
+    **Reference:** [Fields with status transitions](../../reference/fields/simple-fields.md#status): Field options and argument details.
 
     **Related guides:**
 

@@ -1488,38 +1488,38 @@ class TestPageShape:
             or any(declared_ids(cell) for cell in _cells(row)[1:])
         ] == []
 
-    # Rows whose label changed after the id was published. The id stays, so
+    # Rows whose label changed after the id was published, by id. The id stays, so
     # links keep resolving.
     RENAMED = {
-        "basedatabase-is-removed-domaindatabasesname-returns-a-database-service",
-        "basebroker-is-removed-broker-adapters-implement-brokerport",
-        "baseeventstore-is-removed-event-store-adapters-implement-eventstoreport",
-        "deleting-an-absent-cache-or-provider-raises-keyerror",
-        "a-providers-_raw-is-now-raw-on-rawqueryproviderport",
-        "a-loaded-hasone-child-is-unchanged",
-        "adding-or-removing-a-hasmany-child-advances-the-version",
-        "a-custom-set-field-refuses-a-list-item-that-json-cannot-hold",
-        "a-childs-reference-to-its-parent-must-carry-the-parents-name-and-link",
-        "a-hasmany-field-records-changes-to-its-list",
-        "a-child-moved-to-an-occupied-hasone-field-replaces-the-child-there",
-        "a-new-hasone-object-with-the-stored-identity-replaces-the-stored-child",
-        "a-new-hasmany-object-with-a-removed-childs-identity-replaces-the-stored-child",
-        "an-empty-hasone-field-of-an-event-sourced-aggregate-reads-none",
-        "a-status-transition-map-refuses-a-state-outside-its-enum",
-        "a-validators-valueerror-on-a-valueobject-or-reference-field-is-reported-under-the-field-name",
-        "a-reference-field-raises-for-an-object-of-the-wrong-class",
-        "a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys",
+        "basedatabase-is-removed-domaindatabasesname-returns-a-database-service": "`BaseDatabase` is removed, and `domain.databases[name]` returns a `Database` service",
+        "basebroker-is-removed-broker-adapters-implement-brokerport": "`BaseBroker` is removed, and broker adapters implement `BrokerPort`",
+        "baseeventstore-is-removed-event-store-adapters-implement-eventstoreport": "`BaseEventStore` is removed, and event store adapters implement `EventStorePort`",
+        "deleting-an-absent-cache-or-provider-raises-keyerror": "Deleting an absent cache or database raises `KeyError`",
+        "a-providers-_raw-is-now-raw-on-rawqueryproviderport": "A provider's `_raw()` is now `raw()` on `RawQueryDatabasePort`",
+        "a-loaded-hasone-child-is-unchanged": "A loaded single child is unchanged",
+        "adding-or-removing-a-hasmany-child-advances-the-version": "Adding or removing a child of a list field advances the version",
+        "a-custom-set-field-refuses-a-list-item-that-json-cannot-hold": "A set field refuses a converted item that JSON cannot hold",
+        "a-childs-reference-to-its-parent-must-carry-the-parents-name-and-link": "A child leaves the link to its parent to the parent's field",
+        "a-hasmany-field-records-changes-to-its-list": "A child list field records changes to its list",
+        "a-child-moved-to-an-occupied-hasone-field-replaces-the-child-there": "A child moved to an occupied single child field replaces the child there",
+        "a-new-hasone-object-with-the-stored-identity-replaces-the-stored-child": "A new object with the stored identity replaces the stored child in a single child field",
+        "a-new-hasmany-object-with-a-removed-childs-identity-replaces-the-stored-child": "A new object with a removed child's identity replaces the stored child in a child list",
+        "an-empty-hasone-field-of-an-event-sourced-aggregate-reads-none": "An empty single child field of an event-sourced aggregate reads `None`",
+        "a-status-transition-map-refuses-a-state-outside-its-enum": "A transition map refuses a state outside its Enum",
+        "a-validators-valueerror-on-a-valueobject-or-reference-field-is-reported-under-the-field-name": "A validator's `ValueError` on a value object field is reported under the field name",
+        "a-reference-field-raises-for-an-object-of-the-wrong-class": "A child's parent field raises for an object of the wrong class",
+        "a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys": "A dict passed to `from_dict` for a child entity gets dotted error keys",
     }
 
     def test_each_row_id_is_the_slug_of_its_label(self):
         """Two rows that swap ids send each link to the other change."""
-        mismatched = set()
+        mismatched = {}
         for row in _rows():
             label = _cells(row)[0]
             (row_id,) = declared_ids(label)
             title = re.sub(r"\{#[^}]*\}", "", label)
             if slug(title) != row_id:
-                mismatched.add(row_id)
+                mismatched[row_id] = title.strip().strip("*")
 
         assert mismatched == self.RENAMED
 

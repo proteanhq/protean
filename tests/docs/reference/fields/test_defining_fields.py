@@ -40,6 +40,7 @@ def test_fields_work_with_deferred_annotations():
     with example.domain.domain_context():
         product = example.Product(name="Lamp", price=10.0)
         other = example.Product(name="Desk")
+        product.metadata["colour"] = "red"
         with pytest.raises(ValidationError) as name_exc:
             example.Product(price=10.0)
         with pytest.raises(ValidationError) as length_exc:
@@ -49,8 +50,8 @@ def test_fields_work_with_deferred_annotations():
 
     assert product.name == "Lamp"
     assert product.stock == 0
-    assert product.metadata == {}
-    assert product.metadata is not other.metadata
+    assert product.metadata == {"colour": "red"}
+    assert other.metadata == {}
     assert name_exc.value.messages == {"name": ["is required"]}
     assert "name" in length_exc.value.messages
     assert "price" in price_exc.value.messages

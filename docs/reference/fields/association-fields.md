@@ -211,7 +211,7 @@ the parent.
 ### Link to the parent
 
 Protean adds a field to the child that holds the parent object. The field is named
-after the parent, such as `order`. The link field on the child is `<parent>_id`,
+after the class that declares the child entity field, such as `order` for `Order`. The link field on the child is `<parent>_id`,
 such as `order_id`, whatever the parent's identifier field is called. `via` replaces that name.
 
 The parent raises `IncorrectUsageError` when the child declares either of these:
@@ -235,7 +235,7 @@ parent. Give one of the two fields its own `via`.
 
 ## Parent object on the child {#reference}
 
-Protean adds a field that holds the parent object to every entity an aggregate holds. This parent field takes the aggregate's name, such as `post` for `Post`, and enables navigation from child to parent. The child declares no field for the parent, as `Comment` shows:
+Protean adds a field that holds the parent object to every entity an aggregate holds. This parent field takes the name of the class whose field holds the entity, such as `post` for `Post`, and enables navigation from child to parent. The child declares no field for the parent, as `Comment` shows:
 
 ```python hl_lines="1"
 --8<-- "guides/domain-definition/fields/association-fields/003/domain.py:explicit_reference"

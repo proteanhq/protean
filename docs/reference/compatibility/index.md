@@ -25,7 +25,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Rename a field of a [saved element](#stored-names) and keep its stored name | Safe (`field_renamed`), unless a row below rates another change to the field as breaking |
 | Change the stored name of a saved element's field, by a rename or in its database model | **Breaking** (`stored_name_changed`) |
 | Change the table name of a saved element | **Breaking** (`stored_name_changed`) |
-| Rename a field of an entity, other than a value object field, when another aggregate, entity, value object, command, event or projection holds an unregistered [value object built from the entity](#value-objects-built-from-an-entity) | **Breaking** (`field_removed`) on the element that holds the value object, with or without `renamed_from` |
+| Rename a field of an entity when another aggregate, entity, value object, command, event or projection holds an unregistered [value object built from the entity](#value-objects-built-from-an-entity) | **Breaking** (`field_removed`) on the element that holds the value object, with or without `renamed_from` |
 | Rename a field *and* change its type | **Breaking** (`field_type_changed`) |
 | Change field type | **Breaking** |
 | Raise a `Decimal` field's `precision`, same `scale`, or remove the `precision` of a field that has no `scale` in an IR built before Protean 0.19 | Safe (`field_precision_widened`) |
@@ -122,7 +122,7 @@ stored name. A rename of that field with `renamed_from` is a safe `field_renamed
 | Rename `name` to `full_name` with neither | **Breaking** (`field_removed`, and `required_field_added` when `full_name` is required and has no default) |
 | Swap the names of `name` and `label`, with `renamed_from` on both fields, and no database model keeps the old stored names | **Breaking** (`stored_name_changed` for each field) |
 | Give `name` another stored name in the database model | **Breaking** (`stored_name_changed`) |
-| Give the link of a child, such as `order_id`, another stored name in the database model of the child | **Breaking** (`stored_name_changed`, for the link field when the child declares one, and otherwise for the `Reference` to the parent) |
+| Give the link of a child, such as `order_id`, another stored name in the database model of the child | **Breaking** (`stored_name_changed`, for the child's `reference` entry of the parent) |
 | Rename an attribute, with `renamed_from`, of a value object that the element holds in a list, set or dict | **Breaking** (`stored_name_changed`, for the key in the stored document) |
 | Change `schema_name` in the database model | **Breaking** (`stored_name_changed`) |
 

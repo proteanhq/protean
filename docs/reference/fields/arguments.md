@@ -276,8 +276,6 @@ MySQL, MariaDB and SQL Server cannot index a column with no bounded length.
 Protean generates such a column for these fields:
 
 - a `bytes` field
-- a `Text` or `Identifier` field with no `max_length`
-- a `String` field with `max_length=None`
 - an Enum field with `str` values
 
 When a unique value object has one of these fields, Protean raises
@@ -537,8 +535,8 @@ the value under the current name. Protean drops any stale alias keys. Protean
 also writes the rename into the IR, so `protean ir diff` reports a safe
 `field_renamed` change instead of a breaking remove + add on a command, an
 event, a value object, or an event-sourced aggregate and its entities. That entry
-is for the element that declares the field. When you rename an entity's field,
-other than one that holds a value object, the command also reports a breaking
+is for the element that declares the field. When you rename an entity's field, the
+command also reports a breaking
 `field_removed` on each aggregate, entity, value object, command, event and
 projection that holds an unregistered
 [value object built from the entity](../compatibility/index.md#value-objects-built-from-an-entity).

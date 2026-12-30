@@ -303,7 +303,7 @@ or composition.
 # fragment
 # Anti-pattern: trying to work around immutability
 email = Email(address="old@example.com")
-email._value_object_data["address"] = "new@example.com"  # Don't do this
+object.__setattr__(email, "address", "new@example.com")  # Don't do this
 ```
 
 Protean enforces immutability through `__setattr__`. Bypassing it breaks the

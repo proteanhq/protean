@@ -223,14 +223,14 @@ mutation happens deep in the aggregate cluster.
 
 ### Adding and Removing Entities
 
-The `add_*` and `remove_*` methods of a `list[Child]` field also trigger
-invariants. So do list calls that add or remove a child, such as
-`order.items.append(item)`, and an assignment of a new list. Both
+List calls that add or remove a child of a `list[Child]` field, such as
+`order.items.append(item)`, also trigger invariants. So does an assignment of a
+new list. Both
 pre-invariants and post-invariants fire, just as they do for direct attribute
 assignments.
 
 ```shell hl_lines="1 3"
-In [4]: order.add_items(OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0))
+In [4]: order.items.append(OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0))
 ...
 ValidationError: {'_entity': ['Total should be sum of item prices']}
 ```

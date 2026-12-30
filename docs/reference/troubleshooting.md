@@ -214,7 +214,7 @@ dot: `{"code": ["has x"]}` raised on a field named `address` gives
 `{'address.code': ['has x']}`. The codes the validators raised are in `codes`.
 Common causes:
 
-- **Missing required fields:** A field with no default must be provided
+- **Missing required fields:** A field with no default must be provided, unless Protean fills it, as it does an `auto()` field, a `timestamp()` field and the added `id`
 - **Invariant violations:** `@invariant.post` checks run after every mutation
 - **Value object validation:** Embedded value objects validate their own
   constraints

@@ -1268,8 +1268,8 @@ raises `IncorrectUsageError` when it creates a class with one of these forms. Se
 
 ## Database models
 
-An element of this release takes no `schema_name` and no `Index.from_sql(...)`. In
-0.18, a field function such as `String` accepts `referenced_as`, and `field()` refuses it.
+An element of this release takes no `schema_name` and no `Index.from_sql(...)`, and
+`field()` takes no `referenced_as`.
 The command moves `schema_name`, `Index.from_sql(...)` and the `referenced_as` of a field
 function to a
 [database model](../../guides/change-state/database-models.md) of the element:

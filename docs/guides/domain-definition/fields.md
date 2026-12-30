@@ -62,6 +62,8 @@ Transitions](../domain-behavior/status-transitions.md) guide for patterns like
 
 ---
 
+<a id="making-a-field-required"></a>
+
 ## Required and optional fields
 
 A field with no default is required. A bare annotation, such as `email: str`,
@@ -229,7 +231,7 @@ In [1]: order = Order(
 In [2]: order.total
 Out[2]: Decimal('10')
 
-In [3]: order.add_items(OrderItem(price=Decimal("7.50"), quantity=1))
+In [3]: order.items.append(OrderItem(price=Decimal("7.50"), quantity=1))
 
 In [4]: order.total
 Out[4]: Decimal('17.50')

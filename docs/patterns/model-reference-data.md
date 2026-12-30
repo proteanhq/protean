@@ -10,7 +10,7 @@ database-first design often store all of it in one shared table:
 ```python
 # fragment
 class MasterData(Aggregate):
-    master_id: int = field(identifier=True)
+    master_id: str = auto(identifier=True)
     category: str  # "CURRENCY", "ORDER_STATUS", "COUNTRY"
     code: str      # "USD", "SHIPPED", "IN"
     label: str     # "US Dollar", "Shipped", "India"
@@ -265,7 +265,7 @@ the domain model.
 # fragment
 # Anti-pattern: the storage shape becomes a domain concept
 class MasterData(Aggregate):
-    master_id: int = field(identifier=True)
+    master_id: str = auto(identifier=True)
     category: str | None = None
     code: str | None = None
     label: str | None = None

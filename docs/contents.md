@@ -165,7 +165,7 @@ in detail.
 - [Validations](./guides/domain-behavior/validations.md): Field-level validation using types, options, and custom validators.
 - [Invariants](./guides/domain-behavior/invariants.md): Business rules that must always hold true within an aggregate.
 - [Mutating Aggregates](./guides/domain-behavior/aggregate-mutation.md): Modify state through named methods reflecting actions and events.
-- [Status Transitions](./guides/domain-behavior/status-transitions.md): Enforce lifecycle state machines with the Status field.
+- [Status Transitions](./guides/domain-behavior/status-transitions.md): Enforce lifecycle state machines with an Enum field and its `transitions`.
 - [Raising Events](./guides/domain-behavior/raising-events.md): Notify other parts of the system through domain events.
 - [Message Enrichment](./guides/domain-behavior/message-enrichment.md): Register hooks that add custom metadata to every event and command.
 - [Correlation and Causation IDs](./guides/observability/correlation-and-causation.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.

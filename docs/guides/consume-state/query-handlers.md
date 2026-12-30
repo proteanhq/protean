@@ -24,7 +24,7 @@ construction raises `IncorrectUsageError`. An in-place change to a list, dict
 or set field value raises the same error.
 [Container fields](../../reference/fields/container-fields.md#in-place-changes) states which nested
 values refuse changes. Fields support the same validation constraints as
-other domain elements (`required`, `max_length`, `min_value`, `max_value`, `choices`). Invalid inputs raise `ValidationError` at
+other domain elements (`max_length`, `min_value`, `max_value`, `choices`), and a field with no default is required. Invalid inputs raise `ValidationError` at
 construction time, before the query reaches the handler.
 
 ### Query Naming Conventions
