@@ -364,8 +364,8 @@ unsupported lookup fails loudly and never silently returns wrong results.
 | Lookup            | Memory | SQLAlchemy        | Elasticsearch |
 |-------------------|:------:|:-----------------:|:-------------:|
 | `exact` / `iexact`| ✅     | ✅ (partial)       | ✅ (partial)  |
-| `contains` / `icontains` | ✅ | ✅            | ✅ (partial)  |
-| `startswith` / `endswith`| ✅ | ✅            | ✅ (partial)  |
+| `contains` / `icontains` | ✅ | ✅ (partial)  | ✅            |
+| `startswith` / `endswith`| ✅ | ✅            | ✅            |
 | `gt` / `gte` / `lt` / `lte` | ✅ | ✅         | ✅ (partial)  |
 | `in`              | ✅     | ✅ (partial)       | ✅ (partial)  |
 | `isnull`          | ✅     | ✅                | ✅            |
@@ -373,17 +373,28 @@ unsupported lookup fails loudly and never silently returns wrong results.
 | `overlap` (array) | ✅     | ✅ (native array) | ✅            |
 | `F()` column ref  | ✅     | ✅                | ❌            |
 
-*Partial* marks a lookup that raises an error on some fields. For `exact` and
-`in`, Elasticsearch raises `NotImplementedError` on a list or set field, and
-PostgreSQL raises it on a field stored as `JSON`. The paragraphs below state the
-exceptions. For `gt`, `gte`, `lt` and `lte`, Elasticsearch raises
-`IncorrectUsageError` on a `Decimal` field, because it stores the value as text.
-A [custom model](../../reference/adapters/database/elasticsearch.md#custom-elasticsearch-model)
-that maps the field to a numeric type removes this limit, once you
-[recreate the index and reindex](../../reference/migration/v0-19.md#reindex-an-elasticsearch-index).
-The text lookups are `iexact`, `contains`, `icontains`, `startswith` and
-`endswith`. On an `int` field, Elasticsearch raises `DatabaseError` for each of
-them.
+The table covers these field types:
+
+- `iexact`, `icontains`, `startswith` and `endswith` on a `str` field
+- `contains` on a `str`, list or set field
+- `gt`, `gte`, `lt` and `lte` on a field that holds one number, string or date
+
+*Partial* marks a row with one of these exceptions:
+
+- For `exact` and `in`, Elasticsearch raises `NotImplementedError` on a list or
+  set field, and PostgreSQL raises it on a field stored as `JSON`. The paragraphs
+  below give the details.
+- For `contains`, every SQL database except PostgreSQL raises
+  `NotImplementedError` on a list or set field.
+- For `gt`, `gte`, `lt` and `lte`, Elasticsearch raises `IncorrectUsageError` on a
+  `Decimal` field, because it stores the value as text. A
+  [custom model](../../reference/adapters/database/elasticsearch.md#custom-elasticsearch-model)
+  that maps the field to a numeric type removes this limit, once you
+  [recreate the index and reindex](../../reference/migration/v0-19.md#reindex-an-elasticsearch-index).
+
+Elasticsearch raises `DatabaseError` for `iexact`, `contains`, `icontains`,
+`startswith` and `endswith` on a field that maps to `integer`, such as an
+`Integer` field that is not an identifier.
 
 With the default model, the twelve lookups above `any` work on a `str` field on
 every adapter. The

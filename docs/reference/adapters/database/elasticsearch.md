@@ -188,9 +188,10 @@ a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
        index that still maps the field to `keyword`, these queries raise no error
        and compare text.
 
-- A `Custom()` field over `Any`, `object` or a union such as `str | Decimal`
-  raises no error for `gt`, `gte`, `lt`, `lte` or a sort. A `Decimal` in it
-  compares as text.
+- A `Custom()` field over `Any`, `object` or `str | Decimal` raises no error for
+  `gt`, `gte`, `lt`, `lte` or a sort. A `Decimal` in it compares as text. The
+  first type of a union other than `None` decides, so `Custom(Decimal | str)`
+  raises `IncorrectUsageError`, the same as a `Decimal` field.
 - A projection can name a `Decimal` field in its `order_by` option. Without the
   numeric mapping, `get()`, `find_by()` and the save of a new record then raise
   `IncorrectUsageError`. So does a query that loads records with no `order_by()`
