@@ -754,10 +754,15 @@ value object and entity that `Order` holds also keeps that configuration,
 `Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values,
 with the exceptions listed below.
 
-Two kinds of field follow their own declaration. A
-[`Custom()`](./custom-fields.md) field reads what its type or converter accepts.
-A field that the element takes from a Pydantic model that is not a Protean
-element reads what that model's field accepts.
+Three kinds of field follow their own declaration, on the element and on each
+value object and entity that it holds:
+
+- **A [`Custom()`](./custom-fields.md) field:** it reads what its type or
+  converter accepts.
+- **A field that the element takes from a Pydantic model that is not a Protean
+  element:** it reads what that model's field accepts.
+- **A field with a Pydantic `@field_validator` or `@validator`:** the validator
+  runs again on a rebuild, and it can refuse or change the value.
 
 A field does not read back an equal value from the JSON form of these values:
 
@@ -836,9 +841,11 @@ These fields skip the base64 rule:
   cannot resolve while it creates the class, such as an alias of `bytes` defined
   later in the module.
 
-Such a field encodes the text as UTF-8 and raises no error, so it holds
-`b"AP9oaQ=="` for the text `"AP9oaQ=="`. To apply the rule, declare the field on
-the element class with `field()`.
+When the element keeps the
+[default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings)
+and the field has no constraint or validator, such a field encodes the text as
+UTF-8. It holds `b"AP9oaQ=="` for the text `"AP9oaQ=="`. To apply the rule,
+declare the field on the element class with `field()`.
 
 ### Column type of a `bytes` field
 
