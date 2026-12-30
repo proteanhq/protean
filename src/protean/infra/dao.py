@@ -882,9 +882,9 @@ class DAO:
         Inside a Unit of Work, a claim returns the instance the Unit of Work
         holds for an aggregate, and the Unit of Work tracks an aggregate the
         claim loads first. A held aggregate's row is not claimed when its stored
-        ``_version`` differs from the held one. Two claims return new instances
-        and skip that check: a claim on a DAO from :meth:`outside_uow`, and a
-        custom adapter's native claim that has no ``_claim_savepoint``. The
+        ``_version`` differs from the held one. A claim on a DAO from
+        :meth:`outside_uow` returns new instances and skips that check, and so
+        does a custom adapter's native claim that has no ``_claim_savepoint``. The
         PostgreSQL claim binds parameters for each aggregate of the class that
         the Unit of Work holds, and PostgreSQL refuses a statement with more
         than 65,535 parameters.
