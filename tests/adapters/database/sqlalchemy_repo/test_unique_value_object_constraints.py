@@ -627,6 +627,34 @@ class TextVariantModel(DatabaseModel, part_of=Contact):
     )
 
 
+class Decorated(sa.TypeDecorator):
+    cache_ok = True
+    impl = sa.String(800)
+
+
+class DecoratedText(sa.TypeDecorator):
+    cache_ok = True
+    impl = sa.Text
+
+
+class DecoratedModel(DatabaseModel, part_of=WideHolder):
+    wide_first = sa.Column(Decorated)
+
+
+class DecoratedTextModel(DatabaseModel, part_of=Contact):
+    phone_number = sa.Column(DecoratedText)
+
+
+class BinaryModel(DatabaseModel, part_of=WideHolder):
+    wide_first = sa.Column(sa.VARBINARY(3000))
+    wide_second = sa.Column(sa.VARBINARY(73))
+
+
+class ExactBinaryModel(DatabaseModel, part_of=WideHolder):
+    wide_first = sa.Column(sa.VARBINARY(3000))
+    wide_second = sa.Column(sa.VARBINARY(72))
+
+
 class SizedDigestModel(DatabaseModel, part_of=DigestHolder):
     held_value = sa.Column(sa.VARBINARY(64))
 
@@ -656,13 +684,19 @@ class TestAKeyTheDatabaseCannotHold:
             domain.close()
 
     @on(["mysql", "mariadb"])
-    def test_a_charset_sets_the_width_of_a_character(self, dialect):
-        assert "need 3600 bytes together" in refusal(WideHolder, dialect, Utf8mb3Model)
+    @pytest.mark.parametrize(
+        ("model_cls", "width"),
+        [(Utf8mb3Model, 3600), (DecoratedModel, 5200), (BinaryModel, 3073)],
+    )
+    def test_the_stored_type_sets_the_width(self, dialect, model_cls, width):
+        assert f"need {width} bytes together" in refusal(WideHolder, dialect, model_cls)
 
     @on(["mysql", "mariadb"])
-    @pytest.mark.parametrize("model_cls", [NarrowModel, ExactModel, Latin1Model])
+    @pytest.mark.parametrize(
+        "model_cls", [NarrowModel, ExactModel, Latin1Model, ExactBinaryModel]
+    )
     def test_a_custom_model_that_fits_the_key(self, dialect, model_cls):
-        """``ExactModel`` needs 3072 bytes, the whole of the limit."""
+        """Each ``Exact`` model needs 3072 bytes, the whole of the limit."""
         table = table_of(WideHolder, dialect, model_cls)
 
         assert ["wide_first", "wide_second"] in unique_columns(table)
@@ -737,7 +771,9 @@ class TestAKeyTheDatabaseCannotHold:
         assert max(map(len, unique_columns(table_of(aggregate_cls, dialect)))) == 2
 
     @on(["mysql", "mariadb"])
-    @pytest.mark.parametrize("model_cls", [TextModel, UnlengthedModel, JsonModel])
+    @pytest.mark.parametrize(
+        "model_cls", [TextModel, UnlengthedModel, JsonModel, DecoratedTextModel]
+    )
     def test_a_custom_column_type_on_mysql(self, dialect, model_cls):
         assert refusal(Contact, dialect, model_cls) == (
             "The value object field 'phone' on 'Contact' is unique over the columns "

@@ -59,7 +59,7 @@ from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import mssql, mysql
 from sqlalchemy.dialects import sqlite as sqlite_dialect
 from sqlalchemy.dialects.mysql import mariadb as mariadb_dialect
-from sqlalchemy.engine import CursorResult, Engine
+from sqlalchemy.engine import CursorResult, Dialect, Engine
 from sqlalchemy.engine.url import URL, make_url
 from sqlalchemy.exc import ArgumentError, CompileError, DatabaseError, IntegrityError
 from sqlalchemy.ext.compiler import compiles
@@ -3358,8 +3358,19 @@ def _mysql_bytes_per_char(column_type: typing.Any) -> int:
     return _MYSQL_CHARSET_BYTES.get(charset.lower(), 1)
 
 
+def _mysql_stored_type(column_type: typing.Any, dialect: Dialect) -> typing.Any:
+    """Return the type MySQL stores, after variants and every ``TypeDecorator``."""
+    # ``dialect_impl()`` does the same, but it turns ``REAL`` into a ``Float``,
+    # which measures four bytes short.
+    column_type = column_type._variant_mapping.get(dialect.name, column_type)
+    while isinstance(column_type, sa_types.TypeDecorator):
+        column_type = column_type.load_dialect_impl(dialect)
+        column_type = column_type._variant_mapping.get(dialect.name, column_type)
+    return column_type
+
+
 def _refuse_mysql_unique_value(
-    subject: str, columns: dict[str, Column[typing.Any]], dialect_name: str
+    subject: str, columns: dict[str, Column[typing.Any]], dialect: Dialect
 ) -> None:
     """Refuse a composite unique value that InnoDB cannot index.
 
@@ -3370,9 +3381,10 @@ def _refuse_mysql_unique_value(
     width = 0
     unindexable: list[str] = []
     for name, column in columns.items():
-        # ``dialect_impl()`` also applies a variant, but it turns ``REAL`` into a
-        # ``Float``, which measures four bytes short.
-        column_type = column.type._variant_mapping.get(dialect_name, column.type)
+        column_type = _mysql_stored_type(column.type, dialect)
+        if isinstance(column_type, (sa_types.VARBINARY, sa_types.BINARY)):
+            width += column_type.length or 0
+            continue
         width += _mysql_column_key_width(
             name,
             column_type,
@@ -3426,7 +3438,7 @@ def _add_unique_value_constraints(
             f"unique over the columns {', '.join(attribute_names)}"
         )
         if dialect.name in _MYSQL_DIALECTS:
-            _refuse_mysql_unique_value(subject, columns, dialect.name)
+            _refuse_mysql_unique_value(subject, columns, dialect)
         elif dialect.name == "mssql":
             _refuse_unindexable_unique_value(
                 subject,

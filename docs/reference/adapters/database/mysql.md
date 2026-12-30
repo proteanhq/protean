@@ -282,8 +282,9 @@ Protean raises `IncorrectUsageError` in each of these cases:
 
 For this total, a column that a custom database model declares with a `charset` or
 a `collation` counts the bytes per character of that charset. A `latin1` column
-counts one. When a type has a `with_variant()` for the database, the check reads the
-variant.
+counts one. A `VARBINARY(n)` column counts `n` bytes. For a `TypeDecorator` or a type
+with a `with_variant()` for the database, the check reads the type the database
+stores.
 
 A key holds at most 16 columns on MySQL and 32 on MariaDB. Protean does not check
 this limit. When a unique value object has more fields that are not `@computed`,
