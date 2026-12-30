@@ -299,9 +299,12 @@ Protean compares aggregate objects and ignores their identities. These calls rai
   parent to the aggregate first, and then
   [move the entity](#entities-saved-under-another-parent).
 
-Protean does not check an assignment to the entity's
-[parent field](#bidirectional-navigation). Assigning a parent from another aggregate
-there raises nothing, and after a save the entity loads under that parent.
+This rule does not cover an assignment to the entity's
+[parent field](#bidirectional-navigation). On an entity of a state-stored aggregate,
+assigning a parent from another aggregate there raises nothing, and after a save the
+entity loads under that parent. On an entity of an event-sourced aggregate, the
+assignment raises `IncorrectUsageError` outside an `@apply` method, as for any other
+field.
 
 To give the data to another aggregate, remove the entity from the first one. Then
 build a new entity from its values, without its identity, and add that to the second.
