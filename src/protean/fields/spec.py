@@ -1066,19 +1066,7 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     if base64_reader := _base64_reader(spec.python_type):
         validators.append(BeforeValidator(base64_reader))
 
-    # Before, not after: a ``choices`` field's ``Literal`` check returns the
-    # naive choice for a value in a named zone, because Python compares the two
-    # as equal.
-    if naive_time_reader := _naive_time_reader(spec.python_type):
-        validators.append(BeforeValidator(naive_time_reader))
-    elif timedelta_reader := _timedelta_reader(spec.python_type):
-        validators.append(BeforeValidator(timedelta_reader))
-    elif not isinstance(spec.content_type, ValueObjectField) and (
-        _holds_string(spec.python_type) or _holds_unresolved_alias(spec.python_type)
-    ):
-        # The string of a ``ValueObject("<name>")`` names a registered value
-        # object, and in the class's namespace it can name something else.
-        validators.append(_LateValueCheck())
+    validators.extend(_time_and_timedelta_validators(spec))
 
     # Before, not after: Pydantic's lax mode has already turned a bool into
     # ``1`` or ``1.0`` by the time an after-validator sees it.
@@ -1108,6 +1096,22 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
         validators.append(json_check)
 
     return validators
+
+
+def _time_and_timedelta_validators(spec: FieldSpec) -> list[Any]:
+    # Before, not after: a ``choices`` field's ``Literal`` check returns the
+    # naive choice for a value in a named zone, because Python compares the two
+    # as equal.
+    read = _naive_time_reader(spec.python_type) or _timedelta_reader(spec.python_type)
+    if read is not None:
+        return [BeforeValidator(read)]
+    # The string of a ``ValueObject("<name>")`` names a registered value
+    # object, and in the class's namespace it can name something else.
+    if not isinstance(spec.content_type, ValueObjectField) and (
+        _holds_string(spec.python_type) or _holds_unresolved_alias(spec.python_type)
+    ):
+        return [_LateValueCheck()]
+    return []
 
 
 def _datetime_validators(spec: FieldSpec) -> list[Any]:
