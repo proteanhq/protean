@@ -129,9 +129,10 @@ writes in the method's own body. It does not report these writes:
   aggregate method, or through an alias bound with `:=`.
 - A write to an attribute of a value that `self` holds, such as
   `self.rows[0].label = "x"`.
-- A list call that adds or removes a child entity, such as
+- A call of a list method that adds or removes a child entity, such as
   `self.entries.append(entry)`. Outside an `@apply` method, the call raises
-  `IncorrectUsageError`.
+  `IncorrectUsageError`. The rule reports `self.entries += [entry]`, because
+  it assigns the field.
 - A write in a nested function or a lambda.
 - A write through `setattr`.
 - A write in an inherited method.
