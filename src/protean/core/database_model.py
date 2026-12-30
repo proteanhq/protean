@@ -476,8 +476,9 @@ def _undeclared_names_error(
 def _refuse_replaced_link_names(model_cls: type[BaseDatabaseModel]) -> None:
     """Refuse ``<parent>_<identifier>`` on a registered model whose target's link is ``<parent>_id``.
 
-    The target has an attribute of that name until ``domain.init()`` adds the
-    link of an annotated field, so a model that registers earlier can declare it.
+    A target whose ``part_of`` is a class has an attribute of that name until
+    ``domain.init()`` adds the link of an annotated field, so a model that
+    registers earlier can declare it.
 
     Raises:
         IncorrectUsageError: The model declares the name as a rename or a
@@ -488,7 +489,7 @@ def _refuse_replaced_link_names(model_cls: type[BaseDatabaseModel]) -> None:
     declared = declared_attribute_names(model_cls) | set(
         vars(model_cls).get(RENAME_STRINGS, {})
     )
-    refused = declared & _replaced_link_names(part_of).keys() - set(
+    refused = declared & _replaced_link_names(part_of) - set(
         declared_fields(part_of)
     ) - set(attributes(part_of))
     if refused:
@@ -561,14 +562,7 @@ def stored_name_pairs(part_of: Any) -> list[tuple[str, _StoredName]]:
             reference = attr_obj.reference
             field = reference.field_name or attr_name
             generated_link = reference._auto_generated
-            # With two links, the order of the parent's fields decides which
-            # one is the reference's own, so each goes by its own name. The link
-            # of an annotated field with no ``via`` is ``<parent>_id`` for any
-            # identifier, so it does too.
-            if reference.extra_links or reference._annotation_link:
-                key = default = attr_name
-            else:
-                key = default = f"{field}_{reference.linked_attribute}"
+            key = default = reference.link_key(attr_name)
         elif attr_obj.referenced_as:
             key = default = field
         else:
@@ -584,40 +578,28 @@ def stored_name_pairs(part_of: Any) -> list[tuple[str, _StoredName]]:
 
 
 def renamed_stored_names(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
-    """Return each entry of ``stored_names()`` that the IR cannot derive from the element's fields.
+    """Return each entry of ``stored_names()`` whose stored name differs from the default.
 
-    That is each stored name other than the default, which is the name with no
-    ``referenced_as`` and no rename. It is also the link of an annotated field
-    with no ``via`` when the parent's identifier is not named ``id``, and the
-    ``<parent>_<identifier>`` link beside it, unless the child declares that link
-    as a field. The keys are sorted.
+    The default is the name with no ``referenced_as`` and no rename. The keys
+    are sorted.
     """
-    part_of = model_cls.meta_.part_of
-    entries = _stored_name_entries(part_of)
-    replaced = _replaced_link_names(part_of)
-    # Without the second link, the IR of a child with two links would match that
-    # of a child with one.
-    links = set(replaced.values()) | (replaced.keys() - set(declared_fields(part_of)))
+    entries = _stored_name_entries(model_cls.meta_.part_of)
     return {
         key: stored
         for key, stored in sorted(model_cls.stored_names().items())
-        if stored != entries[key].default or key in links
+        if stored != entries[key].default
     }
 
 
-def _replaced_link_names(part_of: Any) -> dict[str, str]:
-    """Return the link of each annotated field with no ``via``, keyed by ``<parent>_<identifier>``.
-
-    A link that has that name already is left out.
-    """
-    links: dict[str, str] = {}
+def _replaced_link_names(part_of: Any) -> set[str]:
+    """Return ``<parent>_<identifier>`` for each parent whose annotated field, with no ``via``, names the link differently."""
+    names: set[str] = set()
     for name, field_obj in reference_fields(part_of).items():
         reference = cast(Any, field_obj)
-        link = reference._annotation_link
         derived = f"{name}_{reference.linked_attribute}"
-        if link is not None and link != derived:
-            links[derived] = link
-    return links
+        if reference._annotation_link not in (None, derived):
+            names.add(derived)
+    return names
 
 
 def string_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
@@ -1074,9 +1056,10 @@ def check_fields_and_register_stored_names(
     Raises:
         IncorrectUsageError: ``check_database_model_fields`` or
             ``register_stored_names`` refuses the model, or the model declares
-            ``<parent>_<identifier>``, the target has no attribute of that name,
-            and an annotated field names the link ``<parent>_id``. Also, once
-            the links are added, when ``_refuse_replaced_link_columns`` refuses it.
+            ``<parent>_<identifier>``, the target has no field or attribute of
+            that name, and an annotated field names the link ``<parent>_id``.
+            Also, once the links are added, when ``_refuse_replaced_link_columns``
+            refuses it.
     """
     if unresolved_value_objects(model_cls.meta_.part_of):
         return

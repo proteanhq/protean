@@ -95,11 +95,11 @@ name. It reads no database. For the model above it returns
 attribute takes the key `<field>__<attribute>`, such as
 `shipping_address__city`. The link of a child takes the key `<parent>_id`, such
 as `order_id`, when an annotated field of the parent with no `via` holds the
-child. A `HasMany` or `HasOne` field and
-`_version` have no entry. Call `stored_names()` after `domain.init()` for a
-model of a child entity, because `domain.init()` adds and names the links of
-the child. Call it after `domain.init()` also when `part_of`, or a value object
-field of the target, names its class by a string.
+child. A `HasMany` or `HasOne` field and `_version` have no entry. Call
+`stored_names()` after `domain.init()` for a model of a child entity, because
+`domain.init()` adds and names the links of the child. Call it after
+`domain.init()` also when `part_of`, or a value object field of the target,
+names its class by a string.
 
 ---
 
@@ -166,10 +166,10 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 - A rename of `author_id` raises `IncorrectUsageError` when `via` names the
   link `writer_uuid`, unless another field of `Author` links the child through
   `author_id`. When the identifier of `Author` is `code`, an annotated field
-  with no `via` still names the link `author_id`. A model that declares
-  `author_code`, as a rename or as a column with a type, raises
-  `IncorrectUsageError`, unless the child has a field of that name or another
-  field of `Author` links the child through `author_code`.
+  with no `via` still names the link `author_id`. Protean then accepts a
+  rename or a typed column of `author_code` in two cases: the child has a plain
+  field of that name, or another field of `Author` links the child through
+  `author_code`. In any other case it raises `IncorrectUsageError`.
 - A model sets the column type of a link under the same name as a rename. When
   an annotated field of `Author` sets `via="writer_uuid"`, declare
   `writer_uuid = sa.Column(sa.String(40))`. A type declared for `author_id`

@@ -200,12 +200,15 @@ of the `Reference`. A `via` field that `Item` declares is also a field of
 `Item`, so a rename of it follows the rows above for a renamed field.
 The IR also records a `via` on the parent's field, and `ir diff` lists a changed
 `via` as a changed attribute that is neither safe nor breaking.
-When only one IR has a model, the check compares it with the name
-`<parent>_<identifier>`. The check uses the same name for a link that is a
-declared `via` field, because the IR records no stored name for that link. In
-both cases, it can report a break although the column stays the same. For a
-declared `via` field, it can also report no break although the link moves to
-another column.
+When only one IR has a model, the check compares it with the attribute that the
+other IR records for the link in
+[`links`](../ir-specification.md#field-attributes). An IR written before v0.5.0 of
+the IR schema has no `links`, and the check reads the name
+`<parent>_<identifier>` for it. The check then can report a break although the
+column stays the same.
+
+The check does not report a link that moves from one declared field of `Item` to
+another.
 
 A new stored name does not change an Avro schema, which holds the field's own
 name. So `stored_name_changed` lowers the Avro verdict only when the field is

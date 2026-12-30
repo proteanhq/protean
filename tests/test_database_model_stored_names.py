@@ -1563,6 +1563,32 @@ class TestTheLinkNameOfAnAnnotatedField:
             "product_id": "product_id",
         }
 
+    def test_a_field_of_the_child_that_sets_referenced_as_can_be_a_typed_column(
+        self, fresh_domain
+    ):
+        class Part(Entity):
+            product_sku = String(max_length=20, referenced_as="psk")
+
+        class Product(Aggregate):
+            sku: str = field(identifier=True, max_length=20)
+            parts: list[Part] = field(default_factory=list)
+
+        model = self._part_model(
+            fresh_domain,
+            Part,
+            Product,
+            database_type="sqlite",
+            product_sku=sa.Column(sa.String(40)),
+        )
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "product_sku": "psk",
+            "product_id": "product_id",
+        }
+
     def test_a_via_with_the_name_of_the_link_keeps_the_identifier_key(
         self, fresh_domain
     ):
@@ -1609,7 +1635,17 @@ class TestTheLinkNameOfAnAnnotatedField:
             "spare_ref": "spare_ref",
         }
 
-    def test_a_has_many_beside_it_keeps_the_identifier_link(self, fresh_domain):
+    @pytest.mark.parametrize(
+        "renames",
+        [
+            {"product_id": "ref", "product_sku": "spare_ref"},
+            {"product_id": "ref"},
+            {"product_sku": "spare_ref"},
+        ],
+    )
+    def test_a_has_many_beside_it_keeps_the_identifier_link(
+        self, fresh_domain, renames
+    ):
         class Part(Entity):
             name: str
 
@@ -1618,17 +1654,16 @@ class TestTheLinkNameOfAnAnnotatedField:
             parts: list[Part] = field(default_factory=list)
             spares = HasMany(Part)
 
-        model = self._part_model(
-            fresh_domain, Part, Product, product_id="ref", product_sku="spare_ref"
-        )
+        model = self._part_model(fresh_domain, Part, Product, **renames)
 
         fresh_domain.init(traverse=False)
 
         assert model.stored_names() == {
             "id": "id",
             "name": "name",
-            "product_id": "ref",
-            "product_sku": "spare_ref",
+            "product_id": "product_id",
+            "product_sku": "product_sku",
+            **renames,
         }
 
     def test_a_model_registered_after_init_follows_the_same_names(self, fresh_domain):

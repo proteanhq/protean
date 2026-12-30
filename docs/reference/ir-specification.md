@@ -342,35 +342,28 @@ an `indexes` list. Each entry holds `raw: true`, `dialect` and `ddl`, and
 `name` when the declaration gives one. The aggregate, entity and projection
 entries list only portable indexes.
 
-A database model carries a `stored_names` map when a reader cannot derive each
-stored name from the fields of the element. Each key is a domain name, such as
-`name` or `address__street`, and each value is the stored name. The map holds
-each name that differs from its default, sorted by key, such as
-`{"name": "full_name"}`. A rename in the model or a `referenced_as` can give such a name.
-The default name of the link to a parent is `<parent>_<identifier>`, such as
-`order_id`. With `items = HasMany(Item, via="parent_ref")`, `Item` declares
-`parent_ref`, and the key and the default name of the link are both
-`parent_ref`. A child field declared by annotation, when no other field holds
-the child, adds the link to the map in two cases:
+A database model whose stored names differ from the defaults carries a
+`stored_names` map. Each key is a domain name, such as `name` or
+`address__street`, and each value is the stored name. The map holds only the
+names that differ from the defaults, sorted by key, such as
+`{"name": "full_name"}`. A rename in the model or a `referenced_as` can give
+such a name. The key is absent when no stored name differs.
 
-- The field sets `via` to another name. `items: list[Item] = field(via="parent_ref")`
-  gives `{"order_id": "parent_ref"}` on the model of `Item`.
-- The field sets no `via`, and the parent's identifier is not `id`. An `Order`
-  with the identifier `order_code` gives `{"order_id": "order_id"}`. The key and
-  the stored name are equal unless the model renames the link. The map records
-  the link because the fields of `Item` do not hold its name.
+The key and the default name of the link to a parent depend on the parent's
+field that holds the child. The `links` map of the child's `Reference` lists
+both ([Field attributes](#field-attributes)). For an `Order` with the identifier
+`order_code`:
 
-When several fields hold one child through separate links, each link has its own
-name as its default. The map then holds each link that the model renames, and
-each link that the child declares as a field with `referenced_as`. It also holds
-the link of an annotated field with no `via` when the parent's identifier is not
-`id`. If another field of that parent links the child through
-`<parent>_<identifier>`, the map holds that link too, unless the child declares
-it as a field. An `Order` with the identifier `order_code`, the field
-`items: list[Item]` and the field `extras = HasMany(Item)` gives
-`{"order_id": "order_id", "order_order_code": "order_order_code"}`.
+| Field of `Order` | Key | Default name |
+|------------------|-----|--------------|
+| `items = HasMany(Item)` | `order_order_code` | `order_order_code` |
+| `items = HasMany(Item, via="parent_ref")`, where `Item` declares `parent_ref` | `parent_ref` | `parent_ref` |
+| `items: list[Item]` | `order_id` | `order_id` |
+| `items: list[Item] = field(via="parent_ref")` | `order_order_code` | `order_order_code` |
 
-The key is absent when the map has no entry.
+The last field stores the link as `parent_ref`, so the model of `Item` records
+`{"order_order_code": "parent_ref"}`. When several fields hold one child through
+separate links, the key and the default name of each link are its own name.
 
 ### Method Edges
 
@@ -511,6 +504,7 @@ All possible keys (no single field has all of them):
 | `fields` | Map of field name to field entry, for the value object in `target`. A `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` entry carries it when Protean built the value object from an entity or another value object and the domain does not register it. A fact event's child entity fields, its fields that hold a value object with a [`@computed`](fields/defining-fields.md#computed-fields) method and a `ValueObjectFromEntity` field give such entries, and the fields of a grandchild nest inside them. When the field entry has a `shared_type` that holds such a value object, the `shared_types` entry holds the map and the field entry leaves it out. A value object that holds itself has no `fields` on the inner entry. The entry of a registered value object has no `fields` (added in v0.5.0) |
 | `via` | FK field name on the child entity |
 | `linked_attribute` | Identity field on the reference target |
+| `links` | On a `Reference` that Protean adds to a child entity, a map from the domain name of each link to the attribute of the child that holds it, such as `{"order_id": "order_id"}` (added in v0.5.0) |
 
 A `value_object`, value-object collection, `has_one` or `has_many` entry also
 carries `init`, `frozen`, `error_messages`, `validators` and `description`

@@ -225,6 +225,16 @@ class Reference(FieldCacheMixin, Field):
             links.insert(0, (self.attribute_name, self.relation))
         return links
 
+    def link_key(self, link: str) -> str:
+        """Return the domain name of the attribute ``link``, which a query and a database model use."""
+        # With two links, the order of the parent's fields decides which one is
+        # the reference's own, so each goes by its own name. The link of an
+        # annotated field with no ``via`` is ``<parent>_id`` for any identifier,
+        # so it does too.
+        if self.extra_links or self._annotation_link or link in self._declared_links:
+            return link
+        return f"{self.field_name}_{self.linked_attribute}"
+
     def add_extra_link(self, owner_cls: type, name: str) -> None:
         """Add attribute ``name`` to ``owner_cls`` as a further link to the reference's target."""
         link = _ReferenceField(self)

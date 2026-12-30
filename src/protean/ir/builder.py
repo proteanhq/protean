@@ -1616,6 +1616,10 @@ class IRBuilder:
         }
         if field_obj._auto_generated:
             entry["auto_generated"] = True
+            entry["links"] = {
+                field_obj.link_key(link): link
+                for link, _ in sorted(field_obj.link_fields())
+            }
         return entry
 
     def _value_object_entry(self, kind: str, vo_cls: type) -> dict[str, Any]:

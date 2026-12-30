@@ -562,8 +562,7 @@ class OrderModel(DatabaseModel, part_of=Order,
   with double underscores (`filter(shipping_address__city="Pune")`), and a
   stored name is never a query key. `filter(shipping_address_city="Pune")`
   raises, with a message that names the path.
-- The IR's database model entry records in `stored_names` only the names that a
-  reader cannot derive from the element's fields, such as a renamed column.
+- The IR's database model entry records `stored_names`, the renamed names only.
 
 Storage choices belong to the adapter, and the domain declaration stays the
 same on every database.

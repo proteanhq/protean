@@ -7,7 +7,7 @@ import pytest
 from jsonschema import ValidationError, validate
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
-from protean.fields import HasMany, String, field
+from protean.fields import HasMany, Reference, String, field
 from protean.infra.registry import databases
 from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
@@ -1738,6 +1738,28 @@ def _two_link_ir(
     return ir
 
 
+def _part_entry(ir: dict) -> dict:
+    (part,) = (
+        entity
+        for cluster in ir["clusters"].values()
+        for fqn, entity in cluster["entities"].items()
+        if fqn.endswith("Part")
+    )
+    return part
+
+
+def _product_reference(ir: dict) -> dict:
+    return _part_entry(ir)["fields"]["product"]
+
+
+def _without_links(ir: dict) -> dict:
+    """Return a copy of *ir* whose references record no ``links``."""
+    older = copy.deepcopy(ir)
+    for entry in _part_entry(older)["fields"].values():
+        entry.pop("links", None)
+    return older
+
+
 def _stored_name_changes(left: dict, right: dict) -> list[str]:
     return [
         change.message
@@ -1751,16 +1773,13 @@ def _stored_name_changes(left: dict, right: dict) -> list[str]:
 class TestTheLinkOfAModelledChild:
     @pytest.mark.parametrize(
         ("column", "recorded"),
-        [(None, {"product_id": "product_id"}), ("ref", {"product_id": "ref"})],
+        [(None, None), ("ref", {"product_id": "ref"})],
     )
-    def test_the_model_records_the_link(self, column, recorded):
+    def test_the_model_records_a_renamed_link_alone(self, column, recorded):
         ir = _modelled_child_ir("sku", column=column)
 
-        assert _model_entry(ir, "PartModel")["stored_names"] == recorded
+        assert _model_entry(ir, "PartModel").get("stored_names") == recorded
         validate(ir, load_schema())
-
-    def test_a_link_to_an_identifier_named_id_is_not_recorded(self):
-        assert "stored_names" not in _model_entry(_modelled_child_ir("id"), "PartModel")
 
     @pytest.mark.parametrize(
         ("old", "new"), [("sku", "code"), ("id", "sku"), ("sku", "id")]
@@ -1772,7 +1791,7 @@ class TestTheLinkOfAModelledChild:
 
     @pytest.mark.parametrize("new", ["sku", "code"])
     def test_a_link_recorded_under_the_identifier_name_is_the_same_link(self, new):
-        left = _modelled_child_ir("sku")
+        left = _without_links(_modelled_child_ir("sku"))
         _model_entry(left, "PartModel")["stored_names"] = {"product_sku": "product_id"}
 
         assert _stored_name_changes(left, _modelled_child_ir(new)) == []
@@ -1822,22 +1841,19 @@ class TestTheLinkOfAModelledChild:
 class TestAModelledChildWithTwoLinks:
     """``Product`` holds ``Part`` through ``product_id`` and ``product_<identifier>``."""
 
+    @pytest.mark.parametrize("declares_link", [True, False])
     @pytest.mark.parametrize("annotated_first", [True, False])
-    def test_the_model_records_both_links(self, annotated_first):
-        ir = _two_link_ir("sku", annotated_first=annotated_first)
+    def test_the_reference_records_both_links(self, annotated_first, declares_link):
+        ir = _two_link_ir(
+            "sku", annotated_first=annotated_first, declares_link=declares_link
+        )
 
-        assert _model_entry(ir, "PartModel")["stored_names"] == {
+        assert _product_reference(ir)["links"] == {
             "product_id": "product_id",
             "product_sku": "product_sku",
         }
+        assert "stored_names" not in _model_entry(ir, "PartModel")
         validate(ir, load_schema())
-
-    def test_a_link_that_the_child_declares_is_not_recorded(self):
-        ir = _two_link_ir("sku", declares_link=True)
-
-        assert _model_entry(ir, "PartModel")["stored_names"] == {
-            "product_id": "product_id"
-        }
 
     @pytest.mark.parametrize("annotated_first", [True, False])
     @pytest.mark.parametrize("link", ["product_id", "product_sku"])
@@ -1882,3 +1898,255 @@ class TestAModelledChildWithTwoLinks:
 
         assert _stored_name_changes(one, both) == []
         assert _stored_name_changes(both, one) == []
+
+
+def _holding_ir(
+    holders: dict[str, object],
+    *,
+    identifier: str = "sku",
+    declared: tuple[str, ...] = (),
+    columns: dict[str, str] | None = None,
+    modelled: bool = True,
+) -> dict:
+    """Return the IR of a ``Product`` that holds ``Part`` through *holders*.
+
+    A holder is a ``HasMany``, or the ``via`` of an annotated list, which can be
+    ``None``. *declared* names the fields of ``Part``, and *columns* are the
+    renames in its database model, which *modelled* leaves out when it is false.
+    """
+    domain = Domain(name="Holding", root_path=".")
+    Part = type(
+        "Part", (Entity,), {name: String(max_length=20) for name in ("name", *declared)}
+    )
+    namespace: dict = {
+        "__annotations__": {identifier: str},
+        identifier: field(identifier=True, max_length=20),
+    }
+    for name, holder in holders.items():
+        if isinstance(holder, HasMany):
+            namespace[name] = holder
+        else:
+            namespace["__annotations__"][name] = list[Part]
+            options = {} if holder is None else {"via": holder}
+            namespace[name] = field(default_factory=list, **options)
+    Product = type("Product", (Aggregate,), namespace)
+    domain.register(Product)
+    domain.register(Part, part_of=Product)
+    if modelled:
+        PartModel = type(
+            "PartModel",
+            (DatabaseModel,),
+            dict(columns or {}),
+            part_of=Part,
+            database_type="memory",
+        )
+        domain.register(PartModel)
+    domain.init(traverse=False)
+    ir = IRBuilder(domain).build()
+    domain.close()
+    return ir
+
+
+@pytest.mark.no_test_domain
+class TestTheLinksOfAGeneratedReference:
+    @pytest.mark.parametrize(
+        ("holders", "declared", "links"),
+        [
+            ({"parts": None}, (), {"product_id": "product_id"}),
+            ({"parts": HasMany("Part")}, (), {"product_sku": "product_sku"}),
+            ({"parts": "chief_id"}, (), {"product_sku": "chief_id"}),
+            (
+                {"parts": None, "spares": "chief_id"},
+                (),
+                {"product_id": "product_id", "chief_id": "chief_id"},
+            ),
+            (
+                {"parts": "product_id", "spares": HasMany("Part")},
+                (),
+                {"product_id": "product_id", "product_sku": "product_sku"},
+            ),
+            (
+                {"parts": HasMany("Part", via="chief_id")},
+                ("chief_id",),
+                {"chief_id": "chief_id"},
+            ),
+        ],
+    )
+    def test_the_reference_records_the_attribute_of_each_link(
+        self, holders, declared, links
+    ):
+        ir = _holding_ir(holders, declared=declared)
+
+        assert _product_reference(ir)["links"] == links
+        validate(ir, load_schema())
+
+    def test_a_declared_reference_records_no_links(self):
+        domain = Domain(name="Explicit", root_path=".")
+
+        @domain.aggregate
+        class Product:
+            sku = String(identifier=True, max_length=20)
+            parts = HasMany("Part")
+
+        @domain.entity(part_of=Product)
+        class Part:
+            name = String(max_length=20)
+            product = Reference(Product)
+
+        domain.init(traverse=False)
+
+        assert "links" not in _product_reference(IRBuilder(domain).build())
+        domain.close()
+
+    def test_a_link_with_a_via_beside_a_has_many_is_compared(self):
+        holders = {"parts": "product_id", "spares": HasMany("Part")}
+        left = _holding_ir(holders)
+
+        (renamed,) = _stored_name_changes(
+            left, _holding_ir(holders, columns={"product_id": "ref"})
+        )
+        (moved,) = _stored_name_changes(left, _holding_ir(holders, identifier="code"))
+
+        assert "from 'product_id' to 'ref'" in renamed
+        assert "from 'product_sku' to 'product_code'" in moved
+
+    def test_a_link_with_a_via_beside_one_with_no_via_is_compared(self):
+        holders = {"parts": None, "spares": "chief_id"}
+        left = _holding_ir(holders)
+
+        (message,) = _stored_name_changes(
+            left, _holding_ir(holders, columns={"chief_id": "ref"})
+        )
+
+        assert "from 'chief_id' to 'ref'" in message
+        assert _stored_name_changes(left, _holding_ir(holders, identifier="code")) == []
+
+    def test_a_link_that_moves_to_another_attribute_is_reported(self):
+        (message,) = _stored_name_changes(
+            _holding_ir({"parts": HasMany("Part")}), _holding_ir({"parts": None})
+        )
+
+        assert "from 'product_sku' to 'product_id'" in message
+
+    @pytest.mark.parametrize(
+        ("before", "after"),
+        [
+            ({"parts": HasMany("Part", via="product_sku")}, {"spares": None}),
+            ({"parts": None}, {"spares": HasMany("Part", via="product_sku")}),
+        ],
+    )
+    def test_a_field_added_beside_a_link_leaves_the_link(self, before, after):
+        left = _holding_ir(before, declared=("product_sku",))
+        right = _holding_ir({**before, **after}, declared=("product_sku",))
+
+        assert _stored_name_changes(left, right) == []
+        assert _stored_name_changes(right, left) == []
+
+    @pytest.mark.parametrize("columns", [{}, {"product_sku": "serial"}])
+    def test_a_plain_field_with_the_default_name_is_not_the_link(self, columns):
+        left = _holding_ir({"parts": None})
+        right = _holding_ir({"parts": None}, declared=("product_sku",), columns=columns)
+
+        assert _stored_name_changes(left, right) == []
+        assert _stored_name_changes(right, left) == []
+
+    @pytest.mark.parametrize(
+        "holder", [None, HasMany("Part"), "chief_id"], ids=["plain", "has_many", "via"]
+    )
+    def test_the_first_database_model_changes_no_stored_name(self, holder):
+        bare = _holding_ir({"parts": holder}, modelled=False)
+        modelled = _holding_ir({"parts": holder})
+
+        assert _stored_name_changes(bare, modelled) == []
+        assert _stored_name_changes(modelled, bare) == []
+
+    def test_a_link_declared_on_both_sides_is_compared_as_a_field(self):
+        """Each ``via`` names a declared field, so neither column moves."""
+        declared = ("first_id", "second_id")
+        left = _holding_ir(
+            {"parts": HasMany("Part", via="first_id")}, declared=declared
+        )
+        right = _holding_ir(
+            {"parts": HasMany("Part", via="second_id")}, declared=declared
+        )
+
+        assert _stored_name_changes(left, right) == []
+
+    def test_two_parents_whose_link_names_collide_are_told_apart(self):
+        """The default link of ``Product`` is the link that ``ProductLine`` has."""
+
+        def build(column: str | None = None) -> dict:
+            domain = Domain(name="Colliding", root_path=".")
+
+            class Part(Entity):
+                name: str
+
+            class ProductLine(Entity):
+                label: str
+                parts: list[Part] = field(default_factory=list)
+
+            class Product(Aggregate):
+                line_id: str = field(identifier=True, max_length=20)
+                parts: list[Part] = field(default_factory=list)
+                lines: list[ProductLine] = field(default_factory=list)
+
+            columns = {} if column is None else {"product_line_id": column}
+            PartModel = type(
+                "PartModel",
+                (DatabaseModel,),
+                columns,
+                part_of=Part,
+                database_type="memory",
+            )
+            domain.register(Product)
+            domain.register(ProductLine, part_of=Product)
+            domain.register(Part, part_of=Product)
+            domain.register(PartModel)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+            domain.close()
+            return ir
+
+        (message,) = _stored_name_changes(build(), build("ref"))
+
+        assert "Field 'product_line' changes" in message
+        assert "from 'product_line_id' to 'ref'" in message
+
+
+@pytest.mark.no_test_domain
+class TestAnIRThatRecordsNoLinks:
+    @pytest.mark.parametrize(
+        ("holders", "declared", "stored_names"),
+        [
+            ({"parts": None}, (), {"product_sku": "product_id"}),
+            ({"parts": "chief_id"}, (), {"product_sku": "chief_id"}),
+            ({"parts": HasMany("Part")}, (), None),
+            ({"parts": None, "spares": HasMany("Part")}, (), None),
+            ({"parts": None, "spares": "chief_id"}, (), None),
+            (
+                {"parts": None, "spares": HasMany("Part", via="product_sku")},
+                ("product_sku",),
+                None,
+            ),
+        ],
+    )
+    def test_an_unchanged_domain_has_no_change(self, holders, declared, stored_names):
+        current = _holding_ir(holders, declared=declared)
+        older = _without_links(current)
+        entry = _model_entry(older, "PartModel")
+        entry.pop("stored_names", None)
+        if stored_names:
+            entry["stored_names"] = stored_names
+
+        assert _stored_name_changes(older, current) == []
+        assert _stored_name_changes(current, older) == []
+
+    def test_a_rename_of_one_of_two_links_is_reported_once(self):
+        holders = {"parts": None, "spares": HasMany("Part")}
+        older = _without_links(_holding_ir(holders))
+
+        (message,) = _stored_name_changes(
+            older, _holding_ir(holders, columns={"product_id": "ref"})
+        )
+
+        assert "from 'product_id' to 'ref'" in message
