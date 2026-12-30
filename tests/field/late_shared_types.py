@@ -6,7 +6,9 @@ from collections.abc import Callable
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from types import FunctionType, ModuleType, new_class
-from typing import Annotated
+from typing import Annotated, Final
+
+from annotated_types import Gt, MinLen
 
 TYPES_FILE = Path(__file__).with_name("shared_type_names.py")
 
@@ -21,7 +23,9 @@ def build_module(
     module = ModuleType(name)
     # Protean and Pydantic read a class's names from ``sys.modules``.
     sys.modules[name] = module
-    vars(module)["Annotated"] = Annotated
+    vars(module).update(
+        Annotated=Annotated, Callable=Callable, Final=Final, Gt=Gt, MinLen=MinLen
+    )
     if late:
         add_classes(module)
     SourceFileLoader(name, str(TYPES_FILE)).exec_module(module)

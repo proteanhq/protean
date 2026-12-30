@@ -2866,6 +2866,25 @@ DEFERRED_FIELDS = "__protean_deferred_fields__"
 # ``field()``, did not resolve when the class was created.
 _UNRESOLVED_FIELDS = "__protean_unresolved_fields__"
 
+# The class attribute that maps each field in the class body whose annotation did not
+# resolve when the class was created to its ``_LateDeclaration``.
+_LATE_DECLARATIONS = "__protean_late_declarations__"
+
+# The class attribute that names the class's own and inherited fields that waited for
+# ``Domain.init()`` when the class was created.
+_WAITING_FIELDS = "__protean_waiting_fields__"
+
+# The class attribute that names the fields whose spec ``Domain.init()`` installed.
+_BUILT_AT_INIT = "__protean_built_at_init__"
+
+# The class attribute that holds each plain mixin annotation that did not resolve when
+# the class was created, as a ``(mixin, name)`` pair.
+_LATE_MIXIN_FIELDS = "__protean_late_mixin_fields__"
+
+# The class attribute that maps each ``field()`` taken from a plain mixin, whose
+# annotation did not resolve, to that mixin.
+_ADOPTED_FROM = "__protean_adopted_from__"
+
 # Class attribute that maps each inherited field that takes only another default on
 # the class to the class whose body holds that default. An entry in the class's own
 # annotations for one of these names is no declaration of the field.
@@ -3493,8 +3512,7 @@ def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
     _check_resolved_spec(
         cls, name, spec, annotation, allow_mutable=declaration.copies_default
     )
-    del vars(cls)[DEFERRED_FIELDS][name]
-    _install_spec(cls, name, spec)
+    _install_spec(cls, name, spec, spec.resolve_annotated())
     return spec
 
 
@@ -3514,46 +3532,50 @@ def _check_resolved_spec(
     _refuse_deferred_immutable_options(cls, name, spec)
 
 
-def _install_spec(cls: type, name: str, spec: FieldSpec) -> None:
-    resolved = spec.resolve_annotated()
+def _install_spec(cls: type, name: str, spec: FieldSpec, resolved: Any) -> None:
+    """Give the field ``name`` of ``cls`` its ``spec`` and the Pydantic field that ``resolved`` declares."""
+    if name in deferred_fields(cls):
+        del vars(cls)[DEFERRED_FIELDS][name]
     cls.__annotations__[name] = resolved
     pydantic_fields = getattr(cls, "__pydantic_fields__", None)
     if pydantic_fields is not None:
         pydantic_fields[name] = FieldInfo.from_annotation(resolved)
+        # A later ``Domain.init()`` rebuilds the class when this one raises first.
+        setattr(cls, "__pydantic_complete__", False)
+        # Pydantic reuses a stored schema when it rebuilds an incomplete class.
+        if "__pydantic_core_schema__" in vars(cls):
+            delattr(cls, "__pydantic_core_schema__")
     existing: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
     setattr(cls, "__protean_field_meta__", {**existing, name: spec})
+    setattr(cls, _BUILT_AT_INIT, _built_at_init(cls) | {name})
 
 
-def resolve_late_annotation(annotation: Any, namespace: Mapping[str, Any]) -> Any:
-    """Return ``annotation`` evaluated in ``namespace`` when it holds a ``type`` statement, or ``None``."""
-    resolved = _resolve_strings(annotation, _NamespaceReader(namespace))
-    return resolved if _holds_type_statement(resolved) else None
+def _built_at_init(cls: type) -> frozenset[str]:
+    built: frozenset[str] = vars(cls).get(_BUILT_AT_INIT, frozenset())
+    return built
+
+
+def waits_for_rebuild(cls: type[BaseModel]) -> bool:
+    """Return whether ``Domain.init()`` installed a spec on ``cls`` and Pydantic has not rebuilt it since."""
+    return bool(_built_at_init(cls)) and not cls.__pydantic_complete__
+
+
+def built_identifier_at_init(cls: type) -> bool:
+    """Return whether ``Domain.init()`` built the spec of an identifier of ``cls``."""
+    specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    return any(name in specs and specs[name].identifier for name in _built_at_init(cls))
 
 
 def _holds_type_statement(annotation: Any) -> bool:
-    origin = get_origin(annotation)
-    if isinstance(annotation, TypeAliasType) or isinstance(origin, TypeAliasType):
+    """Return whether ``annotation`` holds a ``type`` statement in any position, ``Annotated`` metadata included."""
+    if isinstance(annotation, list):
+        # ``Callable[[A, B], C]`` keeps its parameter types in a list.
+        return any(map(_holds_type_statement, annotation))
+    if isinstance(annotation, TypeAliasType):
         return True
-    args = get_args(annotation)
-    if origin is Annotated:
-        args = args[:1]
-    return any(_holds_type_statement(arg) for arg in args)
-
-
-def takes_shared_type_as_written(cls: type, name: str) -> bool:
-    """Return whether the field ``name`` of ``cls`` keeps a ``type`` statement as its type.
-
-    A field function such as ``List(content_type=...)`` declares its own type.
-    Pydantic already resolved the type of a field that a model outside Protean
-    declares below its ``type`` statement.
-    """
-    spec = getattr(cls, "__protean_field_meta__", {}).get(name)
-    if spec is not None and not spec._from_annotation:
+    if isinstance(get_origin(annotation), TypeAliasType):
         return True
-    source = _late_field_source(cls, name)
-    if issubclass(source, Element) or not issubclass(source, BaseModel):
-        return False
-    return not _holds_string(source.model_fields[name].annotation)
+    return any(map(_holds_type_statement, get_args(annotation)))
 
 
 def add_naive_time_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) -> bool:
@@ -4077,34 +4099,140 @@ def _name_shared_type(spec: FieldSpec, use: _SharedUse, value: Any) -> None:
         spec._content_shared_alias = use.item_levels[-1].alias
 
 
+class _LateDeclaration(NamedTuple):
+    """What a class body declares for a field whose annotation did not resolve.
+
+    ``value`` is the class attribute, or ``_UNSET``. ``module_owner`` is the class
+    whose module holds the names in ``annotation``: the class itself, or the plain
+    mixin that gave it the ``field()``.
+    """
+
+    annotation: Any
+    value: Any
+    module_owner: type
+
+
+def _late_declarations(cls: type) -> Mapping[str, _LateDeclaration]:
+    declarations: Mapping[str, _LateDeclaration] = vars(cls).get(_LATE_DECLARATIONS, {})
+    return declarations
+
+
+def _waits_for_init(cls: type, name: str) -> bool:
+    """Return whether the field ``name`` of ``cls`` has yet to get its spec from ``Domain.init()``."""
+    return name in vars(cls).get(_WAITING_FIELDS, ()) and name not in _built_at_init(
+        cls
+    )
+
+
+def _base_of_field(cls: type, name: str) -> type | None:
+    """Return the class that gives ``cls`` the field ``name``, which ``cls`` does not declare."""
+    if replaces_only_default(cls, name):
+        return inherited_field_bases(cls.__bases__).get(name)
+    return _inherited_field_source(cls, name)
+
+
+def _late_declarer(cls: type, name: str) -> type:
+    """Return the class whose body declares the waiting field ``name`` of ``cls``."""
+    while name not in _late_declarations(cls):
+        base = _base_of_field(cls, name)
+        assert base is not None, f"no base of `{cls.__name__}` has the field `{name}`"
+        cls = base
+    return cls
+
+
+def late_shared_annotations(
+    cls: type[BaseModel], namespace_of: Callable[[type, type], Mapping[str, Any]]
+) -> dict[str, Any]:
+    """Return the annotation of each field of ``cls`` that waits for ``Domain.init()`` and holds a ``type`` statement.
+
+    The annotation is the one written in the class body, evaluated in
+    ``namespace_of(declarer, module_owner)``. A field with a name that does not
+    resolve there is left out.
+
+    Raises:
+        IncorrectUsageError: A plain mixin, or a Pydantic model outside Protean,
+            annotates a field of ``cls`` with a ``type`` statement declared after it.
+    """
+    _check_late_mixin_fields(cls, namespace_of)
+    _check_late_outside_fields(cls, namespace_of)
+    found: dict[str, Any] = {}
+    for name in cls.model_fields:
+        if not _waits_for_init(cls, name):
+            continue
+        declarer = _late_declarer(cls, name)
+        raw, _, owner = _late_declarations(declarer)[name]
+        annotation = _resolve_strings(
+            raw, _NamespaceReader(namespace_of(declarer, owner))
+        )
+        if _holds_type_statement(annotation):
+            found[name] = annotation
+    return found
+
+
+def _check_late_mixin_fields(
+    cls: type, namespace_of: Callable[[type, type], Mapping[str, Any]]
+) -> None:
+    """Run the legal-type check on each plain mixin annotation that holds a late ``type`` statement."""
+    for held in cls.__mro__:
+        for mixin, name in vars(held).get(_LATE_MIXIN_FIELDS, ()):
+            reader = _NamespaceReader(namespace_of(mixin, mixin))
+            annotation = reader.evaluate(inspect.get_annotations(mixin)[name])
+            annotation = _resolve_nested(annotation, reader)
+            if _holds_type_statement(annotation):
+                _check_each_annotation(held, mixin, {name: annotation}, reader, {})
+
+
+def _check_late_outside_fields(
+    cls: type[BaseModel], namespace_of: Callable[[type, type], Mapping[str, Any]]
+) -> None:
+    """Run the legal-type check on each field that a Pydantic model outside Protean declares above its ``type`` statement."""
+    for name, info in cls.model_fields.items():
+        if not (
+            _holds_string(info.annotation) or _holds_type_statement(info.annotation)
+        ):
+            continue
+        source = next(
+            (held for held in cls.__mro__ if name in inspect.get_annotations(held)), cls
+        )
+        if issubclass(source, Element) or not issubclass(source, BaseModel):
+            continue
+        # Pydantic already resolved the type of a field declared below its ``type``
+        # statement, and the field keeps that type.
+        if not _holds_string(source.model_fields[name].annotation):
+            continue
+        annotation = _resolve_strings(
+            inspect.get_annotations(source)[name],
+            _NamespaceReader(namespace_of(source, source)),
+        )
+        if _holds_type_statement(annotation):
+            check_annotation(source.__name__, name, annotation)
+
+
 def expand_late_shared_type(
     cls: type, name: str, annotation: Any
 ) -> tuple[Any, _SharedUse]:
     """Return the annotation of field ``name`` with its shared type expanded, and the shared types it uses.
 
-    ``annotation`` is the field's resolved annotation. It holds a shared type
-    declared after ``cls``.
+    ``annotation`` comes from ``late_shared_annotations``.
 
     Raises:
-        IncorrectUsageError: The shared type holds a ``field()``. A plain mixin
-            or a model outside Protean declares the field. Or class creation
-            refuses the annotation when the shared type comes first.
+        IncorrectUsageError: The shared type holds a ``field()``. Or class
+            creation refuses the declaration when the shared type comes first.
     """
-    source = _late_field_source(cls, name)
-    owner, use = source.__name__, None
-    if issubclass(source, Element):
-        owner = cls.__name__
-        _refuse_pydantic_rules(cls, source, name, annotation)
-        annotation, use = _expand_field_type(owner, name, annotation)
+    declarer = _late_declarer(cls, name)
+    owner, value = declarer.__name__, _late_declarations(declarer)[name].value
+    expanded, use = _expand_field_type(owner, name, annotation)
     if use is not None:
         _refuse_late_options(use)
-    check_element_reference(owner, getattr(cls, "element_type", None), name, annotation)
-    declaration = deferred_fields(cls).get(name)
-    options = () if declaration is None else declaration.options
-    check_annotation(owner, name, annotation, options)
+    check_element_reference(
+        owner, getattr(declarer, "element_type", None), name, expanded
+    )
+    check_annotation(owner, name, expanded, _option_names(value, use)[0])
+    if isinstance(value, FieldInfo):
+        refuse_pydantic_default(owner, name, expanded)
     # The check refuses a ``type`` statement in every position that does not expand.
     assert use is not None, f"`{owner}.{name}` keeps a shared type unexpanded"
-    return annotation, use
+    return expanded, use
 
 
 def _refuse_late_options(use: _SharedUse) -> None:
@@ -4115,128 +4243,99 @@ def _refuse_late_options(use: _SharedUse) -> None:
             raise _late_options_error(source, level.declaration)
 
 
-def _refuse_pydantic_rules(cls: type, source: type, name: str, annotation: Any) -> None:
-    """Raise when ``source`` declares the field with a Pydantic ``Field(...)`` or with ``Annotated[...]`` metadata.
-
-    Class creation refuses both, and could not read an annotation that did not
-    resolve. Pydantic moves the metadata to the ``FieldInfo``.
-    """
-    if name in deferred_fields(source) or not _waits_for_shared_type(source, name):
-        return
-    info = getattr(source, "__pydantic_fields__")[name]
-    if isinstance(info._original_assignment, FieldInfo):
-        refuse_pydantic_default(cls.__name__, name, annotation)
-    is_collection = _is_collection_type(_split_optional(annotation)[0])
-    rules = [
-        item
-        for item in info.metadata
-        if not isinstance(item, _RefusesDict)
-        and not (is_collection and isinstance(item, MinLen))
-    ]
-    if rules:
-        check_annotation(cls.__name__, name, Annotated[(annotation, *rules)])
-
-
-def _declares_late_field(cls: type, name: str) -> bool:
-    return (
-        name in inspect.get_annotations(cls)
-        and not replaces_only_default(cls, name)
-        and (
-            name in deferred_fields(cls)
-            or name in vars(cls).get(_UNRESOLVED_FIELDS, ())
-        )
-    )
-
-
-def _waits_for_shared_type(cls: type, name: str) -> bool:
-    """Return whether ``Domain.init()`` has yet to build the field ``name`` of ``cls``."""
-    if name in vars(cls).get("__protean_field_meta__", {}):
-        return False
-    annotation = getattr(cls, "__pydantic_fields__")[name].annotation
-    return _holds_string(annotation) or _holds_type_statement(annotation)
-
-
-def _base_of_field(cls: type, name: str) -> type:
-    """Return the class that gives ``cls`` the field ``name``, which ``cls`` does not declare."""
-    base = (
-        inherited_field_bases(cls.__bases__).get(name)
-        if replaces_only_default(cls, name)
-        else _inherited_field_source(cls, name)
-    )
-    assert base is not None, f"no base of `{cls.__name__}` has the field `{name}`"
-    return base
-
-
-def _late_field_source(cls: type, name: str) -> type:
-    """Return the class that declares the field ``name`` of ``cls``, or the first base that already built it."""
-    source = cls
-    while not _declares_late_field(source, name):
-        source = _base_of_field(source, name)
-        if not issubclass(source, Element) or not _waits_for_shared_type(source, name):
-            break
-    return source
-
-
-def build_late_shared_field(
+def late_shared_field(
     cls: type, name: str, annotation: Any, use: _SharedUse
-) -> FieldSpec:
-    """Build the spec of a field whose shared type is declared after ``cls``.
+) -> tuple[FieldSpec, Any]:
+    """Return the spec of a field whose shared type is declared after its class, and its Pydantic annotation.
 
     ``annotation`` and ``use`` come from ``expand_late_shared_type``. The spec
-    equals the one the field gets when the shared type is declared first, and
-    replaces the field's annotation, its Pydantic field and its entry in
-    ``__protean_field_meta__``. The caller rebuilds the model.
+    equals the one the field gets when the shared type is declared first.
+    ``install_late_shared_field`` puts both on ``cls``.
 
     Raises:
-        IncorrectUsageError: The declaration or its default fails a check that
+        IncorrectUsageError: The declaration or a default fails a check that
             ``resolve_fieldspecs`` runs.
     """
-    declaration = deferred_fields(cls).get(name)
-    spec = _late_shared_spec(cls, name, annotation, use)
-    # Class creation refused a mutable default in the class body. Each instance
-    # copies one that comes from a base.
-    allow_mutable = declaration is None or declaration.copies_default
-    _check_resolved_spec(cls, name, spec, annotation, allow_mutable=allow_mutable)
-    if declaration is not None:
-        del vars(cls)[DEFERRED_FIELDS][name]
-    _install_spec(cls, name, spec)
+    if name in _late_declarations(cls):
+        value = _late_declarations(cls)[name].value
+        spec = _spec_from_shared_use(cls.__name__, name, use, value, annotation)
+        _name_shared_type(spec, use, value)
+        _check_resolved_spec(cls, name, spec, annotation, allow_mutable=False)
+        return spec, spec.resolve_annotated()
+    base = _base_of_field(cls, name)
+    assert base is not None, f"no base of `{cls.__name__}` has the field `{name}`"
+    if _waits_for_init(base, name):
+        spec, resolved = late_shared_field(base, name, annotation, use)
+        info = FieldInfo.from_annotation(resolved)
+    else:
+        spec = getattr(base, "__protean_field_meta__")[name]
+        info = getattr(base, "__pydantic_fields__")[name]
+    if replaces_only_default(cls, name):
+        spec = _late_replaced_default(cls, name, base, spec, info)
+    else:
+        info = _with_late_mixin_floors(cls, name, base, info)
+    # The spec holds the default, so the value given here is never read.
+    field_info = _info_with_default(info, spec, None)
+    return spec, Annotated[info.annotation, field_info, *info.metadata]
+
+
+def _late_replaced_default(
+    cls: type, name: str, base: type, spec: FieldSpec, info: FieldInfo
+) -> FieldSpec:
+    """Return the ``spec`` of ``base`` with the plain value that ``cls`` gives the field as its default.
+
+    Raises:
+        IncorrectUsageError: The value breaks a rule of the field.
+    """
+    default = getattr(cls, "__pydantic_fields__")[name].default
+    value = Ellipsis if default is PydanticUndefined else default
+    holder = vars(cls)[_REPLACED_DEFAULTS][name]
+    inherited = _InheritedValue(name, value, base, holder)
+    _check_inherited_value(
+        cls, inherited, info, spec, _fields_with_input_validators(cls)
+    )
+    spec = _spec_with_default(spec, inherited, drop_shared=holder is cls)
+    _check_frozen_init_false(cls.__name__, name, spec)
+    _check_init_false(cls.__name__, name, spec)
+    return spec
+
+
+def _with_late_mixin_floors(
+    cls: type, name: str, base: type, info: FieldInfo
+) -> FieldInfo:
+    """Return ``info`` with the floors of a plain mixin that annotates the field ``name`` before ``base`` does.
+
+    Raises:
+        IncorrectUsageError: The field's ``max_length`` or default breaks a floor.
+    """
+    own_annots = {k: v for k, v in inspect.get_annotations(cls).items() if k != name}
+    for mixin, found, annotation, value in _mixin_fields(cls, own_annots):
+        if found != name or value is not _UNSET or issubclass(base, mixin):
+            continue
+        floored = _floored_copy(annotation, info)
+        if floored is not None:
+            _check_floored_maximum(cls, mixin, name, floored)
+            _check_floored_default(
+                cls, name, annotation, floored, _fields_with_input_validators(cls)
+            )
+            return floored
+    return info
+
+
+def install_late_shared_field(
+    cls: type, name: str, spec: FieldSpec, resolved: Any
+) -> None:
+    """Give the field ``name`` of ``cls`` the spec and annotation that ``late_shared_field`` returned.
+
+    The caller rebuilds the model.
+    """
+    _install_spec(cls, name, spec, resolved)
     info = getattr(cls, "__pydantic_fields__")[name]
     if _holds_string(info.annotation):
         # The shared type holds a quoted type, such as ``list["Address"]``. Pydantic
         # evaluates only the fields with this mark when it rebuilds the model.
         info._complete = False
-        info._original_annotation = cls.__annotations__[name]
-    return spec
-
-
-def _late_shared_spec(
-    cls: type, name: str, annotation: Any, use: _SharedUse
-) -> FieldSpec:
-    if _declares_late_field(cls, name):
-        value = _late_value(cls, name)
-        spec = _spec_from_shared_use(cls.__name__, name, use, value, annotation)
-        _name_shared_type(spec, use, value)
-        return spec
-    base = _base_of_field(cls, name)
-    if _waits_for_shared_type(base, name):
-        spec = _late_shared_spec(base, name, annotation, use)
-    else:
-        spec = getattr(base, "__protean_field_meta__")[name]
-    if not replaces_only_default(cls, name):
-        return spec
-    holder = vars(cls)[_REPLACED_DEFAULTS][name]
-    default = getattr(cls, "__pydantic_fields__")[name].default
-    value = Ellipsis if default is PydanticUndefined else default
-    inherited = _InheritedValue(name, value, base, holder)
-    return _spec_with_default(spec, inherited, drop_shared=holder is cls)
-
-
-def _late_value(cls: type, name: str) -> Any:
-    """Return the ``field()`` declaration or the plain default of a field that ``cls`` declares, or ``_UNSET``."""
-    if name in deferred_fields(cls):
-        return deferred_fields(cls)[name]
-    default = getattr(cls, "__pydantic_fields__")[name].default
-    return _UNSET if default is PydanticUndefined else default
+        info._original_annotation = resolved
 
 
 class SharedTypeParts(NamedTuple):
@@ -4778,6 +4877,7 @@ def adopt_mixin_declarations(cls: type) -> None:
     """
     own_annots = inspect.get_annotations(cls)
     adopted: dict[str, Any] = {}
+    adopted_from: dict[str, type] = {}
     # Pydantic orders the fields from the last class in the MRO to the first.
     for mixin, fields in reversed(list(_mixin_annotations(cls, own_annots))):
         reader = _AnnotationReader(mixin, inspect.get_annotations(mixin))
@@ -4787,7 +4887,11 @@ def adopt_mixin_declarations(cls: type) -> None:
                 continue
             annotation = _resolve_nested(reader.evaluate(raw), reader)
             adopted[name] = raw if annotation is _UNRESOLVED else annotation
+            if annotation is _UNRESOLVED:
+                adopted_from[name] = mixin
             setattr(cls, name, declaration)
+    if adopted_from:
+        setattr(cls, _ADOPTED_FROM, adopted_from)
     if adopted:
         cls.__annotations__ = {**adopted, **own_annots}
 
@@ -5480,11 +5584,13 @@ def _check_legal_annotations(
 
     The check reads the class's own annotations and those of each base that is
     not a Pydantic model, since Pydantic folds both into the class's fields.
-    ``shared_uses`` holds the shared types of the class's own annotations.
+    ``shared_uses`` holds the shared types of the class's own annotations. The
+    mixin annotations that do not resolve stay on ``cls`` for ``Domain.init()``.
     """
     if _is_framework_class(cls):
         return
     _check_each_annotation(cls, cls, annotations, reader, shared_uses)
+    late: list[tuple[type, str]] = []
     for mixin, mixin_annots in _mixin_annotations(cls, annotations):
         if _is_framework_class(mixin):
             continue
@@ -5493,6 +5599,13 @@ def _check_legal_annotations(
             name: mixin_reader.evaluate(raw) for name, raw in mixin_annots.items()
         }
         _check_each_annotation(cls, mixin, evaluated, mixin_reader, {})
+        late.extend(
+            (mixin, name)
+            for name, annotation in evaluated.items()
+            if annotation is _UNRESOLVED or _holds_string(annotation)
+        )
+    if late:
+        setattr(cls, _LATE_MIXIN_FIELDS, late)
 
 
 def _check_each_annotation(
@@ -6251,6 +6364,7 @@ def resolve_fieldspecs(
             call.
     """
     own_annots = inspect.get_annotations(cls)
+    body_values = {name: vars(cls).get(name, _UNSET) for name in own_annots}
     reader = _AnnotationReader(cls, own_annots)
     # An annotation evaluates once, so a caller that already evaluated some
     # passes them in.
@@ -6341,6 +6455,17 @@ def resolve_fieldspecs(
         if name not in field_meta and name not in deferred
     }
     _record_unresolved_fields(cls, waiting, replaced.unresolved)
+    late = {
+        name: _LateDeclaration(
+            own_annots[name],
+            body_values[name],
+            vars(cls).get(_ADOPTED_FROM, {}).get(name, cls),
+        )
+        for name, annotation in evaluated.items()
+        if name not in field_meta
+        and (annotation is _UNRESOLVED or _holds_string(annotation))
+    }
+    _record_late_fields(cls, late, {*own_annots, *field_meta})
     _add_mixin_checks(cls, resolved_annots, body_names)
 
     # A plain annotation overrides an inherited field, so the parent's spec
@@ -6383,6 +6508,33 @@ def _record_unresolved_fields(
     unresolved |= inherited
     if unresolved:
         setattr(cls, _UNRESOLVED_FIELDS, unresolved)
+
+
+def _record_late_fields(
+    cls: type, late: dict[str, _LateDeclaration], declared: set[str]
+) -> None:
+    """Store the declarations in ``late``, and the names of the fields that wait for ``Domain.init()``.
+
+    ``declared`` names the fields that the class body declares.
+    """
+    # ``Domain.close()`` puts back only the attributes that the class had before
+    # its registration.
+    setattr(cls, _BUILT_AT_INIT, frozenset())
+    if vars(cls).get(FRAMEWORK_BUILT):
+        return
+    waiting = set(late)
+    for name in {
+        name for base in cls.__mro__[1:] for name in vars(base).get(_WAITING_FIELDS, ())
+    }:
+        if name in declared:
+            continue
+        source = _base_of_field(cls, name)
+        if source is not None and _waits_for_init(source, name):
+            waiting.add(name)
+    if late:
+        setattr(cls, _LATE_DECLARATIONS, late)
+    if waiting:
+        setattr(cls, _WAITING_FIELDS, waiting)
 
 
 def _free_form_json_checks(

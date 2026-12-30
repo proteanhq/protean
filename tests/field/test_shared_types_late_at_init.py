@@ -1,20 +1,30 @@
 """A shared type declared after its class gives the field that an earlier one gives, at ``Domain.init()``."""
 
 import sys
-from datetime import time
+from datetime import datetime, time
+from fractions import Fraction
 from typing import TypeAliasType, get_args
 
 import pytest
 from pydantic import BaseModel, Field
 
-from protean import Aggregate, Domain, Entity, Event, ValueObject
+from protean import (
+    Aggregate,
+    Command,
+    Domain,
+    Entity,
+    Event,
+    Projection,
+    ValueObject,
+)
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
+    NotSupportedError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne, String, field
+from protean.fields import HasMany, HasOne, String, field, timestamp
 from protean.fields import ValueObject as Embedded
 from protean.utils.reflection import id_field
 
@@ -31,14 +41,21 @@ OWNERS = {
     "entity": (Entity, {}),
     "event": (Event, {}),
     "embedding event": (Event, OPTIONAL_WINDOW),
+    "command": (Command, {}),
+    "projection": (
+        Projection,
+        {"key": ("str", lambda: field(identifier=True, max_length=36))},
+    ),
 }
+# An aggregate holds an element of each other kind as a field.
+STANDALONE = (Event, Command, Projection)
 AGGREGATES = ["plain aggregate", "embedding aggregate"]
 
 
 @pytest.fixture(autouse=True)
 def forget_modules():
     yield
-    for name in ("early_module", "late_module"):
+    for name in ("early_module", "late_module", "other_module"):
         sys.modules.pop(name, None)
 
 
@@ -54,7 +71,7 @@ def declare(late, owner, fields, add_more=None):
     def add_classes(module):
         add_window(module)
         add_class(module, "Slot", base, {**fields, **embeds})
-        if base is Event:
+        if base in STANDALONE:
             add_class(module, "Root", Aggregate)
         elif base is not Aggregate:
             add_class(module, "Root", Aggregate, {"slot": ("Slot | None", None)})
@@ -72,7 +89,7 @@ def initialize(module, *names):
     domain = Domain(name="Late")
     if hasattr(module, "Root"):
         domain.register(module.Root)
-        if module.Slot.element_type.value in ("ENTITY", "EVENT"):
+        if module.Slot.element_type.value in ("ENTITY", "EVENT", "COMMAND"):
             domain.register(module.Slot, part_of=module.Root)
         else:
             domain.register(module.Slot)
@@ -211,6 +228,22 @@ def test_a_late_shared_type_with_options_raises(owner, x, written):
         ("Count", lambda: field(max_length=5)),
         ("Count", "many"),
         ("Piece",),
+        ("Callable[[Count], str]",),
+        ("Callable[[str], Count]",),
+        ("Final[Count]",),
+        ("Annotated[int, Count]",),
+        ("Annotated[Count, Gt(5)]",),
+        ("Annotated[list[Name], MinLen(3)]",),
+        ("Name", lambda: field(min_length=5, max_length=2)),
+        ("Price", lambda: field(scale=2)),
+        ("Name", lambda: field(choices=[1])),
+        ("Name", lambda: field(error_messages={"wrong": "No"})),
+        ("Name", lambda: field(init=False)),
+        ("Shade", lambda: field(transitions={"red": ["red"]})),
+        ("list[Name]", lambda: field(default=["a"])),
+        ("Recursive",),
+        ("NoMember",),
+        ("Failing",),
     ],
 )
 def test_a_declaration_refused_with_an_early_shared_type_is_refused(owner, x):
@@ -448,3 +481,271 @@ def test_a_late_shared_type_with_auto_raises(owner):
         "`Annotated[str, auto()]` holds `auto()`. Declare `auto()` on the field, "
         "not inside `Annotated[...]`."
     )
+
+
+def test_a_late_field_that_is_frozen_with_no_argument_is_refused():
+    x = ("Name | None", lambda: field(frozen=True, init=False))
+
+    message = init_error(True, "plain aggregate", *x)
+
+    assert "frozen" in message
+    assert message == init_error(False, "plain aggregate", *x)
+
+
+@pytest.mark.parametrize("owner", ["event", "command", "value object"])
+def test_a_late_frozen_field_of_an_immutable_element_is_refused(owner):
+    x = ("Name", lambda: field(frozen=True))
+
+    message = init_error(True, owner, *x)
+
+    assert "frozen" in message
+    assert message == init_error(False, owner, *x)
+
+
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_a_second_init_records_a_late_identifier(owner):
+    """An init that raises on another field leaves the late identifier for the next init."""
+    late = declare(
+        True,
+        owner,
+        {
+            "key": ("Name", lambda: field(identifier=True, max_length=36)),
+            "x": ("Broken | None", None),
+        },
+    )
+    domain = Domain(name="Late")
+    domain.register(late.Slot)
+    with pytest.raises(IncorrectUsageError, match="'Missing' is not defined"):
+        domain.init(traverse=False)
+
+    late.Missing = int
+    domain.init(traverse=False)
+
+    assert id_field(late.Slot).field_name == "key"
+    with domain.domain_context():
+        domain.repository_for(late.Slot).add(late.Slot(key="a", x=3))
+        assert domain.repository_for(late.Slot).get("a").x == 3
+
+
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_two_late_identifiers_raise_on_every_init(owner):
+    late = declare(
+        True,
+        owner,
+        {
+            "key": ("Name", lambda: field(identifier=True)),
+            "code": ("Name", lambda: field(identifier=True)),
+        },
+    )
+    domain = Domain(name="Late")
+    domain.register(late.Slot)
+
+    for _ in range(2):
+        with pytest.raises(NotSupportedError, match="more than one identifier"):
+            domain.init(traverse=False)
+
+
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_a_late_field_after_a_late_identifier_keeps_the_identifier(owner):
+    late = declare(
+        True,
+        owner,
+        {
+            "key": ("Name", lambda: field(identifier=True, max_length=36)),
+            "x": ("Opens | None", None),
+        },
+    )
+    initialize(late)
+
+    assert id_field(late.Slot).field_name == "key"
+
+
+@pytest.mark.parametrize(
+    "x", [("Annotated[Count, Gt(5)]",), ("Annotated[list[Name], MinLen(3)]",)]
+)
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_a_late_rule_on_a_base_that_is_not_registered_is_refused(owner, x):
+    early = init_error(False, owner, *x)
+
+    late = declare(
+        True, owner, {"x": x}, lambda module: add_class(module, "Night", module.Slot)
+    )
+    domain = Domain(name="Late")
+    domain.register(late.Night)
+    with pytest.raises(IncorrectUsageError) as exc:
+        domain.init(traverse=False)
+
+    assert without_module(str(exc.value)) == early
+
+
+def with_mixin(late, owner, mixin_fields, fields, **mixin_values):
+    """Return a module whose ``Slot`` takes ``fields`` after a plain mixin."""
+
+    def add_classes(module):
+        add_window(module)
+        mixin = add_class(module, "Mixin", object, mixin_fields, **mixin_values)
+        add_class(module, "Slot", (mixin, Aggregate), {**fields, **OWNERS[owner][1]})
+
+    return build_module(module_name(late), add_classes, late=late)
+
+
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_a_mixin_value_is_no_default_of_a_late_field(owner):
+    specs = []
+    for late in (False, True):
+        module = with_mixin(late, owner, {}, {"x": ("Count",)}, x=8)
+        initialize(module)
+        specs.append(spec_of(module.Slot, "x"))
+        with pytest.raises(ValidationError) as exc:
+            module.Slot()
+        assert exc.value.messages == {"x": ["is required"]}
+
+    assert specs[0] == specs[1]
+
+
+def with_mixin_over_base(late, owner, mixin_fields, fields, **mixin_values):
+    """Return a module whose ``Slot`` puts a plain mixin before the ``Base`` that declares ``fields``."""
+
+    def add_classes(module):
+        add_window(module)
+        base = add_class(module, "Base", Aggregate, {**fields, **OWNERS[owner][1]})
+        mixin = add_class(module, "Mixin", object, mixin_fields, **mixin_values)
+        add_class(module, "Slot", (mixin, base))
+
+    return build_module(module_name(late), add_classes, late=late)
+
+
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_a_mixin_floor_applies_to_a_late_field_of_a_base(owner):
+    infos = []
+    for late in (False, True):
+        module = with_mixin_over_base(
+            late, owner, {"x": ("str",)}, {"x": ("Name | None", None)}
+        )
+        initialize(module)
+        infos.append(info_of(module.Slot, "x"))
+        with pytest.raises(ValidationError) as exc:
+            module.Slot(x="")
+        assert list(exc.value.messages) == ["x"]
+        assert module.Slot(x="a").x == "a"
+
+    assert infos[0] == infos[1]
+
+
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_a_mixin_list_replaces_the_default_of_a_late_field(owner):
+    specs = []
+    for late in (False, True):
+        module = with_mixin_over_base(
+            late, owner, {}, {"names": ("list[Name]",)}, names=["m"]
+        )
+        initialize(module)
+        specs.append(spec_of(module.Slot, "names"))
+        first = module.Slot()
+        first.names.append("n")
+        assert module.Slot().names == ["m"]
+
+    assert specs[0] == specs[1]
+
+
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_a_late_shared_type_on_a_mixin_over_a_base_is_refused(owner):
+    messages = []
+    for late in (False, True):
+        with pytest.raises(IncorrectUsageError) as exc:
+            initialize(
+                with_mixin_over_base(
+                    late,
+                    owner,
+                    {"x": ("Opens | None",)},
+                    {"x": ("PlainTime | None", None)},
+                )
+            )
+        messages.append(without_module(str(exc.value)))
+
+    assert "`Mixin`" in messages[0]
+    assert messages[0] == messages[1]
+
+
+@pytest.mark.parametrize("other_type", [None, str])
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_an_inherited_late_field_reads_the_module_of_the_base(owner, other_type):
+    fields = {"x": ("Opens | None", None)}
+    early = declare(False, owner, fields)
+    initialize(early)
+    late = declare(True, owner, fields)
+    other = build_module(
+        "other_module",
+        lambda module: add_class(module, "Night", late.Slot),
+        late=True,
+    )
+    del other.Opens
+    if other_type:
+        other.Opens = TypeAliasType("Opens", other_type)
+
+    domain = Domain(name="Late")
+    domain.register(other.Night)
+    domain.init(traverse=False)
+
+    assert spec_of(other.Night, "x") == spec_of(early.Slot, "x")
+    assert info_of(other.Night, "x") == info_of(early.Slot, "x")
+
+
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_a_registered_value_object_does_not_replace_a_late_shared_type(owner):
+    late = declare(True, owner, {"x": ("Opens | None", None)})
+    other = build_module("other_module", lambda module: None, late=True)
+    add_class(other, "Opens", ValueObject, {"lat": ("float",)})
+    domain = Domain(name="Late")
+    domain.register(other.Opens)
+    domain.register(late.Slot)
+    domain.init(traverse=False)
+
+    assert late.Slot.model_fields["x"].annotation == time | None
+
+
+def write_ratio(ratio) -> str:
+    return str(ratio)
+
+
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_a_late_shared_type_of_a_plain_class_takes_a_converter(owner):
+    x = ("Ratio", lambda: field(converter=Fraction, serializer=write_ratio))
+    specs = []
+    for late in (False, True):
+        module = declare(late, owner, {"x": x})
+        initialize(module)
+        specs.append(spec_of(module.Slot, "x"))
+        slot = module.Slot(x="2/4")
+        assert slot.x == Fraction(1, 2)
+        assert slot.to_dict()["x"] == "1/2"
+
+    assert specs[0] == specs[1]
+
+
+@pytest.mark.parametrize("owner", ["value object", "embedding value object"])
+def test_a_value_object_built_before_init_gets_the_late_field(owner):
+    late = declare(True, owner, {"x": ("Count | None", None)})
+    # Pydantic resolves the alias and completes the class at the first instance.
+    late.Slot(x=3)
+
+    initialize(late)
+
+    assert_no_alias(late.Slot)
+    assert late.Slot(x=3).x == 3
+    with pytest.raises(ValidationError) as exc:
+        late.Slot(x=True)
+    assert list(exc.value.messages) == ["x"]
+
+
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_a_late_time_role_fills_the_field(owner):
+    for late in (False, True):
+        module = declare(late, owner, {"x": ("Moment", lambda: timestamp(on="create"))})
+        domain = initialize(module)
+        with domain.domain_context():
+            slot = module.Slot()
+            domain.repository_for(module.Slot).add(slot)
+            assert isinstance(
+                domain.repository_for(module.Slot).get(slot.id).x, datetime
+            )

@@ -4,6 +4,7 @@ from datetime import datetime
 from datetime import time as PlainTime
 from decimal import Decimal
 from enum import Enum
+from fractions import Fraction
 from typing import Annotated
 
 from protean import Entity, ValueObject
@@ -42,3 +43,7 @@ type WorkEmail = Email
 type Tight = Annotated[Email, field(description="Tight")]
 type Key = Annotated[str, auto()]
 type Broken = Missing  # noqa: F821
+type Ratio = Fraction
+type Recursive = Recursive
+type NoMember = Color.BLUE
+type Failing = 1 / 0

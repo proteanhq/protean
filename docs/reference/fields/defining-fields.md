@@ -296,7 +296,9 @@ after the class. Protean then raises `IncorrectUsageError` at the first instance
 or at `domain.init()`, whichever comes first. A shared type with no `field()`,
 such as `type CustomerId = str`, can come after the class. `domain.init()`
 replaces it with its value and builds the same `FieldSpec` as for one declared
-before the class.
+before the class. Create instances after `domain.init()`. An instance created
+earlier skips the field's checks: a `type Quantity = int` field accepts `True`,
+and a `type Opens = time` field accepts a value with a UTC offset.
 
 A collection item takes the options of its shared type. The collection field
 takes the options of its own `field()`, so `field(default_factory=list)` on
