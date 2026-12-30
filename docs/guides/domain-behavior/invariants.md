@@ -181,9 +181,12 @@ keeps the key that the invariant raised, `quantity`. The refused item stays out 
 An item refused on its first join still waits, and it can join another order.
 
 When the `Order` constructor raises an error, Protean restores each child you
-passed to it. An item that another order holds stays with that order and keeps
-its field values. Protean also restores the children passed to the constructor of
-an entity. A change that your own constructor code makes to the other order stays.
+passed to it as a field value. An item that another order holds stays with that
+order and keeps its field values. Protean also restores the children passed to the
+constructor of an entity.
+
+Your own constructor code can also change the other order. A change to a field of
+that order stays, and so does an item added to it or removed from it.
 
 An entity held by another entity waits too. Its `post` invariants first run when
 the outermost entity joins the aggregate.

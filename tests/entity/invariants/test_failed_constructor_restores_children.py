@@ -132,11 +132,17 @@ class Shipment(Aggregate):
     cap: int = 10
     pallets: list["Pallet"] = field(default_factory=list)
 
-    def __init__(self, *, refuse=False, weigh=False, extra=None, **values):
+    def __init__(self, *, refuse=False, weigh=False, extra=None, source=None, **values):
         if weigh:
             values["pallets"][0].weight = 99
             values["pallets"][0].boxes[0].size = 99
+        if source is not None:
+            source.cap = 5
+            source.remove_pallets(values["pallets"][0])
+            source.add_pallets(Pallet(weight=7))
         if extra is not None:
+            if weigh:
+                extra.weight = 99
             values["pallets"] = [*values["pallets"], extra]
         super().__init__(**values)
         if refuse:
@@ -437,6 +443,29 @@ class TestAnOverriddenInit:
         for each in (pallet, extra):
             assert each._root is first
             assert each.shipment is first
+
+    def test_a_pallet_under_another_name_keeps_an_earlier_change(self):
+        pallet, extra = Pallet(boxes=[PalletBox()]), Pallet()
+        first = Shipment(pallets=[pallet, extra])
+
+        with pytest.raises(ValidationError) as exc:
+            Shipment(cap=0, weigh=True, extra=extra, pallets=[pallet])
+        assert set(exc.value.messages) == {"cap"}
+
+        assert pallet.weight == 1
+        assert extra.weight == 99
+        assert extra._root is first
+
+    def test_a_change_to_the_other_shipment_stays(self):
+        pallet = Pallet()
+        first = Shipment(pallets=[pallet])
+
+        with pytest.raises(ValidationError) as exc:
+            Shipment(cap=0, source=first, pallets=[pallet])
+        assert set(exc.value.messages) == {"cap"}
+
+        assert first.cap == 5
+        assert [each.weight for each in first.pallets] == [7]
 
     def test_a_held_box_stays_with_its_pallet(self):
         box = PalletBox()

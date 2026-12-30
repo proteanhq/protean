@@ -563,9 +563,11 @@ class _EntityMetaclass(ElementModelMetaclass):
         def __call__(cls, *args: Any, **kwargs: Any) -> Any:
             """Build an entity, and restore the children passed to it when the call raises.
 
-            The call includes an ``__init__`` override. A change that the override
-            makes to a child before ``super().__init__()`` is undone, and so is the
-            link to the new entity when the override raises after it.
+            The call includes an ``__init__`` override. A child passed as the
+            keyword of its ``HasOne`` or ``HasMany`` field takes back the links and
+            field values it had before the override ran. A child that the override
+            receives under another name takes back those it had when the override
+            passed it to ``super().__init__()``.
             """
             children = _SuppliedChildren()
             children.capture(_split_association_values(cls, kwargs)[1])
