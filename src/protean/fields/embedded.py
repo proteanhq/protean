@@ -44,10 +44,15 @@ class _ShadowField(Field):
     def stored_required(self) -> bool:
         """Whether the stored value must be present.
 
-        True only when the owning value object field and the inner field are
-        both required, because an unset optional value object leaves every
-        column empty. ``required`` stays the inner field's flag.
+        True only when the inner field is required and the owning value object
+        field is required and refuses ``None``, because an owner that holds
+        ``None`` leaves every column empty. ``required`` stays the inner
+        field's flag.
         """
+        from protean.fields.resolved import ResolvedField, accepts_none  # noqa: PLC0415
+
+        if isinstance(self.owner, ResolvedField) and accepts_none(self.owner):
+            return False
         return bool(self.owner.required and self.field_obj.required)
 
     @override

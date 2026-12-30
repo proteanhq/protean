@@ -14,7 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Column, create_engine, text
+from sqlalchemy import Column, create_engine, inspect, text
 from sqlalchemy.dialects.postgresql import JSONB
 
 from protean import (
@@ -50,7 +50,12 @@ from protean.utils.reflection import fields
 from tests.docs.support import load_example
 from tests.shared import MSSQL_URI, POSTGRES_URI, provider_adapter
 from tests.support.anchors import anchors, declared_ids, headings, slug, unfenced_lines
-from tests.support.migrations import execute, fresh_database, make_project
+from tests.support.migrations import (
+    execute,
+    fresh_database,
+    make_project,
+    unique_constraints,
+)
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -1400,6 +1405,9 @@ class TestReplaceAUniqueDict:
 
         # `check` exits with an error when a column or its nullability differs.
         project.run_ok("check")
+        assert unique_constraints(f"sqlite:///{tmp_path / 'shop.db'}", "shop") == {
+            "shop_opens_mon_opens_tue_key": ["opens_mon", "opens_tue"]
+        }
         expected = {"1": {"mon": 9, "tue": 10}}
         if not required:
             expected["2"] = None
@@ -1591,3 +1599,109 @@ class TestRewriteOfDatetimeText:
 
         with pytest.raises(ValidationError, match="slots"):
             repository.add(meeting_cls(slots=[self.NINE]))
+
+
+class TestAUniqueValueObjectConstraint:
+    HEADING = "\n## A unique value object gets a database constraint\n"
+    CONSTRAINT = "contact_phone_country_code_phone_number_key"
+    COLUMNS = ("phone_country_code", "phone_number")
+
+    def _section(self) -> str:
+        section = _page().split(self.HEADING)[1]
+        return section[: section.index("\n---\n")]
+
+    def _project(self, tmp_path, monkeypatch, provider, url, phone_columns):
+        project = make_project(
+            tmp_path,
+            monkeypatch,
+            {"default": {"provider": provider, "database_uri": url}},
+        )
+        project.copy_model(MIGRATION_MODELS / "contact_with_unique_phone.py")
+        execute(
+            url,
+            "CREATE TABLE contact (id VARCHAR(36) NOT NULL PRIMARY KEY, "
+            f"{phone_columns}, _version INTEGER)",
+        )
+        project.run_ok("init")
+        return project
+
+    def _migrate(self, project):
+        assert 'protean db migrate -m "unique phone"' in self._section()
+        return project.run_ok("migrate", "-m", "unique phone")
+
+    @pytest.mark.sqlite
+    def test_the_revision_creates_the_constraint(self, tmp_path, monkeypatch):
+        url = f"sqlite:///{tmp_path / 'contacts.db'}"
+        project = self._project(
+            tmp_path,
+            monkeypatch,
+            "sqlite",
+            url,
+            "phone_country_code VARCHAR(4), phone_number VARCHAR(15)",
+        )
+        execute(url, "INSERT INTO contact VALUES ('1', '91', '1', 0)")
+        self._migrate(project)
+        project.run_ok("upgrade")
+
+        project.run_ok("check")
+        assert self.CONSTRAINT in self._section()
+        assert unique_constraints(url, "contact") == {
+            self.CONSTRAINT: list(self.COLUMNS)
+        }
+
+    @pytest.mark.sqlite
+    def test_the_revision_for_a_pickled_column(self, tmp_path, monkeypatch):
+        """The page says that it drops the column and creates the constraint."""
+        url = f"sqlite:///{tmp_path / 'contacts.db'}"
+        project = self._project(
+            tmp_path, monkeypatch, "sqlite", url, "phone BLOB UNIQUE"
+        )
+        self._migrate(project)
+        (revision,) = project.versions()
+        text = revision.read_text(encoding="utf-8")
+        upgrade = text[text.index("def upgrade()") : text.index("def downgrade()")]
+
+        assert "drop_column('phone')" in upgrade.replace('"', "'")
+        assert self.CONSTRAINT in upgrade
+
+    @pytest.mark.mssql
+    def test_the_steps_on_sql_server(self, tmp_path, monkeypatch):
+        (block,) = re.findall(
+            r"^ +```python\n(.*?)^ +```$", self._section(), re.DOTALL | re.MULTILINE
+        )
+        (command,) = re.findall(r"`alembic (.+?)`", self._section())
+        with fresh_database(MSSQL_URI) as url:
+            project = self._project(
+                tmp_path,
+                monkeypatch,
+                "mssql",
+                url,
+                "phone_country_code VARCHAR(4), phone_number VARCHAR(15)",
+            )
+            execute(url, "INSERT INTO contact VALUES ('1', '91', '1', 0)")
+            result = self._migrate(project)
+            assert "No changes detected; no migration written." in result.output
+
+            project.alembic(*shlex.split(command))
+            (revision,) = project.versions()
+            head = revision.read_text(encoding="utf-8").split("def upgrade()")[0]
+            revision.write_text(head + textwrap.dedent(block), encoding="utf-8")
+
+            project.run_ok("upgrade")
+            assert self._unique_columns(url) == self.COLUMNS
+            project.run_ok("downgrade", "-1")
+            assert self._unique_columns(url) == ()
+
+    def _unique_columns(self, url) -> tuple[str, ...]:
+        """Return the columns of the constraint, which SQL Server lists as an index."""
+        engine = create_engine(url)
+        try:
+            indexes = inspect(engine).get_indexes("contact")
+        finally:
+            engine.dispose()
+        return tuple(
+            column
+            for index in indexes
+            if index["name"] == self.CONSTRAINT
+            for column in index["column_names"]
+        )

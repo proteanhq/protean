@@ -259,6 +259,64 @@ the value object field on the aggregate, entity or projection itself with
 Two tickets can share a row or a number. Saving a second ticket with the same
 row and number raises `ValidationError`.
 
+When a value object has two or more fields that are not `@computed`, a SQL
+database holds a `UNIQUE` constraint over their columns, here `seat_row` and
+`seat_number`. A value object with one such field gets a unique column. A
+[custom database model](../../guides/change-state/database-models.md) that
+declares this one column without renaming it must set `unique=True` on it. A
+value object with no such field gets no constraint, and the repository check
+alone applies.
+
+When two saves of the same value run at once, both can pass the repository's
+check. The database then refuses the second, and the save raises
+`TransactionError`. The memory and Elasticsearch databases have the repository
+check alone. On SQL Server, a value that differs from a stored one only in letter
+case also raises `TransactionError`, as
+[String columns used as keys](../adapters/database/mssql.md#string-columns-used-as-keys)
+explains.
+
+A concrete aggregate, entity or projection can declare `unique=True` on a value
+object field only when every field of the value object that is not `@computed`
+fits in the constraint. `domain.init()` raises `IncorrectUsageError`, on every
+database, when one of these fields:
+
+- accepts `None`. SQL databases differ on whether two values with an empty column
+  are equal. `code: str | None = field(max_length=5, default="a")` accepts `None`
+  too. `code: str = field(max_length=5, default="a")` passes.
+- holds another value object, a dict, a list or a set.
+- is annotated `str` and has no `max_length`.
+- is annotated with a class whose `serializer` returns `str`. Such a field takes no
+  `max_length`.
+
+MySQL, MariaDB and SQL Server cannot index a column with no bounded length.
+Protean generates such a column for these fields:
+
+- a `bytes` field
+- a `Text` or `Identifier` field with no `max_length`
+- a `String` field with `max_length=None`
+- an Enum field with `str` values
+
+When a unique value object has one of these fields, Protean raises
+`IncorrectUsageError` as it builds the element's model for one of these databases.
+To use the field, declare a bounded type for its column, such as `VARBINARY(n)` for
+`bytes`, in a [custom database model](../../guides/change-state/database-models.md).
+[MySQL](../adapters/database/mysql.md#string-columns-used-as-keys) and
+[SQL Server](../adapters/database/mssql.md#string-columns-used-as-keys) list their
+other limits.
+
+PostgreSQL allows 32 columns in a key. It refuses to store a value
+whose key is over 2704 bytes, and the save raises `TransactionError`.
+
+The error from `domain.init()` names the field and the value object's field. When a
+value object needs such a field, move the fields that identify the value into a
+value object of their own, and declare `unique=True` on that one.
+
+The value object field itself can accept `None`, as in
+`seat: Seat | None = field(unique=True)`, with or without `default=None`.
+SQLite, PostgreSQL, MySQL and MariaDB store any number of records with no value.
+SQL Server stores one, because it counts two `NULL` values as equal in a unique
+constraint.
+
 [Persist Aggregates](../../guides/change-state/persist-aggregates.md) shows how a
 repository saves an aggregate.
 
@@ -657,7 +715,7 @@ class Product(Aggregate):
 | `converter`, `serializer` | A [plain class](defining-fields.md#legal-field-types), which needs both. See [Converter and serializer](custom-fields.md#converter-and-serializer) |
 | `identifier` | `str`, `int`, `UUID` |
 | `default`, `default_factory` | Any type except a child entity, which takes the narrower set below |
-| [`unique`](#unique) | Any type except a child entity. `domain.init()` refuses it later on a dict field of a concrete aggregate, entity or projection |
+| [`unique`](#unique) | Any type except a child entity. On a concrete aggregate, entity or projection, `domain.init()` refuses it later on a dict field, and on a value object field that no constraint can cover |
 | `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type |
 | [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal`, a `NewType` and a class with a `converter` and a `serializer` |
 

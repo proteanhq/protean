@@ -15,9 +15,11 @@ from protean.adapters.database.memory import MemoryDatabase
 from protean.port.database import DatabaseCapabilities
 from tests.support.migrations import (
     PRODUCT,
+    PRODUCT_WITH_PHONE,
     PRODUCT_WITH_PRICE,
     PRODUCT_WITH_SKU,
     PRODUCT_WITH_UNIQUE_CODE,
+    PRODUCT_WITH_UNIQUE_PHONE,
     PRODUCT_WITH_UNIQUE_SKU,
     PRODUCT_WITH_UNIQUE_SKU_AND_CODE,
     PRODUCT_WITH_UNIQUE_SKU_AND_DESC_INDEX,
@@ -535,6 +537,27 @@ class TestUniqueConstraintNames:
         assert_check_is_clean(project)
         result = project.run_ok("migrate", "-m", "nothing")
         assert "No changes detected; no migration written." in result.output
+
+    def test_a_value_object_that_becomes_unique(self, project, database):
+        project.write(PRODUCT_WITH_PHONE)
+        project.run_ok("init")
+        project.run_ok("migrate", "-m", "initial")
+        project.run_ok("upgrade")
+        assert unique_constraints(sqlite_url(database), "product") == {}
+
+        project.write(PRODUCT_WITH_UNIQUE_PHONE)
+        project.run_ok("migrate", "-m", "unique phone")
+        project.run_ok("upgrade")
+
+        assert unique_constraints(sqlite_url(database), "product") == {
+            "product_phone_country_code_phone_number_key": [
+                "phone_country_code",
+                "phone_number",
+            ]
+        }
+        assert_check_is_clean(project)
+        project.run_ok("downgrade", "-1")
+        assert unique_constraints(sqlite_url(database), "product") == {}
 
     def test_the_downgrade_drops_the_constraint(self, project, database):
         migrate_unique_sku(project)

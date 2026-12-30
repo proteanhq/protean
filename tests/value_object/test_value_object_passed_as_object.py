@@ -23,12 +23,12 @@ class Address(ValueObject):
 
 
 class Email(ValueObject):
-    address: str | None = field(max_length=254, default=None)
+    address: str = field(max_length=254)
 
 
 class Phone(ValueObject):
-    country_code: str | None = field(max_length=4, default=None)
-    number: str | None = field(max_length=15, default=None)
+    country_code: str = field(max_length=4)
+    number: str = field(max_length=15)
 
 
 class Order(Aggregate):

@@ -40,7 +40,7 @@ class Address(ValueObject):
 
 
 class Email(ValueObject):
-    address: str | None = field(max_length=254, default=None)
+    address: str = field(max_length=254)
 
 
 class Tag(ValueObject):
@@ -910,7 +910,7 @@ class TestDeferredFieldCallChecks:
             email: "Mailbox" = field(unique=True)
 
         class Mailbox(ValueObject):
-            address: str
+            address: str = field(max_length=254)
 
         test_domain.register(Customer)
         test_domain.register(Mailbox)
@@ -946,7 +946,7 @@ class TestInheritedDeferredFieldCall:
             pass
 
         class Destination(ValueObject):
-            city: str
+            city: str = field(max_length=50)
 
         test_domain.register(Order)
         test_domain.register(Destination)
@@ -965,7 +965,7 @@ class TestInheritedDeferredFieldCall:
             pass
 
         class Destination(ValueObject):
-            city: str
+            city: str = field(max_length=50)
 
         test_domain.register(Order)
         test_domain.register(RushOrder)

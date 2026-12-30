@@ -356,6 +356,23 @@ class Invoice(Aggregate):
     list_price: Price
 
 
+class Phone(ValueObject):
+    country_code: str = field(max_length=4)
+    number: str = field(max_length=15)
+
+
+class Email(ValueObject):
+    address: str = field(max_length=100)
+
+
+class UniquePhone(Aggregate):
+    phone: Phone | None = field(unique=True, default=None)
+
+
+class UniqueEmail(Aggregate):
+    email: Email = field(unique=True)
+
+
 # A class split off for another set of options keeps the golden key of the
 # class it split from.
 GOLDEN_NAMES = {CounterWithIndex: "Counter", StringSizedKeys: "SizedKeys"}
@@ -449,6 +466,7 @@ CASES = [
         {CounterWithIndex: CounterWithIndexModel},
     ),
     ("value_object_nullability", UUID_DOMAIN, [Invoice], {}),
+    ("unique_value_objects", UUID_DOMAIN, [UniquePhone, UniqueEmail], {}),
     (
         "postgresql_elements",
         UUID_DOMAIN,
