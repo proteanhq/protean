@@ -278,10 +278,10 @@ def _links(
 ) -> Mapping[str, str]:
     """Return the attribute that holds each link of a reference, keyed by domain name.
 
-    The link that the entity's own ``Reference`` holds is ``<field>_<linked
-    attribute>``. A generated reference in an IR that records no ``links`` has
-    that link too. When *other*, its entry in the other IR, records several links,
-    it also has those, because nothing shows that they are new.
+    A reference with no recorded ``links`` gets one link, ``<field>_<linked
+    attribute>``, even when the entity declares it with a ``referenced_as``. When
+    *other*, its entry in the other IR, records several links, a generated
+    reference also gets those, because nothing shows that they are new.
     """
     links: Mapping[str, str] | None = entry.get("links")
     if links:

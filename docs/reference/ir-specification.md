@@ -350,10 +350,11 @@ names that differ from the defaults, sorted by key, such as
 such a name. The key is absent when no stored name differs.
 
 The key and the default name of the link to a parent depend on the parent's
-field that holds the child. The `links` map of the child's `Reference` lists
-each key with the attribute that holds the link
-([Field attributes](#field-attributes)). For an `Order` with the identifier
-`order_code`:
+field that holds the child. When Protean adds the child's `Reference`, its `links`
+map lists each key with the attribute that holds the link
+([Field attributes](#field-attributes)). A `Reference` that the child declares has
+no `links` map. For an `Order` with the identifier `order_code`, and an `Item` that
+declares no `Reference`:
 
 | Field of `Order` | Key | Default name |
 |------------------|-----|--------------|

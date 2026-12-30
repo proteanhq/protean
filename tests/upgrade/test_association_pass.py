@@ -591,6 +591,35 @@ class TestAssociations:
                 'items_too: list["Item"] = field(via="oref", default_factory=list)'
             )
 
+    @pytest.mark.parametrize(
+        ("second", "left"),
+        [
+            ('extras = HasMany("Item")', False),
+            ('if True:\n        extras = HasMany("Item")', True),
+        ],
+    )
+    def test_a_second_field_in_an_if_block_does_not_free_an_indexed_link(
+        self, tmp_path, second, left
+    ):
+        text = _case("special_item.py").replace(
+            'specials = HasMany("Special")',
+            f'items_too = HasMany("Item", via="oref")\n    {second}',
+        )
+        text = text.replace('    items = HasMany("Item")\n', "")
+        text = text.replace(
+            "sku = String", "oref = String(max_length=5)\n    sku = String", 1
+        )
+        text = text.replace(
+            "@d.entity(part_of=Order)\nclass Item",
+            '@d.entity(part_of=Order, indexes=[Index("oref")])\nclass Item',
+        ).replace("import Domain", "import Domain, Index")
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.has("oref = String(max_length=5)") == left
+        if left:
+            assert "Name `order_id` in the index" in result.left("oref = ")
+
     def test_a_link_to_an_unsettled_identifier_is_left(self, tmp_path):
         result = _shop(tmp_path, "identifier_unsettled.py")
 
