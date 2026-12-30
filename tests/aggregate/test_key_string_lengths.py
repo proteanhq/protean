@@ -7,7 +7,7 @@ import pytest
 
 from protean import Aggregate, Command, Domain, Entity, Event, Index, ValueObject
 from protean.core.aggregate import BaseAggregate, apply
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.domain.context import has_domain_context
 from protean.exceptions import ConfigurationError, IncorrectUsageError, ValidationError
 from protean.fields import Auto, Identifier, String, Text, auto, field
@@ -918,7 +918,7 @@ class TestIndexKeyStrings:
         class Article(Aggregate):
             body: str | None = None
 
-        ArticleCopy = value_object_from_entity(Article)
+        ArticleCopy = _value_object_from_entity(Article)
 
         class Archive(Aggregate, indexes=[Index("article__body")]):
             article = ValueObjectField(ArticleCopy)

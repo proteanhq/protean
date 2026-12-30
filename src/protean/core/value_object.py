@@ -560,7 +560,7 @@ class BaseValueObject(
 
     @classmethod
     def _rebind_fields(cls) -> None:
-        # ``value_object_from_entity`` keeps a projected ``ValueObject`` or
+        # ``_value_object_from_entity`` keeps a projected ``ValueObject`` or
         # ``HasMany`` field as its descriptor, which holds no field info.
         for fname, field in getattr(cls, _FIELDS, {}).items():
             if isinstance(field, ResolvedField) and not field.computed:
@@ -837,8 +837,7 @@ def _resolved_target[T](
 ) -> type[T]:
     """Return ``target``, or raise ``IncorrectUsageError`` while it is a name string."""
     # A projection can run before ``domain.init()`` replaces a string target
-    # with its class: a ``value_object_from_entity()`` call at import time, or
-    # a ``ValueObjectFromEntity`` field in a class body.
+    # with its class.
     if isinstance(target, str):
         raise IncorrectUsageError(
             f"Cannot project {entity_cls.__name__}.{key}: its target "
@@ -863,7 +862,7 @@ def _project_association(
     Raises ``IncorrectUsageError`` when the field's target is still a name
     string that the domain has not resolved to a class.
     """
-    child_vo_cls = value_object_from_entity(
+    child_vo_cls = _value_object_from_entity(
         _resolved_target(entity_cls, key, value, value.to_cls)
     )
     # The Protean mypy plugin types ``ValueObject(X)`` as ``X | None``, which
@@ -1168,15 +1167,14 @@ def project_resolved_names(cls: type[BaseValueObject]) -> bool:
     return bool(changed)
 
 
-def value_object_from_entity(
+def _value_object_from_entity(
     entity_cls: type[Any],
     name: str | None = None,
     exclude: set[str] | None = None,
 ) -> type[BaseValueObject]:
     """Create a value object class whose fields mirror ``entity_cls``.
 
-    Commands and events use the class to carry an entity's fields without a
-    hand-copied field list.
+    A fact event class holds each child entity as an object of such a class.
 
     Args:
         entity_cls: The entity or aggregate class to project.

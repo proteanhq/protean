@@ -29,7 +29,6 @@ from protean.core.entity import (
     BaseEntity,
     _add_to_open_writes,
     _ApplyRun,
-    _bind_association_methods,
     _bind_reference_shadows,
     _EntitySnapshot,
     _EntityState,
@@ -48,7 +47,7 @@ from protean.core.value_object import (
     _project_resolved_field,
     _projected_info,
     _Projection,
-    value_object_from_entity,
+    _value_object_from_entity,
 )
 from protean.exceptions import (
     ConfigurationError,
@@ -172,11 +171,6 @@ def _takes_identity_from_caller(cls: type["BaseAggregate"], id_field_name: str) 
     )
 
 
-def _dropped_helper(*args: Any, **kwargs: Any) -> None:
-    """Accept any arguments and do nothing, in place of a reserved association's helper during replay."""
-    return
-
-
 class _DroppedChildList:
     """Stand in for a reserved name during replay, and drop the list calls that change it.
 
@@ -193,8 +187,10 @@ class _DroppedChildList:
     def __init__(self, aggregate_cls: type, name: str) -> None:
         self._name = f"{aggregate_cls.__name__}.{name}"
 
-    append = extend = remove = pop = clear = staticmethod(_dropped_helper)
-    __delitem__ = staticmethod(_dropped_helper)
+    def _drop(self, *args: Any, **kwargs: Any) -> None:
+        return
+
+    append = extend = remove = pop = clear = __delitem__ = _drop
 
     def __iadd__(self, items: Any) -> typing.Self:
         return self
@@ -370,7 +366,7 @@ class BaseAggregate(BaseEntity):
     | ``stream_category`` | ``str`` | Class name in snake case | The stream category of the aggregate's events and commands. Registration adds the ``<domain name>::`` prefix. |
     | ``limit`` | ``int`` | ``100`` | The number of records a query returns when it sets no limit. ``None`` or a negative value removes the limit. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this aggregate. |
-    | ``reserved`` | ``tuple`` of ``str`` | ``()`` | Names of removed fields that no field may use again. Registration raises ``IncorrectUsageError`` when a declared field uses one. On an event-sourced aggregate, ``protean ir diff`` rates the removal of a reserved field as safe. Replay drops an assignment to a reserved name, a call to its ``add_<name>`` or ``remove_<name>`` helper, and a list call that changes it, such as ``append`` or ``remove``, with the child entities those calls would add. |
+    | ``reserved`` | ``tuple`` of ``str`` | ``()`` | Names of removed fields that no field may use again. Registration raises ``IncorrectUsageError`` when a declared field uses one. On an event-sourced aggregate, ``protean ir diff`` rates the removal of a reserved field as safe. Replay drops an assignment to a reserved name and a list call that changes it, such as ``append`` or ``remove``, with the child entities the call would add. |
 
     Args:
         *args: Not accepted. A positional argument raises ``TypeError``.
@@ -525,7 +521,6 @@ class BaseAggregate(BaseEntity):
             # holds. The copy's references to itself then name another object.
             copied._root = copied
             copied._owner = copied
-            _bind_association_methods(copied)
         return copied
 
     @override
@@ -770,14 +765,12 @@ class BaseAggregate(BaseEntity):
         """Apply ``event`` during replay and increment ``_version`` by one.
 
         ``_replaying`` is set while the ``@apply`` handler runs. An assignment
-        to a reserved name is then dropped instead of raising. So is a call to
-        the ``add_<name>`` or ``remove_<name>`` helper of a reserved
-        association, along with any child entities it would have added. So are
+        to a reserved name is then dropped instead of raising. So are
         ``append``, ``extend``, ``+=``, ``remove``, ``pop``, ``clear`` and
-        ``del`` on a reserved name. A handler that reads, compares or reorders
-        the list raises, and so do ``get_one_from_<name>`` and
-        ``filter_<name>``. The live ``raise_`` path does not set the flag, so a
-        live write, list call or helper call on a reserved name still raises.
+        ``del`` on a reserved name, along with any child entities they would
+        have added. A handler that reads, compares or reorders the list raises.
+        The live ``raise_`` path does not set the flag, so a live write or list
+        call on a reserved name still raises.
 
         ``_replaying`` gets its previous value back when the handler returns
         or raises, so a nested ``_apply`` leaves the outer handler in replay
@@ -801,21 +794,16 @@ class BaseAggregate(BaseEntity):
         # any attribute name on every aggregate.
         def __getattr__(self, name: str) -> Any:
             # Python calls this only after normal lookup fails, so live fields
-            # and the ``add_``/``remove_`` helpers bound for a real association
             # never reach it. Pydantic private attributes (``_version``,
             # ``_state``, ``_replaying``) do reach it on every read, so the
             # check for a leading underscore comes first to keep that path
             # cheap.
             #
-            # During replay only, the ``add_<name>`` and ``remove_<name>``
-            # helpers of a reserved (removed) association become no-ops, much
-            # as ``__setattr__`` drops an assignment to a reserved name. Child
-            # entities those calls would have added are dropped with them.
-            # ``get_one_from_``/``filter_`` still raise: a handler that reads a
-            # removed collection depends on it. A method the class itself
-            # defines under such a name is found by normal lookup and still
-            # runs. The reserved name itself returns a stand-in that drops the
-            # calls that add or remove a child and refuses to be read.
+            # During replay only, a reserved (removed) name returns a stand-in
+            # that drops the calls that add or remove a child, much as
+            # ``__setattr__`` drops an assignment to the name. The stand-in
+            # refuses to be read, because a handler that reads a removed
+            # collection depends on it.
             #
             # The replay flag is read straight from the private-attribute dict,
             # not through ``getattr``, so a half-built instance (no
@@ -825,13 +813,12 @@ class BaseAggregate(BaseEntity):
                     private = object.__getattribute__(self, "__pydantic_private__")
                 except AttributeError:
                     private = None
-                if private and private.get("_replaying", False):
-                    reserved = type(self).meta_.reserved
-                    prefix, _, rest = name.partition("_")
-                    if prefix in ("add", "remove") and rest in reserved:
-                        return _dropped_helper
-                    if name in reserved:
-                        return _DroppedChildList(type(self), name)
+                if (
+                    private
+                    and private.get("_replaying", False)
+                    and name in type(self).meta_.reserved
+                ):
+                    return _DroppedChildList(type(self), name)
             return super().__getattr__(name)
 
     @classmethod
@@ -886,7 +873,6 @@ class BaseAggregate(BaseEntity):
         aggregate.__dict__.update(starting_values(cls))
 
         _init_reference_shadows(aggregate)
-        _bind_association_methods(aggregate)
         bind_fields(aggregate)
 
         aggregate._discover_invariants()
@@ -1087,7 +1073,7 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
     call.
     """
     if element_cls.element_type == DomainObjects.ENTITY:
-        vo_cls = value_object_from_entity(element_cls)
+        vo_cls = _value_object_from_entity(element_cls)
         return ValueObject(value_object_cls=vo_cls)
 
     annotations: dict[str, Any] = {}
@@ -1304,9 +1290,9 @@ def _normalize_reserved_names(aggregate_cls: type["BaseAggregate"]) -> None:
         IncorrectUsageError: When a reserved name is not a string, cannot be a
             field name, or is declared as a live field.
     """
-    # Replay drops assignments to reserved names, list calls that change them
-    # and calls to their ``add_`` and ``remove_`` helpers (see ``_apply``,
-    # ``BaseEntity.__setattr__`` and ``BaseAggregate.__getattr__``).
+    # Replay drops assignments to reserved names and list calls that change them
+    # (see ``_apply``, ``BaseEntity.__setattr__`` and
+    # ``BaseAggregate.__getattr__``).
     reserved = aggregate_cls.meta_.reserved
     if isinstance(reserved, str):
         reserved = (reserved,)
@@ -1547,8 +1533,9 @@ class _SaveInsideAtomicChangeError(IncorrectUsageError):
 def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
     """Raise ``IncorrectUsageError`` when ``entity_obj``'s aggregate is inside an open ``atomic_change`` block or write.
 
-    A write is open while its ``pre`` invariants run. A ``HasOne`` assignment, an
-    ``add_<name>`` call and a ``remove_<name>`` call are open until they return.
+    A write is open while its ``pre`` invariants run. A ``HasOne`` assignment is
+    open until it returns, and a change to a child list is open while its ``post``
+    invariants run too.
 
     A projection, or an entity saved on its own, has no aggregate, so it passes.
     """

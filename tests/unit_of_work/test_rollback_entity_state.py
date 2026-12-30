@@ -413,8 +413,6 @@ class TestRetryAfterRollback:
             order.lines.append(line_c)
             _add(order)
             line_c.name = "c2"
-            order.add_lines(line_c)
-            assert line_c.id in order._temp_cache["lines"].updated
             raise RuntimeError("abort")
 
         _add(order)

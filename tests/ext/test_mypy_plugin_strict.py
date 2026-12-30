@@ -29,6 +29,7 @@ _STRICT_FIXTURES = [
     "strict_handle_any.py",
     "strict_queryset_self.py",
     "strict_multi_target_assignment.py",
+    "strict_removed_child_methods.py",
     "strict_sample.py",
     "strict_database_model_projection.py",
     "decorator_strict.py",

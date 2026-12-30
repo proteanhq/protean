@@ -25,7 +25,7 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
@@ -1159,7 +1159,7 @@ class TestProjectedElements:
 
     @pytest.mark.parametrize("source", [Voucher, Order])
     def test_value_object_from_entity_converts_and_serializes(self, source):
-        copy = value_object_from_entity(source, exclude={"number"})
+        copy = _value_object_from_entity(source, exclude={"number"})
         held = copy(coupon="SAVE10")
         assert held.coupon == CouponCode("SAVE10")
         assert held.to_dict()["coupon"] == "SAVE10"
@@ -1169,7 +1169,7 @@ class TestProjectedElements:
             CouponCode,
             field(converter=make_coupon, serializer=dump_coupon, unique=True),
         )
-        copy = value_object_from_entity(source)
+        copy = _value_object_from_entity(source)
         assert copy(coupon="SAVE10").coupon == CouponCode("SAVE10")
         assert copy(coupon="SAVE10").to_dict()["coupon"] == "SAVE10"
         assert copy().coupon is None

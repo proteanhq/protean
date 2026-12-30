@@ -202,7 +202,7 @@ class TestViaInAssociationField:
         assert all(c.isbn == book.isbn for c in retrieved_book.comments)
 
         comment3 = Comment(content="Additional test comment")
-        retrieved_book.add_comments(comment3)
+        retrieved_book.comments.append(comment3)
         book_repo.add(retrieved_book)
 
         final_book = book_repo.get(book.isbn)

@@ -24,10 +24,10 @@ from protean import (
     Event,
     Index,
     Projection,
-    value_object_from_entity,
 )
 from protean.cli import app
 from protean.cli.ir import EXIT_DIFF_NON_BREAKING
+from protean.core.value_object import _value_object_from_entity
 from protean.fields import Auto, Custom, auto
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
@@ -298,7 +298,7 @@ class TestGeneratedSchemas:
         jsonschema.validate(payload, generate_schemas(ir)[fqn(fact_cls)])
 
     def test_a_value_object_built_from_an_entity_types_its_copy_of_the_added_id(self):
-        copy_cls = value_object_from_entity(Address)
+        copy_cls = _value_object_from_entity(Address)
         with _domain("integer", Customer, Address, copy_cls) as domain:
             ir = domain.to_ir()
             with domain.domain_context():

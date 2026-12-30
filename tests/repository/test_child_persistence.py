@@ -201,15 +201,15 @@ def _edit(post, comment):
     comment.content = "changed"
 
 
-def _edit_then_add(post, comment):
+def _edit_then_assign(post, comment):
     comment.content = "changed"
-    post.add_comments(comment)
+    post.comments = [comment]
 
 
 def _remove_then_edit_then_add(post, comment):
-    post.remove_comments(comment)
+    post.comments.remove(comment)
     comment.content = "changed"
-    post.add_comments(comment)
+    post.comments.append(comment)
 
 
 def _load_wheel(wheel_id):
@@ -236,13 +236,13 @@ def _writes_of_save(monkeypatch, repo, aggregate):
 @pytest.mark.usefixtures("db")
 class TestHasManyWriteCount:
     @pytest.mark.parametrize(
-        "change", [_edit, _edit_then_add, _remove_then_edit_then_add]
+        "change", [_edit, _edit_then_assign, _remove_then_edit_then_add]
     )
     def test_an_edited_child_is_written_once(self, test_domain, monkeypatch, change):
-        """A save writes an edited stored child once, whether or not it is added again (#3062)."""
+        """A save writes an edited stored child once, whether or not it is given again (#3062)."""
         post_repo = test_domain.repository_for(Post)
         post = Post(title="Test Post", slug="test-post", content="Do Re Mi Fa")
-        post.add_comments(Comment(content="original"))
+        post.comments.append(Comment(content="original"))
         post_repo.add(post)
 
         post = post_repo.get(post.id)
@@ -260,7 +260,7 @@ class TestHasManyWriteCount:
     def test_each_edited_child_is_written_once(self, test_domain, monkeypatch):
         post_repo = test_domain.repository_for(Post)
         post = Post(title="Test Post", slug="test-post", content="Do Re Mi Fa")
-        post.add_comments([Comment(content=name) for name in ("a", "b", "c")])
+        post.comments.extend([Comment(content=name) for name in ("a", "b", "c")])
         post_repo.add(post)
 
         post = post_repo.get(post.id)
@@ -277,18 +277,20 @@ class TestHasManyWriteCount:
             by_content["c"].id: "c",
         }
 
-    def test_a_moved_child_added_again_is_written_once(self, test_domain, monkeypatch):
-        """A child moved to another field, edited and added there again gets one write (#3062)."""
+    def test_a_moved_child_assigned_again_is_written_once(
+        self, test_domain, monkeypatch
+    ):
+        """A child moved to another field, edited and assigned there again gets one write (#3062)."""
         wagon_repo = test_domain.repository_for(Wagon)
         wagon = Wagon(fitted=[Wheel(name="original")])
         wagon_repo.add(wagon)
 
         wagon = wagon_repo.get(wagon.id)
         wheel = wagon.fitted[0]
-        wagon.remove_fitted(wheel)
-        wagon.add_spare(wheel)
+        wagon.fitted.remove(wheel)
+        wagon.spare.append(wheel)
         wheel.name = "changed"
-        wagon.add_spare(wheel)
+        wagon.spare = [wheel]
         writes = _writes_of_save(monkeypatch, wagon_repo, wagon)
 
         assert writes == {wheel.id: 1}
@@ -307,42 +309,17 @@ class TestHasManyWriteCount:
         wagon = wagon_repo.get(wagon.id)
         wheel = wagon.fitted[0]
         copy = _load_wheel(wheel.id)
-        wagon.remove_fitted(wheel)
-        wagon.add_spare(wheel)
+        wagon.fitted.remove(wheel)
+        wagon.spare.append(wheel)
         copy.name = "changed"
-        wagon.add_spare(copy)
+        wagon.spare.remove(wheel)
+        wagon.spare.append(copy)
         writes = _writes_of_save(monkeypatch, wagon_repo, wagon)
 
         assert writes == {wheel.id: 1}
         reloaded = wagon_repo.get(wagon.id)
         assert reloaded.fitted == []
         assert [(w.id, w.name) for w in reloaded.spare] == [(wheel.id, "changed")]
-
-    def test_the_last_of_two_objects_of_a_moved_child_stays_stored(
-        self, test_domain, monkeypatch
-    ):
-        """The field holds the last object given, and the save writes that one once (#3062)."""
-        wagon_repo = test_domain.repository_for(Wagon)
-        wagon = Wagon(fitted=[Wheel(name="original")])
-        wagon_repo.add(wagon)
-
-        wagon = wagon_repo.get(wagon.id)
-        wheel = wagon.fitted[0]
-        copy = _load_wheel(wheel.id)
-        wagon.remove_fitted(wheel)
-        wheel.name = "first"
-        copy.name = "last"
-        wagon.add_spare([wheel, copy])
-        assert [held is copy for held in wagon.spare] == [True]
-        assert _writes_of_save(monkeypatch, wagon_repo, wagon) == {wheel.id: 1}
-
-        reloaded = wagon_repo.get(wagon.id)
-        assert reloaded.fitted == []
-        assert [(w.id, w.name) for w in reloaded.spare] == [(wheel.id, "last")]
-
-        assert _writes_of_save(monkeypatch, wagon_repo, wagon) == {}
-        reloaded = wagon_repo.get(wagon.id)
-        assert [(w.id, w.name) for w in reloaded.spare] == [(wheel.id, "last")]
 
     def test_a_new_parent_holds_the_last_of_two_objects_of_a_stored_child(
         self, test_domain
@@ -361,7 +338,7 @@ class TestHasManyWriteCount:
         crate_repo = test_domain.repository_for(Crate)
         crate = Crate()
         first, second = Bottle(name="first"), Bottle(name="second")
-        crate.add_bottles([first, second])
+        crate.bottles.extend([first, second])
         first.number = second.number = "9"
 
         with pytest.raises(ValidationError) as exc:
@@ -370,6 +347,22 @@ class TestHasManyWriteCount:
         assert exc.value.messages == {
             "number": ["Bottle with number '9' is already present."]
         }
+
+    def test_a_child_moved_to_a_single_child_field_is_kept(self, test_domain):
+        """The save keeps the row of a child that moved to another field of its parent."""
+        wagon_repo = test_domain.repository_for(Wagon)
+        wagon = Wagon(fitted=[Wheel(name="moved")])
+        wagon_repo.add(wagon)
+
+        wagon = wagon_repo.get(wagon.id)
+        wheel = wagon.fitted[0]
+        wagon.fitted.remove(wheel)
+        wagon.steering = wheel
+        wagon_repo.add(wagon)
+
+        reloaded = wagon_repo.get(wagon.id)
+        assert reloaded.fitted == []
+        assert reloaded.steering.id == wheel.id
 
 
 def _hold_rows(domain, element):
@@ -386,9 +379,9 @@ def _hold_rows(domain, element):
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestHasManyUniqueValue:
-    @pytest.mark.parametrize("add_again", [False, True])
+    @pytest.mark.parametrize("given_again", [False, True])
     def test_an_edited_child_takes_the_unique_value_of_a_removed_child(
-        self, test_domain, monkeypatch, add_again
+        self, test_domain, monkeypatch, given_again
     ):
         """The save deletes the removed child before it writes the edited one (#3062)."""
         room_repo = test_domain.repository_for(Room)
@@ -397,10 +390,10 @@ class TestHasManyUniqueValue:
 
         room = room_repo.get(room.id)
         seats = {seat.label: seat for seat in room.seats}
-        room.remove_seats(seats["a"])
+        room.seats.remove(seats["a"])
         seats["b"].label = "a"
-        if add_again:
-            room.add_seats(seats["b"])
+        if given_again:
+            room.seats = [seats["b"]]
         writes = _writes_of_save(monkeypatch, room_repo, room)
 
         assert writes == {seats["b"].id: 1}
@@ -420,7 +413,7 @@ class TestHasManyUniqueValue:
             rows = _hold_rows(test_domain, Seat)
             assert len(rows) == 2
             seats = {seat.label: seat for seat in room.seats}
-            room.remove_seats(seats["a"])
+            room.seats.remove(seats["a"])
             seats["b"].label = "a"
             room_repo.add(room)
 
@@ -480,7 +473,7 @@ class TestHasManyUniqueValue:
         room = room_repo.get(room.id)
         edited, added = room.seats[0], Seat(label="a")
         edited.label = "b"
-        room.add_seats(added)
+        room.seats.append(added)
         room_repo.add(room)
 
         reloaded = room_repo.get(room.id)
@@ -489,11 +482,11 @@ class TestHasManyUniqueValue:
             added.id: "a",
         }
 
-    @pytest.mark.parametrize("added_again", [[], [0], [1], [0, 1], [1, 0]])
+    @pytest.mark.parametrize("given_again", [False, True])
     def test_an_edited_child_takes_the_unique_value_of_an_earlier_child(
-        self, test_domain, monkeypatch, added_again
+        self, test_domain, monkeypatch, given_again
     ):
-        """The second child takes the value that the first one frees, whichever are added again (#3062)."""
+        """The second child takes the value that the first one frees, whether or not both are given again (#3062)."""
         room_repo = test_domain.repository_for(Room)
         room = Room(seats=[Seat(label="p"), Seat(label="q")])
         room_repo.add(room)
@@ -503,8 +496,8 @@ class TestHasManyUniqueValue:
         freed = first.label
         first.label = "z"
         second.label = freed
-        for index in added_again:
-            room.add_seats([first, second][index])
+        if given_again:
+            room.seats = [first, second]
         writes = _writes_of_save(monkeypatch, room_repo, room)
 
         assert writes == {first.id: 1, second.id: 1}
@@ -528,8 +521,8 @@ class TestHasManyUniqueValue:
             rows = _hold_rows(test_domain, Seat) if rows_held else []
             assert len(rows) == (2 if rows_held else 0)
             seats = {seat.id: seat for seat in room.seats}
-            room.remove_seats(seats["1"])
-            room.add_seats(seats["1"])
+            room.seats.remove(seats["1"])
+            room.seats.append(seats["1"])
             assert [seat.id for seat in room.seats] == ["2", "1"]
             seats["2"].label = "z"
             seats["1"].label = "q"
@@ -553,8 +546,8 @@ class TestHasManyUniqueValue:
             rows = _hold_rows(test_domain, Seat)
             assert len(rows) == 2
             seats = {seat.id: seat for seat in room.seats}
-            room.remove_seats(seats["1"])
-            room.add_seats(seats["1"])
+            room.seats.remove(seats["1"])
+            room.seats.append(seats["1"])
             assert [seat.id for seat in room.seats] == ["2", "1"]
             seats["1"].label = "z"
             room_repo.add(room)
@@ -577,8 +570,8 @@ class TestHasManyUniqueValue:
             rows = _hold_rows(test_domain, Seat)
             assert len(rows) == 2
             seats = {seat.id: seat for seat in room.seats}
-            room.remove_seats(seats["1"])
-            room.add_seats(seats["1"])
+            room.seats.remove(seats["1"])
+            room.seats.append(seats["1"])
             seats["2"].label = "p"
             seats["1"].label = "z"
             room_repo.add(room)
@@ -619,12 +612,12 @@ class TestHasManyForeignKeyBetweenChildren:
         recreate_with_foreign_key(test_domain, Chair, "next_id")
         hall_repo = test_domain.repository_for(Hall)
         hall, _ = self._stored_hall(hall_repo)
-        hall.add_chairs(Chair(name="c"))
+        hall.chairs.append(Chair(name="c"))
         hall_repo.add(hall)
         chairs = {chair.name: chair for chair in hall.chairs}
 
         chairs["b"].next_id = chairs[linked_to].id if linked_to else None
-        hall.remove_chairs(chairs["a"])
+        hall.chairs.remove(chairs["a"])
         with pytest.raises(Exception, match="(?i)foreign key|reference constraint"):
             hall_repo.add(hall)
 
@@ -648,7 +641,7 @@ class TestHasManyForeignKeyBetweenChildren:
         hall, chairs = self._stored_hall(hall_repo)
 
         chairs["b"].next_id = None
-        hall.remove_chairs(chairs["a"])
+        hall.chairs.remove(chairs["a"])
         with pytest.raises(ObjectNotFoundError):
             hall_repo.add(hall)
 
@@ -661,7 +654,7 @@ class TestHasManyForeignKeyBetweenChildren:
         hall, chairs = self._stored_hall(hall_repo)
 
         chairs["b"].next_id = None
-        hall.remove_chairs(chairs["a"])
+        hall.chairs.remove(chairs["a"])
         hall_repo.add(hall)
 
         assert self._links(hall_repo, hall) == {"b": None}
@@ -674,12 +667,12 @@ class TestHasManyForeignKeyBetweenChildren:
         hall_repo = test_domain.repository_for(Hall)
         hall, other = Hall(chairs=[Chair(name="a")]), Hall()
         hall_repo.add(hall)
-        other.add_chairs(Chair(name="b", next_id=hall.chairs[0].id))
+        other.chairs.append(Chair(name="b", next_id=hall.chairs[0].id))
         hall_repo.add(other)
 
         hall = hall_repo.get(hall.id)
         removed = hall.chairs[0]
-        hall.remove_chairs(removed)
+        hall.chairs.remove(removed)
         with pytest.raises(
             TransactionError, match="(?i)foreign key|reference constraint"
         ):
@@ -694,7 +687,7 @@ class TestHasManyForeignKeyBetweenChildren:
         wagon_repo = test_domain.repository_for(Wagon)
         wagon = Wagon(fitted=[Wheel(name="a")])
         wagon_repo.add(wagon)
-        wagon.add_spare(Wheel(name="b", next_id=wagon.fitted[0].id))
+        wagon.spare.append(Wheel(name="b", next_id=wagon.fitted[0].id))
         wagon_repo.add(wagon)
 
         with UnitOfWork():
@@ -702,7 +695,7 @@ class TestHasManyForeignKeyBetweenChildren:
             removed, linked = wagon.fitted[0], wagon.spare[0]
             rows = _hold_rows(test_domain, Wheel)
             assert len(rows) == 2
-            wagon.remove_fitted(removed)
+            wagon.fitted.remove(removed)
             linked.next_id = None
             wagon_repo.add(wagon)
 
@@ -717,7 +710,7 @@ class TestHasManyForeignKeyBetweenChildren:
 
         chairs["b"].next_id = None
         hall_repo.add(hall)
-        hall.remove_chairs(chairs["a"])
+        hall.chairs.remove(chairs["a"])
         hall_repo.add(hall)
 
         assert self._links(hall_repo, hall) == {"b": None}
@@ -731,7 +724,7 @@ class TestHasManyForeignKeyBetweenChildren:
         hall, chairs = self._stored_hall(hall_repo)
 
         chairs["b"].next_id = None
-        hall.remove_chairs(chairs["a"])
+        hall.chairs.remove(chairs["a"])
         hall_repo.add(hall)
 
         assert self._links(hall_repo, hall) == {"b": None}

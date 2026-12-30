@@ -1571,9 +1571,8 @@ def classify_changes(
     _apply_upcaster_mitigation(report, left_ir, right_ir)
 
     # An event-sourced aggregate can list a removed field in `reserved`. Replay
-    # then drops assignments to that field, calls to its `add_` and `remove_`
-    # helpers and list calls that change it, so the declaration migrates the old
-    # events.
+    # then drops assignments to that field and list calls that change it, so the
+    # declaration migrates the old events.
     _apply_reserved_mitigation(report, left_ir, right_ir)
 
     return report
@@ -2354,10 +2353,9 @@ def _reservation_hazards(
             change_type="reservation_removed",
             message=(
                 f"AGGREGATE '{fqn}' no longer reserves '{name}'; replay "
-                f"stops dropping an assignment to that name, a call to "
-                f"its add_/remove_ helper or a list call that changes it, "
-                f"which a retained @apply handler for a retired event can "
-                f"still make"
+                f"stops dropping an assignment to that name or a list call "
+                f"that changes it, which a retained @apply handler for a "
+                f"retired event can still make"
             ),
             field_name=name,
         )

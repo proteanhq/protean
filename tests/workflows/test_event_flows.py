@@ -11,7 +11,7 @@ from protean import (
     Event,
     EventHandler,
     Projection,
-    value_object_from_entity,
+    ValueObject,
 )
 from protean.domain import Domain
 from protean.exceptions import ObjectNotFoundError
@@ -36,13 +36,16 @@ class OrderItem(Entity, part_of=Order):
     quantity: int
 
 
-OrderItemVO = value_object_from_entity(OrderItem)
+class OrderItemData(ValueObject):
+    product_id: str
+    price: float
+    quantity: int
 
 
 class PlaceOrder(Command, part_of=Order):
     order_id: str = field(identifier=True)
     customer_id: str
-    items: list[OrderItemVO] = field(default_factory=list)
+    items: list[OrderItemData] = field(default_factory=list)
     total: float
     ordered_at: datetime
 
@@ -50,7 +53,7 @@ class PlaceOrder(Command, part_of=Order):
 class OrderPlaced(Event, part_of=Order):
     order_id: str = field(identifier=True)
     customer_id: str
-    items: list[OrderItemVO] = field(default_factory=list)
+    items: list[OrderItemData] = field(default_factory=list)
     total: float
     ordered_at: datetime
 
@@ -102,7 +105,7 @@ class Customer(Aggregate):
 
 class OrderHistory(Entity, part_of=Customer):
     order_id: str = auto(identifier=True)
-    items: list[OrderItemVO] = field(default_factory=list)
+    items: list[OrderItemData] = field(default_factory=list)
     total: float
     ordered_at: datetime
 
@@ -128,7 +131,7 @@ class CustomerOrderEventHandler(
 class Shipment(Aggregate):
     order_id: str
     customer_id: str
-    items: list[OrderItemVO] = field(default_factory=list)
+    items: list[OrderItemData] = field(default_factory=list)
     status: str = field(
         choices=["PENDING", "SHIPPED", "DELIVERED", "CANCELLED"], default="PENDING"
     )
@@ -213,7 +216,7 @@ def test_workflow_among_protean_domains(test_domain, shipment_domain):
         command = PlaceOrder(
             order_id="1",
             customer_id="1",
-            items=[OrderItemVO(product_id="1", price=100.0, quantity=1)],
+            items=[OrderItemData(product_id="1", price=100.0, quantity=1)],
             total=100.0,
             ordered_at=datetime.now(UTC),
         )

@@ -109,7 +109,7 @@ class Account(Aggregate, event_sourced=True):
 
     @apply
     def holder_taken(self, event: HolderTaken) -> None:
-        self.add_holders(TAKEN["holder"])
+        self.holders.append(TAKEN["holder"])
 
     @apply
     def first_holder_removed(self, event: FirstHolderRemoved) -> None:

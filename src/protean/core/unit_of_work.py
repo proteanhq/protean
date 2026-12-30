@@ -699,8 +699,8 @@ class UnitOfWork:
             IncorrectUsageError: An aggregate saved in this transaction is
                 inside an open ``atomic_change`` block. Also raised inside a
                 ``pre`` invariant that a write to that aggregate runs, and
-                inside a ``post`` invariant that a ``HasOne`` assignment,
-                ``add_<field>()`` or ``remove_<field>()`` runs. Also raised when
+                inside a ``post`` invariant that a ``HasOne`` assignment or
+                a change to a child list runs. Also raised when
                 an event-sourced aggregate's events would be appended to a store
                 that commits on its own connection while another database write
                 ran in this transaction, or beside a state-based aggregate's

@@ -499,7 +499,7 @@ All possible keys (no single field has all of them):
 | `transitions` | Map of each value to the values it may change to, on a field declared with `field(transitions=...)` |
 | `auto_generated` | `true` for framework-injected fields |
 | `target` | FQN of the associated element (associations), or of the value object a `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` field holds |
-| `fields` | Map of field name to field entry, for the value object in `target`. A `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` entry carries it when Protean built the value object from an entity or another value object and the domain does not register it. A fact event's child entity fields, its fields that hold a value object with a [`@computed`](fields/defining-fields.md#computed-fields) method and a field that holds a class from `value_object_from_entity()` give such entries, and the fields of a grandchild nest inside them. When the field entry has a `shared_type` that holds such a value object, the `shared_types` entry holds the map and the field entry leaves it out. A value object that holds itself has no `fields` on the inner entry. The entry of a registered value object has no `fields` (added in v0.5.0) |
+| `fields` | Map of field name to field entry, for the value object in `target`. A `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` entry carries it when Protean built the value object from an entity or another value object and the domain does not register it. A fact event's child entity fields and its fields that hold a value object with a [`@computed`](fields/defining-fields.md#computed-fields) method give such entries, and the fields of a grandchild nest inside them. When the field entry has a `shared_type` that holds such a value object, the `shared_types` entry holds the map and the field entry leaves it out. A value object that holds itself has no `fields` on the inner entry. The entry of a registered value object has no `fields` (added in v0.5.0) |
 | `via` | Name of the link on the child entity |
 | `linked_attribute` | Identity field on the reference target |
 | `links` | On the `reference` entry that Protean adds to a child entity, a map from the domain name of each link to the attribute of the child that holds it, such as `{"order_id": "order_id"}` (added in v0.5.0) |
@@ -568,8 +568,7 @@ Data fields use these type names: `String`, `Integer`, `Float`, `Decimal`,
 `Integer`, `str` gives `String` and `uuid.UUID` gives `UUID`. The `id` that
 Protean adds to an aggregate, an entity or a projection has the type of the
 domain's `identity_type`: `Integer` for `integer`, `String` for `string` and
-`UUID` for `uuid`. The copy of that `id` in a fact event, or in a value object
-built with `value_object_from_entity()`, has the same type. An `Enum` field has the type of its values, so an
+`UUID` for `uuid`. The copy of that `id` in a fact event has the same type. An `Enum` field has the type of its values, so an
 enum with integer values gives `Integer`. `Decimal` was added in v0.3.0. Earlier versions recorded a `Decimal`
 field as `String`. v0.5.0 added `Time`, `Duration`, `UUID`, `Bytes` and `Set`,
 and removed `Text`, `Identifier`, `Status` and `Auto`.

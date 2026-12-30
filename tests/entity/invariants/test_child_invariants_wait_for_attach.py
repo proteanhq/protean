@@ -468,7 +468,7 @@ class TestChildFieldChecksOnAnUnattachedEntity:
     @pytest.mark.parametrize(
         "add",
         [
-            pytest.param(lambda e, valves: e.add_valves(valves), id="add"),
+            pytest.param(lambda e, valves: e.valves.__iadd__(valves), id="iadd"),
             pytest.param(lambda e, valves: e.valves.extend(valves), id="extend"),
         ],
     )

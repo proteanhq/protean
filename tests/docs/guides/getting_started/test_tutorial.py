@@ -290,7 +290,7 @@ class TestTutorialCh03(_TutorialBase):
             assert len(saved.items) == 2
             assert saved.shipping_address.city == "Portland"
 
-            saved.add_items(
+            saved.items.append(
                 ch03.OrderItem(
                     book_title="Sapiens",
                     quantity=1,

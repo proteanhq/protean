@@ -391,7 +391,6 @@ def _customize_class_mro_callback(ctx: ClassDefContext) -> None:
         if add_id:
             _maybe_inject_auto_id(ctx, info, decorator_name)
         _synthesize_init(ctx, decorator_name, add_id=add_id)
-        _synthesize_has_many_methods(ctx)
         _check_class_keywords(ctx)
         # Last, because the steps above read the rejected annotations' notes.
         _strip_rejected_field_annotations(ctx)
@@ -538,7 +537,6 @@ def _inject_base_class(
         # must win over the dataclass transform's.
         if _nearest_parent_init(info) is not None:
             _synthesize_init(ctx, decorator_name, add_id=add_id)
-        _synthesize_has_many_methods(ctx)
         _strip_rejected_field_annotations(ctx)
         return
 
@@ -547,8 +545,6 @@ def _inject_base_class(
     _maybe_inject_auto_id(ctx, info, decorator_name, rebuilt=True)
 
     _synthesize_init(ctx, decorator_name, rebuilt=True)
-
-    _synthesize_has_many_methods(ctx)
 
     # Last, because the steps above read the rejected annotations' notes.
     _strip_rejected_field_annotations(ctx)
@@ -1587,101 +1583,6 @@ def _has_call_default(call: CallExpr) -> bool:
         name == "default" and not _is_none_expr(arg)
         for name, arg in zip(call.arg_names, call.args, strict=True)
     )
-
-
-def _synthesize_has_many_methods(ctx: ClassDefContext) -> None:
-    """Declare the methods Protean attaches at runtime to each ``HasMany`` field.
-
-    Covers both ``items = HasMany(OrderItem)`` and ``items: HasMany(OrderItem)``.
-    """
-    info: TypeInfo = ctx.cls.info
-    any_type = AnyType(TypeOfAny.special_form)
-    none_type = NoneType()
-
-    has_many_fields: list[str] = []
-    for stmt in ctx.cls.defs.body:
-        field_name = _has_many_field_name(stmt)
-        if field_name is not None:
-            has_many_fields.append(field_name)
-
-    for field_name in has_many_fields:
-        for prefix in ("add_", "remove_"):
-            _add_synthesized_method(
-                ctx, f"{prefix}{field_name}", [("items", any_type)], none_type
-            )
-        for prefix in ("get_one_from_", "filter_"):
-            _add_synthesized_method(ctx, f"{prefix}{field_name}", [], any_type)
-
-    if _DEBUG and has_many_fields:
-        has_many_methods = [
-            n
-            for n in info.names
-            if n.startswith(("add_", "remove_", "get_one_from_", "filter_"))
-        ]
-        print(
-            f"[protean-mypy-debug] synthesized HasMany methods for "
-            f"{info.fullname}: {has_many_methods}",
-            file=sys.stderr,
-        )
-
-
-def _has_many_field_name(stmt: Statement) -> str | None:
-    """Return the field name when *stmt* declares a ``HasMany`` field, else ``None``."""
-    if not isinstance(stmt, AssignmentStmt):
-        return None
-    if len(stmt.lvalues) != 1:
-        return None
-    lvalue = stmt.lvalues[0]
-    if not isinstance(lvalue, NameExpr):
-        return None
-
-    rvalue = stmt.rvalue
-    if isinstance(rvalue, CallExpr):
-        callee_fullname = _field_factory_fullname(rvalue.callee)
-        if callee_fullname is not None and _is_has_many(callee_fullname):
-            return lvalue.name
-
-    annotation_fqn = _extract_field_factory_from_annotation(stmt)
-    if annotation_fqn is not None and _is_has_many(annotation_fqn):
-        return lvalue.name
-    return None
-
-
-def _is_has_many(fullname: str) -> bool:
-    """Return whether *fullname* names the ``HasMany`` association factory."""
-    resolved = _resolve_association_fullname(fullname)
-    return resolved is not None and _ASSOCIATION_FIELD_NAMES.get(resolved) == "has_many"
-
-
-def _add_synthesized_method(
-    ctx: ClassDefContext,
-    method_name: str,
-    params: list[tuple[str, Type]],
-    ret_type: Type,
-) -> None:
-    """Add ``method_name(self, <params>) -> ret_type`` unless the class already has it.
-
-    Each of *params* is a positional ``(name, type)`` pair after ``self``.
-    """
-    info: TypeInfo = ctx.cls.info
-    if method_name in info.names:
-        return
-
-    self_type = ctx.api.named_type(info.fullname, [])
-    args = [Argument(Var("self", self_type), self_type, None, ARG_POS)]
-    args += [Argument(Var(name, typ), typ, None, ARG_POS) for name, typ in params]
-    sig = CallableType(
-        arg_types=[self_type, *(typ for _, typ in params)],
-        arg_kinds=[ARG_POS] * (len(params) + 1),
-        arg_names=["self", *(name for name, _ in params)],
-        ret_type=ret_type,
-        fallback=ctx.api.named_type("builtins.function", []),
-    )
-    func = FuncDef(method_name, args, Block([PassStmt()]))
-    func.info = info
-    func.type = sig
-    func._fullname = f"{info.fullname}.{method_name}"
-    info.names[method_name] = SymbolTableNode(MDEF, func)
 
 
 def _extract_first_arg_type(ctx: FunctionContext) -> MypyType | None:

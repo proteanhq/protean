@@ -85,9 +85,10 @@ When `withdraw()` is called, the flow is:
 If a method changes two fields and the second change breaks a post-invariant, the
 first change stays.
 
-A `pre` invariant can itself change the aggregate. When the assignment, or the
-`add_<field>()`, `remove_<field>()` or list call that ran it, then fails, Protean
-undoes those changes too. They include a field the invariant deleted with `del`.
+A `pre` invariant can itself change the aggregate. When the assignment or the list
+call that ran it then fails, Protean undoes those changes too. It also undoes what
+a `post` invariant changed during a failed list call or a failed assignment to a
+single child field. These changes include a field the invariant deleted with `del`.
 Protean also discards the events raised on the aggregate during the failed write.
 The events stay when a `post` invariant saved the aggregate in that write and the
 save was not rolled back before the write failed.
@@ -100,11 +101,11 @@ Two kinds of change stay:
 Rollback applies to every kind of field, on the aggregate and on its child
 entities: plain fields, value object fields with their embedded attributes,
 a child entity's parent object with its `<parent>_id` attribute, and child
-entity fields. A failed `add_<field>()` or `remove_<field>()` call is undone
-the same way, including the removal of the child's own children. So is a failed
-list call on a `list[Child]` field, such as `order.items.append(item)`. The
-assignment is also undone when an invariant fails with an error other than
-`ValidationError`, such as a `TypeError` from comparing `None`.
+entity fields. A failed list call on a `list[Child]` field, such as
+`order.items.append(item)`, is undone the same way. A failed `remove` also
+restores the child's own children. The assignment is also undone when an invariant
+fails with an error other than `ValidationError`, such as a `TypeError` from
+comparing `None`.
 
 A change made to a list, dict or set field in place, such as
 `self.tags.append("x")`, `self.tags += ["x"]` or `self.labels.add("x")`, counts
@@ -166,8 +167,8 @@ runs the item's field checks and the transition checks of its `Enum` fields. Its
 `post` invariants wait, because they can read the parent through `self.order`.
 
 The `post` invariants first run when the item joins the order. The item joins
-through the `Order` constructor, `add_items()`, a list call such as
-`order.items.append(item)` or an assignment. The `pre` invariants first run
+through the `Order` constructor, a list call such as `order.items.append(item)`
+or an assignment. The `pre` invariants first run
 before the next change to the order. This example adds an item that fails a
 `post` invariant:
 

@@ -75,7 +75,7 @@ order = Order(
     total=Money(amount=1.5, currency="USD"),
     lines=[LineItem(sku="A1", quantity=2)],
 )
-order.add_lines(LineItem(sku="B2"))
+order.lines.append(LineItem(sku="B2"))
 PlaceOrder(order_id="o1")
 OrderPlaced(order_id="o1")
 OrderSummary(order_id="o1", customer="Ada")

@@ -486,7 +486,7 @@ same, the file defines the type once, and both fields refer to that definition.
 When their fields differ, the generator raises `ValueError`.
 
 The same rule covers a value object that Protean built and a registered one with
-its name, such as a class you register from `value_object_from_entity(Item)`. When
+its name, such as a class `ItemValueObject` in the module of the entity `Item`. When
 one file holds both, it defines the type and does not refer to the registered
 value object's own file.
 

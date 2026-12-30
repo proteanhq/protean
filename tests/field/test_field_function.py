@@ -26,7 +26,7 @@ from protean import (
     Query,
     ValueObject,
 )
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -502,7 +502,7 @@ class TestGeneratedElements:
         test_domain.register(ShortSkuLineItem)
         test_domain.init(traverse=False)
 
-        projected = value_object_from_entity(ShortSkuLineItem)
+        projected = _value_object_from_entity(ShortSkuLineItem)
 
         assert "sku" not in getattr(projected, "__protean_field_meta__", {})
         assert projected(sku="").sku == ""

@@ -228,7 +228,6 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `processing_priority` | `protean` | Stable |
 | `read` | `protean` | Stable |
 | `use_case` | `protean` | Stable |
-| `value_object_from_entity` | `protean` | Stable |
 | `Auto` | `protean.fields` | Stable |
 | `Boolean` | `protean.fields` | Stable |
 | `Custom` | `protean.fields` | Stable |
@@ -251,7 +250,6 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `String` | `protean.fields` | Stable |
 | `Text` | `protean.fields` | Stable |
 | `ValueObject` | `protean.fields` | Stable |
-| `ValueObjectFromEntity` | `protean.fields` | Stable |
 | `ValueObjectList` | `protean.fields` | Internal |
 | `auto` | `protean.fields` | Stable |
 | `computed` | `protean.fields` | Stable |

@@ -141,7 +141,7 @@ def test_post_with_stats_and_comments_links_both_children():
     with example.publishing.domain_context():
         post = example.Post(title="Hello")
         post.stats = example.Statistic(likes=3, dislikes=0)
-        post.add_comments(example.Comment(content="Nice"))
+        post.comments.append(example.Comment(content="Nice"))
 
     assert post.created_at is not None
     assert post.stats.post_id == post.id
@@ -164,7 +164,7 @@ def test_saved_post_lists_its_comments_in_to_dict():
 
     with example.publishing.domain_context():
         post = example.Post(title="Foo")
-        post.add_comments(
+        post.comments.extend(
             [example.Comment(content="bar"), example.Comment(content="baz")]
         )
         example.publishing.repository_for(example.Post).add(post)

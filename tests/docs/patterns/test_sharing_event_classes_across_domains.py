@@ -45,7 +45,7 @@ def test_the_published_event_carries_the_item_list():
     )
     with _context(example):
         order = example.Order(customer_id="cust-123", total=100.0)
-        order.add_items(example.OrderItem(product_id="prod-1", quantity=2))
+        order.items.append(example.OrderItem(product_id="prod-1", quantity=2))
         order.place()
 
     assert order._events[0].to_dict()["items"] == [
@@ -69,7 +69,7 @@ def test_the_consumer_reads_the_payload_the_publisher_raises():
     )
     with _context(publisher):
         order = publisher.Order(customer_id="cust-123", total=100.0)
-        order.add_items(publisher.OrderItem(product_id="prod-1", quantity=2))
+        order.items.append(publisher.OrderItem(product_id="prod-1", quantity=2))
         order.place()
     payload = order._events[0].to_dict()
 

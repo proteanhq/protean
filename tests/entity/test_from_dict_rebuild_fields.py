@@ -20,7 +20,7 @@ from protean import (
     ValueObject,
 )
 from protean._deprecation import RemovedInProtean021Warning
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import Auto, Identifier, Reference, auto, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
@@ -56,8 +56,8 @@ class Ledger(Aggregate, event_sourced=True, fact_events=True):
     opened_at: datetime.datetime = timestamp(on="create")
 
 
-MachineCopy = value_object_from_entity(Machine, name="MachineCopy")
-MachineLabel = value_object_from_entity(
+MachineCopy = _value_object_from_entity(Machine, name="MachineCopy")
+MachineLabel = _value_object_from_entity(
     Machine, name="MachineLabel", exclude={"made_at", "serial"}
 )
 
@@ -345,7 +345,7 @@ class TestSubclassOfACopiedClass:
         }
 
     def test_the_copy_of_an_identifier_or_a_unique_field_takes_none(self):
-        copy_class = value_object_from_entity(Badge)
+        copy_class = _value_object_from_entity(Badge)
 
         built = copy_class.from_dict({"batch": "B"}, rebuild=True)
 
@@ -396,7 +396,7 @@ class TestSubclassOfACopiedClass:
     def test_a_value_object_copy_of_an_event_sourced_time_field_stays_unset(
         self, stored
     ):
-        copy_class = value_object_from_entity(Ledger)
+        copy_class = _value_object_from_entity(Ledger)
 
         built = copy_class.from_dict({"id": "l-1", "name": "L", **stored}, rebuild=True)
 
@@ -646,7 +646,7 @@ class TestCodeOfTheClass:
 
 class TestFromValueObject:
     def test_a_child_without_an_identifier_and_time_gets_both(self):
-        source = value_object_from_entity(Car).from_dict({"wheels": [{"size": 3}]})
+        source = _value_object_from_entity(Car).from_dict({"wheels": [{"size": 3}]})
         assert source.wheels[0].id is None
 
         car = Car.from_value_object(source)
@@ -655,7 +655,7 @@ class TestFromValueObject:
         assert (car.wheels[0].size, car.wheels[0].fitted_at) == (3, T1)
 
     def test_a_child_of_an_event_sourced_aggregate_gets_no_time(self):
-        source = value_object_from_entity(Ledger).from_dict(
+        source = _value_object_from_entity(Ledger).from_dict(
             {"name": "L", "entries": [{"amount": 3}]}
         )
 
@@ -665,7 +665,7 @@ class TestFromValueObject:
         assert ledger.entries[0].to_dict()["entered_at"] is None
 
     def test_a_time_held_for_a_child_of_an_event_sourced_aggregate_is_dropped(self):
-        source = value_object_from_entity(Ledger).from_dict(
+        source = _value_object_from_entity(Ledger).from_dict(
             {"name": "L", "opened_at": T2, "entries": [{"amount": 3, "entered_at": T2}]}
         )
         assert source.entries[0].entered_at == T2
@@ -676,7 +676,7 @@ class TestFromValueObject:
         assert data["entries"][0]["entered_at"] is None
 
     def test_a_time_held_for_a_child_is_kept_outside_event_sourcing(self):
-        source = value_object_from_entity(Car).from_dict(
+        source = _value_object_from_entity(Car).from_dict(
             {"wheels": [{"size": 3, "fitted_at": T2}]}
         )
 
@@ -685,7 +685,7 @@ class TestFromValueObject:
         assert car.wheels[0].fitted_at == T2
 
     def test_a_child_identifier_with_no_default_is_required(self):
-        source = value_object_from_entity(Shelf).from_dict({"boxes": [{"size": 3}]})
+        source = _value_object_from_entity(Shelf).from_dict({"boxes": [{"size": 3}]})
         assert source.boxes[0].code is None
 
         with pytest.raises(ValidationError) as exc:
@@ -695,7 +695,7 @@ class TestFromValueObject:
 
     def test_it_calls_no_from_dict_of_the_class(self):
         item = OwnItem.from_value_object(
-            value_object_from_entity(OwnItem)(id="i-1", sku="A")
+            _value_object_from_entity(OwnItem)(id="i-1", sku="A")
         )
 
         assert (item.id, item.sku) == ("i-1", "A")

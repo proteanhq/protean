@@ -74,9 +74,8 @@ numbers, and the check does not report it.
 
 ### Value objects built from an entity
 
-Protean builds a value object from each child entity for a fact event, and from
-the entity passed to `value_object_from_entity()`. It also builds one for a fact event
-field that holds a value object with a
+Protean builds a value object from each child entity for a fact event. It also
+builds one for a fact event field that holds a value object with a
 [`@computed`](../fields/defining-fields.md#computed-fields) method. When the domain does not register
 that value object, the IR records its fields on the field that holds it. The
 report then rates a change to those fields on the element that holds the field,
@@ -374,11 +373,10 @@ applies these rules:
   [refuses an empty value](../../guides/migration/v0-19.md#a-str-or-collection-field-refuses-an-empty-value),
   so correct stored empty values first. Then regenerate the baseline to clear
   these entries.
-- An older IR records the `id` of a value object built with
-  `value_object_from_entity()` as a `String` on every domain. In a domain whose
-  `identity_type` is `integer` or `uuid`, the newer IR records the `id` as an
-  `Integer` or a `UUID` when the entity has an `id` that Protean adds. So the
-  unchanged value object reports a breaking `field_type_changed`.
+- An older IR records the `id` of a value object that 0.18 built from an entity as
+  a `String` on every domain. When the class that replaces the value object
+  annotates `id` as an `int` or a `uuid.UUID`, the newer IR records an `Integer` or
+  a `UUID`. The field then reports a breaking `field_type_changed`.
 - An older IR records a field annotated with an `Enum` of `int` values as a
   `String`, and the newer IR records it as an `Integer`. So the unchanged field
   reports a breaking `field_type_changed` and no `field_check_tightened`.
@@ -555,9 +553,8 @@ lives, and the old state cannot be read the new way. Dropping an `@apply`
 handler while its event survives leaves historical events of that type with
 nothing to apply them, and the rebuild raises. Dropping a name from `reserved`
 makes the earlier removal of that field breaking again. Replay then stops
-dropping an assignment to the name, a call to its `add_<name>` or
-`remove_<name>` helper, and a list call that changes it. A retained handler that
-still does one of these raises again.
+dropping an assignment to the name and a list call that changes it. A retained
+handler that still does one of these raises again.
 
 Some related cases are already covered by the general rules above and are not
 reported again here: a change to the identity field's *type* is a
@@ -574,11 +571,10 @@ The checker understands three evolution mechanisms:
   in `reserved`. The `reserved` declaration does the migration: during
   replay, Protean drops an assignment to a reserved name (from a retained
   `@apply` handler for a retired event) instead of raising, so the aggregate
-  still rebuilds. Protean also drops a call to the `add_<name>` or
-  `remove_<name>` helper of a removed association, and a list call that changes
-  it: `append`, `extend`, `+=`, `remove`, `pop`, `clear` or `del`. The child
-  entities those calls would have added are not rebuilt.
-  `get_one_from_<name>` and `filter_<name>` still raise. The safe rating
+  still rebuilds. Protean also drops a list call that adds or removes a child:
+  `append`, `extend`, `+=`, `remove`, `pop`, `clear` or `del`. The child
+  entities those calls would have added are not rebuilt. Any other use of the
+  name raises an `AttributeError` that names the field. The safe rating
   assumes the retained handlers only write the removed name: a handler that reads the removed collection
   still breaks replay, and a handler that builds a child entity needs that
   entity class to stay in the domain. The checker rates only the aggregate's

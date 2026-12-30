@@ -212,10 +212,10 @@ class TestAddAndRemove:
         aggregate = aggregate_cls()
         child = child_cls(sku="a")
 
-        getattr(aggregate, f"add_{field_name}")(child)
+        getattr(aggregate, field_name).append(child)
         assert getattr(aggregate, field_name) == [child]
 
-        getattr(aggregate, f"remove_{field_name}")(child)
+        getattr(aggregate, field_name).remove(child)
         assert getattr(aggregate, field_name) == []
 
 

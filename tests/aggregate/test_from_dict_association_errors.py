@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Entity, ValueObject
 from protean.core.entity import invariant
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import field
 from protean.utils.from_dict import UNDERSCORE_KEY_MESSAGE
@@ -290,7 +290,7 @@ class TestValuesWithNoAssociationError:
         assert errors_of(Rack.from_dict, data) == {"_version": REFUSED}
 
     def test_a_value_object_made_from_the_aggregate_reports_each_value_once(self):
-        order_value = value_object_from_entity(Order)
+        order_value = _value_object_from_entity(Order)
         data = {"name": "a", "_x": 1, "addr": 42, "items": 42}
 
         errors = errors_of(order_value.from_dict, data)

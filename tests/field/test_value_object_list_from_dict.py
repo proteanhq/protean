@@ -5,7 +5,7 @@ import copy
 import pytest
 
 from protean import Aggregate, Entity, ValueObject
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields import ValueObjectList, field
@@ -181,6 +181,6 @@ class TestGeneratedList:
     def test_entity_derived_value_object_refuses_an_underscore_key_in_an_item(self):
         data = {"name": "a", "items": [{"qty": 1, "_x": 1}]}
 
-        assert messages_from(value_object_from_entity(Order), data) == {
+        assert messages_from(_value_object_from_entity(Order), data) == {
             "_x": [UNDERSCORE_KEY_MESSAGE]
         }

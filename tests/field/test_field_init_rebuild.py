@@ -14,7 +14,7 @@ from protean import (
     ValueObject,
     apply,
 )
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.fields import field
 from protean.testing import given
 from protean.utils.globals import current_domain
@@ -382,7 +382,7 @@ class TestProcessManagerLoad:
 
 class TestFromValueObject:
     def test_the_entity_takes_the_init_false_value_from_the_value_object(self):
-        line_item_vo_cls = value_object_from_entity(LineItem)
+        line_item_vo_cls = _value_object_from_entity(LineItem)
         line_item_vo = line_item_vo_cls(sku="A", checked=True)
 
         line_item = LineItem.from_value_object(line_item_vo)

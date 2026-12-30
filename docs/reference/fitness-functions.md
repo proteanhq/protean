@@ -92,8 +92,6 @@ inside one. It reports a method that changes a field of its own class through
 - It assigns the field: `self.balance = amount`.
 - It augments the field: `self.balance += amount`.
 - It deletes the field: `del self.nickname`.
-- It calls the `add_<field>` or `remove_<field>` helper of a list of child entities:
-  `self.add_entries(entry)`.
 - It calls a method that changes a list or dict field in place:
   `self.tags.append(tag)` or `self.meta.update(values)`. The methods are
   `append`, `extend`, `insert`, `pop`, `remove`, `clear`, `sort`, `reverse`,

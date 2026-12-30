@@ -278,18 +278,20 @@ class TestShallowCopy:
     ):
         copy_ = shallow_copy(source)
 
-        order.add_items(copy_)
+        order.items.remove(source)
+        order.items.append(copy_)
 
         assert copy_._root is order
         assert copy_._owner is order
 
-    def test_a_changed_copy_added_to_the_order_replaces_the_source(
+    def test_a_changed_copy_takes_the_place_of_the_source(
         self, order, source, shallow_copy
     ):
         copy_ = shallow_copy(source)
         copy_.qty = 5
 
-        order.add_items(copy_)
+        order.items.remove(source)
+        order.items.append(copy_)
 
         assert len(order.items) == 1
         assert order.items[0] is copy_
@@ -340,26 +342,22 @@ class TestShallowCopy:
         with atomic_change(order):
             _assert_refuses_a_negative_qty(copy_)
 
-    @pytest.mark.parametrize(
-        "link",
-        [
-            lambda item, part: item.add_parts(part),
-            lambda item, part: setattr(item, "parts", [part]),
-        ],
-        ids=["add", "assign"],
-    )
     def test_a_shared_child_given_to_the_copy_stays_under_the_checks_of_the_order(
-        self, order, source, shallow_copy, link
+        self, order, source, shallow_copy
     ):
         part = source.parts[0]
         copy_ = shallow_copy(source)
 
         with pytest.raises(IncorrectUsageError, match="This `Part` belongs to"):
-            link(copy_, part)
+            copy_.parts = [part]
+        assert copy_.parts == [part]
+        copy_.parts.remove(part)
+        with pytest.raises(IncorrectUsageError, match="This `Part` belongs to"):
+            copy_.parts.append(part)
 
         assert part._root is order
         assert part._owner is source
-        assert copy_.parts == [part]
+        assert copy_.parts == []
         with pytest.raises(ValidationError):
             part.code = "recalled"
         assert part.code == "p"
@@ -476,7 +474,7 @@ class TestUpdateOfAnAssociation:
             (
                 "parts",
                 lambda: [Part(code="new")],
-                "assign `parts` or call `add_parts()` on the copy",
+                "assign `parts` or call `parts.append(...)` on the copy",
             ),
             (
                 "sticker",
@@ -498,7 +496,7 @@ class TestUpdateOfAnAssociation:
         assert f"`Item.{name}`" in message
         assert f"Remove `{name}` from `update`" in message
         assert advice in message
-        assert ("add_" in message) is (name == "parts")
+        assert ("append" in message) is (name == "parts")
         assert source.parts == [part]
         assert source.parts[0] is part
         assert source.sticker is sticker
@@ -572,7 +570,7 @@ class TestUpdateOfAnAssociation:
     def test_the_advice_changes_the_children_of_the_copy(self, source, deep):
         copy_ = source.model_copy(update={"qty": 7}, deep=deep)
 
-        copy_.add_parts(Part(code="new"))
+        copy_.parts.append(Part(code="new"))
         copy_.sticker = Sticker(text="new")
 
         assert [part.code for part in copy_.parts] == ["p", "new"]
@@ -690,7 +688,7 @@ class TestEventSourcedChild:
         def add_label(parcel):
             box = parcel.boxes[0]
             copy_ = box.model_copy()
-            copy_.add_labels(Label(text="b"))
+            copy_.labels.append(Label(text="b"))
             parcel.boxes.remove(box)
             parcel.boxes.append(copy_)
 
@@ -706,7 +704,7 @@ class TestEventSourcedChild:
             box = parcel.boxes[0]
             copy_ = box.model_copy(update={"low": 0})
             copy_.labels = [Label(text="b")]
-            copy_.add_labels(Label(text="c"))
+            copy_.labels.append(Label(text="c"))
             copy_.seal = Seal(number="1")
             parcel.boxes.remove(box)
             parcel.boxes.append(copy_)
@@ -725,7 +723,7 @@ class TestEventSourcedChild:
             box = parcel.boxes[0]
             copy_ = box.model_copy()
             copy_.stamps = [Stamp(code="a")]
-            copy_.add_stamps(Stamp(code="b"))
+            copy_.stamps.append(Stamp(code="b"))
             parcel.boxes.remove(box)
             parcel.boxes.append(copy_)
 
@@ -741,16 +739,18 @@ class TestEventSourcedChild:
         with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
             copy_.stamps = [Stamp(code="a")]
         with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
-            copy_.add_stamps(Stamp(code="a"))
+            copy_.stamps.append(Stamp(code="a"))
 
     @pytest.mark.parametrize(
         "make_change",
         [
             lambda parcel: (
-                parcel.boxes[0].model_copy(deep=True).add_labels(Label(text="b"))
+                parcel.boxes[0].model_copy(deep=True).labels.append(Label(text="b"))
             ),
-            lambda parcel: parcel.model_copy().add_boxes(Box(low=1, high=2)),
-            lambda parcel: parcel.model_copy(deep=True).add_boxes(Box(low=1, high=2)),
+            lambda parcel: parcel.model_copy().boxes.append(Box(low=1, high=2)),
+            lambda parcel: parcel.model_copy(deep=True).boxes.append(
+                Box(low=1, high=2)
+            ),
         ],
         ids=["deep-child", "shallow-aggregate", "deep-aggregate"],
     )
@@ -840,7 +840,9 @@ class TestEventSourcedChild:
     ):
         def share_label(parcel):
             box = parcel.boxes[0]
-            shallow_copy(box).add_labels(box.labels[0])
+            copy_ = shallow_copy(box)
+            copy_.labels.remove(box.labels[0])
+            copy_.labels.append(box.labels[0])
 
         with pytest.raises(IncorrectUsageError, match="This `Label` belongs to"):
             self._change_box(parcel, share_label)

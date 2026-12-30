@@ -7,7 +7,8 @@ from uuid import UUID
 
 import pytest
 
-from protean import Aggregate, Command, Entity, ValueObject, value_object_from_entity
+from protean import Aggregate, Entity, ValueObject
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
     Date,
@@ -20,11 +21,11 @@ from protean.fields import (
     List,
     Status,
     String,
-    ValueObjectFromEntity,
     field,
 )
 from protean.fields import Decimal as DecimalField
 from protean.fields import ValueObject as ValueObjectField
+from protean.utils.reflection import declared_fields
 
 
 class LineItem(Entity, part_of="Cart"):
@@ -65,20 +66,16 @@ class Cart(Aggregate):
     shipping = HasOne(ShippingDetail)
 
 
-ManualLineItemValueObject = value_object_from_entity(LineItem)
+class LineItemData(ValueObject):
+    product_id: str
+    price: float
+    quantity: int
 
 
-class CreateCart(Command, part_of=Cart):
-    cart_id: Identifier(identifier=True)
-    items: List(content_type=ValueObjectFromEntity(LineItem))
-
-
-class CmdA(Command, part_of=Cart):
-    items: List(content_type=ValueObjectField(ManualLineItemValueObject))
-
-
-class CmdB(Command, part_of=Cart):
-    items: List(content_type=ValueObjectFromEntity(LineItem))
+class InvoiceData(ValueObject):
+    invoice_number: str | None = None
+    amount: float
+    note: str | None = None
 
 
 class Notebook(Aggregate):
@@ -89,11 +86,6 @@ class Notebook(Aggregate):
 class Article(Aggregate):
     title: String()
     tags = HasMany("Tag")
-
-
-class Journal(Aggregate):
-    title: String()
-    entry = HasOne("Entry")
 
 
 class Shelf(Entity):
@@ -146,32 +138,9 @@ class Order(Aggregate, fact_events=True):
     ordered_at: DateTime(default=lambda: datetime.now(UTC))
 
 
-class TestValueObjectFromEntity:
-    def test_basic_conversion(self):
-        VO = value_object_from_entity(LineItem)
-
-        assert issubclass(VO, ValueObject)
-        assert VO.__name__ == "LineItemValueObject"
-
-        vo = VO(product_id="P1", price=9.99, quantity=2)
-        assert vo.product_id == "P1"
-        assert vo.price == 9.99
-        assert vo.quantity == 2
-
-    def test_custom_name(self):
-        VO = value_object_from_entity(LineItem, name="LineItemPayload")
-        assert VO.__name__ == "LineItemPayload"
-
-    def test_exclude_fields(self):
-        VO = value_object_from_entity(LineItem, exclude={"quantity"})
-
-        vo = VO(product_id="P1", price=9.99)
-        assert vo.product_id == "P1"
-        assert vo.price == 9.99
-        assert not hasattr(vo, "quantity") or "quantity" not in VO.model_fields
-
+class TestEntityProjection:
     def test_identifier_fields_become_optional(self):
-        VO = value_object_from_entity(Invoice)
+        VO = _value_object_from_entity(Invoice)
 
         vo = VO(amount=100.0)
         assert vo.invoice_number is None
@@ -187,33 +156,12 @@ class TestValueObjectFromEntity:
         test_domain.init(traverse=False)
 
         # Registering LineItem, which is part of Cart, adds a cart_id reference field.
-        VO = value_object_from_entity(LineItem)
+        VO = _value_object_from_entity(LineItem)
         vo_field_names = set(VO.model_fields.keys())
 
         assert "cart_id" not in vo_field_names
         assert "product_id" in vo_field_names
         assert "price" in vo_field_names
-
-    def test_vo_is_immutable(self):
-        VO = value_object_from_entity(LineItem)
-        vo = VO(product_id="P1", price=9.99, quantity=2)
-
-        with pytest.raises(Exception):
-            vo.price = 20.0
-
-    def test_to_dict_round_trip(self):
-        VO = value_object_from_entity(LineItem)
-        vo = VO(product_id="P1", price=9.99, quantity=2)
-        d = vo.to_dict()
-
-        assert d["product_id"] == "P1"
-        assert d["price"] == 9.99
-        assert d["quantity"] == 2
-
-    def test_optional_fields_preserved(self):
-        VO = value_object_from_entity(Invoice)
-        vo = VO(amount=50.0)
-        assert vo.note is None
 
     def test_required_vo_field_preserved(self, test_domain):
         test_domain.register(Cart)
@@ -221,7 +169,7 @@ class TestValueObjectFromEntity:
         test_domain.register(ShippingDetail)
         test_domain.init(traverse=False)
 
-        VO = value_object_from_entity(ShippingDetail)
+        VO = _value_object_from_entity(ShippingDetail)
 
         field_info = VO.model_fields["address"]
         assert field_info.is_required()
@@ -237,13 +185,13 @@ class TestValueObjectFromEntity:
         test_domain.register(ShippingDetail)
         test_domain.init(traverse=False)
 
-        VO = value_object_from_entity(Delivery)
+        VO = _value_object_from_entity(Delivery)
 
         vo = VO(destination="Warehouse")
         assert vo.address is None
 
     def test_field_with_callable_default(self):
-        VO = value_object_from_entity(TimestampedEntity)
+        VO = _value_object_from_entity(TimestampedEntity)
 
         vo = VO(label="test")
         assert vo.label == "test"
@@ -255,7 +203,7 @@ class TestValueObjectFromEntity:
         test_domain.register(ShippingDetail)
         test_domain.init(traverse=False)
 
-        VO = value_object_from_entity(Cart)
+        VO = _value_object_from_entity(Cart)
         vo = VO.from_dict(
             {
                 "customer_id": "C1",
@@ -275,7 +223,7 @@ class TestValueObjectFromEntity:
         test_domain.register(ShippingDetail)
         test_domain.init(traverse=False)
 
-        VO = value_object_from_entity(Cart)
+        VO = _value_object_from_entity(Cart)
         vo = VO.from_dict(
             {
                 "customer_id": "C1",
@@ -295,7 +243,7 @@ class TestValueObjectFromEntity:
         test_domain.register(ShippingDetail)
         test_domain.init(traverse=False)
 
-        VO = value_object_from_entity(ShippingDetail)
+        VO = _value_object_from_entity(ShippingDetail)
 
         vo = VO.from_dict(
             {
@@ -307,47 +255,11 @@ class TestValueObjectFromEntity:
         assert vo.address.street == "123 Main"
 
 
-class TestValueObjectFromEntityField:
-    def test_inline_usage_in_command(self, test_domain):
-
-        test_domain.register(Cart)
-        test_domain.register(LineItem)
-        test_domain.register(ShippingDetail)
-        test_domain.register(CreateCart)
-        test_domain.init(traverse=False)
-
-        cmd = CreateCart.from_dict(
-            {
-                "cart_id": "C1",
-                "items": [{"product_id": "P1", "price": 10.0, "quantity": 1}],
-            }
-        )
-        assert len(cmd.items) == 1
-        assert cmd.items[0].product_id == "P1"
-        assert isinstance(cmd.items[0], ValueObject)
-
-    def test_field_produces_same_shape_as_manual_vo(self, test_domain):
-
-        test_domain.register(Cart)
-        test_domain.register(LineItem)
-        test_domain.register(ShippingDetail)
-        test_domain.register(CmdA)
-        test_domain.register(CmdB)
-        test_domain.init(traverse=False)
-
-        data = [{"product_id": "P1", "price": 5.0, "quantity": 3}]
-
-        cmd_a = CmdA.from_dict({"items": data})
-        cmd_b = CmdB.from_dict({"items": data})
-
-        assert cmd_a.items[0].to_dict() == cmd_b.items[0].to_dict()
-
-
 class TestUnresolvedAssociationTarget:
     def test_has_one_with_string_target_raises(self):
 
         with pytest.raises(IncorrectUsageError) as exc:
-            value_object_from_entity(Notebook)
+            _value_object_from_entity(Notebook)
 
         message = str(exc.value)
         assert "Notebook.note" in message
@@ -358,7 +270,7 @@ class TestUnresolvedAssociationTarget:
     def test_has_many_with_string_target_raises(self):
 
         with pytest.raises(IncorrectUsageError) as exc:
-            value_object_from_entity(Article)
+            _value_object_from_entity(Article)
 
         message = str(exc.value)
         assert "Article.tags" in message
@@ -366,20 +278,10 @@ class TestUnresolvedAssociationTarget:
         assert "Pass the class itself to HasMany" in message
         assert "project after domain.init()" in message
 
-    def test_value_object_from_entity_field_with_string_target_raises(self):
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            ValueObjectFromEntity(Journal)
-
-        message = str(exc.value)
-        assert "Journal.entry" in message
-        assert "'Entry'" in message
-        assert "Pass the class itself to HasOne" in message
-
     def test_string_target_on_nested_entity_raises(self):
 
         with pytest.raises(IncorrectUsageError) as exc:
-            value_object_from_entity(Library)
+            _value_object_from_entity(Library)
 
         message = str(exc.value)
         assert "Shelf.books" in message
@@ -388,7 +290,7 @@ class TestUnresolvedAssociationTarget:
     def test_value_object_field_with_string_target_raises(self):
 
         with pytest.raises(IncorrectUsageError) as exc:
-            value_object_from_entity(Warehouse)
+            _value_object_from_entity(Warehouse)
 
         message = str(exc.value)
         assert "Warehouse.address" in message
@@ -398,7 +300,7 @@ class TestUnresolvedAssociationTarget:
 
     def test_excluded_string_target_does_not_raise(self):
 
-        VO = value_object_from_entity(Diary, exclude={"page"})
+        VO = _value_object_from_entity(Diary, exclude={"page"})
 
         assert "page" not in VO.model_fields
         assert VO(title="Mine").title == "Mine"
@@ -410,7 +312,7 @@ class TestUnresolvedAssociationTarget:
         test_domain.register(LedgerLine)
         test_domain.init(traverse=False)
 
-        VO = value_object_from_entity(Ledger)
+        VO = _value_object_from_entity(Ledger)
         vo = VO.from_dict(
             {"title": "Q1", "memo": {"text": "checked"}, "lines": [{"amount": 5.0}]}
         )
@@ -432,8 +334,7 @@ class TestFromValueObject:
         test_domain.init(traverse=False)
 
     def test_basic_round_trip(self):
-        VO = value_object_from_entity(LineItem)
-        vo = VO(product_id="P1", price=9.99, quantity=2)
+        vo = LineItemData(product_id="P1", price=9.99, quantity=2)
 
         entity = LineItem.from_value_object(vo)
 
@@ -443,8 +344,7 @@ class TestFromValueObject:
         assert entity.quantity == 2
 
     def test_round_trip_with_optional_fields(self):
-        VO = value_object_from_entity(Invoice)
-        vo = VO(invoice_number="INV-001", amount=100.0)
+        vo = InvoiceData(invoice_number="INV-001", amount=100.0)
 
         entity = Invoice.from_value_object(vo)
 
@@ -454,10 +354,12 @@ class TestFromValueObject:
         assert entity.note is None
 
     def test_entity_to_vo_to_entity(self):
-        VO = value_object_from_entity(LineItem)
-
         original = LineItem(product_id="P1", price=15.0, quantity=5)
-        vo = VO(**original.to_dict())
+        vo = LineItemData(
+            product_id=original.product_id,
+            price=original.price,
+            quantity=original.quantity,
+        )
         restored = LineItem.from_value_object(vo)
 
         assert restored.product_id == original.product_id
@@ -465,11 +367,9 @@ class TestFromValueObject:
         assert restored.quantity == original.quantity
 
     def test_list_conversion(self):
-        VO = value_object_from_entity(LineItem)
-
         vos = [
-            VO(product_id="P1", price=10.0, quantity=1),
-            VO(product_id="P2", price=20.0, quantity=2),
+            LineItemData(product_id="P1", price=10.0, quantity=1),
+            LineItemData(product_id="P2", price=20.0, quantity=2),
         ]
 
         entities = [LineItem.from_value_object(vo) for vo in vos]
@@ -489,7 +389,7 @@ class TestFactEventRefactoring:
 
         with test_domain.domain_context():
             product = Product(name="Widget", price=9.99)
-            product.add_tags(Tag(label="sale"))
+            product.tags.append(Tag(label="sale"))
             test_domain.repository_for(Product).add(product)
 
             category = Product.meta_.stream_category
@@ -499,6 +399,40 @@ class TestFactEventRefactoring:
         [tag] = fact_event.tags
         assert isinstance(tag, ValueObject)
         assert tag.label == "sale"
+
+    def test_a_fact_event_class_holds_the_fields_of_each_child(self, test_domain):
+        class Delivery(Aggregate, fact_events=True):
+            parcels: list["Parcel"] = field(default_factory=list)
+            receipt: "Receipt | None" = None
+
+        class Parcel(Entity, part_of=Delivery):
+            weight: float
+            label: str | None = None
+
+        class Receipt(Entity, part_of=Delivery):
+            signed_by: str
+
+        test_domain.register(Delivery)
+        test_domain.register(Parcel)
+        test_domain.register(Receipt)
+        test_domain.init(traverse=False)
+
+        held = declared_fields(Delivery._fact_event_cls)
+        parcel_cls = held["parcels"].content_type.value_object_cls
+        receipt_cls = held["receipt"].value_object_cls
+
+        assert issubclass(parcel_cls, ValueObject)
+        assert set(declared_fields(parcel_cls)) == {"id", "weight", "label"}
+        assert issubclass(receipt_cls, ValueObject)
+        assert set(declared_fields(receipt_cls)) == {"id", "signed_by"}
+
+        fact = Delivery._fact_event_cls(
+            id="d-1",
+            parcels=[parcel_cls(weight=2.5, label="fragile")],
+            receipt=receipt_cls(signed_by="Ann"),
+        )
+        assert [(p.weight, p.label) for p in fact.parcels] == [(2.5, "fragile")]
+        assert fact.receipt.signed_by == "Ann"
 
     def test_fact_event_with_callable_default(self, test_domain):
 
@@ -564,7 +498,7 @@ class TestFieldsWithChoices:
 
     @pytest.mark.parametrize("name", ROOM)
     def test_each_field_reads_the_text_of_the_entity(self, room, name):
-        room_vo = value_object_from_entity(Room, exclude={"id"})
+        room_vo = _value_object_from_entity(Room, exclude={"id"})
         payload = json.loads(json.dumps(room.to_dict()))
 
         # Only the field under test carries text, so each type fails alone.
@@ -588,7 +522,7 @@ class TestFieldsWithChoices:
         ],
     )
     def test_text_outside_the_choices_raises_on_the_field(self, name, text):
-        room_vo = value_object_from_entity(Room, exclude={"id"})
+        room_vo = _value_object_from_entity(Room, exclude={"id"})
 
         with pytest.raises(ValidationError) as exc:
             room_vo(**{**ROOM, name: text})
@@ -604,7 +538,7 @@ class TestFieldsWithChoices:
         ids=["no-offset", "seconds-in-the-offset"],
     )
     def test_a_datetime_reads_the_same_text_as_on_the_entity(self, text, expected):
-        room_vo = value_object_from_entity(Room, exclude={"id"})
+        room_vo = _value_object_from_entity(Room, exclude={"id"})
 
         for element_cls in (Room, room_vo):
             starts_at = element_cls(**{**ROOM, "starts_at": text}).starts_at
@@ -618,7 +552,7 @@ class TestFieldsWithChoices:
 
         test_domain.register(Planting)
         test_domain.init(traverse=False)
-        planting_vo = value_object_from_entity(Planting, exclude={"id"})
+        planting_vo = _value_object_from_entity(Planting, exclude={"id"})
 
         assert Planting(season=Season.SPRING.value).season == datetime(2024, 3, 1)
         assert planting_vo(season=Season.SPRING.value).season == datetime(2024, 3, 1)
@@ -668,7 +602,7 @@ class TestItemsWithChoices:
 
     @pytest.mark.parametrize("name", BRANCH)
     def test_each_field_reads_the_text_of_the_aggregate(self, branch, name):
-        branch_vo = value_object_from_entity(Branch, exclude={"id"})
+        branch_vo = _value_object_from_entity(Branch, exclude={"id"})
         payload = json.loads(json.dumps(branch.to_dict()))
 
         vo = branch_vo(**{**BRANCH, name: payload[name]})
@@ -686,7 +620,7 @@ class TestItemsWithChoices:
     def test_another_text_of_an_item_reads_as_on_the_aggregate(
         self, name, value, expected
     ):
-        branch_vo = value_object_from_entity(Branch, exclude={"id"})
+        branch_vo = _value_object_from_entity(Branch, exclude={"id"})
 
         for element_cls in (Branch, branch_vo):
             held = getattr(element_cls(**{**BRANCH, name: value}), name)
@@ -703,7 +637,7 @@ class TestItemsWithChoices:
         ],
     )
     def test_the_text_of_an_item_outside_the_choices_raises(self, name, text):
-        branch_vo = value_object_from_entity(Branch, exclude={"id"})
+        branch_vo = _value_object_from_entity(Branch, exclude={"id"})
 
         with pytest.raises(ValidationError) as exc:
             branch_vo(**{**BRANCH, name: [text]})
@@ -741,7 +675,7 @@ class TestStatusItems:
         test_domain.register(WallPanel)
         test_domain.init(traverse=False)
         panel_vo, wall_panel_vo = (
-            value_object_from_entity(cls, exclude={"id"}) for cls in (Panel, WallPanel)
+            _value_object_from_entity(cls, exclude={"id"}) for cls in (Panel, WallPanel)
         )
 
         for element_cls in (Panel, panel_vo, WallPanel, wall_panel_vo):
@@ -758,7 +692,7 @@ class TestStatusItems:
 
         test_domain.register(Garden)
         test_domain.init(traverse=False)
-        garden_vo = value_object_from_entity(Garden, exclude={"id"})
+        garden_vo = _value_object_from_entity(Garden, exclude={"id"})
 
         for element_cls in (Garden, garden_vo):
             with pytest.raises(ValidationError) as exc:
@@ -774,6 +708,6 @@ class TestStatusItems:
         test_domain.register(Course)
         test_domain.init(traverse=False)
 
-        for element_cls in (Course, value_object_from_entity(Course, exclude={"id"})):
+        for element_cls in (Course, _value_object_from_entity(Course, exclude={"id"})):
             course = element_cls(terms=["2025-09-01T00:00:00+00:00"])
             assert course.terms == [Term.AUTUMN.value]

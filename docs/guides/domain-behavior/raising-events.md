@@ -146,8 +146,8 @@ Key points for ES aggregates:
   state. Assigning or deleting a field outside an `@apply` handler raises
   `IncorrectUsageError`, on the aggregate and on each of its entities. So does
   an in-place change to a list, dict or set field, such as `append()` or
-  `add()`. An `add_<field>()` or `remove_<field>()` call outside a handler
-  raises it too, and so does a list call that changes a `list[Child]` field.
+  `add()`. A list call that changes a `list[Child]` field, such as
+  `self.items.append(item)`, raises it too.
 - `raise_()` wraps the `@apply` call inside `atomic_change()`, so
   **invariants are checked** before and after the state change.
 - Every event raised **must** have a corresponding `@apply` handler.

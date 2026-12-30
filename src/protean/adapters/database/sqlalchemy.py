@@ -3070,7 +3070,7 @@ def _unsized_decimal_fix(type_field: ResolvedField, owner_cls: type) -> str:
         )
     if vars(owner_cls).get(FRAMEWORK_BUILT):
         return (
-            f"value_object_from_entity() built '{owner}' and copies neither number. "
+            f"Protean built '{owner}' from an entity and copies neither number. "
             f"Write that value object by hand, and declare both on its field "
             f"'{name}' (e.g. precision=19, scale=4)."
         )

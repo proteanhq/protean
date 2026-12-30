@@ -16,9 +16,9 @@ from protean import (
     Projection,
     Query,
     ValueObject,
-    value_object_from_entity,
 )
 from protean.core.index import Index
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -632,7 +632,7 @@ class TestEvents:
         class PricedItem(Entity, part_of=Order):
             price: Money
 
-        item_cls = value_object_from_entity(PricedItem)
+        item_cls = _value_object_from_entity(PricedItem)
 
         class ItemAdded(Event, part_of=Order):
             item: item_cls

@@ -271,7 +271,7 @@ def saved_customer_and_cart(orders, suspended=False, lines=True):
     )
     cart = orders.Cart()
     if lines:
-        cart.add_items(
+        cart.items.append(
             orders.CartLine(
                 product_id="p1", product_name="Widget", quantity=3, unit_price=10.0
             )

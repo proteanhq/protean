@@ -215,15 +215,15 @@ class TestLifecycleAttributes:
         assert copy_.name == "b"
         assert source.name == "a"
 
-    def test_the_helpers_of_a_deep_copy_with_an_update_change_that_copy(self, source):
+    def test_the_list_of_a_deep_copy_with_an_update_changes_that_copy(self, source):
         copy_ = source.model_copy(update={"name": "b"}, deep=True)
         second = Item(sku="second")
 
-        copy_.add_items(second)
+        copy_.items.append(second)
 
         assert second._root is copy_
         assert _skus(copy_) == ["first", "second"]
-        assert copy_.get_one_from_items(sku="second") is second
+        assert copy_.items[1] is second
         assert _skus(source) == ["first"]
 
     def test_a_copied_child_entity_has_no_root(self, source, shallow_copy):
@@ -328,13 +328,14 @@ class TestChildren:
 
     def test_adding_a_shared_child_to_the_copy_is_refused(self, source, shallow_copy):
         copy_ = shallow_copy(source)
-        assert source.items[0]._root is source
+        shared = source.items[0]
+        copy_.items.remove(shared)
 
         with pytest.raises(IncorrectUsageError, match="This `Item` belongs to"):
-            copy_.add_items(source.items[0])
+            copy_.items.append(shared)
 
-        assert source.items[0]._root is source
-        assert (_skus(source), _skus(copy_)) == (["first"], ["first"])
+        assert shared._root is source
+        assert (_skus(source), _skus(copy_)) == (["first"], [])
 
     def test_assigning_a_shared_child_to_the_copy_is_refused(
         self, source, shallow_copy
@@ -412,7 +413,9 @@ class TestChildren:
                     self.id = event.cart_id
                     self.lines.append(Line(sku="first"))
                 elif event.action == "add":
-                    self.add_lines(self.lines[0])
+                    line = self.lines[0]
+                    self.lines.remove(line)
+                    self.lines.append(line)
                 elif event.action == "assign":
                     self.lines = [self.lines[0]]
                 else:
@@ -456,7 +459,7 @@ class TestChildren:
         assert getattr(clerk, link) == "1"
 
         copy_ = shallow_copy(source)
-        getattr(copy_, f"remove_{remove_from}")(clerk)
+        getattr(copy_, remove_from).remove(clerk)
 
         assert (clerk.firm_id, clerk.client_id) == (None, None)
         assert getattr(source, remove_from) == [clerk]
@@ -523,28 +526,16 @@ class TestChildren:
         assert source.label is label
         assert source._temp_cache["label"].change is None
 
-    def test_the_lookup_helpers_of_the_copy_read_its_own_children(
+    def test_a_child_added_to_the_copy_is_in_the_list_of_the_copy_only(
         self, source, shallow_copy
     ):
         copy_ = shallow_copy(source)
         second = Item(sku="second")
-        copy_.add_items(second)
+        copy_.items.append(second)
 
-        assert copy_.get_one_from_items(sku="second") is second
-        assert copy_.filter_items(sku="second") == [second]
-        assert source.filter_items(sku="second") == []
-
-    def test_every_has_many_field_of_the_copy_has_its_own_helpers(
-        self, source, shallow_copy
-    ):
-        copy_ = shallow_copy(source)
-        stamp = Stamp(code="air")
-
-        copy_.add_stamps(stamp)
-
-        assert copy_.stamps == [stamp]
-        assert stamp._root is copy_
-        assert source.stamps == []
+        assert copy_.items[1] is second
+        assert _skus(copy_) == ["first", "second"]
+        assert _skus(source) == ["first"]
 
     def test_an_empty_has_one_field_is_separate_on_the_copy(self, source, shallow_copy):
         source.label = None
@@ -617,7 +608,7 @@ class TestUpdateOfAnAssociation:
             (
                 "items",
                 lambda: [Item(sku="new")],
-                "assign `items` or call `add_items()` on the copy",
+                "assign `items` or call `items.append(...)` on the copy",
             ),
             ("label", lambda: Label(text="new"), "assign `label` on the copy"),
         ],
@@ -635,7 +626,7 @@ class TestUpdateOfAnAssociation:
         assert f"`Box.{name}`" in message
         assert f"Remove `{name}` from `update`" in message
         assert advice in message
-        assert ("add_" in message) is (name == "items")
+        assert ("append" in message) is (name == "items")
         assert len(source.items) == 1
         assert source.items[0] is item
         assert source.label is label
@@ -712,7 +703,7 @@ class TestUpdateOfAnAssociation:
     def test_the_advice_changes_the_children_of_the_copy(self, source, deep):
         copy_ = source.model_copy(update={"name": "b"}, deep=deep)
 
-        copy_.add_items(Item(sku="second"))
+        copy_.items.append(Item(sku="second"))
         copy_.label = Label(text="heavy")
 
         assert _skus(copy_) == ["first", "second"]
@@ -798,7 +789,7 @@ class TestAssignmentOfExistingChildren:
         with pytest.raises(ValidationError, match="is frozen"):
             copy_.rows = [Row(text="new")]
         with pytest.raises(ValidationError, match="is frozen"):
-            copy_.add_rows(Row(text="new"))
+            copy_.rows.append(Row(text="new"))
 
         assert [row.text for row in copy_.rows] == ["old"]
 

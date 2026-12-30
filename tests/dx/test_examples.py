@@ -474,4 +474,4 @@ def test_the_examples_value_objects_work_at_runtime(tmp_path):
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert passed_count(result) == 13, result.stdout
+    assert passed_count(result) == 11, result.stdout

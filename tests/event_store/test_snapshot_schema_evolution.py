@@ -11,7 +11,7 @@ from protean import Aggregate, Event, ValueObject, invariant
 from protean._deprecation import RemovedInProtean021Warning
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import auto, field, timestamp
 
@@ -452,7 +452,7 @@ class Part(Aggregate):
     made_at: datetime.datetime = timestamp(on="create")
 
 
-PartLabel = value_object_from_entity(Part, name="PartLabel", exclude={"made_at"})
+PartLabel = _value_object_from_entity(Part, name="PartLabel", exclude={"made_at"})
 
 
 class BoxOpened(Event, part_of="Box"):

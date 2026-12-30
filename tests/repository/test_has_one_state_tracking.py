@@ -332,23 +332,19 @@ class TestHasOneUpdateStateTracking:
         order.note = Note(id=order.note.id, text="n2")
         tag, stamp = order.note.tags[0], order.note.stamp
         tag.name, stamp.name = "t2", "s2"
-        order.note.add_tags(tag)
+        order.note.tags = [tag]
         order.note.stamp = stamp
         _save(order)
 
         _assert_stored(order, text="n2", tags=["t2"], stamp="s2", seals=["w1"])
 
-    @pytest.mark.parametrize("give_tag", ["add", "assign"])
     @pytest.mark.parametrize("after_none", [False, True])
     def test_unchanged_loaded_entities_given_to_the_replacement_are_stored(
-        self, order, give_tag, after_none
+        self, order, after_none
     ):
         note = order.note = Note(id=order.note.id, text="n2")
         tag, stamp = note.tags[0], note.stamp
-        if give_tag == "add":
-            note.add_tags(tag)
-        else:
-            note.tags = [tag]
+        note.tags = [tag]
         if after_none:
             note.stamp = None
         note.stamp = stamp
@@ -364,7 +360,8 @@ class TestHasOneUpdateStateTracking:
     def test_loaded_copies_given_to_the_replacement_are_stored(self, order):
         copy = _load_note(order)
         order.note = Note(id=order.note.id, text="n2")
-        order.note.add_tags(list(copy.tags))
+        order.note.tags.clear()
+        order.note.tags.extend(copy.tags)
         order.note.stamp = copy.stamp
         _save(order)
 
@@ -394,7 +391,8 @@ class TestHasOneUpdateStateTracking:
             # The order holds the entities, so it takes the new note first.
             source = order.note
             order.note = Note(id=source.id, text="n2")
-            order.note.add_tags(list(source.tags))
+            order.note.tags.clear()
+            order.note.tags.extend(source.tags)
             order.note.stamp = source.stamp
         _save(order)
 
@@ -491,14 +489,6 @@ class TestHasOneUpdateStateTracking:
 
         _assert_stored(order, text=text)
 
-    def test_loaded_tag_added_beside_a_new_tag_with_its_identity(self, order):
-        tag = order.note.tags[0]
-        order.note = Note(id=order.note.id, text="n2", tags=[Tag(id=tag.id, name="t2")])
-        order.note.add_tags(tag)
-        _save(order)
-
-        _assert_stored(order, text="n2", tags=["t2"])
-
     @pytest.mark.parametrize("give_loaded_first", [False, True])
     def test_new_entities_replace_the_loaded_ones_with_their_identities(
         self, order, give_loaded_first
@@ -506,9 +496,10 @@ class TestHasOneUpdateStateTracking:
         note = order.note = Note(id=order.note.id, text="n2")
         tag, stamp = note.tags[0], note.stamp
         if give_loaded_first:
-            note.add_tags(tag)
+            note.tags = [tag]
             note.stamp = stamp
-        note.add_tags(Tag(id=tag.id, name="t2"))
+        note.tags.remove(tag)
+        note.tags.append(Tag(id=tag.id, name="t2"))
         note.stamp = Stamp(id=stamp.id, name="s2")
         assert [tag.name for tag in note.tags] == ["t2"]
         _save(order)
@@ -545,23 +536,6 @@ class TestHasOneUpdateStateTracking:
         order.note.stamp = order.note.stamp
         _save(order)
         _assert_stored(order, text="n2", tags=["t2"], stamp="s1", seals=["w1"])
-
-    @pytest.mark.parametrize("given", ["a", "b", "c"])
-    def test_rollback_keeps_the_order_of_the_loaded_tags(self, order, given):
-        order.note = Note(text="n1", tags=[Tag(name=name) for name in "abc"])
-        _save(order)
-        order = _load(order)
-        note = order.note = Note(id=order.note.id, text="n2")
-        names = [tag.name for tag in note.tags]
-        note.add_tags(next(tag for tag in note.tags if tag.name == given))
-
-        with pytest.raises(RuntimeError, match="roll back"):
-            with UnitOfWork():
-                _save(order)
-                assert [tag.name for tag in note.tags] == [given]
-                raise RuntimeError("roll back")
-
-        assert [tag.name for tag in note.tags] == names
 
     def test_replacement_assigned_again_after_a_saved_none(self, order):
         note = order.note = Note(id=order.note.id, text="n2")

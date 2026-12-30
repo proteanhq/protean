@@ -15,7 +15,7 @@ from protean import (
     ValueObject,
     invariant,
 )
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import Reference, auto, field, timestamp
 from protean.port.database import DatabaseCapabilities
@@ -74,7 +74,7 @@ class Customer(Aggregate):
     joined_at: datetime.datetime = timestamp(on="create")
 
 
-CustomerLabel = value_object_from_entity(
+CustomerLabel = _value_object_from_entity(
     Customer, name="CustomerLabel", exclude={"joined_at"}
 )
 
