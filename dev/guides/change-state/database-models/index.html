@@ -5037,7 +5037,9 @@ and <code>CustomerWriteModel</code> on PostgreSQL. The aggregate is not written 
   to the child, such as the <code>lead_id</code> of an annotated parent field with
   <code>field(via="lead_id")</code>.</li>
 <li>Protean checks the names and renames of a model when the model registers. The
-  checks wait for the next <code>domain.init()</code> or <code>domain.check()</code> in two cases:<ul>
+  check on the column type of a link, described below, runs once the child has
+  its links. The other checks wait for the next <code>domain.init()</code> or
+  <code>domain.check()</code> in two cases:<ul>
 <li><code>part_of</code>, or a value object field of the target, names its class by a
   string.</li>
 <li>A model of an entity declares a name that the entity does not have, and
@@ -5065,6 +5067,14 @@ and <code>CustomerWriteModel</code> on PostgreSQL. The aggregate is not written 
   <code>author_id</code>. When the identifier of <code>Author</code> is <code>code</code>, an annotated field
   with no <code>via</code> still names the link <code>author_id</code>, and a rename of <code>author_code</code>
   raises <code>IncorrectUsageError</code>.</li>
+<li>A model sets the column type of a link under the same name as a rename. When
+  an annotated field of <code>Author</code> sets <code>via="writer_uuid"</code>, declare
+  <code>writer_uuid = sa.Column(sa.String(40))</code>. A type declared for <code>author_id</code>
+  raises <code>IncorrectUsageError</code>, unless another field of <code>Author</code> links the child
+  through <code>author_id</code>. When the identifier of <code>Author</code> is <code>code</code>, the same rule
+  covers a type declared for <code>author_code</code>. <code>domain.init()</code> and <code>domain.check()</code> raise the error. For
+  a model registered after either one, registration raises it when <code>part_of</code> is
+  a class.</li>
 <li>The <code>via</code> of a <code>HasMany</code> or <code>HasOne</code> field names a link only when the child
   declares a field of that name. With no such field, the link keeps its default
   name, and a model renames <code>author_id</code>.</li>
