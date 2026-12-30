@@ -208,7 +208,8 @@ class Route(Aggregate):
 `Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])`
 holds `Decimal("2.00")`, `Decimal("1.50")` and `date(2025, 1, 1)`. Text that
 does not parse, and text of a value outside the choices, raises
-`ValidationError` keyed on the field.
+`ValidationError` keyed on the field. The exception for a large `int` in
+[`choices`](./arguments.md#choices) applies to items too.
 
 A `List()` of [`Status`](./simple-fields.md#status) items refuses the text of an
 Enum value that is no `str`. `List(content_type=Status(Priority))`, where
@@ -409,7 +410,9 @@ has the fields `amount: int` and `currency: str`.
 | `{Money(amount=10, currency="USD"), Money(amount=9, currency="EUR")}` | `{"amount":10,"currency":"USD"}`, `{"amount":9,"currency":"EUR"}` | `[{"amount": 10, "currency": "USD"}, {"amount": 9, "currency": "EUR"}]` |
 
 An Enum member sorts by its value, a `UUID` by its text, and a value object by
-its `to_dict()` object. The constructor reads the list back as a set.
+its `to_dict()` object. On an element that keeps the
+[default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings),
+the constructor reads the list back as a set.
 
 Canonical JSON text has no spelling for NaN or infinity. A `set[float]` field
 accepts both values, and `to_dict()` then raises `ValueError`. A `list[float]`

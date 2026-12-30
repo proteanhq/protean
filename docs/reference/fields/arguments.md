@@ -334,6 +334,9 @@ text of a value outside the choices, raises `ValidationError`. A number for a
 `time`, `date`, `datetime` or `timedelta` field with `choices` also raises
 `ValidationError`.
 
+An `int` choice below `-2**63` or above `2**63 - 1` is an exception. When the
+field has another choice too, it refuses that `int`, as a number and as text.
+
 A list item, a set item and a dict value follow the same rules. See
 [Items with `choices`](./container-fields.md#items-with-choices).
 

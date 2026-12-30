@@ -749,15 +749,25 @@ and command payloads carry the same forms. A SQL database stores each value of a
 
 On an element that keeps the
 [default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings),
-the constructor reads each form back, and
-`Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values.
-On such an element, the field checks refuse only the text of these values:
+the constructor reads the JSON form of each type in the table below.
+`Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values when
+each value object and entity that `Order` holds also keeps that configuration. A
+[`Custom()`](./custom-fields.md) field reads what its type or converter accepts.
 
-- **A `time` with a UTC offset in seconds, such as `+00:00:30`:** a field that
-  [skips the `time` checks](#time-and-timedelta) can hold it.
+On these elements, a field does not read back the text of these values:
+
+- **A `time` or a `datetime` with a UTC offset in seconds, such as `+00:00:30`:**
+  a field that skips the [`time` checks](#time-and-timedelta) or the
+  [`datetime` rule](#datetime) can hold it.
 - **A [`Status`](#status) value that is no `str`, `int`, `float` or `bool`:** an
   Enum whose values are dates gives such a field. A `List()` of `Status` items
   over UTC-aware `datetime` values reads the text.
+- **An infinite `Decimal`:** a field can hold it only as one of its `choices`.
+- **A `bytes` value in some inherited fields:** see
+  [Base64 text for `bytes`](#base64-text-for-bytes).
+
+A field with `choices` can also refuse
+[a large `int` choice](./arguments.md#choices).
 
 | Python type | JSON form | Example |
 |---|---|---|
@@ -807,6 +817,12 @@ Attachment(content="AP9o*Q==")
 
 The error text after `Base64 decoding error:` is the reason Python's
 `base64.b64decode()` gives for the text.
+
+Two kinds of field skip the base64 rule: one that a plain mixin annotates
+without `field()`, and one that the element takes from a Pydantic model that is not a
+Protean element. Such a field encodes the text as UTF-8 and raises no error, so
+it holds `b"AP9oaQ=="` for the text `"AP9oaQ=="`. To apply the rule, declare the
+field on the element class.
 
 ### Column type of a `bytes` field
 
