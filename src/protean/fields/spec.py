@@ -6438,7 +6438,9 @@ def resolve_fieldspecs(
     plain mixin. When it has no value and a Pydantic base has a field of that name,
     ``cls`` takes the Pydantic base's field as it is. A ``timedelta`` field that
     ``cls`` takes from a base keeps the check of its text, whichever class gives
-    its default.
+    its default. Two such fields have no check: a field of a Pydantic model that
+    is not a Protean element, and a bare annotation on a plain mixin with a name
+    that does not resolve here.
 
     An annotated ``str`` with no ``| None`` refuses ``""``, and so does each
     item of a ``list[str]`` or ``set[str]``. A ``list``, ``set`` or ``dict``
@@ -6811,7 +6813,10 @@ def _rebuilt_field(cls: type, name: str) -> FieldInfo | None:
 def _add_timedelta_checks(
     cls: type, own_annots: Mapping[str, Any], body_names: set[str]
 ) -> None:
-    """Add the check of ``timedelta`` text to each field that ``cls`` takes from a base and Pydantic rebuilds.
+    """Add the check of ``timedelta`` text to the fields that ``cls`` takes from a base and Pydantic rebuilds.
+
+    A field gets no check when its annotation does not resolve yet, or when it
+    comes from a Pydantic model that is not a Protean element.
 
     ``body_names`` holds the names that ``cls`` held before Protean added any.
 

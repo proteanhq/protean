@@ -489,10 +489,15 @@ The rule covers a field with `choices` and each `timedelta` in a list, a set or
 a dict. An `update_all()` that sets the field raises `ValidationError` for such
 text too.
 
-A default with two readings raises `IncorrectUsageError`. The
+On a field without a `before`, `wrap` or `plain` Pydantic validator, a default
+with two readings raises `IncorrectUsageError`. The
 [timing table](../../concepts/internals/field-system.md#timing-of-the-default-checks)
-says when the error comes. On a field with a `before`, `wrap` or `plain` Pydantic
-validator, Protean validates the default when you build an instance with it.
+says when the error comes.
+
+On a field with one of these validators, Protean creates the class. The validator
+receives the text first, both for a default and for a value you pass. The field
+raises `ValidationError` when a `before` or `wrap` validator passes the text on
+unchanged. A `plain` validator replaces the rule.
 
 Python can fail to resolve a name in the annotation while it creates the element
 class. The rule then applies from `domain.init()`. An element that you build

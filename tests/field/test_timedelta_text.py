@@ -9,7 +9,7 @@ from datetime import timedelta
 from typing import Annotated
 
 import pytest
-from pydantic import BaseModel, BeforeValidator, ConfigDict
+from pydantic import BaseModel, BeforeValidator, ConfigDict, field_validator
 
 from protean import (
     Aggregate,
@@ -605,6 +605,43 @@ class TestAFieldThatSkipsTheCheck:
         test_domain.init(traverse=False)
 
         assert Break(offset=AMBIGUOUS).offset == timedelta(hours=-25)
+
+
+class TestAFieldWithAPydanticValidator:
+    """The validator receives the text of a default and of a passed value first."""
+
+    @staticmethod
+    def break_with(mode, validator):
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Break(ValueObject):
+                offset: timedelta = AMBIGUOUS
+                read = field_validator("offset", mode=mode)(validator)
+
+        return Break
+
+    @pytest.mark.parametrize("values", [{}, {"offset": AMBIGUOUS}])
+    @pytest.mark.parametrize(
+        ("mode", "validator"),
+        [
+            ("before", lambda cls, value: value),
+            ("wrap", lambda cls, value, handler: handler(value)),
+        ],
+    )
+    def test_text_passed_on_unchanged_is_refused(self, mode, validator, values):
+        Break = self.break_with(mode, validator)
+
+        with pytest.raises(ValidationError) as exc:
+            Break(**values)
+
+        assert exc.value.messages == {"offset": [MESSAGE]}
+
+    @pytest.mark.parametrize("values", [{}, {"offset": AMBIGUOUS}])
+    @pytest.mark.parametrize("mode", ["before", "plain"])
+    def test_a_duration_from_the_validator_is_held(self, mode, values):
+        Break = self.break_with(mode, lambda cls, value: LATE)
+
+        assert Break(**values).offset == LATE
 
 
 class TestUpdateAll:
