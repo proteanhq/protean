@@ -47,6 +47,7 @@ from protean.fields.spec import (
     _type_name,
     associated_field_message,
     holds_forward_reference,
+    mark_built_at_init,
 )
 from protean.utils import DomainObjects, _normalize_deprecated, fqn
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, attributes
@@ -658,7 +659,21 @@ def replace_with_child_field(
 ) -> None:
     """Replace the Pydantic field ``name`` of the built class ``cls`` with its child entity field.
 
-    The caller rebuilds the model.
+    ``cls`` stays as it is when the field is refused. The caller rebuilds the model.
+
+    Raises:
+        IncorrectUsageError: As ``build_child_fields`` raises.
+    """
+    descriptor = late_child_field(domain, cls, name, annotation)
+    install_late_child_field(cls, name, descriptor)
+
+
+def late_child_field(
+    domain: Domain, cls: Any, name: str, annotation: Any
+) -> Association:
+    """Return the child entity field that replaces the Pydantic field ``name`` of the built class ``cls``.
+
+    ``install_late_child_field`` puts it on ``cls``.
 
     Raises:
         IncorrectUsageError: As ``build_child_fields`` raises.
@@ -670,6 +685,16 @@ def replace_with_child_field(
         finfo = cls.model_fields[name]
         declared = _UNSET if finfo.is_required() else finfo.default
     descriptor = build_child_field(cls.__name__, name, annotation, declared)
+    descriptor._resolve_to_cls(domain, descriptor.to_cls, cls)  # type: ignore[arg-type]
+    check_child_clashes(cls, name, descriptor)
+    return descriptor
+
+
+def install_late_child_field(cls: Any, name: str, descriptor: Association) -> None:
+    """Put the field that ``late_child_field`` returned on ``cls``, in place of the Pydantic field ``name``.
+
+    The caller rebuilds the model.
+    """
     cls.__pydantic_fields__.pop(name, None)
     annots = dict(inspect.get_annotations(cls))
     annots.pop(name, None)
@@ -679,8 +704,7 @@ def replace_with_child_field(
         cls.__protean_field_meta__ = meta
     install_child_field(cls, name, descriptor)
     getattr(cls, _FIELDS)[name] = descriptor
-    descriptor._resolve_to_cls(domain, descriptor.to_cls, cls)  # type: ignore[arg-type]
-    check_child_clashes(cls, name, descriptor)
+    mark_built_at_init(cls, name)
 
 
 def link_name(owner: type, descriptor: Association) -> str:

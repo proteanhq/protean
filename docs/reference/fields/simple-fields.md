@@ -729,8 +729,9 @@ These fields skip the base64 rule:
 - A field that the element takes from a Pydantic model that is not a Protean
   element.
 - A field declared without `field()` whose annotation holds a name that Python
-  cannot resolve while it creates the class, such as an alias of `bytes` defined
-  later in the module.
+  cannot resolve while it creates the class, such as the alias `Blob = bytes`
+  defined later in the module. When a `type` statement defines the name, as in
+  `type Blob = bytes`, the field skips the rule only until `domain.init()`.
 
 When the element keeps the
 [default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings)

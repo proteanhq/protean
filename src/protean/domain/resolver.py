@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import builtins
+import inspect
 import logging
 import sys
 from collections.abc import Callable, Container, Mapping
@@ -40,7 +41,14 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields.child import names_child_entity, replace_with_child_field
+from protean.fields.association import Association
+from protean.fields.child import (
+    install_late_child_field,
+    late_child_field,
+    names_child_entity,
+    refuse_shared_child_type,
+    replace_with_child_field,
+)
 from protean.fields.computed_fields import (
     ComputedField,
     refuse_computed_value_objects,
@@ -61,9 +69,15 @@ from protean.fields.spec import (
     annotations_beside,
     associated_field_message,
     build_deferred_field,
+    built_identifier_at_init,
     deferred_fields,
     evaluate_annotation,
+    expand_late_shared_type,
     holds_forward_reference,
+    install_late_shared_field,
+    late_shared_annotations,
+    late_shared_field,
+    waits_for_rebuild,
 )
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
@@ -181,6 +195,8 @@ class ElementResolver:
         class. Any other name resolves here, from the defining function, then
         the registered value objects, then the defining module. A name that
         two registered value objects share stays out of the registered set.
+        A field gets the same spec whether its class comes before or after its
+        shared type, when the shared type holds no ``field()``.
 
         A name that stays unresolved is recorded in
         ``_pending_class_resolutions`` for each field that holds it, and
@@ -195,13 +211,22 @@ class ElementResolver:
                 names a class that Pydantic cannot validate.
             IncorrectUsageError: A deferred ``field()`` declaration's
                 annotation does not evaluate to a type, or the declaration
-                fails a check that class creation runs.
+                fails a check that class creation runs. A shared type declared
+                after the class holds a ``field()``, or its field fails a check
+                that class creation runs.
         """
         registered: list[type[BaseValueObject]] = [
             record.cls for record in self._domain.registry.value_objects.values()
         ]
         namespace = _unique_names(registered)
         self._forget_ambiguities(lambda entry: entry[0] == "ValueObjectName")
+
+        # Pydantic would read a late shared type itself when it rebuilds an element
+        # that embeds a value object, so each one is built before any class rebuilds.
+        lookup = _NameLookup(self._domain)
+        for element_cls in _elements_with_fields(self._domain):
+            if not _is_value_object(element_cls):
+                self._build_late_shared_fields(element_cls, lookup)
 
         bindings, built = self._bind_and_build_value_objects()
 
@@ -273,6 +298,7 @@ class ElementResolver:
                 return bindings, built
             for cls in discovered:
                 bindings[cls] = self._bind_value_object_names(cls)
+                self._build_late_shared_fields(cls, lookup)
                 checked = add_naive_time_checks(cls, lookup.namespace(cls))
                 if _build_deferred_fields(cls, lookup) or checked:
                     built.add(cls)
@@ -344,7 +370,9 @@ class ElementResolver:
         resolves from the defining function, then the registered value
         objects, then the defining module, then the other registered
         elements. A deferred ``field()`` declaration then builds its spec,
-        and the element rebuilds.
+        and the element rebuilds. A field gets the same spec whether its class
+        comes before or after its shared type, when the shared type holds no
+        ``field()``.
 
         On an aggregate or entity, an annotation that names a child entity
         becomes a ``HasMany`` or ``HasOne`` field, also when Pydantic
@@ -364,26 +392,25 @@ class ElementResolver:
                 registered event, a deferred ``field()`` declaration names an
                 aggregate, or an entity outside a child entity field, a field
                 names an element its kind refuses, or it or its default fails a
-                check that class creation runs.
+                check that class creation runs. A shared type declared after
+                the class holds a ``field()``.
         """
         lookup = _NameLookup(self._domain)
         self._forget_ambiguities(lambda entry: entry[0] == "ElementAnnotation")
-        for classes in self._domain.registry.elements.values():
-            for cls in classes:
-                if not hasattr(cls, "model_fields"):
-                    continue
-                _check_resolved_references(cls)
-                _check_annotations_beside(cls, lookup)
-                if _is_value_object(cls):
-                    _check_associated_names(cls, lookup)
-                else:
-                    self._resolve_annotations_of(cls, lookup)
+        for cls in _elements_with_fields(self._domain):
+            _check_resolved_references(cls)
+            _check_annotations_beside(cls, lookup)
+            if _is_value_object(cls):
+                _check_associated_names(cls, lookup)
+            else:
+                self._resolve_annotations_of(cls, lookup)
 
     def _resolve_annotations_of(self, cls: Any, lookup: _NameLookup) -> None:
         """Resolve the names in the field annotations of ``cls``, and rebuild it when one resolves."""
         namespace = lookup.namespace(cls)
         resolved_any = self._build_resolved_child_fields(cls)
-        built_identifier = False
+        # Registering a value object after the first step can make a name resolve.
+        self._build_late_shared_fields(cls, lookup)
         for fname, raw in _named_annotations(cls).items():
             names = _names_in(raw)
             unknown = [name for name in names if not lookup.knows(cls, name)]
@@ -399,15 +426,50 @@ class ElementResolver:
                     _refuse_associated_field_call(cls, fname, associated)
                 # An entity that the element may name stays as written.
                 continue
-            built_identifier |= _build_resolved_annotation(cls, fname, raw, namespace)
+            _build_resolved_annotation(cls, fname, raw, namespace)
             resolved_any = True
-        if add_naive_time_checks(cls, namespace) or resolved_any:
+        if (
+            add_naive_time_checks(cls, namespace)
+            or resolved_any
+            or waits_for_rebuild(cls)
+        ):
             cls.model_rebuild(
                 force=True, raise_errors=False, _types_namespace=namespace
             )
-            _refresh_fields(cls)
-        if built_identifier:
+        _refresh_fields(cls)
+        if built_identifier_at_init(cls):
             _track_deferred_identifier(cls)
+
+    def _build_late_shared_fields(self, cls: Any, lookup: _NameLookup) -> None:
+        """Build each field of ``cls`` whose shared type is declared after its class.
+
+        ``cls`` stays as it is when a field cannot be built. The caller rebuilds
+        the model.
+
+        Raises:
+            IncorrectUsageError: As ``late_shared_annotations``,
+                ``expand_late_shared_type``, ``late_shared_field`` and
+                ``late_child_field`` raise.
+        """
+        children: dict[str, Association] = {}
+        built: dict[str, tuple[Any, Any]] = {}
+        found = late_shared_annotations(cls, lookup.declared_namespace)
+        for fname, annotation in found.items():
+            if _holds_child_fields(cls):
+                refuse_shared_child_type(cls.__name__, fname, annotation)
+            expanded, use = expand_late_shared_type(cls, fname, annotation)
+            if (
+                fname not in deferred_fields(cls)
+                and _holds_child_fields(cls)
+                and names_child_entity(expanded)
+            ):
+                children[fname] = late_child_field(self._domain, cls, fname, expanded)
+            else:
+                built[fname] = late_shared_field(cls, fname, expanded, use)
+        for fname, descriptor in children.items():
+            install_late_child_field(cls, fname, descriptor)
+        for fname, (spec, resolved) in built.items():
+            install_late_shared_field(cls, fname, spec, resolved)
 
     def _build_resolved_child_fields(self, cls: Any) -> bool:
         """Replace each field of ``cls`` whose resolved annotation names a child entity, and return whether one was replaced.
@@ -912,6 +974,29 @@ class _NameLookup:
             **_parent_namespace(cls),
         }
 
+    def declared_namespace(self, cls: type, module_owner: type) -> dict[str, Any]:
+        """Return the names that an annotation in the body of ``cls`` has when its shared type is declared first.
+
+        The class body wins, then the function that defines ``cls``, then the
+        module of ``module_owner``, then the module of ``cls``. A registered
+        element takes a name that none of them binds.
+        """
+        own_annots = inspect.get_annotations(cls)
+        body = {k: v for k, v in vars(cls).items() if k not in own_annots}
+        parent = (
+            _parent_namespace(cls)
+            if hasattr(cls, "__pydantic_parent_namespace__")
+            else {}
+        )
+        return {
+            **self.other,
+            **self.unique,
+            **_module_namespace(cls),
+            **_module_namespace(module_owner),
+            **parent,
+            **body,
+        }
+
     def computed_namespace(self, cls: Any, field: ComputedField) -> dict[str, Any]:
         """Return the names that the return annotation of the ``@computed`` field ``field`` can use.
 
@@ -1244,20 +1329,23 @@ def _refresh_fields(cls: Any) -> None:
     fields_map = getattr(cls, _FIELDS)
     for fname, finfo in cls.model_fields.items():
         current = fields_map.get(fname)
-        if isinstance(current, ResolvedField):
+        if isinstance(current, ResolvedField) and current._field_info is not finfo:
+            # ``_bind`` clears the mark that the entity base sets.
+            stored_whole = current._stored_whole
             current._bind(finfo, finfo.annotation)
+            current._stored_whole = stored_whole
 
 
 def _build_resolved_annotation(
     cls: Any, fname: str, raw: Any, namespace: dict[str, Any]
-) -> bool:
-    """Build a deferred ``field()`` or check a plain annotation of ``cls``, and return whether it built an identifier."""
+) -> None:
+    """Build a deferred ``field()`` or check a plain annotation of ``cls``."""
     annotation = evaluate_annotation(cls.__name__, fname, raw, namespace)
     if fname in deferred_fields(cls):
-        return build_deferred_field(cls, fname, annotation).identifier
+        build_deferred_field(cls, fname, annotation)
+        return
     check_element_reference(cls.__name__, cls.element_type, fname, annotation)
     check_annotation(cls.__name__, fname, annotation)
-    return False
 
 
 def _track_deferred_identifier(cls: Any) -> None:
@@ -1317,6 +1405,15 @@ def _unique_names(classes: list[type]) -> dict[str, type]:
     for cls in classes:
         by_name.setdefault(cls.__name__, []).append(cls)
     return {name: found[0] for name, found in by_name.items() if len(found) == 1}
+
+
+def _elements_with_fields(domain: Domain) -> list[Any]:
+    return [
+        cls
+        for classes in domain.registry.elements.values()
+        for cls in classes
+        if hasattr(cls, "model_fields")
+    ]
 
 
 def _rebuild_elements_embedding(
