@@ -10,7 +10,7 @@ import threading
 import pytest
 from sqlalchemy import event
 
-from protean import Aggregate, DatabaseModel, invariant
+from protean import Aggregate, DatabaseModel, Event, invariant
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
 from protean.fields import field
@@ -222,6 +222,10 @@ class TestPostgresClaim:
 LOADED_BY_INVARIANT: list["GuardedClaimJob"] = []
 
 
+class JobClaimed(Event, part_of="GuardedClaimJob"):
+    job_id: str
+
+
 class GuardedClaimJob(Aggregate):
     id: str = field(identifier=True, max_length=20)
     status: str = field(max_length=20, default="ready")
@@ -236,6 +240,11 @@ class GuardedClaimJob(Aggregate):
         if self.status == "claimed" and self.loads:
             loaded = current_domain.repository_for(GuardedClaimJob).get(self.loads)
             LOADED_BY_INVARIANT.append(loaded)
+
+    @invariant.post
+    def a_claimed_job_with_the_announced_note_raises_an_event(self):
+        if self.status == "claimed" and self.note == "announced":
+            self.raise_(JobClaimed(job_id=self.id))
 
     @invariant.post
     def a_claimed_job_is_not_blocked(self):
@@ -268,6 +277,7 @@ plain_and_held_back = pytest.mark.parametrize(
 def jobs(test_domain):
     test_domain.register(GuardedClaimJob)
     test_domain.register(GuardedClaimJobModel)
+    test_domain.register(JobClaimed)
     test_domain.init(traverse=False)
     repo = test_domain.repository_for(GuardedClaimJob)
     dao = repo._dao
@@ -378,6 +388,28 @@ class TestPostgresClaimInsideAUnitOfWork:
 
         assert _stored(jobs, "a") == ("ready", None, versions[0])
         assert _stored(jobs, "b") == ("ready", None, versions[0])
+
+    @plain_and_held_back
+    def test_a_refusal_on_a_later_row_drops_the_event_of_the_saved_row_before_it(
+        self, test_domain, jobs, hold_back
+    ):
+        jobs.add(GuardedClaimJob(id="a", seq=0))
+        jobs.add(GuardedClaimJob(id="b", seq=1, note="blocked"))
+
+        with UnitOfWork():
+            first = jobs.get("a")
+            first.note = "announced"
+            jobs.add(first)
+            position = first._event_position
+
+            with pytest.raises(ValidationError):
+                _claim_jobs(jobs, hold_back)
+
+            assert first._events == []
+            assert first._event_position == position
+
+        stream = f"{GuardedClaimJob.meta_.stream_category}-a"
+        assert test_domain.event_store.read(stream) == []
 
     @plain_and_held_back
     def test_a_refusal_on_a_later_row_leaves_an_unheld_row_untracked(

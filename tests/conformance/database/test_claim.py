@@ -65,6 +65,11 @@ class KeyedBatch(Aggregate):
         if self.status == "claimed" and len(self.parts) != 2:
             raise ValidationError({"parts": ["are not two"]})
 
+    @invariant.post
+    def a_claimed_batch_with_the_announced_key_raises_an_event(self):
+        if self.status == "claimed" and self.key == "announced":
+            self.raise_(BatchOpened(batch_id=self.id))
+
 
 class BatchPart(Entity, part_of=KeyedBatch):
     name: str | None = field(max_length=20, default=None)
@@ -962,6 +967,24 @@ class TestClaimInsideAUnitOfWork:
             (claimed,) = self._claim(batches, hold_back)
 
             assert claimed._event_position == position == 0
+
+    def test_a_refused_claim_drops_the_event_its_invariant_raised(
+        self, test_domain, hold_back
+    ):
+        batches = self._batches(test_domain, "one")
+
+        with UnitOfWork():
+            batch = batches.get("b1")
+            batch.key = "announced"
+            batch.raise_(BatchOpened(batch_id="before"))
+            batches.add(batch)
+            position = batch._event_position
+
+            with pytest.raises(ValidationError):
+                self._claim(batches, hold_back)
+
+            assert [event.batch_id for event in batch._events] == ["before"]
+            assert batch._event_position == position
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD)

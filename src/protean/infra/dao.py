@@ -14,10 +14,11 @@ from protean.core.database_model import value_object_from_columns
 from protean.core.entity import (
     BaseEntity,
     _EntitySnapshot,
+    _EventMark,
     _post_invariants_off,
     _restore_entities,
     _snapshot_entity_trees,
-    _undo_on_failure,
+    _WriteUndo,
     raise_post_invariants,
     rebuild_without_invariants,
 )
@@ -233,8 +234,9 @@ def _try_claim(
     # A refusal after the write would leave a row that no longer loads. The
     # invariants run on ``entity`` itself, because inside a Unit of Work its
     # children can hold changes that the store does not have.
-    snapshots = _snapshot_entity_trees([entity])
-    with _undo_on_failure(snapshots):
+    undo = _WriteUndo(entity)
+    undo.add(_snapshot_entity_trees([entity]))
+    with undo.on_failure():
         _apply_values(dao.query_names, entity, copy, claim_fields)
         if isinstance(entity, BaseEntity):
             raise_post_invariants(entity)
@@ -242,7 +244,7 @@ def _try_claim(
         # not take it again: a custom adapter's lock need not be reentrant.
         claimed = dao._update_all_unlocked(guard, values) > 0
     if not claimed:
-        _restore_entities(snapshots)
+        undo.undo()
         return False
     if versioned:
         # The next save of ``entity`` expects the claimed version.
@@ -402,9 +404,13 @@ class _HeldBefore(NamedTuple):
     snapshots: list[_EntitySnapshot]
     version: int
     next_version: int
+    event_mark: _EventMark
 
     def restore(self) -> None:
         _restore_entities(self.snapshots)
+        # The savepoint undoes a save that an invariant made, so every event
+        # raised since the mark goes.
+        self.aggregate._rewind_events(self.event_mark)
         self.aggregate._version = self.version
         self.aggregate._next_version = self.next_version
 
@@ -458,7 +464,11 @@ def _take_claim(
         return cast(BaseAggregate, dao.track(loaded))
     before.append(
         _HeldBefore(
-            held, _snapshot_entity_trees([held]), held._version, held._next_version
+            held,
+            _snapshot_entity_trees([held]),
+            held._version,
+            held._next_version,
+            held._event_mark(),
         )
     )
     # The copy comes from ``held``. ``loaded`` misses the unsaved attributes of

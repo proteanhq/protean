@@ -717,16 +717,20 @@ class _WriteUndo:
     def on_failure(self) -> Iterator[None]:
         """Undo the write when the block raises, then re-raise."""
         try:
-            with _undo_on_failure(self.snapshots):
-                yield
+            yield
         except BaseException:
-            mark = self._event_mark
-            # A ``post`` invariant can save the aggregate. The events then belong to
-            # that save, and dropping them would leave its row without them. A
-            # rollback puts back the number of an earlier save, which is not higher.
-            if mark is not None and self._target._state.last_save <= self._last_save:
-                self._target._rewind_events(mark)
+            self.undo()
             raise
+
+    def undo(self) -> None:
+        """Put back what the write changed, and drop the events raised during it."""
+        _restore_entities(self.snapshots)
+        mark = self._event_mark
+        # A ``post`` invariant can save the aggregate. The events then belong to
+        # that save, and dropping them would leave its row without them. A
+        # rollback puts back the number of an earlier save, which is not higher.
+        if mark is not None and self._target._state.last_save <= self._last_save:
+            self._target._rewind_events(mark)
 
 
 class _FieldsCacheDescriptor:
