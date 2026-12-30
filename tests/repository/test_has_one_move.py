@@ -538,6 +538,31 @@ class TestMoveBetweenSiblingEntities:
         assert _gifts(order)[taker] == ("g", [])
         assert _gifts(order)[giver] == (None, [])
 
+    @pytest.mark.parametrize("source", ["gift", "extras"])
+    @pytest.mark.parametrize(("giver", "taker"), [(0, 1), (1, 0)])
+    def test_child_added_to_a_has_many_of_a_sibling_after_a_save_is_stored(
+        self, source, giver, taker
+    ):
+        values = [{}, {}]
+        gift = _gift("g")
+        values[giver] = {source: gift if source == "gift" else [gift]}
+        order = _order(*values)
+        lines = _lines(order)
+
+        with UnitOfWork():
+            if source == "gift":
+                moved, lines[giver].gift = lines[giver].gift, None
+            else:
+                moved = lines[giver].extras.pop()
+            _save(order)
+            lines[taker].extras.append(moved)
+            _save(order)
+
+        assert _stored(Gift, "name") == ["g"]
+        assert _stored(Label, "name") == ["g"]
+        assert _gifts(order)[taker] == (None, ["g"])
+        assert _gifts(order)[giver] == (None, [])
+
     def test_swap_with_a_has_many_child_of_a_later_sibling_keeps_both(self):
         one = Line(number="1", gift=_gift("g1"))
         other = Line(number="2", extras=[_gift("g2")])

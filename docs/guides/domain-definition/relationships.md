@@ -295,9 +295,9 @@ Protean compares aggregate objects and ignores their identities. These calls rai
 - Adding an entity of one loaded object to a second loaded object of the same
   aggregate. When a `UnitOfWork` rolls back, an entity added inside it still belongs
   to the object loaded inside it. Build a new entity for each attempt.
-- Passing an entity to a new parent that has not joined the aggregate. Remove the
-  entity from its old parent, add the new parent to the aggregate, and then add the
-  entity to the new parent.
+- Passing an entity to a new parent that has not joined the aggregate. Add the new
+  parent to the aggregate first, and then
+  [move the entity](#entities-saved-under-another-parent).
 
 Protean does not check an assignment to the entity's
 [parent field](#bidirectional-navigation). Assigning a parent from another aggregate
@@ -387,6 +387,19 @@ new parent is of a different class and uses another link field. An entity that k
 the old link can lose its row in the save, or load under both parents. The result
 depends on which of the two parents the save reaches first. Set the old link to
 `None` before the save, and the entity keeps its row.
+
+To move a stored entity into a child list of another parent in the same
+aggregate, save the aggregate between the two steps:
+
+1. Remove the entity from its old parent.
+2. Save the aggregate. The save deletes the row of the entity.
+3. Add the entity to the new parent.
+4. Save the aggregate again. The save stores the entity with the entities enclosed in
+   it.
+
+Without the save in step 2, the last save raises `ValidationError` when it reaches the
+new parent before the old one, because the row of the entity still exists. To store
+both changes together, run both saves in one `UnitOfWork`.
 
 ## Loading Behavior
 
