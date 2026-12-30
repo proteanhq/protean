@@ -472,8 +472,7 @@ class AccountSummaryProjector(
 # AccountReport Projection (from fact events)
 # ---------------------------------------------------------------------------
 class AccountReport(Projection):
-    """A projection built from fact events -- always reflects the latest
-    aggregate state without incremental calculations."""
+    """The account's state, copied from its latest handled fact event."""
 
     account_id: AccountId = auto(identifier=True)
     account_number: str = field(max_length=20)
@@ -483,15 +482,11 @@ class AccountReport(Projection):
     last_updated: datetime.datetime | None = None
 
 
-class AccountReportHandler(
-    EventHandler,
-    part_of=Account,
-    stream_category="fidelis::account-fact",
-):
+class AccountReportHandler(EventHandler, part_of=Account):
     """Maintains the AccountReport projection from Account fact events.
 
-    Fact events carry the complete aggregate state, so the handler
-    either creates or fully replaces the projection record on every event.
+    Each fact event carries the complete aggregate state, so the handler
+    creates the record or overwrites it, with no incremental calculations.
     """
 
     @handle("Fidelis.AccountFactEvent.v1")

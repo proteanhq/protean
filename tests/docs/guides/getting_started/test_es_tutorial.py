@@ -1068,18 +1068,11 @@ class TestESTutorialCh15(_ESTutorialBase):
                     opening_deposit=1000.00,
                 )
             )
-            handler = ch15.AccountReportHandler()
-            handler.on_account_fact_event(
-                latest_fact_event(domain, ch15.Account, account_id)
-            )
             reports = domain.repository_for(ch15.AccountReport)
             assert reports.get(account_id).balance == 1000.00
 
             domain.process(
                 ch15.MakeDeposit(account_id=account_id, amount=500.00, reference="pay")
-            )
-            handler.on_account_fact_event(
-                latest_fact_event(domain, ch15.Account, account_id)
             )
 
             report = reports.get(account_id)
@@ -1347,18 +1340,11 @@ class TestESTutorialCh18(_ESTutorialBase):
                     opening_deposit=1000.00,
                 )
             )
-            handler = ch18.AccountReportHandler()
-            handler.on_account_fact_event(
-                latest_fact_event(domain, ch18.Account, account_id)
-            )
             reports = domain.repository_for(ch18.AccountReport)
             assert reports.get(account_id).balance == 1000.00
 
             domain.process(
                 ch18.MakeDeposit(account_id=account_id, amount=500.00, reference="pay")
-            )
-            handler.on_account_fact_event(
-                latest_fact_event(domain, ch18.Account, account_id)
             )
 
             report = reports.get(account_id)

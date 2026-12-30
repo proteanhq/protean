@@ -169,8 +169,8 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 class AccountReport(Projection):
     """A projection built entirely from fact events.
 
-    Each fact event carries the full aggregate state, so the projector
-    simply overwrites the projection record — no incremental calculations.
+    Each fact event carries the full aggregate state, so the handler
+    overwrites the projection record, with no incremental calculations.
     """
 
     account_id: AccountId = auto(identifier=True)
@@ -183,18 +183,14 @@ class AccountReport(Projection):
 
 # --8<-- [end:report_projection]
 # --8<-- [start:report_projector]
-class AccountReportHandler(
-    EventHandler,
-    part_of=Account,
-    stream_category="fidelis::account-fact",
-):
+class AccountReportHandler(EventHandler, part_of=Account):
     """Maintains the AccountReport projection from Account fact events.
 
-    Because fact events carry the complete aggregate state, the handler
-    either creates or fully replaces the projection record on every event.
+    Each fact event carries the complete aggregate state, so the handler
+    creates the record or overwrites it.
 
-    Fact events are consumed as Messages (not typed domain events) since
-    the auto-generated fact event class is created at runtime.
+    Protean generates the fact event class, so ``@handle`` names it by its
+    type string.
     """
 
     @handle("Fidelis.AccountFactEvent.v1")
@@ -280,8 +276,12 @@ if __name__ == "__main__":
         assert last_fact.balance == 1300.00
         assert last_fact.status == "ACTIVE"
 
-        # When the server runs, AccountReportHandler processes these
-        # fact events to maintain the AccountReport projection.
+        # AccountReportHandler copied each fact event to the projection
+        report = current_domain.view_for(AccountReport).get(account_id)
+        print(f"\nReport balance: ${report.balance:.2f}, Status: {report.status}")
+        assert report.balance == 1300.00
+        assert report.status == "ACTIVE"
+
         print("\nAll checks passed!")
 # --8<-- [end:usage]
 # --8<-- [end:full]

@@ -33,9 +33,9 @@ Now every time the aggregate is persisted via `repo.add()`, Protean
 auto-generates a fact event containing the full aggregate state. You do not
 raise fact events manually. They are a byproduct of persistence.
 
-## The Reporting Projector
+## The Reporting Handler
 
-A projector that consumes fact events is simpler than one that consumes
+A handler that consumes fact events is simpler than one that consumes
 delta events, because every fact event is a complete state snapshot:
 
 ```python
@@ -50,8 +50,11 @@ delta events, because every fact event is a complete state snapshot:
 
 Notice:
 
-- The projector subscribes to `stream_categories=["fidelis::account-fact"]`,
-  the fact event stream rather than the regular event stream.
+- The handler is `part_of=Account`, so it reads the `fidelis::account`
+  stream category. That category covers the account's delta events and its
+  fact events.
+- `@handle` names the fact event by its type string,
+  `Fidelis.AccountFactEvent.v1`, because Protean generates the event class.
 - The handler overwrites the projection with the latest state.
   No need to apply deltas.
 
@@ -74,7 +77,7 @@ Do **not** use fact events for:
 
 - **`fact_events=True`** on the Account aggregate.
 - Auto-generated fact events containing complete aggregate state.
-- An **AccountReportProjector** consuming fact events for regulatory
+- An **AccountReportHandler** consuming fact events for regulatory
   reporting.
 - Understanding of when to use **delta events** vs. **fact events**.
 
