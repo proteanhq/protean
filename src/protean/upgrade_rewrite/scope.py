@@ -72,13 +72,9 @@ class Scope:
 
     def enclosing_functions(self, node: ast.AST) -> list[ast.AST]:
         """Return the functions that hold ``node``, innermost first."""
-        found: list[ast.AST] = []
-        current = self.source.parents.get(node)
-        while current is not None:
-            if isinstance(current, FUNCTIONS):
-                found.append(current)
-            current = self.source.parents.get(current)
-        return found
+        return [
+            parent for parent in self._parents(node) if isinstance(parent, FUNCTIONS)
+        ]
 
     def in_function(self, node: ast.AST) -> bool:
         """Return whether ``node`` sits inside a function."""
@@ -117,7 +113,7 @@ class Scope:
         if function not in self._bindings:
             names = self._parameters(function)
             for node in _walk_scope(function):
-                names.update(_bound_names(node, function))
+                names.update(_bound_names(node))
             self._bindings[function] = names
         return self._bindings[function]
 
@@ -370,7 +366,7 @@ class Scope:
             candidates = [
                 statement
                 for statement in self._binders_in(scope).get(name, [])
-                if isinstance(statement, ast.ClassDef)
+                if isinstance(statement, ast.ClassDef) and statement.name == name
             ]
             if candidates:
                 before = [c for c in candidates if c.lineno <= at.lineno]  # type: ignore[attr-defined]
@@ -378,6 +374,94 @@ class Scope:
             if scope is not self.source.tree and name in self._bound_in(scope):
                 return None
         return None
+
+    def settles_class(
+        self, cls: ast.ClassDef, at: ast.stmt, registrations: list[ast.AST]
+    ) -> bool:
+        """Return whether the source shows that the name of ``cls`` means ``cls`` at ``at``.
+
+        It does when no other statement or parameter binds the name in that scope. It
+        also does when ``cls`` is above ``at``, in a block around it and in the same
+        function, and no other statement binds the name between the two. When ``at``
+        is in a loop that starts below ``cls``, no statement of that loop may bind the
+        name either. The ``registrations`` of ``cls`` do not count, because a statement
+        such as ``Order = domain.aggregate(Order)`` keeps the class. One that binds
+        the name in its arguments through ``:=`` does count. The answer is no when
+        ``at`` does so, when a nested scope binds the name in the scope around it,
+        and when the class body around ``at`` binds the name or is the body of ``cls``,
+        which the name does not mean until that body ends.
+        """
+        if cls.name in self._bound_from_inside or _binds_inside(at, cls.name):
+            return False
+        around_at = self._scope_around(at)
+        if isinstance(around_at, ast.ClassDef) and (
+            around_at is cls
+            or any(cls.name in names for _, names in class_bindings(around_at))
+        ):
+            return False
+        functions = self.enclosing_functions(cls)
+        others = self._other_bindings(cls, at, registrations)
+        is_parameter = bool(functions) and cls.name in self._parameters(functions[0])
+        if not others and not is_parameter:
+            return True
+        if functions != self.enclosing_functions(at):
+            return False
+        around = [at, *self._parents(at)]
+        block = _block_of(self.source.parents[cls], cls)
+        if _start(at) < _start(cls) or not any(n in block for n in around):
+            return False
+        loops = [
+            node
+            for node in around
+            if isinstance(node, (ast.For, ast.AsyncFor, ast.While))
+            and _start(node) > _start(cls)
+        ]
+        end = _end(loops[-1]) if loops else _start(at)
+        return not any(_start(cls) < _start(other) < end for other in others)
+
+    def _other_bindings(
+        self, cls: ast.ClassDef, at: ast.stmt, registrations: list[ast.AST]
+    ) -> list[ast.stmt]:
+        """Return the statements that can give the name of ``cls`` another value for ``at``."""
+        kept = {cls, *(r for r in registrations if not _binds_inside(r, cls.name))}
+        others = [s for s in self.bindings(cls.name, at) if s not in kept]
+        if self.enclosing_functions(cls):
+            return others
+        # A star import can bind any name of the module. One above a class that the
+        # module always declares is replaced before most functions run.
+        stars = self.bindings("*", at)
+        if self.enclosing_functions(at) and cls in self.source.tree.body:
+            stars = [star for star in stars if _start(star) > _start(cls)]
+        return [*others, *stars]
+
+    @cached_property
+    def _bound_from_inside(self) -> set[str]:
+        """Return the names that a nested scope binds in a scope around it.
+
+        A function or class body does so through ``global`` or ``nonlocal``, and a
+        generator expression through ``:=``. A function or a generator can run long
+        after its place in the source, so source order says nothing about these.
+        """
+        names: set[str] = set()
+        for node in ast.walk(self.source.tree):
+            if isinstance(node, ast.GeneratorExp):
+                names |= _bound_around(node)
+            elif isinstance(node, (ast.Global, ast.Nonlocal)):
+                scope = self._scope_around(node)
+                if scope is not None:
+                    names.update(n for n in node.names if n in self._binders_in(scope))
+        return names
+
+    def _scope_around(self, node: ast.AST) -> ast.AST | None:
+        """Return the innermost nested scope that holds ``node``, or ``None`` at module level."""
+        return next((p for p in self._parents(node) if isinstance(p, _SCOPES)), None)
+
+    def _parents(self, node: ast.AST) -> Iterator[ast.AST]:
+        """Yield the nodes that hold ``node``, innermost first."""
+        parent = self.source.parents.get(node)
+        while parent is not None:
+            yield parent
+            parent = self.source.parents.get(parent)
 
     def bindings(self, name: str, at: ast.AST) -> list[ast.stmt]:
         """Return each statement that binds ``name`` in the scope that a load at ``at`` reads.
@@ -412,12 +496,10 @@ class Scope:
 
     def class_around_binds(self, name: str, at: ast.AST) -> bool:
         """Return whether the class body that holds ``at`` binds ``name`` in a statement other than ``at``."""
-        current = self.source.parents.get(at)
-        while current is not None and not isinstance(current, _SCOPES):
-            current = self.source.parents.get(current)
-        return isinstance(current, ast.ClassDef) and any(
+        scope = self._scope_around(at)
+        return isinstance(scope, ast.ClassDef) and any(
             name in names
-            for statement, names in class_bindings(current)
+            for statement, names in class_bindings(scope)
             if statement is not at
         )
 
@@ -489,14 +571,61 @@ def last_name(expression: ast.expr | None) -> str:
     return parts[-1] if parts else ""
 
 
-def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
+def _block_of(parent: ast.AST, child: ast.AST) -> list[ast.AST]:
+    """Return the list of nodes in ``parent`` that holds ``child``."""
+    blocks = (value for _, value in ast.iter_fields(parent) if isinstance(value, list))
+    return next(block for block in blocks if child in block)
+
+
+def _start(statement: ast.stmt) -> tuple[int, int]:
+    return statement.lineno, statement.col_offset
+
+
+def _end(statement: ast.stmt) -> tuple[int, int]:
+    assert statement.end_lineno is not None
+    assert statement.end_col_offset is not None
+    return statement.end_lineno, statement.end_col_offset
+
+
+def _bound_names(node: ast.AST) -> set[str]:
     if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
         return {node.id}
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         return {(a.asname or a.name).split(".")[0] for a in node.names}
-    if isinstance(node, (*FUNCTIONS[:2], ast.ClassDef)) and node is not function:
-        return {node.name}
+    if isinstance(node, _SCOPES):
+        return _bound_around(node)
+    if isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+        return {node.name} if node.name else set()
+    if isinstance(node, ast.MatchMapping):
+        return {node.rest} if node.rest else set()
     return set()
+
+
+def _binds_inside(statement: ast.AST, name: str) -> bool:
+    """Return whether an expression in ``statement`` binds ``name`` through ``:=``."""
+    return any(
+        isinstance(node, ast.NamedExpr) and node.target.id == name
+        for node in ast.walk(statement)
+    )
+
+
+def _bound_around(node: ast.AST) -> set[str]:
+    """Return the names that the nested scope ``node`` binds in the scope around it."""
+    names = {node.name} if isinstance(node, (*FUNCTIONS[:2], ast.ClassDef)) else set()
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, ast.NamedExpr):
+            names.add(current.target.id)
+        # The body of a function, a lambda or a class binds in its own scope. A
+        # ``:=`` in a header or in a comprehension binds in the scope around it.
+        parts = (
+            [current.args]
+            if isinstance(current, ast.Lambda)
+            else ast.iter_child_nodes(current)
+        )
+        stack.extend(part for part in parts if not isinstance(part, ast.stmt))
+    return names
 
 
 def _imported_paths(node: ast.AST) -> dict[str, str]:
@@ -531,30 +660,25 @@ def _walk_scope(node: ast.AST, *, statements: bool = True) -> Iterator[ast.AST]:
 
 def _own_bindings(statement: ast.stmt) -> set[str]:
     """Return the names ``statement`` binds itself, leaving out its nested statements."""
-    if isinstance(statement, (*FUNCTIONS[:2], ast.ClassDef)):
-        return {statement.name}
-    if isinstance(statement, (ast.Import, ast.ImportFrom)):
-        return _bound_names(statement, statement)
-    return {
-        node.id
-        for node in _walk_scope(statement, statements=False)
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
-    }
+    names = _bound_names(statement)
+    for node in _walk_scope(statement, statements=False):
+        names |= _bound_names(node)
+    return names
 
 
 def _statements(body: list[ast.stmt]) -> list[ast.stmt]:
-    """Return the statements of ``body``, with those of nested blocks, outside nested scopes."""
+    """Return the statements of ``body`` and its nested blocks, outside nested scopes, in source order."""
     found: list[ast.stmt] = []
     for statement in body:
         found.append(statement)
         if isinstance(statement, (*FUNCTIONS[:2], ast.ClassDef)):
             continue
-        for name in ("body", "orelse", "finalbody"):
+        found.extend(_statements(getattr(statement, "body", None) or []))
+        for name in ("handlers", "cases"):
+            for block in getattr(statement, name, None) or []:
+                found.extend(_statements(block.body))
+        for name in ("orelse", "finalbody"):
             found.extend(_statements(getattr(statement, name, None) or []))
-        for handler in getattr(statement, "handlers", None) or []:
-            found.extend(_statements(handler.body))
-        for case in getattr(statement, "cases", None) or []:
-            found.extend(_statements(case.body))
     return found
 
 

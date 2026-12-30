@@ -320,6 +320,23 @@ def left_several(name: str) -> str:
     )
 
 
+def left_unsettled_class(form: Form) -> str:
+    """Return why the command leaves a call that can name more than one class."""
+    name = form.class_name
+    reason = (
+        f"Left unchanged: more than one statement binds {name}, and the source "
+        "does not settle which class this call names."
+    )
+    in_folder = f"when each {name} is declared in this domain's folder"
+    if not form.declares:
+        return f"{reason} Delete this call {in_folder}. Otherwise keep it."
+    return (
+        f"{reason} Write the base and the options on the class statement of each "
+        f"{name}. Then delete this call {in_folder}, or write it as "
+        f"`register({name})` otherwise."
+    )
+
+
 def left_unpacked(name: str) -> str:
     """Return why the command leaves a call with positional or unpacked arguments."""
     return (

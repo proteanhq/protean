@@ -1,4 +1,5 @@
 import ast
+import re
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -6,7 +7,13 @@ from typing import Any
 
 import pytest
 
-from protean.upgrade_rewrite import field_defaults, field_types, forms, scan
+from protean.upgrade_rewrite import (
+    FileResult,
+    field_defaults,
+    field_types,
+    forms,
+    scan,
+)
 from protean.upgrade_rewrite import project as project_module
 from protean.upgrade_rewrite.scope import Scope, load_project
 from protean.upgrade_rewrite.source import SourceFile
@@ -15,6 +22,12 @@ from tests.support.upgrade_cases import modules, write
 TREES = Path(__file__).parents[1] / "support" / "upgrade_trees"
 FILES = modules(TREES / "scan_lookups")
 ORDER = FILES["shop/order.py"]
+
+
+def _choices(kind: str) -> list[Path]:
+    found = sorted((TREES / "class_choice" / kind).glob("*.py"))
+    assert found, kind
+    return found
 
 
 def _count_by_path(
@@ -144,3 +157,49 @@ def test_functions_of_one_name_keep_their_own_bindings(tmp_path: Path) -> None:
 
     assert len(functions) == 2
     assert bound == [[function.body[0]] for function in functions]
+
+
+def _choice(tmp_path: Path, path: Path) -> FileResult:
+    root = tmp_path / "project"
+    write(root, {"shop.py": path.read_text()}, None)
+    [result] = scan(root)
+    return result
+
+
+@pytest.mark.parametrize("path", _choices("named"), ids=lambda path: path.stem)
+def test_a_call_gives_the_base_to_the_class_that_it_names(
+    tmp_path: Path, path: Path
+) -> None:
+    result = _choice(tmp_path, path)
+
+    assert result.rewritten is not None
+    assert re.search(r"class Order\(Aggregate\):.*\n +named = True", result.rewritten)
+    assert not re.search(
+        r"class Order\(Aggregate\):.*\n +named = False", result.rewritten
+    )
+    assert "domain.aggregate(" not in result.rewritten
+
+
+@pytest.mark.parametrize("path", _choices("unsettled"), ids=lambda path: path.stem)
+def test_a_call_stays_when_the_source_does_not_settle_its_class(
+    tmp_path: Path, path: Path
+) -> None:
+    result = _choice(tmp_path, path)
+
+    assert not result.changed
+    [form] = result.left
+    assert "does not settle which class this call names" in form.finding.remediation
+
+
+def test_a_call_stays_after_a_registration_whose_arguments_bind_the_name(
+    tmp_path: Path,
+) -> None:
+    earlier = TREES / "class_choice" / "unsettled" / "bound_in_arguments.py"
+    path = tmp_path / "shop.py"
+    path.write_text(earlier.read_text() + "domain.register(Order)\n")
+
+    result = _choice(tmp_path, path)
+
+    assert not result.changed
+    [form] = result.left
+    assert "does not settle which class this call names" in form.finding.remediation
