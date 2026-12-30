@@ -112,7 +112,7 @@ aggregate. Each Protean field type is mapped to an appropriate
 | Protean Field | ES Mapping Type | Notes |
 |---|---|---|
 | `str` with `max_length` up to 8191 | `keyword` | Exact match, sortable, aggregatable |
-| `str` with no `max_length` or one over 8191 | `text` with a `wildcard` sub-field named `keyword` | Holds a value of any length. A field with `choices` maps to `keyword` |
+| `str` with no `max_length` or one over 8191 | `text` with a `wildcard` sub-field named `keyword` | Holds a value of any length. A field with `choices`, or declared with `auto()`, maps to `keyword` |
 | An identifier annotated `str`, `int` or `uuid.UUID` | `keyword` | Identity fields |
 | An Enum whose values are all `str` | `keyword` | Holds the member's value, with no `max_length` |
 | An Enum whose values are all `int` | `integer` | Holds the member's value |
@@ -139,7 +139,7 @@ A string field with no `max_length`, or a `max_length` over 8191, maps to `text`
 with a `wildcard` sub-field named `keyword`. The `wildcard` sub-field holds a
 value of any length. Every lookup on the field reads the sub-field, except
 `isnull`. An `order_by` on the field sorts by the sub-field, in code point
-order, as `keyword` does. Identifier fields always map to `keyword`. A string
+order, as `keyword` does. Identifier fields and `str` fields declared with `auto()` always map to `keyword`. A string
 field with `choices` and an Enum field with `str` values also map to `keyword`.
 
 On a list or set field that maps to `text`, `contains` reads the `wildcard`
