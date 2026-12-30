@@ -222,6 +222,17 @@ def _rewind_stamps(mark: tuple[_ApplyRun, dict[int, Any]] | None) -> None:
         run.stamped.update(stamped)
 
 
+def _forget_new_stamps(
+    mark: tuple[_ApplyRun, dict[int, Any]] | None, entities: list[Any]
+) -> None:
+    """Drop from the run in ``mark`` each of ``entities`` stamped since ``_stamp_mark``."""
+    if mark is not None:
+        run, stamped = mark
+        for entity in entities:
+            if id(entity) not in stamped:
+                run.stamped.pop(id(entity), None)
+
+
 # The element and field name the save path fills: an ``auto_now_add`` stamp on
 # create. ``refuse_frozen_assignment`` lets that one write through.
 _filling_on_save: ContextVar[tuple[Any, str] | None] = ContextVar(
@@ -464,38 +475,105 @@ def _undo_on_failure(snapshots: list[_EntitySnapshot]) -> Iterator[None]:
 
 
 class _SuppliedChildren:
-    """The state of the children passed to one constructor call, kept to undo a failed call."""
+    """The children passed to one constructor call, with what undoes a failed call."""
 
     def __init__(self) -> None:
         self._snapshots: list[_EntitySnapshot] = []
-        self._stamps: tuple[_ApplyRun, dict[int, Any]] | None = None
+        self._last_saves: dict[int, int] = {}
+        self._newly_joined: list[BaseEntity] = []
+        self._stamps = _stamp_mark()
 
     def capture(self, association_values: Mapping[str, Any]) -> None:
         """Keep the state of each child in ``association_values`` and of every child loaded below it.
 
-        Call it before the first of the values is assigned, because one child can
-        be in two of them.
+        Call it once for all the values, before the first is assigned. An assignment
+        overwrites the links of its children, and one child can be in two values.
         """
-        self._snapshots.extend(
-            _snapshot_entity_trees(
-                [
-                    child
-                    for value in association_values.values()
-                    for child in _association_items(value)
-                ]
-            )
+        snapshots = _snapshot_entity_trees(
+            [
+                child
+                for value in association_values.values()
+                for child in _association_items(value)
+            ]
         )
-        self._stamps = _stamp_mark()
+        _add_missing_snapshots(self._snapshots, snapshots)
+        for snapshot in snapshots:
+            entity = snapshot.entity
+            self._last_saves.setdefault(id(entity), entity._state.last_save)
+
+    def mark_joined(self, aggregate: "BaseEntity") -> None:
+        """Mark every loaded child of ``aggregate`` as joined.
+
+        The aggregate becomes the root of its children only after its
+        construction ends. The mark makes a child that an invariant or a
+        ``model_post_init`` override changes before that point run its own
+        invariants.
+        """
+        for entity in _loaded_trees([aggregate]):
+            if entity is not aggregate and not entity._has_joined:
+                entity._has_joined = True
+                self._newly_joined.append(entity)
 
     @contextmanager
     def undo_on_failure(self) -> Iterator[None]:
-        """Restore the captured children when the block raises, then re-raise."""
+        """Undo the constructor call when the block raises, then re-raise.
+
+        The captured children take back their state, and the children that
+        ``mark_joined`` marked lose the mark. A captured child whose
+        ``on="save"`` fields the block set in an ``@apply`` handler takes the event
+        time again on its next assignment.
+        """
         try:
-            with _undo_on_failure(self._snapshots):
-                yield
+            yield
         except BaseException:
-            _rewind_stamps(self._stamps)
+            for child in self._newly_joined:
+                child._has_joined = False
+            _restore_entities([self._keep_save(each) for each in self._snapshots])
+            _forget_new_stamps(
+                self._stamps, [snapshot.entity for snapshot in self._snapshots]
+            )
             raise
+
+    def _keep_save(self, snapshot: _EntitySnapshot) -> _EntitySnapshot:
+        """Return ``snapshot``, adjusted when a save wrote the entity after the capture.
+
+        The adjusted snapshot marks the entity stored and changed. The row can hold
+        the link to the refused parent, so the next save has to write it again.
+        """
+        entity = snapshot.entity
+        if entity._state.last_save <= self._last_saves[id(entity)]:
+            return snapshot
+        return snapshot._replace(
+            flags=(False, True, False), changes=dict(entity._temp_cache)
+        )
+
+
+# The children passed to the constructor call in progress.
+_supplied_children: ContextVar[_SuppliedChildren | None] = ContextVar(
+    "_supplied_children", default=None
+)
+
+
+class _EntityMetaclass(ElementModelMetaclass):
+    """The metaclass of aggregates and entities."""
+
+    # A type checker reads the constructor keywords from the class, and a
+    # ``__call__`` it can see would replace them.
+    if not TYPE_CHECKING:
+
+        def __call__(cls, *args: Any, **kwargs: Any) -> Any:
+            """Build an entity, and restore the children passed to it when the call raises.
+
+            The call includes an ``__init__`` override, so an error that the override
+            raises after ``super().__init__()`` restores the children too.
+            """
+            children = _SuppliedChildren()
+            token = _supplied_children.set(children)
+            try:
+                with children.undo_on_failure():
+                    return super().__call__(*args, **kwargs)
+            finally:
+                _supplied_children.reset(token)
 
 
 @contextmanager
@@ -694,7 +772,7 @@ class _EntityState:
     kw_only_default=True,
     field_specifiers=(FieldSpec, HasMany, HasOne, Reference, ValueObject, field),
 )
-class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass):
+class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     """Base class for entities, domain objects with a unique identity inside an aggregate.
 
     Entities are mutable. Two entities are equal when they have the same
@@ -1028,8 +1106,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         collected_codes: list[str] = []
 
         # ``model_post_init`` runs inside ``super().__init__()`` and reads the
-        # descriptor and shadow kwargs from this stack. It also fills ``children``.
-        children = _SuppliedChildren()
+        # descriptor and shadow kwargs from this stack.
         stack: list[dict[str, Any]] = getattr(_init_context, "stack", [])
         depth_before_init = len(stack)
         stack.append(
@@ -1040,50 +1117,45 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 "owner": owner,
                 "root": root,
                 "_version": _version_value,
-                "children": children,
+                "children": _supplied_children.get(),
             }
         )
         _init_context.stack = stack
 
-        with children.undo_on_failure():
-            try:
-                super().__init__(**values.kwargs)
-            except PydanticValidationError as e:
-                collected_errors, collected_codes = pydantic_errors_and_codes(
-                    e, type(self)
-                )
-                # ``model_post_init`` did not run, so the descriptor fields were
-                # never validated. Validate them here so every failing field
-                # reports at once.
-                _collect_descriptor_errors(
-                    entity_cls, descriptor_kwargs, collected_errors, collected_codes
-                )
-                if not _applying_to(self, root):
-                    _collect_identity_overflow(
-                        entity_cls, values.kwargs, collected_errors, collected_codes
-                    )
-                for name, err in flattened:
-                    _merge_validation_error(
-                        collected_errors, collected_codes, name, err
-                    )
-            finally:
-                # ``model_post_init`` pops this call's entry when init succeeds.
-                # Init can raise before ``model_post_init`` runs: Pydantic field
-                # validation fails, or an abstract class is rejected. The entry then
-                # stays on the stack. The snapshot loader catches such errors in a
-                # loop when it reloads a stale aggregate, and it would leak one
-                # entry per attempt. Truncating to the depth before the push
-                # removes this call's entry on any construction error, and leaves a
-                # parent's entry in place. A pop would remove a parent's entry when
-                # ``model_post_init`` has already popped this one.
-                del stack[depth_before_init:]
-
-            _add_missing_required_errors(
-                entity_cls, descriptor_kwargs, shadow_kwargs, collected_errors
+        try:
+            super().__init__(**values.kwargs)
+        except PydanticValidationError as e:
+            collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
+            # ``model_post_init`` did not run, so the descriptor fields were
+            # never validated. Validate them here so every failing field
+            # reports at once.
+            _collect_descriptor_errors(
+                entity_cls, descriptor_kwargs, collected_errors, collected_codes
             )
+            if not _applying_to(self, root):
+                _collect_identity_overflow(
+                    entity_cls, values.kwargs, collected_errors, collected_codes
+                )
+            for name, err in flattened:
+                _merge_validation_error(collected_errors, collected_codes, name, err)
+        finally:
+            # ``model_post_init`` pops this call's entry when init succeeds.
+            # Init can raise before ``model_post_init`` runs: Pydantic field
+            # validation fails, or an abstract class is rejected. The entry then
+            # stays on the stack. The snapshot loader catches such errors in a
+            # loop when it reloads a stale aggregate, and it would leak one
+            # entry per attempt. Truncating to the depth before the push
+            # removes this call's entry on any construction error, and leaves a
+            # parent's entry in place. A pop would remove a parent's entry when
+            # ``model_post_init`` has already popped this one.
+            del stack[depth_before_init:]
 
-            if collected_errors:
-                raise ValidationError(collected_errors, codes=collected_codes)
+        _add_missing_required_errors(
+            entity_cls, descriptor_kwargs, shadow_kwargs, collected_errors
+        )
+
+        if collected_errors:
+            raise ValidationError(collected_errors, codes=collected_codes)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
@@ -1152,6 +1224,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         descriptor_kwargs: dict[str, Any] = ctx["descriptor_kwargs"]
         shadow_kwargs: dict[str, Any] = ctx["shadow_kwargs"]
 
+        # ``model_construct()`` calls neither the class nor ``__init__``, so the
+        # context then holds no ``children``.
+        children: _SuppliedChildren = ctx.get("children") or _SuppliedChildren()
+
         _apply_hierarchy(self, ctx)
 
         _write_shadow_values(self, shadow_kwargs)
@@ -1171,13 +1247,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         _assign_descriptor_values(self, field_values, failures)
         # A ``HasMany`` or ``HasOne`` setter links the given children to this
         # entity. The setters run only after every field value passes. Any later
-        # failure makes ``__init__`` restore the children captured here.
+        # failure in the constructor restores the children captured here.
         if not failures:
-            # Pydantic can build an instance without ``__init__``, and the context
-            # then holds no ``children``.
-            children: _SuppliedChildren | None = ctx.get("children")
-            if children is not None:
-                children.capture(association_values)
+            children.capture(association_values)
             _assign_descriptor_values(self, association_values, failures)
         _raise_descriptor_failures(self, failures, descriptor_kwargs, shadow_kwargs)
 
@@ -1186,7 +1258,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         _init_reference_shadows(self)
         _attach_association_methods(self)
         if _unchecked_cls.get() is not type(self):
-            _raise_post_init_invariants(self)
+            _raise_post_init_invariants(self, children)
 
         bind_fields(self)
         self._initialized = True
@@ -2382,19 +2454,6 @@ def _raise_child_rule_errors(entity: BaseEntity) -> None:
         raise ValidationError(errors, location=type(entity).__qualname__)
 
 
-def _mark_children_joined(aggregate: BaseEntity) -> None:
-    """Mark every loaded child of ``aggregate`` as joined.
-
-    The aggregate becomes the root of its children only after its
-    construction ends. The mark makes a child that an invariant or a
-    ``model_post_init`` override changes before that point run its own
-    invariants.
-    """
-    for entity in _loaded_trees([aggregate]):
-        if entity is not aggregate:
-            entity._has_joined = True
-
-
 # The entity class that ``rebuild_without_invariants`` is constructing.
 _unchecked_cls: ContextVar[type[Any] | None] = ContextVar(
     "_unchecked_cls", default=None
@@ -2414,7 +2473,9 @@ def rebuild_without_invariants[T](element_cls: type[T], values: Mapping[str, Any
         _unchecked_cls.reset(token)
 
 
-def _raise_post_init_invariants(entity: BaseEntity) -> None:
+def _raise_post_init_invariants(
+    entity: BaseEntity, children: _SuppliedChildren
+) -> None:
     """Run the checks that follow construction and raise their errors.
 
     An aggregate runs its post invariants and those of its children. A child
@@ -2423,7 +2484,7 @@ def _raise_post_init_invariants(entity: BaseEntity) -> None:
     if entity.element_type != DomainObjects.AGGREGATE:
         _raise_child_rule_errors(entity)
         return
-    _mark_children_joined(entity)
+    children.mark_joined(entity)
     raise_post_invariants(entity)
 
 

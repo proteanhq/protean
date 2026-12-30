@@ -797,7 +797,8 @@ class TestAggregateConstruction:
         assert exc.value.messages == {"value": ["Must be positive"]}
 
 
-# Each of these builds fails after the invariants of the aggregate have passed.
+# The first build fails after the invariants of the aggregate have passed. The second
+# fails before the constructor links a child.
 REFUSED_CRATES = [
     pytest.param(
         {"size": Size(width=1), "fill_to": 0},
