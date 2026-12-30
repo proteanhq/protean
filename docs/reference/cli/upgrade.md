@@ -708,7 +708,8 @@ same run leaves the field out.
   command cannot read `indexes`. The indexes of each project class that extends the
   child count too. This rule excludes a link field with the name that a
   query gives the link. That is the link's own name when the new field has no
-  `via=`, or when another field of the parent holds the same child. Otherwise it is
+  `via=`, when another field of the parent holds the same child, or when the child
+  has another field or attribute named `<parent>_<identifier>`. Otherwise it is
   the parent's class name in snake case, followed by the parent's identifier, such
   as `book_isbn`. An index of a class that extends the child still counts when a
   query gives each link of that class to the parent another name. When no field of
@@ -723,7 +724,7 @@ same run leaves the field out.
   does not settle whether it does.
 - The source does not settle the parent's identifier, and a name in one of these class
   bodies starts with the parent's class name in snake case, followed by `_`. The name
-  of the link itself does not count.
+  of the link itself and the name of a field do not count.
 - Another statement of the class body reads the name of the `Reference`, as
   `alias = buyer` does.
 - The target's identifier is a `field()` or an `auto()` with an annotation other than

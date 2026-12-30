@@ -859,7 +859,8 @@ def _refuse_replaced_link_renames(
     """Refuse a rename of a link that ``domain.init()`` gave another domain name.
 
     A ``Reference`` that holds more than one link gives each its own name as
-    the domain name.
+    the domain name. So does one whose link has a ``via`` name, when another
+    attribute of the child has the default name of the link.
 
     Raises:
         IncorrectUsageError: A key of ``renames`` is no domain name any more.
@@ -874,12 +875,30 @@ def _refuse_replaced_link_renames(
             for reference in reference_fields(part_of).values()
             for link, _ in cast(Any, reference).link_fields()
         )
+        own_link = _only_link_with_default(part_of, key)
+        remedy = (
+            f"rename `{own_link}` instead"
+            if own_link is not None
+            else "name the link with `via` on the parent's field"
+        )
         raise IncorrectUsageError(
             f"Database Model `{model_cls.__name__}` renames `{key}` to "
             f"`{stored}`, and `domain.init()` gave the links of "
             f"`{part_of.__name__}` other names: {links}. Remove the rename, or "
-            f"name the link with `via` on the parent's field."
+            f"{remedy}."
         )
+
+
+def _only_link_with_default(part_of: type, default: str) -> str | None:
+    """Return the link whose default name is ``default``, when its ``Reference`` holds no other link."""
+    for name, field_obj in reference_fields(part_of).items():
+        reference = cast(Reference, field_obj)
+        if (
+            not reference.extra_links
+            and default == f"{name}_{reference.linked_attribute}"
+        ):
+            return reference.attribute_name
+    return None
 
 
 def _refuse_replaced_link_columns(model_cls: type[BaseDatabaseModel]) -> None:

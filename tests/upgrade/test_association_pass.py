@@ -1095,11 +1095,14 @@ class TestAssociations:
             ("code = make(identifier=True)", "label", False),
         ],
     )
-    def test_a_child_field_with_the_query_name_of_the_link_is_left(
-        self, tmp_path, code, name, left
+    @pytest.mark.parametrize(
+        "bound", ["def {}(self): ...", "{}: ClassVar[int] = 5", "{} = 5"]
+    )
+    def test_a_child_name_with_the_query_name_of_the_link_is_left(
+        self, tmp_path, code, name, left, bound
     ):
         items = f'items = HasMany("Item", via="oref")\n{code}'.strip()
-        link = f"oref = String(max_length=5)\n{name} = String(max_length=5)"
+        link = f"oref = String(max_length=5)\n{bound.format(name)}"
 
         result = _shop(tmp_path, "pair.py", items=items, link=link)
 
@@ -1114,17 +1117,117 @@ class TestAssociations:
             assert result.has(new)
             assert not result.has("oref = String(max_length=5)")
 
+    @pytest.mark.parametrize("index", ["", "oref"])
+    @pytest.mark.parametrize(
+        ("code", "own", "kept"),
+        [
+            ("", "order_id = String(max_length=5)", "order_id: str | None"),
+            ("", "order_id: int = 0", "order_id: int = 0"),
+            (
+                "",
+                'badge = String(max_length=5, referenced_as="order_id")',
+                "badge: str | None",
+            ),
+            (
+                "",
+                'buyer = Reference(Customer, referenced_as="order_id")',
+                "order_id: str | None",
+            ),
+            (
+                "code = String(identifier=True, max_length=5)",
+                "order_code = String(max_length=5)",
+                "order_code: str | None",
+            ),
+        ],
+    )
+    def test_a_child_field_with_the_default_name_of_the_link_stays(
+        self, tmp_path, code, own, kept, index
+    ):
+        text = _case(
+            "pair_and_customer.py",
+            items=f'items = HasMany("Item", via="oref")\n{code}'.strip(),
+            link=f"oref = String(max_length=5)\n{own}",
+        ).replace("import Domain", "import Domain, Index")
+        if index:
+            text = text.replace(
+                "part_of=Order", f'part_of=Order, indexes=[Index("{index}")]'
+            )
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.exit_code == 0, result.output
+        assert result.has(
+            'items: list["Item"] = field(via="oref", default_factory=list)'
+        )
+        assert not result.has("oref = String(max_length=5)")
+        assert kept in result.after["shop.py"]
+        _imports(tmp_path, result.after["shop.py"])
+
+    def test_an_index_on_the_default_name_that_a_child_field_holds_is_kept(
+        self, tmp_path
+    ):
+        text = _case(
+            "pair.py",
+            items='items = HasMany("Item", via="oref")',
+            link="oref = String(max_length=5)\norder_id = String(max_length=5)",
+        ).replace("import Domain", "import Domain, Index")
+        text = text.replace(
+            "part_of=Order", 'part_of=Order, indexes=[Index("order_id")]'
+        )
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.exit_code == 0, result.output
+        assert 'Index("order_id")' in result.after["shop.py"]
+        _imports(tmp_path, result.after["shop.py"])
+
+    def test_a_field_of_a_base_class_can_hold_the_default_name(self, tmp_path):
+        text = _case("special_item.py").replace(
+            "order = Reference(Order)", "order_id = String(max_length=5)"
+        )
+        text = text.replace('    items = HasMany("Item")\n', "")
+        text = text.replace(
+            'HasMany("Special")', 'HasMany("Special", via="oref")'
+        ).replace(
+            "@d.entity(part_of=Order)\nclass Special",
+            '@d.entity(part_of=Order, indexes=[Index("oref")])\nclass Special',
+        )
+        text = text.replace("import Domain", "import Domain, Index")
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.exit_code == 0, result.output
+        assert result.has(
+            'specials: list["Special"] = field(via="oref", default_factory=list)'
+        )
+        _imports(tmp_path, result.after["shop.py"])
+
+    def test_a_link_of_another_parent_can_hold_the_default_name(self, tmp_path):
+        text = _case(
+            "pair.py",
+            items='items = HasMany("Item", via="oref")\nboxes = HasMany("Box")',
+            link="oref = String(max_length=5)",
+        ).replace("import Domain", "import Domain, Index")
+        text = text.replace("part_of=Order", 'part_of=Order, indexes=[Index("oref")]')
+        text += (
+            "\n\n@d.entity(part_of=Order)\nclass Box:\n"
+            '    parts = HasMany("Item", via="order_id")\n'
+        )
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.exit_code == 0, result.output
+        assert result.has(
+            'items: list["Item"] = field(via="oref", default_factory=list)'
+        )
+        _imports(tmp_path, result.after["shop.py"])
+
     @pytest.mark.parametrize(
         ("via", "buyer", "reason"),
         [
             (
                 "order_id",
                 'Reference(Missing, referenced_as="order_id")',
-                "stores its link under that name",
-            ),
-            (
-                "oref",
-                'Reference(Customer, referenced_as="order_id")',
                 "stores its link under that name",
             ),
             ("order_id", "Reference(Customer, referenced_as=NAME)", "does not settle"),
@@ -1143,7 +1246,7 @@ class TestAssociations:
             link=f"buyer = {buyer}",
         )
 
-        assert result.has(f"buyer = {buyer}") == (via != "oref")
+        assert result.has(f"buyer = {buyer}")
         if reason:
             left = result.left("items = ")
             assert reason in left
@@ -1244,10 +1347,10 @@ class TestAssociations:
         assert result.has(link)
         assert "Name `order_code` in the index" in result.left("order_id = ")
 
-    @pytest.mark.parametrize(("via", "left"), [("order_id", False), ("oref", True)])
-    def test_the_identifier_name_is_free_when_the_new_form_states_no_via(
-        self, tmp_path, via, left
-    ):
+    @pytest.mark.parametrize(
+        ("via", "option"), [("order_id", ""), ("oref", 'via="oref", ')]
+    )
+    def test_a_child_field_can_have_the_identifier_name(self, tmp_path, via, option):
         old = f'items = HasMany("Item", via="{via}")'
         code = "code = String(identifier=True, max_length=5)"
 
@@ -1255,13 +1358,9 @@ class TestAssociations:
             tmp_path, "pair.py", items=f"{old}\n{code}", link="order_code: int = 0"
         )
 
-        assert result.has(old) == left
-        if left:
-            assert "Rename `Item.order_code`" in result.left("items = ")
-        else:
-            assert result.has('items: list["Item"] = field(default_factory=list)')
-            assert result.has("order_code: int = 0")
-            _imports(tmp_path, result.after["shop.py"])
+        assert result.has(f'items: list["Item"] = field({option}default_factory=list)')
+        assert result.has("order_code: int = 0")
+        _imports(tmp_path, result.after["shop.py"])
 
     @pytest.mark.parametrize(
         ("link", "dropped"),

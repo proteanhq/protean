@@ -363,8 +363,8 @@ map, which lists each key with the attribute that holds the link
 The second field stores the link as `parent_ref`, so the model of `Item` records
 `{"order_order_code": "parent_ref"}`. When several fields hold one child through
 separate links, the key and the default name of each link are its own name. The
-same holds for a `via` link when the child has another attribute under the
-default name, such as its own field `order_order_code`.
+same holds for a `via` link when the child has another field or attribute named
+`<parent>_<identifier>`, such as its own field `order_order_code`.
 
 ### Method Edges
 

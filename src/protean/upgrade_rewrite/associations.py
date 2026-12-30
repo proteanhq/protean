@@ -41,7 +41,7 @@ from protean.upgrade_rewrite.field_values import FieldValue, Other, Reading
 from protean.upgrade_rewrite.findings import display_path
 from protean.upgrade_rewrite.indexes import indexed
 from protean.upgrade_rewrite.project import Project
-from protean.upgrade_rewrite.scope import class_bindings, dotted
+from protean.upgrade_rewrite.scope import class_bindings, dotted, is_class_variable
 from protean.upgrade_rewrite.source import SourceFile
 from protean.utils.inflection import underscore
 
@@ -620,10 +620,31 @@ class Links:
             for each in [child, *self.classes.ancestors(child)]:
                 reason = self._name_clash(each, owner, names, deleted)
                 if reason is None and query is None:
-                    reason = _possible_query_clash(each, owner, link, deleted)
+                    reason = self._possible_query_clash(each, owner, link, deleted)
                 if reason:
                     return reason
         return None
+
+    def _possible_query_clash(
+        self,
+        ref: ClassRef,
+        owner: ClassRef,
+        link: str | None,
+        deleted: set[ast.stmt],
+    ) -> str | None:
+        """Return why a name of ``ref`` can be the query name of a link whose identifier is unsettled.
+
+        The name of a field does not count.
+        """
+        prefix = f"{underscore(owner.name)}_"
+        found = [
+            name
+            for name in _kept_names(ref, deleted) - self._field_names(ref)
+            if name != link and name.startswith(prefix)
+        ]
+        if not found:
+            return None
+        return f"Left unchanged: a query names the new link `{prefix}<identifier>`, the source does not settle the identifier of `{owner.name}`, and `{ref.name}` already has `{min(found)}`. Rename `{ref.name}.{min(found)}`, then run the command again."
 
     def _name_clash(
         self,
@@ -678,8 +699,9 @@ class Links:
     def _query_name(self, association: Association, owner: ClassRef) -> str | None:
         """Return the name that a query gives the link to ``owner`` in the new form.
 
-        That is the link's own name when the field states no ``via``, or when
-        another listed field of ``owner`` holds the same child. It is
+        That is the link's own name when the field states no ``via``, when
+        another listed field of ``owner`` holds the same child, or when the child
+        has another attribute named ``<parent>_<identifier>``. It is
         ``<parent>_<identifier>`` otherwise. The name is ``None`` when the source
         does not settle it.
         """
@@ -687,7 +709,60 @@ class Links:
             association, owner
         ):
             return association.links[owner]
-        return self._identifier_link(owner)
+        default = self._identifier_link(owner)
+        if default is not None and self._child_has(association, owner, default):
+            return association.links[owner]
+        return default
+
+    def _child_has(self, association: Association, owner: ClassRef, name: str) -> bool:
+        """Return whether the child has a field, or stores an attribute, named ``name``.
+
+        Two declarations do not count, because the new form replaces them: a
+        ``Reference`` to ``owner``, and a link that a base class declares. A class
+        does not inherit the link that Protean adds to its base class.
+        """
+        child = association.child
+        if name in self._link_names(child, association):
+            return True
+        for ref in [child, *self.classes.ancestors(child)]:
+            replaced = {call.statement for call in self._references(ref, owner)}
+            fields = self._field_names(ref)
+            if ref != child:
+                fields -= self._link_names(ref, association)
+            if name in fields or any(
+                self._stores(ref, call, name)
+                for call in self.calls(ref.module)
+                if call.kind == "Reference"
+                and call.owner is ref.cls
+                and call.statement not in replaced
+            ):
+                return True
+        return False
+
+    def _link_names(self, ref: ClassRef, but: Association) -> set[str]:
+        """Return the link names that every listed field except ``but`` gives to ``ref``."""
+        return {
+            link
+            for other in self._associations.values()
+            if other is not but and other.child == ref
+            for link in other.links.values()
+            if link is not None
+        }
+
+    def _field_names(self, ref: ClassRef) -> set[str]:
+        """Return the name of each field in the body of ``ref``, and each literal ``referenced_as``."""
+        found: set[str] = set()
+        for statement, names in class_bindings(ref.cls):
+            value = self.classes.fields.statement(ref.module, statement)
+            if isinstance(value, FieldValue):
+                options = {k.arg: k.value for k in value.call.keywords}
+                found.add(literal_name(options.get("referenced_as")) or "")
+            elif not isinstance(statement, ast.AnnAssign) or is_class_variable(
+                statement.annotation
+            ):
+                continue
+            found |= names
+        return found - {""}
 
     def _identifier_link(self, owner: ClassRef) -> str | None:
         """Return ``<parent>_<identifier>``, or ``None`` when the source does not settle the identifier."""
@@ -1049,21 +1124,6 @@ def _reference_clash(ref: ClassRef, call: FieldCall, use: str, *, settled: bool)
     if settled:
         return f"Left unchanged: {use}, and the `Reference` `{label}` stores its link under that name. Give one of the two links another name, move its stored values to that column, then run the command again."
     return f"Left unchanged: {use}, and the source does not settle whether the `Reference` `{label}` stores its link under that name. Give that `Reference` a string literal in `referenced_as`, then run the command again."
-
-
-def _possible_query_clash(
-    ref: ClassRef, owner: ClassRef, link: str | None, deleted: set[ast.stmt]
-) -> str | None:
-    """Return why a name of ``ref`` can be the query name of a link whose identifier is unsettled."""
-    prefix = f"{underscore(owner.name)}_"
-    found = [
-        name
-        for name in _kept_names(ref, deleted)
-        if name != link and name.startswith(prefix)
-    ]
-    if not found:
-        return None
-    return f"Left unchanged: a query names the new link `{prefix}<identifier>`, the source does not settle the identifier of `{owner.name}`, and `{ref.name}` already has `{min(found)}`. Rename `{ref.name}.{min(found)}`, then run the command again."
 
 
 def _unsettled_identifier(owner: ClassRef) -> str:
