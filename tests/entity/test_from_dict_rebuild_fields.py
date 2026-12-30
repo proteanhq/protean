@@ -183,7 +183,7 @@ class Customer(Aggregate):
 
 
 class Booking(Aggregate):
-    customer = Reference(Customer, referenced_as="_customer_ref")
+    _customer = Reference(Customer)
 
 
 with pytest.warns(RemovedInProtean021Warning):
@@ -464,15 +464,15 @@ class TestDefaultOfAnAutoField:
 
 class TestReferenceLinkThatStartsWithAnUnderscore:
     def test_a_rebuild_takes_the_link(self):
-        booking = Booking.from_dict({"id": "b-1", "_customer_ref": "c-1"}, rebuild=True)
+        booking = Booking.from_dict({"id": "b-1", "_customer_id": "c-1"}, rebuild=True)
 
-        assert booking._customer_ref == "c-1"
+        assert booking._customer_id == "c-1"
 
     def test_other_underscore_keys_and_create_mode_are_refused(self):
         with pytest.raises(ValidationError) as exc:
-            Booking.from_dict({"_customer_ref": "c-1"})
+            Booking.from_dict({"_customer_id": "c-1"})
 
-        assert list(exc.value.messages) == ["_customer_ref"]
+        assert list(exc.value.messages) == ["_customer_id"]
         assert list(_messages(Booking, {"id": "b-1", "_other": 1})) == ["_other"]
 
 

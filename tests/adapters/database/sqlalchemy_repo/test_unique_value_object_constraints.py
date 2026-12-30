@@ -432,13 +432,18 @@ class TestTheTable:
 
     def test_a_stored_name_of_an_inner_field(self):
         class Line(ValueObject):
-            code: String(max_length=4, required=True, referenced_as="line_code")
+            code: str = field(max_length=4)
             number: str = field(max_length=15)
 
         class Desk(Aggregate):
             line: Line = field(unique=True)
 
-        assert ["line_code", "line_number"] in unique_columns(table_of(Desk))
+        class DeskModel(DatabaseModel, part_of=Desk, database_type="sqlite"):
+            line_code = sa.Column("desk_code")
+
+        assert ["desk_code", "line_number"] in unique_columns(
+            table_of(Desk, model_cls=DeskModel)
+        )
 
     @on(ALL_DIALECTS)
     def test_each_unique_field_gets_a_constraint(self, dialect):

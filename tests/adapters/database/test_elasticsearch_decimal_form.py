@@ -91,7 +91,7 @@ class Invoice(Aggregate):
     optional_fee: OptionalFee = None
     # An annotation refuses a ``NewType``, and ``FieldSpec`` accepts one.
     levy = FieldSpec(Levy)
-    net = DecimalField(referenced_as="net_amount")
+    net: Decimal | None = None
     copies: int = 1
     paid: bool = False
 
@@ -102,6 +102,7 @@ class Invoice(Aggregate):
 
 class InvoiceModel(DatabaseModel, part_of=Invoice, database_type="elasticsearch"):
     credits = "credit_list"
+    net = "net_amount"
 
 
 @pytest.fixture
@@ -579,7 +580,7 @@ def test_a_sort_on_another_field_is_built(daos, key):
 class Price(Aggregate):
     amount: Decimal
     discount: Discount | None = None
-    net = DecimalField(referenced_as="net_amount")
+    net: Decimal | None = None
 
 
 @pytest.fixture
@@ -639,9 +640,20 @@ def test_a_field_mapped_to_a_numeric_type_takes_a_range_and_a_sort(
     assert _sort_key(dao.database_model_cls, "-amount") == "-amount"
 
 
-@pytest.mark.parametrize("base", [DatabaseModel, ElasticsearchModel])
-@pytest.mark.parametrize("stored", ["amount", "discount_rate", "net_amount"])
-def test_the_mapping_the_error_names_removes_the_error(daos, price_dao, base, stored):
+@pytest.mark.parametrize(
+    ("base", "stored", "renames"),
+    [
+        (DatabaseModel, "amount", {}),
+        (DatabaseModel, "discount_rate", {}),
+        (ElasticsearchModel, "amount", {}),
+        (ElasticsearchModel, "discount_rate", {}),
+        # A plain ``DatabaseModel`` refuses a mapping under the stored name.
+        (ElasticsearchModel, "net_amount", {"net": "net_amount"}),
+    ],
+)
+def test_the_mapping_the_error_names_removes_the_error(
+    daos, price_dao, base, stored, renames
+):
     with pytest.raises(IncorrectUsageError) as exc:
         _sort_key(daos[Invoice].database_model_cls, stored)
     match = re.search(r"Map `(\w+)` to a numeric type", str(exc.value))
@@ -651,8 +663,9 @@ def test_the_mapping_the_error_names_removes_the_error(daos, price_dao, base, st
     mapped_model = type(base)(
         "MappedModel",
         (base,),
-        {"__module__": __name__, named: Double()},
+        {"__module__": __name__, **renames, named: Double()},
         part_of=Price,
+        database_type="elasticsearch",
         schema_name="prices",
     )
 

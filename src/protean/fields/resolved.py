@@ -89,7 +89,6 @@ class ResolvedField:
 
         extra = _schema_extra(field_info)
         self.identifier = extra.get("identifier", False)
-        self.referenced_as = extra.get("referenced_as")
         self.unique = extra.get("unique", False)
         self.sanitize = extra.get("sanitize", False)
         self.auto_now = extra.get("auto_now", False)
@@ -127,9 +126,6 @@ class ResolvedField:
         # An identifier is unique, as in ``Field``.
         if self.identifier:
             self.unique = True
-
-        if self.referenced_as:
-            self.attribute_name = self.referenced_as
 
         self.required = field_info.is_required() if field_info is not None else False
         self.default = None
@@ -251,7 +247,7 @@ class ResolvedField:
 
     def get_attribute_name(self) -> str:
         """Return the name the field takes in the data store."""
-        return self.referenced_as or self.field_name
+        return self.field_name
 
     def fail(self, key: str, **kwargs: Any) -> None:
         """Raise ``ValidationError`` with the ``key`` message, formatted by ``kwargs``.

@@ -1,14 +1,11 @@
 """Queries, sorts, writes and claims on fields a database model renames."""
 
-import types
 import warnings
 
 import pytest
-import sqlalchemy as sa
 
 from protean import (
     Aggregate,
-    DatabaseModel,
     Entity,
     F,
     Index,
@@ -17,12 +14,13 @@ from protean import (
 )
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Reference, String, field
+from protean.fields import Reference, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.port.dao import HoldBack
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 from tests.shared import provider_adapter
+from tests.support.stored_names import register_renamed
 
 
 class Address(ValueObject):
@@ -98,16 +96,15 @@ class Depot(Aggregate, indexes=[Index("ship__city", unique=True)]):
 
 class Invoice(Aggregate):
     label: str | None = field(max_length=50, default=None)
-    items = HasMany("InvoiceLine", via="parent_order_id")
+    items: list["InvoiceLine"] = field(via="parent_order_id", default_factory=list)
 
 
 class InvoiceLine(Entity, part_of=Invoice):
     sku: str | None = field(max_length=50, default=None)
-    invoice = Reference(Invoice, referenced_as="parent_order_id")
 
 
 class Basket(Aggregate):
-    code: String(identifier=True, max_length=20, referenced_as="ref")
+    code: str = field(identifier=True, max_length=20)
     lines: list["BasketLine"] = field(default_factory=list)
 
 
@@ -132,27 +129,6 @@ class Person(Aggregate):
 class Job(Entity, part_of=Person):
     title: str | None = field(max_length=50, default=None)
     employer = Reference(Employer)
-
-
-def _register_renamed(domain, element, renames):
-    """Register ``element`` with a database model in the rename form of the adapter under test."""
-    database_type = provider_adapter(domain, "default").__class__.database_type
-    if database_type in ("memory", "elasticsearch"):
-        body = dict(renames)
-    else:
-        body = {name: sa.Column(stored) for name, stored in renames.items()}
-    model = types.new_class(
-        f"{element.__name__}Model",
-        (DatabaseModel,),
-        {
-            "part_of": element,
-            "database_type": database_type,
-            "schema_name": f"renamed_{element.__name__.lower()}",
-        },
-        lambda namespace: namespace.update(body),
-    )
-    domain.register(element)
-    domain.register(model)
 
 
 def _names(result):
@@ -183,7 +159,7 @@ def dao(test_domain, db):
 class TestRenamedFields:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        _register_renamed(test_domain, Shipment, SHIPMENT_RENAMES)
+        register_renamed(test_domain, Shipment, SHIPMENT_RENAMES)
 
     def test_the_model_stores_each_renamed_attribute_under_its_new_name(self, dao):
         stored = dao.database_model_cls.stored_names()
@@ -342,7 +318,7 @@ class TestRenamedFields:
 class TestClaim:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        _register_renamed(test_domain, Shipment, SHIPMENT_RENAMES)
+        register_renamed(test_domain, Shipment, SHIPMENT_RENAMES)
 
     def test_a_claim_on_a_renamed_field(self, dao):
         dao.update_all(Q(name__in=["Bob", "Cid"]), {"status": "done"})
@@ -551,7 +527,7 @@ class TestClaimedState:
 class TestRenamedIdentifier:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        _register_renamed(test_domain, Locker, {"code": "locker_ref"})
+        register_renamed(test_domain, Locker, {"code": "locker_ref"})
 
     @pytest.fixture
     def lockers(self, test_domain, db):
@@ -604,12 +580,12 @@ class TestRenamedIdentifier:
 class TestLinks:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        _register_renamed(test_domain, Order, {"label": "title"})
-        _register_renamed(test_domain, OrderItem, {"order_id": "order_ref"})
+        register_renamed(test_domain, Order, {"label": "title"})
+        register_renamed(test_domain, OrderItem, {"order_id": "order_ref"})
         test_domain.register(Invoice)
+        register_renamed(test_domain, InvoiceLine, {"parent_order_id": "order_ref"})
+        register_renamed(test_domain, Basket, {"code": "ref"})
         for element in (
-            InvoiceLine,
-            Basket,
             BasketLine,
             Note,
             Employer,
@@ -637,7 +613,7 @@ class TestLinks:
         with pytest.raises(KeyError, match="takes the domain name: `order_id`"):
             items.query.filter(order_ref=order.id)
 
-    def test_via_and_referenced_as_name_one_stored_link(self, test_domain):
+    def test_a_renamed_via_link_loads_and_filters_the_children(self, test_domain):
         repo = test_domain.repository_for(Invoice)
         invoice = Invoice(
             label="first", items=[InvoiceLine(sku="a"), InvoiceLine(sku="b")]
@@ -646,14 +622,13 @@ class TestLinks:
 
         assert sorted(item.sku for item in repo.get(invoice.id).items) == ["a", "b"]
         lines = test_domain.repository_for(InvoiceLine)._dao
+        assert lines.database_model_cls.stored_names()["invoice_id"] == "order_ref"
         found = lines.query.filter(invoice_id=invoice.id).all().items
         assert sorted(item.sku for item in found) == ["a", "b"]
         with pytest.raises(KeyError, match="takes the domain name: `invoice_id`"):
-            lines.query.filter(parent_order_id=invoice.id)
+            lines.query.filter(order_ref=invoice.id)
 
-    def test_an_annotated_child_links_to_an_identifier_with_referenced_as(
-        self, test_domain
-    ):
+    def test_an_annotated_child_links_to_a_renamed_identifier(self, test_domain):
         repo = test_domain.repository_for(Basket)
         repo.add(Basket(code="b1", lines=[BasketLine(sku="a")]))
         repo.add(Basket(code="b2", lines=[BasketLine(sku="b")]))
@@ -662,19 +637,19 @@ class TestLinks:
         lines = test_domain.repository_for(BasketLine)._dao
         (line,) = lines.query.filter(basket_id="b2").all().items
         assert line.sku == "b"
-        with pytest.raises(KeyError, match="`basket_ref`"):
-            lines.query.filter(basket_ref="b2")
+        with pytest.raises(KeyError, match="`basket_code`"):
+            lines.query.filter(basket_code="b2")
 
-    def test_a_reference_reads_an_identifier_with_referenced_as(self, test_domain):
+    def test_a_reference_reads_a_renamed_identifier(self, test_domain):
         basket = Basket(code="b1")
         test_domain.repository_for(Basket).add(basket)
         repo = test_domain.repository_for(Note)
         repo.add(Note(id="n1", text="fragile", basket=basket))
 
         note = repo.get("n1")
-        assert note.basket_ref == "b1"
+        assert note.basket_code == "b1"
         assert note.basket.code == "b1"
-        (found,) = repo.query.filter(basket_ref="b1").all().items
+        (found,) = repo.query.filter(basket_code="b1").all().items
         assert found.text == "fragile"
 
     def test_a_child_with_a_reference_to_another_class_keeps_its_parent_link(
@@ -698,8 +673,8 @@ class TestLinks:
 class TestUniqueness:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        _register_renamed(test_domain, Member, {"email": "email_address"})
-        _register_renamed(test_domain, Depot, {"ship_city": "town"})
+        register_renamed(test_domain, Member, {"email": "email_address"})
+        register_renamed(test_domain, Depot, {"ship_city": "town"})
 
     def test_a_renamed_unique_field_refuses_a_duplicate(self, test_domain):
         repo = test_domain.repository_for(Member)

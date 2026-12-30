@@ -242,8 +242,8 @@ def _stored_field(
     A reference gets one column for each link. *other* is the same element in the
     other IR, which ``_links`` reads when *element* does not record its links.
 
-    The default names ignore ``referenced_as``, which the IR records only in a
-    database model's ``stored_names``.
+    The default names ignore a database model's renames, which the IR records in
+    its ``stored_names``.
     """
     entry = element.fields[name]
     kind = entry.get("kind")
@@ -279,9 +279,8 @@ def _links(
     """Return the attribute that holds each link of a reference, keyed by domain name.
 
     A reference with no recorded ``links`` gets one link, ``<field>_<linked
-    attribute>``, even when the entity declares it with a ``referenced_as``. When
-    *other*, its entry in the other IR, records several links, a generated
-    reference also gets those, because nothing shows that they are new.
+    attribute>``. When *other*, its entry in the other IR, records several links, a
+    generated reference also gets those, because nothing shows that they are new.
     """
     links: Mapping[str, str] | None = entry.get("links")
     if links:

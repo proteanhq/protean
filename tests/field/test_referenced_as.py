@@ -1,150 +1,93 @@
+"""Every field constructor refuses the removed `referenced_as` keyword."""
+
 import pytest
 
-from protean import Aggregate
-from protean.fields import field
-from protean.fields.basic import Integer, String
-from protean.utils.reflection import attributes
-from tests.shared import get_value_from_key_or_attr, has_key_or_attr
+from protean import Aggregate, ValueObject
+from protean.fields import (
+    FieldSpec,
+    HasMany,
+    HasOne,
+    List,
+    Reference,
+    String,
+    ValueObjectList,
+    auto,
+    field,
+    timestamp,
+)
+from protean.fields import ValueObject as ValueObjectField
+
+REMOVED = (
+    "`referenced_as` is removed. Deleting it alone changes the stored name "
+    "of the field. To keep the stored name, rename the field on its "
+    'database model, such as `name = sa.Column("full_name")` on SQLAlchemy.'
+)
 
 
-class User(Aggregate):
-    name: String(max_length=50, referenced_as="full_name")
-    age: Integer(default=21, referenced_as="years")
+class Address(ValueObject):
+    city: str | None = field(max_length=50, default=None)
 
 
-class BareUser(Aggregate):
-    name: str | None = field(max_length=50, default=None)
+CONSTRUCTORS = {
+    "field": lambda **options: field(max_length=50, **options),
+    "auto": lambda **options: auto(**options),
+    "timestamp": lambda **options: timestamp(on="create", **options),
+    "FieldSpec": lambda **options: FieldSpec(str, **options),
+    "String": lambda **options: String(max_length=50, **options),
+    "List": lambda **options: List(content_type=str, **options),
+    "ValueObject": lambda **options: ValueObjectField(Address, **options),
+    "ValueObjectList": lambda **options: ValueObjectList(
+        content_type=ValueObjectField(Address), **options
+    ),
+    "Reference": lambda **options: Reference("Customer", **options),
+    "HasOne": lambda **options: HasOne("Customer", **options),
+    "HasMany": lambda **options: HasMany("Customer", **options),
+}
 
 
-@pytest.fixture(autouse=True)
-def register_elements(test_domain):
-    test_domain.register(User)
-    test_domain.init(traverse=False)
+def test_the_body_of_an_aggregate_raises():
+    with pytest.raises(TypeError) as exc:
+
+        class User(Aggregate):
+            name: str = field(max_length=50, referenced_as="full_name")
+
+    assert str(exc.value) == REMOVED
 
 
-def test_attribute_name_is_field_name_when_no_referenced_as_specified():
-    attrs = attributes(BareUser)
-    assert "name" in attrs
-    assert attrs["name"].field_name == "name"
-    assert attrs["name"].referenced_as is None
-    assert attrs["name"].attribute_name == "name"
+def test_the_body_of_a_value_object_raises():
+    """Two fields that embed one value object never share a column (#2338)."""
+    with pytest.raises(TypeError) as exc:
+
+        class Money(ValueObject):
+            amount: float = field(referenced_as="amt")
+
+    assert str(exc.value) == REMOVED
 
 
-def test_attribute_name_is_referenced_as_when_specified():
-    attrs = attributes(User)
-    assert "full_name" in attrs
-    assert attrs["full_name"].field_name == "name"
-    assert attrs["full_name"].referenced_as == "full_name"
-    assert attrs["full_name"].attribute_name == "full_name"
+@pytest.mark.parametrize("value", ["full_name", None])
+@pytest.mark.parametrize("constructor", CONSTRUCTORS)
+def test_each_constructor_raises_the_same_message(constructor, value):
+    with pytest.raises(TypeError) as exc:
+        CONSTRUCTORS[constructor](referenced_as=value)
+
+    assert str(exc.value) == REMOVED
 
 
-def test_referenced_as_does_not_show_up_in_attrs():
-    assert hasattr(User, "full_name") is False
+@pytest.mark.parametrize("constructor", ["field", "FieldSpec", "ValueObject"])
+def test_an_unknown_keyword_is_named(constructor):
+    with pytest.raises(TypeError) as exc:
+        CONSTRUCTORS[constructor](colour="red")
 
-    user = User(name="John Doe")
-    assert hasattr(user, "full_name") is False
+    assert str(exc.value).endswith("got an unexpected keyword argument 'colour'")
 
 
-@pytest.mark.database
-class TestReferencedAs:
-    def test_entity_to_model_uses_referenced_as_attribute_name(self, test_domain):
-        user = User(name="John Doe")
-        assert user.name == "John Doe"
+def test_field_names_itself_for_an_unknown_keyword():
+    with pytest.raises(TypeError) as exc:
+        field(colour="red")
 
-        user_repo = test_domain.repository_for(User)
-        model_obj = user_repo._dao.database_model_cls.from_entity(user)
-        assert has_key_or_attr(model_obj, "full_name") is True
-        assert get_value_from_key_or_attr(model_obj, "full_name") == "John Doe"
+    assert str(exc.value) == "field() got an unexpected keyword argument 'colour'"
 
-    def test_model_to_entity_converts_referenced_as_attribute_name_to_field_name(
-        self, test_domain
-    ):
-        user = User(name="John Doe")
-        user_repo = test_domain.repository_for(User)
-        model_obj = user_repo._dao.database_model_cls.from_entity(user)
 
-        reconstructed_user = user_repo._dao.database_model_cls.to_entity(model_obj)
-        assert hasattr(reconstructed_user, "name") is True
-        assert hasattr(reconstructed_user, "full_name") is False
-        assert reconstructed_user.name == "John Doe"
-
-    def test_query_by_field_name_with_referenced_as(self, test_domain):
-        user = User(name="John Doe")
-        user_repo = test_domain.repository_for(User)
-        user_repo.add(user)
-
-        hydrated_user = user_repo.query.filter(name="John Doe").first
-        assert hydrated_user.name == "John Doe"
-
-    @pytest.mark.parametrize(
-        ("key", "value", "field_name"),
-        [
-            ("full_name", "John Doe", "name"),
-            ("full_name__contains", "John", "name"),
-            ("years", 21, "age"),
-            ("years__gte", 21, "age"),
-        ],
-    )
-    def test_a_filter_on_the_stored_name_raises(
-        self, test_domain, key, value, field_name
-    ):
-        query = test_domain.repository_for(User).query
-
-        with pytest.raises(KeyError, match=f"takes the domain name: `{field_name}`"):
-            query.filter(**{key: value}).all()
-
-    @pytest.mark.parametrize(
-        ("criteria", "names"),
-        [
-            ({"age": 21}, ["John Doe"]),
-            ({"age__gt": 21}, []),
-            ({"age__gte": 21}, ["John Doe"]),
-            ({"name__contains": "John"}, ["John Doe"]),
-            ({"name__iexact": "john doe"}, ["John Doe"]),
-        ],
-    )
-    def test_lookups_by_field_with_referenced_as(self, test_domain, criteria, names):
-        user_repo = test_domain.repository_for(User)
-        user_repo.add(User(name="John Doe"))
-
-        items = user_repo.query.filter(**criteria).all().items
-
-        assert [user.name for user in items] == names
-
-    def test_order_by_referenced_as(self, test_domain):
-        user1 = User(name="John Doe", age=45)
-        user2 = User(name="Jane Doe", age=35)
-        user3 = User(name="Jim Doe", age=12)
-        user4 = User(name="Uncle Doe", age=45)
-        user_repo = test_domain.repository_for(User)
-        user_repo.add(user1)
-        user_repo.add(user2)
-        user_repo.add(user3)
-        user_repo.add(user4)
-
-        asc_ordered_users = user_repo.query.order_by("age").all().items
-        assert asc_ordered_users[0].name == "Jim Doe"
-        assert asc_ordered_users[1].name == "Jane Doe"
-        assert asc_ordered_users[2].name in ["Uncle Doe", "John Doe"]
-        assert asc_ordered_users[3].name in ["Uncle Doe", "John Doe"]
-
-        with pytest.raises(KeyError, match="takes the domain name: `age`"):
-            user_repo.query.order_by("years").all()
-
-        desc_ordered_users = user_repo.query.order_by("-age").all().items
-        assert desc_ordered_users[0].name in ["Uncle Doe", "John Doe"]
-        assert desc_ordered_users[1].name in ["Uncle Doe", "John Doe"]
-        assert desc_ordered_users[2].name == "Jane Doe"
-        assert desc_ordered_users[3].name == "Jim Doe"
-
-        asc_ordered_users = user_repo.query.order_by(["age", "name"]).all().items
-        assert asc_ordered_users[0].name == "Jim Doe"
-        assert asc_ordered_users[1].name == "Jane Doe"
-        assert asc_ordered_users[2].name in ["Uncle Doe", "John Doe"]
-        assert asc_ordered_users[3].name in ["Uncle Doe", "John Doe"]
-
-        desc_ordered_users = user_repo.query.order_by(["-age", "-name"]).all().items
-        assert desc_ordered_users[0].name in ["Uncle Doe", "John Doe"]
-        assert desc_ordered_users[1].name in ["Uncle Doe", "John Doe"]
-        assert desc_ordered_users[2].name == "Jane Doe"
-        assert desc_ordered_users[3].name == "Jim Doe"
+def test_a_value_object_field_takes_one_positional_argument():
+    with pytest.raises(TypeError, match="positional argument"):
+        ValueObjectField(Address, "home_address")

@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Entity, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Reference, String, auto, field
+from protean.fields import Reference, auto, field
 
 
 class Address(ValueObject):
@@ -32,23 +32,8 @@ def test_declared_field_that_matches_a_column_raises(test_domain):
 
     assert str(exc.value) == (
         "Fields `shipping_address` and `shipping_address_city` of `Order` both"
-        " store a column named `shipping_address_city`. Rename one of the fields,"
-        " or change the column name with `referenced_as`."
+        " store a column named `shipping_address_city`. Rename one of the fields."
     )
-
-
-def test_declared_field_whose_referenced_as_matches_a_column_raises(test_domain):
-    class Order(Aggregate):
-        shipping_address: Address | None = None
-        destination = String(max_length=50, referenced_as="shipping_address_city")
-
-    test_domain.register(Address)
-    test_domain.register(Order)
-
-    with pytest.raises(IncorrectUsageError) as exc:
-        test_domain.init(traverse=False)
-
-    assert "both store a column named `shipping_address_city`" in str(exc.value)
 
 
 def test_value_object_field_named_by_a_string_clash_raises(test_domain):
@@ -79,8 +64,7 @@ def test_two_value_object_fields_that_store_one_column_raise(test_domain):
 
     assert str(exc.value) == (
         "Fields `home` and `home_address` of `Store` both store a column named"
-        " `home_address_city`. Rename one of the fields, or change the column"
-        " name with `referenced_as`."
+        " `home_address_city`. Rename one of the fields."
     )
 
 
@@ -121,44 +105,6 @@ def test_clash_on_a_projection_raises(test_domain):
     )
 
 
-def test_two_inner_fields_that_store_one_column_raise(test_domain):
-    class Pair(ValueObject):
-        a: str | None = field(max_length=50, default=None)
-        b = String(max_length=50, referenced_as="v_a")
-
-    class Holder(Aggregate):
-        v: Pair | None = None
-
-    test_domain.register(Pair)
-    test_domain.register(Holder)
-
-    with pytest.raises(IncorrectUsageError) as exc:
-        test_domain.init(traverse=False)
-
-    assert str(exc.value) == (
-        "Fields `a` and `b` of the value object in `Holder.v` both store a"
-        " column named `v_a`. Give them distinct `referenced_as` names."
-    )
-
-
-def test_inner_referenced_as_that_names_an_internal_field_raises(test_domain):
-    class Stamp(ValueObject):
-        number = String(max_length=50, referenced_as="_version")
-
-    class Letter(Aggregate):
-        stamp: Stamp | None = None
-
-    test_domain.register(Stamp)
-    test_domain.register(Letter)
-
-    with pytest.raises(IncorrectUsageError) as exc:
-        test_domain.init(traverse=False)
-
-    assert "`stamp` and `_version` of `Letter` both store a column named" in str(
-        exc.value
-    )
-
-
 def test_fields_that_store_distinct_columns_initialize(test_domain):
     class Order(Aggregate):
         shipping_address: Address | None = None
@@ -180,7 +126,7 @@ def test_reference_that_shares_a_declared_link_column_initializes(test_domain):
 
     class Book(Aggregate):
         author_id: str | None = None
-        author = Reference(Author, referenced_as="author_id")
+        author = Reference(Author)
 
     test_domain.register(Author)
     test_domain.register(Book)

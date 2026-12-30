@@ -143,15 +143,14 @@ class BaseDatabaseModel(Element, OptionsMixin):
         A field is keyed by its name, and a value object's attribute by
         ``<field>__<attribute>``. A ``Reference`` that holds one link keys it by
         ``<field>_<linked attribute>``, such as ``order_id``, even when
-        ``referenced_as``, or ``via`` on the parent's field, names it
-        otherwise. The link of a parent's annotated field with no ``via`` is
-        keyed ``<parent>_id``, whatever the parent's identifier is called. A
-        ``Reference`` that holds more than one link keys each by the link's own
-        name. A ``via`` link that the child declares as a field is keyed by
-        that field's name. ``_version`` has no entry.
+        ``via`` on the parent's field names it otherwise. The link of a parent's
+        annotated field with no ``via`` is keyed ``<parent>_id``, whatever the
+        parent's identifier is called. A ``Reference`` that holds more than one
+        link keys each by the link's own name. A ``via`` link that the child
+        declares as a field is keyed by that field's name. ``_version`` has no
+        entry.
         Each value is the rename the model declares in its adapter's form,
-        else the field's ``referenced_as``, else the attribute name. The
-        method opens no connection.
+        else the attribute name. The method opens no connection.
 
         Raises:
             IncorrectUsageError: ``part_of``, or the value object of one of
@@ -504,7 +503,7 @@ class _StoredName:
     """The name ``attributes()`` returns, which is the stored name."""
 
     default: str
-    """The stored name with no ``referenced_as``."""
+    """The stored name that counts as not renamed."""
 
     field: str
     """The name of the field of ``part_of`` that holds the attribute."""
@@ -563,8 +562,6 @@ def stored_name_pairs(part_of: Any) -> list[tuple[str, _StoredName]]:
             field = reference.field_name or attr_name
             generated_link = reference._auto_generated
             key = default = reference.link_key(attr_name)
-        elif attr_obj.referenced_as:
-            key = default = field
         else:
             key = default = attr_name
         names = _StoredName(
@@ -580,8 +577,7 @@ def stored_name_pairs(part_of: Any) -> list[tuple[str, _StoredName]]:
 def renamed_stored_names(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
     """Return each entry of ``stored_names()`` whose stored name differs from the default.
 
-    The default is the name with no ``referenced_as`` and no rename. The keys
-    are sorted.
+    The keys are sorted.
     """
     entries = _stored_name_entries(model_cls.meta_.part_of)
     return {
@@ -961,7 +957,7 @@ def _check_rename_conflicts(
     declared: Mapping[str, str],
     version_name: str,
 ) -> None:
-    """Refuse a rename of a field or link that already has another stored name, and a stored name used twice.
+    """Refuse a rename of a link that already has another stored name, and a stored name used twice.
 
     ``renames`` is keyed by domain name, and ``declared`` holds the same renames
     keyed by the name the model declares. ``version_name`` is the name the
@@ -971,10 +967,9 @@ def _check_rename_conflicts(
     under the ``via`` name.
 
     Raises:
-        IncorrectUsageError: ``referenced_as``, or ``via`` on the parent's
-            field, already gives a renamed attribute a stored name other than
-            its default, or a stored name holds a second attribute or the
-            version.
+        IncorrectUsageError: ``via`` on the parent's field already gives a
+            renamed link a stored name other than its default, or a stored
+            name holds a second attribute or the version.
     """
     _refuse_replaced_link_renames(model_cls, renames)
     part_of = model_cls.meta_.part_of
@@ -993,7 +988,7 @@ def _check_rename_conflicts(
             raise IncorrectUsageError(
                 f"Database Model `{model_cls.__name__}` renames `{key}` to "
                 f"`{stored}`, and `{key}` already stores as `{entry.attribute}` "
-                f"through `referenced_as` or `via`. Keep one of the two names."
+                f"through `via`. Keep one of the two names."
             )
     final = {key: renames.get(key, entry.attribute) for key, entry in entries.items()}
     for key, stored in sorted(renames.items()):

@@ -4,14 +4,14 @@ from contextlib import nullcontext
 
 import pytest
 
-from protean import Aggregate, Entity, Event, invariant
+from protean import Aggregate, DatabaseModel, Entity, Event, invariant
 from protean.core.aggregate import apply, atomic_change
 from protean.exceptions import (
     IncorrectUsageError,
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne, Integer, auto, field
+from protean.fields import HasMany, HasOne, auto, field
 from protean.utils.reflection import attributes
 
 REFUSED = "refused-writer"
@@ -1167,7 +1167,11 @@ class Slot(Aggregate):
 
 class Coin(Entity, part_of=Slot):
     title: str | None = None
-    slot_number: Integer(referenced_as="slot_column")
+    slot_number: int | None = None
+
+
+class CoinModel(DatabaseModel, part_of=Coin, database_type="memory"):
+    slot_number = "slot_column"
 
 
 class Crew(Aggregate):
@@ -1187,7 +1191,17 @@ class Sailor(Entity, part_of=Crew):
 class TestParentGivenToADeclaredLink:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        for element in (Kiosk, Paper, Tower, Floor, Slot, Coin, Crew, Sailor):
+        for element in (
+            Kiosk,
+            Paper,
+            Tower,
+            Floor,
+            Slot,
+            Coin,
+            CoinModel,
+            Crew,
+            Sailor,
+        ):
             test_domain.register(element)
         test_domain.init(traverse=False)
 

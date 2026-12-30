@@ -4,9 +4,9 @@ from typing import Any
 
 import pytest
 
-from protean import Aggregate, Projection, ValueObject
+from protean import Aggregate, DatabaseModel, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Integer, auto, field
+from protean.fields import auto, field
 
 
 class ScoreWithoutOrderBy(Projection):
@@ -58,15 +58,17 @@ class Unordered(Projection):
 
 class Numbered(Projection):
     key: str = auto(identifier=True)
-    n = Integer(referenced_as="num")
+    n: int | None = None
 
 
 class NumberedOrderedByFieldName(Numbered, order_by=("-n",)):
     pass
 
 
-class NumberedOrderedByStoredName(Numbered, order_by=("-num",)):
-    pass
+class NumberedOrderedByFieldNameModel(
+    DatabaseModel, part_of=NumberedOrderedByFieldName, database_type="memory"
+):
+    n = "num"
 
 
 class Tagged(Projection):
@@ -108,6 +110,10 @@ class Profile(ValueObject):
 
 
 class CustomerViewOrderedByStreet(CustomerView, order_by=("address__street",)):
+    pass
+
+
+class CustomerViewOrderedByStoredName(CustomerView, order_by=("-address_street",)):
     pass
 
 
@@ -230,9 +236,10 @@ class TestDefaultSortWithSeveralKeys:
         ]
 
 
-class TestReferencedAs:
+class TestAFieldThatItsModelRenames:
     def test_a_field_name_sorts(self, test_domain):
         test_domain.register(NumberedOrderedByFieldName)
+        test_domain.register(NumberedOrderedByFieldNameModel)
         test_domain.init(traverse=False)
 
         repo = test_domain.repository_for(NumberedOrderedByFieldName)
@@ -240,17 +247,6 @@ class TestReferencedAs:
             repo.add(NumberedOrderedByFieldName(key=str(key), n=n))
 
         assert _ns(test_domain.view_for(NumberedOrderedByFieldName).query) == [3, 2, 1]
-
-    def test_a_stored_name_raises_and_names_the_field(self, test_domain):
-        test_domain.register(NumberedOrderedByStoredName)
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
-
-        assert "`num` on `NumberedOrderedByStoredName` is a stored name" in str(
-            exc.value
-        )
-        assert "domain name: `n`" in str(exc.value)
 
 
 class TestNoOption:
@@ -324,6 +320,19 @@ class TestValidation:
 
         assert "names 'address': `address`" in str(exc.value)
         assert "`address__street`, `address__city`" in str(exc.value)
+
+    def test_a_stored_name_raises_and_names_the_attribute(self, test_domain):
+        test_domain.register(Address)
+        test_domain.register(CustomerViewOrderedByStoredName)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert (
+            "`address_street` on `CustomerViewOrderedByStoredName` is a stored name"
+            in str(exc.value)
+        )
+        assert "domain name: `address__street`" in str(exc.value)
 
     @pytest.mark.parametrize(
         "projection",

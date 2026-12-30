@@ -977,7 +977,7 @@ def _rename_link(reference: Reference, child: type, link: str) -> None:
     old = reference.attribute_name
     if old is not None and isinstance(vars(child).get(old), type(reference.relation)):
         delattr(child, old)
-    reference.referenced_as = link
+    reference._link_name = link
     reference.attribute_name = link
     reference.relation = type(reference.relation)(reference)
     reference._bind_link(child, link, reference.relation)
@@ -999,11 +999,13 @@ def _check_descriptor_link(
     for fname, reference in _declared_parent_references(owner, child).items():
         held = reference.get_attribute_name()
         if fname != parent_object or held != link:
+            fix = f"Remove `{child.__name__}.{fname}`"
+            if descriptor.via:
+                fix += f", and declare `{link}` as a field of `{child.__name__}`"
             raise IncorrectUsageError(
                 f"Field `{name}` of `{owner.__name__}` cannot link to "
                 f"`{child.__name__}.{fname}`, a `Reference` that holds the link "
-                f"`{held}`. {expected}. Rename `{child.__name__}.{fname}` to "
-                f"`{parent_object}`, and give it the link `{link}`."
+                f"`{held}`. {expected}. {fix}."
             )
     other = getattr(child, _FIELDS, {}).get(parent_object)
     if not isinstance(other, Reference) or not same_target(other.to_cls, owner):

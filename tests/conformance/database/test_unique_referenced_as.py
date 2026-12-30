@@ -2,26 +2,27 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, Integer, String, field
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
+from tests.support.stored_names import register_renamed
 
 
 class Member(Aggregate):
-    name: String(max_length=50, required=True, unique=True, referenced_as="fullname")
-    age: Integer(referenced_as="years")
+    name: str = field(max_length=50, unique=True)
+    age: int | None = None
 
 
 class Badge(Aggregate):
-    code: Identifier(identifier=True, referenced_as="badge_code")
+    code: str = field(identifier=True, max_length=20)
     label: str | None = field(max_length=50, default=None)
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
-class TestUniqueFieldWithReferencedAs:
+class TestUniqueFieldWithAStoredName:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(Member)
-        test_domain.register(Badge)
+        register_renamed(test_domain, Member, {"name": "fullname", "age": "years"})
+        register_renamed(test_domain, Badge, {"code": "badge_code"})
 
     def test_duplicate_raises_validation_error(self, test_domain):
         repo = test_domain.repository_for(Member)
@@ -45,7 +46,7 @@ class TestUniqueFieldWithReferencedAs:
         assert loaded.name == "Ann"
         assert loaded.age == 30
 
-    def test_load_returns_the_saved_identifier_with_referenced_as(self, test_domain):
+    def test_load_returns_the_saved_value_of_a_renamed_identifier(self, test_domain):
         repo = test_domain.repository_for(Badge)
         repo.add(Badge(code="b1", label="Gold"))
 

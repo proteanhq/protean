@@ -15,7 +15,7 @@ from protean import (
 )
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String, field
+from protean.fields import field
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -95,8 +95,9 @@ def test_a_renaming_model_changes_the_column_and_keeps_the_index_name(
     assert "town DESC" in desc
 
 
-def _index_names(domain, element_cls):
-    domain.register(element_cls)
+def _index_names(domain, element_cls, *others):
+    for cls in (element_cls, *others):
+        domain.register(cls)
     domain.init(traverse=False)
     with domain.domain_context():
         return [
@@ -116,14 +117,23 @@ def test_a_field_with_two_underscores_keeps_them_in_the_index_name(shipping):
     ]
 
 
-def test_a_path_beside_a_field_with_its_flat_name_keeps_its_index_name_apart(shipping):
-    class Crate(Aggregate, indexes=[Index("ship__city"), Index("ship_city")]):
-        ship: Address | None = None
-        ship_city: String(max_length=50, referenced_as="port")
+def test_a_path_beside_a_link_with_its_flat_name_keeps_its_index_name_apart(shipping):
+    class Move(ValueObject):
+        home_id: str | None = field(max_length=50, default=None)
 
-    assert _index_names(shipping, Crate) == [
-        "ix_crate_ship__city",
-        "ix_crate_ship_city",
+    class ShipHome(Aggregate):
+        crates: list["Crate"] = field(via="home_ref", default_factory=list)
+
+    class Crate(
+        Entity,
+        part_of=ShipHome,
+        indexes=[Index("ship__home_id"), Index("ship_home_id")],
+    ):
+        ship: Move | None = None
+
+    assert _index_names(shipping, Crate, ShipHome) == [
+        "ix_crate_ship__home_id",
+        "ix_crate_ship_home_id",
     ]
 
 
@@ -160,7 +170,6 @@ class TestRefusedNames:
         [
             (Index("ship_city"), "takes the domain name: `ship__city`"),
             (Index("ship"), "one of its attributes: `ship__street`, `ship__city`"),
-            (Index("ref"), "takes the domain name: `code`"),
             (
                 Index("code", include=("ship_city",)),
                 "takes the domain name: `ship__city`",
@@ -179,7 +188,7 @@ class TestRefusedNames:
         self, shipping, index, message
     ):
         class Parcel(Aggregate, indexes=[index]):
-            code: String(max_length=50, referenced_as="ref")
+            code: str | None = field(max_length=50, default=None)
             ship: Address | None = None
 
         shipping.register(Parcel)

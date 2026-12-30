@@ -931,23 +931,6 @@ class TestSharedLinkClashes:
 
 
 class TestDescriptorParentReference:
-    def test_a_reference_under_another_name_with_the_link_raises(self, test_domain):
-        class Post(Aggregate):
-            comments = HasMany("Comment")
-
-        test_domain.register(Post)
-
-        class Comment(Entity, part_of=Post):
-            article = Reference(Post, referenced_as="post_id")
-
-        test_domain.register(Comment)
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
-
-        assert "Comment.article" in str(exc.value)
-        assert "`post`" in str(exc.value)
-
     def test_a_reference_named_as_the_parent_to_another_class_raises(self, test_domain):
         class Warehouse(Aggregate):
             name: str

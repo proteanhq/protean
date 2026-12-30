@@ -101,6 +101,7 @@ from protean.fields.legal_types import (
     refuse_association_field,
     refuse_pydantic_default,
 )
+from protean.fields.mixins import refuse_referenced_as, refuse_unknown_options
 from protean.fields.naive_time import naive_time_validator, read_naive_time
 from protean.fields.tracked import is_dict, is_list, is_set
 from protean.fields.validators import PatternValidator
@@ -176,7 +177,6 @@ class FieldSpec:
             value must be of exactly ``python_type``, except on a status field.
             The class that holds the field checks it when it is created.
         description: A description of the field.
-        referenced_as: The name of the attribute in the data store.
         max_length: The most characters a string allows, the most items a list
             or set holds, or the most keys a dict holds.
         min_length: The fewest characters a string allows, the fewest items a
@@ -244,6 +244,7 @@ class FieldSpec:
             writes as text.
         IncorrectUsageError: Both ``default`` and ``default_factory`` are passed,
             or ``default_factory`` is not callable.
+        TypeError: A removed or unknown keyword is passed.
     """
 
     # The ``Auto`` factory sets these on the instance, and this class reads them
@@ -280,7 +281,6 @@ class FieldSpec:
         unique: bool = False,
         choices: type[Enum] | list[Any] | tuple[Any, ...] | None = None,
         description: str = "",
-        referenced_as: str | None = None,
         max_length: int | None = None,
         min_length: int | None = None,
         max_value: float | decimal.Decimal | None = None,
@@ -303,7 +303,9 @@ class FieldSpec:
         frozen: bool = False,
         time_role: TimeRole | None = None,
         conversion: Conversion | None = None,
+        **unknown: Any,
     ) -> None:
+        refuse_unknown_options("FieldSpec", unknown)
         self.python_type = python_type
         self.conversion = conversion
         self.field_kind = field_kind
@@ -319,7 +321,6 @@ class FieldSpec:
             choices = tuple(choices)
         self.choices = _utc_datetime_choices(python_type, choices)
         self.description = description
-        self.referenced_as = referenced_as
         self.max_length = max_length
         self.min_length = min_length
         self.max_value = max_value
@@ -1007,8 +1008,6 @@ def _add_protean_flags(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
 
 def _add_protean_metadata(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
     _add_protean_flags(spec, json_extra)
-    if spec.referenced_as:
-        json_extra["referenced_as"] = spec.referenced_as
     if spec.field_kind != "standard":
         json_extra["field_kind"] = spec.field_kind
     if spec.validators:
@@ -1265,8 +1264,6 @@ def _repr_declared_parts(spec: FieldSpec) -> list[str]:
         parts.append("identifier=True")
     if not spec.identifier and spec.required:
         parts.append("required=True")
-    if spec.referenced_as:
-        parts.append(f"referenced_as={spec.referenced_as!r}")
     if spec.default is not _UNSET:
         if callable(spec.default) and not spec._default_is_value:
             parts.append(f"default={_callable_name(spec.default)}")
@@ -1644,6 +1641,7 @@ def field(
     via: str | None = None,
     converter: Callable[[Any], Any] | None = None,
     serializer: Callable[[Any], Any] | None = None,
+    **unknown: Any,
 ) -> _FieldDeclaration:
     """Declare the rules of a field whose annotation states its type.
 
@@ -1766,6 +1764,7 @@ def field(
             and filters by. Its return annotation names the stored type: a
             scalar type, or a free-form JSON ``dict`` or ``list``. ``min_value``,
             ``max_value``, ``greater_than`` and ``less_than`` limit its result.
+        **unknown: Refused. It holds each keyword outside this list.
 
     Raises:
         IncorrectUsageError: Both ``default`` and ``default_factory`` are passed,
@@ -1807,7 +1806,9 @@ def field(
             an annotation quoted as a whole that does not resolve before then: a
             value bound is
             NaN, infinite or too large for the IR to write.
+        TypeError: A removed or unknown keyword is passed.
     """
+    refuse_unknown_options("field", unknown)
     _check_one_default(default, default_factory)
     if default_factory is not None:
         _check_factory_signature(default_factory)
@@ -1916,8 +1917,8 @@ def timestamp(
     ``converter`` and ``serializer``, which do not fit ``datetime.datetime``.
 
     Raises:
-        TypeError: ``on`` is missing, or ``default`` or ``default_factory``
-            is passed.
+        TypeError: ``on`` is missing, or ``default``, ``default_factory``, a
+            removed keyword or an unknown keyword is passed.
         IncorrectUsageError: ``on`` is neither ``"create"`` nor ``"save"``,
             or ``on="save"`` is passed with ``frozen=True`` or
             ``identifier=True``. When the class
@@ -1933,6 +1934,7 @@ def timestamp(
                 f"timestamp() got `{keyword}`. The time role fills the value "
                 f"from the domain clock, so the field takes no `{keyword}`."
             )
+    refuse_referenced_as(refused)
     if refused:
         raise TypeError(
             f"timestamp() got an unexpected keyword argument `{next(iter(refused))}`."

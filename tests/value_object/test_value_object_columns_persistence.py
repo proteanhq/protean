@@ -3,12 +3,16 @@
 from typing import Any
 
 import pytest
+import sqlalchemy as sa
 
 from protean import Aggregate, ValueObject
+from protean.domain import Domain
 from protean.exceptions import ValidationError
-from protean.fields import String, field
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.reflection import attributes
+from tests.shared import provider_adapter
+from tests.support.stored_names import register_renamed
 
 
 class Location(ValueObject):
@@ -22,7 +26,7 @@ class Address(ValueObject):
 
 
 class Postcode(ValueObject):
-    code: String(max_length=10, referenced_as="pin")
+    code: str | None = field(max_length=10, default=None)
 
 
 class Money(ValueObject):
@@ -51,6 +55,18 @@ class Order(Aggregate):
 
 class Invoice(Aggregate):
     total = ValueObjectField(Money, required=True)
+
+
+class Employee(Aggregate):
+    salary: Money | None = None
+    bonus: Money | None = None
+
+
+class Contractor(Aggregate):
+    """Its database model renames the column of one of the two fields."""
+
+    fee: Money | None = None
+    bonus: Money | None = None
 
 
 class Contact(Aggregate):
@@ -86,6 +102,7 @@ def register_elements(test_domain):
         Landline,
         Order,
         Invoice,
+        Employee,
         Contact,
         Office,
         Card,
@@ -93,6 +110,7 @@ def register_elements(test_domain):
         Badge,
     ):
         test_domain.register(element_cls)
+    register_renamed(test_domain, Contractor, {"fee_amount": "pay"})
     test_domain.init(traverse=False)
 
 
@@ -122,14 +140,32 @@ class TestRoundTrip:
 
         assert [getattr(order, field_name).city for order in results] == ["Pune"]
 
-    def test_inner_referenced_as_names_the_column(self, test_domain):
-        repo = test_domain.repository_for(Order)
-        repo.add(Order(postcode=Postcode(code="411001")))
-        repo.add(Order(postcode=Postcode(code="110001")))
+    def test_two_fields_of_one_value_object_keep_their_own_values(self, test_domain):
+        """Each field stores its own column (#2338)."""
+        repo = test_domain.repository_for(Employee)
+        employee = Employee(salary=Money(amount=100.0), bonus=Money(amount=5.0))
+        repo.add(employee)
 
-        results = repo.query.filter(postcode__code="411001").all()
+        loaded = repo.get(employee.id)
 
-        assert [order.postcode for order in results] == [Postcode(code="411001")]
+        assert loaded.salary == Money(amount=100.0)
+        assert loaded.bonus == Money(amount=5.0)
+        assert repo.query.filter(salary__amount=100.0).all().total == 1
+        assert repo.query.filter(bonus__amount=100.0).all().total == 0
+
+    def test_a_model_renames_the_column_of_one_field_only(self, test_domain):
+        repo = test_domain.repository_for(Contractor)
+        contractor = Contractor(fee=Money(amount=100.0), bonus=Money(amount=5.0))
+        repo.add(contractor)
+
+        stored = repo._dao.database_model_cls.stored_names()
+        loaded = repo.get(contractor.id)
+
+        assert stored["fee__amount"] == "pay"
+        assert stored["bonus__amount"] == "bonus_amount"
+        assert loaded.fee == Money(amount=100.0)
+        assert loaded.bonus == Money(amount=5.0)
+        assert repo.query.filter(fee__amount=100.0).all().total == 1
 
     def test_assigned_value_object_replaces_the_stored_one(self, test_domain):
         repo = test_domain.repository_for(Order)
@@ -188,6 +224,35 @@ def test_nested_value_object_is_one_column(field_name):
     assert f"{field_name}_location" in names
     assert f"{field_name}_location_latitude" not in names
     assert field_name not in names
+
+
+@pytest.mark.sqlite
+def test_a_table_has_one_column_per_field_of_one_value_object(tmp_path):
+    """Neither field takes the column of the other (#2338)."""
+
+    class Price(ValueObject):
+        amount: float | None = None
+
+    class Quote(Aggregate):
+        list_price: Price | None = None
+        sale_price: Price | None = None
+
+    uri = f"sqlite:///{tmp_path / 'quotes.db'}"
+    domain = Domain(
+        name="Quotes",
+        config={"databases": {"default": {"provider": "sqlite", "database_uri": uri}}},
+    )
+    try:
+        domain.register(Quote)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            domain.setup_database()
+            inspector = sa.inspect(provider_adapter(domain, "default")._engine)
+            columns = {column["name"] for column in inspector.get_columns("quote")}
+    finally:
+        domain.close()
+
+    assert columns == {"id", "list_price_amount", "sale_price_amount", "_version"}
 
 
 @pytest.mark.basic_storage

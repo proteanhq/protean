@@ -138,7 +138,7 @@ class QueryNames:
             field_name: [
                 key
                 for link, _ in cast("Reference", reference).link_fields()
-                # A link declared with ``referenced_as`` is keyed by its field name.
+                # A link that ``via`` names can take another domain name.
                 if (key := self._key_by_attribute.get(link, link)) in self.names
             ]
             for field_name, reference in reference_fields(part_of).items()

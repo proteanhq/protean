@@ -286,7 +286,7 @@ compatibility verdict, and the same section defines each verdict.
 
 A repository reads each saved record by its stored names. When you rename a
 field that has a column, the column gets the new name too, unless a database
-model or the field's `referenced_as` keeps the old one. When the column changes,
+model keeps the old one. When the column changes,
 `protean ir diff` reports a breaking `stored_name_changed` for a field with
 `renamed_from`. Without `renamed_from`, the command reports a breaking
 `field_removed` when no database model keeps a column of the field. When a

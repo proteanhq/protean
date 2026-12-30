@@ -12,7 +12,7 @@ from protean.adapters.database.elasticsearch import ElasticsearchModel
 from protean.adapters.database.memory import MemoryModel
 from protean.adapters.database.sqlalchemy import SqlalchemyModel
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import HasMany, HasOne, Reference, String, field
+from protean.fields import HasMany, HasOne, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.infra.registry import databases
 
@@ -39,25 +39,12 @@ class Invoice(Entity, part_of=Order):
     number: str | None = field(max_length=20, default=None)
 
 
-class Street(ValueObject):
-    line = String(max_length=50, referenced_as="strt")
-
-
-class Shop(Aggregate):
-    address: Street | None = None
-
-
 class Parcel(Aggregate):
-    lines = HasMany("ParcelLine", via="parent_order_id")
+    lines: list["ParcelLine"] = field(via="parent_order_id", default_factory=list)
 
 
 class ParcelLine(Entity, part_of=Parcel):
     sku: str | None = field(max_length=20, default=None)
-    order = Reference(Parcel, referenced_as="parent_order_id")
-
-
-class Member(Aggregate):
-    name = String(max_length=50, referenced_as="full_name")
 
 
 class Contact(Aggregate):
@@ -131,26 +118,6 @@ class TestTheDefaultMap:
             "order_id": "order_id",
         }
 
-    def test_a_field_with_referenced_as_stores_under_that_name(self, test_domain):
-        class MemberModel(DatabaseModel, part_of=Member):
-            pass
-
-        test_domain.register(Member)
-        test_domain.register(MemberModel)
-
-        assert MemberModel.stored_names() == {"id": "id", "name": "full_name"}
-
-    def test_a_value_object_attribute_with_referenced_as_stores_under_that_name(
-        self, test_domain
-    ):
-        class ShopModel(DatabaseModel, part_of=Shop):
-            pass
-
-        test_domain.register(Shop)
-        test_domain.register(ShopModel)
-
-        assert ShopModel.stored_names() == {"id": "id", "address__line": "strt"}
-
     def test_an_extra_link_stores_under_its_own_name(self, test_domain):
         class Person(Aggregate):
             employees: list["Worker"] = field(default_factory=list, via="employer_id")
@@ -179,16 +146,19 @@ class TestTheDefaultMap:
             "backup_id": "backup_id",
         }
 
-    def test_a_reference_with_referenced_as_is_keyed_by_its_link(self, test_domain):
+    def test_a_link_that_via_names_is_keyed_by_the_parent_and_its_identifier(
+        self, test_domain
+    ):
         class ParcelLineModel(DatabaseModel, part_of=ParcelLine):
             pass
 
         test_domain.register(Parcel)
         test_domain.register(ParcelLine)
         test_domain.register(ParcelLineModel)
+        test_domain.init(traverse=False)
 
         names = ParcelLineModel.stored_names()
-        assert names["order_id"] == "parent_order_id"
+        assert names["parcel_id"] == "parent_order_id"
         assert "parent_order_id" not in names
 
 
@@ -625,17 +595,6 @@ class TestRenameWithoutDatabaseType:
 
 
 class TestRenameConflicts:
-    def test_a_rename_of_a_referenced_as_field_is_refused(self, test_domain):
-        class MemberModel(DatabaseModel, part_of=Member, database_type="sqlite"):
-            name = sa.Column("display_name")
-
-        test_domain.register(Member)
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(MemberModel)
-        assert "`full_name`" in str(exc.value)
-        assert "`display_name`" in str(exc.value)
-
     def test_a_rename_to_another_fields_name_is_refused(self, test_domain):
         class ContactModel(DatabaseModel, part_of=Contact, database_type="sqlite"):
             name = sa.Column("email")
@@ -900,8 +859,8 @@ class TestALinkThatInitAdds:
             fresh_domain.init(traverse=False)
         assert str(exc.value) == (
             "Database Model `WorkerModel` renames `person_id` to `x`, and "
-            "`person_id` already stores as `chief_id` through `referenced_as` or "
-            "`via`. Keep one of the two names."
+            "`person_id` already stores as `chief_id` through `via`. "
+            "Keep one of the two names."
         )
 
     def test_the_default_name_is_renamed_when_another_field_links_through_it(
@@ -1325,66 +1284,6 @@ class TestALinkThatInitAdds:
             self._register(fresh_domain, database_type, name=rename(""))
         assert "renames `name` to an empty name" in str(exc.value)
 
-    @staticmethod
-    def _entry_model(domain, database_type, **declared):
-        class Ledger(Aggregate):
-            title: str | None = None
-
-        class Entry(Entity, part_of=Ledger):
-            ledger = Reference(Ledger, referenced_as="book_id")
-
-        domain.register(Ledger)
-        domain.register(Entry)
-        return type(
-            "EntryModel",
-            (DatabaseModel,),
-            declared,
-            part_of=Entry,
-            database_type=database_type,
-        )
-
-    def test_the_link_of_a_declared_reference_is_not_renamed(
-        self, fresh_domain, database_type, rename
-    ):
-        model = self._entry_model(fresh_domain, database_type, book_id=rename("x"))
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            fresh_domain.register(model)
-        assert str(exc.value) == (
-            "Database Model `EntryModel` renames `ledger_id` to `x`, and "
-            "`ledger_id` already stores as `book_id` through `referenced_as` or "
-            "`via`. Keep one of the two names."
-        )
-
-    def test_the_default_name_of_a_declared_reference_is_refused_at_init(
-        self, fresh_domain, database_type, rename
-    ):
-        model = self._entry_model(fresh_domain, database_type, ledger_id=rename("x"))
-        fresh_domain.register(model)
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            fresh_domain.init(traverse=False)
-        assert str(exc.value) == (
-            "Database Model `EntryModel` has field(s) {'ledger_id'} not declared "
-            "in `Entry`"
-        )
-
-    def test_a_field_with_referenced_as_is_not_renamed_under_either_name(
-        self, fresh_domain, database_type, rename
-    ):
-        fresh_domain.register(Member)
-        for name in ("name", "full_name"):
-            model = type(
-                "MemberModel",
-                (DatabaseModel,),
-                {name: rename("label")},
-                part_of=Member,
-                database_type=database_type,
-            )
-            with pytest.raises(IncorrectUsageError) as exc:
-                fresh_domain.register(model)
-            assert "`name` already stores as `full_name`" in str(exc.value)
-
     @pytest.mark.parametrize("kind", [Aggregate, Projection])
     def test_an_unknown_name_on_another_target_is_refused_at_registration(
         self, fresh_domain, database_type, rename, kind
@@ -1563,11 +1462,11 @@ class TestTheLinkNameOfAnAnnotatedField:
             "product_id": "product_id",
         }
 
-    def test_a_field_of_the_child_that_sets_referenced_as_can_be_a_typed_column(
+    def test_a_field_of_the_child_with_the_identifier_name_takes_a_named_typed_column(
         self, fresh_domain
     ):
         class Part(Entity):
-            product_sku = String(max_length=20, referenced_as="psk")
+            product_sku: str = field(max_length=20)
 
         class Product(Aggregate):
             sku: str = field(identifier=True, max_length=20)
@@ -1578,7 +1477,7 @@ class TestTheLinkNameOfAnAnnotatedField:
             Part,
             Product,
             database_type="sqlite",
-            product_sku=sa.Column(sa.String(40)),
+            product_sku=sa.Column("psk", sa.String(40)),
         )
 
         fresh_domain.init(traverse=False)
