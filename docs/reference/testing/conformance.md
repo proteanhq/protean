@@ -576,10 +576,15 @@ The function raises these errors:
 | `IncorrectUsageError` | Protean refuses the declaration, such as a custom class with no `converter`. |
 
 A converter refuses a value by raising `ValueError`, `AssertionError` or Protean's
-`ValidationError`. The function turns an `IncorrectUsageError` from the converter or
-the serializer into an `AssertionError`. Any other error from the converter passes
-through unchanged, such as the `AttributeError` that `value.split(",")` raises for a
-number. A `TypeError` or a `RuntimeError` from the serializer passes through too.
+`ValidationError`. Once the aggregate class is built, the function turns two more
+errors into an `AssertionError`:
+
+- An `IncorrectUsageError` from the converter or the serializer.
+- A `ValidationError` from the serializer.
+
+Any other error from the converter passes through unchanged, such as the
+`AttributeError` that `value.split(",")` raises for a number. Any other error from the
+serializer passes through too, such as a `ValueError` or a `TypeError`.
 
 ## Related pages
 

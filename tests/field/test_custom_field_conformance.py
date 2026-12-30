@@ -752,6 +752,17 @@ class TestConformanceHarnessGuards:
         with pytest.raises(AttributeError, match="split"):
             self._run(Point, declaration, invalid_input=5)
 
+    def test_flags_a_serializer_that_raises_a_validation_error(self):
+        def refusing_text(point: Point) -> str:
+            raise ValidationError({"sample": ["no text for this point"]})
+
+        declaration = field(converter=parse_point, serializer=refusing_text)
+        with pytest.raises(
+            AssertionError,
+            match="serializer raised ValidationError: .*no text for this point",
+        ):
+            self._run(Point, declaration)
+
     @pytest.mark.parametrize("error", [ValueError, TypeError, RuntimeError])
     def test_an_error_of_the_serializer_passes_through(self, error):
         def failing_text(point: Point) -> str:

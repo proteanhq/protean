@@ -42,15 +42,19 @@ def run_custom_field_conformance(
         invalid_input: A raw value the field should reject.
 
     Raises:
-        AssertionError: The field breaks the custom-field contract, or its
-            converter or serializer raises ``IncorrectUsageError``.
+        AssertionError: The field breaks the custom-field contract. Once the
+            aggregate class is built, an ``IncorrectUsageError`` from the converter
+            or the serializer becomes this error, and so does a
+            ``ValidationError`` from the serializer.
         TypeError: ``field`` was not built by ``field()``, or the field has no
             converter and serializer.
         IncorrectUsageError: Protean refuses the declaration, such as a custom
             class with no converter.
-        Exception: Any other error that the converter or the serializer raises. A
-            converter refuses a value with ``ValueError``, ``AssertionError`` or
-            ``ValidationError``, and the helper reads those as a refusal.
+        Exception: The converter raises an error other than
+            ``IncorrectUsageError`` and the three that refuse a value:
+            ``ValueError``, ``AssertionError`` and ``ValidationError``. Or the
+            serializer raises an error other than ``IncorrectUsageError`` and
+            ``ValidationError``. The error passes through unchanged.
     """
     if not isinstance(field, _FieldDeclaration):
         raise TypeError(
@@ -139,7 +143,8 @@ def _assert_round_trip(
     except ValidationError as exc:
         raise AssertionError(
             f"the round trip failed, because the field rejected its stored value "
-            f"or the JSON form of that value: {exc}"
+            f"or the JSON form of that value, or its serializer raised "
+            f"ValidationError: {exc}"
         ) from exc
     assert reloaded.sample == expected, (
         f"the round trip through a save and a reload changed the value: got "
