@@ -4,6 +4,7 @@
 text as 23 hours back, and Pydantic reads it as 25 hours back.
 """
 
+import itertools
 import sys
 from datetime import timedelta
 from typing import Annotated
@@ -96,6 +97,7 @@ class ShiftBoard(Projection):
 class Roster(Aggregate):
     breaks: list[timedelta]
     capped: list[timedelta] | None = field(default=None, max_length=1)
+    capped_set: set[timedelta] | None = field(default=None, max_length=1)
 
 
 with pytest.warns(RemovedInProtean021Warning):
@@ -742,6 +744,25 @@ class TestDeclarations:
         assert exc.value.messages == {
             "capped": ["List should have at most 1 item after validation, not 2"]
         }
+
+    @pytest.mark.parametrize("name", ["capped", "capped_set"])
+    def test_an_endless_generator_stops_at_max_length(self, name):
+        lengths = (timedelta(hours=hour) for hour in itertools.count())
+
+        with pytest.raises(ValidationError) as exc:
+            Roster(breaks=[HOUR], **{name: lengths})
+
+        assert list(exc.value.messages) == [name]
+        assert "at most 1 item" in exc.value.messages[name][0]
+
+    @pytest.mark.parametrize("name", ["breaks", "uniques"])
+    def test_a_generator_is_read_and_its_ambiguous_text_refused(self, name):
+        held = getattr(Shift(offset=HOUR, **{name: iter(["-PT23H"])}), name)
+        assert list(held) == [LATE]
+
+        with pytest.raises(ValidationError) as exc:
+            Shift(offset=HOUR, **{name: iter([AMBIGUOUS])})
+        assert MESSAGE in exc.value.messages[name][0]
 
     def test_choice_items_of_a_strict_model_refuse_all_text(self):
         for text in (AMBIGUOUS, "-PT23H"):

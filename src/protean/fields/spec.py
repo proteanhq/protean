@@ -19,7 +19,14 @@ import sys
 import threading
 import types
 import warnings
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from enum import Enum
@@ -7267,11 +7274,16 @@ def _read_isoformat(v: Any) -> Any:
 def _read_each(read: Callable[[Any], Any], v: Any) -> Any:
     """Apply ``read`` to each item of an iterable Pydantic accepts as a list.
 
-    The items of a list come back as a list, and those of any other iterable as
-    a tuple. Any other value is returned unchanged.
+    The items of a list come back as a list, those of any other collection as a
+    tuple, and those of an iterable with no length, such as a generator, as a
+    generator. Any other value is returned unchanged.
     """
     if not _is_list_input(v):
         return v
+    # Pydantic walks the generator, so it stops at ``max_length``. It also wraps
+    # an error that ``read`` raises there, so a collection is read here instead.
+    if not isinstance(v, Collection):
+        return (read(item) for item in v)
     items = [read(item) for item in v]
     # A strict model refuses any iterable but a list for a ``list`` field.
     return items if isinstance(v, list) else tuple(items)
