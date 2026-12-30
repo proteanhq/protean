@@ -553,7 +553,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
             (lambda: AliasChildSlot, {}),
             (lambda: AliasDefaultSlot, {}),
             (lambda: AliasSlot._fact_event_cls, {"id": "s-1"}),
-            (lambda: value_object_from_entity(AliasSlot), {"id": "s-1"}),
+            (lambda: _value_object_from_entity(AliasSlot), {"id": "s-1"}),
             (lambda: AliasShift, {}),
             (lambda: AliasWindow, {}),
             (lambda: PlanBreaks, {}),
@@ -652,7 +652,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
             slots = List(content_type="time" if named_by_text else Slots, unique=unique)
 
         Unready = time
-        ShelfCopy = value_object_from_entity(Shelf)
+        ShelfCopy = _value_object_from_entity(Shelf)
 
         class Holder(Aggregate):
             shelf = ValueObjectField(ShelfCopy)
