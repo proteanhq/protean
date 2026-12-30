@@ -604,13 +604,15 @@ def _sync_has_many(
     for item in cache.removed.values():
         if not _stored_outside_field(entity, field, item):
             _remove_with_descendants(repo, child_cls, item, rows)
-    if cache.removed:
-        # A later write runs no query when the session already holds its row, so
-        # nothing flushes before the commit. The ORM then sends that update before
-        # the deletes.
-        repo._dao.flush()
 
-    for item in _changed_and_not_added(getattr(entity, field_name), cache):
+    for index, item in enumerate(
+        _changed_and_not_added(getattr(entity, field_name), cache)
+    ):
+        if index or cache.removed:
+            # The write runs no query when the session already holds the row, so it
+            # can wait for one flush together with the writes before it. The ORM
+            # then sends the updates by primary key, and the deletes last.
+            repo._dao.flush()
         repo._persist_child(child_cls, item)
 
     # The loop takes each child out of ``cache.added``, so it reads a copy.

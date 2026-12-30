@@ -63,6 +63,7 @@ class Wheel(Entity, part_of=Wagon):
     fitted_to: str | None = None
     spare_of: str | None = None
     steers: str | None = None
+    next_id: str | None = None
 
 
 class Crate(Aggregate):

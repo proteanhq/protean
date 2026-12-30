@@ -1439,7 +1439,10 @@ def _record_over_loaded(
 
 
 def _record_updated(cache: HasManyChanges, item: Any) -> None:
-    """Record a changed ``item`` as updated, and as added when its identity is so recorded."""
+    """Record a changed ``item`` as updated.
+
+    ``item`` also replaces the object with its identity in ``cache.added``, if there is one.
+    """
     key = child_key(item)
     cache.updated[key] = item
     if key in cache.added:

@@ -6,7 +6,11 @@ from sqlalchemy.exc import IntegrityError
 
 from protean.core.repository import BaseRepository
 from protean.core.unit_of_work import UnitOfWork
-from protean.exceptions import ValidationError
+from protean.exceptions import (
+    ObjectNotFoundError,
+    TransactionError,
+    ValidationError,
+)
 from protean.utils.globals import current_domain, current_uow
 from tests.shared import provider_adapter
 
@@ -367,6 +371,17 @@ class TestHasManyWriteCount:
         assert wagon_repo.get(new.id).steering.id == wheel.id
 
 
+def _hold_rows(domain, element):
+    """Load each row of ``element`` into the session of the active Unit of Work.
+
+    The session forgets a row once nothing refers to it, so keep the returned rows
+    until the save.
+    """
+    model = domain.repository_for(element)._database_model
+    session = current_uow.get_session("default")
+    return session.execute(select(model)).scalars().all()
+
+
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestHasManyUniqueValue:
@@ -401,10 +416,7 @@ class TestHasManyUniqueValue:
 
         with UnitOfWork():
             room = room_repo.get(room.id)
-            # The session forgets a row object once nothing refers to it.
-            model = test_domain.repository_for(Seat)._database_model
-            session = current_uow.get_session("default")
-            rows = session.execute(select(model)).scalars().all()
+            rows = _hold_rows(test_domain, Seat)
             assert len(rows) == 2
             seats = {seat.label: seat for seat in room.seats}
             room.remove_seats(seats["a"])
@@ -457,7 +469,7 @@ class TestHasManyUniqueValue:
     def test_an_edited_child_takes_the_unique_value_of_an_earlier_child(
         self, test_domain, monkeypatch, added_again
     ):
-        """The save writes edited children in field order, whichever are added again (#3062)."""
+        """The second child takes the value that the first one frees, whichever are added again (#3062)."""
         room_repo = test_domain.repository_for(Room)
         room = Room(seats=[Seat(label="p"), Seat(label="q")])
         room_repo.add(room)
@@ -478,6 +490,52 @@ class TestHasManyUniqueValue:
             second.id: freed,
         }
 
+    @pytest.mark.parametrize("rows_held", [False, True])
+    def test_edited_children_are_written_in_field_order(self, test_domain, rows_held):
+        """The save writes edited children in the order of the field, and not of their ids (#3062)."""
+        if getattr(provider_adapter(test_domain, "default"), "_engine", None) is None:
+            pytest.skip("the provider has no SQLAlchemy session")
+        room_repo = test_domain.repository_for(Room)
+        room = Room(seats=[Seat(id="1", label="p"), Seat(id="2", label="q")])
+        room_repo.add(room)
+
+        with UnitOfWork():
+            room = room_repo.get(room.id)
+            rows = _hold_rows(test_domain, Seat) if rows_held else []
+            assert len(rows) == (2 if rows_held else 0)
+            seats = {seat.id: seat for seat in room.seats}
+            room.remove_seats(seats["1"])
+            room.add_seats(seats["1"])
+            assert [seat.id for seat in room.seats] == ["2", "1"]
+            seats["2"].label = "z"
+            seats["1"].label = "q"
+            room_repo.add(room)
+
+        reloaded = room_repo.get(room.id)
+        assert {s.id: s.label for s in reloaded.seats} == {"1": "q", "2": "z"}
+
+    def test_field_order_decides_when_the_session_holds_the_rows(self, test_domain):
+        """The save writes the earlier child first, also when the later one has the lower id (#3062)."""
+        if getattr(provider_adapter(test_domain, "default"), "_engine", None) is None:
+            pytest.skip("the provider has no SQLAlchemy session")
+        room_repo = test_domain.repository_for(Room)
+        room = Room(seats=[Seat(id="1", label="p"), Seat(id="2", label="q")])
+        room_repo.add(room)
+
+        with pytest.raises(IntegrityError), UnitOfWork():
+            room = room_repo.get(room.id)
+            rows = _hold_rows(test_domain, Seat)
+            assert len(rows) == 2
+            seats = {seat.id: seat for seat in room.seats}
+            room.remove_seats(seats["1"])
+            room.add_seats(seats["1"])
+            seats["2"].label = "p"
+            seats["1"].label = "z"
+            room_repo.add(room)
+
+        reloaded = room_repo.get(room.id)
+        assert {s.id: s.label for s in reloaded.seats} == {"1": "p", "2": "q"}
+
 
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
@@ -492,21 +550,115 @@ class TestHasManyForeignKeyBetweenChildren:
         return hall, {chair.name: chair for chair in hall.chairs}
 
     @staticmethod
+    def _skip_without_deferred_constraints(domain):
+        # SQL Server also refuses an ``ON DELETE`` action on a link from a table to
+        # itself.
+        engine = getattr(provider_adapter(domain, "default"), "_engine", None)
+        if engine is None or engine.dialect.name not in {"postgresql", "sqlite"}:
+            pytest.skip("the provider has no deferred foreign keys")
+
+    @staticmethod
     def _links(hall_repo, hall):
         return {chair.name: chair.next_id for chair in hall_repo.get(hall.id).chairs}
 
-    def test_a_removed_child_that_a_stored_link_refers_to_is_refused(self, test_domain):
-        """The save deletes the removed child before it clears the link of the edited one (#3062)."""
+    @pytest.mark.parametrize("linked_to", [None, "c"])
+    def test_a_removed_child_that_a_stored_link_refers_to_is_refused(
+        self, test_domain, linked_to
+    ):
+        """The save deletes the removed child before it changes the link of the edited one (#3062)."""
         recreate_with_foreign_key(test_domain, Chair, "next_id")
+        hall_repo = test_domain.repository_for(Hall)
+        hall, _ = self._stored_hall(hall_repo)
+        hall.add_chairs(Chair(name="c"))
+        hall_repo.add(hall)
+        chairs = {chair.name: chair for chair in hall.chairs}
+
+        chairs["b"].next_id = chairs[linked_to].id if linked_to else None
+        hall.remove_chairs(chairs["a"])
+        with pytest.raises(Exception, match="(?i)foreign key|reference constraint"):
+            hall_repo.add(hall)
+
+        assert self._links(hall_repo, hall) == {
+            "a": None,
+            "b": chairs["a"].id,
+            "c": None,
+        }
+
+    @pytest.mark.parametrize("deferred", [False, True])
+    def test_a_cascade_deletes_the_edited_child_before_its_write(
+        self, test_domain, deferred
+    ):
+        """The save finds no row for the edited child, and stores nothing (#3062)."""
+        self._skip_without_deferred_constraints(test_domain)
+        options = {"deferrable": True, "initially": "DEFERRED"} if deferred else {}
+        recreate_with_foreign_key(
+            test_domain, Chair, "next_id", ondelete="CASCADE", **options
+        )
         hall_repo = test_domain.repository_for(Hall)
         hall, chairs = self._stored_hall(hall_repo)
 
         chairs["b"].next_id = None
         hall.remove_chairs(chairs["a"])
-        with pytest.raises(Exception, match="(?i)foreign key|reference constraint"):
+        with pytest.raises(ObjectNotFoundError):
             hall_repo.add(hall)
 
         assert self._links(hall_repo, hall) == {"a": None, "b": chairs["a"].id}
+
+    def test_a_set_null_action_accepts_both_changes_in_one_save(self, test_domain):
+        self._skip_without_deferred_constraints(test_domain)
+        recreate_with_foreign_key(test_domain, Chair, "next_id", ondelete="SET NULL")
+        hall_repo = test_domain.repository_for(Hall)
+        hall, chairs = self._stored_hall(hall_repo)
+
+        chairs["b"].next_id = None
+        hall.remove_chairs(chairs["a"])
+        hall_repo.add(hall)
+
+        assert self._links(hall_repo, hall) == {"b": None}
+
+    def test_a_removed_child_that_another_aggregate_refers_to_fails_the_commit(
+        self, test_domain
+    ):
+        """A save with no edited child leaves the delete to the commit (#3062)."""
+        recreate_with_foreign_key(test_domain, Chair, "next_id")
+        hall_repo = test_domain.repository_for(Hall)
+        hall, other = Hall(chairs=[Chair(name="a")]), Hall()
+        hall_repo.add(hall)
+        other.add_chairs(Chair(name="b", next_id=hall.chairs[0].id))
+        hall_repo.add(other)
+
+        hall = hall_repo.get(hall.id)
+        removed = hall.chairs[0]
+        hall.remove_chairs(removed)
+        with pytest.raises(
+            TransactionError, match="(?i)foreign key|reference constraint"
+        ):
+            hall_repo.add(hall)
+
+        assert self._links(hall_repo, hall) == {"a": None}
+        assert self._links(hall_repo, other) == {"b": removed.id}
+
+    def test_a_link_cleared_in_another_field_lets_the_child_go(self, test_domain):
+        """The commit clears the link before the delete when the session holds the rows (#3062)."""
+        recreate_with_foreign_key(test_domain, Wheel, "next_id")
+        wagon_repo = test_domain.repository_for(Wagon)
+        wagon = Wagon(fitted=[Wheel(name="a")])
+        wagon_repo.add(wagon)
+        wagon.add_spare(Wheel(name="b", next_id=wagon.fitted[0].id))
+        wagon_repo.add(wagon)
+
+        with UnitOfWork():
+            wagon = wagon_repo.get(wagon.id)
+            removed, linked = wagon.fitted[0], wagon.spare[0]
+            rows = _hold_rows(test_domain, Wheel)
+            assert len(rows) == 2
+            wagon.remove_fitted(removed)
+            linked.next_id = None
+            wagon_repo.add(wagon)
+
+        reloaded = wagon_repo.get(wagon.id)
+        assert reloaded.fitted == []
+        assert [(w.name, w.next_id) for w in reloaded.spare] == [("b", None)]
 
     def test_a_link_cleared_in_an_earlier_save_lets_the_child_go(self, test_domain):
         recreate_with_foreign_key(test_domain, Chair, "next_id")
@@ -521,9 +673,7 @@ class TestHasManyForeignKeyBetweenChildren:
         assert self._links(hall_repo, hall) == {"b": None}
 
     def test_a_deferred_constraint_accepts_both_changes_in_one_save(self, test_domain):
-        engine = getattr(provider_adapter(test_domain, "default"), "_engine", None)
-        if engine is None or engine.dialect.name not in {"postgresql", "sqlite"}:
-            pytest.skip("the provider has no deferred foreign keys")
+        self._skip_without_deferred_constraints(test_domain)
         recreate_with_foreign_key(
             test_domain, Chair, "next_id", deferrable=True, initially="DEFERRED"
         )
@@ -658,8 +808,6 @@ class TestPersistChildAndRemoveChild:
         assert saved is not None
 
         repo._remove_child(Comment, comment)
-
-        from protean.exceptions import ObjectNotFoundError
 
         with pytest.raises(ObjectNotFoundError):
             test_domain.repository_for(Comment)._dao.get(comment.id)
