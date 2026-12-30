@@ -73,6 +73,15 @@ def test_original_projection_holds_only_the_total(before):
     assert "subtotal" not in rows[0]
 
 
+def test_shipping_an_order_raises_an_event_with_its_id(before):
+    order = before.Order(customer_name="Ada")
+    order.ship()
+
+    (event,) = order._events
+    assert isinstance(event, before.OrderShipped)
+    assert event.order_id == order.order_id
+
+
 def test_rebuild_reproduces_the_rows_with_the_new_fields(after, capsys):
     _place_orders(after)
     built_live = _rows(after, after.OrderSummary)

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -21,6 +22,7 @@ import pytest
 
 from protean import Aggregate, Command, Domain, Event
 from protean.fields import auto, field
+from protean.utils.inflection import underscore
 from tests.docs.runners.docs_src_examples import (
     bound_domains,
     clean_up,
@@ -28,7 +30,14 @@ from tests.docs.runners.docs_src_examples import (
     initialize,
     run_example,
 )
-from tests.docs.support import DOCS_SRC, REPO_ROOT, module_name_for, package_dirs
+from tests.docs.support import (
+    DOCS,
+    DOCS_SRC,
+    EXAMPLE_TESTS_TIMEOUT,
+    REPO_ROOT,
+    module_name_for,
+    package_dirs,
+)
 from tests.docs.test_docs_src_runs import MARKERS, discover_examples
 
 pytestmark = pytest.mark.no_test_domain
@@ -158,10 +167,6 @@ OTHER_NAMES: dict[str, dict[str, str]] = {
 IR = dict[str, Any]
 
 
-def snake(name: str) -> str:
-    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
-
-
 def declared_elements(node: Any) -> Iterator[IR]:
     """Yield each IR entry with fields, except the fact events Protean generates."""
     if isinstance(node, list):
@@ -193,8 +198,11 @@ def target_problem(ir: IR, element: IR, name: str, aggregate: str) -> str | None
     shared = entry.get("shared_type") or entry.get("content_shared_type")
     if shared is None:
         return f"{label} records no shared type"
-    if aggregates(ir)[aggregate]["fqn"] not in ir["shared_types"][shared]["targets"]:
+    identity_type = ir["shared_types"][shared]
+    if aggregates(ir)[aggregate]["fqn"] not in identity_type["targets"]:
         return f"{label} has a type that does not target {aggregate}"
+    if identity_type["name"] != f"{aggregate}Id":
+        return f"{label} has the type {identity_type['name']}, not {aggregate}Id"
     return None
 
 
@@ -205,7 +213,7 @@ def by_name_problems(ir: IR) -> list[str]:
     of that name. An identity that no element holds needs no shared type.
     """
     problems = []
-    for name, aggregate in ((f"{snake(a)}_id", a) for a in aggregates(ir)):
+    for name, aggregate in ((f"{underscore(a)}_id", a) for a in aggregates(ir)):
         holders = [e for e in declared_elements(ir) if name in e["fields"]]
         if [holder["name"] for holder in holders] == [aggregate]:
             continue
@@ -313,6 +321,9 @@ def test_each_identity_field_names_its_aggregate(tmp_path):
         "Account": {("account_id", "auto", "AccountId")},
         "Transfer": {("transfer_id", "auto", "TransferId")},
     }
+    # No other element holds an article's identity, so the check by name skips it.
+    (article_ir,) = irs["patterns/track-audit-fields/001/domain.py"]
+    assert identifier(article_ir, "Article") == ("article_id", "auto", "ArticleId")
 
 
 @pytest.mark.fastapi
@@ -339,8 +350,98 @@ def test_the_quickstart_post_id_names_the_post(tmp_path):
     assert holders == {"Post", "PostPublished", "PublishedPostsFeed"}
 
 
+FIRST_CHAPTERS = [
+    "guides/getting-started/tutorial/01-your-first-aggregate.md",
+    "guides/getting-started/es-tutorial/01-the-faithful-ledger.md",
+]
+
+
+@pytest.mark.parametrize("page", FIRST_CHAPTERS)
+def test_each_first_chapter_links_the_identity_guide(page):
+    assert "](../../domain-definition/identity.md)" in (DOCS / page).read_text()
+
+
+@pytest.mark.parametrize(
+    ("page", "section", "first_use"),
+    [
+        (
+            "guides/getting-started/tutorial/09-project-structure.md",
+            "guides/getting-started/tutorial/bookshelf/identities.py:identities",
+            "guides/getting-started/tutorial/bookshelf/models.py:models",
+        ),
+        (
+            "guides/getting-started/es-tutorial/09-transferring-funds.md",
+            "guides/getting-started/es-tutorial/ch09/domain.py:transfer_identity",
+            "guides/getting-started/es-tutorial/ch09/domain.py:transfer_events",
+        ),
+        (
+            "patterns/organize-by-domain-concept.md",
+            "patterns/organize-by-domain-concept/identity/identities.py:identities",
+            "patterns/organize-by-domain-concept/identity/customer/customer.py",
+        ),
+        (
+            "patterns/projection-rebuilds-as-deployment.md",
+            "patterns/projection-rebuilds-as-deployment/001/domain.py:identity",
+            "patterns/projection-rebuilds-as-deployment/001/domain.py:before",
+        ),
+    ],
+)
+def test_a_page_shows_an_identity_type_before_its_first_use(page, section, first_use):
+    text = (DOCS / page).read_text()
+
+    assert f'--8<-- "{section}"' in text
+    assert text.index(f'--8<-- "{section}"') < text.index(f'--8<-- "{first_use}')
+
+
+def replaced_id_reads(text: str) -> list[str]:
+    """Return each read of ``id`` on a variable named after a renamed aggregate."""
+    names = "account|article|book|customer|inventory|order|payment|post|task|transfer"
+    return re.findall(rf"\b(?:{names})\.id\b", text)
+
+
+def test_no_page_reads_the_replaced_id():
+    pages = [page for scope in SCOPE for page in (DOCS / scope).rglob("*.md")]
+    assert {DOCS / page for page in FIRST_CHAPTERS} <= set(pages)
+
+    assert replaced_id_reads("repo.get(book.id)") == ["book.id"]
+    assert {
+        str(page.relative_to(REPO_ROOT)): reads
+        for page in [*pages, REPO_ROOT / "README.md"]
+        if (reads := replaced_id_reads(page.read_text()))
+    } == {}
+
+
+@pytest.mark.parametrize(
+    ("example", "line"),
+    [
+        ("guides/getting-started/hello/domain.py", "Loaded:  Buy groceries"),
+        ("guides/getting-started/es-tutorial/ch01/domain.py", "All checks passed!"),
+        ("guides/getting-started/es-tutorial/ch02/domain.py", "All checks passed!"),
+        ("guides/getting-started/es-tutorial/ch11_v3/domain.py", "All checks passed!"),
+        ("guides/getting-started/tutorial/ch02/domain.py", "All checks passed!"),
+        ("guides/getting-started/tutorial/ch03/domain.py", "All checks passed!"),
+        ("guides/getting-started/tutorial/ch07/domain.py", "All checks passed!"),
+    ],
+)
+def test_a_script_reads_the_declared_identifier(example, line, tmp_path):
+    script = tmp_path / "script.py"
+    shutil.copy(DOCS_SRC / example, script)
+    result = subprocess.run(
+        [sys.executable, str(script)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=EXAMPLE_TESTS_TIMEOUT,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert line in result.stdout
+
+
 type OrderId = str
 type InvoiceId = str
+type RepaymentId = str
+type HTTPRequestId = str
 
 
 class Order(Aggregate):
@@ -349,6 +450,22 @@ class Order(Aggregate):
 
 class Invoice(Aggregate):
     invoice_id: InvoiceId = auto(identifier=True)
+
+
+class Refund(Aggregate):
+    refund_id: RepaymentId = auto(identifier=True)
+
+
+class RefundIssued(Event, part_of=Refund):
+    refund_id: RepaymentId
+
+
+class HTTPRequest(Aggregate):
+    http_request_id: HTTPRequestId = auto(identifier=True)
+
+
+class HTTPRequestLogged(Event, part_of=HTTPRequest):
+    http_request_id: str
 
 
 class Ticket(Aggregate):
@@ -393,6 +510,19 @@ def test_an_identifier_that_no_other_element_holds_is_not_reported():
 def test_a_type_of_another_aggregate_is_reported():
     assert by_name_problems(_ir(Order, Invoice, CancelOrder)) == [
         "CancelOrder.order_id has a type that does not target Order"
+    ]
+
+
+def test_a_type_with_another_name_is_reported():
+    assert by_name_problems(_ir(Refund, RefundIssued)) == [
+        "Refund.refund_id has the type RepaymentId, not RefundId",
+        "RefundIssued.refund_id has the type RepaymentId, not RefundId",
+    ]
+
+
+def test_an_aggregate_name_with_an_acronym_is_checked():
+    assert by_name_problems(_ir(HTTPRequest, HTTPRequestLogged)) == [
+        "HTTPRequestLogged.http_request_id records no shared type"
     ]
 
 

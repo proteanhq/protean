@@ -574,6 +574,15 @@ class TestTutorialCh09(_TutorialBase):
             assert entry.title == "Dune"
             assert entry.price == 9.99
 
+    def test_updating_a_price_raises_an_event_with_the_book_id(self):
+        with bookshelf.domain.domain_context():
+            book = bookshelf.models.Book(title="Dune", author="Frank Herbert")
+            book.update_price(12.5)
+
+            (event,) = book._events
+            assert isinstance(event, bookshelf.events.BookPriceUpdated)
+            assert (event.book_id, event.new_price) == (book.book_id, 12.5)
+
 
 _DUNE = {"title": "Dune", "author": "Frank Herbert", "price_amount": 9.99}
 

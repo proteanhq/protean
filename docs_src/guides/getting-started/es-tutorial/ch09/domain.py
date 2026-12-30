@@ -28,9 +28,11 @@ class AccountOpened(Event, part_of="Account"):
     opening_deposit: float
 
 
+# --8<-- [start:transfer_identity]
 type TransferId = str
 
 
+# --8<-- [end:transfer_identity]
 class DepositMade(Event, part_of="Account"):
     account_id: AccountId
     amount: float

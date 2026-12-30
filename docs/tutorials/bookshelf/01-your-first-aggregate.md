@@ -56,8 +56,8 @@ Notice that:
 - `type BookId = str` names the type of a book's identity. A `BookId` is a
   string.
 - `auto(identifier=True)` makes `book_id` the identifier of a `Book`. Protean
-  generates a UUID for it when you create a `Book`. Later chapters annotate each
-  field that holds a book's identity with `BookId`. See
+  generates a UUID for it when you create a `Book`. Later chapters that declare a
+  `Book` annotate each field that holds its identity with `BookId`. See
   [Identity](../../domain-definition/identity.md) for the other ways to declare
   an identifier.
 

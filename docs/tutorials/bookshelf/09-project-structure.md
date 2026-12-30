@@ -52,8 +52,8 @@ The types of the aggregates' identities go in `bookshelf/identities.py`:
 --8<-- "guides/getting-started/tutorial/bookshelf/identities.py:identities"
 ```
 
-`models.py` imports `events.py`, and both use these types, so the types have a
-module of their own.
+`models.py` imports `events.py`, and both import identity types, so the types
+have a module of their own.
 
 ### Models
 
