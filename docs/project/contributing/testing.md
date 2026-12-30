@@ -949,4 +949,4 @@ Pull requests cannot be merged until the required checks pass. The checks run th
 
 The pipeline also deploys documentation updates when changes are merged to the main branch. A failed deployment opens or updates the `ci-failure` issue titled "Docs on main is failing".
 
-A maintainer closes a `ci-failure` issue by hand. The next failure with the same title opens a new one. A failed docs run for a release tag has the tag in its title.
+A maintainer closes a `ci-failure` issue by hand. The next failure with the same title opens a new one. When pushing a release tag starts a docs run and publishing fails, the issue's title names the tag.
