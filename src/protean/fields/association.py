@@ -1482,7 +1482,7 @@ def _link_added(field: HasMany, instance: Any, item: Any) -> None:
 
 def _record_removed(cache: HasManyChanges, item: Any) -> None:
     key = child_key(item)
-    # A removed child needs no update, or the save would write it again.
+    # ``given_children`` would return a removed child that stays in ``updated``.
     cache.updated.pop(key, None)
     added_item = cache.added.pop(key, None)
     if added_item is None:
