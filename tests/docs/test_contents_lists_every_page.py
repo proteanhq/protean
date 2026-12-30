@@ -1,4 +1,4 @@
-"""``docs/overview/contents.md`` links every page of the tabs it covers.
+"""``docs/overview/contents.md`` links every page in the folders it covers.
 
 The generated API pages, the quality report and the contents page itself are
 left out.
