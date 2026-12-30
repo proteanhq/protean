@@ -9,7 +9,7 @@ from protean import Aggregate, Entity, Event
 from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import auto, field
+from protean.fields import HasMany, HasOne, auto, field
 
 
 class BoxPacked(Event, part_of="Box"):
@@ -601,6 +601,136 @@ class TestChildren:
         assert copy_.state_.fields_cache == {}
         assert _skus(copy_) == ["first"]
         assert source.state_.fields_cache == {}
+
+
+@pytest.mark.parametrize("deep", [False, True], ids=["shallow", "deep"])
+class TestUpdateOfAnAssociation:
+    @pytest.mark.parametrize(
+        ("name", "value", "advice"),
+        [
+            (
+                "items",
+                lambda: [Item(sku="new")],
+                "assign `items` or call `add_items()` on the copy",
+            ),
+            ("label", lambda: Label(text="new"), "assign `label` on the copy"),
+        ],
+        ids=["has-many", "has-one"],
+    )
+    def test_the_call_raises_and_leaves_the_source_unchanged(
+        self, source, deep, name, value, advice
+    ):
+        item, label = source.items[0], source.label
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            source.model_copy(update={name: value()}, deep=deep)
+
+        message = str(exc.value)
+        assert f"`Box.{name}`" in message
+        assert advice in message
+        assert ("add_" in message) is (name == "items")
+        assert len(source.items) == 1
+        assert source.items[0] is item
+        assert source.label is label
+        for child in (item, label):
+            assert child._root is source
+            assert child._owner is source
+            assert child.state_.is_changed is False
+        assert source.state_.is_changed is False
+        assert source._temp_cache["items"].added == {}
+        assert source._temp_cache["items"].removed == {}
+        assert source._temp_cache["label"].change is None
+
+    def test_the_call_keeps_the_pending_changes_of_the_source(self, source, deep):
+        first, pending = source.items[0], Item(sku="pending")
+        source.items.append(pending)
+        source.items.remove(first)
+
+        with pytest.raises(IncorrectUsageError):
+            source.model_copy(update={"items": []}, deep=deep)
+
+        assert _skus(source) == ["pending"]
+        assert list(source._temp_cache["items"].added.values()) == [pending]
+        assert list(source._temp_cache["items"].removed.values()) == [first]
+
+    @pytest.mark.parametrize(
+        "update",
+        [
+            lambda box: {"items": box.items},
+            lambda box: {"items": []},
+            lambda box: {"items": None},
+            lambda box: {"label": box.label},
+            lambda box: {"label": None},
+            lambda box: {"name": "b", "label": None},
+            lambda box: {"label": None, "name": "b"},
+        ],
+        ids=[
+            "same-items",
+            "empty-items",
+            "no-items",
+            "same-label",
+            "no-label",
+            "simple-field-first",
+            "simple-field-last",
+        ],
+    )
+    def test_the_call_raises_for_any_value_of_the_field(self, source, deep, update):
+        with pytest.raises(IncorrectUsageError, match="cannot change it"):
+            source.model_copy(update=update(source), deep=deep)
+
+        assert source.name == "a"
+        assert _skus(source) == ["first"]
+        assert source.label.text == "fragile"
+
+    @pytest.mark.parametrize(
+        "update", [None, {}, {"name": "b"}], ids=["none", "empty", "simple-field"]
+    )
+    def test_an_update_without_an_association_keeps_the_children(
+        self, source, deep, update
+    ):
+        copy_ = source.model_copy(update=update, deep=deep)
+
+        assert copy_.name == ("b" if update else "a")
+        assert _skus(copy_) == ["first"]
+        assert copy_.label.text == "fragile"
+        assert (copy_.items[0] is source.items[0]) is (not deep)
+
+    def test_the_advice_changes_the_children_of_the_copy(self, source, deep):
+        copy_ = source.model_copy(update={"name": "b"}, deep=deep)
+
+        copy_.add_items(Item(sku="second"))
+        copy_.label = Label(text="heavy")
+
+        assert _skus(copy_) == ["first", "second"]
+        assert copy_.label.text == "heavy"
+        assert _skus(source) == ["first"]
+        assert source.label.text == "fragile"
+
+    def test_the_call_raises_for_fields_declared_with_has_one_and_has_many(
+        self, test_domain, deep
+    ):
+        class Purchase(Aggregate):
+            lines = HasMany("PurchaseLine")
+            note = HasOne("PurchaseNote")
+
+        class PurchaseLine(Entity, part_of=Purchase):
+            code: str | None = None
+
+        class PurchaseNote(Entity, part_of=Purchase):
+            text: str | None = None
+
+        test_domain.register(Purchase)
+        test_domain.register(PurchaseLine)
+        test_domain.register(PurchaseNote)
+        test_domain.init(traverse=False)
+        purchase = Purchase(
+            lines=[PurchaseLine(code="old")], note=PurchaseNote(text="old")
+        )
+
+        with pytest.raises(IncorrectUsageError, match="`Purchase.lines`"):
+            purchase.model_copy(update={"lines": []}, deep=deep)
+        with pytest.raises(IncorrectUsageError, match="`Purchase.note`"):
+            purchase.model_copy(update={"note": None}, deep=deep)
 
 
 class TestAtomicChange:
