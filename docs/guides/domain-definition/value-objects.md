@@ -315,8 +315,8 @@ For example, when you mark a Value Object field with `unique = True` or
 
 ```shell
 In [1]: class Balance(ValueObject):
-   ...:     currency = String(max_length=3, unique=True)
-   ...:     amount = Decimal(precision=19, scale=4)
+   ...:     currency: str = field(max_length=3, unique=True)
+   ...:     amount: decimal.Decimal = field(precision=19, scale=4)
 ...
 IncorrectUsageError: "Value Objects cannot contain fields marked 'unique' (field 'currency')"
 ```

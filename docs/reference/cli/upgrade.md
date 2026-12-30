@@ -460,11 +460,11 @@ before it writes a file.
 - A statement after `Domain(...)` can change `identity_strategy` or
   `identity_type`, such as `domain.config["identity_type"] = "integer"`. The
   command also finds the statement in a module-level function that the project
-  calls with the domain or its `config`. It does not follow a domain that the
-  project passes to a method. It also misses a change through `setattr()` or
-  `__setitem__()`, and a change through a variable such as `shop` after
-  `shop = domain`. Check the rewritten identifiers of a project that has such a
-  change.
+  calls with the domain or its `config`. It does not follow a value that the
+  project passes to a method or through `*args`, or a parameter that the function
+  assigns again. It also misses a change through `setattr()` or `__setitem__()`,
+  and a change through a variable such as `shop` after `shop = domain`. Check the
+  rewritten identifiers of a project that has such a change.
 - An identifier that needs a length has none. The command lists it as
   `IDENTIFIER_NEEDS_MAX_LENGTH` when the
   [length rule](#identifiers-that-need-a-length) reads its call.

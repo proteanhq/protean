@@ -71,8 +71,10 @@ class ConfigWrite:
 def config_writes(project: Project) -> list[ConfigWrite]:
     """Return each statement of the project that changes the config of a module-level domain."""
     if project.config_writes is None:
-        sources = [source for source in project.sources if "config" in source.text]
-        calls = calls_by_function(project) if sources else {}
+        # Any module can hold a helper that gets the config under another name.
+        reads = any("config" in source.text for source in project.sources)
+        sources = project.sources if reads else []
+        calls = calls_by_function(project) if reads else {}
         project.config_writes = [
             write
             for source in sources
