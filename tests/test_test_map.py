@@ -16,8 +16,8 @@ pytestmark = pytest.mark.no_test_domain
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-STAGES = "tests/test_stages.py"
-READS = "tests/test_reads.py"
+STAGES = "tests/stages_test.py"
+READS = "tests/reads_test.py"
 SHOP = "tests/test_shop.py"
 MARKET = "tests/test_market.py"
 
@@ -148,7 +148,7 @@ def test_the_file_read_map_leaves_out_writes_and_code_that_only_ran(
 def test_the_maps_hold_no_path_outside_the_repo(repo: Path, name: str):
     text = (repo / ".test-map" / name).read_text(encoding="utf-8")
 
-    assert "tests/test_stages.py" in text
+    assert "tests/stages_test.py" in text
     assert str(repo) not in text
     assert '"/' not in text
 

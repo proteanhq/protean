@@ -755,15 +755,42 @@ aggregates.
 value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
 `dict[str, T]` field in the same form.
-`Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values,
-because the field checks read each form back. They refuse only the text of
-these values:
 
-- **A `time` with a UTC offset in seconds, such as `+00:00:30`:** a field that
-  [skips the `time` checks](#time-and-timedelta) can hold it.
+On an element that keeps the
+[default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings),
+the constructor reads the JSON form of each type in the table below. When each
+value object and entity that `Order` holds also keeps that configuration,
+`Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values,
+with the exceptions listed below.
+
+Three kinds of field follow their own declaration, on the element and on each
+value object and entity that it holds:
+
+- **A [`Custom()`](./custom-fields.md) field:** it reads what its type or
+  converter accepts.
+- **A field that the element takes from a Pydantic model that is not a Protean
+  element:** it reads what that model's field accepts.
+- **A field with a Pydantic `@field_validator` or `@validator`:** the validator
+  runs again on a rebuild, and it can refuse or change the value.
+
+A field does not read back an equal value from the JSON form of these values:
+
+- **A `time` or a `datetime` with a UTC offset in seconds, such as `+00:00:30`:**
+  a field that skips the [`time` checks](#time-and-timedelta) or the
+  [`datetime` rule](#datetime) can hold it.
 - **A [`Status`](#status) value that is no `str`, `int`, `float` or `bool`:** an
   Enum whose values are dates gives such a field. A `List()` of `Status` items
   over UTC-aware `datetime` values reads the text.
+- **An infinite `Decimal` in a field with `choices`:** the field refuses the text
+  of its own choice.
+- **An item of an untyped [`List()`](./container-fields.md#list) that JSON has no
+  type for, such as a `date`:** the field keeps the JSON form of the item, so a
+  `date` comes back as text.
+- **A `bytes` value in a field that skips the base64 rule:** see
+  [Base64 text for `bytes`](#base64-text-for-bytes).
+
+A field with `choices` can also refuse
+[a large `int` choice](./arguments.md#choices).
 
 | Python type | JSON form | Example |
 |---|---|---|
@@ -813,6 +840,21 @@ Attachment(content="AP9o*Q==")
 
 The error text after `Base64 decoding error:` is the reason Python's
 `base64.b64decode()` gives for the text.
+
+These fields skip the base64 rule:
+
+- A field that a plain mixin annotates without `field()`.
+- A field that the element takes from a Pydantic model that is not a Protean
+  element.
+- A field declared without `field()` whose annotation holds a name that Python
+  cannot resolve while it creates the class, such as an alias of `bytes` defined
+  later in the module.
+
+When the element keeps the
+[default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings)
+and the field has no constraint or validator, such a field encodes the text as
+UTF-8. It holds `b"AP9oaQ=="` for the text `"AP9oaQ=="`. To apply the rule,
+declare the field on the element class with `field()`.
 
 ### Column type of a `bytes` field
 
