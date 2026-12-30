@@ -50,7 +50,7 @@ def test_ir_diff_reports_the_removed_field_as_the_page_shows(tmp_path):
     )
 
     event_at = model.index("class OrderPlaced")
-    without_total = model[event_at:].replace("    total: Float(required=True)\n", "")
+    without_total = model[event_at:].replace("    total: float\n", "")
     module.write_text(model[:event_at] + without_total, encoding="utf-8")
     result = _protean_ir(tmp_path, "diff")
 

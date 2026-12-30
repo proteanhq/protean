@@ -1,27 +1,32 @@
-from protean import Aggregate, Command, CommandHandler, Domain, Entity
-from protean.fields import HasMany, Integer, String
+from protean import Aggregate, Command, CommandHandler, Domain, Entity, ValueObject
+from protean.fields import field
 
 domain = Domain()
 
 
 class Order(Aggregate):
-    number: String(max_length=20)
-    items = HasMany("OrderItem")
+    number: str | None = field(max_length=20, default=None)
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer()
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
 
 
 # --8<-- [start:place_order]
 from protean import handle
-from protean.fields import List, ValueObjectFromEntity
+
+
+class OrderItemValueObject(ValueObject):
+    id: str | None = None
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    number: String(max_length=20)
-    items: List(content_type=ValueObjectFromEntity(OrderItem))
+    number: str | None = field(max_length=20, default=None)
+    items: list[OrderItemValueObject] = field(default_factory=list)
 
 
 class PlaceOrderHandler(CommandHandler, part_of=Order):
@@ -34,12 +39,15 @@ class PlaceOrderHandler(CommandHandler, part_of=Order):
 
 # --8<-- [end:place_order]
 
-domain.init()
 
 # --8<-- [start:conversion]
-from protean import value_object_from_entity
+class OrderItemData(ValueObject):
+    id: str | None = None
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
 
-OrderItemData = value_object_from_entity(OrderItem)
+
+domain.init()
 
 with domain.domain_context():
     data = OrderItemData(product_name="Widget", quantity=2)

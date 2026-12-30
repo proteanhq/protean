@@ -15,7 +15,6 @@ from protean import (
 )
 from protean.domain.context import has_domain_context
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -43,12 +42,12 @@ class TestCommandIsAcceptedButNothingHappens:
         domain = Domain(name="NoHandler")
 
         class Order(Aggregate):
-            customer_id: String(required=True)
+            customer_id: str
 
         domain.register(Order)
 
         class PlaceOrder(Command, part_of=Order):
-            customer_id: String(required=True)
+            customer_id: str
 
         domain.register(PlaceOrder)
 
@@ -67,12 +66,12 @@ class TestCommandIsAcceptedButNothingHappens:
         domain.config["command_processing"] = "sync"
 
         class Order(Aggregate):
-            customer_id: String(required=True)
+            customer_id: str
 
         domain.register(Order)
 
         class PlaceOrder(Command, part_of=Order):
-            customer_id: String(required=True)
+            customer_id: str
 
         domain.register(PlaceOrder)
 
@@ -132,12 +131,12 @@ class TestEventHandlerDoesNotFire:
         domain.register(Order)
 
         class Customer(Aggregate):
-            name: String()
+            name: str | None = None
 
         domain.register(Customer)
 
         class OrderPlaced(Event, part_of=Order):
-            order_id: Identifier(required=True)
+            order_id: str
 
         domain.register(OrderPlaced)
 
@@ -280,7 +279,7 @@ class TestAggregateValidationErrors:
         domain = Domain(name="Sales")
 
         class Order(Aggregate):
-            status: String(default="shipped")
+            status: str = "shipped"
 
             def cancel(self):
                 if self.status == "shipped":

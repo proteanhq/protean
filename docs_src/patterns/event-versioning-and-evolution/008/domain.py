@@ -1,11 +1,13 @@
+from typing import Any
+
 from protean import Aggregate, Domain, Event, Upcaster
-from protean.fields import Auto, Float, Identifier, List, String
+from protean.fields import auto
 
 domain = Domain(name="UpcastOrders")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 # --8<-- [start:import]
@@ -17,13 +19,13 @@ class Order(Aggregate):
 # Current event definition (v3)
 class OrderPlaced(Event, part_of=Order):
     __version__ = 3
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    line_items = List(required=True)
-    subtotal = Float(required=True)
-    tax = Float(required=True)
-    total = Float(required=True)
-    currency = String(required=True)
+    order_id: str
+    customer_id: str
+    line_items: list[Any]
+    subtotal: float
+    tax: float
+    total: float
+    currency: str
 
 
 # v1 → v2: added currency field

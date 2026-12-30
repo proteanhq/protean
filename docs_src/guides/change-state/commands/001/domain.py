@@ -1,5 +1,5 @@
 from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle
-from protean.fields import Identifier, List, String
+from protean.fields import field
 
 domain = Domain(name="Sales")
 domain.config["command_processing"] = "sync"
@@ -7,20 +7,20 @@ domain.config["command_processing"] = "sync"
 
 # --8<-- [start:elements]
 class Order(Aggregate):
-    items: List(content_type=String)
+    items: list[str] = field(default_factory=list)
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    items: List(content_type=String, required=True)
+    order_id: str
+    items: list[str]
 
 
 class ReserveStock(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ChargeCard(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 # --8<-- [end:elements]

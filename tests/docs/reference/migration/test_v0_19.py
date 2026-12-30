@@ -28,6 +28,7 @@ from protean import (
     ValueObject,
     on,
 )
+from protean import fields as field_functions
 from protean._deprecation import RemovedInProtean021Warning
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.core.entity import invariant
@@ -39,7 +40,7 @@ from protean.exceptions import (
     TransactionError,
     ValidationError,
 )
-from protean.fields import Auto, Float, Identifier, String, Text, field
+from protean.fields import Float, auto, field
 from protean.infra import EventStore
 from protean.port.event_store import EventStorePort
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
@@ -365,7 +366,7 @@ def _cancelled(module: str, field: str, part_of: type, name: str = "Cancelled") 
         name,
         (Event,),
         {"part_of": part_of},
-        lambda ns: ns.update({"__module__": module, field: Identifier(required=True)}),
+        lambda ns: ns.update({"__module__": module, "__annotations__": {field: str}}),
     )
 
 
@@ -385,12 +386,12 @@ class TestEventsAndCommandsWithOneClassName:
         domain = Domain(name="Shop", root_path=".")
 
         class Order(Aggregate):
-            name: String()
+            name: str | None = None
 
         domain.register(Order)
 
         class Shipment(Aggregate):
-            name: String()
+            name: str | None = None
 
         domain.register(Shipment)
 
@@ -424,7 +425,7 @@ class TestEventsAndCommandsWithOneClassName:
         before = Domain(name="Shop", root_path=".")
 
         class Order(Aggregate):
-            name: String()
+            name: str | None = None
 
         before.register(Order)
 
@@ -442,7 +443,7 @@ class TestEventsAndCommandsWithOneClassName:
         if not rename_both:
 
             class Shipment(Aggregate):
-                name: String()
+                name: str | None = None
 
             after.register(Shipment)
 
@@ -485,10 +486,10 @@ def _domain() -> Domain:
 
 def _invariant_on_a_command() -> None:
     class Order(Aggregate):
-        name: String()
+        name: str | None = None
 
     class PlaceOrder(Command, part_of=Order):
-        order_id: Identifier(identifier=True)
+        order_id: str = field(identifier=True)
 
         @invariant.post
         def quantity_is_positive(self):
@@ -499,14 +500,14 @@ def _model_for_a_cache_projection() -> None:
     domain = _domain()
 
     class OrderCard(Projection, cache="default"):
-        order_id = Identifier(identifier=True)
-        status = String()
+        order_id: str = auto(identifier=True)
+        status: str | None = None
 
     domain.register(OrderCard)
     try:
 
         class OrderCardModel(DatabaseModel, part_of=OrderCard):
-            status = Text()
+            status: str | None = None
 
         domain.register(OrderCardModel)
     finally:
@@ -517,7 +518,7 @@ def _unique_field_on_an_event_sourced_aggregate() -> None:
     domain = _domain()
 
     class Customer(Aggregate, event_sourced=True):
-        email = String(unique=True)
+        email: str | None = field(max_length=255, unique=True, default=None)
 
     try:
         domain.register(Customer)
@@ -533,7 +534,7 @@ def _unused_identity_function() -> None:
     domain = Domain(name="Shop", identity_function=lambda: 1000)
 
     class Thing(Aggregate):
-        name = String()
+        name: str | None = None
 
     domain.register(Thing)
     try:
@@ -544,21 +545,21 @@ def _unused_identity_function() -> None:
 
 def _positional_construction() -> None:
     class Order(Aggregate):
-        customer_id = String()
+        customer_id: str | None = None
 
     Order({"customer_id": "c-1"})
 
 
 def _is_event_sourced_option() -> None:
     class Account:
-        balance = Float()
+        balance: float | None = None
 
     Domain(name="Banking").aggregate(is_event_sourced=True)(Account)
 
 
 def _caching_a_projection_with_no_identifier() -> None:
     class CartSummary(Projection, cache="default"):
-        cart_id = Auto(identifier=True, default=None)
+        cart_id = field_functions.Auto(identifier=True, default=None)
 
     domain = _domain()
     domain.register(CartSummary)
@@ -582,7 +583,7 @@ def _factory_with_a_required_parameter() -> None:
 
 def _plain_method_over_an_invariant() -> None:
     class Order(Aggregate):
-        total = Float()
+        total: float | None = None
 
         @invariant.post
         def total_within_limit(self):
@@ -603,7 +604,7 @@ def _two_any_methods() -> None:
     domain = _domain()
 
     class Order(Aggregate):
-        name: String()
+        name: str | None = None
 
     class AuditHandler(EventHandler, part_of=Order):
         @handle("$any")
@@ -706,8 +707,8 @@ class TestRowsNameTheErrorProteanRaises:
 
     def test_the_merge_fix_overrides_the_template(self):
         class Order(Aggregate):
-            customer_id = String()
-            status = String()
+            customer_id: str | None = None
+            status: str | None = None
 
         template = {"customer_id": "c-1", "status": "DRAFT"}
         order = self._built(Order, **(template | {"status": "PLACED"}))
@@ -719,8 +720,8 @@ class TestRowsNameTheErrorProteanRaises:
 
     def test_a_defaults_method_never_runs(self):
         class Invoice(Aggregate):
-            subtotal = Float()
-            total = Float()
+            subtotal: float | None = None
+            total: float | None = None
 
             def defaults(self):
                 self.total = self.subtotal * 1.1
@@ -940,13 +941,18 @@ class TestTextIdentityOnTheFrameworkTables:
         class Account(Aggregate):
             name: str = field(max_length=20)
 
-        class Opened(Event):
+        class Opened(Event, part_of=Account):
             name: str = field(max_length=20)
 
         class AccountView(Projection):
             name: str = field(identifier=True, max_length=20)
 
-        class AccountProjector(Projector):
+        class AccountProjector(
+            Projector,
+            projector_for=AccountView,
+            aggregates=[Account],
+            idempotent=idempotent,
+        ):
             @on(Opened)
             def on_opened(self, event: Opened) -> None: ...
 
@@ -958,14 +964,9 @@ class TestTextIdentityOnTheFrameworkTables:
         domain.config["enable_outbox"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
         domain.register(Account)
-        domain.register(Opened, part_of=Account)
+        domain.register(Opened)
         domain.register(AccountView)
-        domain.register(
-            AccountProjector,
-            projector_for=AccountView,
-            aggregates=[Account],
-            idempotent=idempotent,
-        )
+        domain.register(AccountProjector)
         domain.init(traverse=False)
         return domain
 
@@ -1519,9 +1520,10 @@ class TestRewriteOfDatetimeText:
             },
         )
 
-        @domain.aggregate
-        class Meeting:
+        class Meeting(Aggregate):
             slots: list[datetime] | None = field(default=None, unique=True)
+
+        domain.register(Meeting)
 
         domain.init(traverse=False)
         with domain.domain_context():

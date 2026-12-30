@@ -1,13 +1,13 @@
 from protean import Aggregate, Domain, Subscriber
-from protean.fields import Identifier, List, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Shipping")
 
 
 class Shipment(Aggregate):
-    order_id: Identifier(required=True)
-    items: List(content_type=String)
+    order_id: str
+    items: list[str] = field(default_factory=list)
 
 
 # --8<-- [start:subscriber]

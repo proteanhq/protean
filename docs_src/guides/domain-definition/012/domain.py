@@ -1,14 +1,16 @@
 # --8<-- [start:full]
+import decimal
+
 from protean import Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Balance(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: decimal.Decimal = field(precision=19, scale=4)
 
     @invariant.post
     def check_balance_is_positive_if_currency_is_USD(self):

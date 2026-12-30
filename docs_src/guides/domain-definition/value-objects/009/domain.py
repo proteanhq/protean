@@ -1,46 +1,59 @@
-from protean import Aggregate, Command, CommandHandler, Domain, Entity, handle
-from protean.fields import Decimal, HasMany, Identifier, Integer, String
+import decimal
+
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Entity,
+    ValueObject,
+    handle,
+)
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
 
 # --8<-- [start:derive]
-from protean import value_object_from_entity
-from protean.fields import List
-
-
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
+    customer_id: str
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer()
-    unit_price: Decimal(precision=19, scale=4)
-    internal_notes: String(max_length=500)
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
+    unit_price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
+    internal_notes: str | None = field(max_length=500, default=None)
 
 
-# Auto-generate a VO mirroring OrderItem's fields
-OrderItemVO = value_object_from_entity(OrderItem)
+# A VO mirroring OrderItem's fields
+class OrderItemVO(ValueObject):
+    id: str | None = None
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
+    unit_price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
+    internal_notes: str | None = field(max_length=500, default=None)
+
+
 # --8<-- [end:derive]
 
+
 # --8<-- [start:custom]
-OrderItemVO = value_object_from_entity(
-    OrderItem,
-    name="OrderItemPayload",
-    exclude={"internal_notes"},
-)
+class OrderItemPayload(ValueObject):
+    id: str | None = None
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
+    unit_price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
+
+
 # --8<-- [end:custom]
 
 
 # --8<-- [start:command]
-from protean.fields import ValueObjectFromEntity
-
-
 class PlaceOrder(Command, part_of=Order):
-    customer_id: Identifier(required=True)
-    items: List(content_type=ValueObjectFromEntity(OrderItem))
+    customer_id: str
+    items: list[OrderItemVO] = field(default_factory=list)
 
 
 # --8<-- [end:command]

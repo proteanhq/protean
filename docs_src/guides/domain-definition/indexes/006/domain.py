@@ -1,14 +1,14 @@
 from protean import Domain, Index, Projection
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="Reporting")
 
 
 # --8<-- [start:projection]
 class OrderSummary(Projection, indexes=[Index("status"), Index("customer_id")]):
-    id = Identifier(identifier=True)
-    status = String(max_length=32)
-    customer_id = String(max_length=64)
+    id: str = auto(identifier=True)
+    status: str | None = field(max_length=32, default=None)
+    customer_id: str | None = field(max_length=64, default=None)
 
 
 # --8<-- [end:projection]

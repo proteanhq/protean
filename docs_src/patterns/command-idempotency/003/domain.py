@@ -1,22 +1,22 @@
 # --8<-- [start:place_order]
 from protean import Aggregate, Command, CommandHandler, Domain, handle
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Float, Identifier, List, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Orders")
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    items: List(content_type=String)
-    total: Float()
+    order_id: str = auto(identifier=True)
+    items: list[str] = field(default_factory=list)
+    total: float | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    items: List(content_type=String)
-    total: Float()
+    order_id: str = field(identifier=True)
+    items: list[str] = field(default_factory=list)
+    total: float | None = None
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

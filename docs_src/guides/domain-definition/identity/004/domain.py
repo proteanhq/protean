@@ -2,7 +2,7 @@
 import time
 
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 
 def epoch_ms_id() -> int:
@@ -20,7 +20,7 @@ domain = Domain(
 
 
 class Event(Aggregate):
-    name: String(max_length=100, required=True)
+    name: str = field(max_length=100)
 
 
 # --8<-- [end:domain]

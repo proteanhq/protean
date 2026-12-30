@@ -121,8 +121,8 @@ detect the impossible state sequence.
 
 ### Step 1: Define a closed set of states
 
-Use `String(choices=...)` to restrict the status field to a known set of
-values. Protean rejects any value not in the list at the field level.
+Annotate the status field with an `Enum` to restrict it to a known set of
+values. Protean rejects any value outside the `Enum` at the field level.
 
 ```python
 --8<-- "patterns/aggregate-state-machines/001/domain.py:states"
@@ -240,11 +240,11 @@ Without a guard, the method silently permits impossible transitions.
 ```python
 # fragment
 def ship(self, tracking_number: str) -> None:
-    if self.status != OrderStatus.PAID.value:
+    if self.status != OrderStatus.PAID:
         raise ValidationError(
-            {"status": [f"Cannot ship an order in '{self.status}' status"]}
+            {"status": [f"Cannot ship an order in '{self.status.value}' status"]}
         )
-    self.status = OrderStatus.SHIPPED.value
+    self.status = OrderStatus.SHIPPED
     self.tracking_number = tracking_number
 ```
 

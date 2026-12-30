@@ -2,13 +2,12 @@ import pytest
 
 from protean import Aggregate, Domain
 from protean.exceptions import ValidationError
-from protean.fields import String
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    status = String(default="DRAFT")
+    status: str = "DRAFT"
 
     def place(self):
         self.status = "PLACED"

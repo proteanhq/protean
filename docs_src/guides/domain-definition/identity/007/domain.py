@@ -2,7 +2,7 @@
 import itertools
 
 from protean import Aggregate, Domain
-from protean.fields import Auto, String, field
+from protean.fields import auto, field
 
 domain = Domain(name="Auditing")
 
@@ -14,9 +14,9 @@ def next_entry_number() -> int:
 
 
 class AuditEntry(Aggregate):
-    entry_id: Auto(identifier=True)
+    entry_id: str = auto(identifier=True)
     entry_number: int = field(default_factory=next_entry_number, unique=True)
-    message: String(max_length=500, required=True)
+    message: str = field(max_length=500)
 
 
 # --8<-- [end:aggregate]

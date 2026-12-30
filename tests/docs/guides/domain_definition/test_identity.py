@@ -6,7 +6,7 @@ import pytest
 
 from protean import Aggregate, Domain
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import String
+from protean.fields import field
 from protean.utils.reflection import declared_fields, id_field
 from tests.docs.support import load_example
 
@@ -51,10 +51,8 @@ def test_reading_identity_is_an_integer_value():
     with example.domain.domain_context():
         reading = example.Reading(value="42")
 
-    # The Auto field stores identities as strings, so the integer arrives in
-    # its string form. It is all digits, not a hyphenated UUID.
-    assert re.fullmatch(r"\d+", reading.reading_id)
-    assert int(reading.reading_id) > 0
+    assert type(reading.reading_id) is int
+    assert reading.reading_id > 0
 
 
 def test_domain_identity_function_gives_epoch_millisecond_ids():
@@ -78,7 +76,7 @@ def test_the_identity_function_return_value_is_not_checked_against_identity_type
     )
 
     class Event(Aggregate):
-        name: String(max_length=100, required=True)
+        name: str = field(max_length=100)
 
     domain.register(Event)
 

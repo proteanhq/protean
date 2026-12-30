@@ -1,17 +1,17 @@
 from protean import Aggregate, Domain, Event
-from protean.fields import Float, Identifier
+from protean.fields import auto
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 # --8<-- [start:before]
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    amount = Float(required=True)
+    order_id: str
+    amount: float
 
 
 # --8<-- [end:before]

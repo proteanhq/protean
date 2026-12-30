@@ -1,14 +1,15 @@
 from protean import Aggregate, Domain, Index, Repository
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="app")
 
 
 # --8<-- [start:compliant]
 class Order(Aggregate, indexes=[Index("status"), Index("reference")]):
-    order_id = Identifier(identifier=True)
-    status = String(max_length=20)
-    reference = String(max_length=40)  # now indexed -> no finding
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
+    # now indexed -> no finding
+    reference: str | None = field(max_length=40, default=None)
 
 
 # --8<-- [end:compliant]

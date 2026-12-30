@@ -2,7 +2,7 @@
 import logging
 
 from protean import Aggregate, Domain, Subscriber
-from protean.fields import Float, String
+from protean.fields import field
 
 logger = logging.getLogger(__name__)
 
@@ -11,9 +11,9 @@ domain.config["message_processing"] = "sync"
 
 
 class Order(Aggregate):
-    customer_email: String(max_length=255, required=True)
-    total_amount: Float(required=True)
-    status: String(
+    customer_email: str = field(max_length=255)
+    total_amount: float
+    status: str = field(
         choices=["PENDING", "PAID", "SHIPPED", "CANCELLED"], default="PENDING"
     )
 

@@ -1,3 +1,5 @@
+from typing import Any
+
 from protean import (
     Aggregate,
     Command,
@@ -8,7 +10,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Dict, Float, Identifier, Integer, List, String
+from protean.fields import auto, field
 
 domain = Domain(name="OneAggregatePerTransactionFulfillment")
 domain.config["event_processing"] = "sync"
@@ -16,11 +18,11 @@ domain.config["command_processing"] = "sync"
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
-    total: Float(default=0.0)
-    status: String(max_length=20, default="new")
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    total: float = 0.0
+    status: str = field(max_length=20, default="new")
 
     def place(self):
         self.status = "placed"
@@ -36,23 +38,23 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available: Integer(default=0)
-    reserved: Integer(default=0)
-    applied_order_ids: List(content_type=String)
+    product_id: str = auto(identifier=True)
+    available: int = 0
+    reserved: int = 0
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id, quantity):
         self.available -= quantity
@@ -61,9 +63,9 @@ class Inventory(Aggregate):
 
 
 class ReserveStock(Command, part_of=Inventory):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class InventoryCommandHandler(CommandHandler, part_of=Inventory):
@@ -78,9 +80,9 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
 
 
 class CustomerLoyalty(Aggregate):
-    customer_id: Identifier(identifier=True)
-    points: Integer(default=0)
-    applied_order_ids: List(content_type=String)
+    customer_id: str = auto(identifier=True)
+    points: int = 0
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def add_points(self, order_id, points):
         self.points += points
@@ -88,9 +90,9 @@ class CustomerLoyalty(Aggregate):
 
 
 class AwardPoints(Command, part_of=CustomerLoyalty):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    points: Integer(required=True)
+    order_id: str
+    customer_id: str
+    points: int
 
 
 class LoyaltyCommandHandler(CommandHandler, part_of=CustomerLoyalty):
@@ -105,16 +107,16 @@ class LoyaltyCommandHandler(CommandHandler, part_of=CustomerLoyalty):
 
 
 class Notification(Aggregate):
-    notification_id: Identifier(identifier=True, max_length=255)
-    recipient_id: Identifier(required=True)
-    template: String(max_length=50, required=True)
-    data: Dict()
+    notification_id: str = auto(identifier=True, max_length=255)
+    recipient_id: str
+    template: str = field(max_length=50)
+    data: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class SendConfirmation(Command, part_of=Notification):
-    order_id: Identifier(required=True)
-    recipient_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    recipient_id: str
+    total: float
 
 
 class NotificationCommandHandler(CommandHandler, part_of=Notification):

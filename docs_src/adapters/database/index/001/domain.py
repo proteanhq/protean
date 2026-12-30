@@ -1,14 +1,14 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 domain = Domain(name="Capabilities")
 
 
 class User(Aggregate):
-    name: String(max_length=50, required=True)
-    age: Integer(required=True)
+    name: str = field(max_length=50)
+    age: int
 
 
 domain.init()

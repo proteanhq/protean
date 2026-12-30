@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.core.entity import invariant
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -104,7 +104,7 @@ def test_a_pending_order_dated_in_the_future_fails(orders):
 def test_a_pending_order_from_30_days_ago_is_valid(orders):
     order = _order(orders, order_date=date.today() - timedelta(days=30))
 
-    assert order.status == "PENDING"
+    assert order.status.value == "PENDING"
 
 
 def test_an_order_without_items_fails(orders):
@@ -237,7 +237,7 @@ def test_a_subclass_invariant_replaces_the_inherited_one():
     assert len(blocks) == 1
 
     namespace = {
-        "BaseAggregate": BaseAggregate,
+        "BaseAggregate": Aggregate,
         "Float": Float,
         "ValidationError": ValidationError,
         "invariant": invariant,
@@ -257,8 +257,8 @@ def test_a_subclass_invariant_replaces_the_inherited_one():
 
 
 def test_the_page_prints_the_message_a_plain_method_raises():
-    class Order(BaseAggregate):
-        total: Float()
+    class Order(Aggregate):
+        total: float | None = None
 
         @invariant.post
         def total_within_limit(self):

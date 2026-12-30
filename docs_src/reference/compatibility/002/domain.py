@@ -1,16 +1,15 @@
 # --8<-- [start:setup]
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 
 class OrderPlacedV2(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 # --8<-- [end:setup]

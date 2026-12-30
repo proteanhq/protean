@@ -18,7 +18,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="fidelis")
@@ -26,10 +26,10 @@ domain = Domain(name="fidelis")
 
 # --8<-- [start:events]
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_id: str
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 # --8<-- [start:deposit_made_v2]
@@ -38,31 +38,31 @@ class DepositMade(Event, part_of="Account"):
 
     __version__ = 2
 
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
-    source_type: String(default="unknown")
+    account_id: str
+    amount: float
+    reference: str | None = None
+    source_type: str = "unknown"
     # --8<-- [end:deposit_made_v2]
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class AccountClosed(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    reason: String()
+    account_id: str
+    reason: str | None = None
 
 
 # --8<-- [end:events]
 # --8<-- [start:aggregate]
 class Account(Aggregate, event_sourced=True):
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
 
     @invariant.post
     def balance_must_not_be_negative(self):
@@ -168,27 +168,27 @@ class UpcastDepositV1ToV2(
 # --8<-- [end:upcaster]
 # --8<-- [start:commands]
 class OpenAccount(Command, part_of=Account):
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class MakeDeposit(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
-    source_type: String(default="manual")
+    account_id: str
+    amount: float
+    reference: str | None = None
+    source_type: str = "manual"
 
 
 class MakeWithdrawal(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class CloseAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    reason: String()
+    account_id: str
+    reason: str | None = None
 
 
 # --8<-- [end:commands]

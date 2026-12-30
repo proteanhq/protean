@@ -11,24 +11,26 @@ Two rounds of change land here:
 """
 
 # --8<-- [start:v3]
+import datetime
+
 from protean import Aggregate, Domain, Event, EventHandler, Upcaster
-from protean.fields import DateTime, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.utils.mixins import handle
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
     __version__ = 3
-    order_id = Identifier(identifier=True)
-    amount = Integer(required=True)
-    customer = String(required=True, renamed_from=["customer_name"])
-    currency = String(default="USD")
-    placed_at = DateTime()
+    order_id: str = field(identifier=True)
+    amount: int
+    customer: str = field(renamed_from=["customer_name"])
+    currency: str = "USD"
+    placed_at: datetime.datetime | None = None
 
 
 # --8<-- [end:v3]
@@ -41,7 +43,7 @@ class OrderCreated(
     deprecated={"since": "0.16", "removal": "0.19"},
     superseded_by="OrderPlaced",
 ):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 # --8<-- [end:deprecated]

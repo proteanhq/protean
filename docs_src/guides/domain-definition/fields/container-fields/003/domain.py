@@ -1,7 +1,6 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain, ValueObject
-from protean.fields import Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -12,13 +11,13 @@ class Balance(ValueObject):
     * amount - a float value
     """
 
-    currency: String(max_length=3, required=True)
-    amount: Float(required=True, min_value=0.0)
+    currency: str = field(max_length=3)
+    amount: float = field(min_value=0.0)
 
 
 class Account(Aggregate):
-    balance = ValueObjectField(Balance)
-    name: String(max_length=30)
+    balance: Balance | None = None
+    name: str | None = field(max_length=30, default=None)
 
 
 # --8<-- [end:full]

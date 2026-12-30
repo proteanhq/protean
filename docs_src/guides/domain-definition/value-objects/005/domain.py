@@ -1,12 +1,14 @@
+from decimal import Decimal as D
+
 from protean import Domain, ValueObject
-from protean.fields import Decimal, String
+from protean.fields import field
 
 domain = Domain(name="Banking")
 
 
 class Balance(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: D = field(precision=19, scale=4)
 
 
 # --8<-- [start:replace]

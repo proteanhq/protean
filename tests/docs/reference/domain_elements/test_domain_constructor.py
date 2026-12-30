@@ -3,7 +3,7 @@ import re
 import pytest
 
 from protean import Aggregate
-from protean.fields import String, auto
+from protean.fields import auto
 from tests.docs.support import DOCS_SRC, load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -61,7 +61,7 @@ def test_identity_function_generates_the_identities():
 
     class Customer(Aggregate):
         id: str = auto(identifier=True, max_length=14)
-        name: String()
+        name: str | None = None
 
     example.domain.register(Customer)
 

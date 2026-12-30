@@ -1,5 +1,4 @@
 from protean import Aggregate, Domain
-from protean.fields import String
 
 domain = Domain()
 
@@ -9,7 +8,7 @@ from protean.exceptions import InvalidStateError
 
 
 class Order(Aggregate):
-    status = String(default="draft")
+    status: str = "draft"
 
     def cancel(self):
         if self.status == "shipped":

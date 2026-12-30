@@ -288,7 +288,7 @@ records than that, call `.limit(None)` before `delete()`.
 In the example below, two projectors maintain two read models from a
 single aggregate:
 
-```python hl_lines="62-70 73-80 83-115 118-148"
+```python hl_lines="64-72 75-82 85-117 120-150"
 --8<-- "guides/consume-state/002/domain.py:full"
 ```
 

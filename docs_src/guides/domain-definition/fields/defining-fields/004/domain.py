@@ -2,21 +2,21 @@
 from typing import Any
 
 from protean import Aggregate, Domain
-from protean.fields import Boolean, Float, String, field
+from protean.fields import field
 
 domain = Domain()
 
 
 class Product(Aggregate):
-    # Annotation style (recommended)
-    name: String(max_length=50, required=True)
-    sku: String(max_length=20, unique=True)
+    # Text with a length rule
+    name: str = field(max_length=50)
+    sku: str | None = field(max_length=20, unique=True, default=None)
 
-    # Assignment style
-    price = Float(min_value=0)
-    in_stock = Boolean(default=True)
+    # A number rule and a plain default
+    price: float | None = field(min_value=0, default=None)
+    in_stock: bool = True
 
-    # Plain type
+    # Free-form JSON
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

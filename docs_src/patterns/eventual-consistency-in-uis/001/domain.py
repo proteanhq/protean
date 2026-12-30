@@ -12,34 +12,34 @@ from protean import (
     handle,
 )
 from protean.core.application_service import use_case
-from protean.fields import Auto, DateTime, Float, Identifier, Integer, String
+from protean.fields import auto
 
 domain = Domain(name="Shop")
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    customer_name = String(required=True)
-    total = Float(required=True)
-    item_count = Integer(required=True)
-    placed_at = DateTime(required=True)
-    version = Integer(required=True)
+    order_id: str
+    customer_id: str
+    customer_name: str
+    total: float
+    item_count: int
+    placed_at: datetime
+    version: int
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    version = Integer(required=True)
+    order_id: str
+    version: int
 
 
 class Order(Aggregate):
-    order_id = Auto(identifier=True)
-    customer_id = Identifier(required=True)
-    customer_name = String(required=True)
-    total = Float(default=0.0)
-    item_count = Integer(default=0)
-    status = String(default="draft")
-    placed_at = DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    customer_name: str
+    total: float = 0.0
+    item_count: int = 0
+    status: str = "draft"
+    placed_at: datetime | None = None
 
     def place(self) -> None:
         self.status = "placed"
@@ -65,14 +65,14 @@ class Order(Aggregate):
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_id = Identifier()
-    customer_name = String()
-    total = Float()
-    item_count = Integer()
-    status = String()
-    placed_at = DateTime()
-    version = Integer()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    customer_name: str | None = None
+    total: float | None = None
+    item_count: int | None = None
+    status: str | None = None
+    placed_at: datetime | None = None
+    version: int | None = None
 
 
 class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):

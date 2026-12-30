@@ -8,16 +8,15 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Float, Identifier, String
 
 domain = Domain(name="Shop", config={"command_processing": "sync"})
 
 
 # --8<-- [start:event]
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    total = Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 # --8<-- [end:event]
@@ -25,9 +24,9 @@ class OrderPlaced(Event, part_of="Order"):
 
 # --8<-- [start:aggregate]
 class Order(Aggregate, event_sourced=True):
-    customer_id = Identifier(required=True)
-    status = String(default="draft")
-    total = Float()
+    customer_id: str
+    status: str = "draft"
+    total: float | None = None
 
     @classmethod
     def place(cls, order_id, customer_id, total):
@@ -54,9 +53,9 @@ class Order(Aggregate, event_sourced=True):
 
 # --8<-- [start:command]
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    total = Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 # --8<-- [end:command]

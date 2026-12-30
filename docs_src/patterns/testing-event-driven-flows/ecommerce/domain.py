@@ -10,19 +10,19 @@ from protean import (
     Projector,
     handle,
 )
-from protean.fields import Auto, Float, Identifier, Integer, String
+from protean.fields import auto
 from protean.utils.globals import current_domain
 
 domain = Domain(name="ecommerce")
 
 
 class Order(Aggregate):
-    order_id = Auto(identifier=True)
-    customer_id = Identifier(required=True)
-    product_id = Identifier(required=True)
-    quantity = Integer(default=1)
-    status = String(default="draft")
-    total = Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    product_id: str
+    quantity: int = 1
+    status: str = "draft"
+    total: float = 0.0
 
     def place(self):
         self.status = "placed"
@@ -38,19 +38,19 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    product_id = Identifier(required=True)
-    quantity = Integer(required=True)
-    total = Float(required=True)
+    order_id: str
+    customer_id: str
+    product_id: str
+    quantity: int
+    total: float
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    product_id = Identifier(required=True)
-    quantity = Integer(default=1)
-    total = Float(required=True)
+    order_id: str
+    customer_id: str
+    product_id: str
+    quantity: int = 1
+    total: float
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -69,9 +69,9 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 class Inventory(Aggregate):
-    product_id = Identifier(identifier=True)
-    available_quantity = Integer(default=0)
-    reserved_quantity = Integer(default=0)
+    product_id: str = auto(identifier=True)
+    available_quantity: int = 0
+    reserved_quantity: int = 0
 
     def reserve(self, order_id, quantity):
         self.available_quantity -= quantity
@@ -84,9 +84,9 @@ class Inventory(Aggregate):
 
 
 class InventoryReserved(Event, part_of=Inventory):
-    product_id = Identifier(required=True)
-    order_id = Identifier(required=True)
-    quantity = Integer(required=True)
+    product_id: str
+    order_id: str
+    quantity: int
 
 
 class InventoryEventHandler(
@@ -103,10 +103,10 @@ class InventoryEventHandler(
 
 
 class OrderDashboard(Projection):
-    order_id = Identifier(identifier=True)
-    customer_id = Identifier()
-    status = String()
-    total = Float()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    status: str | None = None
+    total: float | None = None
 
 
 class OrderDashboardProjector(

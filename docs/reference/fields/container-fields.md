@@ -13,14 +13,16 @@ Value Object within an entity or within another value object.
 - **`value_object_cls`**: The class of the value object to be embedded, or
   its name as a string. The domain resolves a name at `domain.init()`.
 
-```python hl_lines="8-15 19"
+The example embeds `Balance` in the [annotation form](#annotation-form):
+
+```python hl_lines="7-14 18"
 --8<-- "guides/domain-definition/fields/container-fields/003/domain.py:full"
 ```
 
 You can provide an instance of the Value Object as input to the value object
 field:
 
-```shell hl_lines="2 10"
+```shell hl_lines="2 8"
 In [1]: account = Account(
    ...:     balance=Balance(currency="USD", amount=100.0),
    ...:     name="Checking"
@@ -28,9 +30,9 @@ In [1]: account = Account(
 
 In [2]: account.to_dict()
 Out[2]:
-{'name': 'Checking',
+{'balance': {'currency': 'USD', 'amount': 100.0},
+ 'name': 'Checking',
  'id': '513b8a78-e00f-45ce-bb6f-11ef0cccbec6',
- 'balance': {'currency': 'USD', 'amount': 100.0},
  '_version': -1}
 ```
 
@@ -123,11 +125,16 @@ entity's fields, this descriptor derives it at class-body evaluation time.
   A `HasOne`, `HasMany` or `ValueObject` field whose target is still a string
   raises `IncorrectUsageError`, so pass the target class itself.
 
+The example writes `OrderItemValueObject` by hand and annotates `items` with it.
+The class has the fields that the descriptor derives from `OrderItem`. It also
+declares the `max_length` and `min_value` limits, which the descriptor does not
+copy:
+
 ```python
 --8<-- "guides/domain-definition/fields/container-fields/005/domain.py:place_order"
 ```
 
-The `ValueObjectFromEntity(OrderItem)` field is equivalent to calling
+A `ValueObjectFromEntity(OrderItem)` field is equivalent to calling
 `value_object_from_entity(OrderItem)` and passing the result to a `ValueObject`
 field. Use whichever form is clearer for your use case.
 
@@ -154,6 +161,8 @@ type.
 `ValidationError` keyed on the field. A required `List` with no `min_length`
 accepts an empty list. The `List` ignores the `max_length` of its item field,
 so `List(content_type=String(max_length=2))` accepts `["abcdef"]`.
+
+The example declares the list with an annotation:
 
 ```python hl_lines="9"
 --8<-- "guides/domain-definition/fields/container-fields/001/domain.py:full"
@@ -222,9 +231,9 @@ Enum value that is no `str`. `List(content_type=Status(Priority))`, where
 A `List` field can even hold a list of `ValueObject` instances. Protean
 persists the content of the `List` as a list of dicts, so for persistence the
 field behaves like `List(Dict())`. Unlike `List(Dict())`, it also validates each
-item against the value object.
+item against the value object. The annotated form is `list[Address]`:
 
-```python hl_lines="8-12 18"
+```python hl_lines="7-11 17"
 --8<-- "guides/domain-definition/fields/container-fields/004/domain.py:full"
 ```
 
@@ -459,9 +468,9 @@ MySQL, MariaDB and SQL Server, and loads back as a `time` or `timedelta`.
 
 ## `Dict`
 
-A field that represents a dictionary.
+A field that represents a dictionary. The example declares it with an annotation:
 
-```python hl_lines="9"
+```python hl_lines="11"
 --8<-- "guides/domain-definition/fields/container-fields/002/domain.py:full"
 ```
 
@@ -581,7 +590,8 @@ A `Dict` field can hold a string-keyed `code → value object` map with
 `value_type`. Each value is a `ValueObject` instance that Protean reconstructs
 and validates on load. For storage, Protean serializes each value to a plain
 dict (a single JSON column), as it does for a
-[list of value objects](#list-of-value-objects):
+[list of value objects](#list-of-value-objects). The annotated form is
+`dict[str, Address]`:
 
 ```python
 --8<-- "guides/domain-definition/fields/container-fields/006/domain.py:dict_of_value_objects"

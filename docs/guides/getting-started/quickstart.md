@@ -45,8 +45,9 @@ Here is the `Post`:
 --8<-- "reference_app/blog.py:aggregate"
 ```
 
-`String` and `Text` are fields. They declare the aggregate's data and validate
-it with options like `max_length` and `required`. The `publish()` method
+Each annotated name, such as `title: str`, is a field. Fields declare the
+aggregate's data, and `field()` adds rules such as `max_length`. `body`
+has no default, so it is required. The `publish()` method
 changes the post's status and raises an event to record what happened.
 
 ## Define an event

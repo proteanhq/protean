@@ -8,21 +8,21 @@ from protean import (
     Projector,
     handle,
 )
-from protean.fields import Boolean, Float, Identifier
+from protean.fields import auto
 
 domain = Domain(name="Shop")
 
 
 # --8<-- [start:order_model]
 class Order(Aggregate):
-    client_id: Identifier(required=True)
-    total: Float(required=True)
+    client_id: str
+    total: float
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    client_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    client_id: str
+    total: float
 
 
 # --8<-- [end:order_model]
@@ -39,26 +39,25 @@ class OrderEventHandler(EventHandler, part_of=Order, sequential_by="client_id"):
 
 # --8<-- [start:product_model]
 from protean.core.projector import on
-from protean.fields import String
 
 
 class Product(Aggregate):
-    name: String(required=True)
+    name: str
 
 
 class ProductCreated(Event, part_of=Product):
-    product_id: Identifier(required=True)
-    name: String(required=True)
+    product_id: str
+    name: str
 
 
 class ProductActivated(Event, part_of=Product):
-    product_id: Identifier(required=True)
+    product_id: str
 
 
 class ProductSummary(Projection):
-    product_id: Identifier(identifier=True)
-    name: String()
-    active: Boolean(default=False)
+    product_id: str = auto(identifier=True)
+    name: str | None = None
+    active: bool = False
 
 
 # --8<-- [end:product_model]
@@ -83,11 +82,11 @@ class ProductSummaryProjector(
 
 # --8<-- [start:payment_model]
 class Payment(Aggregate):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class PaymentConfirmed(Event, part_of=Payment):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 # --8<-- [end:payment_model]
@@ -95,7 +94,7 @@ class PaymentConfirmed(Event, part_of=Payment):
 
 # --8<-- [start:process_manager]
 class OrderFulfillment(ProcessManager, sequential_by=True):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
     @handle(PaymentConfirmed, start=True, correlate="order_id")
     def on_payment_confirmed(self, event: PaymentConfirmed) -> None: ...

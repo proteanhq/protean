@@ -1,15 +1,15 @@
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Identifier, List, String
+from protean.fields import field
 
 domain = Domain(name="Sales")
 
 
 class Order(Aggregate):
-    items: List(content_type=String)
+    items: list[str] = field(default_factory=list)
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 # --8<-- [start:handler_timeout]

@@ -10,31 +10,31 @@ from protean import (
     Repository,
     handle,
 )
-from protean.fields import HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Warehouse")
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    product_id: String(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: String(max_length=50, required=True)
-    quantity: Integer(min_value=1, required=True)
+    product_id: str = field(max_length=50)
+    quantity: int = field(min_value=1)
 
 
 class Order(Aggregate):
-    customer_id: String(max_length=50)
-    status: String(max_length=20, default="placed")
-    items = HasMany(OrderItem)
+    customer_id: str | None = field(max_length=50, default=None)
+    status: str = field(max_length=20, default="placed")
+    items: list[OrderItem] = field(default_factory=list)
 
     @classmethod
     def create(cls, customer_id, items, **kwargs):
@@ -51,13 +51,13 @@ class Order(Aggregate):
 
 
 class InventoryReserved(Event, part_of="Reservation"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Reservation(Aggregate):
-    order_id: Identifier(identifier=True)
-    product_id: String(max_length=50, required=True)
-    quantity: Integer(required=True)
+    order_id: str = auto(identifier=True)
+    product_id: str = field(max_length=50)
+    quantity: int
 
     @classmethod
     def reserve(cls, order_id, product_id, quantity):
@@ -72,9 +72,9 @@ class ReservationRepository(Repository, part_of=Reservation):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    product_id: String(required=True)
-    qty: Integer(required=True)
+    order_id: str = field(identifier=True)
+    product_id: str
+    qty: int
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

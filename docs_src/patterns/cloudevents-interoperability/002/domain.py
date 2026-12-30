@@ -1,5 +1,5 @@
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
-from protean.fields import Float, Identifier
+from protean.fields import auto
 
 domain = Domain(name="Payments")
 domain.config["command_processing"] = "sync"
@@ -27,13 +27,13 @@ class PaymentWebhookSubscriber(Subscriber, stream="payment-webhooks"):
 
 
 class Payment(Aggregate):
-    payment_id: Identifier(identifier=True)
-    amount: Float(required=True)
+    payment_id: str = auto(identifier=True)
+    amount: float
 
 
 class ConfirmPayment(Command, part_of=Payment):
-    payment_id: Identifier(required=True)
-    amount: Float(required=True)
+    payment_id: str
+    amount: float
 
 
 class PaymentCommandHandler(CommandHandler, part_of=Payment):

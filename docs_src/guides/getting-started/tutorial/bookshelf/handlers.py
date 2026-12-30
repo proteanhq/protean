@@ -4,13 +4,12 @@ from bookshelf.commands import AddBook, ConfirmOrder, PlaceOrder, ShipOrder
 from bookshelf.events import BookAdded, OrderConfirmed, OrderShipped
 from bookshelf.models import Book, Inventory, Money, Order, OrderItem
 from protean import CommandHandler, EventHandler, handle
-from protean.fields import Identifier
 from protean.utils.globals import current_domain
 
 
 class BookCommandHandler(CommandHandler, part_of=Book):
     @handle(AddBook)
-    def add_book(self, command: AddBook) -> Identifier:
+    def add_book(self, command: AddBook) -> str:
         book = Book(
             id=command.book_id,
             title=command.title,
@@ -29,7 +28,7 @@ domain.register(BookCommandHandler)
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
-    def place_order(self, command: PlaceOrder) -> Identifier:
+    def place_order(self, command: PlaceOrder) -> str:
         order = Order(
             id=command.order_id,
             customer_name=command.customer_name,

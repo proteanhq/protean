@@ -7,18 +7,18 @@ from datetime import UTC, datetime
 
 from protean import current_domain, handle
 from protean.exceptions import ValidationError
-from protean.fields import Auto, DateTime, Float, Identifier, String
+from protean.fields import auto
 
 # --- Domain elements ---
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    status: String(default="draft")
-    total: Float(default=0.0)
-    payment_id: String()
-    paid_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    status: str = "draft"
+    total: float = 0.0
+    payment_id: str | None = None
+    paid_at: datetime | None = None
 
     def confirm_payment(self, payment_id: str, amount: float) -> None:
         """Confirm that payment has been received."""
@@ -47,16 +47,16 @@ class Order(Aggregate):
 
 
 class ConfirmPayment(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    payment_id: String(required=True)
-    amount: Float(required=True)
+    order_id: str
+    payment_id: str
+    amount: float
 
 
 class OrderPaid(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    payment_id: String(required=True)
-    amount: Float(required=True)
+    order_id: str
+    customer_id: str
+    payment_id: str
+    amount: float
 
 
 # --- Command Handler ---

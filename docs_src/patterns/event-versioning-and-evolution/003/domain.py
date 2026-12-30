@@ -1,23 +1,25 @@
+from typing import Any
+
 from protean import Aggregate, Domain, Event
-from protean.fields import Auto, Float, Identifier, List, String
+from protean.fields import auto
 
 domain = Domain(name="OrderEventsAfter")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 # --8<-- [start:after]
 # After: added discount_code and channel (both sort before order_id, so
 # `protean ir diff` asks for a __version__ bump)
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True)
-    discount_code: String(default=None)  # New, optional
-    channel: String(default="web")  # New, with sensible default
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
+    discount_code: str | None = None  # New, optional
+    channel: str = "web"  # New, with sensible default
 
 
 # --8<-- [end:after]
@@ -26,9 +28,9 @@ class OrderPlaced(Event, part_of=Order):
 # --8<-- [start:new_type]
 # New business operation: gift wrapping
 class OrderGiftWrapped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    wrapping_style: String(required=True)
-    gift_message: String()
+    order_id: str
+    wrapping_style: str
+    gift_message: str | None = None
 
 
 # --8<-- [end:new_type]

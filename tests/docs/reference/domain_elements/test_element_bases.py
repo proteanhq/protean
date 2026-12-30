@@ -19,7 +19,6 @@ from protean import (
     ValueObject,
 )
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import Identifier, String
 from protean.ir.builder import IRBuilder
 from protean.utils.class_form import CLASS_DOMAIN, public_options
 from protean.utils.container import Options
@@ -97,7 +96,7 @@ def test_declaring_the_version_both_ways_is_rejected():
 
         class OrderCancelled(Event, part_of=example.Order, version=2):
             __version__ = 2
-            order_id = String()
+            order_id: str | None = None
 
         example.domain.register(OrderCancelled)
 
@@ -332,7 +331,7 @@ def test_a_subclass_inherits_the_version_of_a_registered_event():
             pass
 
         class OrderPlaced(Event, part_of=Order, version=3):
-            order_id = Identifier()
+            order_id: str | None = None
 
         class OrderPlacedAgain(OrderPlaced, part_of=Order):
             pass
@@ -414,7 +413,7 @@ def test_a_command_handler_with_no_part_of_raises_when_it_gets_a_domain():
 
 def test_an_abstract_class_gets_no_id_and_refuses_register():
     class Base(Aggregate, abstract=True):
-        name = String()
+        name: str | None = None
 
     assert "id" not in Base.__container_fields__
     ordering = Domain(name="Ordering")

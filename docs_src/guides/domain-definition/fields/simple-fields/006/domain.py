@@ -2,14 +2,14 @@
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain
-from protean.fields import DateTime, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Post(Aggregate):
-    title: String(max_length=255)
-    created_at: DateTime(default=lambda: datetime.now(UTC))
+    title: str | None = field(max_length=255, default=None)
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 # --8<-- [end:full]

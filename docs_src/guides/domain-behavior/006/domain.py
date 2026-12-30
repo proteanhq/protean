@@ -1,6 +1,7 @@
 # --8<-- [start:full]
 from datetime import UTC, datetime
 from enum import Enum
+from typing import Any
 
 from protean import (
     Aggregate,
@@ -12,17 +13,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import (
-    DateTime,
-    Dict,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    List,
-    String,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -35,10 +26,10 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    status: String(choices=OrderStatus, default=OrderStatus.PENDING.value)
-    payment_id: Identifier()
+    customer_id: str
+    items: list["OrderItem"] = field(default_factory=list)
+    status: OrderStatus = OrderStatus.PENDING
+    payment_id: str | None = None
 
     @invariant.post
     def order_should_contain_items(self):
@@ -53,7 +44,7 @@ class Order(Aggregate):
         return totals
 
     def confirm(self):
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
         self.raise_(
             OrderConfirmed(
                 order_id=self.id,
@@ -67,32 +58,32 @@ class Order(Aggregate):
 
 
 class OrderConfirmed(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    items = List(content_type=Dict)
-    confirmed_at: DateTime(required=True)
+    order_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    confirmed_at: datetime
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer()
-    price: Float()
+    product_id: str
+    quantity: int | None = None
+    price: float | None = None
 
 
 class Warehouse(ValueObject, part_of="Inventory"):
-    location: String()
-    contact: String()
+    location: str | None = None
+    contact: str | None = None
 
 
 class StockReserved(Event, part_of="Inventory"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    reserved_at: DateTime(required=True)
+    product_id: str
+    quantity: int
+    reserved_at: datetime
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(required=True)
-    quantity: Integer()
-    warehouse = ValueObjectField(Warehouse)
+    product_id: str
+    quantity: int | None = None
+    warehouse: Warehouse | None = None
 
     def reserve_stock(self, quantity: int):
         self.quantity -= quantity
@@ -135,7 +126,7 @@ class place_order(DomainService, part_of=[Order, Inventory]):
 
     @invariant.post
     def order_should_be_confirmed(self):
-        if self.order.status != OrderStatus.CONFIRMED.value:
+        if self.order.status != OrderStatus.CONFIRMED:
             raise ValidationError({"_service": ["Order was not confirmed"]})
 
     @invariant.post

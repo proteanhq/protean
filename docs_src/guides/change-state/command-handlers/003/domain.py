@@ -1,7 +1,6 @@
 import logging
 
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import String
 
 domain = Domain(name="Accounts")
 
@@ -9,13 +8,13 @@ logger = logging.getLogger(__name__)
 
 
 class Account(Aggregate):
-    email: String(required=True)
-    name: String(required=True)
+    email: str
+    name: str
 
 
 class RegisterCommand(Command, part_of=Account):
-    email: String(required=True)
-    name: String(required=True)
+    email: str
+    name: str
 
 
 # --8<-- [start:handler]

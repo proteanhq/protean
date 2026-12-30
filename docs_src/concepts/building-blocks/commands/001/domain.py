@@ -1,25 +1,24 @@
 from protean import Aggregate, Command, Domain
-from protean.fields import Identifier
 
 domain = Domain(name="CommandsConcept")
 
 
 # --8<-- [start:versioned]
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 
 class PlaceOrder(Command, part_of=Order):
     __version__ = 2
 
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 
 # --8<-- [end:versioned]
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 domain.init()

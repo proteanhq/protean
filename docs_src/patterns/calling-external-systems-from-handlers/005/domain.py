@@ -8,7 +8,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="Notifications")
 domain.config["command_processing"] = "sync"
@@ -30,21 +30,21 @@ channel = Channel()
 
 # --8<-- [start:model]
 class NotificationDispatchStarted(Event, part_of="Notification"):
-    notification_id: Identifier(required=True)
-    recipient: String(required=True)
-    body: String(required=True)
+    notification_id: str
+    recipient: str
+    body: str
 
 
 class RecordDispatchResult(Command, part_of="Notification"):
-    notification_id: Identifier(identifier=True)
-    status: String(required=True)
+    notification_id: str = field(identifier=True)
+    status: str
 
 
 class Notification(Aggregate):
-    notification_id: Identifier(identifier=True)
-    recipient: String(required=True)
-    body: String(required=True)
-    status: String(default="PENDING")
+    notification_id: str = auto(identifier=True)
+    recipient: str
+    body: str
+    status: str = "PENDING"
 
     def start_dispatch(self):
         self.status = "DISPATCHING"

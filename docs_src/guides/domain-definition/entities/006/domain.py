@@ -1,17 +1,17 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Order(Aggregate):
-    number: String(max_length=20)
-    items = HasMany("OrderItem")
+    number: str | None = field(max_length=20, default=None)
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer()
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
 
 
 # --8<-- [start:persist]

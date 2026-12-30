@@ -2,11 +2,10 @@
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields import String
 
 
 class Customer(Aggregate):
-    name = String(required=True)
+    name: str
 
 
 @pytest.fixture

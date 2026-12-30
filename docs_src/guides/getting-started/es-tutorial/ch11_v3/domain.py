@@ -6,35 +6,35 @@ A stored v1 event passes through both upcasters on replay.
 """
 
 from protean import Aggregate, Domain, Event, Upcaster, apply
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="fidelis")
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_id: str
+    holder_name: str
+    opening_deposit: float
 
 
 # --8<-- [start:deposit_made_v3]
 class DepositMade(Event, part_of="Account"):
     __version__ = 3
 
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    source_type: String(default="unknown")
-    currency: String(default="USD")  # NEW in v3
-    reference: String()
+    account_id: str
+    amount: float
+    source_type: str = "unknown"
+    currency: str = "USD"  # NEW in v3
+    reference: str | None = None
 
 
 # --8<-- [end:deposit_made_v3]
 class Account(Aggregate, event_sourced=True):
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    currency: String(max_length=3)
-    last_source_type: String(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    currency: str | None = field(max_length=3, default=None)
+    last_source_type: str | None = field(max_length=20, default=None)
 
     @classmethod
     def open(cls, holder_name: str, opening_deposit: float):

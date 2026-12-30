@@ -3,15 +3,14 @@ from enum import Enum
 
 from protean import Aggregate, Domain, Entity, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 class OrderStatus(Enum):
@@ -23,16 +22,14 @@ class OrderStatus(Enum):
 
 # --8<-- [start:aggregate]
 class Order(Aggregate):
-    customer_name: String(max_length=150, required=True)
-    status: String(
-        max_length=20, choices=OrderStatus, default=OrderStatus.PENDING.value
-    )
-    items = HasMany("OrderItem")
+    customer_name: str = field(max_length=150)
+    status: OrderStatus = OrderStatus.PENDING
+    items: list["OrderItem"] = field(default_factory=list)
 
     # --8<-- [start:behaviour_methods]
     def add_item(self, book_title: str, quantity: int, unit_price: Money):
         """Add an item to this order."""
-        self.add_items(
+        self.items.append(
             OrderItem(
                 book_title=book_title,
                 quantity=quantity,
@@ -42,11 +39,11 @@ class Order(Aggregate):
 
     def confirm(self):
         """Confirm the order for processing."""
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
 
     def ship(self):
         """Mark the order as shipped."""
-        self.status = OrderStatus.SHIPPED.value
+        self.status = OrderStatus.SHIPPED
 
     # --8<-- [end:behaviour_methods]
 
@@ -59,7 +56,7 @@ class Order(Aggregate):
 
     @invariant.post
     def confirmed_order_must_have_multiple_items_or_quantity(self):
-        if self.status == OrderStatus.CONFIRMED.value:
+        if self.status == OrderStatus.CONFIRMED:
             total_quantity = sum(item.quantity for item in self.items)
             if total_quantity < 1:
                 raise ValidationError(
@@ -69,7 +66,7 @@ class Order(Aggregate):
     # --8<-- [start:pre_invariant]
     @invariant.pre
     def cannot_modify_shipped_order(self):
-        if self.status == OrderStatus.SHIPPED.value:
+        if self.status == OrderStatus.SHIPPED:
             raise ValidationError(
                 {"_entity": ["Cannot modify an order that has been shipped"]}
             )
@@ -81,9 +78,9 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
-    unit_price = ValueObjectField(Money)
+    book_title: str = field(max_length=200)
+    quantity: int
+    unit_price: Money | None = None
 
 
 domain.init()
@@ -129,15 +126,15 @@ if __name__ == "__main__":
         order.add_item("Brave New World", 2, Money(amount=14.99))
 
         print(f"Order: {order.customer_name}, {len(order.items)} items")
-        print(f"Status: {order.status}")
+        print(f"Status: {order.status.value}")
 
         # Confirm the order
         order.confirm()
-        print(f"After confirm: {order.status}")
+        print(f"After confirm: {order.status.value}")
 
         # Ship the order
         order.ship()
-        print(f"After ship: {order.status}")
+        print(f"After ship: {order.status.value}")
 
         # --- Pre-Invariant: cannot modify shipped order ---
         print("\n=== Pre-Invariant: Cannot Modify Shipped ===")

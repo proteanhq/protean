@@ -1,26 +1,25 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import HasOne, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
 
 class Address(ValueObject):
-    street: String(max_length=100)
-    city: String(max_length=25)
-    state: String(max_length=25)
-    country: String(max_length=25)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=25, default=None)
+    state: str | None = field(max_length=25, default=None)
+    country: str | None = field(max_length=25, default=None)
 
 
 class Customer(Entity, part_of="Order"):
-    name: String(max_length=50, required=True)
-    email: String(max_length=254, required=True)
-    addresses: List(content_type=ValueObjectField(Address))
+    name: str = field(max_length=50)
+    email: str = field(max_length=254)
+    addresses: list[Address] = field(default_factory=list)
 
 
 class Order(Aggregate):
-    customer = HasOne(Customer)
+    customer: Customer | None = None
 
 
 # --8<-- [end:full]

@@ -7,7 +7,7 @@ from protean import (
     EventHandler,
     handle,
 )
-from protean.fields import Auto, Identifier, String
+from protean.fields import auto
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Customers")
@@ -17,14 +17,14 @@ domain.config["command_processing"] = "sync"
 
 # --8<-- [start:same-domain-events]
 class CustomerRegistered(Event, part_of="Customer"):
-    customer_id: Identifier(required=True)
-    name: String(required=True)
-    email: String(required=True)
+    customer_id: str
+    name: str
+    email: str
 
 
 class CustomerDeactivated(Event, part_of="Customer"):
-    customer_id: Identifier(required=True)
-    reason: String()
+    customer_id: str
+    reason: str | None = None
 
 
 # --8<-- [end:same-domain-events]
@@ -34,30 +34,30 @@ class CustomerDeactivated(Event, part_of="Customer"):
 class Customer(Aggregate):
     """Authority for customer lifecycle."""
 
-    customer_id: Auto(identifier=True)
-    name: String(required=True)
-    email: String(required=True)
+    customer_id: str = auto(identifier=True)
+    name: str
+    email: str
 
 
 class BillingAccount(Aggregate):
     """Billing context's local model of a customer."""
 
-    account_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)  # Correlation ID
-    email: String(required=True)
-    account_status: String(default="ACTIVE")
+    account_id: str = auto(identifier=True)
+    customer_id: str  # Correlation ID
+    email: str
+    account_status: str = "ACTIVE"
 
     def suspend(self):
         self.account_status = "SUSPENDED"
 
 
 class OpenBillingAccount(Command, part_of=BillingAccount):
-    customer_id: Identifier(required=True)
-    email: String(required=True)
+    customer_id: str
+    email: str
 
 
 class SuspendBillingAccount(Command, part_of=BillingAccount):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 
 class CustomerLifecycleHandler(EventHandler, part_of=Customer):

@@ -3,15 +3,15 @@ from flask import Flask, g
 
 from protean import Aggregate, Domain
 from protean.domain.context import has_domain_context
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class User(Aggregate):
-    first_name: String(max_length=50)
-    last_name: String(max_length=50)
-    age: Integer()
+    first_name: str | None = field(max_length=50, default=None)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int | None = None
 
 
 def create_app(config):

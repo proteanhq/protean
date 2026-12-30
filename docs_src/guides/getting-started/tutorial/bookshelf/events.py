@@ -1,38 +1,38 @@
 # --8<-- [start:events]
 from bookshelf import domain
 from protean import Event
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 
 
 class BookAdded(Event, part_of="Book"):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price_amount: Float()
+    book_id: str
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price_amount: float | None = None
 
 
 domain.register(BookAdded)
 
 
 class BookPriceUpdated(Event, part_of="Book"):
-    book_id: Identifier(required=True)
-    new_price: Float(required=True)
+    book_id: str
+    new_price: float
 
 
 domain.register(BookPriceUpdated)
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_name: String(max_length=150, required=True)
+    order_id: str
+    customer_name: str = field(max_length=150)
 
 
 domain.register(OrderConfirmed)
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_name: String(max_length=150, required=True)
+    order_id: str
+    customer_name: str = field(max_length=150)
 
 
 domain.register(OrderShipped)

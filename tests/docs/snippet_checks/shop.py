@@ -1,10 +1,9 @@
 from protean import Aggregate
-from protean.fields import String
 
 
 # --8<-- [start:model]
 class Order(Aggregate):
-    name = String()
+    name: str | None = None
     # --8<-- [end:model]
 
 

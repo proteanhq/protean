@@ -1,7 +1,7 @@
 from enum import Enum
 
 from protean import Aggregate, Domain
-from protean.fields import Float, Status
+from protean.fields import field
 
 domain = Domain()
 
@@ -17,17 +17,16 @@ class OrderStatus(Enum):
 
 # --8<-- [start:transitions]
 class Order(Aggregate):
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
+    status: OrderStatus = field(
         transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
             OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
             OrderStatus.CONFIRMED: [OrderStatus.SHIPPED],
             OrderStatus.SHIPPED: [OrderStatus.DELIVERED],
         },
+        default=OrderStatus.DRAFT,
     )
-    amount = Float()
+    amount: float | None = None
 
 
 # --8<-- [end:transitions]
@@ -35,7 +34,7 @@ class Order(Aggregate):
 
 # --8<-- [start:direct]
 def place_then_ship():
-    order = Order()  # status = "DRAFT"
+    order = Order()  # status = OrderStatus.DRAFT
     order.status = "PLACED"  # OK: DRAFT → PLACED is allowed
     order.status = "SHIPPED"  # ValidationError: PLACED → SHIPPED is not allowed
 
@@ -45,7 +44,7 @@ def place_then_ship():
 
 # --8<-- [start:reentry]
 def reenter_draft():
-    order = Order()  # status = "DRAFT"
+    order = Order()  # status = OrderStatus.DRAFT
     order.status = "DRAFT"  # ValidationError: DRAFT is not in DRAFT's target list
 
 
@@ -54,7 +53,7 @@ def reenter_draft():
 
 # --8<-- [start:initialization]
 def create_orders():
-    draft = Order()  # status = "DRAFT" (via default): OK
+    draft = Order()  # status = OrderStatus.DRAFT (via default): OK
     placed = Order(status="PLACED")  # Also OK: initial assignment
     return draft, placed
 
@@ -67,7 +66,7 @@ from protean import atomic_change
 
 
 def place_with_amount():
-    order = Order()  # status = "DRAFT"
+    order = Order()  # status = OrderStatus.DRAFT
 
     with atomic_change(order):
         order.status = "PLACED"

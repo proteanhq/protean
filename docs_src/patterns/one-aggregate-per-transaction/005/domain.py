@@ -1,16 +1,16 @@
 from datetime import UTC, datetime
 
 from protean import Aggregate, ApplicationService, Domain, UnitOfWork, current_domain
-from protean.fields import DateTime, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="OneAggregatePerTransactionBulk")
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    status: String(max_length=20, default="pending")
-    deadline: DateTime(required=True)
-    close_reason: String(max_length=100)
+    order_id: str = auto(identifier=True)
+    status: str = field(max_length=20, default="pending")
+    deadline: datetime
+    close_reason: str | None = field(max_length=100, default=None)
 
     def close(self, reason):
         self.status = "closed"

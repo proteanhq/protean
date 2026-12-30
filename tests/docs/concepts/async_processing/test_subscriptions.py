@@ -1,7 +1,6 @@
 import pytest
 
 from protean import Aggregate, Event
-from protean.fields import Identifier
 from protean.server import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
 from protean.server.subscription.event_store_subscription import (
@@ -91,12 +90,12 @@ def test_the_report_handler_reads_the_all_orders_category():
     example.domain.register(Return)
 
     class ReturnRequested(Event, part_of=Return):
-        return_id = Identifier(required=True)
+        return_id: str
 
     example.domain.register(ReturnRequested)
 
     class OrderPlaced(Event, part_of=example.Order):
-        order_id = Identifier(required=True)
+        order_id: str
 
     example.domain.register(OrderPlaced)
 

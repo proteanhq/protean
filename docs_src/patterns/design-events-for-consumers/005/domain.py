@@ -1,11 +1,14 @@
+import datetime
+from typing import Any
+
 from protean import Aggregate, Domain, Event
-from protean.fields import Auto, DateTime, Float, Identifier, List, String
+from protean.fields import auto
 
 domain = Domain(name="ConsumerFields")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 # --8<-- [start:consumer_fields]
@@ -16,13 +19,13 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_name: String(required=True)  # For notifications
-    customer_email: String(required=True)  # For notifications
-    items: List(required=True)  # For projections, analytics
-    total: Float(required=True)  # For loyalty, analytics
-    placed_at: DateTime(required=True)  # For analytics, projections
+    order_id: str
+    customer_id: str
+    customer_name: str  # For notifications
+    customer_email: str  # For notifications
+    items: list[Any]  # For projections, analytics
+    total: float  # For loyalty, analytics
+    placed_at: datetime.datetime  # For analytics, projections
 
 
 # --8<-- [end:consumer_fields]

@@ -4,7 +4,6 @@ from typing import ClassVar
 import pytest
 
 from protean import Aggregate, Domain, Event, EventHandler, handle
-from protean.fields import Identifier
 from protean.integrations.pytest import DomainFixture
 from protean.server.engine import Engine
 
@@ -12,14 +11,14 @@ failures = Domain(name="failures", config={"event_processing": "async"})
 
 
 class Shipment(Aggregate):
-    order_id = Identifier(required=True)
+    order_id: str
 
     def dispatch(self):
         self.raise_(ShipmentDispatched(order_id=self.order_id))
 
 
 class ShipmentDispatched(Event, part_of=Shipment):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class FailingShipmentHandler(EventHandler, part_of=Shipment):

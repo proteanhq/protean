@@ -1,11 +1,10 @@
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier
 
 domain = Domain()
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class Account(Aggregate):

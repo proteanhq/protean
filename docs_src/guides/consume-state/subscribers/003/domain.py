@@ -1,7 +1,7 @@
 import logging
 
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 logger = logging.getLogger(__name__)
@@ -10,15 +10,15 @@ domain = Domain(name="Payments", config={"command_processing": "sync"})
 
 
 class Payment(Aggregate):
-    order_id: Identifier(required=True)
-    status: String(max_length=20, required=True)
-    amount: Float(required=True)
+    order_id: str
+    status: str = field(max_length=20)
+    amount: float
 
 
 class RecordPayment(Command, part_of=Payment):
-    order_id: Identifier(required=True)
-    status: String(max_length=20, required=True)
-    amount: Float(required=True)
+    order_id: str
+    status: str = field(max_length=20)
+    amount: float
 
 
 class PaymentCommandHandler(CommandHandler, part_of=Payment):

@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Event, Subscriber
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Catalogue")
@@ -7,13 +7,13 @@ domain.config["message_processing"] = "sync"
 
 
 class Product(Aggregate):
-    product_id: Identifier(identifier=True)
-    name: String()
+    product_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class ProductBecameUnavailable(Event, part_of=Product):
-    product_id: Identifier(required=True)
-    reason: String(required=True)
+    product_id: str
+    reason: str
 
 
 # --8<-- [start:subscriber]

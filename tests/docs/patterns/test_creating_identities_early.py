@@ -115,11 +115,9 @@ def test_function_strategy_assigns_an_epoch_integer_before_add(measurements):
     measurement = measurements.Measurement(value=21.5)
     after = int(time.time() * 1000)
 
-    # The function returns an int. Protean keeps identities as strings, so
-    # the value is the epoch milliseconds in string form.
     assigned = measurement.measurement_id
-    assert isinstance(assigned, str)
-    assert before <= int(assigned) <= after
+    assert type(assigned) is int
+    assert before <= assigned <= after
 
     repo = measurements.domain.repository_for(measurements.Measurement)
     repo.add(measurement)

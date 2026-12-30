@@ -1,3 +1,5 @@
+import datetime
+
 from protean import (
     Aggregate,
     Command,
@@ -8,7 +10,7 @@ from protean import (
     EventHandler,
     handle,
 )
-from protean.fields import Auto, DateTime, Float, HasMany, Identifier, String, Text
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="SmallAggregatesProjects")
@@ -18,11 +20,11 @@ domain.config["command_processing"] = "sync"
 
 # --8<-- [start:aggregates]
 class Project(Aggregate):
-    project_id: Auto(identifier=True)
-    name: String(required=True)
-    description: Text()
-    status: String(default="active")
-    progress: Float(default=0.0)
+    project_id: str = auto(identifier=True)
+    name: str
+    description: str | None = None
+    status: str = "active"
+    progress: float = 0.0
 
     def update_progress(self, completed_count, total_count):
         if total_count > 0:
@@ -30,23 +32,23 @@ class Project(Aggregate):
 
 
 class Team(Aggregate):
-    team_id: Auto(identifier=True)
-    project_id: Identifier(required=True)  # References Project
-    members = HasMany("TeamMember")
+    team_id: str = auto(identifier=True)
+    project_id: str  # References Project
+    members: list["TeamMember"] = field(via="team_team_id", default_factory=list)
 
 
 class TeamMember(Entity, part_of=Team):
-    user_id: Identifier(required=True)
-    role: String(default="member")
+    user_id: str
+    role: str = "member"
 
 
 class Task(Aggregate):
-    task_id: Auto(identifier=True)
-    project_id: Identifier(required=True)  # References Project
-    assignee_id: Identifier()  # References a User
-    title: String(required=True)
-    status: String(default="open")
-    comments = HasMany("Comment")
+    task_id: str = auto(identifier=True)
+    project_id: str  # References Project
+    assignee_id: str | None = None  # References a User
+    title: str
+    status: str = "open"
+    comments: list["Comment"] = field(via="task_task_id", default_factory=list)
 
     def complete(self):
         if self.status == "completed":
@@ -61,22 +63,22 @@ class Task(Aggregate):
 
 
 class TaskCompleted(Event, part_of=Task):
-    task_id: Identifier(required=True)
-    project_id: Identifier(required=True)
+    task_id: str
+    project_id: str
 
 
 class Comment(Entity, part_of=Task):
-    author_id: Identifier(required=True)
-    content: Text(required=True)
-    posted_at: DateTime()
+    author_id: str
+    content: str
+    posted_at: datetime.datetime | None = None
 
 
 class TimeEntry(Aggregate):
-    entry_id: Auto(identifier=True)
-    task_id: Identifier(required=True)  # References Task
-    user_id: Identifier(required=True)  # References User
-    hours: Float(required=True)
-    description: Text()
+    entry_id: str = auto(identifier=True)
+    task_id: str  # References Task
+    user_id: str  # References User
+    hours: float
+    description: str | None = None
 
 
 # --8<-- [end:aggregates]
@@ -84,7 +86,7 @@ class TimeEntry(Aggregate):
 
 # --8<-- [start:progress_handler]
 class RecalculateProgress(Command, part_of=Project):
-    project_id: Identifier(required=True)
+    project_id: str
 
 
 class TaskEventHandler(EventHandler, part_of=Task):

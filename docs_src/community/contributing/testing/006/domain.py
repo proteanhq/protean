@@ -2,13 +2,13 @@ import pytest
 
 from protean import Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Accounts")
 
 
 class Email(ValueObject):
-    address = String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
     @invariant.post
     def address_has_one_at_sign(self):

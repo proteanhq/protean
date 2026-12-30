@@ -1,5 +1,8 @@
+import datetime
+from typing import Any
+
 from protean import Aggregate, Domain, Event
-from protean.fields import Auto, DateTime, Float, Identifier, List, String
+from protean.fields import auto
 
 # --8<-- [start:published_event]
 # In the Order domain: event published to the broker
@@ -7,17 +10,17 @@ domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_email: String(required=True)
-    items: List(required=True)
-    total: Float(required=True)
-    currency: String(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str
+    customer_id: str
+    customer_email: str
+    items: list[Any]
+    total: float
+    currency: str
+    placed_at: datetime.datetime
 
 
 # --8<-- [end:published_event]

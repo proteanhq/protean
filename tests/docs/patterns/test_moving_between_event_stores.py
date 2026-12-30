@@ -17,7 +17,6 @@ from sqlalchemy import create_engine, text
 
 from protean import Aggregate, Command, CommandHandler, Domain, Event, apply, handle
 from protean.exceptions import ExpectedVersionError, ObjectNotFoundError
-from protean.fields import Float, Identifier
 from protean.utils.eventing import MessageType
 from tests.docs.support import load_example
 
@@ -51,17 +50,17 @@ def _bank(name: str, uri: str) -> tuple[Domain, SimpleNamespace]:
     )
 
     class Opened(Event, part_of="Account"):
-        account_id = Identifier(required=True)
+        account_id: str
 
     domain.register(Opened)
 
     class Deposited(Event, part_of="Account"):
-        amount = Float(required=True)
+        amount: float
 
     domain.register(Deposited)
 
     class Account(Aggregate, event_sourced=True):
-        balance = Float(default=0.0)
+        balance: float = 0.0
 
         @apply
         def opened(self, event: Opened) -> None:
@@ -74,7 +73,7 @@ def _bank(name: str, uri: str) -> tuple[Domain, SimpleNamespace]:
     domain.register(Account)
 
     class Close(Command, part_of="Account"):
-        account_id = Identifier(required=True)
+        account_id: str
 
     domain.register(Close)
 

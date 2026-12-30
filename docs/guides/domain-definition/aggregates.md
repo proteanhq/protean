@@ -19,7 +19,7 @@ because it composes and manages a cluster of objects. In Protean, the terms
 
 Aggregates are declared as a subclass of `Aggregate`:
 
-```python hl_lines="8"
+```python hl_lines="10"
 --8<-- "guides/domain-definition/001/domain.py:full"
 ```
 
@@ -34,19 +34,18 @@ reference lists the class keywords of `Aggregate`.
 Aggregates enclose a number of fields and associate behaviors with them to
 represent a domain concept.
 
-```python hl_lines="9-10"
+```python hl_lines="11-12"
 --8<-- "guides/domain-definition/001/domain.py:full"
 ```
 
 Here, `Post` aggregate has two fields:
 
-- `name`, a `String` field
-- `created_on`, a `Date` field
+- `name`, a `str` field
+- `created_on`, a `datetime.date` field
 
-You can configure each field with options, such as `max_length` on a `String`
-field. You can add validations, such as `required` to mark a field as
-mandatory. You can also set how Protean persists the field, such as a database
-column name in `referenced_as`.
+You can configure each field with options, such as `max_length` on a `str`
+field. A bare annotation, such as `name: str`, declares a mandatory field. You can also set how Protean persists the field,
+such as a column name in a [database model](../change-state/database-models.md).
 
 The [Data Fields](../../reference/fields/index.md) section lists every field
 Protean offers, with its options.
@@ -55,7 +54,7 @@ Protean offers, with its options.
 
 An aggregate can be initialized by passing field values as key-value pairs:
 
-```python hl_lines="19"
+```python hl_lines="20"
 --8<-- "guides/domain-definition/002/domain.py:full"
 ```
 
@@ -264,7 +263,7 @@ A HasOne field on an aggregate establishes a has-one relation with a child
 entity. In the example below, `Post` has exactly one `Statistic` record
 associated with it.
 
-```python hl_lines="18 22-25"
+```python hl_lines="18 22-24"
 --8<-- "guides/domain-definition/008/domain.py:full"
 ```
 
@@ -278,7 +277,7 @@ In [3]: current_domain.repository_for(Post).add(post)
 
 ### `HasMany`
 
-```python hl_lines="19 28-31"
+```python hl_lines="19 27-29"
 --8<-- "guides/domain-definition/008/domain.py:full"
 ```
 
@@ -302,10 +301,10 @@ In [7]: post.to_dict()
 Out[7]:
 {'title': 'Foo',
  'created_at': '2024-05-06T14:29:22.946329+00:00',
- 'id': '19031285-6e27-4b7e-8b06-47ba6766208a',
  'stats': None,
  'comments': [{'content': 'bar', 'added_at': None, 'id': 'af238f7b-5225-41fc-ae37-36cd4cface66'},
   {'content': 'baz', 'added_at': None, 'id': '5b7fa5ad-7b64-4194-ade7-fb7a4b3a8a15'}],
+ 'id': '19031285-6e27-4b7e-8b06-47ba6766208a',
  '_version': 0}
 ```
 

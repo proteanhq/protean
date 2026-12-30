@@ -10,15 +10,14 @@ from myapp.models import (
 )
 from protean import Command, CommandHandler, handle
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String(max_length=254, required=True)
-    name: String(max_length=100, required=True)
+    user_id: str = field(identifier=True)
+    email: str = field(max_length=254)
+    name: str = field(max_length=100)
 
 
 domain.register(Register)
@@ -40,17 +39,17 @@ domain.register(UserCommandHandler)
 
 
 class AddBook(Command, part_of=Book):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price_amount: Float(required=True)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price_amount: float
 
 
 domain.register(AddBook)
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id: Identifier(required=True)
-    items = List(content_type=ValueObjectField(OrderItemVO))
+    customer_id: str
+    items: list[OrderItemVO] = field(default_factory=list)
 
 
 domain.register(PlaceOrder)

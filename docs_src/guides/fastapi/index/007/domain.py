@@ -12,14 +12,13 @@ from protean.integrations.fastapi import (
 # isort: split
 
 from protean import Aggregate, Domain
-from protean.fields import String
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    customer_name = String(required=True)
+    customer_name: str
 
 
 # --8<-- [start:lifespan]

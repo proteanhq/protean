@@ -1,7 +1,6 @@
 from fastapi import FastAPI
 
 from protean import Aggregate, Domain
-from protean.fields import String
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.utils.globals import current_domain
 
@@ -9,7 +8,7 @@ domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    customer_name = String(required=True)
+    customer_name: str
 
 
 # --8<-- [start:module-level]

@@ -1,7 +1,7 @@
-from datetime import UTC, datetime
+import datetime
 
 from protean import Aggregate, Domain, Event
-from protean.fields import Auto, DateTime, Identifier, String, Text
+from protean.fields import auto, field
 
 domain = Domain(name="MyApp")
 domain.config["server"]["default_subscription_type"] = "stream"
@@ -11,15 +11,15 @@ domain.config["outbox"]["external_brokers"] = ["fulfillment_broker", "analytics_
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    status: String(default="PLACED")
+    order_id: str = auto(identifier=True)
+    status: str = "PLACED"
 
     def ship(self, tracking_number: str):
         self.status = "SHIPPED"
         self.raise_(
             OrderShipped(
                 order_id=self.order_id,
-                shipped_at=datetime.now(UTC),
+                shipped_at=datetime.datetime.now(datetime.UTC),
                 tracking_number=tracking_number,
             )
         )
@@ -30,16 +30,16 @@ class Order(Aggregate):
 
 # --8<-- [start:events]
 class OrderShipped(Event, part_of=Order, published=True):
-    order_id: Identifier(required=True)
-    shipped_at: DateTime(required=True)
-    tracking_number: String(max_length=50)
+    order_id: str
+    shipped_at: datetime.datetime
+    tracking_number: str | None = field(max_length=50, default=None)
 
 
 class OrderNoteAdded(Event, part_of=Order):
     """Internal-only event — not published."""
 
-    order_id: Identifier(required=True)
-    note: Text()
+    order_id: str
+    note: str | None = None
 
 
 # --8<-- [end:events]

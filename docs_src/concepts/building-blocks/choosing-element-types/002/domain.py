@@ -1,18 +1,18 @@
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import DateTime, String, Text
+from protean.fields import field
 
 domain = Domain(name="ChoosingElementsBlog")
 
 
 # --8<-- [start:post]
 class Post(Aggregate):
-    title: String(max_length=200, required=True)
-    content: Text()
-    author_id: String(required=True)
-    published_at: DateTime()
-    status: String(choices=["draft", "published"], default="draft")
+    title: str = field(max_length=200)
+    content: str | None = None
+    author_id: str
+    published_at: datetime | None = None
+    status: str = field(choices=["draft", "published"], default="draft")
 
 
 # --8<-- [end:post]
@@ -20,9 +20,9 @@ class Post(Aggregate):
 
 # --8<-- [start:comment]
 class Comment(Entity, part_of=Post):
-    content: String(max_length=500, required=True)
-    author_id: String(required=True)
-    created_at: DateTime(default=lambda: datetime.now(UTC))
+    content: str = field(max_length=500)
+    author_id: str
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 # --8<-- [end:comment]
@@ -34,7 +34,7 @@ from protean.exceptions import ValidationError
 
 
 class Email(ValueObject):
-    address: String(max_length=255, required=True)
+    address: str = field(max_length=255)
 
     @invariant.post
     def must_contain_an_at_sign(self):

@@ -1,7 +1,7 @@
 # --8<-- [start:imports]
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Boolean, String
+from protean.fields import field
 
 # --8<-- [end:imports]
 
@@ -12,20 +12,20 @@ domain.config["caches"]["catalog"] = {"provider": "memory"}
 
 # --8<-- [start:write_side]
 class CurrencyAdded(Event, part_of="Currency"):
-    code: String(required=True)
-    name: String(required=True)
-    symbol: String(max_length=4)
+    code: str
+    name: str
+    symbol: str | None = field(max_length=4, default=None)
 
 
 class CurrencyDeactivated(Event, part_of="Currency"):
-    code: String(required=True)
+    code: str
 
 
 class Currency(Aggregate):
-    code: String(identifier=True, max_length=3)
-    name: String(required=True)
-    symbol: String(max_length=4)
-    is_active: Boolean(default=True)
+    code: str = field(identifier=True, max_length=3)
+    name: str
+    symbol: str | None = field(max_length=4, default=None)
+    is_active: bool = True
 
     @classmethod
     def add(cls, code: str, name: str, symbol: str) -> "Currency":
@@ -43,9 +43,9 @@ class Currency(Aggregate):
 
 # --8<-- [start:projector]
 class CurrencyOption(Projection, cache="catalog"):
-    code: String(identifier=True)
-    name: String(required=True)
-    symbol: String(max_length=4)
+    code: str = field(identifier=True, max_length=3)
+    name: str
+    symbol: str | None = field(max_length=4, default=None)
 
 
 class CurrencyCatalogProjector(

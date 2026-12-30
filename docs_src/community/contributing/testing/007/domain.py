@@ -3,7 +3,6 @@ from unittest.mock import patch
 import pytest
 
 from protean import Aggregate, Domain, current_domain
-from protean.fields import Float, String
 
 domain = Domain(name="Billing")
 
@@ -19,9 +18,9 @@ gateway = PaymentGateway()
 
 
 class Invoice(Aggregate):
-    amount = Float(required=True)
-    status = String(default="OPEN")
-    payment_id = String()
+    amount: float
+    status: str = "OPEN"
+    payment_id: str | None = None
 
     def mark_paid(self, payment_id):
         self.payment_id = payment_id

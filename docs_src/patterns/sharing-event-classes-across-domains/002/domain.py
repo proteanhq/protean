@@ -1,25 +1,27 @@
+from typing import Any
+
 from protean import Aggregate, Domain, Entity, Event
-from protean.fields import Float, HasMany, Identifier, Integer, List, String
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: String(required=True)
-    quantity: Integer(min_value=1, required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    total: Float(default=0.0)
+    customer_id: str
+    items: list[OrderItem] = field(default_factory=list)
+    total: float = 0.0
 
     def place(self):
         self.raise_(
@@ -44,7 +46,7 @@ class TestOrderPlacedContract:
             customer_id="cust-123",
             total=100.0,
         )
-        order.add_items(OrderItem(product_id="prod-1", quantity=2))
+        order.items.append(OrderItem(product_id="prod-1", quantity=2))
         order.place()
 
         event = order._events[0]

@@ -6,35 +6,31 @@ domain = Domain(name="ShadowFields")
 # isort: split
 
 # --8<-- [start:value_object]
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Address(ValueObject):
-    street: String(max_length=200)
-    city: String(max_length=100)
-    zip_code: String(max_length=10)
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
+    zip_code: str | None = field(max_length=10, default=None)
 
 
 class Customer(Aggregate):
-    name: String(max_length=100, required=True)
-    billing_address: ValueObjectField(Address)
+    name: str = field(max_length=100)
+    billing_address: Address | None = None
 
 
 # --8<-- [end:value_object]
 
 
 # --8<-- [start:reference]
-from protean.fields import Reference, String
-
-
 class Order(Aggregate):
-    placed_by: String(max_length=100)
+    placed_by: str | None = field(max_length=100, default=None)
+    items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of="Order"):
-    description: String(max_length=200)
-    order = Reference("Order")
+    description: str | None = field(max_length=200, default=None)
 
 
 # --8<-- [end:reference]
@@ -70,10 +66,10 @@ from protean.utils.reflection import attributes
 attributes(Customer)
 # Returns: {
 #   "name": <ResolvedField for name>,
-#   "id": <ResolvedField for id>,
 #   "billing_address_street": <_ShadowField for street>,
 #   "billing_address_city": <_ShadowField for city>,
 #   "billing_address_zip_code": <_ShadowField for zip_code>,
+#   "id": <ResolvedField for id>,
 #   "_version": <ResolvedField for _version>,
 # }
 # --8<-- [end:attributes]

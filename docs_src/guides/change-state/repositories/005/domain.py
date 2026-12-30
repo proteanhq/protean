@@ -3,24 +3,24 @@ from datetime import datetime
 
 # --8<-- [end:imports]
 from protean import Aggregate, Domain, Event, apply
-from protean.fields import Float, Identifier
+from protean.fields import auto
 
 domain = Domain()
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    balance: Float(required=True)
+    account_id: str
+    balance: float
 
 
 class Deposited(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    amount: float
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    balance: Float(default=0.0)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
 
     @classmethod
     def open(cls, account_id: str, balance: float) -> "Account":

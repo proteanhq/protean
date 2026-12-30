@@ -5,7 +5,6 @@ from protean import Aggregate, Command, CommandHandler, handle
 # isort: split
 
 from protean import Domain
-from protean.fields import String
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Accounts")
@@ -13,13 +12,13 @@ domain = Domain(name="Accounts")
 
 # --8<-- [start:handler]
 class Account(Aggregate):
-    email: String(required=True)
-    name: String(required=True)
+    email: str
+    name: str
 
 
 class RegisterCommand(Command, part_of=Account):
-    email: String(required=True)
-    name: String(required=True)
+    email: str
+    name: str
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

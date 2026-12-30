@@ -16,7 +16,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import String
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.integrations.logging import (
     DEFAULT_REDACT_KEYS,
@@ -202,12 +201,12 @@ def sampled_access(tmp_path, no_env_hints):
     domain = _domain_from(tmp_path, "sampling.toml", name="Billing")
 
     class Card(Aggregate):
-        number: String()
+        number: str | None = None
 
     domain.register(Card)
 
     class AuthorizeCard(Command, part_of=Card):
-        number: String()
+        number: str | None = None
 
     domain.register(AuthorizeCard)
 
@@ -293,12 +292,12 @@ def test_access_toml_limits_completed_runs_to_serving_processes(tmp_path, caplog
     assert domain.config["logging"]["access"] == {"scope": "server"}
 
     class Invoice(Aggregate):
-        number: String()
+        number: str | None = None
 
     domain.register(Invoice)
 
     class SendInvoice(Command, part_of=Invoice):
-        number: String()
+        number: str | None = None
 
     domain.register(SendInvoice)
 

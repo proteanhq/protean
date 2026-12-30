@@ -9,13 +9,13 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Identifier, Integer
+from protean.fields import auto
 
 domain = Domain(name="EventHandlerProcessesCommand")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
     def place(self, product_id: str, quantity: int) -> None:
         self.raise_(
@@ -28,15 +28,15 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available: Integer(default=0)
-    reserved: Integer(default=0)
+    product_id: str = auto(identifier=True)
+    available: int = 0
+    reserved: int = 0
 
     def reserve(self, quantity: int) -> None:
         if quantity <= 0:
@@ -51,9 +51,9 @@ class Inventory(Aggregate):
 
 
 class ReserveInventory(Command, part_of=Inventory):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    order_id: Identifier(required=True)
+    product_id: str
+    quantity: int
+    order_id: str
 
 
 class InventoryCommandHandler(CommandHandler, part_of=Inventory):

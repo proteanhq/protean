@@ -1,13 +1,13 @@
 from protean import Aggregate, ApplicationService, Domain, current_domain, use_case
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain(name="Auth")
 
 
 class User(Aggregate):
     # A second user with the same email fails to save with a ValidationError.
-    email: String(required=True, unique=True)
-    name: String()
+    email: str = field(max_length=255, unique=True)
+    name: str | None = None
 
     @classmethod
     def register(cls, email: str, name: str):
@@ -20,7 +20,7 @@ from protean.exceptions import ValidationError
 
 class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         user = User.register(email, name)
         current_domain.repository_for(User).add(user)
         return user.id

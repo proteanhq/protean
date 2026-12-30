@@ -45,7 +45,7 @@ def adapter(project: Project, file: Path, database: str) -> Adapter:
     domains = project.folder_domains(file) or project.unowned_domains(file)
     for write in config_writes(project):
         if any(write.info is info for info in domains) and write.changes(
-            database, found.name
+            ("databases", database, "provider"), found.name
         ):
             return Adapter(
                 None, f"`{write.place}` changes the config of `{write.info.name}`"

@@ -1,20 +1,20 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain, Event, Upcaster
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 # --8<-- [start:after]
 class OrderPlaced(Event, part_of=Order):
     __version__ = 2
-    order_id = Identifier(required=True)
-    amount = Float(required=True)
-    currency = String(required=True)
+    order_id: str
+    amount: float
+    currency: str
 
 
 # --8<-- [end:after]

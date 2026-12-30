@@ -4,13 +4,15 @@ domain = Domain(name="Publishing")
 
 
 # --8<-- [start:auto_now]
-from protean.fields import DateTime, String
+import datetime
+
+from protean.fields import field, timestamp
 
 
 class Article(Aggregate):
-    title: String(max_length=100)
-    created_at: DateTime(auto_now_add=True)
-    updated_at: DateTime(auto_now=True)
+    title: str | None = field(max_length=100, default=None)
+    created_at: datetime.datetime = timestamp(on="create")
+    updated_at: datetime.datetime = timestamp(on="save")
 
 
 # --8<-- [end:auto_now]

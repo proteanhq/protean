@@ -79,11 +79,11 @@ objects, commands, and events.
 
 **What this catches:**
 
-- `name=None` when `required=True` → Validation error
+- `name=None` when the annotation is `str` → Validation error
 - `name="x" * 201` when `max_length=200` → Validation error
 - `price=-5.0` when `min_value=0.0` → Validation error
 - `status="invalid"` when `choices=[...]` → Validation error
-- `stock_count="abc"` when type is `Integer` → Type conversion error
+- `stock_count="abc"` when the annotation is `int` → Type conversion error
 
 **What this should NOT catch:**
 

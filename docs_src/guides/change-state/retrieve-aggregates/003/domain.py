@@ -18,18 +18,18 @@ from abc import ABC, abstractmethod
 # isort: split
 
 from protean import Aggregate, Domain, Repository
-from protean.fields import DateTime, Float, String
+from protean.fields import field
 
 domain = Domain()
 
 
 # --8<-- [start:functions]
 class Order(Aggregate):
-    status: String(max_length=20, default="pending")
-    total: Float()
-    shipping_region: String(max_length=10)
-    placed_at: DateTime()
-    due_date: DateTime()
+    status: str = field(max_length=20, default="pending")
+    total: float | None = None
+    shipping_region: str | None = field(max_length=10, default=None)
+    placed_at: datetime | None = None
+    due_date: datetime | None = None
 
 
 def overdue_orders(grace_days: int = 0) -> Q:

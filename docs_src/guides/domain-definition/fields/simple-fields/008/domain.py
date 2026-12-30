@@ -1,6 +1,6 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import Boolean, Identifier, String
+from protean.fields import auto
 from protean.utils import IdentityType
 
 domain = Domain()
@@ -10,9 +10,9 @@ domain.config["identity_type"] = IdentityType.INTEGER.value
 
 
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    name: String(required=True)
-    subscribed: Boolean(default=False)
+    user_id: int = auto(identifier=True)
+    name: str
+    subscribed: bool = False
 
 
 # --8<-- [end:full]

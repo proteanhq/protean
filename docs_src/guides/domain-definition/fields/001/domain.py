@@ -2,7 +2,7 @@
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain
-from protean.fields import DateTime, Float, String
+from protean.fields import field
 
 domain = Domain(name="Catalogue")
 
@@ -12,9 +12,9 @@ def utc_now():
 
 
 class Product(Aggregate):
-    name: String(max_length=100, required=True)
-    price: Float(min_value=0)
-    created_at: DateTime(default=utc_now)
+    name: str = field(max_length=100)
+    price: float | None = field(min_value=0, default=None)
+    created_at: datetime = field(default_factory=utc_now)
 
 
 # --8<-- [end:aggregate]

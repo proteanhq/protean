@@ -106,16 +106,16 @@ def test_choices_accept_a_listed_status_and_reject_another():
         with pytest.raises(ValidationError) as exc:
             building.status = "COMPLETED"
 
-    assert building.status == "WIP"
+    assert building.status is example.BuildingStatus.WIP
     assert exc.value.messages == {"status": ["Input should be 'WIP' or 'DONE'"]}
 
 
-def test_referenced_as_stores_name_under_fullname():
+def test_the_database_model_stores_name_under_fullname():
     example = load_example("guides/domain-definition/fields/options/008/domain.py")
 
     assert list(declared_fields(example.Person)) == ["email", "name", "id"]
-    assert list(attributes(example.Person)) == ["email", "fullname", "id", "_version"]
-    assert declared_fields(example.Person)["name"].referenced_as == "fullname"
+    assert list(attributes(example.Person)) == ["email", "name", "id", "_version"]
+    assert example.PersonMemoryModel.stored_names()["name"] == "fullname"
 
 
 def test_description_is_kept_on_the_permit_field():

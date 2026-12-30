@@ -12,16 +12,16 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="Sales")
 
 
 # --8<-- [start:order]
 class Order(Aggregate):
-    customer_id: String(required=True)
-    total: Float(min_value=0)
-    status: String(default="new")
+    customer_id: str
+    total: float | None = field(min_value=0, default=None)
+    status: str = "new"
 
     def place(self):
         self.status = "placed"
@@ -32,11 +32,11 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id: String(required=True)
+    customer_id: str
 
 
 # --8<-- [end:model]
@@ -108,8 +108,8 @@ def all_orders():
 
 # --8<-- [start:projection]
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    status: String()
+    order_id: str = auto(identifier=True)
+    status: str | None = None
 
 
 # --8<-- [end:projection]

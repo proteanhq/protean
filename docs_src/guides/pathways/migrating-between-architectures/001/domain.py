@@ -9,25 +9,25 @@ from protean import (
     current_domain,
     use_case,
 )
-from protean.fields import Float, HasMany, Identifier, Integer, String
+from protean.fields import field
 from protean.integrations.fastapi import DomainContextMiddleware
 
 domain = Domain(name="Shop")
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id = Identifier(required=True)
-    quantity = Integer(min_value=1, default=1)
+    product_id: str
+    quantity: int = field(min_value=1, default=1)
 
 
 class Order(Aggregate):
-    customer_id = Identifier(required=True)
-    status = String(default="draft")
-    total = Float()
-    items = HasMany(OrderItem)
+    customer_id: str
+    status: str = "draft"
+    total: float | None = None
+    items: list[OrderItem] = field(default_factory=list)
 
     def add_item(self, product_id, quantity=1):
-        self.add_items(OrderItem(product_id=product_id, quantity=quantity))
+        self.items.append(OrderItem(product_id=product_id, quantity=quantity))
 
 
 # --8<-- [end:model]

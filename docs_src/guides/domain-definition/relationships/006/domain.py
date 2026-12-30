@@ -1,18 +1,18 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasOne, Integer, String
+from protean.fields import field
 
 domain = Domain(name="Publishing")
 
 
 # --8<-- [start:dict]
 class Post(Aggregate):
-    title: String(max_length=100)
-    stats = HasOne("Statistic")
+    title: str | None = field(max_length=100, default=None)
+    stats: "Statistic | None" = None
 
 
 class Statistic(Entity, part_of=Post):
-    likes: Integer()
-    dislikes: Integer()
+    likes: int | None = None
+    dislikes: int | None = None
 
 
 domain.init()

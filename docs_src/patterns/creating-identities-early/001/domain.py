@@ -1,5 +1,7 @@
+from typing import Any
+
 from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle
-from protean.fields import Auto, Float, Identifier, List
+from protean.fields import auto, field
 
 domain = Domain(name="CreatingIdentitiesEarlyOrders")
 domain.config["command_processing"] = "sync"
@@ -7,9 +9,9 @@ domain.config["command_processing"] = "sync"
 
 # --8<-- [start:aggregate]
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier()
-    total: Float()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    total: float | None = None
 
 
 # --8<-- [end:aggregate]
@@ -17,10 +19,10 @@ class Order(Aggregate):
 
 # --8<-- [start:command]
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier()
-    items: List()
-    total: Float()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    items: list[Any] = field(default_factory=list)
+    total: float | None = None
 
 
 # --8<-- [end:command]

@@ -1,20 +1,20 @@
 from protean import Aggregate, Domain, Event, apply
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
 
 # --8<-- [start:es_order]
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate, event_sourced=True):
-    status: String(max_length=20, default="PENDING")
+    status: str = field(max_length=20, default="PENDING")
 
     @classmethod
     def place(cls):

@@ -2,13 +2,13 @@
 import datetime
 
 from protean import Aggregate, Domain, Event, apply
-from protean.fields import Identifier, field
+from protean.fields import field
 
 domain = Domain(name="Shop")
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
     customer_name: str
     placed_on: datetime.date
 

@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Event, EventHandler, Repository, handle
-from protean.fields import List, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Hubspot")
@@ -8,9 +8,9 @@ domain.config["event_processing"] = "sync"
 
 # --8<-- [start:aggregate]
 class Client(Aggregate):
-    hubspot_id: String(required=True, unique=True)
-    name: String(max_length=200)
-    contacts: List(content_type=String)
+    hubspot_id: str = field(max_length=255, unique=True)
+    name: str | None = field(max_length=200, default=None)
+    contacts: list[str] = field(default_factory=list)
 
     def update_contacts(self, contacts: list[str]) -> None:
         self.contacts = contacts  # Set-based, naturally idempotent
@@ -28,13 +28,13 @@ class ClientRepository(Repository, part_of=Client):
 
 
 class HubspotClientCreated(Event, part_of=Client):
-    hubspot_id: String(required=True)
-    name: String(required=True)
+    hubspot_id: str
+    name: str
 
 
 class HubspotAssociationChanged(Event, part_of=Client):
-    hubspot_id: String(required=True)
-    contacts: List(content_type=String)
+    hubspot_id: str
+    contacts: list[str] = field(default_factory=list)
 
 
 # --8<-- [start:handler]

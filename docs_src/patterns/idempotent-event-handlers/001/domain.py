@@ -1,3 +1,6 @@
+import datetime
+from typing import Any
+
 from protean import (
     Aggregate,
     Domain,
@@ -13,16 +16,7 @@ from protean import (
 from protean.exceptions import ObjectNotFoundError
 
 # --8<-- [end:upsert_imports]
-from protean.fields import (
-    Auto,
-    DateTime,
-    Dict,
-    Float,
-    Identifier,
-    Integer,
-    List,
-    String,
-)
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="IdempotentHandlers")
@@ -30,32 +24,32 @@ domain = Domain(name="IdempotentHandlers")
 
 # --8<-- [start:order]
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    customer_name: String()
-    total: Float(required=True)
-    items: List(content_type=Dict)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    customer_name: str | None = None
+    total: float
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_name: String()
-    total: Float(required=True)
-    items: List(content_type=Dict)
-    placed_at: DateTime()
+    order_id: str
+    customer_id: str
+    customer_name: str | None = None
+    total: float
+    items: list[dict[str, Any]] = field(default_factory=list)
+    placed_at: datetime.datetime | None = None
 
 
 class OrderPaid(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
+    order_id: str
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    shipped_at: DateTime()
-    tracking_number: String()
+    order_id: str
+    shipped_at: datetime.datetime | None = None
+    tracking_number: str | None = None
 
 
 # --8<-- [end:order]
@@ -63,10 +57,10 @@ class OrderShipped(Event, part_of=Order):
 
 # --8<-- [start:set_based]
 class OrderStatus(Aggregate):
-    order_id: Identifier(identifier=True)
-    status: String(default="placed")
-    shipped_at: DateTime()
-    tracking_number: String()
+    order_id: str = auto(identifier=True)
+    status: str = "placed"
+    shipped_at: datetime.datetime | None = None
+    tracking_number: str | None = None
 
 
 class OrderStatusEventHandler(EventHandler, part_of=Order):
@@ -87,10 +81,10 @@ class OrderStatusEventHandler(EventHandler, part_of=Order):
 
 # --8<-- [start:order_stats]
 class OrderStats(Aggregate):
-    stats_id: Identifier(identifier=True)
-    order_totals: Dict()
-    order_count: Integer(default=0)
-    total_revenue: Float(default=0.0)
+    stats_id: str = auto(identifier=True)
+    order_totals: dict[str, Any] | list[Any] = field(default_factory=dict)
+    order_count: int = 0
+    total_revenue: float = 0.0
 
     def record_order(self, order_id: str, total: float) -> None:
         # Keyed by order ID: recording the same order twice is a no-op
@@ -114,9 +108,9 @@ class OrderStatsEventHandler(EventHandler, part_of=Order):
 
 # --8<-- [start:check_before_act]
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available_quantity: Integer(default=0)
-    reserved_for_orders: List(content_type=String)
+    product_id: str = auto(identifier=True)
+    available_quantity: int = 0
+    reserved_for_orders: list[str] = field(default_factory=list)
 
     def reserve(self, quantity: int, order_id: str) -> None:
         self.available_quantity -= quantity
@@ -150,9 +144,9 @@ class InventoryEventHandler(EventHandler, part_of=Order):
 
 # --8<-- [start:processed_events]
 class CustomerLoyalty(Aggregate):
-    customer_id: Identifier(identifier=True)
-    points: Integer(default=0)
-    processed_events: List(content_type=String)
+    customer_id: str = auto(identifier=True)
+    points: int = 0
+    processed_events: list[str] = field(default_factory=list)
 
     def add_points(self, amount: int) -> None:
         self.points += amount
@@ -179,10 +173,10 @@ class LoyaltyEventHandler(EventHandler, part_of=Order):
 
 # --8<-- [start:global_position]
 class ProjectionState(Aggregate):
-    state_id: Identifier(identifier=True)
-    order_count: Integer(default=0)
-    total_revenue: Float(default=0.0)
-    last_processed_position: Integer(default=-1)
+    state_id: str = auto(identifier=True)
+    order_count: int = 0
+    total_revenue: float = 0.0
+    last_processed_position: int = -1
 
     def apply_order_placed(self, event: OrderPlaced) -> None:
         self.order_count += 1
@@ -211,11 +205,11 @@ class ProjectionStateHandler(EventHandler, part_of=Order):
 
 # --8<-- [start:upsert]
 class OrderSummaryProjection(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String()
-    total: Float()
-    placed_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str | None = None
+    total: float | None = None
+    placed_at: datetime.datetime | None = None
 
 
 class OrderSummaryProjector(
@@ -257,11 +251,11 @@ class OrderSummaryProjector(
 
 # --8<-- [start:existence_guard]
 class Shipment(Aggregate):
-    shipment_id: Auto(identifier=True)
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
-    status: String(default="pending")
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    status: str = "pending"
 
 
 class ShipmentRepository(Repository, part_of=Shipment):
@@ -293,12 +287,12 @@ class ShipmentEventHandler(EventHandler, part_of=Order):
 
 # --8<-- [start:dashboard]
 class OrderDashboardProjection(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String()
-    total: Float()
-    placed_at: DateTime()
-    shipped_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str | None = None
+    total: float | None = None
+    placed_at: datetime.datetime | None = None
+    shipped_at: datetime.datetime | None = None
 
 
 class OrderDashboardProjector(
@@ -338,19 +332,19 @@ class OrderDashboardProjector(
 
 # --8<-- [start:account]
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    balance: Float(default=0.0)
-    processed_transfers: List(content_type=String)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    processed_transfers: list[str] = field(default_factory=list)
 
     def credit(self, amount: float) -> None:
         self.balance += amount
 
 
 class MoneyDebited(Event, part_of=Account):
-    account_id: Identifier(required=True)
-    target_account_id: Identifier(required=True)
-    transfer_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    target_account_id: str
+    transfer_id: str
+    amount: float
 
 
 class AccountEventHandler(EventHandler, part_of=Account):

@@ -1,25 +1,25 @@
 # --8<-- [start:elements]
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto
 
 domain = Domain(name="Warehouse")
 
 
 class InventoryItem(Aggregate):
-    sku: String(required=True)
-    quantity: Integer(default=0)
+    sku: str
+    quantity: int = 0
 
 
 class StockDepleted(Event, part_of=InventoryItem):
-    item_id: Identifier(required=True)
-    sku: String(required=True)
+    item_id: str
+    sku: str
 
 
 class LowStockReport(Projection):
-    item_id: Identifier(identifier=True)
-    sku: String()
-    status: String()
+    item_id: str = auto(identifier=True)
+    sku: str | None = None
+    status: str | None = None
 
 
 # --8<-- [end:elements]

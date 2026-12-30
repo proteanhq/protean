@@ -12,20 +12,20 @@ domain.config["idempotency"]["error_ttl"] = 60
 # --8<-- [end:config]
 
 from protean import handle
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 
 class Cart(Aggregate):
-    cart_id: Identifier(identifier=True)
-    product_id: String()
-    quantity: Integer(default=0)
+    cart_id: str = auto(identifier=True)
+    product_id: str | None = None
+    quantity: int = 0
 
 
 class AddItemToCart(Command, part_of=Cart):
-    cart_id: Identifier(identifier=True)
-    product_id: String(required=True)
-    quantity: Integer(required=True)
+    cart_id: str = field(identifier=True)
+    product_id: str
+    quantity: int
 
 
 class CartCommandHandler(CommandHandler, part_of=Cart):

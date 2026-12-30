@@ -2,13 +2,13 @@
 from typing import Any
 
 from protean import Aggregate, Domain
-from protean.fields import String, field
+from protean.fields import field
 
 domain = Domain()
 
 
 class Metric(Aggregate):
-    name: String(max_length=100, required=True)
+    name: str = field(max_length=100)
     score: float = 0.0
     metadata: dict[str, Any] = field(default_factory=dict)
 

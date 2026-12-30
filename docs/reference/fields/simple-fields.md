@@ -265,9 +265,14 @@ layer stamp the field on save:
 - **`auto_now=True`**: Set to the current UTC time on **every** save (create and
   update). Use it for `updated_at`.
 
+The annotated form states the same two roles with [`timestamp()`](#timestamp):
+
 ```python
 --8<-- "guides/domain-definition/fields/simple-fields/010/domain.py:auto_now"
 ```
+
+Outside event sourcing, the constructor fills both `timestamp()` fields, and the
+values are equal until the first save.
 
 The two flags are mutually exclusive, are only valid on `DateTime`/`Date`
 fields, and cannot be combined with `required=True` (the value is filled at
@@ -499,7 +504,7 @@ Shop(opens=time(9), time_zone="Europe/Paris")
 
 A `True`/`False` field.
 
-```python hl_lines="9"
+```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/simple-fields/007/domain.py:full"
 ```
 
@@ -620,6 +625,9 @@ an integer column. An `Identifier` with no default then gets a 128-bit
 integer under the `uuid` strategy, which `Domain.init()` refuses (see
 [`identity_type`](../configuration/index.md#identity_type)).
 
+An identifier declared by annotation holds a value of its annotated type. Here
+`user_id` is an `int`:
+
 ```python hl_lines="12"
 --8<-- "guides/domain-definition/fields/simple-fields/008/domain.py:full"
 ```
@@ -628,7 +636,7 @@ integer under the `uuid` strategy, which `Domain.init()` refuses (see
 In [1]: user = User(user_id=1, name="John Doe")
 
 In [2]: user.to_dict()
-Out[2]: {'user_id': '1', 'name': 'John Doe', 'subscribed': False, '_version': -1}
+Out[2]: {'user_id': 1, 'name': 'John Doe', 'subscribed': False, '_version': -1}
 ```
 
 Refer to [Identity](../domain-elements/identity.md) section for more on identities
@@ -640,8 +648,9 @@ an annotation, with `auto()` or `field()` where needed.
 ## Status
 
 A status field for modeling aggregate lifecycle states with enforced transitions.
-Requires an Enum class as the first argument. Valid values are the Enum members'
-`value` attributes.
+`Status(OrderStatus)` requires an Enum class as the first argument. Its valid
+values are the Enum members' `value` attributes. The annotated form names the Enum
+and holds its members:
 
 ```python
 --8<-- "guides/domain-definition/fields/simple-fields/011/domain.py:status"

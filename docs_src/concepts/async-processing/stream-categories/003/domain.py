@@ -1,5 +1,4 @@
 from protean import Aggregate, Domain, Event, EventHandler, handle
-from protean.fields import Identifier
 
 domain = Domain(name="ecommerce")
 
@@ -9,7 +8,7 @@ class Order(Aggregate): ...
 
 # --8<-- [start:default_handler]
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 handled_orders = []

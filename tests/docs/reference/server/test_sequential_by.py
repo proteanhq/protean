@@ -4,7 +4,7 @@ import pytest
 
 from protean import Event, ProcessManager, handle
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier
+from protean.fields import auto
 from protean.port.broker import BrokerCapabilities
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
@@ -69,12 +69,12 @@ def test_a_process_manager_event_without_its_correlate_field_fails_at_init():
     example = load_example("reference/server/sequential-by/001/domain.py")
 
     class PaymentRefunded(Event, part_of=example.Payment):
-        payment_id = Identifier(required=True)
+        payment_id: str
 
     example.domain.register(PaymentRefunded)
 
     class Refunds(ProcessManager, sequential_by=True):
-        payment_id = Identifier(identifier=True)
+        payment_id: str = auto(identifier=True)
 
         @handle(PaymentRefunded, start=True, correlate="order_id")
         def on_refunded(self, event: PaymentRefunded) -> None: ...
@@ -94,7 +94,7 @@ def test_two_keys_on_one_category_fail_at_init():
     # The clash the page names: the ``client_id`` handler and a process manager
     # that correlates ``OrderPlaced`` by ``order_id``.
     class OrderTracking(ProcessManager, sequential_by=True):
-        order_id = Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
 
         @handle(example.OrderPlaced, start=True, correlate="order_id")
         def on_placed(self, event) -> None: ...

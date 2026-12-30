@@ -8,15 +8,15 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, Integer, List, String
+from protean.fields import auto, field
 
 domain = Domain(name="ecommerce")
 
 
 # --8<-- [start:model]
 class Order(Aggregate):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    product_id: str
+    quantity: int
 
     def ship(self):
         self.raise_(
@@ -29,15 +29,15 @@ class Order(Aggregate):
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    in_stock: Integer(required=True)
-    applied_order_ids: List(content_type=String)
+    product_id: str = auto(identifier=True)
+    in_stock: int
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reduce_stock(self, order_id, quantity):
         self.in_stock -= quantity
@@ -45,9 +45,9 @@ class Inventory(Aggregate):
 
 
 class ReduceStock(Command, part_of=Inventory):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 # --8<-- [end:model]

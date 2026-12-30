@@ -1,7 +1,8 @@
 # --8<-- [start:projection]
+import datetime
+
 from protean import Domain, Projection, ValueObject
-from protean.fields import DateTime, Float, Identifier, Integer, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 domain = Domain(name="Inventory")
 
@@ -9,12 +10,12 @@ domain = Domain(name="Inventory")
 class ProductInventory(Projection):
     """Projection for product inventory data optimized for querying."""
 
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    description: Text(required=True)
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
-    last_updated: DateTime()
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    description: str
+    price: float
+    stock_quantity: int = 0
+    last_updated: datetime.datetime | None = None
 
 
 # --8<-- [end:projection]
@@ -23,8 +24,8 @@ class ProductInventory(Projection):
 # --8<-- [start:limit]
 # Override the default limit on the projection
 class LargeReport(Projection, limit=500):
-    report_id = Identifier(identifier=True)
-    title = String(max_length=200)
+    report_id: str = auto(identifier=True)
+    title: str | None = field(max_length=200, default=None)
 
 
 # Or override per-query
@@ -35,17 +36,15 @@ reports = view.query.limit(1000).all()
 
 # --8<-- [start:value-object-field]
 class Address(ValueObject):
-    street = String(max_length=100)
-    city = String(max_length=50)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_name = String(max_length=100)
-    total_amount = Float()
-    shipping_address = ValueObjectField(
-        Address
-    )  # Stored as shipping_address_street, etc.
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    total_amount: float | None = None
+    shipping_address: Address | None = None  # Stored as shipping_address_street, etc.
 
 
 # --8<-- [end:value-object-field]

@@ -1,47 +1,39 @@
-from datetime import UTC, datetime
+import datetime
+from typing import Any
 
 from protean import Aggregate, Domain, Entity, Event
-from protean.fields import (
-    Auto,
-    DateTime,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    List,
-    String,
-)
+from protean.fields import auto, field
 
 domain = Domain(name="DeltaAndFactEvents")
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_email: String(required=True)
-    items: List(required=True)
-    total: Float(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str
+    customer_id: str
+    customer_email: str
+    items: list[Any]
+    total: float
+    placed_at: datetime.datetime
 
 
 # --8<-- [start:combined]
 class Order(Aggregate, fact_events=True):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    customer_email: String(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
-    placed_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    customer_email: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
+    placed_at: datetime.datetime | None = None
 
     def place(self):
         self.status = "placed"
-        self.placed_at = datetime.now(UTC)
+        self.placed_at = datetime.datetime.now(datetime.UTC)
         # Delta event with specific operation semantics
         self.raise_(
             OrderPlaced(

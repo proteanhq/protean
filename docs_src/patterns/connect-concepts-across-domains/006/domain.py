@@ -1,15 +1,15 @@
 from protean import Aggregate, Domain, Projection
-from protean.fields import Auto, Boolean, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Shipping")
 
 
 # --8<-- [start:shipment]
 class Shipment(Aggregate):
-    shipment_id: Auto(identifier=True)
-    order_id: Identifier(required=True)  # Correlates to Order context
-    customer_id: Identifier(required=True)  # Correlates to Sales context
-    warehouse_id: Identifier(required=True)  # Correlates to Inventory context
+    shipment_id: str = auto(identifier=True)
+    order_id: str  # Correlates to Order context
+    customer_id: str  # Correlates to Sales context
+    warehouse_id: str  # Correlates to Inventory context
 
 
 # --8<-- [end:shipment]
@@ -19,10 +19,10 @@ class Shipment(Aggregate):
 class CustomerReference(Projection):
     """Read-only reference to a customer, built from Sales events."""
 
-    customer_id: Identifier(identifier=True)
-    name: String()
-    email: String()
-    is_active: Boolean(default=True)
+    customer_id: str = auto(identifier=True)
+    name: str | None = None
+    email: str | None = None
+    is_active: bool = True
 
 
 # --8<-- [end:customer-reference]

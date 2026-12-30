@@ -1,4 +1,6 @@
 # --8<-- [start:full]
+from typing import Any
+
 from protean import (
     Aggregate,
     Command,
@@ -13,8 +15,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Dict, Float, HasMany, Identifier, Integer, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="bookshelf")
@@ -23,15 +24,15 @@ domain.config["event_processing"] = "sync"
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    quantity: Integer(default=0)
-    reserved_order_ids = List(content_type=String)
+    book_id: str
+    title: str = field(max_length=200)
+    quantity: int = 0
+    reserved_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id: str, amount: int):
         if self.quantity < amount:
@@ -47,9 +48,9 @@ class Inventory(Aggregate):
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=150, required=True)
-    status: String(max_length=20, default="PENDING")
-    items = HasMany("OrderItem")
+    customer_name: str = field(max_length=150)
+    status: str = field(max_length=20, default="PENDING")
+    items: list["OrderItem"] = field(default_factory=list)
 
     def quantities_by_title(self) -> dict[str, int]:
         """Total quantity per book, adding up lines for the same title."""
@@ -73,15 +74,15 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
-    unit_price = ValueObjectField(Money)
+    book_title: str = field(max_length=200)
+    quantity: int
+    unit_price: Money | None = None
 
 
 class OrderConfirmed(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(max_length=150, required=True)
-    items = List(content_type=Dict)
+    order_id: str
+    customer_name: str = field(max_length=150)
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 # --8<-- [start:service]
@@ -126,13 +127,13 @@ class OrderFulfillmentService(DomainService, part_of=[Order, Inventory]):
 
 
 class ConfirmOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ReserveInventory(Command, part_of=Inventory):
-    order_id: Identifier(required=True)
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_title: str = field(max_length=200)
+    quantity: int
 
 
 # --8<-- [start:handler]

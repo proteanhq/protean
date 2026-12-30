@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from protean.domain.config import Config2
+from protean.upgrade_rewrite.config_writes import config_writes
 from protean.upgrade_rewrite.project import DomainInfo, Project
 from protean.upgrade_rewrite.providers import (
     config_argument,
@@ -37,12 +38,29 @@ def identity_settings(project: Project, file: Path) -> IdentitySettings | None:
     cannot read, a value Protean does not define, or domains that share a folder
     and disagree. A file outside every domain folder also gets ``None`` when one of
     its ``unowned_domains`` passes a ``config=`` whose identity settings differ from
-    the config file, or unpacks arguments that may hold a ``config``.
+    the config file, or unpacks arguments that may hold a ``config``. A statement
+    that can change either value after the ``Domain(...)`` call gives ``None`` too.
 
     Raises:
         ConfigurationError: An identity value names an unset environment
             variable and gives no default.
     """
+    settings = _stated_settings(project, file)
+    if settings is None:
+        return None
+    domains = project.folder_domains(file) or project.unowned_domains(file)
+    current = dict(zip(_KEYS, (settings.strategy, settings.type), strict=True))
+    changed = any(
+        write.changes((key,), value)
+        for write in config_writes(project)
+        if any(write.info is info for info in domains)
+        for key, value in current.items()
+    )
+    return None if changed else settings
+
+
+def _stated_settings(project: Project, file: Path) -> IdentitySettings | None:
+    """Return the settings that the config file and each ``Domain(...)`` call state."""
     domains = project.folder_domains(file)
     if not domains:
         settings = _from_file(project, project.resolved(file).parent)

@@ -1,18 +1,18 @@
 from decimal import Decimal as D
 
 from protean import Domain, ValueObject
-from protean.fields import Decimal, String
+from protean.fields import field
 
 domain = Domain(name="Pricing")
 
 
 class Balance(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: D = field(precision=19, scale=4)
 
 
 class Email(ValueObject):
-    address: String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
 
 # --8<-- [start:hash]

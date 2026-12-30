@@ -1,7 +1,7 @@
 import os
 
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import String, Text
+from protean.fields import field
 
 domain = Domain(name="Publishing")
 domain.config["databases"]["default"] = {
@@ -17,9 +17,9 @@ from elasticsearch.dsl import Text as ESText
 
 
 class Article(Aggregate):
-    title = String(required=True)
-    body = Text()
-    category = String()
+    title: str = field(max_length=255)
+    body: str | None = None
+    category: str | None = field(max_length=255, default=None)
 
 
 class ArticleSearchModel(DatabaseModel, part_of=Article):

@@ -2,17 +2,16 @@
 # ── Analytics Domain ────────────────────────────────────────────
 from protean import Aggregate, Domain, Subscriber
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Boolean, Identifier, String
 
 analytics = Domain(name="Analytics")
 
 
 class CustomerMetrics(Aggregate):
-    customer_id: Identifier(required=True)
-    tier: String()
-    email_domain: String()
-    has_phone: Boolean(default=False)
-    has_address: Boolean(default=False)
+    customer_id: str
+    tier: str | None = None
+    email_domain: str | None = None
+    has_phone: bool = False
+    has_address: bool = False
 
 
 class CustomerAnalyticsSubscriber(Subscriber, stream="customer_fact_events"):

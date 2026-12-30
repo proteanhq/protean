@@ -28,11 +28,10 @@ from protean import (
     Command,
     CommandHandler,
     Domain,
+    Repository,
     current_domain,
     handle,
 )
-from protean.core.repository import BaseRepository
-from protean.fields import String
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_SRC = REPO_ROOT / "docs_src"
@@ -111,7 +110,7 @@ _loaded_names: set[str] = set()
 
 
 def fail_repository_loads(
-    monkeypatch: pytest.MonkeyPatch, repository: BaseRepository
+    monkeypatch: pytest.MonkeyPatch, repository: Repository
 ) -> None:
     """Make ``get`` on the DAO class of ``repository`` raise ``ConnectionError``.
 
@@ -249,14 +248,14 @@ def set_protean_env(monkeypatch: pytest.MonkeyPatch, env: str | None) -> None:
 
 
 class _Account(Aggregate):
-    name = String(required=True)
+    name: str
 
 
-class _OpenAccount(Command):
-    name = String(required=True)
+class _OpenAccount(Command, part_of=_Account):
+    name: str
 
 
-class _AccountCommandHandler(CommandHandler):
+class _AccountCommandHandler(CommandHandler, part_of=_Account):
     @handle(_OpenAccount)
     def open(self, command: _OpenAccount) -> str:
         account = _Account(name=command.name)
@@ -305,8 +304,8 @@ def assert_process_runs_the_handler(domain: Domain) -> None:
     initializes and closes the domain with :func:`initialized`.
     """
     domain.register(_Account)
-    domain.register(_OpenAccount, part_of=_Account)
-    domain.register(_AccountCommandHandler, part_of=_Account)
+    domain.register(_OpenAccount)
+    domain.register(_AccountCommandHandler)
     with initialized(domain):
         account_id = domain.process(_OpenAccount(name="Alice"))
 

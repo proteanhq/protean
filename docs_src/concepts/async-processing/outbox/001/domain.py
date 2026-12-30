@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Event
-from protean.fields import Float, Identifier
+from protean.fields import auto
 
 domain = Domain(
     name="Shop",
@@ -8,13 +8,13 @@ domain = Domain(
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    total: Float(required=True)
+    order_id: str = auto(identifier=True)
+    total: float
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    total: float
 
 
 # --8<-- [start:claim]

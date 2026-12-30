@@ -1,15 +1,14 @@
 from protean import Aggregate, Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 domain = Domain(name="MoneyValueObject")
 
 
 # --8<-- [start:money]
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
     @invariant.post
     def amount_must_be_non_negative(self):
@@ -41,10 +40,10 @@ class Money(ValueObject):
 
 
 class Product(Aggregate):
-    product_id: Auto(identifier=True)
-    name: String(required=True)
-    price = ValueObjectField(Money, required=True)
-    cost = ValueObjectField(Money, required=True)
+    product_id: str = auto(identifier=True)
+    name: str
+    price: Money
+    cost: Money
 
     def margin(self) -> Money:
         return self.price.subtract(self.cost)

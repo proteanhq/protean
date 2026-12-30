@@ -10,24 +10,23 @@ from bookshelf.events import (
 )
 from protean import Aggregate, Entity, Index, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Identifier, Integer, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 domain.register(Money)
 
 
 class Address(ValueObject):
-    street: String(max_length=200)
-    city: String(max_length=100)
-    state: String(max_length=50)
-    zip_code: String(max_length=10)
-    country: String(max_length=50, default="US")
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
+    state: str | None = field(max_length=50, default=None)
+    zip_code: str | None = field(max_length=10, default=None)
+    country: str = field(max_length=50, default="US")
 
 
 domain.register(Address)
@@ -46,11 +45,11 @@ class Book(
         Index("isbn", unique=True),
     ],
 ):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: Money | None = None
+    description: str | None = None
 
     def add_to_catalog(self):
         self.raise_(
@@ -71,23 +70,21 @@ domain.register(Book)
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=150, required=True)
-    status: String(
-        max_length=20, choices=OrderStatus, default=OrderStatus.PENDING.value
-    )
-    items = HasMany("OrderItem")
+    customer_name: str = field(max_length=150)
+    status: OrderStatus = OrderStatus.PENDING
+    items: list["OrderItem"] = field(default_factory=list)
 
     def add_item(self, book_title: str, quantity: int, unit_price: Money):
-        self.add_items(
+        self.items.append(
             OrderItem(book_title=book_title, quantity=quantity, unit_price=unit_price)
         )
 
     def confirm(self):
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
         self.raise_(OrderConfirmed(order_id=self.id, customer_name=self.customer_name))
 
     def ship(self):
-        self.status = OrderStatus.SHIPPED.value
+        self.status = OrderStatus.SHIPPED
         self.raise_(OrderShipped(order_id=self.id, customer_name=self.customer_name))
 
     @invariant.post
@@ -99,7 +96,7 @@ class Order(Aggregate):
 
     @invariant.pre
     def cannot_modify_shipped_order(self):
-        if self.status == OrderStatus.SHIPPED.value:
+        if self.status == OrderStatus.SHIPPED:
             raise ValidationError(
                 {"_entity": ["Cannot modify an order that has been shipped"]}
             )
@@ -109,18 +106,18 @@ domain.register(Order)
 
 
 class OrderItem(Entity, part_of=Order):
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
-    unit_price = ValueObjectField(Money)
+    book_title: str = field(max_length=200)
+    quantity: int
+    unit_price: Money | None = None
 
 
 domain.register(OrderItem)
 
 
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    quantity: Integer(default=0)
+    book_id: str
+    title: str = field(max_length=200)
+    quantity: int = 0
 
     def adjust_stock(self, amount: int):
         self.quantity += amount

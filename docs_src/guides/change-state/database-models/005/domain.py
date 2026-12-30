@@ -1,5 +1,5 @@
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Customers")
 domain.config["databases"]["default"] = {
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 
 
 class Customer(Aggregate):
-    name = String(max_length=50, required=True)
-    email = String(max_length=254)
+    name: str = field(max_length=50)
+    email: str | None = field(max_length=254, default=None)
 
 
 class CustomerModel(DatabaseModel, part_of=Customer, database_type="sqlite"):

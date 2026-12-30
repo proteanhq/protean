@@ -2,7 +2,7 @@
 from enum import Enum
 
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain(name="Authentication")
 
@@ -13,21 +13,21 @@ class UserStatus(Enum):
 
 
 class UserActivated(Event, part_of="User"):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserRenamed(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 class User(Aggregate):
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=UserStatus)
+    name: str = field(max_length=50)
+    email: str
+    status: UserStatus | None = None
 
     def activate(self) -> None:
-        self.status = UserStatus.ACTIVE.value
+        self.status = UserStatus.ACTIVE
         self.raise_(UserActivated(user_id=self.id))
 
     def change_name(self, name: str) -> None:

@@ -1,4 +1,6 @@
 # --8<-- [start:value_objects]
+from datetime import date
+
 from protean import (
     Aggregate,
     Command,
@@ -10,13 +12,13 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Date, Float, String
+from protean.fields import auto, field
 
 domain = Domain(name="ValidationLayering")
 
 
 class Email(ValueObject):
-    address: String(required=True, max_length=254)
+    address: str = field(max_length=254)
 
     @invariant.post
     def must_have_valid_format(self):
@@ -28,8 +30,8 @@ class Email(ValueObject):
 
 
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
     @invariant.post
     def amount_must_be_non_negative(self):
@@ -43,8 +45,8 @@ class Money(ValueObject):
 
 
 class DateRange(ValueObject):
-    start_date: Date(required=True)
-    end_date: Date(required=True)
+    start_date: date
+    end_date: date
 
     @invariant.post
     def end_must_be_after_start(self):
@@ -57,25 +59,22 @@ class DateRange(ValueObject):
 # --8<-- [start:aggregate]
 from datetime import UTC, datetime
 
-from protean.fields import Auto, DateTime, HasMany, Identifier, Integer
-from protean.fields import ValueObject as ValueObjectField
-
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Float(required=True, min_value=0.0)
+    product_id: str
+    quantity: int = field(min_value=1)
+    unit_price: float = field(min_value=0.0)
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total = ValueObjectField(Money)
-    discount = ValueObjectField(Money)
-    placed_at: DateTime()
-    cancellation_reason: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: Money | None = None
+    discount: Money | None = None
+    placed_at: datetime | None = None
+    cancellation_reason: str | None = None
 
     @invariant.post
     def must_have_items_when_placed(self):
@@ -127,16 +126,16 @@ class Order(Aggregate):
 
 # --8<-- [start:guards]
 from datetime import timedelta
+from typing import Any
 
 from protean import current_domain, handle
-from protean.fields import Boolean
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    cancelled_by: Identifier(required=True)
-    cancelled_by_role: String(required=True)
-    reason: String()
+    order_id: str
+    cancelled_by: str
+    cancelled_by_role: str
+    reason: str | None = None
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -168,12 +167,12 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 class Account(Aggregate):
-    balance: Float(default=0.0)
-    is_frozen: Boolean(default=False)
+    balance: float = 0.0
+    is_frozen: bool = False
 
 
 class CreditPolicy(Aggregate):
-    max_single_transfer: Float(required=True)
+    max_single_transfer: float
 
 
 class TransferValidationService(DomainService, part_of=[Account, CreditPolicy]):
@@ -199,15 +198,14 @@ class TransferValidationService(DomainService, part_of=[Account, CreditPolicy]):
 # --8<-- [end:guards]
 
 # --8<-- [start:command]
-from protean.fields import List
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True, min_value=0.0)
-    currency: String(required=True, max_length=3)
+    order_id: str = field(identifier=True)
+    customer_id: str
+    items: list[Any]
+    total: float = field(min_value=0.0)
+    currency: str = field(max_length=3)
 
 
 # --8<-- [end:command]
@@ -215,8 +213,8 @@ class PlaceOrder(Command, part_of=Order):
 
 # --8<-- [start:in_action]
 class CustomerCredit(Aggregate):
-    customer_id: Identifier(identifier=True)
-    is_suspended: Boolean(default=False)
+    customer_id: str = auto(identifier=True)
+    is_suspended: bool = False
 
 
 def submit_order():

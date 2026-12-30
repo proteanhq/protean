@@ -35,22 +35,24 @@ annotation raises `IncorrectUsageError` when the class is created.
 
 ## Defining a Status field
 
-A `Status` field holds the member values of an Enum. It requires the Enum class
-as its first argument:
+An Enum annotation declares a status field that holds Enum members:
 
 ```python
 --8<-- "guides/domain-behavior/status-transitions/001/domain.py:status"
 ```
 
-Without a `transitions` argument, `Status` behaves like
-`String(choices=OrderStatus)`. It constrains the field to valid Enum values but
-does not enforce transition rules.
+Without `transitions`, the field accepts only the states of the Enum and
+enforces no transition rules.
+
+The field function `Status(OrderStatus)` declares a field that holds the member
+values, such as `"DRAFT"`. It requires the Enum class as its first argument.
+Without a `transitions` argument, it behaves like `String(choices=OrderStatus)`.
 
 ## Adding transitions
 
-Pass a `transitions` dict mapping each state to its allowed next states. A key
-or a target may be an Enum member or a member value. A member of another Enum
-raises `IncorrectUsageError` when the class is created:
+Pass a `transitions` dict mapping each state to its allowed next states. In the
+map of a `Status` field, a key or a target may also be a member value. A member
+of another Enum raises `IncorrectUsageError` when the class is created:
 
 ```python
 --8<-- "guides/domain-behavior/status-transitions/002/domain.py:transitions"

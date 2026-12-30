@@ -27,7 +27,7 @@ A field annotated with a Python type, such as `name: str` or
 `auto()`.
 [Plain type style](./defining-fields.md#plain-type-style) lists the cases.
 
-```python hl_lines="8"
+```python hl_lines="7"
 --8<-- "guides/domain-definition/fields/options/001/domain.py:full"
 ```
 
@@ -163,9 +163,9 @@ shallow: objects nested inside the list or dict are still shared between
 instances. When the default holds mutable objects, wrap it in a callable that
 builds a new one each time.
 
-For example, to give a `List` field a default list of topics, use a function:
+For example, to give a list field a default list of topics, use a function:
 
-```python hl_lines="8-9 14"
+```python hl_lines="10-11 16"
 --8<-- "guides/domain-definition/fields/options/004/domain.py:full"
 ```
 
@@ -266,7 +266,8 @@ repository saves an aggregate.
 
 The values a field accepts. A field function such as `String()` takes a list or
 an `Enum` class. `String(choices=BuildingStatus)` accepts the values of the
-`BuildingStatus` members.
+`BuildingStatus` members. An annotated field names the Enum as its type and holds
+its members:
 
 ```python hl_lines="9-11 17"
 --8<-- "guides/domain-definition/fields/options/007/domain.py:full"
@@ -368,11 +369,15 @@ A field-function argument. Field functions such as `String()` take
 The name of the field as referenced in the database or external systems.
 Defaults to the field's name.
 
-```python hl_lines="9"
+A field declared by annotation takes its stored name from a
+[database model](../../guides/change-state/database-models.md):
+
+```python hl_lines="9 12-13"
 --8<-- "guides/domain-definition/fields/options/008/domain.py:full"
 ```
 
-Protean will now persist the value under `fullname` instead of `name`.
+Protean persists the value under `fullname` instead of `name`. `attributes()`
+lists the field as `name`.
 
 ```shell hl_lines="4 7"
 In [1]: from protean.utils.reflection import declared_fields, attributes
@@ -381,7 +386,7 @@ In [2]: list(declared_fields(Person))
 Out[2]: ['email', 'name', 'id']
 
 In [3]: list(attributes(Person))
-Out[3]: ['email', 'fullname', 'id', '_version']
+Out[3]: ['email', 'name', 'id', '_version']
 ```
 
 ## `validators`
@@ -392,7 +397,7 @@ Validators are
 [callable `Class` instances](https://docs.python.org/3/reference/datamodel.html#class-instances)
 that are invoked whenever a field's value is changed.
 
-```python hl_lines="10-17 21"
+```python hl_lines="10-17 21-25"
 --8<-- "guides/domain-definition/fields/options/010/domain.py:full"
 ```
 

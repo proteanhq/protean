@@ -53,7 +53,7 @@ def test_two_lines_for_one_product_cannot_exceed_its_stock(flavor):
         place(order, inventories)
 
     assert exc.value.messages == {"_service": ["Product is out of stock"]}
-    assert order.status == example.OrderStatus.PENDING.value
+    assert order.status is example.OrderStatus.PENDING
     assert not [e for e in order._events if isinstance(e, example.OrderConfirmed)]
 
 
@@ -64,7 +64,7 @@ def test_two_lines_within_the_stock_confirm_the_order(flavor):
 
     place(order, inventories)
 
-    assert order.status == example.OrderStatus.CONFIRMED.value
+    assert order.status is example.OrderStatus.CONFIRMED
     [confirmed] = [e for e in order._events if isinstance(e, example.OrderConfirmed)]
     assert confirmed.items == [
         {"product_id": "P", "quantity": 3},
@@ -96,7 +96,7 @@ def test_an_order_without_a_payment_method_is_not_confirmed(flavor_with_invarian
     assert exc.value.messages == {
         "_service": ["Order must have a valid payment method"]
     }
-    assert order.status == example.OrderStatus.PENDING.value
+    assert order.status is example.OrderStatus.PENDING
 
 
 @pytest.fixture
@@ -139,7 +139,7 @@ def test_the_handler_confirms_the_order_and_saves_only_the_order(
     domain.process(example.PlaceOrder(order_id=order.id))
 
     stored = domain.repository_for(example.Order).get(order.id)
-    assert stored.status == example.OrderStatus.CONFIRMED.value
+    assert stored.status is example.OrderStatus.CONFIRMED
     [inventory] = (
         domain.repository_for(example.Inventory).query.filter(product_id="P").all()
     ).items
@@ -163,7 +163,7 @@ def test_the_handler_leaves_an_out_of_stock_order_pending(handler_example):
 
     assert exc.value.messages == {"_service": ["Product is out of stock"]}
     stored = example.domain.repository_for(example.Order).get(order.id)
-    assert stored.status == example.OrderStatus.PENDING.value
+    assert stored.status is example.OrderStatus.PENDING
 
 
 def test_the_handler_rejects_a_product_with_no_stock_record(handler_example):
@@ -175,7 +175,7 @@ def test_the_handler_rejects_a_product_with_no_stock_record(handler_example):
 
     assert exc.value.messages == {"_service": ["Product is out of stock"]}
     stored = example.domain.repository_for(example.Order).get(order.id)
-    assert stored.status == example.OrderStatus.PENDING.value
+    assert stored.status is example.OrderStatus.PENDING
 
 
 def test_a_repeated_command_confirms_the_order_once(handler_example):

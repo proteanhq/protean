@@ -43,8 +43,8 @@ A projection is a flat data structure optimized for queries:
 --8<-- "guides/getting-started/tutorial/ch07/domain.py:projection"
 ```
 
-Notice that the projection has only simple fields, `String`, `Float`, `Identifier`. No
-associations or references. (ValueObject fields are also allowed in projections
+Notice that the projection has only simple fields, of types `str` and `float`. No
+associations or references. (Value object fields are also allowed in projections
 when you need to group related attributes.) The `identifier=True` on `book_id` marks it as the
 primary key.
 

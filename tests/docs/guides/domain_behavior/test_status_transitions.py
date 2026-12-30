@@ -52,7 +52,7 @@ def test_without_transitions_any_listed_value_is_accepted(plain):
     order.status = "DELIVERED"
     order.status = "DRAFT"
 
-    assert order.status == "DRAFT"
+    assert order.status.value == "DRAFT"
 
 
 def test_without_transitions_an_unlisted_value_is_rejected(plain):
@@ -62,7 +62,7 @@ def test_without_transitions_an_unlisted_value_is_rejected(plain):
         order.status = "LOST"
 
     assert list(exc.value.messages) == ["status"]
-    assert order.status == "DRAFT"
+    assert order.status.value == "DRAFT"
 
 
 def test_a_transition_outside_the_map_is_rejected(lifecycle):
@@ -115,19 +115,19 @@ def test_a_state_listed_in_its_own_targets_allows_re_entry(idempotent):
 
     order.status = "CANCELLED"
 
-    assert order.status == "CANCELLED"
+    assert order.status.value == "CANCELLED"
 
 
 def test_the_initial_value_skips_the_transition_map(lifecycle):
     draft, placed = lifecycle.create_orders()
 
-    assert (draft.status, placed.status) == ("DRAFT", "PLACED")
+    assert (draft.status.value, placed.status.value) == ("DRAFT", "PLACED")
 
 
 def test_atomic_change_checks_the_start_and_end_states(lifecycle):
     order = lifecycle.place_with_amount()
 
-    assert (order.status, order.amount) == ("PLACED", 100.0)
+    assert (order.status.value, order.amount) == ("PLACED", 100.0)
 
 
 def test_atomic_change_rejects_an_invalid_overall_move_and_rolls_back(lifecycle):
@@ -144,7 +144,7 @@ def test_atomic_change_rejects_an_invalid_overall_move_and_rolls_back(lifecycle)
             )
         ]
     }
-    assert order.status == "DRAFT"
+    assert order.status.value == "DRAFT"
 
 
 def test_can_transition_to_reports_without_changing_state(lifecycle, capsys):
@@ -153,7 +153,7 @@ def test_can_transition_to_reports_without_changing_state(lifecycle, capsys):
     lifecycle.show_moves(order)
 
     assert capsys.readouterr().out.splitlines() == ["False", "True"]
-    assert order.status == "DRAFT"
+    assert order.status.value == "DRAFT"
 
 
 def test_raise_applies_a_valid_transition(es_orders):
@@ -161,7 +161,7 @@ def test_raise_applies_a_valid_transition(es_orders):
 
     order.place()
 
-    assert order.status == "PLACED"
+    assert order.status.value == "PLACED"
     assert [type(event) for event in order._events] == [es_orders.OrderPlaced]
 
 
@@ -179,7 +179,7 @@ def test_raise_rejects_an_invalid_transition_and_drops_the_event(es_orders):
             )
         ]
     }
-    assert order.status == "CONFIRMED"
+    assert order.status.value == "CONFIRMED"
     assert order._events == []
 
 
@@ -198,4 +198,4 @@ def test_each_status_field_checks_its_own_map(two_statuses):
             )
         ]
     }
-    assert (order.payment, order.fulfillment) == ("PAID", "UNFULFILLED")
+    assert (order.payment.value, order.fulfillment.value) == ("PAID", "UNFULFILLED")

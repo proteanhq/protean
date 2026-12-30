@@ -1,7 +1,6 @@
 # --8<-- [start:full]
 from protean import Aggregate, Command, CommandHandler, Domain, ValueObject, handle
-from protean.fields import Float, Identifier, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain()
@@ -10,26 +9,26 @@ domain.config["command_processing"] = "sync"
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: Money | None = None
+    description: str | None = None
 
 
 # --8<-- [start:command]
 class AddBook(Command, part_of=Book):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price_amount: Float(required=True)
-    price_currency: String(max_length=3, default="USD")
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price_amount: float
+    price_currency: str = field(max_length=3, default="USD")
+    description: str | None = None
 
 
 # --8<-- [end:command]
@@ -38,7 +37,7 @@ class AddBook(Command, part_of=Book):
 # --8<-- [start:handler]
 class BookCommandHandler(CommandHandler, part_of=Book):
     @handle(AddBook)
-    def add_book(self, command: AddBook) -> Identifier:
+    def add_book(self, command: AddBook) -> str:
         book = Book(
             title=command.title,
             author=command.author,

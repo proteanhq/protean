@@ -1,12 +1,12 @@
 from protean import Aggregate, Domain, exceptions
-from protean.fields import Float, String
+from protean.fields import field
 
 domain = Domain(name="Sales")
 
 
 class Order(Aggregate):
-    total: Float(default=0.0)
-    status: String(default="PENDING", choices=["PENDING", "CONFIRMED"])
+    total: float = 0.0
+    status: str = field(choices=["PENDING", "CONFIRMED"], default="PENDING")
 
     def confirm(self):
         # The status changes first, so a failed confirm leaves a changed

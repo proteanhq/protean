@@ -1,14 +1,14 @@
 # --8<-- [start:money]
 from protean import Domain, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Float, String
+from protean.fields import field
 
 domain = Domain(name="ThinHandlersMoney")
 
 
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:

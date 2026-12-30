@@ -1,15 +1,16 @@
+import datetime
+
 from protean import Aggregate, Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Date, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto
 
 domain = Domain(name="DateRangeValueObject")
 
 
 # --8<-- [start:date_range]
 class DateRange(ValueObject):
-    start_date: Date(required=True)
-    end_date: Date(required=True)
+    start_date: datetime.date
+    end_date: datetime.date
 
     @invariant.post
     def end_must_be_after_start(self):
@@ -27,9 +28,9 @@ class DateRange(ValueObject):
 
 
 class Campaign(Aggregate):
-    campaign_id: Auto(identifier=True)
-    name: String(required=True)
-    active_period = ValueObjectField(DateRange, required=True)
+    campaign_id: str = auto(identifier=True)
+    name: str
+    active_period: DateRange
 
     def is_active_on(self, date) -> bool:
         return self.active_period.contains(date)

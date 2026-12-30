@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from enum import Enum
 
 from protean import Aggregate, Domain
-from protean.fields import DateTime, Float, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -18,10 +18,10 @@ class AccountType(Enum):
 
 
 class Account(Aggregate):
-    account_number: Integer(required=True, unique=True)
-    account_type: String(required=True, max_length=7, choices=AccountType)
-    balance: Float(default=0.0)
-    opened_at: DateTime(default=utc_now)
+    account_number: int = field(unique=True)
+    account_type: AccountType
+    balance: float = 0.0
+    opened_at: datetime = field(default_factory=utc_now)
 
 
 # --8<-- [end:full]

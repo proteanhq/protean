@@ -4,16 +4,16 @@ from bookshelf.events import BookAdded, BookPriceUpdated
 from bookshelf.models import Book
 from protean import Projection, Projector
 from protean.core.projector import on
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 
 class BookCatalog(Projection):
-    book_id: Identifier(identifier=True, required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price: Float()
-    isbn: String(max_length=13)
+    book_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price: float | None = None
+    isbn: str | None = field(max_length=13, default=None)
 
 
 domain.register(BookCatalog)

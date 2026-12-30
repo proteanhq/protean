@@ -1,4 +1,6 @@
 # --8<-- [start:model]
+from typing import Any
+
 from protean import (
     Aggregate,
     Command,
@@ -11,29 +13,29 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Dict, Identifier, List, String
+from protean.fields import field
 
 domain = Domain(name="MyApp", config={"command_processing": "sync"})
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
+    order_id: str
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class InventoryReserved(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class PaymentConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate, event_sourced=True):
-    customer_id: Identifier()
-    items: List(content_type=Dict)
-    status: String(default="NEW")
+    customer_id: str | None = None
+    items: list[dict[str, Any]] = field(default_factory=list)
+    status: str = "NEW"
 
     @apply
     def when_placed(self, event: OrderPlaced) -> None:
@@ -52,16 +54,16 @@ class Order(Aggregate, event_sourced=True):
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class ReserveInventory(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ConfirmPayment(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

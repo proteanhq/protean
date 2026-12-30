@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Event, EventHandler, current_domain, handle
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain(
     name="Library",
@@ -44,12 +44,12 @@ def page_oncall(dlq_stream: str, depth: int, threshold: int) -> None:
 
 # --8<-- [start:handler]
 class Book(Aggregate):
-    isbn: String(max_length=13)
+    isbn: str | None = field(max_length=13, default=None)
 
 
 class BookAdded(Event, part_of=Book):
-    book_id: Identifier(required=True)
-    isbn: String(max_length=13)
+    book_id: str
+    isbn: str | None = field(max_length=13, default=None)
 
 
 shelf_labels: dict[str, str] = {}

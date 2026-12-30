@@ -1,13 +1,13 @@
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Order(Aggregate):
-    description: String(max_length=100)
-    created_by: String(max_length=50)
-    updated_by: String(max_length=50)
+    description: str | None = field(max_length=100, default=None)
+    created_by: str | None = field(max_length=50, default=None)
+    updated_by: str | None = field(max_length=50, default=None)
 
 
 # --8<-- [start:stamp_audit]

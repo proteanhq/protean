@@ -1,13 +1,8 @@
+import datetime
+from typing import Any
+
 from protean import Aggregate, Domain, Event, Projection, Projector, handle
-from protean.fields import (
-    Auto,
-    DateTime,
-    Float,
-    Identifier,
-    Integer,
-    List,
-    String,
-)
+from protean.fields import auto
 from protean.utils.globals import current_domain
 
 domain = Domain(name="ProjectionDrivenEvents")
@@ -15,20 +10,20 @@ domain.config["event_processing"] = "sync"
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_name: String(required=True)
-    status: String(default="draft")
+    order_id: str = auto(identifier=True)
+    customer_name: str
+    status: str = "draft"
 
 
 # --8<-- [start:projection]
 class OrderSummaryProjection(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String()
-    item_count: Integer()
-    total: Float()
-    placed_at: DateTime()
-    shipped_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str | None = None
+    item_count: int | None = None
+    total: float | None = None
+    placed_at: datetime.datetime | None = None
+    shipped_at: datetime.datetime | None = None
 
 
 # --8<-- [end:projection]
@@ -36,16 +31,16 @@ class OrderSummaryProjection(Projection):
 
 # --8<-- [start:events]
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(required=True)
-    items: List(required=True)
-    total: Float(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str
+    customer_name: str
+    items: list[Any]
+    total: float
+    placed_at: datetime.datetime
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    shipped_at: DateTime(required=True)
+    order_id: str
+    shipped_at: datetime.datetime
 
 
 # --8<-- [end:events]

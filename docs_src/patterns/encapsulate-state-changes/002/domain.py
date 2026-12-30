@@ -1,21 +1,21 @@
 # --8<-- [start:invariant]
 from protean import Aggregate, Domain, Event, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, Identifier
+from protean.fields import auto
 
 domain = Domain(name="EncapsulateStateChangesAccounts")
 
 
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    new_balance: Float(required=True)
+    account_id: str
+    amount: float
+    new_balance: float
 
 
 class Account(Aggregate):
-    account_id: Auto(identifier=True)
-    balance: Float(default=0.0)
-    overdraft_limit: Float(default=50.0)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    overdraft_limit: float = 50.0
 
     def withdraw(self, amount: float) -> None:
         """Withdraw the specified amount."""

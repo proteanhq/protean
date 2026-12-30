@@ -1,5 +1,7 @@
+import datetime
+
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
-from protean.fields import DateTime, Float, Identifier, String
+from protean.fields import auto
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Ordering")
@@ -8,20 +10,20 @@ domain.config["message_processing"] = "sync"
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    status: String(default="PENDING")
-    payment_id: Identifier()
-    amount: Float()
-    currency: String()
-    paid_at: DateTime()
+    order_id: str = auto(identifier=True)
+    status: str = "PENDING"
+    payment_id: str | None = None
+    amount: float | None = None
+    currency: str | None = None
+    paid_at: datetime.datetime | None = None
 
 
 class MarkOrderPaid(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    payment_id: Identifier(required=True)
-    amount: Float(required=True)
-    currency: String(required=True)
-    paid_at: DateTime(required=True)
+    order_id: str
+    payment_id: str
+    amount: float
+    currency: str
+    paid_at: datetime.datetime
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

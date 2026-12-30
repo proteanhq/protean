@@ -1,7 +1,7 @@
 from enum import Enum
 
 from protean import Aggregate, Domain, Event, apply
-from protean.fields import Identifier, Status
+from protean.fields import field
 
 domain = Domain()
 
@@ -14,17 +14,16 @@ class OrderStatus(Enum):
 
 # --8<-- [start:es_order]
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate, event_sourced=True):
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
+    status: OrderStatus = field(
         transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED],
             OrderStatus.PLACED: [OrderStatus.CONFIRMED],
         },
+        default=OrderStatus.DRAFT,
     )
 
     def place(self):

@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from protean import Aggregate, Domain
-from protean.fields import String, timestamp
+from protean.fields import field, timestamp
 
 domain = Domain()
 
@@ -10,13 +10,13 @@ domain = Domain()
 class Audited(Aggregate, abstract=True, auto_add_id_field=False):
     created_at: datetime = timestamp(on="create")  # set once, when built
     updated_at: datetime = timestamp(on="save")  # set when built and on every save
-    created_by: String(max_length=50)
-    updated_by: String(max_length=50)
+    created_by: str | None = field(max_length=50, default=None)
+    updated_by: str | None = field(max_length=50, default=None)
 
 
 class Article(Audited, Aggregate):
-    title: String(max_length=200)
-    body: String(max_length=5000)
+    title: str | None = field(max_length=200, default=None)
+    body: str | None = field(max_length=5000, default=None)
 
     def retitle(self, title: str) -> None:
         self.title = title

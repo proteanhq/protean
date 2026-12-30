@@ -8,8 +8,7 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.fields import Float, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="bookshelf")
@@ -17,23 +16,23 @@ domain.config["event_processing"] = "sync"
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 class Book(Aggregate, fact_events=True):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: Money | None = None
 
 
 class BookReport(Projection):
-    book_id: Identifier(identifier=True, required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price: Float()
-    isbn: String(max_length=13)
+    book_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price: float | None = None
+    isbn: str | None = field(max_length=13, default=None)
 
 
 # --8<-- [start:handler]

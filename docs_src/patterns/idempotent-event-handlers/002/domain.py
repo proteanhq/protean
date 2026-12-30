@@ -1,5 +1,6 @@
 # --8<-- [start:notification_imports]
-from datetime import UTC, datetime
+import datetime
+from typing import Any
 
 # --8<-- [end:notification_imports]
 from protean import Aggregate, Domain, Entity, Event, EventHandler, Repository, handle
@@ -8,17 +9,7 @@ from protean import Aggregate, Domain, Entity, Event, EventHandler, Repository, 
 from protean.exceptions import ValidationError
 
 # --8<-- [end:inventory_imports]
-from protean.fields import (
-    Auto,
-    DateTime,
-    Dict,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    List,
-    String,
-)
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="IdempotentWorkedExamples")
@@ -26,33 +17,35 @@ domain = Domain(name="IdempotentWorkedExamples")
 
 # The same Order and OrderPlaced as in 001/domain.py, which the page shows.
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    customer_name: String()
-    total: Float(required=True)
-    items: List(content_type=Dict)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    customer_name: str | None = None
+    total: float
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_name: String()
-    total: Float(required=True)
-    items: List(content_type=Dict)
-    placed_at: DateTime()
+    order_id: str
+    customer_id: str
+    customer_name: str | None = None
+    total: float
+    items: list[dict[str, Any]] = field(default_factory=list)
+    placed_at: datetime.datetime | None = None
 
 
 # --8<-- [start:loyalty]
 class PointTransaction(Entity, part_of="CustomerLoyalty"):
-    source_id: Identifier(required=True)
-    amount: Integer(required=True)
-    type: String(required=True)
+    source_id: str
+    amount: int
+    type: str
 
 
 class CustomerLoyalty(Aggregate):
-    customer_id: Identifier(identifier=True)
-    points: Integer(default=0)
-    point_transactions = HasMany(PointTransaction)
+    customer_id: str = auto(identifier=True)
+    points: int = 0
+    point_transactions: list[PointTransaction] = field(
+        via="customer_loyalty_customer_id", default_factory=list
+    )
 
     def award_points(self, order_id: str, amount: int) -> None:
         """Award loyalty points for an order, idempotently."""
@@ -62,7 +55,7 @@ class CustomerLoyalty(Aggregate):
                 return  # Already awarded
 
         self.points += amount
-        self.add_point_transactions(
+        self.point_transactions.append(
             PointTransaction(
                 source_id=order_id,
                 amount=amount,
@@ -89,20 +82,22 @@ class LoyaltyEventHandler(EventHandler, part_of=Order):
 
 # --8<-- [start:inventory]
 class InventoryReserved(Event, part_of="Inventory"):
-    product_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    product_id: str
+    order_id: str
+    quantity: int
 
 
 class Reservation(Entity, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    quantity: int
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available_quantity: Integer(default=0)
-    reservations = HasMany(Reservation)
+    product_id: str = auto(identifier=True)
+    available_quantity: int = 0
+    reservations: list[Reservation] = field(
+        via="inventory_product_id", default_factory=list
+    )
 
     def reserve(self, order_id: str, quantity: int) -> None:
         """Reserve inventory for an order, idempotently."""
@@ -121,7 +116,7 @@ class Inventory(Aggregate):
             )
 
         self.available_quantity -= quantity
-        self.add_reservations(
+        self.reservations.append(
             Reservation(
                 order_id=order_id,
                 quantity=quantity,
@@ -158,16 +153,16 @@ class InventoryEventHandler(EventHandler, part_of=Order):
 
 # --8<-- [start:notification]
 class Notification(Aggregate):
-    notification_id: Auto(identifier=True)
-    recipient_id: Identifier(required=True)
-    type: String(required=True)
-    source_event_id: Identifier(required=True)
-    status: String(default="pending")
-    sent_at: DateTime()
+    notification_id: str = auto(identifier=True)
+    recipient_id: str
+    type: str
+    source_event_id: str
+    status: str = "pending"
+    sent_at: datetime.datetime | None = None
 
     def mark_sent(self) -> None:
         self.status = "sent"
-        self.sent_at = datetime.now(UTC)
+        self.sent_at = datetime.datetime.now(datetime.UTC)
 
 
 class NotificationRepository(Repository, part_of=Notification):

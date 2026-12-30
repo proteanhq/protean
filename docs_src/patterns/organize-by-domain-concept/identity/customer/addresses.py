@@ -3,30 +3,29 @@ from identity import domain
 from identity.customer.customer import Customer
 
 from protean import Command, CommandHandler, handle
-from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 
 
 class AddAddress(Command, part_of=Customer):
-    customer_id = Identifier(required=True)
-    street = String(required=True)
-    city = String(required=True)
+    customer_id: str
+    street: str
+    city: str
 
 
 domain.register(AddAddress)
 
 
 class RemoveAddress(Command, part_of=Customer):
-    customer_id = Identifier(required=True)
-    address_id = Identifier(required=True)
+    customer_id: str
+    address_id: str
 
 
 domain.register(RemoveAddress)
 
 
 class SetDefaultAddress(Command, part_of=Customer):
-    customer_id = Identifier(required=True)
-    address_id = Identifier(required=True)
+    customer_id: str
+    address_id: str
 
 
 domain.register(SetDefaultAddress)

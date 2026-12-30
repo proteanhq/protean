@@ -1,7 +1,7 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Float, Identifier, String, Text
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain()
@@ -10,11 +10,11 @@ domain.config["event_processing"] = "sync"
 
 
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price: Float(default=0.0)
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: float = 0.0
+    description: str | None = None
 
     @classmethod
     def add_to_catalog(cls, title, author, isbn=None, price=0.0, description=""):
@@ -51,16 +51,16 @@ class Book(Aggregate):
 
 # --8<-- [start:events]
 class BookAdded(Event, part_of=Book):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price: Float()
-    isbn: String(max_length=13)
+    book_id: str
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price: float | None = None
+    isbn: str | None = field(max_length=13, default=None)
 
 
 class BookPriceUpdated(Event, part_of=Book):
-    book_id: Identifier(required=True)
-    new_price: Float(required=True)
+    book_id: str
+    new_price: float
 
 
 # --8<-- [end:events]
@@ -70,11 +70,11 @@ class BookPriceUpdated(Event, part_of=Book):
 class BookCatalog(Projection):
     """A read-optimized view of the book catalog for browsing."""
 
-    book_id: Identifier(identifier=True, required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price: Float()
-    isbn: String(max_length=13)
+    book_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price: float | None = None
+    isbn: str | None = field(max_length=13, default=None)
 
 
 # --8<-- [end:projection]

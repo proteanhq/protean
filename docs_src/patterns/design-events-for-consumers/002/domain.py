@@ -1,21 +1,21 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import Auto, Float, HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="FactEventOrders")
 
 
 # --8<-- [start:fact_events]
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
 
 
 class Order(Aggregate, fact_events=True):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
 
 
 # --8<-- [end:fact_events]

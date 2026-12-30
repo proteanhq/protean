@@ -4,7 +4,7 @@ from enum import Enum
 
 from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Date, Float, HasMany, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -16,11 +16,11 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    customer_id: Identifier()
-    order_date: Date()
-    total_amount: Float()
-    status: String(max_length=50, choices=OrderStatus)
-    items = HasMany("OrderItem")
+    customer_id: str | None = None
+    order_date: date | None = None
+    total_amount: float | None = None
+    status: OrderStatus | None = None
+    items: list["OrderItem"] = field(default_factory=list)
 
     @invariant.post
     def total_amount_of_order_must_equal_sum_of_subtotal_of_all_items(self):
@@ -30,7 +30,7 @@ class Order(Aggregate):
     @invariant.post
     def order_date_must_be_within_the_last_30_days_if_status_is_pending(self):
         if (
-            self.status == OrderStatus.PENDING.value
+            self.status == OrderStatus.PENDING
             and not date.today() - timedelta(days=30) <= self.order_date <= date.today()
         ):
             raise ValidationError(
@@ -54,10 +54,10 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier()
-    quantity: Integer()
-    price: Float()
-    subtotal: Float()
+    product_id: str | None = None
+    quantity: int | None = None
+    price: float | None = None
+    subtotal: float | None = None
 
     @invariant.post
     def the_quantity_must_be_a_positive_integer_and_the_subtotal_must_be_correctly_calculated(
@@ -83,7 +83,7 @@ from protean import atomic_change
 def add_third_item(order):
     with atomic_change(order):
         order.total_amount = 120.0
-        order.add_items(
+        order.items.append(
             OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0)
         )
 

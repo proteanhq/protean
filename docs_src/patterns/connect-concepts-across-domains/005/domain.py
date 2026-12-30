@@ -1,24 +1,24 @@
 from protean import Aggregate, Domain, Event, Projection, Projector
-from protean.fields import Auto, Float, Identifier, List, String
+from protean.fields import auto, field
 
 domain = Domain(name="CustomerViews")
 
 
 class Customer(Aggregate):
-    customer_id: Auto(identifier=True)
-    name: String(required=True)
-    email: String(required=True)
+    customer_id: str = auto(identifier=True)
+    name: str
+    email: str
 
 
 class CustomerRegistered(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    name: String(required=True)
-    email: String(required=True)
+    customer_id: str
+    name: str
+    email: str
 
 
 class BillingAccount(Aggregate):
-    account_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
+    account_id: str = auto(identifier=True)
+    customer_id: str
 
 
 # --8<-- [start:dashboard]
@@ -27,20 +27,20 @@ from protean.utils.globals import current_domain
 
 
 class InvoiceIssued(Event, part_of=BillingAccount):
-    invoice_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    amount: Float(required=True)
+    invoice_id: str
+    customer_id: str
+    amount: float
 
 
 class CustomerDashboard(Projection):
     """Read model combining data from Customer and BillingAccount."""
 
-    customer_id: Identifier(identifier=True)
-    name: String()
-    email: String()
-    account_status: String()
-    total_invoiced: Float(default=0.0)
-    invoice_ids: List(content_type=String)
+    customer_id: str = auto(identifier=True)
+    name: str | None = None
+    email: str | None = None
+    account_status: str | None = None
+    total_invoiced: float = 0.0
+    invoice_ids: list[str] = field(default_factory=list)
 
 
 class CustomerDashboardProjector(

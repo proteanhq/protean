@@ -1,25 +1,24 @@
 # --8<-- [start:shipping]
 # Shipping context: a separate domain
 from protean import Aggregate, Domain, Subscriber, ValueObject
-from protean.fields import Auto, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 shipping = Domain(__file__, "Shipping")
 
 
 class Address(ValueObject):
-    street: String(max_length=200)
-    city: String(max_length=100)
-    zip_code: String(max_length=20)
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
+    zip_code: str | None = field(max_length=20, default=None)
 
 
 class Recipient(Aggregate):
     """Shipping context's model of a customer."""
 
-    recipient_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)  # Correlation ID
-    name: String(required=True)
-    delivery_address = ValueObjectField(Address)
+    recipient_id: str = auto(identifier=True)
+    customer_id: str  # Correlation ID
+    name: str
+    delivery_address: Address | None = None
 
     def update_address(self, address: Address) -> None:
         self.delivery_address = address

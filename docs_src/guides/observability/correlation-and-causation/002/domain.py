@@ -1,4 +1,6 @@
 # --8<-- [start:imports]
+from typing import Any
+
 from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
 
@@ -8,19 +10,19 @@ from protean.integrations.fastapi import DomainContextMiddleware
 # --8<-- [end:imports]
 # isort: split
 from protean import Domain, handle
-from protean.fields import Dict, Identifier, List
+from protean.fields import field
 
 domain = Domain(name="Shipping")
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

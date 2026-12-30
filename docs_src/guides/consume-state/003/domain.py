@@ -2,7 +2,7 @@
 import logging
 
 from protean import Aggregate, Domain, Subscriber
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 
 logger = logging.getLogger(__name__)
 
@@ -11,9 +11,9 @@ domain.config["message_processing"] = "sync"
 
 
 class Payment(Aggregate):
-    order_id: Identifier(required=True)
-    amount: Float(required=True)
-    status: String(choices=["PENDING", "CONFIRMED", "FAILED"], default="PENDING")
+    order_id: str
+    amount: float
+    status: str = field(choices=["PENDING", "CONFIRMED", "FAILED"], default="PENDING")
 
     def confirm(self):
         self.status = "CONFIRMED"

@@ -10,10 +10,10 @@ import re
 
 import pytest
 
-from protean import Domain, Index, apply
+from protean import Aggregate, DatabaseModel, Domain, Entity, Event, Index, apply
 from protean._deprecation import DEPRECATIONS, RemovedInProtean020Warning
 from protean.exceptions import ConfigurationError, IncorrectUsageError, ValidationError
-from protean.fields import Identifier, String
+from protean.fields import String, auto, field
 from protean.server.supervisor import Supervisor
 from tests.docs.support import load_example
 
@@ -210,10 +210,11 @@ class TestSanitizeDefault:
     def build(self):
         domain = Domain(name="Comments")
 
-        @domain.aggregate
-        class Comment:
-            name = String(max_length=100, sanitize=True)
-            body = String(max_length=100)
+        class Comment(Aggregate):
+            name: str | None = field(max_length=100, sanitize=True, default=None)
+            body: str | None = field(max_length=100, default=None)
+
+        domain.register(Comment)
 
         domain.init(traverse=False)
         return domain, Comment
@@ -239,19 +240,21 @@ class TestReservedFieldName:
     def test_replay_drops_an_assignment_to_a_reserved_name(self):
         domain = Domain(name="Ordering")
 
-        @domain.event(part_of="Order")
-        class NoteAdded:
-            order_id = Identifier(identifier=True)
-            note = String()
+        class NoteAdded(Event, part_of="Order"):
+            order_id: str = field(identifier=True)
+            note: str | None = None
 
-        @domain.aggregate(event_sourced=True, reserved=["note"])
-        class Order:
-            order_id = Identifier(identifier=True)
+        domain.register(NoteAdded)
+
+        class Order(Aggregate, event_sourced=True, reserved=["note"]):
+            order_id: str = auto(identifier=True)
 
             @apply
             def note_added(self, event: NoteAdded):
                 self.order_id = event.order_id
                 self.note = event.note
+
+        domain.register(Order)
 
         domain.init(traverse=False)
 
@@ -265,18 +268,19 @@ class TestReservedFieldName:
         domain = Domain(name="Ordering")
         seen = {}
 
-        @domain.entity(part_of="Order")
-        class OrderItem:
-            name = String()
+        class OrderItem(Entity, part_of="Order"):
+            name: str | None = None
 
-        @domain.event(part_of="Order")
-        class ItemAdded:
-            order_id = Identifier(identifier=True)
-            name = String()
+        domain.register(OrderItem)
 
-        @domain.aggregate(event_sourced=True, reserved=["items"])
-        class Order:
-            order_id = Identifier(identifier=True)
+        class ItemAdded(Event, part_of="Order"):
+            order_id: str = field(identifier=True)
+            name: str | None = None
+
+        domain.register(ItemAdded)
+
+        class Order(Aggregate, event_sourced=True, reserved=["items"]):
+            order_id: str = auto(identifier=True)
 
             @apply
             def item_added(self, event: ItemAdded):
@@ -288,6 +292,8 @@ class TestReservedFieldName:
                         getattr(self, reader)(name=event.name)
                     except AttributeError as exc:
                         seen[reader] = str(exc)
+
+        domain.register(Order)
 
         domain.init(traverse=False)
 
@@ -305,13 +311,15 @@ class TestReservedFieldName:
     def test_the_live_path_still_raises_on_a_reserved_helper(self):
         domain = Domain(name="Ordering")
 
-        @domain.entity(part_of="Order")
-        class OrderItem:
-            name = String()
+        class OrderItem(Entity, part_of="Order"):
+            name: str | None = None
 
-        @domain.aggregate(event_sourced=True, reserved=["items"])
-        class Order:
-            order_id = Identifier(identifier=True)
+        domain.register(OrderItem)
+
+        class Order(Aggregate, event_sourced=True, reserved=["items"]):
+            order_id: str = auto(identifier=True)
+
+        domain.register(Order)
 
         domain.init(traverse=False)
 
@@ -326,9 +334,10 @@ class TestReservedFieldName:
 
         with pytest.raises(IncorrectUsageError, match="are not field names"):
 
-            @domain.aggregate(event_sourced=True, reserved=[name])
-            class Order:
-                order_id = Identifier(identifier=True)
+            class Order(Aggregate, event_sourced=True, reserved=[name]):
+                order_id: str = auto(identifier=True)
+
+            domain.register(Order)
 
             domain.init(traverse=False)
 
@@ -337,10 +346,11 @@ class TestReservedFieldName:
 
         with pytest.raises(IncorrectUsageError, match="note"):
 
-            @domain.aggregate(event_sourced=True, reserved=["note"])
-            class Order:
-                order_id = Identifier(identifier=True)
-                note = String()
+            class Order(Aggregate, event_sourced=True, reserved=["note"]):
+                order_id: str = auto(identifier=True)
+                note: str | None = None
+
+            domain.register(Order)
 
             domain.init(traverse=False)
 
@@ -356,13 +366,15 @@ class TestRawIndexDialect:
     def test_an_unknown_dialect_raises_at_registration(self):
         domain = Domain(name="Messaging")
 
-        @domain.aggregate
-        class Outbox:
-            data = String()
+        class Outbox(Aggregate):
+            data: str | None = None
+
+        domain.register(Outbox)
 
         with pytest.raises(IncorrectUsageError, match="postgres"):
 
-            @domain.database_model(
+            class OutboxModel(
+                DatabaseModel,
                 part_of=Outbox,
                 indexes=[
                     Index.from_sql(
@@ -370,9 +382,10 @@ class TestRawIndexDialect:
                         "CREATE INDEX ix_data_gin ON outbox USING gin (data)",
                     )
                 ],
-            )
-            class OutboxModel:
+            ):
                 pass
+
+            domain.register(OutboxModel)
 
 
 def accepts_anything(**kwargs):
@@ -547,9 +560,10 @@ class TestDatabaseModelOptionRemoved:
 
         with pytest.raises(ConfigurationError, match="database_model"):
 
-            @domain.aggregate(database_model="UserModel")
-            class User:
-                email: String(max_length=255, required=True)
+            class User(Aggregate, database_model="UserModel"):
+                email: str = field(max_length=255)
+
+            domain.register(User)
 
     def test_the_fix_registers_the_custom_model(self):
         module = load_example("reference/migration/v0-18/010.py")

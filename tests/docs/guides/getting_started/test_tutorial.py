@@ -327,9 +327,9 @@ class TestTutorialCh04(_TutorialBase):
             assert len(order.items) == 2
 
             order.confirm()
-            assert order.status == "CONFIRMED"
+            assert order.status.value == "CONFIRMED"
             order.ship()
-            assert order.status == "SHIPPED"
+            assert order.status.value == "SHIPPED"
 
             # A pre-invariant blocks changes to a shipped order.
             with pytest.raises(ValidationError):
@@ -402,7 +402,7 @@ class TestTutorialCh06(_TutorialBase):
             domain.process(ch06.ShipOrder(order_id=order_id))
 
             order = domain.repository_for(ch06.Order).get(order_id)
-            assert order.status == "SHIPPED"
+            assert order.status.value == "SHIPPED"
             assert len(order.items) == 1
 
 
@@ -644,7 +644,7 @@ class TestTutorialCh10(_TutorialBase):
         def status() -> str:
             with bookshelf.domain.domain_context():
                 repo = bookshelf.domain.repository_for(bookshelf.models.Order)
-                return repo.get(order_id).status
+                return repo.get(order_id).status.value
 
         assert status() == "PENDING"
 
@@ -1265,13 +1265,13 @@ class TestTutorialCh15(_TutorialBase):
             report = domain.repository_for(ch15.BookReport).get(book.id)
             assert report.price is None
 
-    def test_report_keeps_a_price_whose_values_are_all_falsy(self):
+    def test_report_keeps_a_price_of_zero(self):
         domain = ch15.domain
         with domain.domain_context():
             book = ch15.Book(
                 title="Dune",
                 author="Frank Herbert",
-                price=ch15.Money(currency="", amount=0),
+                price=ch15.Money(amount=0),
             )
             domain.repository_for(ch15.Book).add(book)
 

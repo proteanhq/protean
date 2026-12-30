@@ -1,6 +1,8 @@
+from typing import Any
+
 from protean import Aggregate, Command, CommandHandler, Domain, Entity, Event, handle
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, HasMany, Identifier, Integer, List, String
+from protean.fields import auto, field
 from protean.utils.globals import g
 
 domain = Domain(name="SaasApp")
@@ -48,20 +50,22 @@ def enrich_command_with_audit(command):
 
 # --8<-- [start:model]
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    price: Float(required=True)
+    product_id: str
+    quantity: int
+    price: float
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    status: String(default="draft")
-    items: HasMany(OrderItem)
-    total: Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    status: str = "draft"
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    total: float = 0.0
 
     def add_item(self, product_id: str, quantity: int, price: float) -> None:
-        self.add_items(OrderItem(product_id=product_id, quantity=quantity, price=price))
+        self.items.append(
+            OrderItem(product_id=product_id, quantity=quantity, price=price)
+        )
 
     def place(self) -> None:
         """Place the order and emit a domain event."""
@@ -82,10 +86,10 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float()
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float | None = None
     # No tenant_id, no user_id, no request_id.
     # Enrichers handle that.
 
@@ -94,7 +98,7 @@ class OrderPlaced(Event, part_of=Order):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

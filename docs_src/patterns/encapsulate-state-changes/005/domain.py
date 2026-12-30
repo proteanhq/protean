@@ -2,15 +2,15 @@
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain, Entity, Event
-from protean.fields import Auto, DateTime, Float, HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="EncapsulateStateChangesPlacement")
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1)
-    unit_price: Float()
+    product_id: str
+    quantity: int | None = field(min_value=1, default=None)
+    unit_price: float | None = None
 
     @property
     def line_total(self) -> float:
@@ -18,17 +18,17 @@ class OrderItem(Entity, part_of="Order"):
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    total: Float()
-    placed_at: DateTime()
+    order_id: str
+    total: float | None = None
+    placed_at: datetime | None = None
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float()
-    placed_at: DateTime()
+    order_id: str = auto(identifier=True)
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float | None = None
+    placed_at: datetime | None = None
 
     @classmethod
     def create(cls, items: list[OrderItem], total: float | None = None) -> "Order":

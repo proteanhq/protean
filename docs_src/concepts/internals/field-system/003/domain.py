@@ -10,13 +10,13 @@ class Catalogue(Aggregate):
 # isort: split
 
 # --8<-- [start:three_styles]
-from protean.fields import Float, String
+from protean.fields import field
 
 
 class Product(Entity, part_of=Catalogue):
-    name: String(max_length=50)  # annotation
-    price = Float(min_value=0)  # assignment
-    sku: str | None = None  # plain type
+    name: str | None = field(max_length=50, default=None)  # a length rule
+    price: float | None = field(min_value=0, default=None)  # a number rule
+    sku: str | None = None  # no rule
 
 
 # --8<-- [end:three_styles]

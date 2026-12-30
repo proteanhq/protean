@@ -1,18 +1,20 @@
+from typing import Any
+
 from protean import Aggregate, Domain, Event, Upcaster
-from protean.fields import Dict, Identifier, Integer, List
+from protean.fields import auto, field
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
     __version__ = 2
-    order_id = Identifier(required=True)
-    items = List(content_type=Dict)
-    line_item_count = Integer(required=True)
+    order_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    line_item_count: int
 
 
 # --8<-- [start:upcaster]

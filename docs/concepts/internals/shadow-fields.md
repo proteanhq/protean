@@ -71,29 +71,33 @@ entity annotation keeps `order_id`, the `<parent>_id` name.
 | ValueObject | `{field_name}_{embedded_field_name}` | `billing_address_street` |
 | Reference | `{field_name}_{target_id_field}` | `order_id` |
 
-You can override both shadow field names with `referenced_as`.
+The `ValueObject` and `Reference` field functions take another shadow field name in
+`referenced_as`. An annotated field takes no `referenced_as`. For a child entity
+annotation, `via` on the parent's field names the link.
 
-### Overriding with `referenced_as`
+### Renaming the stored column
 
-Use `referenced_as` on a Reference field to control the shadow field name
-(i.e. the database column name):
+A [database model](../../guides/change-state/database-models.md) gives a shadow
+field another stored name (the database column name). The shadow field keeps its
+own name:
 
 ```python
 --8<-- "concepts/internals/shadow-fields/002/domain.py:reference_referenced_as"
 ```
 
-Without `referenced_as`, the shadow field would be `order_id`. With it,
-the shadow field becomes `order_number`.
+The database stores the link in `order_number`, and `attributes(LineItem)` lists
+`order_id`.
 
-For ValueObject fields, apply `referenced_as` on the inner fields of the
-Value Object itself:
+The database model of an element renames the shadow fields of its value objects
+too:
 
 ```python
 --8<-- "concepts/internals/shadow-fields/002/domain.py:value_object_referenced_as"
 ```
 
-Instead of the default `billing_address_street` and `billing_address_city`,
-the shadow fields become `addr_street` and `addr_city`.
+The database stores the values in `addr_street` and `addr_city`.
+`attributes(Supplier)` lists `billing_address_street` and
+`billing_address_city`.
 
 ---
 

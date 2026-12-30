@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import httpx
 
 from protean import Aggregate, Domain, Event, EventHandler, current_domain, handle
-from protean.fields import DateTime, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Orders")
 
@@ -16,19 +16,19 @@ def post_to_partner(payload: dict) -> None:
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    confirmed_at: DateTime(required=True)
+    order_id: str
+    confirmed_at: datetime
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    status: String(default="PLACED")
-    fulfilment_status: String(default="PENDING")
-    confirmed_at: DateTime()
+    order_id: str = auto(identifier=True)
+    status: str = "PLACED"
+    fulfilment_status: str = "PENDING"
+    confirmed_at: datetime | None = None
 
     @classmethod
     def place(cls, order_id):

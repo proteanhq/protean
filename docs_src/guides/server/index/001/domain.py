@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Event, EventHandler, handle
-from protean.fields import Identifier
+from protean.fields import auto
 
 domain = Domain(name="Orders")
 
@@ -7,11 +7,11 @@ placed_orders = []
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderNotifications(EventHandler, part_of=Order):

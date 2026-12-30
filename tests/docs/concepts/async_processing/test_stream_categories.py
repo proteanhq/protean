@@ -1,7 +1,6 @@
 import pytest
 
 from protean import Aggregate, Event
-from protean.fields import Identifier
 from protean.server import Engine
 from protean.utils import fqn
 from tests.docs.support import load_example
@@ -96,7 +95,7 @@ def test_an_explicit_handler_category_reads_the_shared_stream():
     example.domain.register(Return)
 
     class ReturnRequested(Event, part_of=Return):
-        return_id = Identifier(required=True)
+        return_id: str
 
     example.domain.register(ReturnRequested)
 

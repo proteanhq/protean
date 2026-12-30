@@ -5,15 +5,15 @@ from protean.utils.query import Q
 # isort: split
 
 from protean import Aggregate, Domain, Repository
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True, max_length=50)
-    age: Integer(default=21)
-    country: String(max_length=2)
+    name: str = field(max_length=50)
+    age: int = 21
+    country: str | None = field(max_length=2, default=None)
 
 
 # The custom repository is registered before `init`, so that

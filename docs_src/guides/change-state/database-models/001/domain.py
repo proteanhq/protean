@@ -4,16 +4,15 @@
 # --8<-- [end:import]
 # isort: split
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import Float, String, Text
 
 domain = Domain()
 
 
 # --8<-- [start:custom_model]
 class Product(Aggregate):
-    name = String(required=True)
-    description = Text()
-    price = Float()
+    name: str
+    description: str | None = None
+    price: float | None = None
 
 
 class ProductModel(DatabaseModel, part_of=Product, schema_name="products"):

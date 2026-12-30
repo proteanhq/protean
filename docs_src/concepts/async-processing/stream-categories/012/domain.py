@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Projection, Projector
-from protean.fields import Identifier
+from protean.fields import auto
 
 domain = Domain(name="ecommerce")
 
@@ -15,7 +15,7 @@ class Product(Aggregate): ...
 
 
 class SalesDashboard(Projection):
-    dashboard_id: Identifier(identifier=True)
+    dashboard_id: str = auto(identifier=True)
 
 
 class SalesDashboardProjector(

@@ -7,15 +7,15 @@ from protean import Aggregate, F
 # isort: split
 
 from protean import Domain
-from protean.fields import DateTime, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 # --8<-- [start:article]
 class Article(Aggregate):
-    title: String(max_length=100)
-    archived_at: DateTime()
+    title: str | None = field(max_length=100, default=None)
+    archived_at: datetime | None = None
 
 
 # --8<-- [end:article]
@@ -23,8 +23,8 @@ class Article(Aggregate):
 
 # --8<-- [start:notification]
 class Notification(Aggregate):
-    retry_count: Integer(default=0)
-    max_retries: Integer(default=3)
+    retry_count: int = 0
+    max_retries: int = 3
 
 
 # --8<-- [end:notification]

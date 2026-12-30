@@ -1,13 +1,13 @@
 # --8<-- [start:flagged]
 import protean
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="app")
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def provision(self):
         # calls protean.adapters.* -> ADAPTER_CALL_IN_DOMAIN

@@ -3,24 +3,15 @@ from datetime import UTC, datetime
 
 from protean import Aggregate, Domain, Event, Projection, Projector, handle
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import (
-    Boolean,
-    DateTime,
-    Float,
-    Identifier,
-    Integer,
-    List,
-    String,
-    Text,
-)
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Shop")
 
 
 class Customer(Aggregate):
-    name: String(required=True)
-    email: String(required=True)
+    name: str
+    email: str
 
     def rename(self, new_name: str) -> None:
         self.name = new_name
@@ -28,15 +19,15 @@ class Customer(Aggregate):
 
 
 class CustomerNameChanged(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_name: String(required=True)
+    customer_id: str
+    new_name: str
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    warehouse_id: Identifier(required=True)
-    status: String(default="draft")
-    total: Float(default=0.0)
+    customer_id: str
+    warehouse_id: str
+    status: str = "draft"
+    total: float = 0.0
 
     def place(self, customer: Customer, items: list[str]) -> None:
         self.status = "placed"
@@ -70,26 +61,26 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_name: String()
-    customer_email: String()
-    warehouse_id: Identifier(required=True)
-    total: Float()
-    items: List(content_type=String)
-    placed_at: DateTime()
+    order_id: str
+    customer_id: str
+    customer_name: str | None = None
+    customer_email: str | None = None
+    warehouse_id: str
+    total: float | None = None
+    items: list[str] = field(default_factory=list)
+    placed_at: datetime | None = None
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    warehouse_id: Identifier(required=True)
-    tracking_number: String()
-    shipped_at: DateTime()
+    order_id: str
+    warehouse_id: str
+    tracking_number: str | None = None
+    shipped_at: datetime | None = None
 
 
 class OrderDelivered(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    warehouse_id: Identifier(required=True)
+    order_id: str
+    warehouse_id: str
 
 
 # --8<-- [end:model]
@@ -103,16 +94,16 @@ class OrderSummary(Projection):
     into a single denormalized read model.
     """
 
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier()
-    customer_name: String()
-    customer_email: String()
-    status: String()
-    total: Float()
-    item_count: Integer()
-    placed_at: DateTime()
-    shipped_at: DateTime()
-    tracking_number: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    customer_name: str | None = None
+    customer_email: str | None = None
+    status: str | None = None
+    total: float | None = None
+    item_count: int | None = None
+    placed_at: datetime | None = None
+    shipped_at: datetime | None = None
+    tracking_number: str | None = None
 
 
 # --8<-- [end:order_summary]
@@ -180,11 +171,11 @@ class WarehouseDashboard(Projection, cache="default"):
       fails with ObjectNotFoundError
     """
 
-    warehouse_id: Identifier(identifier=True)
-    pending_count: Integer(default=0)
-    shipped_count: Integer(default=0)
-    delivered_count: Integer(default=0)
-    last_updated: DateTime()
+    warehouse_id: str = auto(identifier=True)
+    pending_count: int = 0
+    shipped_count: int = 0
+    delivered_count: int = 0
+    last_updated: datetime | None = None
 
 
 # --8<-- [end:dashboard]
@@ -246,15 +237,15 @@ class OrderHistory(Projection, database="default"):
     Database-backed because it needs filtering, ordering, and pagination.
     """
 
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier()
-    customer_name: String()
-    status: String()
-    total: Float()
-    placed_at: DateTime()
-    shipped_at: DateTime()
-    cancelled_at: DateTime()
-    cancellation_reason: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    customer_name: str | None = None
+    status: str | None = None
+    total: float | None = None
+    placed_at: datetime | None = None
+    shipped_at: datetime | None = None
+    cancelled_at: datetime | None = None
+    cancellation_reason: str | None = None
 
 
 # --8<-- [end:order_history]
@@ -301,19 +292,19 @@ class OrderView(Projection):
     One projection, two serializers in the API layer.
     """
 
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier()
-    customer_name: String()
-    customer_email: String()
-    status: String()
-    total: Float()
-    item_count: Integer()
-    placed_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    customer_name: str | None = None
+    customer_email: str | None = None
+    status: str | None = None
+    total: float | None = None
+    item_count: int | None = None
+    placed_at: datetime | None = None
     # Detail-only fields (optional, populated when available)
-    shipped_at: DateTime()
-    delivered_at: DateTime()
-    tracking_number: String()
-    cancellation_reason: String()
+    shipped_at: datetime | None = None
+    delivered_at: datetime | None = None
+    tracking_number: str | None = None
+    cancellation_reason: str | None = None
 
 
 # --8<-- [end:order_view]
@@ -349,11 +340,11 @@ def get_order(order_id: str):
 # --8<-- [start:product]
 # No projection needed -- the aggregate is the read model
 class Product(Aggregate):
-    name: String(required=True)
-    description: Text()
-    price: Float(required=True)
-    category: String()
-    is_active: Boolean(default=True)
+    name: str
+    description: str | None = None
+    price: float
+    category: str | None = None
+    is_active: bool = True
 
 
 def product_detail(product_id: str) -> Product:

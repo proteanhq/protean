@@ -8,6 +8,8 @@ stream, making them ideal for building projections that only need the latest
 state rather than reconstructing it from individual domain events.
 """
 
+import datetime
+
 from protean import (
     Aggregate,
     Command,
@@ -21,7 +23,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import DateTime, Float, Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="fidelis")
@@ -29,30 +31,30 @@ domain = Domain(name="fidelis")
 
 # --8<-- [start:aggregate_with_facts]
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_id: str
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class DepositMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 # --8<-- [start:fact_events_aggregate]
 class Account(Aggregate, event_sourced=True, fact_events=True):
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
     # --8<-- [end:fact_events_aggregate]
 
     @invariant.post
@@ -115,21 +117,21 @@ class Account(Aggregate, event_sourced=True, fact_events=True):
 
 
 class OpenAccount(Command, part_of=Account):
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class MakeDeposit(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class MakeWithdrawal(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
@@ -167,12 +169,12 @@ class AccountReport(Projection):
     simply overwrites the projection record — no incremental calculations.
     """
 
-    account_id: Identifier(identifier=True, required=True)
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
-    last_updated: DateTime()
+    account_id: str = auto(identifier=True)
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
+    last_updated: datetime.datetime | None = None
 
 
 # --8<-- [end:report_projection]

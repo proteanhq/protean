@@ -1,33 +1,33 @@
 from protean import Aggregate, Domain, Event, EventHandler, Projection, handle
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Shop")
 
 
 # --8<-- [start:model]
 class Order(Aggregate):
-    total: Float()
+    total: float | None = None
 
 
 class OrderCreated(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Notification(Aggregate):
-    message: String()
+    message: str | None = None
 
 
 class Inventory(Aggregate):
-    sku: String()
+    sku: str | None = None
 
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    total: Float()
+    order_id: str = auto(identifier=True)
+    total: float | None = None
 
 
 # --8<-- [end:model]

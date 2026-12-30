@@ -1,7 +1,7 @@
 import httpx
 
 from protean import Aggregate, Domain, Event, EventHandler, current_domain, handle
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Customers")
 domain.config["event_processing"] = "sync"
@@ -12,13 +12,13 @@ VALIDATOR_URL = "https://address-validator.example.com/normalize"
 
 
 class AddressSubmitted(Event, part_of="Customer"):
-    customer_id: Identifier(required=True)
-    raw_address: String(required=True)
+    customer_id: str
+    raw_address: str
 
 
 class Customer(Aggregate):
-    customer_id: Identifier(identifier=True)
-    address: String()
+    customer_id: str = auto(identifier=True)
+    address: str | None = None
 
     def submit_address(self, raw_address):
         self.raise_(

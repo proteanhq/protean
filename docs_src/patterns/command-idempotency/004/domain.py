@@ -1,16 +1,16 @@
 # --8<-- [start:add_item]
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Identifier, Integer, List, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Carts")
 
 
 class Cart(Aggregate):
-    cart_id: Identifier(identifier=True)
-    product_id: String()
-    quantity: Integer(default=0)
-    processed_commands: List(content_type=String)
+    cart_id: str = auto(identifier=True)
+    product_id: str | None = None
+    quantity: int = 0
+    processed_commands: list[str] = field(default_factory=list)
 
     def add_item(self, product_id: str, quantity: int) -> None:
         self.product_id = product_id
@@ -18,9 +18,9 @@ class Cart(Aggregate):
 
 
 class AddItemToCart(Command, part_of=Cart):
-    cart_id: Identifier(identifier=True)
-    product_id: String(required=True)
-    quantity: Integer(required=True)
+    cart_id: str = field(identifier=True)
+    product_id: str
+    quantity: int
 
 
 class CartCommandHandler(CommandHandler, part_of=Cart):

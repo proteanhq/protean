@@ -1,16 +1,17 @@
 # --8<-- [start:full]
+import datetime
 import json
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Date, String
+from protean.fields import field
 
 publishing = Domain(name="Publishing")
 
 
 class Post(Aggregate):
-    name: String(max_length=50)
-    created_on: Date()
+    name: str | None = field(max_length=50, default=None)
+    created_on: datetime.date | None = None
 
 
 publishing.init()

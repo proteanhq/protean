@@ -4,14 +4,14 @@ from __future__ import annotations
 from typing import Any
 
 from protean import Aggregate, Domain
-from protean.fields import Float, String, field
+from protean.fields import field
 
 domain = Domain(name="Catalog")
 
 
 class Product(Aggregate):
-    name: String(max_length=50, required=True)
-    price = Float(min_value=0)
+    name: str = field(max_length=50)
+    price: float | None = field(min_value=0, default=None)
     stock: int = field(default=0)
     metadata: dict[str, Any] = field(default_factory=dict)
 

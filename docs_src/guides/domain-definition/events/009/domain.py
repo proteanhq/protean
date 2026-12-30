@@ -1,14 +1,14 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain, Event, EventHandler, handle
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
 
 # 1. Define the aggregate and event
 class Order(Aggregate):
-    customer_name: String(max_length=100, required=True)
-    status: String(max_length=20, default="DRAFT")
+    customer_name: str = field(max_length=100)
+    status: str = field(max_length=20, default="DRAFT")
 
     def place(self):
         self.status = "PLACED"
@@ -21,8 +21,8 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_name = String(max_length=100)
+    order_id: str
+    customer_name: str | None = field(max_length=100, default=None)
 
 
 # 2. Define a handler that reacts to the event

@@ -1,16 +1,16 @@
 from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="SmallAggregatesEntities")
 
 
 # --8<-- [start:entities]
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    status: String(default="draft")
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
 
     def add_item(self, product_id, product_name, quantity, unit_price):
         item = OrderItem(
@@ -19,7 +19,7 @@ class Order(Aggregate):
             quantity=quantity,
             unit_price=unit_price,
         )
-        self.add_items(item)
+        self.items.append(item)
 
     @invariant.post
     def order_must_have_items(self):
@@ -28,10 +28,10 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    product_name: String(required=True)
-    quantity: Integer(min_value=1, required=True)
-    unit_price: Float(required=True)
+    product_id: str
+    product_name: str
+    quantity: int = field(min_value=1)
+    unit_price: float
 
 
 # --8<-- [end:entities]

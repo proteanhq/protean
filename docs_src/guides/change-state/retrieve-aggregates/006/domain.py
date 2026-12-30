@@ -1,19 +1,18 @@
 from protean import Aggregate, Domain, ValueObject
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
 
 # --8<-- [start:shipment]
 class Address(ValueObject):
-    street: String(max_length=100)
-    city: String(max_length=50)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Shipment(Aggregate):
-    carrier: String(max_length=50)
-    destination: ValueObjectField(Address)
+    carrier: str | None = field(max_length=50, default=None)
+    destination: Address | None = None
 
 
 # --8<-- [end:shipment]

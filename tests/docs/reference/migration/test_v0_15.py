@@ -1,8 +1,7 @@
 import pytest
 
-from protean import Domain, apply
+from protean import Aggregate, Domain, Event, apply
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Float
 from tests.docs.support import load_example
 from tests.shared import ELASTICSEARCH_URI, provider_adapter
 
@@ -104,17 +103,18 @@ def test_apply_rebuilds_the_same_state_on_replay():
 def test_a_missing_apply_handler_raises_incorrect_usage_error_in_raise():
     domain = Domain(name="Banking")
 
-    @domain.event(part_of="Account")
-    class Withdrawn:
-        amount = Float(required=True)
+    class Withdrawn(Event, part_of="Account"):
+        amount: float
 
-    @domain.event(part_of="Account")
-    class Deposited:
-        amount = Float(required=True)
+    domain.register(Withdrawn)
 
-    @domain.aggregate(event_sourced=True)
-    class Account:
-        balance = Float(default=0.0)
+    class Deposited(Event, part_of="Account"):
+        amount: float
+
+    domain.register(Deposited)
+
+    class Account(Aggregate, event_sourced=True):
+        balance: float = 0.0
 
         def deposit(self, amount):
             self.raise_(Deposited(amount=amount))
@@ -122,6 +122,8 @@ def test_a_missing_apply_handler_raises_incorrect_usage_error_in_raise():
         @apply
         def on_withdrawn(self, event: Withdrawn):
             self.balance -= event.amount
+
+    domain.register(Account)
 
     with activated(domain):
         account = Account()

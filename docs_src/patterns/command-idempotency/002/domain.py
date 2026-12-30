@@ -1,19 +1,19 @@
 # --8<-- [start:update_email]
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Users")
 
 
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
+    user_id: str = auto(identifier=True)
+    email: str
 
 
 class UpdateEmail(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    new_email: String(required=True)
+    user_id: str = field(identifier=True)
+    new_email: str
 
 
 class UserCommandHandler(CommandHandler, part_of=User):

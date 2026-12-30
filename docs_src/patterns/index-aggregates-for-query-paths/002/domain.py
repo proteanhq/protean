@@ -1,9 +1,11 @@
+import datetime
+
 from protean import Aggregate, Domain, Index, Q
 
 domain = Domain(name="IndexedTickets")
 
 # --8<-- [start:ticket]
-from protean.fields import DateTime, Identifier, String
+from protean.fields import field
 
 
 class Ticket(
@@ -23,10 +25,10 @@ class Ticket(
         ),
     ],
 ):
-    email = String(max_length=255, required=True)
-    organization_id = Identifier(required=True)
-    status = String(max_length=32, default="open")
-    created_at = DateTime()
+    email: str = field(max_length=255)
+    organization_id: str = field(max_length=255)
+    status: str = field(max_length=32, default="open")
+    created_at: datetime.datetime | None = None
 
 
 # --8<-- [end:ticket]

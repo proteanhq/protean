@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Index, Repository
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="app")
 
@@ -10,9 +10,9 @@ class Order(
     indexes=[Index("status")],
     suppress_checks=["UNINDEXED_FILTER_PATH"],
 ):
-    order_id = Identifier(identifier=True)
-    status = String(max_length=20)
-    reference = String(max_length=40)
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
+    reference: str | None = field(max_length=40, default=None)
 
 
 # --8<-- [end:suppressed]

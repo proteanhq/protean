@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from protean.upgrade_rewrite.project import DomainInfo, Project
-from protean.upgrade_rewrite.scope import Scope, dotted
+from protean.upgrade_rewrite.scope import (
+    Calls,
+    Scope,
+    calls_by_function,
+    dotted,
+    passed_values,
+)
 from protean.upgrade_rewrite.source import SourceFile
 
 _MUTATORS = {"clear", "pop", "popitem", "setdefault", "update"}
@@ -36,9 +42,8 @@ class ConfigWrite:
         """Return the file and line of the statement."""
         return f"{self.source.path.name}:{self.line}"
 
-    def changes(self, database: str, provider: str) -> bool:
-        """Return whether ``database`` can have another provider than ``provider`` afterwards."""
-        path = ["databases", database, "provider"]
+    def changes(self, path: Sequence[str], current: str) -> bool:
+        """Return whether the setting at the keys of ``path`` can differ from ``current`` afterwards."""
         if any(
             key not in (None, step) for key, step in zip(self.keys, path, strict=False)
         ):
@@ -57,18 +62,23 @@ class ConfigWrite:
                 return True
             if step not in names:
                 return not merges
-            value, merges = value.values[names.index(step)], False
-        return not (isinstance(value, ast.Constant) and value.value == provider)
+            # Python keeps the last value of a repeated key.
+            last = len(names) - 1 - names[::-1].index(step)
+            value, merges = value.values[last], False
+        return not (isinstance(value, ast.Constant) and value.value == current)
 
 
 def config_writes(project: Project) -> list[ConfigWrite]:
     """Return each statement of the project that changes the config of a module-level domain."""
     if project.config_writes is None:
+        # Any module can hold a helper that gets the config under another name.
+        reads = any("config" in source.text for source in project.sources)
+        sources = project.sources if reads else []
+        calls = calls_by_function(project) if reads else {}
         project.config_writes = [
             write
-            for source in project.sources
-            if "config" in source.text
-            for write in _Reader(source, project).writes()
+            for source in sources
+            for write in _Reader(source, project, calls).writes()
         ]
     return project.config_writes
 
@@ -76,9 +86,10 @@ def config_writes(project: Project) -> list[ConfigWrite]:
 class _Reader:
     """Read the config writes of one module."""
 
-    def __init__(self, source: SourceFile, project: Project) -> None:
+    def __init__(self, source: SourceFile, project: Project, calls: Calls) -> None:
         self.source = source
         self.project = project
+        self.calls = calls
         self.scope = Scope.of(source, project)
 
     def writes(self) -> Iterator[ConfigWrite]:
@@ -95,12 +106,12 @@ class _Reader:
         self, target: ast.expr, at: ast.AST
     ) -> Iterator[tuple[DomainInfo, tuple[str | None, ...]]]:
         """Yield each domain whose config ``target`` can be in, with the keys that lead there."""
-        waiting: list[tuple[ast.expr, ast.AST, tuple[str | None, ...]]] = [
-            (target, at, ())
+        waiting: list[tuple[Scope, ast.expr, ast.AST, tuple[str | None, ...]]] = [
+            (self.scope, target, at, ())
         ]
         seen = set()
         while waiting:
-            expression, at, below = waiting.pop()
+            scope, expression, at, below = waiting.pop()
             root, above = _root(expression)
             keys = (*above, *below)
             # The limit ends a cycle that adds a key, such as ``node = node["next"]``.
@@ -108,24 +119,54 @@ class _Reader:
                 continue
             seen.add((root, keys))
             if isinstance(root, ast.Attribute) and root.attr == "config":
-                info = self._domain(root.value, at)
-                if info is not None:
+                for info in self._domains(scope, root.value, at):
                     yield info, keys
             elif isinstance(root, ast.Name):
                 waiting.extend(
-                    (value, statement, keys)
-                    for statement in self.scope.bindings(root.id, at)
+                    (scope, value, statement, keys)
+                    for statement in scope.bindings(root.id, at)
                     for value in _bound_values(statement, root.id)
                 )
+                waiting.extend(
+                    (caller, value, value, keys)
+                    for caller, value in passed_values(scope, root, self.calls)
+                )
 
-    def _domain(self, receiver: ast.expr, at: ast.AST) -> DomainInfo | None:
+    def _domains(
+        self, scope: Scope, receiver: ast.expr, at: ast.AST
+    ) -> Iterator[DomainInfo]:
+        """Yield each domain that ``receiver`` can name, also as a parameter of a function that is called with it."""
+        waiting = [(scope, receiver, at)]
+        seen = set()
+        while waiting:
+            scope, receiver, at = waiting.pop()
+            if receiver in seen:
+                continue
+            seen.add(receiver)
+            info = self._domain(scope, receiver, at)
+            if info is not None:
+                yield info
+            waiting.extend(
+                (caller, value, value)
+                for caller, value in passed_values(scope, receiver, self.calls)
+            )
+
+    def _domain(
+        self, scope: Scope, receiver: ast.expr, at: ast.AST
+    ) -> DomainInfo | None:
         parts = dotted(receiver)
-        if len(parts) == 1 and self.scope.is_local(parts[0], at):
-            path = self.scope.local_import(parts[0], at)
-            module, _, name = (path or "").rpartition(".")
-            file = self.project.resolve_import(self.source.path, module, 0)
-            return self.project.find_domain(file, name) if module and file else None
-        return self.scope.trace(receiver, at)
+        if len(parts) != 1 or not scope.is_local(parts[0], at):
+            return scope.trace(receiver, at)
+        for statement in scope.bindings(parts[0], at):
+            if not isinstance(statement, ast.ImportFrom):
+                continue
+            file = self.project.resolve_import(
+                scope.source.path, statement.module, statement.level
+            )
+            for alias in statement.names:
+                if file and (alias.asname or alias.name) == parts[0]:
+                    return self.project.find_domain(file, alias.name)
+        return None
 
 
 def _root(expression: ast.expr) -> tuple[ast.expr, tuple[str | None, ...]]:
@@ -159,10 +200,7 @@ def _bound_values(statement: ast.stmt, name: str) -> Iterator[ast.expr]:
 def _changes(node: ast.AST) -> Iterator[tuple[ast.expr, ast.expr | None, bool]]:
     """Yield each expression that ``node`` changes, with its new value and whether that joins the old one."""
     if isinstance(node, (ast.Assign, ast.AnnAssign)):
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        for target in targets:
-            if node.value is not None and not isinstance(target, ast.Name):
-                yield target, node.value, False
+        yield from _assigned(node)
     elif isinstance(node, ast.AugAssign):
         # ``|=`` on a name changes the dict that the name shares with the config.
         yield node.target, node.value, True
@@ -175,6 +213,41 @@ def _changes(node: ast.AST) -> Iterator[tuple[ast.expr, ast.expr | None, bool]]:
         and node.func.attr in _MUTATORS
     ):
         yield node.func.value, None, node.func.attr == "update"
+
+
+def _assigned(
+    node: ast.Assign | ast.AnnAssign,
+) -> Iterator[tuple[ast.expr, ast.expr | None, bool]]:
+    """Yield what ``_changes`` yields for each target of an assignment, except a plain name."""
+    if node.value is None:
+        return
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+    for target in targets:
+        for each, value in _unpacked(target, node.value):
+            if not isinstance(each, ast.Name):
+                yield each, value, False
+
+
+def _unpacked(
+    target: ast.expr, value: ast.expr | None
+) -> Iterator[tuple[ast.expr, ast.expr | None]]:
+    """Yield each target that an assignment to ``target`` fills, with its value when the source shows it."""
+    if isinstance(target, ast.Starred):
+        yield from _unpacked(target.value, None)
+    elif isinstance(target, (ast.Tuple, ast.List)):
+        values: list[ast.expr | None] = [None] * len(target.elts)
+        if (
+            isinstance(value, (ast.Tuple, ast.List))
+            and len(value.elts) == len(target.elts)
+            and not any(
+                isinstance(each, ast.Starred) for each in (*target.elts, *value.elts)
+            )
+        ):
+            values = list(value.elts)
+        for each, given in zip(target.elts, values, strict=True):
+            yield from _unpacked(each, given)
+    else:
+        yield target, value
 
 
 def _called(

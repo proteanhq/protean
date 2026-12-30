@@ -1,11 +1,11 @@
 from protean import Aggregate, Domain, Event
-from protean.fields import Auto, Float, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="CorrectingEvents")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 # --8<-- [start:correcting_event]
@@ -15,10 +15,10 @@ class Order(Aggregate):
 
 # Instead, raise a correcting event:
 class OrderTotalCorrected(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    old_total: Float(required=True)
-    new_total: Float(required=True)
-    correction_reason: String(required=True)
+    order_id: str
+    old_total: float
+    new_total: float
+    correction_reason: str
 
 
 # --8<-- [end:correcting_event]

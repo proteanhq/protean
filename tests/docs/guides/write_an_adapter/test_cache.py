@@ -30,7 +30,7 @@ import delegating_cache
 
 from protean.adapters.cache.memory import MemoryCache
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.infra.cache import DEFAULT_TTL
 from protean.infra.registry import caches
 from protean.port.cache import CacheCapabilities
@@ -200,8 +200,8 @@ def test_domain_toml_builds_the_example_adapter(domain):
 
 
 class Summary(Projection, cache="default"):
-    summary_id: Identifier(identifier=True)
-    title: String()
+    summary_id: str = auto(identifier=True)
+    title: str | None = None
 
 
 def test_ttl_from_domain_toml_reaches_get_ttl(tmp_path):

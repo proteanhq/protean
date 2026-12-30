@@ -1,18 +1,20 @@
+from typing import Any
+
 from protean import Aggregate, Domain, Event, Upcaster, apply
-from protean.fields import Float, Identifier, List, String
+from protean.fields import auto, field
 
 domain = Domain(name="ReplayWithUpcasting")
 
 
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 3
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    line_items = List(required=True)
-    subtotal = Float(required=True)
-    tax = Float(required=True)
-    total = Float(required=True)
-    currency = String(required=True)
+    order_id: str
+    customer_id: str
+    line_items: list[Any]
+    subtotal: float
+    tax: float
+    total: float
+    currency: str
 
 
 class UpcastOrderPlacedV1ToV2(
@@ -41,11 +43,11 @@ class UpcastOrderPlacedV2ToV3(
 
 # --8<-- [start:aggregate]
 class Order(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    customer_id = Identifier()
-    items = List()
-    total = Float()
-    currency = String()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    items: list[Any] = field(default_factory=list)
+    total: float | None = None
+    currency: str | None = None
 
     @apply
     def on_order_placed(self, event: OrderPlaced):

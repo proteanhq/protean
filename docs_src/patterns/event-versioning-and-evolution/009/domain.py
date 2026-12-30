@@ -1,29 +1,31 @@
+from typing import Any
+
 from protean import Aggregate, Domain, Event, EventHandler, handle
-from protean.fields import Auto, Boolean, Float, Identifier, List, String
+from protean.fields import auto
 from protean.utils.globals import current_domain
 
 domain = Domain(name="TolerantReader")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True)
-    discount_code: String(default=None)
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
+    discount_code: str | None = None
 
 
 # --8<-- [start:handler]
 class Analytics(Aggregate):
-    order_id: Identifier(required=True)
-    total: Float()
-    channel: String()
-    has_discount: Boolean()
-    currency: String()
+    order_id: str
+    total: float | None = None
+    channel: str | None = None
+    has_discount: bool | None = None
+    currency: str | None = None
 
 
 class AnalyticsEventHandler(

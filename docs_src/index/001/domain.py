@@ -8,15 +8,15 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, String, Text
+from protean.fields import field
 
 domain = Domain()  # (1)!
 
 
 class Post(Aggregate):  # (2)!
-    title: String(max_length=100, required=True)
-    body: Text(required=True)
-    status: String(max_length=20, default="DRAFT")
+    title: str = field(max_length=100)
+    body: str
+    status: str = field(max_length=20, default="DRAFT")
 
     def publish(self):
         self.status = "PUBLISHED"
@@ -24,13 +24,13 @@ class Post(Aggregate):  # (2)!
 
 
 class PostPublished(Event, part_of=Post):  # (4)!
-    post_id: Identifier(required=True)
-    title: String(required=True)
+    post_id: str
+    title: str
 
 
 class PublishPost(Command, part_of=Post):  # (5)!
-    title: String(max_length=100, required=True)
-    body: Text(required=True)
+    title: str = field(max_length=100)
+    body: str
 
 
 class PostCommandHandler(CommandHandler, part_of=Post):  # (6)!

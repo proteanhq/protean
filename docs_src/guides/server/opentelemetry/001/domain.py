@@ -3,7 +3,7 @@ from fastapi import FastAPI
 
 # --8<-- [end:fastapi-import]
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 
 # --8<-- [start:instrument-import]
 from protean.integrations.fastapi import instrument_app
@@ -26,14 +26,14 @@ domain = Domain(
 
 
 class Order(Aggregate):
-    customer = String(required=True)
-    total = Float(required=True)
+    customer: str
+    total: float
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
-    customer = String(required=True)
-    total = Float(required=True)
+    order_id: str = auto(identifier=True)
+    customer: str
+    total: float
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

@@ -2,7 +2,6 @@
 from fastapi import FastAPI
 
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Identifier, String
 from protean.integrations.fastapi import (
     DomainContextMiddleware,
     register_exception_handlers,
@@ -16,12 +15,12 @@ domain = Domain(__file__, name="Ordering")
 
 
 class Order(Aggregate):
-    customer_id = Identifier(required=True)
-    status = String(default="PLACED")
+    customer_id: str
+    status: str = "PLACED"
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id = Identifier(required=True)
+    customer_id: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

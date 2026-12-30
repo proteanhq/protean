@@ -2,31 +2,35 @@
 from datetime import date
 
 from protean import Aggregate, Domain, Entity, Event
-from protean.fields import Date, HasMany, Identifier, String
+from protean.exceptions import ObjectNotFoundError
+from protean.fields import field
 
 domain = Domain()
 
 
 class Patron(Aggregate):
-    name: String(required=True, max_length=50)
-    status: String(choices=["ACTIVE", "INACTIVE"], default="ACTIVE")
-    holds = HasMany("Hold")
+    name: str = field(max_length=50)
+    status: str = field(choices=["ACTIVE", "INACTIVE"], default="ACTIVE")
+    holds: list["Hold"] = field(default_factory=list)
 
     def cancel_hold(self, hold_id):
-        self.get_one_from_holds(id=hold_id).cancel_hold()
+        hold = next((hold for hold in self.holds if hold.id == hold_id), None)
+        if hold is None:
+            raise ObjectNotFoundError(f"No hold with id {hold_id}")
+        hold.cancel_hold()
 
 
 class HoldCanceled(Event, part_of="Patron"):
-    hold_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    patron_id: Identifier(required=True)
-    canceled_on: Date(default=date.today())
+    hold_id: str
+    book_id: str
+    patron_id: str
+    canceled_on: date = field(default_factory=date.today)
 
 
 class Hold(Entity, part_of="Patron"):
-    book_id: Identifier(required=True)
-    status: String(choices=["ACTIVE", "EXPIRED", "CANCELLED"], default="ACTIVE")
-    placed_on: Date(default=date.today())
+    book_id: str
+    status: str = field(choices=["ACTIVE", "EXPIRED", "CANCELLED"], default="ACTIVE")
+    placed_on: date = field(default_factory=date.today)
 
     def cancel_hold(self):
         self.status = "CANCELLED"

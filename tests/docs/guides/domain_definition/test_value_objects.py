@@ -165,8 +165,7 @@ def test_from_dict_rejects_a_balance_dict_with_a_negative_amount():
             {"balance": {"currency": "USD", "amount": D(-1)}, "name": "X"}
         )
 
-    assert "balance.amount" in exc.value.messages
-    assert "amount" not in exc.value.messages
+    assert list(exc.value.messages) == ["amount"]
 
 
 def test_account_refuses_a_balance_dict_with_the_error_the_page_shows():
@@ -252,7 +251,7 @@ def test_value_objects_work_as_dict_keys_and_set_members():
 def test_order_item_vo_mirrors_the_entity_fields():
     example = load_example("guides/domain-definition/value-objects/009/domain.py")
 
-    vo = example.value_object_from_entity(example.OrderItem)
+    vo = example.OrderItemVO
     item = vo(product_name="Pen", quantity=2, internal_notes="fragile")
 
     assert item.id is None
@@ -263,22 +262,21 @@ def test_order_item_vo_mirrors_the_entity_fields():
     assert "quantity" in exc.value.messages
 
 
-def test_generated_vo_does_not_copy_the_entity_max_length():
+def test_vo_and_entity_both_refuse_a_name_over_the_max_length():
     example = load_example("guides/domain-definition/value-objects/009/domain.py")
-    vo = example.value_object_from_entity(example.OrderItem)
 
-    item = vo(product_name="x" * 101, quantity=2)
-
-    assert len(item.product_name) == 101
-    with example.domain.domain_context(), pytest.raises(ValidationError):
+    with pytest.raises(ValidationError) as exc:
+        example.OrderItemVO(product_name="x" * 101, quantity=2)
+    assert list(exc.value.messages) == ["product_name"]
+    with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.OrderItem(product_name="x" * 101, quantity=2)
+    assert list(exc.value.messages) == ["product_name"]
 
 
-def test_custom_vo_has_the_given_name_and_drops_internal_notes():
+def test_payload_vo_leaves_out_internal_notes():
     example = load_example("guides/domain-definition/value-objects/009/domain.py")
 
-    assert example.OrderItemVO.__name__ == "OrderItemPayload"
-    item = example.OrderItemVO(product_name="Pen", quantity=2)
+    item = example.OrderItemPayload(product_name="Pen", quantity=2)
     assert "internal_notes" not in item.to_dict()
 
 

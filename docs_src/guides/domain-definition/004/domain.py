@@ -1,6 +1,6 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 domain.config["databases"] = {
@@ -16,9 +16,9 @@ domain.config["databases"] = {
 
 
 class User(Aggregate, database="archive"):
-    name: String(max_length=30)
-    email: String(required=True)
-    timezone: String(max_length=30)
+    name: str | None = field(max_length=30, default=None)
+    email: str
+    timezone: str | None = field(max_length=30, default=None)
 
 
 # --8<-- [end:full]

@@ -2,7 +2,6 @@ import pytest
 
 from protean import Aggregate, Engine, Event
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Identifier, String
 from protean.utils.eventing import Message
 from tests.docs.support import domain_from_config, load_example
 
@@ -117,7 +116,7 @@ def _outbox_domain(path, folder):
         broker["provider"] = "inline"
 
     class Order(Aggregate):
-        status: String(default="PLACED")
+        status: str = "PLACED"
 
         def ship(self):
             self.status = "SHIPPED"
@@ -126,7 +125,7 @@ def _outbox_domain(path, folder):
     domain.register(Order)
 
     class OrderShipped(Event, part_of=Order, published=True):
-        order_id: Identifier(required=True)
+        order_id: str
 
     domain.register(OrderShipped)
 

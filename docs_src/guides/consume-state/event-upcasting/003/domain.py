@@ -1,28 +1,27 @@
 # --8<-- [start:current]
 from protean import Aggregate, Domain, Event, Upcaster, ValueObject
-from protean.fields import Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto
 
 domain = Domain(name="Customers")
 
 
 class Address(ValueObject):
-    street = String()
-    city = String()
-    state = String()
-    zip_code = String()
+    street: str | None = None
+    city: str | None = None
+    state: str | None = None
+    zip_code: str | None = None
 
 
 class Customer(Aggregate):
-    customer_id = Identifier(identifier=True)
+    customer_id: str = auto(identifier=True)
 
 
 class CustomerRegistered(Event, part_of=Customer):
     __version__ = 3
-    customer_id = Identifier(required=True)
-    first_name = String(required=True)
-    last_name = String()
-    address = ValueObjectField(Address)
+    customer_id: str
+    first_name: str
+    last_name: str | None = None
+    address: Address | None = None
 
 
 # --8<-- [end:current]

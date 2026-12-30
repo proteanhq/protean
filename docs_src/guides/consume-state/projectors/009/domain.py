@@ -1,6 +1,8 @@
+import datetime
+
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import DateTime, Float, Identifier, Integer, String, Text
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -10,10 +12,10 @@ domain.config["event_processing"] = "sync"
 
 
 class Product(Aggregate):
-    name: String(max_length=100, required=True)
-    description: Text()
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
+    name: str = field(max_length=100)
+    description: str | None = None
+    price: float
+    stock_quantity: int = 0
 
     def adjust_stock(self, quantity):
         self.stock_quantity += quantity
@@ -46,38 +48,38 @@ class Product(Aggregate):
 
 
 class ProductAdded(Event, part_of=Product):
-    product_id: Identifier(required=True)
-    name: String(max_length=100, required=True)
-    description: Text(required=True)
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str
+    name: str = field(max_length=100)
+    description: str
+    price: float
+    stock_quantity: int = 0
 
 
 class StockAdjusted(Event, part_of=Product):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    new_stock_quantity: Integer(required=True)
+    product_id: str
+    quantity: int
+    new_stock_quantity: int
 
 
 class ProductInventory(Projection):
     """Projection for product inventory data optimized for querying."""
 
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    description: Text(required=True)
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
-    last_updated: DateTime()
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    description: str
+    price: float
+    stock_quantity: int = 0
+    last_updated: datetime.datetime | None = None
 
 
 class ProductCatalog(Projection):
     """Projection for product catalog data optimized for browsing."""
 
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    description: Text(required=True)
-    price: Float(required=True)
-    in_stock: String(choices=["YES", "NO"], default="YES")
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    description: str
+    price: float
+    in_stock: str = field(choices=["YES", "NO"], default="YES")
 
 
 class ProductInventoryProjector(

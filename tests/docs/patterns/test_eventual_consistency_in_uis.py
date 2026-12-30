@@ -5,7 +5,6 @@ from fastapi.testclient import TestClient
 from protean import Aggregate, Engine, Event, EventHandler, handle
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Identifier, String
 from tests.docs.support import (
     domain_from_config,
     load_example,
@@ -128,7 +127,7 @@ def _handled_after_commit(domain):
     handled = []
 
     class Order(Aggregate):
-        status: String(default="PLACED")
+        status: str = "PLACED"
 
         def place(self):
             self.raise_(OrderPlaced(order_id=self.id))
@@ -136,7 +135,7 @@ def _handled_after_commit(domain):
     domain.register(Order)
 
     class OrderPlaced(Event, part_of=Order):
-        order_id: Identifier(required=True)
+        order_id: str
 
     domain.register(OrderPlaced)
 

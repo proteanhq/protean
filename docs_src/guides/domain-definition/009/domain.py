@@ -2,8 +2,7 @@
 from protean import Aggregate, ValueObject
 from protean.domain import Domain
 from protean.exceptions import ValidationError
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -40,13 +39,13 @@ class Email(ValueObject):
     """
 
     # This is the external facing data attribute
-    address: String(max_length=254, required=True, validators=[EmailValidator()])
+    address: str = field(max_length=254, validators=[EmailValidator()])
 
 
 class User(Aggregate):
-    email = ValueObjectField(Email)
-    name: String(max_length=30)
-    timezone: String(max_length=30)
+    email: Email | None = None
+    name: str | None = field(max_length=30, default=None)
+    timezone: str | None = field(max_length=30, default=None)
 
 
 # --8<-- [end:full]

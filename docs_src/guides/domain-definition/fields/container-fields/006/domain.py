@@ -4,18 +4,18 @@ domain = Domain(name="Customers")
 
 
 # --8<-- [start:dict_of_value_objects]
-from protean.fields import Dict, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Address(ValueObject):
-    street: String(max_length=100)
-    city: String(max_length=25)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=25, default=None)
 
 
 class Customer(Aggregate):
-    name: String(max_length=50)
-    addresses: Dict(value_type=ValueObjectField(Address))  # {"home": Address(...), ...}
+    name: str | None = field(max_length=50, default=None)
+    # {"home": Address(...), ...}
+    addresses: dict[str, Address] = field(default_factory=dict)
 
 
 # --8<-- [end:dict_of_value_objects]

@@ -1,3 +1,4 @@
+import datetime
 from enum import Enum
 
 from protean import Aggregate, Domain
@@ -20,20 +21,20 @@ from typing import ClassVar
 
 from protean import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, DateTime, Identifier, String
+from protean.fields import auto
 
 
 class Order(Aggregate):
-    order_id = Auto(identifier=True)
-    customer_id = Identifier(required=True)
-    status = String(choices=OrderStatus, default=OrderStatus.DRAFT.value)
-    tracking_number = String()
-    shipped_at = DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    status: OrderStatus = OrderStatus.DRAFT
+    tracking_number: str | None = None
+    shipped_at: datetime.datetime | None = None
 
     TERMINAL_STATES: ClassVar[set[str]] = {
-        OrderStatus.DELIVERED.value,
-        OrderStatus.CANCELLED.value,
-        OrderStatus.REFUNDED.value,
+        OrderStatus.DELIVERED,
+        OrderStatus.CANCELLED,
+        OrderStatus.REFUNDED,
     }
 
     @invariant.pre
@@ -41,13 +42,17 @@ class Order(Aggregate):
         """Safety net: no mutations allowed on orders in terminal states."""
         if self.status in self.TERMINAL_STATES:
             raise ValidationError(
-                {"status": [f"Order in '{self.status}' status cannot be modified"]}
+                {
+                    "status": [
+                        f"Order in '{self.status.value}' status cannot be modified"
+                    ]
+                }
             )
 
     @invariant.post
     def shipped_order_must_have_tracking(self):
         """A shipped order must always have a tracking number."""
-        if self.status == OrderStatus.SHIPPED.value and not self.tracking_number:
+        if self.status == OrderStatus.SHIPPED and not self.tracking_number:
             raise ValidationError(
                 {"tracking_number": ["Shipped orders must have a tracking number"]}
             )
@@ -55,7 +60,7 @@ class Order(Aggregate):
     @invariant.post
     def shipped_order_must_have_timestamp(self):
         """A shipped order must always have a shipped_at timestamp."""
-        if self.status == OrderStatus.SHIPPED.value and not self.shipped_at:
+        if self.status == OrderStatus.SHIPPED and not self.shipped_at:
             raise ValidationError(
                 {"shipped_at": ["Shipped orders must have a shipped_at timestamp"]}
             )

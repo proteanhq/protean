@@ -7,18 +7,18 @@ from protean import (
     current_domain,
 )
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Auto, Boolean, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="OptimisticConcurrencyPreferences")
 
 
 # --8<-- [start:aggregate]
 class UserPreferences(Aggregate):
-    user_id: Auto(identifier=True)
-    theme: String(default="light")
-    language: String(default="en")
-    notifications_enabled: Boolean(default=True)
-    sidebar_collapsed: Boolean(default=False)
+    user_id: str = auto(identifier=True)
+    theme: str = "light"
+    language: str = "en"
+    notifications_enabled: bool = True
+    sidebar_collapsed: bool = False
 
     def update_theme(self, theme: str) -> None:
         self.theme = theme
@@ -43,13 +43,13 @@ class UserPreferences(Aggregate):
 
 
 class ThemeUpdated(Event, part_of=UserPreferences):
-    user_id: Identifier(required=True)
-    theme: String(required=True)
+    user_id: str
+    theme: str
 
 
 class NotificationsToggled(Event, part_of=UserPreferences):
-    user_id: Identifier(required=True)
-    enabled: Boolean(required=True)
+    user_id: str
+    enabled: bool
 
 
 # --8<-- [start:service]

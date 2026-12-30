@@ -1,14 +1,13 @@
 from protean import Aggregate, Domain, invariant
 from protean.exceptions import ValidationError
-from protean.fields import String
 
 domain = Domain(name="ValidationOnUser")
 
 
 # --8<-- [start:user]
 class User(Aggregate):
-    email: String(required=True)
-    phone: String()
+    email: str
+    phone: str | None = None
 
     @invariant.post
     def email_must_be_valid(self):

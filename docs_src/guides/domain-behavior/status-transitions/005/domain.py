@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain
-from protean.fields import Status
+from protean.fields import field
 
 domain = Domain()
 
@@ -21,21 +21,19 @@ class FulfillmentStatus(Enum):
 
 
 class Order(Aggregate):
-    payment = Status(
-        PaymentStatus,
-        default="PENDING",
+    payment: PaymentStatus = field(
         transitions={
             PaymentStatus.PENDING: [PaymentStatus.PAID],
             PaymentStatus.PAID: [PaymentStatus.REFUNDED],
         },
+        default=PaymentStatus.PENDING,
     )
-    fulfillment = Status(
-        FulfillmentStatus,
-        default="UNFULFILLED",
+    fulfillment: FulfillmentStatus = field(
         transitions={
             FulfillmentStatus.UNFULFILLED: [FulfillmentStatus.FULFILLED],
             FulfillmentStatus.FULFILLED: [FulfillmentStatus.RETURNED],
         },
+        default=FulfillmentStatus.UNFULFILLED,
     )
 
 

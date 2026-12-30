@@ -1,7 +1,7 @@
 from enum import Enum
 
 from protean import Aggregate, Domain
-from protean.fields import Status
+from protean.fields import field
 
 domain = Domain()
 
@@ -17,9 +17,7 @@ class OrderStatus(Enum):
 
 # --8<-- [start:idempotent]
 class Order(Aggregate):
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
+    status: OrderStatus = field(
         transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
             OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
@@ -28,6 +26,7 @@ class Order(Aggregate):
             # CANCELLED is idempotent: re-entry is explicitly allowed
             OrderStatus.CANCELLED: [OrderStatus.CANCELLED],
         },
+        default=OrderStatus.DRAFT,
     )
 
 

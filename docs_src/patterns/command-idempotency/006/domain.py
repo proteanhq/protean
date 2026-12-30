@@ -8,17 +8,17 @@ from protean import (
     EventHandler,
     handle,
 )
-from protean.fields import Float, Identifier, List, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Transfers")
 
 
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    balance: Float(default=0.0)
-    debited_transfers: List(content_type=String)
-    credited_transfers: List(content_type=String)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    debited_transfers: list[str] = field(default_factory=list)
+    credited_transfers: list[str] = field(default_factory=list)
 
     def debit(self, amount: float, transfer_id: str, to_account: str) -> None:
         # The source account remembers which transfers it has sent, so a
@@ -46,17 +46,17 @@ class Account(Aggregate):
 
 
 class MoneyDebited(Event, part_of=Account):
-    transfer_id: Identifier(required=True)
-    from_account: Identifier(required=True)
-    to_account: Identifier(required=True)
-    amount: Float(required=True)
+    transfer_id: str
+    from_account: str
+    to_account: str
+    amount: float
 
 
 class TransferMoney(Command, part_of=Account):
-    transfer_id: Identifier(identifier=True)
-    from_account: String(required=True)
-    to_account: String(required=True)
-    amount: Float(required=True)
+    transfer_id: str = field(identifier=True)
+    from_account: str
+    to_account: str
+    amount: float
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

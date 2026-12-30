@@ -45,9 +45,8 @@ In [2]: account.account_type = "CHECKING"
 ValidationError: {'account_type': ["Input should be 'SAVINGS' or 'CURRENT'"]}
 ```
 
-Every Protean field also has options that help constrain the field value.
-For example, we can specify that the field is mandatory with the `required`
-option and stores a unique value with the `unique` option.
+`field()` also takes options that constrain the field value. For example,
+`unique=True` declares that no two stored elements hold the same value.
 
 [Field arguments](../../reference/fields/arguments.md) defines these options,
 along with `identifier` and `choices`.
@@ -57,8 +56,8 @@ along with `identifier` and `choices`.
     element is persisted.
 
 
-Since `Account.account_number` was declared `required` earlier, skipping it
-will throw an exception:
+`Account.account_number` is annotated `int` and has no default, so leaving it
+out raises an exception:
 
 ```shell hl_lines="5"
 In [5]: account = Account(
@@ -73,13 +72,10 @@ A full list of field types and their options is available in the
 
 ## In-built Validations
 
-Many field classes in Protean come pre-equipped with basic validations, like
-length and value.
+`field()` takes basic validations, like length and value.
 
-For example, `Integer` fields have `min_value` and `max_value` validators,
-while `String` fields have `min_length` and `max_length` validators. These
-validators are typically activated by supplying them as a parameter during
-field initialization.
+For example, `int` fields take `min_value` and `max_value`, and `str` fields take
+`min_length` and `max_length`. Pass each rule as an argument of `field()`.
 
 ```python hl_lines="8-9"
 --8<-- "guides/domain-behavior/004/domain.py:full"

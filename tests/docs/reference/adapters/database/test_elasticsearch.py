@@ -1,7 +1,6 @@
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields import String
 from tests.docs.support import DOCS_SRC, load_example
 from tests.shared import ELASTICSEARCH_PORT, ELASTICSEARCH_URI, provider_adapter
 
@@ -52,7 +51,7 @@ def _domain_from(config_text, tmp_path, monkeypatch):
     domain = Domain(root_path=str(tmp_path), name="Search")
 
     class Person(Aggregate, database="search"):
-        name: String()
+        name: str | None = None
 
     domain.register(Person)
 

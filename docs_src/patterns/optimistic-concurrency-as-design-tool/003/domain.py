@@ -8,7 +8,7 @@ from protean import (
     current_domain,
 )
 from protean.exceptions import ExpectedVersionError, ValidationError
-from protean.fields import Auto, HasMany, Identifier, Integer
+from protean.fields import auto, field
 
 domain = Domain(name="OptimisticConcurrencySharedCart")
 
@@ -17,15 +17,15 @@ MAX_RETRIES = 3
 
 # --8<-- [start:aggregate]
 class CartItem(Entity, part_of="SharedCart"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True, min_value=1)
+    product_id: str
+    quantity: int = field(min_value=1)
 
 
 class SharedCart(Aggregate):
-    cart_id: Auto(identifier=True)
-    team_id: Identifier(required=True)
-    items = HasMany(CartItem)
-    max_items: Integer(default=50)
+    cart_id: str = auto(identifier=True)
+    team_id: str
+    items: list[CartItem] = field(via="shared_cart_cart_id", default_factory=list)
+    max_items: int = 50
 
     def add_item(self, product_id: str, quantity: int) -> None:
         """Add an item to the shared cart."""
@@ -47,7 +47,7 @@ class SharedCart(Aggregate):
                 {"items": [f"Cart cannot exceed {self.max_items} items"]}
             )
 
-        self.add_items(
+        self.items.append(
             CartItem(
                 product_id=product_id,
                 quantity=quantity,
@@ -66,15 +66,15 @@ class SharedCart(Aggregate):
 
 
 class CartItemAdded(Event, part_of=SharedCart):
-    cart_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    cart_id: str
+    product_id: str
+    quantity: int
 
 
 class CartItemUpdated(Event, part_of=SharedCart):
-    cart_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    new_quantity: Integer(required=True)
+    cart_id: str
+    product_id: str
+    new_quantity: int
 
 
 # --8<-- [start:service]

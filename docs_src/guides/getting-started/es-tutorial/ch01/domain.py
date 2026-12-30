@@ -1,7 +1,7 @@
 # --8<-- [start:full]
 # --8<-- [start:domain]
 from protean import Aggregate, Domain, Event, apply
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 
 domain = Domain(name="fidelis")
 # --8<-- [end:domain]
@@ -9,19 +9,19 @@ domain = Domain(name="fidelis")
 
 # --8<-- [start:event]
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_id: str
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 # --8<-- [end:event]
 # --8<-- [start:aggregate]
 class Account(Aggregate, event_sourced=True):
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
 
     @classmethod
     def open(cls, account_number: str, holder_name: str, opening_deposit: float):

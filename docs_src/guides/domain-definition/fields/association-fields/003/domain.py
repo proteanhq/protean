@@ -1,18 +1,17 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany, Reference, String
+from protean.fields import field
 
 domain = Domain(name="Blog")
 
 
 # --8<-- [start:explicit_reference]
+class Comment(Entity, part_of="Post"):
+    content: str | None = field(max_length=500, default=None)
+
+
 class Post(Aggregate):
-    title: String(max_length=100)
-    comments = HasMany("Comment")
-
-
-class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
-    post = Reference(Post)  # Explicit reference field
+    title: str | None = field(max_length=100, default=None)
+    comments: list[Comment] = field(default_factory=list)
 
 
 # --8<-- [end:explicit_reference]

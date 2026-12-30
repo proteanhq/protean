@@ -4,13 +4,13 @@ import uuid
 
 import pytest
 
-from protean import Aggregate, Domain, Event
+from protean import Aggregate, Domain, Event, fields
 from protean.exceptions import (
     ConfigurationError,
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import Auto, Identifier, String, auto, field
+from protean.fields import Auto, Identifier, auto, field
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -18,15 +18,15 @@ TEXT = "9cf4ddc4-2919-4021-bd1a-c8083b5fdda7"
 
 
 class Person(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class WithAuto(Aggregate):
-    ref: Auto(identifier=True)
+    ref = fields.Auto(identifier=True)
 
 
 class WithIdentifier(Aggregate):
-    ref: Identifier(identifier=True)
+    ref = fields.Identifier(identifier=True)
 
 
 class AutoStr(Aggregate):
@@ -168,10 +168,13 @@ def test_an_id_passed_outside_a_domain_context_keeps_its_value(make_domain):
 
 def test_a_plain_identifier_holds_none(make_domain):
     class Order(Aggregate):
-        customer_id: Identifier()
+        customer_id = fields.Identifier()
+        supplier_id: str | None = None
 
     with make_domain("string", Order).domain_context():
-        assert Order().customer_id is None
+        order = Order()
+        assert order.customer_id is None
+        assert order.supplier_id is None
 
 
 @pytest.mark.parametrize(
@@ -213,8 +216,8 @@ def test_two_identifier_fields_are_rejected():
     with pytest.raises(NotSupportedError) as exc:
 
         class Order(Aggregate):
-            order_id = Auto(identifier=True)
-            customer_id = Identifier(identifier=True)
+            order_id: str = auto(identifier=True)
+            customer_id: str = auto(identifier=True)
 
     message = (
         "Multiple identifier fields found in entity Order. "
@@ -225,7 +228,7 @@ def test_two_identifier_fields_are_rejected():
 
 def test_a_function_on_an_auto_field_does_not_satisfy_the_domain_strategy():
     class Order(Aggregate):
-        order_id = Auto(identifier=True, identity_function=lambda: "A-1")
+        order_id = fields.Auto(identifier=True, identity_function=lambda: "A-1")
 
     domain = Domain(name="Orders", config={"identity_strategy": "function"})
     try:
@@ -236,11 +239,25 @@ def test_a_function_on_an_auto_field_does_not_satisfy_the_domain_strategy():
         domain.close()
 
 
-def test_an_auto_field_without_any_function_raises_when_it_generates(make_domain):
+def test_an_old_auto_field_without_any_function_raises_when_it_generates(make_domain):
     class Order(Aggregate):
-        order_id = Auto(identifier=True, identity_strategy="function")
+        order_id = fields.Auto(identifier=True, identity_strategy="function")
 
     with make_domain("string", Order).domain_context():
+        assert Order(order_id="A-1").order_id == "A-1"
+        with pytest.raises(ConfigurationError, match="Identity function is invalid"):
+            Order()
+
+
+def test_an_auto_field_without_any_function_raises_when_it_generates(make_domain):
+    class Order(Aggregate):
+        order_id: str = auto(identifier=True)
+
+    domain = make_domain("string", Order)
+    # init() refuses this strategy with no function, so set it after init().
+    domain.config["identity_strategy"] = "function"
+
+    with domain.domain_context():
         assert Order(order_id="A-1").order_id == "A-1"
         with pytest.raises(ConfigurationError, match="Identity function is invalid"):
             Order()

@@ -9,18 +9,18 @@ from datetime import UTC, datetime
 
 from protean import current_domain
 from protean.core.application_service import use_case
-from protean.fields import Auto, DateTime, Identifier, String
+from protean.fields import auto, field
 
 # --- Domain elements ---
 
 
 class User(Aggregate):
-    user_id: Auto(identifier=True)
-    email: String(required=True, max_length=255)
-    name: String(required=True, max_length=100)
-    password_hash: String(max_length=255)
-    status: String(default="pending")
-    registered_at: DateTime()
+    user_id: str = auto(identifier=True)
+    email: str = field(max_length=255)
+    name: str = field(max_length=100)
+    password_hash: str | None = field(max_length=255, default=None)
+    status: str = "pending"
+    registered_at: datetime | None = None
 
     def register(self, password: str) -> None:
         """Complete the registration process."""
@@ -43,9 +43,9 @@ class User(Aggregate):
 
 
 class UserRegistered(Event, part_of=User):
-    user_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True)
+    user_id: str
+    email: str
+    name: str
 
 
 # --- Application Service ---

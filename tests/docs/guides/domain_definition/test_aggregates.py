@@ -170,7 +170,7 @@ def test_saved_post_lists_its_comments_in_to_dict():
         example.publishing.repository_for(example.Post).add(post)
 
     data = post.to_dict()
-    assert list(data) == ["title", "created_at", "id", "stats", "comments", "_version"]
+    assert list(data) == ["title", "created_at", "stats", "comments", "id", "_version"]
     assert data["stats"] is None
     assert data["_version"] == 0
     assert [list(c) for c in data["comments"]] == [["content", "added_at", "id"]] * 2

@@ -48,10 +48,11 @@ Notice that:
 
 - `Book` inherits from `Aggregate`, and `domain.init()` registers it with the
   domain.
-- **Fields** define the aggregate's data. `String` and `Float` are two of
-  the many field types Protean provides.
-- `required=True` means the field must be present when creating a `Book`.
-  `max_length` constrains the string length.
+- **Fields** define the aggregate's data. Each annotation, such as `str` or
+  `float`, states the type of a field.
+- `title` and `author` have no default, so they must be present when creating a
+  `Book`. `isbn` and `price` default to `None`. `max_length` constrains the
+  string length.
 - Every aggregate automatically gets an `id` field, a unique identifier
   generated for you.
 

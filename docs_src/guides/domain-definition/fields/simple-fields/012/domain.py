@@ -1,7 +1,7 @@
 from enum import Enum
 
 from protean import Aggregate, Domain
-from protean.fields import Status
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
@@ -17,9 +17,7 @@ class OrderStatus(Enum):
 
 # --8<-- [start:transitions]
 class Order(Aggregate):
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
+    status: OrderStatus = field(
         transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
             OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
@@ -27,6 +25,7 @@ class Order(Aggregate):
             OrderStatus.SHIPPED: [OrderStatus.DELIVERED],
             # DELIVERED and CANCELLED are terminal: absent from keys
         },
+        default=OrderStatus.DRAFT,
     )
 
 

@@ -41,15 +41,15 @@ from protean import (
     handle,
     on,
 )
-from protean.fields import Identifier, String, Text
+from protean.fields import auto, field
 
 domain = Domain()
 
 
 class Post(Aggregate):
-    title: String(max_length=100, required=True)
-    body: Text(required=True)
-    status: String(max_length=20, default="DRAFT")
+    title: str = field(max_length=100)
+    body: str
+    status: str = field(max_length=20, default="DRAFT")
 
     def publish(self):
         self.status = "PUBLISHED"
@@ -57,13 +57,13 @@ class Post(Aggregate):
 
 
 class PostPublished(Event, part_of=Post):
-    post_id: Identifier(required=True)
-    title: String(required=True)
+    post_id: str
+    title: str
 
 
 class PublishPost(Command, part_of=Post):
-    title: String(max_length=100, required=True)
-    body: Text(required=True)
+    title: str = field(max_length=100)
+    body: str
 
 
 class PostCommandHandler(CommandHandler, part_of=Post):
@@ -84,8 +84,8 @@ class PostEventHandler(EventHandler, part_of=Post):
 class PublishedPostsFeed(Projection):
     """A read-optimized feed of published posts."""
 
-    post_id: Identifier(identifier=True, required=True)
-    title: String(max_length=100, required=True)
+    post_id: str = auto(identifier=True)
+    title: str = field(max_length=100)
 
 
 class PublishedPostsFeedProjector(

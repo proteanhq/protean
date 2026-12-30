@@ -1,5 +1,4 @@
 from protean import Domain, ValueObject
-from protean.fields import DateTime, Float
 
 domain = Domain(name="Scheduling")
 
@@ -9,9 +8,9 @@ from datetime import datetime
 
 
 class Duration(ValueObject):
-    start: DateTime(required=True)
-    end: DateTime(required=True)
-    total_seconds: Float()
+    start: datetime
+    end: datetime
+    total_seconds: float | None = None
 
     @classmethod
     def between(

@@ -85,7 +85,8 @@ ecosystem.
 
 ## Why three definition styles
 
-Protean supports three ways to define fields:
+Protean supports three ways to define fields. The example declares each field in
+the [plain type style](#plain-type-style):
 
 ```python
 # fragment

@@ -1,49 +1,44 @@
+import datetime
+from typing import Any
+
 from protean import Aggregate, Domain, Event
-from protean.fields import (
-    Auto,
-    DateTime,
-    Float,
-    Identifier,
-    Integer,
-    List,
-    String,
-)
+from protean.fields import auto
 
 domain = Domain(name="DeltaEvents")
 
 
 # --8<-- [start:delta_events]
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
+    order_id: str = auto(identifier=True)
+    customer_id: str
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_name: String(required=True)
-    customer_email: String(required=True)
-    items: List(required=True)
-    total: Float(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str
+    customer_id: str
+    customer_name: str
+    customer_email: str
+    items: list[Any]
+    total: float
+    placed_at: datetime.datetime
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_email: String(required=True)
-    tracking_number: String(required=True)
-    carrier: String(required=True)
-    shipped_at: DateTime(required=True)
+    order_id: str
+    customer_id: str
+    customer_email: str
+    tracking_number: str
+    carrier: str
+    shipped_at: datetime.datetime
 
 
 class OrderItemAdded(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    product_name: String(required=True)
-    quantity: Integer(required=True)
-    unit_price: Float(required=True)
-    new_total: Float(required=True)
+    order_id: str
+    product_id: str
+    product_name: str
+    quantity: int
+    unit_price: float
+    new_total: float
 
 
 # --8<-- [end:delta_events]
