@@ -519,11 +519,11 @@ def _has_item_floor(spec: FieldSpec) -> bool:
 
 @dataclass(eq=False)
 class _LateTimeCheck:
-    """Field metadata that marks a ``List`` whose item type did not resolve at class creation.
+    """Field metadata that marks a type that is or holds a string or a ``type`` statement that does not evaluate at class creation.
 
     ``Domain.init()`` replaces it with the check for an aware ``time`` when the
-    type is or holds a ``time``. ``replaced_default`` is the plain value that
-    replaced the default of an inherited field.
+    resolved type is or holds a ``time``. ``replaced_default`` is the plain
+    value that replaced the default of an inherited field.
     """
 
     replaced_default: Any = _UNSET
