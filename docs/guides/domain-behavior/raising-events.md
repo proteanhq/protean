@@ -147,7 +147,7 @@ Key points for ES aggregates:
   `IncorrectUsageError`, on the aggregate and on each of its entities. So does
   an in-place change to a list, dict or set field, such as `append()` or
   `add()`. An `add_<field>()` or `remove_<field>()` call outside a handler
-  raises it too, and so does a list call that changes a `HasMany` field.
+  raises it too, and so does a list call that changes a `list[Child]` field.
 - `raise_()` wraps the `@apply` call inside `atomic_change()`, so
   **invariants are checked** before and after the state change.
 - Every event raised **must** have a corresponding `@apply` handler.
@@ -204,8 +204,9 @@ A state-stored aggregate gets a fact event when the repository saves:
 - a new aggregate
 - a change to the aggregate's own fields
 - a change to the fields of a child entity
-- a `HasOne` child that is set, replaced or cleared
-- a `HasMany` child that is added or removed, or a new list assigned to the field
+- a single child entity that is set, replaced or cleared
+- a child entity that is added to a list or removed from it, or a new list assigned to
+  the field
 
 A change to a child counts at any depth. A save that holds several of these
 changes raises one fact event. A save with none of them raises no fact event,
@@ -213,7 +214,7 @@ unless an earlier `add()` of the same object stored the aggregate's row and fail
 before it raised the fact event.
 
 The repository raises the event after it saves the child entities. The event
-holds the same `auto_now`, `auto_now_add` and `timestamp(on="save")` values for
+holds the same `timestamp()` values for
 each child as the stored rows.
 
 The event name has the format `<AggregateName>FactEvent`. The stream name is

@@ -234,8 +234,8 @@ guard before it builds the Layer 2 `Money` value object.
 
 | Validation Type | Layer | Location | Example |
 |----------------|-------|----------|---------|
-| Required fields | 1 | Field declaration | `name = String(required=True)` |
-| Type constraints | 1 | Field declaration | `age = Integer(min_value=0)` |
+| Required fields | 1 | Field declaration | `name: str` |
+| Type constraints | 1 | Field declaration | `age: int = field(min_value=0)` |
 | Format patterns | 2 | Value object invariant | `Email` format check |
 | Internal consistency | 2 | Value object invariant | `DateRange` end > start |
 | Currency validity | 2 | Value object invariant | `Money` valid currency |
@@ -257,7 +257,8 @@ guard before it builds the Layer 2 `Money` value object.
 # fragment
 # Anti-pattern: business rule encoded as a field constraint
 class Order:
-    discount_percent: Float(max_value=50.0)  # "Max 50% discount" is a business rule
+    # "Max 50% discount" is a business rule
+    discount_percent: float | None = field(max_value=50.0, default=None)
 ```
 
 This embeds a business rule in the field definition. When the business changes
@@ -274,7 +275,7 @@ business rule layer. Use an invariant instead:
 # fragment
 # Anti-pattern: email validated in both VO and aggregate
 class Email(ValueObject):
-    address: String(required=True)
+    address: str
 
     @invariant.post
     def must_be_valid(self):
@@ -283,7 +284,7 @@ class Email(ValueObject):
 
 
 class User(Aggregate):
-    email = ValueObjectField(Email, required=True)
+    email: Email
 
     @invariant.post
     def email_must_be_valid(self):
@@ -349,7 +350,7 @@ layers so each layer protects its own concerns.
 
 | Layer | What | Where | When | Example |
 |-------|------|-------|------|---------|
-| 1 - Field | Type, format, range, required | Field declarations | At construction/assignment | `String(max_length=200)` |
+| 1 - Field | Type, format, range, required | Field declarations | At construction/assignment | `title: str = field(max_length=200)` |
 | 2 - Value Object | Concept-level rules | VO invariants | At VO construction | Email format, Money non-negative |
 | 3 - Aggregate | Business rules | Aggregate invariants | After methods/mutations | Discount < total, must have items |
 | 4 - Handler | Context, auth, cross-aggregate | Handlers/services | Before aggregate method call | Authorization, time-based rules |

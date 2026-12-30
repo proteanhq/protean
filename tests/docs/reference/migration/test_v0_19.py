@@ -40,7 +40,7 @@ from protean.exceptions import (
     TransactionError,
     ValidationError,
 )
-from protean.fields import Float, auto, field
+from protean.fields import auto, field
 from protean.infra import EventStore
 from protean.port.event_store import EventStorePort
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
@@ -532,7 +532,8 @@ def _unique_field_on_an_event_sourced_aggregate() -> None:
 
 
 def _infinite_bound() -> None:
-    Float(max_value=float("inf"))
+    class Product(Aggregate):
+        price: float = field(max_value=float("inf"))
 
 
 def _unused_identity_function() -> None:
@@ -1327,6 +1328,90 @@ class TestExactDecimalsOnSqlite:
         assert [invoice.id for invoice in by_fee] == ["1"]
 
 
+class TestChangeADecimalIdentifierToStr:
+    """The code that writes the new link into each child document."""
+
+    @pytest.fixture
+    def write_links(self, monkeypatch):
+        """Return a function that runs the guide's code on in-memory indexes."""
+        (code,) = (
+            block
+            for block in re.findall(
+                r"^    ```python\n(.*?)^    ```$",
+                _section("### Change a `Decimal` identifier to `str`"),
+                re.MULTILINE | re.DOTALL,
+            )
+            if 'index="rate_tier"' in block
+        )
+
+        def run(indexes: dict[str, dict[str, dict[str, Any]]]) -> None:
+            def scan(client, index):
+                for document_id, source in list(indexes[index].items()):
+                    yield {"_id": document_id, "_source": dict(source)}
+
+            def update(index, id, doc, refresh):
+                indexes[index][id].update(doc)
+
+            client = types.SimpleNamespace(update=update)
+            provider = types.SimpleNamespace(get_connection=lambda: client)
+            monkeypatch.setattr("elasticsearch.helpers.scan", scan)
+            monkeypatch.setattr(
+                "protean.current_domain",
+                types.SimpleNamespace(databases={"default": provider}),
+            )
+            exec(textwrap.dedent(code), {})
+
+        return run
+
+    def test_each_child_gets_the_text_of_its_parent(self, write_links):
+        indexes = {
+            "exchange_rate": {"1.10": {"value": 1.1}, "2": {"value": 2.0}},
+            "rate_tier": {
+                "a": {"exchange_rate_value": 1.1},
+                "b": {"exchange_rate_value": 2.0},
+                "orphan": {"exchange_rate_value": 9.5},
+            },
+        }
+
+        write_links(indexes)
+
+        assert indexes["rate_tier"] == {
+            "a": {"exchange_rate_value": "1.10"},
+            "b": {"exchange_rate_value": "2"},
+            "orphan": {"exchange_rate_value": 9.5},
+        }
+
+    def test_an_ambiguous_link_stops_the_code_before_any_write(self, write_links):
+        tiers = {
+            "a": {"exchange_rate_value": 2.0},
+            "b": {"exchange_rate_value": 1.1},
+        }
+        indexes = {
+            "exchange_rate": {
+                "1.10": {"value": 1.1},
+                "1.1": {"value": 1.1},
+                "2": {"value": 2.0},
+            },
+            "rate_tier": tiers,
+        }
+
+        with pytest.raises(ValueError, match=r"\{'b': \['1\.10', '1\.1'\]\}"):
+            write_links(indexes)
+
+        assert tiers == {
+            "a": {"exchange_rate_value": 2.0},
+            "b": {"exchange_rate_value": 1.1},
+        }
+
+        tiers["b"]["exchange_rate_value"] = "1.10"
+        write_links(indexes)
+
+        assert tiers == {
+            "a": {"exchange_rate_value": "2"},
+            "b": {"exchange_rate_value": "1.10"},
+        }
+
+
 class TestReplaceAUniqueDict:
     HEADING = "\n## Replace a unique dict field in an existing table\n"
 
@@ -1487,25 +1572,38 @@ class TestPageShape:
             or any(declared_ids(cell) for cell in _cells(row)[1:])
         ] == []
 
-    # Rows whose label changed after the id was published. The id stays, so
+    # Rows whose label changed after the id was published, by id. The id stays, so
     # links keep resolving.
     RENAMED = {
-        "basedatabase-is-removed-domaindatabasesname-returns-a-database-service",
-        "basebroker-is-removed-broker-adapters-implement-brokerport",
-        "baseeventstore-is-removed-event-store-adapters-implement-eventstoreport",
-        "deleting-an-absent-cache-or-provider-raises-keyerror",
-        "a-providers-_raw-is-now-raw-on-rawqueryproviderport",
+        "basedatabase-is-removed-domaindatabasesname-returns-a-database-service": "`BaseDatabase` is removed, and `domain.databases[name]` returns a `Database` service",
+        "basebroker-is-removed-broker-adapters-implement-brokerport": "`BaseBroker` is removed, and broker adapters implement `BrokerPort`",
+        "baseeventstore-is-removed-event-store-adapters-implement-eventstoreport": "`BaseEventStore` is removed, and event store adapters implement `EventStorePort`",
+        "deleting-an-absent-cache-or-provider-raises-keyerror": "Deleting an absent cache or database raises `KeyError`",
+        "a-providers-_raw-is-now-raw-on-rawqueryproviderport": "A provider's `_raw()` is now `raw()` on `RawQueryDatabasePort`",
+        "a-loaded-hasone-child-is-unchanged": "A loaded single child is unchanged",
+        "adding-or-removing-a-hasmany-child-advances-the-version": "Adding or removing a child of a list field advances the version",
+        "a-custom-set-field-refuses-a-list-item-that-json-cannot-hold": "A set field refuses a converted item that JSON cannot hold",
+        "a-childs-reference-to-its-parent-must-carry-the-parents-name-and-link": "A child leaves the link to its parent to the parent's field",
+        "a-hasmany-field-records-changes-to-its-list": "A child list field records changes to its list",
+        "a-child-moved-to-an-occupied-hasone-field-replaces-the-child-there": "A child moved to an occupied single child field replaces the child there",
+        "a-new-hasone-object-with-the-stored-identity-replaces-the-stored-child": "A new object with the stored identity replaces the stored child in a single child field",
+        "a-new-hasmany-object-with-a-removed-childs-identity-replaces-the-stored-child": "A new object with a removed child's identity replaces the stored child in a child list",
+        "an-empty-hasone-field-of-an-event-sourced-aggregate-reads-none": "An empty single child field of an event-sourced aggregate reads `None`",
+        "a-status-transition-map-refuses-a-state-outside-its-enum": "A transition map refuses a state outside its Enum",
+        "a-validators-valueerror-on-a-valueobject-or-reference-field-is-reported-under-the-field-name": "A validator's `ValueError` on a value object field is reported under the field name",
+        "a-reference-field-raises-for-an-object-of-the-wrong-class": "A child's parent field raises for an object of the wrong class",
+        "a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys": "A dict passed to `from_dict` for a child entity gets dotted error keys",
     }
 
     def test_each_row_id_is_the_slug_of_its_label(self):
         """Two rows that swap ids send each link to the other change."""
-        mismatched = set()
+        mismatched = {}
         for row in _rows():
             label = _cells(row)[0]
             (row_id,) = declared_ids(label)
             title = re.sub(r"\{#[^}]*\}", "", label)
             if slug(title) != row_id:
-                mismatched.add(row_id)
+                mismatched[row_id] = title.strip().strip("*")
 
         assert mismatched == self.RENAMED
 

@@ -412,8 +412,8 @@ or `requires_any` marker. The main modules:
 | `test_persistence.py` | `CRUD`; `FILTER` for persistence through a repository; `OPTIMISTIC_LOCKING` for concurrent updates | End-to-end aggregate persistence |
 | `test_stored_names.py` | `CRUD`, `FILTER`; `ORDERING` for the renamed field, claim and renamed identifier tests | Queries, sorts, writes and claims on renamed fields, links and value object paths |
 | `test_value_objects.py` | `CRUD` | Value object embedding and retrieval |
-| `test_associations.py` | `CRUD` | HasOne, HasMany, Reference associations |
-| `test_complex_fields.py` | `CRUD` | List, Dict, and nested field types |
+| `test_associations.py` | `CRUD` | Single children, child lists and links to a parent |
+| `test_complex_fields.py` | `CRUD` | `list`, `dict` and nested field types |
 | `test_optimistic_locking.py` | `CRUD`, `OPTIMISTIC_LOCKING` | Version-based concurrency control |
 | `test_provider.py` | `CRUD`, `FILTER` | Provider health checks and data reset |
 | `test_provider_lifecycle.py` | `CRUD`, `FILTER` | Provider init, close, ping |
@@ -506,10 +506,10 @@ Protean, and it skips your adapter.
 
 ## Custom Field Conformance
 
-The same idea applies to custom fields built with
-[`Custom`](../fields/custom-fields.md). Protean ships a reusable check that you
-run against a `Custom` field, so you can prove your field before you depend
-on it.
+The same idea applies to a field over a
+[custom Python type](../fields/custom-fields.md). Protean ships a reusable check that
+you run against a field declared with the `Custom` function, so you can prove your
+field before you depend on it.
 
 ```python
 # fragment

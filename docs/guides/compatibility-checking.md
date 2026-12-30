@@ -295,11 +295,6 @@ reports a breaking `stored_name_changed`. That happens when the element has two
 database models and only one keeps the old name, or when a model keeps only some
 columns of a value object field.
 
-The command reads `referenced_as` only on an element with a database model. On
-any other element, it reports the break although `referenced_as` keeps the
-column. When you add or change `referenced_as` there, the column changes and the
-command reports nothing.
-
 You can clear a reported `stored_name_changed` in one of two ways:
 
 - **Keep the old column.** Give the renamed field its old stored name in every
@@ -311,7 +306,7 @@ You can clear a reported `stored_name_changed` in one of two ways:
   [default stored name](../reference/compatibility/index.md#stored-names) in the
   other IR. That can happen when you remove a database model or rename its
   class. It can also happen when you add one and the baseline stored the old
-  field under another name than its default, such as a `referenced_as`.
+  field under another name than its default.
 - **Move the data.** Rename the column in a database migration, and
   [land the change as a deliberate break](#landing-a-deliberate-breaking-change).
 
@@ -377,8 +372,9 @@ cannot report a changed column against it. The command compares no validators
 against it either. On an aggregate, an entity, a value object or an event, a
 length, bound, `pattern`, `choices` or `unique` that the old baseline does not
 record counts as a stricter check. An example is the `max_length` of 36 on an
-`Identifier(identifier=True)` field. The exception is the `max_length` of 36 on
-an `Auto` identifier or on the `id` that Protean adds. It does not count when the
+`auto()` identifier that the old baseline records with the type `Identifier`.
+The exception is an identifier that the old baseline records with the type
+`Auto`, such as the `id` that Protean adds. Its `max_length` of 36 does not count when the
 old baseline's domain has the `identity_type` `string` and the
 `identity_strategy` `uuid`, and the baseline records no `increment` and no
 `default` on the field.

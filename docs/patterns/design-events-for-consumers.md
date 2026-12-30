@@ -7,7 +7,7 @@ A developer raises a domain event when an order is placed:
 ```python
 # fragment
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 ```
 
 The event carries just the order ID. Downstream, an event handler needs to
@@ -234,11 +234,14 @@ consumer needs should be omitted:
 # fragment
 # Too much -- includes internal implementation details
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    internal_processing_flags: Dict()     # Internal detail, no consumer needs this
-    database_version: Integer()           # Infrastructure concern
-    raw_request_payload: Dict()           # API concern, not domain
+    order_id: str
+    customer_id: str
+    # Internal detail, no consumer needs this
+    internal_processing_flags: dict[str, Any] = field(default_factory=dict)
+    # Infrastructure concern
+    database_version: int | None = None
+    # API concern, not domain
+    raw_request_payload: dict[str, Any] = field(default_factory=dict)
 ```
 
 The rule of thumb: include business data that consumers need, exclude
@@ -352,7 +355,7 @@ consider that consumers may be added later.
 # fragment
 # Anti-pattern: event that's useless without a query
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
     # That's it. Every consumer must load the Order aggregate.
 ```
 
@@ -362,21 +365,21 @@ class OrderPlaced(Event, part_of=Order):
 # fragment
 # Anti-pattern: event with every field from the aggregate
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_name: String()
-    customer_email: String()
-    customer_phone: String()
-    customer_address: Dict()
-    items: List()
-    item_count: Integer()          # Derivable from items
-    total: Float()
-    subtotal: Float()              # Derivable from items
-    tax: Float()                   # Derivable from total - subtotal
-    discount: Float()
-    coupon_code: String()
-    internal_notes: String()       # No consumer needs this
-    created_by_admin: Boolean()    # Internal flag
+    order_id: str
+    customer_id: str
+    customer_name: str | None = None
+    customer_email: str | None = None
+    customer_phone: str | None = None
+    customer_address: dict[str, Any] = field(default_factory=dict)
+    items: list[Any] = field(default_factory=list)
+    item_count: int | None = None         # Derivable from items
+    total: float | None = None
+    subtotal: float | None = None         # Derivable from items
+    tax: float | None = None              # Derivable from total - subtotal
+    discount: float | None = None
+    coupon_code: str | None = None
+    internal_notes: str | None = None     # No consumer needs this
+    created_by_admin: bool | None = None  # Internal flag
     # ... 20 more fields
 ```
 
@@ -390,10 +393,10 @@ can compute.
 # fragment
 # Anti-pattern: leaking implementation details
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    state_machine_state: String()   # Internal implementation detail
-    _version: Integer()             # Framework concern
-    retry_count: Integer()          # Infrastructure concern
+    order_id: str
+    state_machine_state: str | None = None  # Internal implementation detail
+    aggregate_version: int | None = None    # Framework concern
+    retry_count: int | None = None          # Infrastructure concern
 ```
 
 Events are part of your domain's public contract. They should contain

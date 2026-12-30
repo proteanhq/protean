@@ -245,7 +245,7 @@ If you are new to these patterns, these sequences build on each other:
   aggregate identities at the point of creation (or earlier, at the client or
   API boundary) rather than deferring to the database. Covers why early identity
   generation matters for commands, events, idempotency, and distributed systems,
-  and how Protean's `Auto` field makes it the default.
+  and how `auto(identifier=True)` makes it the default.
 
 - **[Connecting Concepts Across Bounded Contexts](connect-concepts-across-domains.md)**:
   Keeping the same real-world concept synchronized across multiple bounded

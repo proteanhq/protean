@@ -513,7 +513,7 @@ def test_a_required_new_field_fails_the_upgrade_over_existing_rows(
 def test_an_optional_or_defaulted_new_field_keeps_old_release_inserts_working(
     tmp_path, monkeypatch, model
 ):
-    assert "so either field maps to a nullable column." in " ".join(TEXT.split())
+    assert "so the field maps to a nullable column." in " ".join(TEXT.split())
     project = make_project(tmp_path, monkeypatch, {"default": sqlite_db("shop.db")})
     migrate_new_field_over_a_row(project, model)
     project.run_ok("upgrade")

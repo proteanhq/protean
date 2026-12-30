@@ -94,12 +94,11 @@ name. It reads no database. For the model above it returns
 `{"id": "id", "name": "full_name", "email": "email"}`. A value object
 attribute takes the key `<field>__<attribute>`, such as
 `shipping_address__city`. The link of a child takes the key `<parent>_id`, such
-as `order_id`, when an annotated field of the parent with no `via` holds the
-child. A `HasMany` or `HasOne` field and `_version` have no entry. Call
-`stored_names()` after `domain.init()` for a model of a child entity, because
-`domain.init()` adds and names the links of the child. Call it after
-`domain.init()` also when `part_of`, or a value object field of the target,
-names its class by a string.
+as `order_id`, when the field of the parent that holds the child has no `via`. A
+child entity field and `_version` have no entry. Call `stored_names()` after
+`domain.init()` for a model of a child entity, because `domain.init()` adds and
+names the links of the child. Call it after `domain.init()` also when `part_of`,
+or a value object field of the target, names its class by a string.
 
 ---
 
@@ -156,9 +155,8 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 - A model can have fewer fields than the aggregate (partial mapping).
 - Protean raises `IncorrectUsageError` when a model renames an attribute and
   leaves `database_type` unset.
-- Protean raises `IncorrectUsageError` when a model renames a field that sets
-  `referenced_as`, gives two attributes one stored name, or renames an
-  attribute to an empty name. `domain.init()` and `domain.check()` run the
+- Protean raises `IncorrectUsageError` when a model gives two attributes one
+  stored name, or renames an attribute to an empty name. `domain.init()` and `domain.check()` run the
   check again once each child entity has its links.
 - A model renames a link under the name the link has on the child. An annotated
   field of `Author` names the link `author_id`, or the name that `via` sets,
@@ -177,12 +175,9 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
   covers a type declared for `author_code`. `domain.init()` and `domain.check()` raise the error. For
   a model registered after either one, registration raises it when `part_of` is
   a class.
-- The `via` of a `HasMany` or `HasOne` field names a link only when the child
-  declares a field of that name. With no such field, the link keeps its default
-  name, and a model renames `author_id`.
 - Protean raises `IncorrectUsageError` when a model renames a field that
-  stores no attribute of its own name: a `HasMany`, `HasOne` or `Reference`
-  field, or a value object field. Rename the attribute the field stores, such
+  stores no attribute of its own name: a child entity field, the parent object
+  of a child entity, or a value object field. Rename the attribute the field stores, such
   as `order_id` or `shipping_address_city`.
 - Protean raises `IncorrectUsageError` when a model for an aggregate
   renames an attribute to the name the adapter stores `_version` under:

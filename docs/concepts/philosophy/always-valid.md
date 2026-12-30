@@ -106,7 +106,7 @@ field goes back to its previous value. In each case Protean raises
 `ValidationError` and the aggregate stays in its previous valid state.
 
 This enforcement is **recursive**. When invariants run on the aggregate root,
-Protean also walks all associated entities (via `HasOne` and `HasMany`) and
+Protean also walks all the child entities that it holds and
 runs their invariants too. A child entity deep within the cluster cannot
 silently violate its own rules.
 

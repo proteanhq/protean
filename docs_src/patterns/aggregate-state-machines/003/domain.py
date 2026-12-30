@@ -31,7 +31,7 @@ class Order(Aggregate):
     tracking_number: str | None = None
     shipped_at: datetime.datetime | None = None
 
-    TERMINAL_STATES: ClassVar[set[str]] = {
+    TERMINAL_STATES: ClassVar[set[OrderStatus]] = {
         OrderStatus.DELIVERED,
         OrderStatus.CANCELLED,
         OrderStatus.REFUNDED,

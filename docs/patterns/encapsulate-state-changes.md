@@ -111,15 +111,15 @@ without needing to understand the field-level mechanics.
 ```python
 # fragment
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
-    shipped_at: DateTime()
-    tracking_number: String()
-    cancelled_at: DateTime()
-    cancellation_reason: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
+    shipped_at: datetime | None = None
+    tracking_number: str | None = None
+    cancelled_at: datetime | None = None
+    cancellation_reason: str | None = None
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

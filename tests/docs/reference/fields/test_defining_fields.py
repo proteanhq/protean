@@ -11,7 +11,7 @@ from tests.docs.support import load_example
 pytestmark = pytest.mark.no_test_domain
 
 
-def test_annotation_style_fields_validate_and_default():
+def test_rules_and_a_child_list_validate_and_default():
     example = load_example(
         "guides/domain-definition/fields/defining-fields/001/domain.py"
     )
@@ -32,73 +32,15 @@ def test_annotation_style_fields_validate_and_default():
     assert "quantity" in exc.value.messages
 
 
-def test_assignment_style_fields_validate_and_link_the_manager():
-    example = load_example(
-        "guides/domain-definition/fields/defining-fields/002/domain.py"
-    )
-
-    with example.domain.domain_context():
-        warehouse = example.Warehouse(
-            name="Central", capacity=100, manager=example.InventoryManager(name="Ann")
-        )
-        with pytest.raises(ValidationError) as exc:
-            example.Warehouse(name="Central", capacity=-1)
-
-    assert warehouse.capacity == 100
-    assert warehouse.manager.warehouse_ref == warehouse.id
-    assert "capacity" in exc.value.messages
-
-
-def test_free_form_json_field_takes_a_fresh_default():
-    example = load_example(
-        "guides/domain-definition/fields/defining-fields/003/domain.py"
-    )
-
-    with example.domain.domain_context():
-        first = example.Metric(name="latency")
-        second = example.Metric(name="errors")
-        with pytest.raises(ValidationError) as exc:
-            example.Metric()
-
-    assert first.score == 0.0
-    assert first.metadata == {}
-    assert first.metadata is not second.metadata
-    assert "name" in exc.value.messages
-
-
-def test_mixed_styles_validate_the_same_way():
-    example = load_example(
-        "guides/domain-definition/fields/defining-fields/004/domain.py"
-    )
-
-    with example.domain.domain_context():
-        product = example.Product(name="Lamp", sku="LMP-1", price=10.0)
-        with pytest.raises(ValidationError) as name_exc:
-            example.Product(name="x" * 51)
-        with pytest.raises(ValidationError) as price_exc:
-            example.Product(name="Lamp", price=-1.0)
-
-    assert set(declared_fields(example.Product)) == {
-        "name",
-        "sku",
-        "price",
-        "in_stock",
-        "metadata",
-        "id",
-    }
-    assert product.in_stock is True
-    assert product.metadata == {}
-    assert "name" in name_exc.value.messages
-    assert "price" in price_exc.value.messages
-
-
-def test_every_style_works_with_deferred_annotations():
+def test_fields_work_with_deferred_annotations():
     example = load_example(
         "guides/domain-definition/fields/defining-fields/005/domain.py"
     )
 
     with example.domain.domain_context():
         product = example.Product(name="Lamp", price=10.0)
+        other = example.Product(name="Desk")
+        product.metadata["colour"] = "red"
         with pytest.raises(ValidationError) as name_exc:
             example.Product(price=10.0)
         with pytest.raises(ValidationError) as length_exc:
@@ -108,7 +50,8 @@ def test_every_style_works_with_deferred_annotations():
 
     assert product.name == "Lamp"
     assert product.stock == 0
-    assert product.metadata == {}
+    assert product.metadata == {"colour": "red"}
+    assert other.metadata == {}
     assert name_exc.value.messages == {"name": ["is required"]}
     assert "name" in length_exc.value.messages
     assert "price" in price_exc.value.messages

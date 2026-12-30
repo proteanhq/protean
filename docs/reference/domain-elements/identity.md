@@ -11,12 +11,16 @@ up.
 ## Strategies
 
 [`identity_strategy`](../configuration/index.md#identity_strategy) names what
-produces a generated value. An `Auto` field can override it.
+produces the value of an `auto()` field and of the added `id`.
 
 | Strategy | What produces the value |
 |---|---|
 | `uuid` | Protean calls `uuid.uuid4()`. |
-| `function` | Protean calls the function passed as [`identity_function`](./domain-constructor.md#identity_function). An `Auto` field can name its own. |
+| `function` | Protean calls the function passed as [`identity_function`](./domain-constructor.md#identity_function). |
+
+To use another function for one identifier, declare it with
+`field(identifier=True, default_factory=...)`. Protean then calls that function in
+place of the strategy.
 
 ## Identity types
 
@@ -24,11 +28,28 @@ produces a generated value. An `Auto` field can override it.
 generated value. The table shows the Python value that each declaration holds
 under the `uuid` strategy.
 
-| Type | Added `id` | `auto()` field, by annotation | `Auto` or `Identifier` field | `to_dict()` and message payloads |
-|---|---|---|---|---|
-| `string` | `str` | `str`: `str` | `str` | Text |
-| `integer` | `int` | `int`: `int` | `str` of digits | A number for an `int`, text for a `str` |
-| `uuid` | `uuid.UUID` | `uuid.UUID`: `uuid.UUID`<br>`str`: `str` | `str` | Text |
+| Type | Added `id` | `auto()` field, by annotation | `to_dict()` and message payloads |
+|---|---|---|---|
+| `string` | `str` | `str`: `str` | Text |
+| `integer` | `int` | `int`: `int` | A number |
+| `uuid` | `uuid.UUID` | `uuid.UUID`: `uuid.UUID`<br>`str`: `str` | Text |
+
+Under `uuid`, the added `id` of this aggregate is a `uuid.UUID`, and `to_dict()`
+writes it as text:
+
+```python
+--8<-- "reference/domain-elements/identity/001/domain.py:aggregate"
+```
+
+```shell
+In [1]: person = Person(name="Jane Doe")
+
+In [2]: person.id
+Out[2]: UUID('9cf4ddc4-2919-4021-bd1a-c8083b5fdda7')
+
+In [3]: person.to_dict()
+Out[3]: {'name': 'Jane Doe', 'id': '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7', '_version': -1}
+```
 
 On a concrete element, `Domain.init()` accepts only the `auto()` annotations that
 the table lists for the domain's type. On an abstract element, it accepts `str`,
@@ -41,9 +62,8 @@ configured type. Under `string`, `Domain.init()` raises `ConfigurationError` for
 a concrete aggregate, entity or database-backed projection that relies on the
 added `id`. In every other case, the added `id` treats the returned value as it
 treats [a passed `id`](#automatic-identity-field), so under `string` or
-`integer` a value of another type can stay as it is. Pydantic validates the value against the
-annotation of an `auto()` field, and an `Auto` or `Identifier` field holds it as
-text.
+`integer` a value of another type can stay as it is. Pydantic validates the value
+against the annotation of an `auto()` field.
 
 An adapter with a native UUID column, such as PostgreSQL, stores a `uuid`
 identity in that column. An `integer` identity on a SQL provider has a limit that
@@ -53,8 +73,6 @@ On the `uuid` strategy, each identifier below gets a `VARCHAR(36)` column when
 it has no `max_length`:
 
 - the added `id`, on the `string` identity type
-- an `Auto` or `Identifier` identifier with no `default` or `default_factory`,
-  on the `string` identity type
 - an `auto()` identifier annotated `str`
 
 When the caller passes such an identifier a value over 36 characters, the
@@ -92,10 +110,6 @@ context, the added `id` keeps the type of the value it is given.
 |---|---|
 | Added `id` | Generated |
 | `auto()` | Generated |
-| `Auto()` | Generated |
-| `Identifier(identifier=True)` | Generated |
-| `Identifier()` | `None` |
-| `Auto` or `Identifier` with a `default` or a `default_factory` | The default |
 | `field(identifier=True)` | None generated: the constructor raises `ValidationError` |
 | `field(identifier=True, default_factory=...)` | The return value of the factory |
 
@@ -104,15 +118,14 @@ context, the added `id` keeps the type of the value it is given.
 | Exception | When it occurs |
 |---|---|
 | `NotSupportedError` | Two or more fields on the same aggregate are declared `identifier=True`, or a projection declares an identifier under a base that holds the added `id`. The message for two fields is `Multiple identifier fields found in entity Order. Only one identifier field is allowed.` Enforce uniqueness across several attributes in the repository or a domain service. |
-| `ValidationError` | The constructor gets no value for an identifier that generates none, such as `String(identifier=True, required=True)` or `field(identifier=True)` with no `default_factory`. `_create_new()` raises it for the `field()` form only. |
+| `ValidationError` | The constructor gets no value for an identifier that generates none, such as `field(identifier=True)` with no `default_factory`. `_create_new()` raises it too. |
 | `IncorrectUsageError` | A `field(identifier=True)` identifier is annotated with a type other than `str`, `int` or `uuid.UUID`, accepts `None`, or sets a `default`. Raised when the class is created. |
 | `IncorrectUsageError` | On a concrete aggregate, entity or database-backed projection, a `str` identifier declared with `field()`, or with `auto()` on the `function` strategy, has no `max_length`. Raised at registration, and again by `Domain.init()`. |
 | `ValidationError` | The caller passes a value over 36 characters to an identifier that Protean stores as UUID text and that has no `max_length`, such as the added `id` on the `string` identity type. Declare the identifier with a `max_length`. |
 | `IncorrectUsageError` | `_create_new()` runs on an aggregate with a Pydantic `@field_validator` or `@validator` that names the identifier or `"*"`, or with a `model_config` that differs from the one Protean sets. Check the identity with `field(validators=[...])`, or with `auto(identifier=True, validators=[...])` if Protean generates it. To change the identity, normalize it in a factory method before you pass it to `_create_new()`. |
 | `IncorrectUsageError` | An aggregate, an entity or a projection declares a field named `id` without `identifier=True`. Mark `id` with `identifier=True`, or rename the field. Raised when the class is created. |
-| `ConfigurationError` | The domain's `identity_strategy` is `"function"` and `Domain(...)` gets no `identity_function`, even when every `Auto` field names its own. Raised by `Domain.init()`. |
-| `ConfigurationError` | An `Auto` field sets `identity_strategy="function"`, and neither the field nor `Domain(...)` has an `identity_function`. Raised when the field generates a value. |
-| `ConfigurationError` | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"` and no `Auto` field uses the function. An `Auto` field uses it when the field sets `identity_strategy="function"` and has no `identity_function`, `default` or `default_factory`. Raised by `Domain.init()`. |
+| `ConfigurationError` | The domain's `identity_strategy` is `"function"` and `Domain(...)` gets no `identity_function`, even when every identifier has a `default_factory`. Raised by `Domain.init()`. |
+| `ConfigurationError` | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"`, and no field declared in the 0.18 form uses the function. Raised by `Domain.init()`. |
 | `ConfigurationError` | An unknown `identity_strategy` or `identity_type` value is set in configuration. |
 | `ConfigurationError` | A concrete aggregate, entity or database-backed projection relies on the added `id` on the `function` strategy with the `string` identity type. Raised by `Domain.init()`. |
 | `ConfigurationError` | On a SQL provider, a generated identifier gets an `integer` identity under the `uuid` strategy. Raised by `Domain.init()`. |

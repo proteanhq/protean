@@ -70,7 +70,7 @@ MariaDB. One provider serves both servers.
 
 - **Use cases**: Production environments on MySQL or MariaDB
 - **Capabilities**: Full relational set plus JSON columns. MySQL has no array
-  type, so a `List` field is stored as JSON
+  type, so a `list` field is stored as JSON
 - **Requires**: `pymysql`, which installs from a wheel everywhere
 
 [MySQL provider reference](./mysql.md)

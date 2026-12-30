@@ -402,13 +402,14 @@ nothing to do with each other.
 # fragment
 # Anti-pattern: large aggregate creates false conflicts
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_name: String()          # Changes independently
-    customer_email: String()         # Changes independently
-    shipping_address: Text()         # Changes independently
-    items = HasMany(OrderItem)       # Changes independently
-    payment_status: String()         # Changes independently
-    notes: Text()                    # Changes independently
+    order_id: str = auto(identifier=True)
+    # Each field below changes independently
+    customer_name: str | None = None
+    customer_email: str | None = None
+    shipping_address: str | None = None
+    items: list[OrderItem] = field(default_factory=list)
+    payment_status: str | None = None
+    notes: str | None = None
 ```
 
 Every field shares the same `_version`. Any change to any field increments the

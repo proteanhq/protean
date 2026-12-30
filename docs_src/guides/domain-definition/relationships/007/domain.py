@@ -7,16 +7,17 @@ domain = Domain(name="Ordering")
 
 # --8<-- [start:aggregate]
 class Order(Aggregate):
-    items: list["OrderItem"] = field(default_factory=list)
+    items: list["OrderItem"]
 
     @invariant.post
-    def must_have_at_least_one_item(self):
-        if not self.items:
-            raise ValidationError({"items": ["Order must have at least one item"]})
+    def each_product_appears_once(self):
+        names = [item.product_name for item in self.items]
+        if len(names) != len(set(names)):
+            raise ValidationError({"items": ["Each product appears once"]})
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: str | None = field(max_length=100, default=None)
+    product_name: str = field(max_length=100)
 
 
 # --8<-- [end:aggregate]

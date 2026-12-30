@@ -24,15 +24,14 @@ raises `IncorrectUsageError`. To issue a different read, build a new query.
 
 ### Queries are validated at construction. { data-toc-label="Validated" }
 
-Field constraints (`required`, `min_value`, `max_value`, `choices`, and so on) are
+Field constraints (required fields, `min_value`, `max_value`, `choices`, and so on) are
 enforced when the query is created, before it reaches a handler. An invalid query
 raises `ValidationError` immediately.
 
 ### Queries carry only basic data. { data-toc-label="Basic Fields" }
 
 A query holds simple field types (and value objects). The parameters of a read.
-It cannot contain associations (`HasOne`, `HasMany`, `Reference`); those belong
-to aggregates.
+It cannot contain entities or aggregates.
 
 ### Queries are named for what they return. { data-toc-label="Naming" }
 

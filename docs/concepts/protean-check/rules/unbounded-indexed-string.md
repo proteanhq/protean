@@ -78,7 +78,7 @@ Flagged. An unbounded `Text` field is indexed:
 --8<-- "concepts/protean-check/rules/unbounded-indexed-string/001/domain.py:flagged"
 ```
 
-Compliant. A bounded `String` field is indexed, and the unbounded field is left
+Compliant. A `str` field with a `max_length` is indexed, and the unbounded field is left
 out of every index:
 
 ```python

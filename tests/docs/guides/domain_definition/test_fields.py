@@ -262,3 +262,17 @@ def test_the_order_total_follows_its_items_and_can_be_queried():
         assert example.Order(customer="Bo").total == Decimal(0)
 
     assert "total" in refused.value.messages
+
+
+def test_an_optional_nickname_accepts_none_and_refuses_an_empty_string():
+    example = load_example("guides/domain-definition/fields/014/domain.py")
+
+    with example.domain.domain_context():
+        assert example.Customer(name="Jane Doe").nickname is None
+        assert example.Customer(name="Jane Doe", nickname=None).nickname is None
+        with pytest.raises(ValidationError) as exc:
+            example.Customer(name="Jane Doe", nickname="")
+
+    assert exc.value.messages == {
+        "nickname": ["String should have at least 1 character"]
+    }

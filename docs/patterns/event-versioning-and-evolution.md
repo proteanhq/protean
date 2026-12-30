@@ -14,8 +14,7 @@ The change works for new orders. But in an event-sourced system, the event
 store contains thousands of old `OrderPlaced` events that were written
 *without* `discount_code`. When the system replays these events to rebuild
 an aggregate, the old events don't match the new class definition. If
-`discount_code` were marked `required=True`, every historical event would
-fail validation.
+`discount_code` had no default, every historical event would fail validation.
 
 Even in non-event-sourced systems, event handlers and projectors process
 events from a stream. When a consumer catches up on historical events after
@@ -94,7 +93,7 @@ A new field that moves a Protobuf field number, as `channel` and
 
 **Rules for adding fields:**
 
-- Never mark new fields as `required=True` on an existing event type
+- Give every new field on an existing event type a default
 - Choose defaults that preserve pre-change behavior
 - Document when the field was added (useful for consumers that reason about
   event history)
@@ -117,11 +116,11 @@ serialization format is compatible:
 
 ```python
 # fragment
-# Before: status as String with limited choices
-status = String(choices=["pending", "shipped"])
+# Before: status with limited choices
+status: str = field(choices=["pending", "shipped"])
 
 # After: status with more choices
-status = String(choices=["pending", "shipped", "returned", "refunded"])
+status: str = field(choices=["pending", "shipped", "returned", "refunded"])
 ```
 
 Old events still match. New events use the expanded set of choices. Consumers
@@ -147,11 +146,11 @@ exceptions below. Keep the `renamed_from` declaration for as long as payloads
 written under the old name may still be read.
 
 A rename only stays safe when the field type is unchanged: renaming *and*
-changing the type (say `String` to `Integer`) is still breaking, because an
+changing the type (say `str` to `int`) is still breaking, because an
 old payload's value cannot satisfy the new type. The checker reports that as a
 `field_type_changed` change. Write an upcaster to convert the old value to the
 new type. A `Decimal` field renamed with a lower or newly added `precision`, or
-a different `scale`, is breaking the same way. So is a `Dict` or `List` field
+a different `scale`, is breaking the same way. So is a `dict` or `list` field
 renamed with a value type that was added, changed or removed.
 
 When the renamed field keeps its type and gets a stricter check, such as a lower
@@ -164,7 +163,7 @@ Write an upcaster that gives an empty field a value. What the checker reports
 depends on what else the rename changes:
 
 - **Type, value type and `Decimal` shape stay the same:** a breaking
-  `field_made_non_nullable`. A string field that becomes required also gains a
+  `field_made_non_nullable`. A `str | None` field that becomes `str` also gains a
   `min_length` of 1 when neither version declares a `min_length`. The checker
   reports that as a breaking `field_check_tightened`.
 - **A `Decimal` field's `precision` is raised and its `scale` stays the same:**
@@ -474,11 +473,11 @@ Keep the transition period short.
 # fragment
 # Version 1: total includes tax
 class OrderPlaced(Event):
-    total: Float()  # Includes tax
+    total: float  # Includes tax
 
 # Version 2: total excludes tax (BREAKING CHANGE)
 class OrderPlaced(Event):
-    total: Float()  # Now excludes tax
+    total: float  # Now excludes tax
 ```
 
 The field name is the same, but the meaning changed. Every consumer that
@@ -491,7 +490,7 @@ instead: `subtotal` for the tax-exclusive amount.
 # fragment
 # Version 1
 class OrderPlaced(Event):
-    customer_name: String()
+    customer_name: str
 
 # Version 2: removed customer_name (BREAKING CHANGE)
 class OrderPlaced(Event):
@@ -509,8 +508,8 @@ and mark it with `deprecated=`. To remove it under lenient mode, see rule 2 in
 # fragment
 # NEVER add a required field to an existing event
 class OrderPlaced(Event):
-    order_id: Identifier(required=True)
-    currency: String(required=True)  # BREAKS all historical events
+    order_id: str
+    currency: str  # BREAKS all historical events
 ```
 
 Historical events don't have `currency`, so deserialization fails. Give a new

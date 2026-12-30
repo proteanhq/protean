@@ -122,8 +122,9 @@ Default: `None`
 
 ### `identity_strategy`
 
-The default strategy Protean uses when it generates an identity value. Can be
-overridden at the [`Auto`](../fields/simple-fields.md#auto) field level.
+The strategy Protean uses when it generates an identity value. One identifier
+can use its own function when it is declared with
+[`field(identifier=True, default_factory=...)`](../fields/arguments.md#identifiers-declared-with-field).
 
 Supported options are `uuid` and `function`.
 
@@ -141,8 +142,9 @@ Default: `uuid`
 
 ### `identity_type`
 
-The type of the identity value. Can be overridden
-at the [`Auto`](../fields/simple-fields.md#auto) field level.
+The type of the identity value. The annotation of an
+[`auto()`](../fields/simple-fields.md#auto) identifier has to match it: `str` for
+`string`, `int` for `integer`, and `uuid.UUID` or `str` for `uuid`.
 
 Supported options are `integer`, `string`, and `uuid`.
 
@@ -152,9 +154,7 @@ Default: `string`
     On a SQL provider (SQLite, PostgreSQL, MySQL/MariaDB or MSSQL), an
     `integer` identity cannot use the `uuid` strategy. That strategy makes a
     128-bit integer, and the integer column an `integer` domain gets cannot
-    hold it. The rule also applies when the identifier sets
-    `identity_type="integer"` or `identity_strategy="uuid"` itself. Use one
-    of these:
+    hold it. Use one of these:
 
     - `identity_strategy = "function"`, with an `identity_function` that
       returns integers that fit the column. The id is set when the object
@@ -170,12 +170,6 @@ Default: `string`
     because the model sets that column's type. The memory provider
     holds the 128-bit value. Elasticsearch stores it as a string, so it
     loads back as a string. The rule does not apply to either provider.
-
-    On an `integer` domain, an `Auto` identifier that sets
-    `identity_type="uuid"` itself gets a UUID column. One that sets
-    `identity_type="string"` and has a `max_length=n` gets `VARCHAR(n)`. With
-    no `max_length`, `default` or `default_factory`, it gets `VARCHAR(36)` on
-    the `uuid` strategy. Any other gets `VARCHAR(255)`.
 
 ### `command_processing`
 
@@ -267,7 +261,7 @@ Default: `10`
 ### `field_defaults`
 
 Domain-level defaults applied to fields that leave an option unset. Today it
-holds one key, `sanitize`, the default for String and Text fields declared
+holds one key, `sanitize`, the default for `str` fields declared
 without an explicit `sanitize=` kwarg.
 
 ```toml

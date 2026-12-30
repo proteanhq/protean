@@ -228,19 +228,18 @@ On a list field, the order of the items and repeated items count. On a set
 field, neither counts, and a filter takes a set, a list or a tuple. An empty
 collection matches an empty one and never matches `None`.
 
-SQLite, MySQL, MariaDB and SQL Server store a list, a set or a `Dict` as JSON.
+SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON.
 On these databases, `exact` and `in` find no row for some values that Python
 calls equal:
 
 - **SQLite, MariaDB and SQL Server**: These databases compare the JSON text. A
   dict does not match a stored dict with the same keys in another order, in a
-  `Dict` field or inside a list. `[1, 2]` does not match a `list[float]` field
+  dict field or inside a list. `[1, 2]` does not match a `list[float]` field
   that holds `[1.0, 2.0]`.
 - **SQLite, MySQL, MariaDB and SQL Server**: `Decimal("10.5")` does not match a
-  stored `Decimal("10.50")`. In a dict inside a `List()` field with no
-  `content_type`, a `datetime` does not match the same instant stored with
-  another UTC offset. The same holds for a `dict[str, datetime]` field that
-  skips the [UTC rule](../../reference/fields/simple-fields.md#datetime).
+  stored `Decimal("10.50")`. In a `dict[str, datetime]` field that skips the
+  [UTC rule](../../reference/fields/simple-fields.md#datetime), a `datetime`
+  does not match the same instant stored with another UTC offset.
 
 `exact` and `in` on a list or set field raise `IncorrectUsageError` for a
 single item, such as `tags="a"` or `tags__in=["a", "b"]`. To match one item on
@@ -255,11 +254,11 @@ Two databases refuse some of these filters with `NotImplementedError`:
   any value except a single item. That includes `None` and an `F` column
   reference.
 - **PostgreSQL**: It refuses `in`, and `exact` with any value except `None`, on
-  a field it stores as `JSON`. Examples are a `Dict`, a list of dicts, a list of
+  a field it stores as `JSON`. Examples are a dict, a list of dicts, a list of
   value objects, and a list with no item type. A single item on a list field
   still raises `IncorrectUsageError`.
 
-On a list with no item type, such as `List()` or `list[Any]`, `any`, `overlap`
+On a list with no item type, such as `list[Any]`, `any`, `overlap`
 and `contains` raise `NotImplementedError` on every adapter. They also raise it
 on a list or set whose
 [serializer](../../reference/fields/custom-fields.md#collections) returns a
@@ -315,16 +314,13 @@ underscores, and the attribute name. `filter()`, `exclude()`, `order_by()`,
 --8<-- "guides/change-state/retrieve-aggregates/006/domain.py:path"
 ```
 
-A query names a `Reference` field by its link. For `order = Reference(Order)`,
-the link is `order_id` when the identifier of `Order` is `id`, and
-`order_order_code` when it is `order_code`.
+A query names the parent of a child entity by its link. When the field of the
+parent that holds the child has no `via`, the link is `<parent>_id`. For
+`items: list[OrderItem]` on `Order`, the link is `order_id`, whatever the
+identifier of `Order` is called.
 
-A query names the link of a child by `<parent>_id` when an annotated field of the
-parent with no `via` holds the child. For `items: list[OrderItem]` on `Order`, the
-link is `order_id`, whatever the identifier of `Order` is called.
-
-A query names the attributes of the domain. A field's `referenced_as` option or
-the [database model](database-models.md#renaming-a-stored-column) sets a
+A query names the attributes of the domain. The
+[database model](database-models.md#renaming-a-stored-column) sets a
 different name for the database. A stored name, such as `destination_city` or a
 renamed column, raises `KeyError`, and the message gives the name to use. An
 unknown name and a whole value object raise `KeyError` too.
@@ -357,7 +353,7 @@ discarded in Python. Only a bare field reference is supported: arithmetic
 !!!note
     These lookups have database-specific implementations, and some are not
     supported on every adapter: `any`, `overlap`, `F()`, `contains` on a list or
-    set field, and `exact` and `in` on a list, set or `Dict` field.
+    set field, and `exact` and `in` on a list, set or dict field.
     See the [lookup support matrix](../../concepts/internals/query-system.md#lookup-support-across-adapters)
     for which adapter supports what. An unsupported lookup raises
     `NotImplementedError`, so it never returns wrong results.
@@ -810,17 +806,6 @@ To copy an aggregate, pass its `to_dict()` to `from_dict` with `rebuild=True`:
 # fragment
 data = person.to_dict()
 copy = Person.from_dict(data, rebuild=True)
-```
-
-`to_dict()` leaves out the link of a `Reference` field. The copy holds `None` in
-an optional `Reference` to another aggregate, and `from_dict` raises
-`ValidationError` for a `Reference` declared with `required=True`. Add the link
-to the dict:
-
-```python
-# fragment
-data = {**order.to_dict(), "customer_id": order.customer_id}
-copy = Order.from_dict(data, rebuild=True)
 ```
 
 `from_dict` treats a field of an event-sourced aggregate that no event has set by

@@ -15,24 +15,24 @@ mirrors its structure:
 # fragment
 # Anti-pattern: projection that mirrors the Order aggregate 1:1
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    customer_name: String(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
-    placed_at: DateTime()
-    shipped_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    customer_name: str
+    items: list[OrderItem] = field(default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
+    placed_at: datetime.datetime | None = None
+    shipped_at: datetime.datetime | None = None
 
 
 class OrderProjection(Projection):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier()
-    customer_name: String()
-    status: String()
-    total: Float()
-    placed_at: DateTime()
-    shipped_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    customer_name: str | None = None
+    status: str | None = None
+    total: float | None = None
+    placed_at: datetime.datetime | None = None
+    shipped_at: datetime.datetime | None = None
     # Where are the items? Need a separate projection for those,
     # plus a join to combine them. Same complexity as the write side.
 ```
@@ -64,25 +64,25 @@ every API endpoint or UI component:
 # fragment
 # Anti-pattern: hyper-specific projections for every endpoint
 class OrderListItem(Projection):       # For GET /orders
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String()
-    total: Float()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str | None = None
+    total: float | None = None
 
 class OrderDetail(Projection):         # For GET /orders/{id}
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    customer_email: String()
-    status: String()
-    total: Float()
-    item_count: Integer()
-    shipped_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    customer_email: str | None = None
+    status: str | None = None
+    total: float | None = None
+    item_count: int | None = None
+    shipped_at: datetime.datetime | None = None
 
 class OrderForShipping(Projection):    # For the shipping dashboard
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String()
-    tracking_number: String()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str | None = None
+    tracking_number: str | None = None
 
 # ... and a projector for each one, all listening to the same events
 ```
@@ -321,20 +321,20 @@ aggregate's table does not support well.
 # fragment
 # Anti-pattern: projection is a field-for-field copy of the aggregate
 class Invoice(Aggregate):
-    invoice_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    amount: Float(required=True)
-    status: String(default="draft")
-    issued_at: DateTime()
-    due_at: DateTime()
+    invoice_id: str = auto(identifier=True)
+    customer_id: str
+    amount: float
+    status: str = "draft"
+    issued_at: datetime.datetime | None = None
+    due_at: datetime.datetime | None = None
 
 class InvoiceProjection(Projection):
-    invoice_id: Identifier(identifier=True)
-    customer_id: Identifier()
-    amount: Float()
-    status: String()
-    issued_at: DateTime()
-    due_at: DateTime()
+    invoice_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    amount: float | None = None
+    status: str | None = None
+    issued_at: datetime.datetime | None = None
+    due_at: datetime.datetime | None = None
     # Identical structure. What's the point?
 ```
 
@@ -348,24 +348,24 @@ name, precompute derived fields) or remove the projection entirely.
 # fragment
 # Anti-pattern: separate projections for every slight variation
 class InvoiceListView(Projection):       # list page
-    invoice_id: Identifier(identifier=True)
-    customer_name: String()
-    amount: Float()
-    status: String()
+    invoice_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    amount: float | None = None
+    status: str | None = None
 
 class InvoiceDetailView(Projection):     # detail page
-    invoice_id: Identifier(identifier=True)
-    customer_name: String()
-    customer_email: String()
-    amount: Float()
-    status: String()
-    issued_at: DateTime()
+    invoice_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    customer_email: str | None = None
+    amount: float | None = None
+    status: str | None = None
+    issued_at: datetime.datetime | None = None
 
 class InvoiceForExport(Projection):      # CSV export
-    invoice_id: Identifier(identifier=True)
-    customer_name: String()
-    amount: Float()
-    issued_at: DateTime()
+    invoice_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    amount: float | None = None
+    issued_at: datetime.datetime | None = None
 
 # Three projections, three projectors, all overlapping.
 ```

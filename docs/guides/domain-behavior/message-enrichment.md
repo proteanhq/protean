@@ -124,10 +124,9 @@ checks run once after each enricher, and the status-transition rules still
 apply to a status field it changes. When one of these checks fails, Protean
 undoes the enricher's writes and aborts the save with a `ValidationError`. The
 error's `location` names the enricher, for example
-`aggregate enricher myapp.audit.stamp_audit on Account`. `auto_now` and
-`auto_now_add` stamping and the `timestamp(on="save")` refresh work the same
-way, and their `location` names the fields, for example
-`auto_now stamping of updated_at and timestamp refresh of changed_at on Account`. An enricher that raises has its writes undone too, and its own
+`aggregate enricher myapp.audit.stamp_audit on Account`. The
+`timestamp(on="save")` refresh works the same way, and its `location` names the
+fields, for example `timestamp refresh of changed_at on Account`. An enricher that raises has its writes undone too, and its own
 exception reaches the caller.
 
 Aggregate enrichers never fire for the records Protean saves for itself, such

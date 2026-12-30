@@ -23,23 +23,23 @@ need by what you're trying to accomplish.
 | Add a child object with identity to an aggregate | [Entities](./guides/domain-definition/entities.md) |
 | Create an immutable descriptive value (Money, Email, Address) | [Value Objects](./guides/domain-definition/value-objects.md) |
 | Create a copy of a value object with some fields changed | [Replacing Fields](./guides/domain-definition/value-objects.md#replacing-fields) |
-| Auto-generate a value object from an entity's fields | [Projecting Entities into Value Objects](./guides/domain-definition/value-objects.md#projecting-entities-into-value-objects) |
+| Carry an entity's data in a command or an event | [Projecting Entities into Value Objects](./guides/domain-definition/value-objects.md#projecting-entities-into-value-objects) |
 | Convert a value object back into an entity instance | [Constructing from Value Objects](./guides/domain-definition/entities.md#constructing-from-value-objects) |
 | Choose between an entity and a value object     | [Choosing Element Types](./concepts/building-blocks/choosing-element-types.md) |
 | Model lookup or reference data (currencies, statuses, countries) | [Model Reference Data as Domain Concepts](./patterns/model-reference-data.md) |
 | Track created/updated timestamps and audit users (`created_by`/`updated_by`) | [Track Audit and Lifecycle Fields](./patterns/track-audit-fields.md) |
 | Connect entities with relationships             | [Relationships](./guides/domain-definition/relationships.md) |
 | Add typed attributes to domain objects          | [Fields](./guides/domain-definition/fields.md) |
-| Choose between field definition styles          | [Defining Fields](./reference/fields/defining-fields.md) |
+| Declare a field with an annotation and rules    | [Defining Fields](./reference/fields/defining-fields.md) |
 | Configure how aggregate IDs are generated       | [Identity](./guides/domain-definition/identity.md) |
 | Use integer or native UUID identifiers          | [Identity: Change the identity type](./guides/domain-definition/identity.md#change-the-identity-type) |
 | Mint custom identifiers (epoch, prefixed, snowflake) | [Identity: Use a custom identity function](./guides/domain-definition/identity.md#use-a-custom-identity-function) |
 | Accept user-supplied identifiers (email, SKU, tax ID) | [Identity: Accept identities from the outside](./guides/domain-definition/identity.md#accept-identities-from-the-outside) |
 | Define a domain event                           | [Events](./guides/domain-definition/events.md) |
 | Understand field arguments and options          | [Arguments](./reference/fields/arguments.md) |
-| Use simple scalar fields (String, Integer...)   | [Simple Fields](./reference/fields/simple-fields.md) |
-| Use container fields (List, Dict)               | [Container Fields](./reference/fields/container-fields.md) |
-| Use association fields (HasOne, HasMany, Reference) | [Association Fields](./reference/fields/association-fields.md) |
+| Use simple scalar fields (`str`, `int`...)      | [Simple Fields](./reference/fields/simple-fields.md) |
+| Use container fields (`list`, `set`, `dict`)    | [Container Fields](./reference/fields/container-fields.md) |
+| Hold child entities in an aggregate             | [Association Fields](./reference/fields/association-fields.md) |
 | Declare an index on an aggregate or entity      | [Declaring Indexes](./guides/domain-definition/indexes.md) |
 | Speed up a query that filters or sorts          | [Declaring Indexes](./guides/domain-definition/indexes.md) |
 | Add a unique, composite, or partial index       | [Declaring Indexes](./guides/domain-definition/indexes.md) |
@@ -342,6 +342,6 @@ need by what you're trying to accomplish.
 | Generate the IR for my domain                  | [Inspecting the IR](./guides/compose-a-domain/inspecting-the-ir.md) |
 | Understand the IR format and compatibility     | [IR Specification](./reference/ir-specification.md) |
 | Understand how the field system works           | [Field System](./concepts/internals/field-system.md) |
-| Learn why three field definition styles exist   | [Field System](./concepts/internals/field-system.md#why-three-definition-styles) |
+| Learn how a declaration becomes a field         | [Field System](./concepts/internals/field-system.md#why-three-definition-styles) |
 | Understand how the query system works internally | [QuerySet internals](./concepts/internals/query-system.md) |
 | Understand causation chain traversal internals  | [Event Sourcing Internals](./concepts/internals/event-sourcing.md#causation-chain-traversal) |

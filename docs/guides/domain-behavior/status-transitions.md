@@ -8,7 +8,7 @@ ACTIVE, PAUSED, and CANCELLED. The business rules about which transitions
 are legal often define the most critical behavior in a domain.
 
 Protean enforces these lifecycle rules through a transition map. You declare
-the map on a field whose annotation is an Enum, or on a `Status` field.
+the map on a field whose annotation is an Enum.
 
 ## Declaring transitions with `field()`
 
@@ -33,7 +33,7 @@ An assignment outside the map raises `ValidationError`:
 `transitions` fits only an Enum annotation, alone or with `| None`. Any other
 annotation raises `IncorrectUsageError` when the class is created.
 
-## Defining a Status field
+## Defining a status field
 
 An Enum annotation declares a status field that holds Enum members:
 
@@ -44,15 +44,9 @@ An Enum annotation declares a status field that holds Enum members:
 Without `transitions`, the field accepts only the states of the Enum and
 enforces no transition rules.
 
-The field function `Status(OrderStatus)` declares a field that holds the member
-values, such as `"DRAFT"`. It requires the Enum class as its first argument.
-Without a `transitions` argument, it behaves like `String(choices=OrderStatus)`.
-
 ## Adding transitions
 
-Pass a `transitions` dict mapping each state to its allowed next states. In the
-map of a `Status` field, a key or a target may also be a member value. A member
-of another Enum raises `IncorrectUsageError` when the class is created:
+Pass a `transitions` dict mapping each state to its allowed next states:
 
 ```python
 --8<-- "guides/domain-behavior/status-transitions/002/domain.py:transitions"
@@ -138,7 +132,7 @@ transition map:
 
 When using `atomic_change` to batch multiple mutations, the framework captures
 status snapshots on entry and validates the **start-to-end** transition on exit.
-The check covers the `Status` fields of the aggregate and of its child
+The check covers the fields with `transitions` of the aggregate and of its child
 entities, including a child linked or removed inside the block. Intermediate
 states are not checked:
 
@@ -202,7 +196,7 @@ class is created.
 
 ## Multiple status fields
 
-An aggregate can have multiple independent `Status` fields. Each validates
+An aggregate can have multiple independent status fields. Each validates
 its transitions independently:
 
 ```python
@@ -227,7 +221,7 @@ its transitions independently:
    operation should be safe to call twice (e.g., for race conditions), add
    the state to its own target list: `CANCELLED: [CANCELLED]`.
 
-5. **Combine with invariants**: `Status` enforces *which* transitions are
+5. **Combine with invariants**: `transitions` enforces *which* transitions are
    legal. Use `@invariant.pre` for *under what conditions*, for example, "can
    only confirm an order if payment has been received."
 
@@ -235,7 +229,7 @@ its transitions independently:
 ---
 
 !!! seealso "See also"
-    **Reference:** [Status field](../../reference/fields/simple-fields.md#status): Field options and argument details.
+    **Reference:** [Fields with status transitions](../../reference/fields/simple-fields.md#status): Field options and argument details.
 
     **Related guides:**
 

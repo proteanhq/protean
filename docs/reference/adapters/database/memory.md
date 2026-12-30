@@ -117,7 +117,7 @@ column reference.
 The three lookups raise `NotImplementedError` on these fields, as they do on
 every adapter:
 
-- a list with no item type, such as `List()` or `list[Any]`
+- a list with no item type, such as `list[Any]`
 - a list or set whose [serializer](../../fields/custom-fields.md#collections)
   returns a `dict` or a `list` for each item
 

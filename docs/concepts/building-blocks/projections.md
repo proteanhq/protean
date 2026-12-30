@@ -28,9 +28,8 @@ address or a monetary amount. The database stores a value object as one
 column per inner field (e.g. `billing_address_street`, `billing_address_city`),
 so a query can filter on one column.
 
-Projections cannot contain associations (`HasOne`, `HasMany`) or references
-(`Reference`). These navigational constructs belong to the domain model, not
-the read side.
+Projections cannot contain entities or aggregates. These belong to the domain
+model, not the read side.
 
 ### Projections can be stored in a database or cache. { data-toc-label="Storage Options" }
 

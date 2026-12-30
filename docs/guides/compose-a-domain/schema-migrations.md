@@ -235,22 +235,23 @@ instances break when a migration makes one of these changes:
 - It narrows a column type or adds a unique constraint. Rows that the old code
   writes can break the new rule.
 
-To rename a field without a database rename, keep the column name with
-`referenced_as`. See
+To rename a field without a database rename, keep the column name in a
+database model. See
 [Mapping to a different storage name](../domain-definition/fields.md#mapping-to-a-different-storage-name).
 
 For any other incompatible change, use expand-and-contract. It splits one
 change into compatible steps, one deploy for each. To replace a column with a
 new one:
 
-1. Add the new column as an additive change. Declare the new field without
-   `required=True`, or give it a `default=`. A field with a `default=` is not
-   required, even with `required=True`, so either field maps to a nullable
-   column. A field's `default=` applies in Python only, so the column gets no
-   database default.
+1. Add the new column as an additive change. Declare the new field with `| None`
+   and a `None` default, so the field maps to a nullable column. Each existing row
+   holds `NULL` in the new column until step 3 fills it. A field that refuses
+   `None`, such as `count: int = 0`, raises `ValidationError` when Protean loads
+   such a row. The default applies in Python only, so the column gets no database
+   default.
 2. Deploy code that writes both the old and the new column and still reads the
-   old one. In the same release, declare the old field with `required=False`,
-   so that a later release can stop writing it.
+   old one. In the same release, declare the old field with `| None` and a
+   `None` default, so that a later release can stop writing it.
 3. Once no instance of the release before step 2 runs, backfill the new column
    from the old one, for every row.
 4. Deploy code that reads the new column and still writes both columns.
@@ -262,6 +263,10 @@ new one:
    select and write that column during the rollout. Before the rollout, run
    `protean db upgrade <revision>` up to the migration before the drop. Run
    `protean db upgrade` once the rollout completes.
+
+When the new field must always hold a value, remove its `| None` and its `None`
+default in a later release, after step 3 has filled every row. Ship that release
+with the migration that makes the column `NOT NULL`.
 
 An environment that is several releases behind takes the steps one deploy at
 a time. Upgrade it to each step's revision in turn, never straight to `head`.

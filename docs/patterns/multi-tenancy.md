@@ -273,9 +273,9 @@ restores it into `g` before the handler runs:
 # fragment
 # Anti-pattern: tenant_id in the event's business fields
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    tenant_id = String(required=True)  # Infrastructure concern
-    total = Float()
+    order_id: str
+    tenant_id: str  # Infrastructure concern
+    total: float | None = None
 ```
 
 Every event class repeats `tenant_id`. Every `raise_()` call must populate it.

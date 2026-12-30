@@ -42,13 +42,13 @@ invalid states unrepresentable.
 
 ```
 Primitive obsession:
-  email = String()                         # Accepts any string
-  balance_amount = Float()                 # Accepts any number
-  balance_currency = String()              # Disconnected from amount
+  email: str                               # Accepts any non-empty string
+  balance_amount: float                    # Accepts any number
+  balance_currency: str                    # Disconnected from amount
 
 Value objects:
-  email = ValueObject(Email)               # Only valid emails
-  balance = ValueObject(Money)             # Amount + currency, always together
+  email: Email                             # Only valid emails
+  balance: Money                           # Amount + currency, always together
 ```
 
 ### When to Extract a Value Object
@@ -261,7 +261,7 @@ These emerge from your specific domain:
 ### Truly Simple Strings
 
 Not every string needs to be a value object. A `name` field with no format
-rules, no operations, and no composition is fine as a `String`. Apply the
+rules, no operations, and no composition is fine as a `str`. Apply the
 extraction tests from the beginning of this pattern. If none of them apply,
 keep the primitive.
 
@@ -289,11 +289,11 @@ relationship, don't force them into a value object. `created_at` and
 # fragment
 # Anti-pattern: value object that adds no value
 class Name(ValueObject):
-    value: String(required=True)
+    value: str
     # No validation, no operations, no composition
 ```
 
-This adds complexity without benefit. A plain `String` field is simpler and
+This adds complexity without benefit. A plain `str` field is simpler and
 equally correct. Value objects earn their keep through validation, operations,
 or composition.
 
@@ -303,7 +303,7 @@ or composition.
 # fragment
 # Anti-pattern: trying to work around immutability
 email = Email(address="old@example.com")
-email._value_object_data["address"] = "new@example.com"  # Don't do this
+object.__setattr__(email, "address", "new@example.com")  # Don't do this
 ```
 
 Protean enforces immutability through `__setattr__`. Bypassing it breaks the

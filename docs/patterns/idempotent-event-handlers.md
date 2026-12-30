@@ -384,7 +384,7 @@ deduplication).
    without deduplication.
 
 5. **Generating new identifiers**: If the handler creates a new aggregate
-   with `Auto(identifier=True)`, a duplicate delivery creates a second
+   with an `auto(identifier=True)` field, a duplicate delivery creates a second
    aggregate with a different ID.
 
 ---

@@ -301,19 +301,19 @@ A component that consumes messages from external message brokers or other system
 
 ### Association Field
 
-A field type that defines a relationship between domain elements. Protean provides three association field types: `HasOne` for one-to-one relationships, `HasMany` for one-to-many relationships, and `Reference` for establishing the inverse relationship from a child entity back to its parent aggregate.
+A field type that defines a relationship between domain elements. An aggregate declares one with a type annotation: `list[Child]` for a one-to-many relationship and `Child | None` for a one-to-one relationship. Protean adds the inverse relationship, from a child entity back to its parent aggregate.
 
 [Learn more →](reference/fields/association-fields.md) | **See also**: [Field](#field), [Shadow Field](#shadow-field)
 
 ### Container Field
 
-A field type that holds multiple or composite values. Protean provides `List` for ordered collections, `Dict` for key-value mappings, and `ValueObject` for embedding a value object directly within an entity or aggregate.
+A field type that holds multiple or composite values. You annotate a field with `list[T]` for an ordered collection, `set[T]` for unique items, `dict[str, T]` for a key-value mapping, or a value object class to embed a value object directly within an entity or aggregate.
 
 [Learn more →](reference/fields/container-fields.md) | **See also**: [Field](#field), [Value Object](#value-object)
 
 ### Field
 
-The fundamental building block for defining the structure and data types of domain elements. Fields are implemented as Python descriptors and handle type validation, constraints, and defaults. Protean provides simple fields (String, Integer, Float, Boolean, Date, DateTime, etc.), container fields, and association fields.
+The fundamental building block for defining the structure and data types of domain elements. Fields handle type validation, constraints, and defaults. Protean provides simple fields (`str`, `int`, `float`, `bool`, `datetime.date`, `datetime.datetime`, etc.), container fields, and association fields.
 
 [Learn more →](reference/fields/index.md) | **See also**: [Simple Field](#simple-field), [Container Field](#container-field), [Association Field](#association-field)
 
@@ -325,13 +325,13 @@ A unique identifier that distinguishes one entity or aggregate instance from all
 
 ### Shadow Field
 
-A field that Protean adds to store the identifier (the foreign key) of a `Reference`, such as `order_id` for the `order` of a child entity. When the child declares the field that `via` names, the `Reference` stores the identifier in that declared field, and that link has no shadow field.
+A field that Protean adds to store the identifier (the foreign key) of a child entity's parent, such as `order_id` for the `order` of a child entity. `via` on the parent's field gives the link another name. Each inner field of an embedded value object also has a shadow field, which names its column.
 
 [Learn more →](guides/domain-definition/relationships.md) | **See also**: [Association Field](#association-field), [Identity](#identity)
 
 ### Simple Field
 
-A basic field type for scalar data values. Protean's simple fields include `String`, `Text`, `Integer`, `Float`, `Boolean`, `Date`, `DateTime`, `Auto` (auto-generated identities), and `Identifier` (explicit identity fields).
+A basic field type for scalar data values. You annotate one with a type such as `str`, `int`, `float`, `bool`, `datetime.date` or `datetime.datetime`. `auto(identifier=True)` declares an identity that Protean generates, and `field(identifier=True)` declares an identity that you supply.
 
 [Learn more →](reference/fields/simple-fields.md) | **See also**: [Field](#field), [Identity](#identity)
 

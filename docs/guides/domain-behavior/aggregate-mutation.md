@@ -86,8 +86,7 @@ use [`atomic_change`](invariants.md#atomic-changes).
 
 ### Identifier Immutability
 
-Identifier fields (marked with `identifier=True` or using the `Auto`/
-`Identifier` field type) cannot be changed once set. Attempting to reassign
+Identifier fields (marked with `identifier=True`) cannot be changed once set. Attempting to reassign
 an identifier raises `InvalidOperationError`:
 
 ```shell

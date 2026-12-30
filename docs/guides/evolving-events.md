@@ -45,7 +45,7 @@ value. We add a `currency`:
 
 ```python
 # fragment
-currency = String(default="USD")
+currency: str = "USD"
 ```
 
 In Protean, a field with a default is **optional**: Protean uses the default
@@ -56,7 +56,7 @@ in both schemas is a plain `string`.
 Under a schema registry's rules, adding `currency` is **fully compatible**. A
 new-schema reader takes the default from the Avro schema for old data, and an
 old-schema reader ignores the added field. A field that refuses `None` and has a
-callable default or a `default_factory` gets no default in its Avro schema.
+`default_factory` gets no default in its Avro schema.
 Protean still decodes old events without that field, but `ir diff` does not rate
 adding it as `BACKWARD`, unless an [upcaster](#bump-the-version-and-write-upcasters)
 covers a version bump of the event. The CLI reference lists [which fields get an
@@ -89,7 +89,7 @@ A plain rename breaks compatibility in both directions, because it looks like
 
 ```python
 # fragment
-customer = String(required=True, renamed_from=["customer_name"])
+customer: str = field(renamed_from=["customer_name"])
 ```
 
 `renamed_from` does two things:
@@ -105,8 +105,7 @@ remove-plus-add (more on that [below](#check-compatibility-protean-ir-diff)).
 
 This rule covers the fields of events and commands. A saved aggregate, entity
 or projection is read by its stored names. When you rename a field that has a
-column there, keep the old column with a database model or the field's
-`referenced_as`, or rename the column in a database migration. See
+column there, keep the old column with a database model, or rename the column in a database migration. See
 [Rename a field of a saved aggregate, entity or projection](compatibility-checking.md#rename-a-field-of-a-saved-aggregate-entity-or-projection).
 
 ## Bump the version and write upcasters

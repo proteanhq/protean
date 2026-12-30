@@ -1,48 +1,61 @@
+import ast
 import re
 import time
 import uuid
+from pathlib import Path
+from typing import TypeAliasType
 
 import pytest
 
 from protean import Aggregate, Domain
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from protean.fields import field
-from protean.utils.reflection import declared_fields, id_field
+from protean.utils.reflection import id_field
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
 
 
-def test_customer_gets_a_default_uuid_id():
+def test_customer_declares_its_identifier_with_a_shared_identity_type():
     example = load_example("guides/domain-definition/identity/001/domain.py")
+
+    # Class creation rewrites ``__annotations__``, so read the source.
+    [customer_class] = [
+        node
+        for node in ast.parse(Path(example.__file__).read_text()).body
+        if isinstance(node, ast.ClassDef) and node.name == "Customer"
+    ]
+    annotations = {
+        node.target.id: ast.unparse(node.annotation)
+        for node in customer_class.body
+        if isinstance(node, ast.AnnAssign)
+    }
+    assert annotations["customer_id"] == "CustomerId"
+    assert isinstance(example.CustomerId, TypeAliasType)
+    assert example.CustomerId.__value__ is str
 
     with example.domain.domain_context():
         customer = example.Customer(name="Jane Doe")
 
-    assert id_field(example.Customer).field_name == "id"
-    assert isinstance(customer.id, str)
-    assert uuid.UUID(customer.id)
+    assert id_field(example.Customer).field_name == "customer_id"
+    assert uuid.UUID(customer.customer_id)
     assert customer.to_dict() == {
+        "customer_id": customer.customer_id,
         "name": "Jane Doe",
-        "id": customer.id,
         "_version": -1,
     }
 
 
-def test_user_identity_is_named_user_id_and_there_is_no_id_field():
+def test_user_with_no_declared_identifier_gets_a_uuid_id():
     example = load_example("guides/domain-definition/identity/002/domain.py")
 
     with example.domain.domain_context():
         user = example.User(name="John Doe")
 
-    assert id_field(example.User).field_name == "user_id"
-    assert "id" not in declared_fields(example.User)
-    assert uuid.UUID(user.user_id)
-    assert user.to_dict() == {
-        "user_id": user.user_id,
-        "name": "John Doe",
-        "_version": -1,
-    }
+    assert id_field(example.User).field_name == "id"
+    assert isinstance(user.id, str)
+    assert uuid.UUID(user.id)
+    assert user.to_dict() == {"name": "John Doe", "id": user.id, "_version": -1}
 
 
 def test_reading_identity_is_an_integer_value():
