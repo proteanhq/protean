@@ -14,11 +14,11 @@ Structural validation is not an injection boundary. A value that passes validati
 
 ## Field sanitization
 
-`String` and `Text` fields do not sanitize their input by default. The stored value is the raw input you gave them. Protean leaves sanitization off on purpose, because sanitizing at input mangles data that was never meant for HTML. For an HTML sink, the real fix is to encode the output where your code renders it.
+`str` fields do not sanitize their input by default. The stored value is the raw input you gave them. Protean leaves sanitization off on purpose, because sanitizing at input mangles data that was never meant for HTML. For an HTML sink, the real fix is to encode the output where your code renders it.
 
 You can opt in when a field's value is HTML that your code renders without output encoding. There are two ways:
 
-- Per field, pass `sanitize=True` on the `String` or `Text` field.
+- Per field, pass `sanitize=True` to `field()` on a `str` field.
 - Across the domain, set `sanitize = true` under `[field_defaults]` in `domain.toml`. Individual fields can still override it.
 
 One exception is enforced. A field with `choices` is never sanitized, not by `sanitize=True` and not by the domain default. The stored value has to match a declared choice exactly, and escaping it would break that match.

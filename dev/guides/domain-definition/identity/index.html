@@ -1576,24 +1576,30 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#name-the-identifier-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Declare the identifier
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Declare the identifier">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
   <a href="#accept-the-defaults" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Accept the defaults
+        When you declare no identifier
       
     </span>
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
-  <a href="#name-the-identifier-field" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Name the identifier field
-      
-    </span>
-  </a>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -4738,24 +4744,30 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#name-the-identifier-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Declare the identifier
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Declare the identifier">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
   <a href="#accept-the-defaults" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Accept the defaults
+        When you declare no identifier
       
     </span>
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
-  <a href="#name-the-identifier-field" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Name the identifier field
-      
-    </span>
-  </a>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -4941,57 +4953,57 @@
 
 <h1 id="identity">Identity</h1>
 <p><span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
-<p>Every aggregate and entity in Protean has a unique identity that is
-generated at construction time, before the object is ever persisted.
-Every aggregate and entity needs an identity, and Protean gives it one
-without being asked. Here is how to accept that default, name the identifier
-field, choose a different type, plug in your own generator, and use natural
-keys that come from your users.</p>
+<p>Every aggregate and entity in Protean has a unique identity. Protean generates
+it when the object is constructed, before the object is persisted. Here is how to
+declare the identifier with a type of its own, choose a different identity type,
+plug in your own generator, and use natural keys that come from your users.</p>
 <p>To learn why Protean generates identity on construction and does not support
 composite keys, see <a href="../../../concepts/foundations/identity/">Identity</a> and the
 <a href="../../../patterns/creating-identities-early/">Creating Identities Early</a>
 pattern.</p>
-<h2 id="accept-the-defaults">Accept the defaults</h2>
-<p>If you don't declare an identifier field, Protean adds one for you. It's a
-field named <code>id</code> that holds a generated UUID. Under the default <code>string</code>
-identity type, the UUID is text:</p>
+<h2 id="name-the-identifier-field">Declare the identifier</h2>
+<p>Give the identity a name with a <code>type</code> statement, and declare the identifier with
+<code>auto(identifier=True)</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Sales"</span><span class="p">)</span>
 
+<span class="nb">type</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
 </code></pre></div>
+<p>Protean generates a UUID for <code>customer_id</code> when you create a <code>Customer</code>. Under
+the default <code>string</code> identity type, the UUID is text:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">customer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Customer<span class="o">(</span><span class="nv">name</span><span class="o">=</span><span class="s2">"Jane Doe"</span><span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>customer.to_dict<span class="o">()</span>
-Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'Jane Doe'</span>,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'9cf4ddc4-2919-4021-bd1a-c8083b5fdda7'</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
+Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'customer_id'</span>:<span class="w"> </span><span class="s1">'9cf4ddc4-2919-4021-bd1a-c8083b5fdda7'</span>,<span class="w"> </span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'Jane Doe'</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
-<p>This is the right choice for most aggregates: UUIDs are globally unique,
-can be generated without coordination, and are safe to reference across
-aggregates, events, and bounded contexts.</p>
-<hr />
-<h2 id="name-the-identifier-field">Name the identifier field</h2>
-<p>When you want the identifier to have a domain-meaningful name, declare
-it explicitly with <code>auto(identifier=True)</code>:</p>
+<p>Another aggregate that refers to a customer annotates its field <code>CustomerId</code>, as
+<a href="#refer-to-another-aggregate-by-its-identity">Refer to another aggregate by its identity</a>
+shows. UUIDs are globally unique, can be generated without coordination, and are
+safe to reference across aggregates, events, and bounded contexts.</p>
+<h3 id="accept-the-defaults">When you declare no identifier</h3>
+<p>An aggregate or entity that declares no identifier gets a field named <code>id</code>.
+Protean adds the field and generates its value the same way:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Accounts"</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>User<span class="o">(</span><span class="nv">name</span><span class="o">=</span><span class="s2">"John Doe"</span><span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>user.to_dict<span class="o">()</span>
-Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'user_id'</span>:<span class="w"> </span><span class="s1">'9cf4ddc4-2919-4021-bd1a-c8083b5fdda7'</span>,<span class="w"> </span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
+Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'9cf4ddc4-2919-4021-bd1a-c8083b5fdda7'</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
-<p>The default <code>id</code> field is dropped once you declare your own identifier.</p>
+<p>An aggregate that declares its own identifier has no added <code>id</code>.</p>
 <div class="admonition note">
 <p class="admonition-title">Only one identifier per aggregate</p>
 <p>Protean does not support composite keys. Declaring more than one
@@ -5035,7 +5047,7 @@ a surrogate identity.</p>
 </tbody>
 </table>
 <p>The <a href="../../../reference/domain-elements/identity/#identity-types">identity types table</a>
-shows the Python value that each kind of field holds under each type.</p>
+shows the Python value that the identifier holds under each type.</p>
 <p>An <code>integer</code> identity on a SQL provider cannot use the default <code>uuid</code> strategy,
 as <a href="../../../reference/configuration/#identity_type"><code>identity_type</code></a>
 describes.</p>
@@ -5142,16 +5154,14 @@ ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1"
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>User<span class="o">(</span><span class="nv">email</span><span class="o">=</span><span class="s2">"john@example.com"</span>,<span class="w"> </span><span class="nv">name</span><span class="o">=</span><span class="s2">"John Doe"</span><span class="o">)</span>.to_dict<span class="o">()</span>
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'email'</span>:<span class="w"> </span><span class="s1">'john@example.com'</span>,<span class="w"> </span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
-<p>Do not use <code>Identifier(identifier=True)</code> for a natural key. That field behaves
-like <code>Auto</code>: leave the value out and Protean generates one with the configured
-identity generator, a UUID by default.</p>
-<p><code>User._create_new()</code> still generates an <code>email</code> with the configured identity
-generator when it gets none. Declare the key with <code>field()</code> when the factory
-must refuse a missing value as well.</p>
+<p>Do not use <code>auto(identifier=True)</code> for a natural key. When the caller leaves the
+value out, <code>auto()</code> generates one with the configured identity generator, a UUID
+by default.</p>
 <h3 id="declare-the-identifier-with-field">Declare the identifier with <code>field()</code></h3>
-<p>The annotation form declares the identifier with <code>field(identifier=True)</code>.
-Annotate the field <code>str</code>, <code>int</code> or <code>uuid.UUID</code>. A <code>str</code> identifier needs a
-<code>max_length</code> on a concrete aggregate, entity or database-backed projection. With no <code>default_factory</code>, the caller gives the value. With a
+<p><code>field(identifier=True)</code> declares an identifier that the identity strategy does
+not generate. Annotate the field <code>str</code>, <code>int</code> or <code>uuid.UUID</code>. A <code>str</code> identifier
+needs a <code>max_length</code> on a concrete aggregate, entity or database-backed
+projection. With no <code>default_factory</code>, the caller gives the value. With a
 <code>default_factory</code>, Protean calls the function for each new object that gets no
 value:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">itertools</span>
@@ -5194,8 +5204,8 @@ object the same identity.</p>
 <p class="admonition-title">Natural keys are rarely stable</p>
 <p>If the "natural" identifier of a concept can change (an email address being
 the classic example) then it is not an identity. Treat it as a regular
-attribute and keep a surrogate <code>Auto</code> identifier. See <a href="../../../concepts/foundations/identity/#identity-should-be-immutable">Identity Should Be
-Immutable</a>.</p>
+attribute and keep a surrogate identifier declared with
+<code>auto(identifier=True)</code>. See <a href="../../../concepts/foundations/identity/#identity-should-be-immutable">Identity Should Be Immutable</a>.</p>
 </div>
 <hr />
 <h2 id="refer-to-another-aggregate-by-its-identity">Refer to another aggregate by its identity</h2>
@@ -5291,8 +5301,8 @@ exception that an identity declaration or setting raises.</p>
 <p><strong>Reference:</strong></p>
 <ul>
 <li><a href="../../../reference/domain-elements/identity/">Identity Reference</a>: All configuration options, strategies, and types.</li>
-<li><a href="../../../reference/fields/simple-fields/#auto"><code>Auto</code> field</a>: Options for auto-generated identifiers.</li>
-<li><a href="../../../reference/fields/simple-fields/#identifier"><code>Identifier</code> field</a>: Options for user-supplied identifiers.</li>
+<li><a href="../../../reference/fields/simple-fields/#auto"><code>auto()</code></a>: Options for identifiers that Protean generates.</li>
+<li><a href="../../../reference/fields/arguments/#identifiers-declared-with-field">Identifiers declared with <code>field()</code></a>: Rules for identifiers that the caller or your own function supplies.</li>
 <li><a href="../../../reference/domain-elements/domain-constructor/#identity_function"><code>identity_function</code> parameter</a>: Passing a generator to the Domain constructor.</li>
 <li><a href="../../../reference/configuration/#identity_strategy">Configuration: <code>identity_strategy</code></a>, <a href="../../../reference/configuration/#identity_type"><code>identity_type</code></a>.</li>
 </ul>

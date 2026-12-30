@@ -4,7 +4,7 @@ DDD CQRS ES
 
 Most aggregates are state machines. An Order moves through DRAFT, PLACED, CONFIRMED, SHIPPED, and DELIVERED. A Subscription cycles through TRIAL, ACTIVE, PAUSED, and CANCELLED. The business rules about which transitions are legal often define the most critical behavior in a domain.
 
-Protean enforces these lifecycle rules through a transition map. You declare the map on a field whose annotation is an Enum, or on a `Status` field.
+Protean enforces these lifecycle rules through a transition map. You declare the map on a field whose annotation is an Enum.
 
 ## Declaring transitions with `field()`
 
@@ -50,7 +50,7 @@ def place_then_ship():
 
 `transitions` fits only an Enum annotation, alone or with `| None`. Any other annotation raises `IncorrectUsageError` when the class is created.
 
-## Defining a Status field
+## Defining a status field
 
 An Enum annotation declares a status field that holds Enum members:
 
@@ -73,11 +73,9 @@ class Order(Aggregate):
 
 Without `transitions`, the field accepts only the states of the Enum and enforces no transition rules.
 
-The field function `Status(OrderStatus)` declares a field that holds the member values, such as `"DRAFT"`. It requires the Enum class as its first argument. Without a `transitions` argument, it behaves like `String(choices=OrderStatus)`.
-
 ## Adding transitions
 
-Pass a `transitions` dict mapping each state to its allowed next states. In the map of a `Status` field, a key or a target may also be a member value. A member of another Enum raises `IncorrectUsageError` when the class is created:
+Pass a `transitions` dict mapping each state to its allowed next states:
 
 ```
 class Order(Aggregate):
@@ -178,7 +176,7 @@ def create_orders():
 
 ## Working with `atomic_change`
 
-When using `atomic_change` to batch multiple mutations, the framework captures status snapshots on entry and validates the **start-to-end** transition on exit. The check covers the `Status` fields of the aggregate and of its child entities, including a child linked or removed inside the block. Intermediate states are not checked:
+When using `atomic_change` to batch multiple mutations, the framework captures status snapshots on entry and validates the **start-to-end** transition on exit. The check covers the fields with `transitions` of the aggregate and of its child entities, including a child linked or removed inside the block. Intermediate states are not checked:
 
 ```
 from protean import atomic_change
@@ -265,7 +263,7 @@ Commands, events, queries and value objects never change after they are built. A
 
 ## Multiple status fields
 
-An aggregate can have multiple independent `Status` fields. Each validates its transitions independently:
+An aggregate can have multiple independent status fields. Each validates its transitions independently:
 
 ```
 from enum import Enum
@@ -306,13 +304,13 @@ class Order(Aggregate):
 1. **Keep transition maps in the aggregate**: The transition map is business logic. The transition map belongs in the aggregate, with the other business rules.
 1. **Use terminal states intentionally**: Terminal states are states with no outgoing transitions (absent from the map's keys). Design them as deliberate end-of-lifecycle markers.
 1. **Think about idempotency for every state**: For each state, decide whether re-entry is an error or a deliberate no-op. If a `cancel()` operation should be safe to call twice (e.g., for race conditions), add the state to its own target list: `CANCELLED: [CANCELLED]`.
-1. **Combine with invariants**: `Status` enforces *which* transitions are legal. Use `@invariant.pre` for *under what conditions*, for example, "can only confirm an order if payment has been received."
+1. **Combine with invariants**: `transitions` enforces *which* transitions are legal. Use `@invariant.pre` for *under what conditions*, for example, "can only confirm an order if payment has been received."
 
 ______________________________________________________________________
 
 See also
 
-**Reference:** [Status field](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#status): Field options and argument details.
+**Reference:** [Fields with status transitions](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#status): Field options and argument details.
 
 **Related guides:**
 

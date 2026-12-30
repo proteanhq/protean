@@ -62,11 +62,11 @@ The rule reads the methods of each event-sourced aggregate and of each entity in
 - It assigns the field: `self.balance = amount`.
 - It augments the field: `self.balance += amount`.
 - It deletes the field: `del self.nickname`.
-- It calls the `add_<field>` or `remove_<field>` helper of a `HasMany` field: `self.add_entries(entry)`.
-- It calls a method that changes a `List` or `Dict` field in place: `self.tags.append(tag)` or `self.meta.update(values)`. The methods are `append`, `extend`, `insert`, `pop`, `remove`, `clear`, `sort`, `reverse`, `update`, `setdefault` and `popitem`.
-- It assigns or deletes an item of a `List` or `Dict` field: `self.tags[0] = tag` or `del self.meta[key]`. An item nested inside the field's value counts too: `self.meta["history"].append(value)`.
+- It calls the `add_<field>` or `remove_<field>` helper of a list of child entities: `self.add_entries(entry)`.
+- It calls a method that changes a list or dict field in place: `self.tags.append(tag)` or `self.meta.update(values)`. The methods are `append`, `extend`, `insert`, `pop`, `remove`, `clear`, `sort`, `reverse`, `update`, `setdefault` and `popitem`.
+- It assigns or deletes an item of a list or dict field: `self.tags[0] = tag` or `del self.meta[key]`. An item nested inside the field's value counts too: `self.meta["history"].append(value)`.
 
-A field is a declared field or an attribute that a field stores, such as the `<name>_id` of a `Reference`. The rule reports each field once per method, at its first change.
+A field is a declared field or an attribute that a field stores, such as the `<parent>_id` link of a child entity. The rule reports each field once per method, at its first change.
 
 The rule skips abstract aggregates, `@apply` methods, dunder methods such as `__init__`, `model_post_init`, class methods and static methods. An `@apply` method is one the aggregate registers as an event handler, so `apply` imported under another name counts, and another decorator named `apply` does not. The rule also skips each method that an `@apply` method calls, directly or through other methods. Such a method can be a private helper or an entity method that the `@apply` method calls on a child. A call on `self` reaches the method of that name in the caller's own class. A call on a parameter of the `@apply` method, such as the event, reaches no method. So does a call on a field of `self` that is not an association, such as `self.meta.update(values)`. A call on any other object, such as a child taken from an association or a loop variable, reaches every entity method of that name in the aggregate's cluster. The match goes by name only. A call such as `payload.update(values)` on a local name in an `@apply` method reaches every entity method named `update`, and the rule skips each of them. A method that an `@apply` method calls is skipped even when a business method also calls it.
 
@@ -82,20 +82,19 @@ The rule reads the methods of aggregates and entities. It reads only `self` writ
 - A write in a command handler, an event handler or an application service.
 - An in-place change to a list or dict that a call returns, such as `self.meta.get("history").append(value)`.
 - A method call that changes a set field, such as `self.labels.add("x")`. The rule does report an augmented assignment, such as `self.labels |= {"x"}`.
-- A call of a method that lists and dicts lack, on a set inside an untyped `List()` field, such as `self.rows[0].add("x")`.
 - A field assignment in a `model_post_init` override, after the call to `super().model_post_init(context)`.
-- A call of `append`, `extend`, `remove`, `pop` or `clear` on a `HasMany` field, or a `del` of its items, such as `self.entries.append(entry)`.
+- A call of `append`, `extend`, `remove`, `pop` or `clear` on a list of child entities, or a `del` of its items, such as `self.entries.append(entry)`.
 
-The rule does not report `insert`, `sort`, `reverse` or an index assignment on a `HasMany` field. Each of them raises `NotSupportedError` at run time, inside an `@apply` method too.
+The rule does not report `insert`, `sort`, `reverse` or an index assignment on a list of child entities. Each of them raises `NotSupportedError` at run time, inside an `@apply` method too.
 
-Outside an `@apply` method of an event-sourced aggregate, Protean still raises `IncorrectUsageError` at run time for each write in the list above. The rule also leaves out an in-place change to a container that Protean does not track, such as `self.amounts.append(amount)` on a `ValueObjectList` field.
+Outside an `@apply` method of an event-sourced aggregate, Protean still raises `IncorrectUsageError` at run time for each write in the list above.
 
 **Fix.** Raise an event that carries the new value, and change the field in that event's `@apply` method:
 
 ```
 # fragment
 class Account(Aggregate, event_sourced=True):
-    balance = Float(default=0.0)
+    balance: float = 0.0
 
     def deposit(self, amount: float) -> None:
         self.raise_(Deposited(account_id=self.id, amount=amount))
@@ -114,14 +113,14 @@ class Account(Aggregate, event_sourced=True):
 
 **Why.** Protean builds aggregates, entities, value objects, commands, events, queries, projections and process managers on Pydantic models. Pydantic never calls `__post_init__` on a model, so the method and every check in it never run. The rule also reports a `__post_init__` that the element inherits from a base class or a mixin.
 
-**Fix.** On an aggregate, entity or value object, move a validation rule into an `@invariant.post` method. On a command, event, query, projection or process manager, state the rule as a field option such as `required` or `max_length`. Move other setup into a field default or into the code that creates the element.
+**Fix.** On an aggregate, entity or value object, move a validation rule into an `@invariant.post` method. On a command, event, query, projection or process manager, state the rule as a field option such as `max_length` or `pattern`. Move other setup into a field default or into the code that creates the element.
 
 The check in this `__post_init__` never runs:
 
 ```
 # fragment
 class EmailAddress(ValueObject):
-    address = String(max_length=254)
+    address: str = field(max_length=254)
 
     def __post_init__(self):
         if "@" not in self.address:
@@ -133,13 +132,13 @@ Protean runs the invariant each time it builds the value object:
 ```
 from protean import Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Mailing")
 
 
 class EmailAddress(ValueObject):
-    address = String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
     @invariant.post
     def address_has_an_at_sign(self):
@@ -185,7 +184,7 @@ type CustomerId = str
 
 The message and the suggestion hold the lines to write. Two kinds of field need a new declaration too.
 
-A `type` statement is legal in fewer positions than a plain alias. [Shared field types](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) lists them. For a field declared by annotation alone or with `field()`, any other position needs one `type` statement for the field's whole type:
+A `type` statement is legal in fewer positions than a plain alias. [Shared field types](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) lists them. Any other position needs one `type` statement for the field's whole type:
 
 ```
 # Reported
@@ -201,7 +200,7 @@ class Order(Aggregate):
     customer_ids: CustomerIds
 ```
 
-A field of a mixin, which is a plain class that elements inherit from, takes a `type` statement only with `field()` or a field function:
+A field of a mixin, which is a plain class that elements inherit from, takes a `type` statement only with `field()`:
 
 ```
 # Reported
@@ -217,14 +216,12 @@ class HasCustomer:
     customer_id: CustomerId = field()
 ```
 
-The check does not read the key of a `dict`. For a field declared by annotation alone or with `field()`, Protean refuses a key that is a `type` statement. When the alias is also a key of such a field, as in `scores: dict[CustomerId, int]`, write the key as `str`.
-
-A field declared with a field function, such as `customer_id: CustomerId = String()`, gets the finding too. After the fix, the IR still records no name for that field. To record the name, declare the field with `field()` or with the annotation alone.
+The check does not read the key of a `dict`. For a field declared by annotation, alone or with `field()`, Protean refuses a key that is a `type` statement. When the alias is also a key of such a field, as in `scores: dict[CustomerId, int]`, write the key as `str`.
 
 The check reads the fields of every element that has fields, inherited fields included. It reports an alias only when both of these hold:
 
 - A module in the domain's folder assigns the alias, at any depth. A subfolder with its own `domain.toml`, `.domain.toml` or `pyproject.toml` belongs to another domain, and the check reports no alias from it. The check also leaves out a hidden folder, `__pycache__`, and a folder that holds `pyvenv.cfg`, `alembic.ini` or `script.py.mako`. For a module imported through a symlink, the location of the real file decides.
-- Apart from `dict` keys, the alias is built only from simple types, such as `str`, `int` or `Decimal`, and from `list`, `set` and `dict`. A collection can hold `Any` or another collection, and a union counts too. Examples are `list[dict[str, Any]]` and `dict[str, Any] | list[Any]`. The check ignores the type of a `dict` key, so it also reports an alias of `dict[Status, int]`, where `Status` is an Enum. Protean accepts that alias only on a field declared with a field function, such as `Dict()`.
+- Apart from `dict` keys, the alias is built only from simple types, such as `str`, `int` or `Decimal`, and from `list`, `set` and `dict`. A collection can hold `Any` or another collection, and a union counts too. Examples are `list[dict[str, Any]]` and `dict[str, Any] | list[Any]`.
 
 The check reads the names written in the field's annotation. It does not read the value of a `type` statement that the annotation names. Annotations that it reports include `CustomerId | None`, `list[CustomerId]`, `dict[str, CustomerId]` and the union `Payload | Items`. It follows an import that is a top-level statement of its module. When `__init__.py` re-exports an alias with such an import, the finding names the module that assigns the alias. A field that uses several plain aliases gets one finding that names each alias.
 
@@ -235,7 +232,6 @@ The check reports nothing for an alias of an Enum, a value object, an entity or 
 - an alias assigned or imported inside another statement, such as `if` or `try`,
 - an alias whose name is also bound in the body of the class that declares the field, or in a function around that class, such as an alias imported inside that function,
 - an alias that the annotation subscripts, such as `Items[str]` for `Items = list`,
-- an alias inside a call in the annotation, such as `customer_ids: List(content_type=CustomerId)`,
 - an alias assigned by unpacking, such as `CustomerId, LineId = str, int`,
 - an alias annotated with anything except `TypeAlias`, such as `CustomerId: type[str] = str`,
 - an alias whose value is a quoted string, such as `CustomerId = "str"`,
@@ -252,7 +248,7 @@ The check reports nothing for an alias of an Enum, a value object, an entity or 
 
 **Why.** `OrderItem.from_value_object(item)` passes the value object's values to the entity and compares no fields. When no value reaches an entity field, the entity takes the default or raises `ValidationError`. When the value object accepts a value that the entity refuses, the error shows up only when a handler runs.
 
-**Fix.** Declare the field on the value object with the entity's type and limits, such as `sku: str = field(max_length=20)` on both. Suppress the finding for a `Reference`, `HasMany` or `HasOne` field, because no declaration on the value object clears it.
+**Fix.** Declare the field on the value object with the entity's type and limits, such as `sku: str = field(max_length=20)` on both. Suppress the finding for a field that holds child entities, because no declaration on the value object clears it.
 
 The check reports one finding for each field that is missing or differs. It skips the `id` that Protean adds, an `auto()` field and a `timestamp()` field, among others.
 
@@ -319,11 +315,9 @@ Rules that preserve independent decomposition and the ports-and-adapters boundar
 
 **What links two clusters.** The rule reads the fields of each cluster's aggregate and entities:
 
-- **Shared identity type:** A field declared by annotation, such as `customer_id: CustomerId`, links its cluster to each other aggregate whose identifier is declared with the same type and `auto()` or `field()`, such as `customer_id: CustomerId = auto(identifier=True)`. An annotation such as `CustomerId | None`, `list[CustomerId]`, `set[CustomerId]` or `dict[str, CustomerId]` adds the same link.
-- **Shared identity type with a field function:** With `type CustomerId = str`, a declaration such as `customer_id: CustomerId = Identifier()` or `Auto(identifier=True)` does not record the shared type. As a field it adds no link, and as an identifier it receives none. When `CustomerId`, or a shared type it is built from, holds a `field()`, the same declaration raises `IncorrectUsageError`.
+- **Shared identity type:** A field such as `customer_id: CustomerId`, links its cluster to each other aggregate whose identifier is declared with the same type and `auto()` or `field()`, such as `customer_id: CustomerId = auto(identifier=True)`. An annotation such as `CustomerId | None`, `list[CustomerId]`, `set[CustomerId]` or `dict[str, CustomerId]` adds the same link.
 - **Shared type built from another:** The field also adds the links of the inner type.
 - **Value object:** A field of a value object that the cluster embeds adds the same link. The rule also reads the value objects nested inside it.
-- **`Reference`:** The field links its cluster to the aggregate it targets.
 - **Identifier:** An identifier field adds no link, so two aggregates can use one shared type as their key.
 - **Bare `str` or `int`:** The field names no target and adds no link. Declare the field with a [shared identity type](https://docs.proteanhq.com/dev/guides/domain-definition/identity/#refer-to-another-aggregate-by-its-identity) so the rule can read the link.
 

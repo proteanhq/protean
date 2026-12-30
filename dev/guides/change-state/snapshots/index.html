@@ -2387,7 +2387,7 @@
   <a href="#reference-links-in-a-snapshot" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Reference links in a snapshot
+        Links in a snapshot
       
     </span>
   </a>
@@ -4746,7 +4746,7 @@
   <a href="#reference-links-in-a-snapshot" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Reference links in a snapshot
+        Links in a snapshot
       
     </span>
   </a>
@@ -4964,26 +4964,17 @@ from an event. The existing snapshots then still load.</p>
 <p><code>protean snapshot create</code> or <code>domain.create_snapshots(YourAggregate)</code> stops the repeat
 in the first two cases. An aggregate that fails its checks needs corrected events or
 code first. For an object of a subclass, declare the added field on the field's own
-class. A field declared with <code>ValueObject(...)</code> stores only the fields of its declared
-class, so a load from a snapshot gives an object of that class. On a stream that
+class. On a stream that
 holds every position from 0, an <code>as_of</code> query never reads snapshots, so it neither
 uses nor discards them.</p>
 <p>Each discard is logged as a WARNING on the
 <a href="../../../reference/logging/#proteansnapshot"><code>protean.snapshot</code></a> channel, with
 the aggregate name, its identifier, and the reason the snapshot was rejected.</p>
 <hr />
-<h2 id="reference-links-in-a-snapshot"><code>Reference</code> links in a snapshot</h2>
-<p>A snapshot holds the link of each <code>Reference</code> field, such as <code>customer_id</code>, on the
-aggregate and on its child entities. It leaves out a child entity's optional link to
-its parent, because the parent sets that link on load.</p>
-<p>A snapshot stores a <code>UUID</code> link as text. When an <code>@apply</code> method sets a link to a <code>UUID</code>
-object, a replay of the events gives a <code>UUID</code>, and a load from a snapshot gives a
-<code>str</code>. Set the link to text in the <code>@apply</code> method to get a <code>str</code> on both paths.</p>
-<p>A snapshot written before 0.19 holds no links. A load from it gives <code>None</code> in an
-optional link, unless a later event sets it, and logs no warning. A snapshot that
-such a load writes still lacks the link. Protean discards a snapshot that lacks a
-required link, and replays the stream. To restore an optional link, rebuild the
-snapshot with <code>protean snapshot create</code>.</p>
+<h2 id="reference-links-in-a-snapshot">Links in a snapshot</h2>
+<p>A snapshot holds each link to another aggregate, such as <code>customer_id</code>, on the
+aggregate and on its child entities. It leaves out a child entity's link to its
+parent, because the parent sets that link on load.</p>
 <hr />
 <h2 id="aggregates-that-fail-their-checks">Aggregates that fail their checks</h2>
 <p>Protean checks a rebuilt aggregate once, after the last event. The check covers

@@ -4430,9 +4430,9 @@
 <span class="c1"># ❌ Bad: Aggregate trying to manage too much</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="c1"># ... order fields ...</span>
-    <span class="n">customer_details</span> <span class="o">=</span> <span class="n">HasOne</span><span class="p">(</span><span class="n">Customer</span><span class="p">)</span>      <span class="c1"># Should reference by ID</span>
-    <span class="n">inventory_items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="n">InventoryItem</span><span class="p">)</span> <span class="c1"># Wrong aggregate boundary</span>
-    <span class="n">payment_processor</span> <span class="o">=</span> <span class="n">HasOne</span><span class="p">(</span><span class="n">PaymentGateway</span><span class="p">)</span> <span class="c1"># Infrastructure concern</span>
+    <span class="n">customer_details</span><span class="p">:</span> <span class="n">Customer</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Should reference by ID</span>
+    <span class="n">inventory_items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">InventoryItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>  <span class="c1"># Wrong aggregate boundary</span>
+    <span class="n">payment_processor</span><span class="p">:</span> <span class="n">PaymentGateway</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Infrastructure concern</span>
 </code></pre></div></p>
 <p><strong>Missing Aggregate</strong>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>

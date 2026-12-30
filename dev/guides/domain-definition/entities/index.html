@@ -1606,7 +1606,7 @@
   <a href="#automatic-reference-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Automatic Reference Fields
+        Links to the Parent
       
     </span>
   </a>
@@ -4935,7 +4935,7 @@
   <a href="#automatic-reference-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Automatic Reference Fields
+        Links to the Parent
       
     </span>
   </a>
@@ -5093,8 +5093,8 @@ registers an entity declared with no <code>part_of</code>, it raises
 </code></pre></div>
 <p>An Entity cannot directly enclose an Aggregate. Trying to do so will
 throw <code>IncorrectUsageError</code>.</p>
-<p>However, entities <em>can</em> enclose other entities using <code>HasOne</code> and <code>HasMany</code>
-relationships, as described in the <a href="#associations">Associations</a> section below.</p>
+<p>However, entities <em>can</em> enclose other entities by naming them in a
+field's annotation, as described in the <a href="#associations">Associations</a> section below.</p>
 <h2 id="configuration">Configuration</h2>
 <p>The <a href="../../../reference/domain-elements/element-bases/#entity"><code>Entity</code></a>
 reference lists each option. A class statement such as
@@ -5211,7 +5211,7 @@ shows.</p>
 <p>Protean first checks an entity's <code>post</code> invariants when the entity joins its
 aggregate. While the aggregate holds the entity, it checks the entity's <code>pre</code>
 and <code>post</code> invariants on every later change in the aggregate. An entity you build on its own runs its field
-checks and <code>Status</code> transitions only. Entity invariants work alongside aggregate-level invariants. Both
+checks and status transitions only. Entity invariants work alongside aggregate-level invariants. Both
 must pass for the aggregate cluster to be in a valid state. See
 <a href="../../domain-behavior/invariants/#entities-built-on-their-own">Entities Built on Their Own</a>
 for details.</p>
@@ -5251,7 +5251,7 @@ sets <code>line_total</code> to <code>Decimal("7.5")</code>.</p>
 <p>Entities are always persisted as part of their parent aggregate's
 transaction. On every provider, each entity type gets its own table or index,
 with a reference back to its parent. The repository saves each entity
-through the entity's own repository, and a <code>HasMany</code> field loads its entities
+through the entity's own repository, and a child list loads its entities
 with a query on that table or index.</p>
 <p>You never persist an entity directly, always persist through the aggregate's
 repository:</p>
@@ -5309,13 +5309,13 @@ Protean strips identity fields with <code>None</code> values, so the auto-genera
 defaults apply. This means each converted entity gets a fresh identity rather
 than failing validation.</p>
 <h2 id="associations">Associations</h2>
-<p>Entities can enclose other entities within them using <code>HasOne</code> and <code>HasMany</code> relationships, similar to aggregates. Additionally, entities automatically receive <code>Reference</code> fields that establish inverse relationships to their parent aggregate.</p>
-<h3 id="automatic-reference-fields">Automatic Reference Fields</h3>
-<p>When an entity is associated with an aggregate, Protean automatically creates a <code>Reference</code> field that points back to the parent:</p>
+<p>Entities can enclose other entities within them, similar to aggregates. Annotate a field with the child entity, such as <code>Shipment | None</code>, or with a list of it, such as <code>list[OrderItem]</code>. Protean adds the link from each entity back to its parent.</p>
+<h3 id="automatic-reference-fields">Links to the Parent</h3>
+<p>When an entity is associated with an aggregate, Protean automatically adds a field that holds the parent object and a field that holds the parent's identity:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
     <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="c1"># Automatically gets: order = Reference(Order)</span>
+    <span class="c1"># Automatically gets: order, the parent Order object</span>
     <span class="c1"># Automatically gets: order_id, a shadow field holding the order's id</span>
 
 
@@ -5324,8 +5324,7 @@ than failing validation.</p>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="renaming-the-shadow-field">Renaming the Shadow Field</h3>
-<p>The shadow field of a <code>Reference</code> is the attribute that holds the parent's
-identity. Name it with <code>via</code> on the aggregate's field:</p>
+<p>The shadow field is the attribute that holds the parent's identity. Name it with <code>via</code> on the aggregate's field:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
     <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -5336,11 +5335,11 @@ identity. Name it with <code>via</code> on the aggregate's field:</p>
     <span class="n">number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">via</span><span class="o">=</span><span class="s2">"parent_order_id"</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
-<p>A <code>Reference</code> field points to the entity's parent: the aggregate root, or the
+<p>The added link points to the entity's parent: the aggregate root, or the
 parent entity when the entity is nested. To link to a different aggregate,
 store its identity in a field of its own.</p>
 <h3 id="navigation-between-entities">Navigation Between Entities</h3>
-<p>Reference fields enable navigation from child entities back to their parent aggregate:</p>
+<p>The added fields enable navigation from child entities back to their parent aggregate:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
     <span class="c1"># Access parent aggregate from entity</span>
@@ -5368,7 +5367,7 @@ store its identity in a field of its own.</p>
 </tr>
 <tr>
 <td><code>ValidationError</code></td>
-<td>Field validation fails during construction (e.g. missing <code>required</code> field). Contains a <code>messages</code> dict.</td>
+<td>Field validation fails during construction (e.g. missing required field). Contains a <code>messages</code> dict.</td>
 </tr>
 <tr>
 <td><code>ValidationError</code></td>

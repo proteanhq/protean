@@ -6499,8 +6499,9 @@ environment overlay (<code>[staging]</code>, <code>[prod]</code>, etc.) to apply
 has no effect on Protean's own behavior.</p>
 <p>Default: <code>None</code></p>
 <h3 id="identity_strategy"><code>identity_strategy</code></h3>
-<p>The default strategy Protean uses when it generates an identity value. Can be
-overridden at the <a href="../fields/simple-fields/#auto"><code>Auto</code></a> field level.</p>
+<p>The strategy Protean uses when it generates an identity value. One identifier
+can use its own function when it is declared with
+<a href="../fields/arguments/#identifiers-declared-with-field"><code>field(identifier=True, default_factory=...)</code></a>.</p>
 <p>Supported options are <code>uuid</code> and <code>function</code>.</p>
 <p>If you set <code>identity_strategy</code> to <code>function</code>, you must specify
 <code>identity_function</code> when you initialize the domain object.</p>
@@ -6512,8 +6513,9 @@ An <code>auto()</code> identifier annotated <code>str</code> on a concrete aggre
 database-backed projection needs a <code>max_length</code> on this strategy.</p>
 <p>Default: <code>uuid</code></p>
 <h3 id="identity_type"><code>identity_type</code></h3>
-<p>The type of the identity value. Can be overridden
-at the <a href="../fields/simple-fields/#auto"><code>Auto</code></a> field level.</p>
+<p>The type of the identity value. The annotation of an
+<a href="../fields/simple-fields/#auto"><code>auto()</code></a> identifier has to match it: <code>str</code> for
+<code>string</code>, <code>int</code> for <code>integer</code>, and <code>uuid.UUID</code> or <code>str</code> for <code>uuid</code>.</p>
 <p>Supported options are <code>integer</code>, <code>string</code>, and <code>uuid</code>.</p>
 <p>Default: <code>string</code></p>
 <div class="admonition note">
@@ -6521,9 +6523,7 @@ at the <a href="../fields/simple-fields/#auto"><code>Auto</code></a> field level
 <p>On a SQL provider (SQLite, PostgreSQL, MySQL/MariaDB or MSSQL), an
 <code>integer</code> identity cannot use the <code>uuid</code> strategy. That strategy makes a
 128-bit integer, and the integer column an <code>integer</code> domain gets cannot
-hold it. The rule also applies when the identifier sets
-<code>identity_type="integer"</code> or <code>identity_strategy="uuid"</code> itself. Use one
-of these:</p>
+hold it. Use one of these:</p>
 <ul>
 <li><code>identity_strategy = "function"</code>, with an <code>identity_function</code> that
   returns integers that fit the column. The id is set when the object
@@ -6539,11 +6539,6 @@ custom database model declares the identity column is not checked,
 because the model sets that column's type. The memory provider
 holds the 128-bit value. Elasticsearch stores it as a string, so it
 loads back as a string. The rule does not apply to either provider.</p>
-<p>On an <code>integer</code> domain, an <code>Auto</code> identifier that sets
-<code>identity_type="uuid"</code> itself gets a UUID column. One that sets
-<code>identity_type="string"</code> and has a <code>max_length=n</code> gets <code>VARCHAR(n)</code>. With
-no <code>max_length</code>, <code>default</code> or <code>default_factory</code>, it gets <code>VARCHAR(36)</code> on
-the <code>uuid</code> strategy. Any other gets <code>VARCHAR(255)</code>.</p>
 </div>
 <h3 id="command_processing"><code>command_processing</code></h3>
 <p>Whether to process commands synchronously or asynchronously.</p>
@@ -6608,7 +6603,7 @@ optimize performance.</p>
 <p>Default: <code>10</code></p>
 <h3 id="field_defaults"><code>field_defaults</code></h3>
 <p>Domain-level defaults applied to fields that leave an option unset. Today it
-holds one key, <code>sanitize</code>, the default for String and Text fields declared
+holds one key, <code>sanitize</code>, the default for <code>str</code> fields declared
 without an explicit <code>sanitize=</code> kwarg.</p>
 <div class="highlight"><pre><span></span><code><span class="k">[field_defaults]</span>
 <span class="n">sanitize</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>

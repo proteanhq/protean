@@ -6348,7 +6348,7 @@ dot: <code>{"code": ["has x"]}</code> raised on a field named <code>address</cod
 <code>{'address.code': ['has x']}</code>. The codes the validators raised are in <code>codes</code>.
 Common causes:</p>
 <ul>
-<li><strong>Missing required fields:</strong> Fields with <code>required=True</code> must be provided</li>
+<li><strong>Missing required fields:</strong> A field with no default must be provided. The exceptions are the added <code>id</code>, an <code>auto()</code> field, a <code>timestamp()</code> field and a field with <a href="../fields/arguments/#init"><code>init=False</code></a></li>
 <li><strong>Invariant violations:</strong> <code>@invariant.post</code> checks run after every mutation</li>
 <li><strong>Value object validation:</strong> Embedded value objects validate their own
   constraints</li>

@@ -64,9 +64,9 @@ Failures resolving configuration or looking up a registered element by name.
 
 **Why.** A short element name that matches more than one registered element cannot be resolved to a single element, so the lookup is ambiguous.
 
-`domain.init()` and `domain.check()` raise this code when a string reference names more than one registered element. Examples are `HasMany("Line")`, `ValueObject("Geo")`, `part_of="Order"` and `projector_for="Board"`. The error lists each such reference and the qualified names of its matches.
+`domain.init()` and `domain.check()` raise this code when a string reference names more than one registered element. Examples are the annotation `geo: "Geo"` for a value object, `part_of="Order"` and `projector_for="Board"`. The error lists each such reference and the qualified names of its matches.
 
-**Fix.** Use the fully qualified name in the lookup or the string reference, such as `HasMany("shop.billing.Line")`, or rename one of the colliding elements.
+**Fix.** Use the fully qualified name in the lookup or the class keyword, such as `part_of="shop.billing.Order"`. In a field annotation, import the class and name it without quotes. You can also rename one of the colliding elements.
 
 ### CONFIG_ELEMENT_NOT_REGISTERED
 
@@ -103,7 +103,7 @@ Failures resolving configuration or looking up a registered element by name.
 | **Exception** | `ConfigurationError`               |
 | **Raised by** | `Config2._validate_field_defaults` |
 
-**Why.** `field_defaults.sanitize` decides whether String and Text fields that leave `sanitize` unset are cleaned. Reading a malformed value as `false` would turn a typo into a silent fail-open, so the value is rejected at load time instead.
+**Why.** `field_defaults.sanitize` decides whether `str` fields that leave `sanitize` unset are cleaned. Reading a malformed value as `false` would turn a typo into a silent fail-open, so the value is rejected at load time instead.
 
 **Fix.** Write `[field_defaults]` as a table and give `sanitize` a boolean, one of the strings `true`/`1`/`yes`/`on`/`false`/`0`/`no`/`off`, or the empty string. The empty string reads as false, and `${VAR|}` resolves to it when the variable is unset.
 

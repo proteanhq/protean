@@ -86,7 +86,7 @@ The PostgreSQL provider supports the following capabilities:
 - **SCHEMA_MANAGEMENT**: Create/drop tables and indices
 - **CONNECTION_POOLING**: SQLAlchemy connection pool management
 - **SCHEMA_MIGRATIONS**: Versioned migrations through Alembic
-- **NATIVE_JSON**: PostgreSQL `JSON` column type, for a dict field, a list that declares no item type, such as `List()`, and a list or set whose [serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#collections) returns a `dict` or a `list` for each item
+- **NATIVE_JSON**: PostgreSQL `JSON` column type, for a dict field, a list that declares no item type, such as `list[Any]`, and a list or set whose [serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#collections) returns a `dict` or a `list` for each item
 - **NATIVE_ARRAY**: PostgreSQL `ARRAY` column type, for any other list or set, such as `list[str]`
 - **NATIVE_CLAIM**: Claims rows in one statement
 - **BOUNDED_DELETE**: Deletes up to `limit` rows in one operation, without a separate read of their ids
@@ -97,7 +97,7 @@ PostgreSQL supports **16 of the 17 capability flags**. It does not declare `SIMU
 
 ## Timestamps
 
-A `DateTime` field maps to a `timestamp without time zone` column, which holds no UTC offset. Protean converts each value to UTC for writes and filter comparisons, whatever the session time zone. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A row written before 0.19 from an aware value, in a session outside UTC, holds that zone's local time. A row written from a naive value holds that value unchanged. [`DateTime` fields hold UTC-aware values](https://docs.proteanhq.com/dev/reference/migration/v0-19/#datetime-fields-hold-utc-aware-values) shows how to convert the affected rows.
+A `datetime` field maps to a `timestamp without time zone` column, which holds no UTC offset. Protean converts each value to UTC for writes and filter comparisons, whatever the session time zone. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A row written before 0.19 from an aware value, in a session outside UTC, holds that zone's local time. A row written from a naive value holds that value unchanged. [`datetime` fields hold UTC-aware values](https://docs.proteanhq.com/dev/reference/migration/v0-19/#datetime-fields-hold-utc-aware-values) shows how to convert the affected rows.
 
 ## Indexes
 

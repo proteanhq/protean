@@ -7064,8 +7064,8 @@ services. Uses <code>@use_case</code> for automatic Unit of Work wrapping.</p>
 <h2 id="read-models">Read Models</h2>
 <h3 id="projection"><code>Projection</code></h3>
 <p>A denormalized, query-optimized read model used on the read side of CQRS.
-Projections take simple field types and <code>ValueObject</code> fields. They refuse
-association fields (<code>Reference</code>, <code>HasOne</code>, <code>HasMany</code>).</p>
+Projections take simple field types and value object fields. They refuse
+fields that hold an entity or an aggregate.</p>
 <p>Options: <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Projection&lt;/span&gt;" href="../../../api/read-models/#protean.Projection"><code>Projection</code></a>.</p>
 <p>Guide: <a href="../../../guides/consume-state/projections/">Projections</a> ·
 <a href="../../../guides/domain-definition/indexes/">Declaring Indexes</a></p>

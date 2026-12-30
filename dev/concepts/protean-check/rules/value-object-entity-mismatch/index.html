@@ -3098,7 +3098,7 @@
   <a href="#association-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Association fields
+        Child entity fields
       
     </span>
   </a>
@@ -3513,7 +3513,7 @@
   <a href="#association-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Association fields
+        Child entity fields
       
     </span>
   </a>
@@ -3664,7 +3664,7 @@ the two classes and reports each of these:</p>
 <ul>
 <li>An entity field that the value object does not declare under the same name.
   The entity then takes the field's default, or raises <code>ValidationError</code> when
-  the field is required. <a href="#association-fields">Association fields</a> work
+  the field is required. <a href="#association-fields">Child entity fields</a> work
   differently.</li>
 <li>A field that both classes declare with a difference in one of the
   <a href="#compared-options">compared options</a>.</li>
@@ -3726,26 +3726,18 @@ field annotated <code>str | None</code> has none by default. <code>code: str</co
 <p>The rule skips these entity fields:</p>
 <ul>
 <li>the <code>id</code> that Protean adds to a class with no identifier, or an <code>auto()</code> field.</li>
-<li>a field with <code>auto_now</code> or <code>auto_now_add</code>.</li>
 <li>a <code>timestamp()</code> field.</li>
 <li>a <a href="../../../../guides/domain-definition/fields/#storing-a-computed-value"><code>@computed</code></a> field.</li>
 <li>the link from a child entity to its parent.</li>
 </ul>
-<p>The rule still reports two identifiers that <code>from_value_object()</code> fills when the
-value object does not declare them: one with a <code>default</code> or a <code>default_factory</code>,
-and one declared with <code>Identifier(identifier=True)</code>.</p>
-<h2 id="association-fields">Association fields</h2>
-<p>The rule always reports these entity fields, apart from the link to the parent:</p>
-<ul>
-<li><strong><code>Reference</code>:</strong> A value object cannot declare a <code>Reference</code>. The rule reports
-  the field as missing, or as a different type when the value object declares
-  another field under that name. For <code>vendor = Reference(Vendor)</code>, a value object
-  that declares <code>vendor_id</code> still sets the link on the entity.</li>
-<li><strong><code>HasMany</code> and <code>HasOne</code>:</strong> A value object holds the children as value objects,
-  such as <code>items: list[OrderItemPayload]</code>. The rule reports that field as a
-  different type, and <code>from_value_object()</code> still builds the children from it.
-  The rule does not compare <code>OrderItemPayload</code> with <code>OrderItem</code> for this field.</li>
-</ul>
+<p>The rule still reports an identifier with a <code>default_factory</code> when the value
+object does not declare it, although <code>from_value_object()</code> fills it.</p>
+<h2 id="association-fields">Child entity fields</h2>
+<p>The rule always reports an entity field that holds child entities. A value object
+holds the children as value objects, such as <code>items: list[OrderItemPayload]</code>. The
+rule reports that field as a different type, and <code>from_value_object()</code> still
+builds the children from it. The rule does not compare <code>OrderItemPayload</code> with
+<code>OrderItem</code> for this field.</p>
 <p><a href="#suppressing">Suppress the rule</a> for a value object that carries these values.</p>
 <h2 id="scope-and-limits">Scope and limits</h2>
 <p>The rule finds the value object's class when the first positional argument has
@@ -3783,8 +3775,7 @@ parameter's fields, and neither does a union such as <code>PlaceOrder | None</co
 <ul>
 <li>An aggregate or entity that defines or inherits its own <code>from_value_object()</code>.</li>
 <li>A value object that defines or inherits its own <code>to_dict()</code>.</li>
-<li>A value object that is not registered with the domain, such as the class that
-  a <code>ValueObjectFromEntity</code> field generates.</li>
+<li>A value object that is not registered with the domain.</li>
 </ul>
 <p>The rule must also resolve each class that the code names: the class before
 <code>.from_value_object()</code>, the class that builds the value object, and the class in
@@ -3918,9 +3909,9 @@ Field `sku` of value object `OrderItemPayload` differs from the same field of `O
 </code></pre></div>
 <h2 id="how-to-fix">How to fix</h2>
 <ul>
-<li>For a missing field that is not an association, declare the field on the value
+<li>For a missing field that holds no child entities, declare the field on the value
   object with the entity's type and limits.</li>
-<li>For an <a href="#association-fields">association field</a>, suppress the finding. No
+<li>For a <a href="#association-fields">child entity field</a>, suppress the finding. No
   declaration on the value object clears it.</li>
 <li>For any other field that differs, change the declaration on the value object
   or the entity so that both state the same type and limits.</li>

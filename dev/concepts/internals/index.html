@@ -3430,10 +3430,10 @@ write, while the internals pages explain how Protean makes it work and the
 decisions that shaped it.</p>
 <h2 id="topics">Topics</h2>
 <ul>
-<li><a href="field-system/">Field system</a>: How Protean's field functions translate
-  domain vocabulary into Pydantic's type system, and why three definition
-  styles are supported.</li>
-<li><a href="shadow-fields/">Shadow fields</a>: How ValueObject and Reference fields map to
+<li><a href="field-system/">Field system</a>: How Protean translates an annotation and
+  its <code>field()</code> rules into Pydantic's type system, and how a declaration becomes
+  a field.</li>
+<li><a href="shadow-fields/">Shadow fields</a>: How value objects and parent links map to
   flat database columns through shadow fields, and why shadow fields are not
   part of Pydantic's model fields.</li>
 <li><a href="query-system/">QuerySet internals</a>: How the Repository → QuerySet → DAO service →

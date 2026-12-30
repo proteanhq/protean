@@ -44,9 +44,9 @@ Value objects can be composed to form complex types, but they do not have indepe
 
 Since value objects are immutable, they provide a `replace()` method to create a new instance with selected fields changed, the functional equivalent of mutation. Invariants are re-validated on the new instance.
 
-### Value Objects can project entity structure.
+### Value Objects can carry entity data.
 
-Value objects can be auto-generated from entity classes using `value_object_from_entity()`, eliminating field duplication when carrying entity data in commands and events. The inverse operation, `Entity.from_value_object()`, converts the value object back into an entity instance.
+A command or an event holds a value object in place of an entity. You write the value object with the entity's fields that the message carries. `Entity.from_value_object()` converts the value object back into an entity instance.
 
 ### Value Objects do not reference entities.
 

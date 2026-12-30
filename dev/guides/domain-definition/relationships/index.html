@@ -1619,7 +1619,7 @@
   <a href="#one-to-one-hasone" class="md-nav__link">
     <span class="md-ellipsis">
       
-        One-to-One (HasOne)
+        One-to-One
       
     </span>
   </a>
@@ -1630,7 +1630,7 @@
   <a href="#one-to-many-hasmany" class="md-nav__link">
     <span class="md-ellipsis">
       
-        One-to-Many (HasMany)
+        One-to-Many
       
     </span>
   </a>
@@ -1668,12 +1668,12 @@
   <a href="#reference-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Reference Fields
+        Links to the Parent
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Reference Fields">
+    <nav class="md-nav" aria-label="Links to the Parent">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1737,17 +1737,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#the-referenced_as-parameter" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The referenced_as Parameter
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1757,7 +1746,7 @@
   <a href="#auto-generated-helper-methods" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Auto-Generated Helper Methods
+        Adding, Removing and Finding Children
       
     </span>
   </a>
@@ -4886,7 +4875,7 @@
   <a href="#one-to-one-hasone" class="md-nav__link">
     <span class="md-ellipsis">
       
-        One-to-One (HasOne)
+        One-to-One
       
     </span>
   </a>
@@ -4897,7 +4886,7 @@
   <a href="#one-to-many-hasmany" class="md-nav__link">
     <span class="md-ellipsis">
       
-        One-to-Many (HasMany)
+        One-to-Many
       
     </span>
   </a>
@@ -4935,12 +4924,12 @@
   <a href="#reference-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Reference Fields
+        Links to the Parent
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Reference Fields">
+    <nav class="md-nav" aria-label="Links to the Parent">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -5004,17 +4993,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#the-referenced_as-parameter" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The referenced_as Parameter
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -5024,7 +5002,7 @@
   <a href="#auto-generated-helper-methods" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Auto-Generated Helper Methods
+        Adding, Removing and Finding Children
       
     </span>
   </a>
@@ -5209,7 +5187,7 @@
 <p><span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
 <div class="admonition note">
 <p class="admonition-title">Relationships live inside aggregate boundaries</p>
-<p>In DDD, associations (<code>HasOne</code>, <code>HasMany</code>, <code>Reference</code>) only connect
+<p>In DDD, associations only connect
 objects <em>within the same aggregate cluster</em>. Aggregates never hold
 direct object references to other aggregates. They reference each other by
 identity. This rule keeps transaction boundaries clean and prevents hidden
@@ -5219,12 +5197,11 @@ identity-based pattern.</p>
 </div>
 <p>Protean provides a relationship system for modeling associations between
 domain entities within an aggregate cluster. Relationships are expressed
-through association fields (<code>HasOne</code>, <code>HasMany</code>) and their corresponding
-reference fields (<code>Reference</code>), which work together to establish
-bidirectional linkages.</p>
+through the annotation of a field on the parent, which names the child entity.
+Protean adds the link from the child back to its parent.</p>
 <h2 id="relationship-types">Relationship Types</h2>
-<h3 id="one-to-one-hasone">One-to-One (HasOne)</h3>
-<p>A <code>HasOne</code> relationship represents a one-to-one association between an aggregate and a child entity. The aggregate can have at most one instance of the related entity.</p>
+<h3 id="one-to-one-hasone">One-to-One</h3>
+<p>A field annotated with a child entity, such as <code>BlogSettings | None</code>, represents a one-to-one association between an aggregate and that entity. The aggregate can have at most one instance of the related entity. This guide calls it a single-child field.</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Blog</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">settings</span><span class="p">:</span> <span class="s2">"BlogSettings | None"</span> <span class="o">=</span> <span class="kc">None</span>
@@ -5234,8 +5211,8 @@ bidirectional linkages.</p>
     <span class="n">theme</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">allow_comments</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
 </code></pre></div>
-<h3 id="one-to-many-hasmany">One-to-Many (HasMany)</h3>
-<p>A <code>HasMany</code> relationship represents a one-to-many association where an aggregate can contain multiple instances of a child entity.</p>
+<h3 id="one-to-many-hasmany">One-to-Many</h3>
+<p>A field annotated with a list of a child entity, such as <code>list[Comment]</code>, represents a one-to-many association where an aggregate can contain multiple instances of the entity. This guide calls it a child list.</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Post</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">comments</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"Comment"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
@@ -5246,9 +5223,7 @@ bidirectional linkages.</p>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="child-entity-annotations">Child Entity Annotations</h3>
-<p>You can also declare a child entity field with a type annotation. Protean
-builds a <code>HasMany</code> field from <code>list[OrderItem]</code> and a <code>HasOne</code> field from
-<code>Shipment</code> or <code>Shipment | None</code>:</p>
+<p>One aggregate can hold several child entity fields:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
     <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span>
@@ -5268,19 +5243,20 @@ builds a <code>HasMany</code> field from <code>list[OrderItem]</code> and a <cod
 <span class="k">class</span><span class="w"> </span><span class="nc">Note</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="n">text</span><span class="p">:</span> <span class="nb">str</span>
 </code></pre></div>
-<p>Each form sets whether the field is required:</p>
+<p>The annotation and the default set whether the field is required:</p>
 <ul>
 <li><code>items: list[OrderItem]</code> with no default is required. The constructor, an
-  assignment, <code>remove_items</code> and a list call such as <code>items.remove(item)</code> each
-  raise <code>ValidationError</code> when the list would be empty.</li>
+  assignment and a list call such as <code>items.remove(item)</code> each raise
+  <code>ValidationError</code> when the list would be empty.</li>
 <li><code>field(default_factory=list)</code> makes the list optional, so it starts empty.</li>
 <li><code>field(min_length=0)</code> keeps the list required and accepts an empty list.</li>
 <li><code>shipment: Shipment</code> is required, and <code>shipment: Shipment | None = None</code> is
   optional. A single child with no default is required, with or without
   <code>| None</code>. <code>shipment: Shipment | None = field(init=False)</code> is optional.</li>
 </ul>
-<p>The child links back through a <code>Reference</code> named after the parent, such as
-<code>order</code>, and stores the parent's identity in <code>order_id</code>. The link takes this
+<p>Protean adds two fields to the child. One is named after the class that declares
+the field, such as <code>order</code> for <code>Order</code>, and holds the parent object. The other is the link, such as <code>order_id</code>,
+and stores the parent's identity. The link takes this
 name whatever the parent's identifier field is called. Pass
 <code>field(via="order_ref")</code> to give the link another name. When a child entity
 annotation holds the same child type as another field of the parent, each of
@@ -5319,18 +5295,18 @@ with the parent. They don't have their own identity or separate table.</p>
 </code></pre></div>
 <p>See the <a href="../value-objects/">Value Objects</a> guide for details on embedding
 and initialization.</p>
-<h2 id="reference-fields">Reference Fields</h2>
-<p>Every association automatically creates a corresponding <code>Reference</code> field in the child entity that points back to the parent aggregate. This establishes the inverse relationship and provides access to the parent from the child.</p>
+<h2 id="reference-fields">Links to the Parent</h2>
+<p>The parent's field creates the link in the child entity that points back to the parent aggregate. This establishes the inverse relationship and provides access to the parent from the child.</p>
 <h3 id="automatic-reference-creation">Automatic Reference Creation</h3>
-<p>Protean automatically adds a <code>Reference</code> field to entities based on the aggregate they belong to:</p>
+<p>Protean names the fields it adds after the class whose field holds the entity:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># After registration, Comment automatically gets:</span>
-<span class="c1"># post = Reference(Post)  # Field name derived from aggregate name</span>
-<span class="c1"># post_id = String()      # Shadow field for the foreign key</span>
+<span class="c1"># post     # The parent Post object, named after the class that holds the comments</span>
+<span class="c1"># post_id  # Shadow field that holds the Post's identity</span>
 </code></pre></div>
 <h3 id="explicit-reference-fields">Explicit Reference Fields</h3>
-<p>A child held by an annotated field declares no <code>Reference</code>, because Protean adds
-<code>post</code> to <code>Comment</code>:</p>
+<p>A child declares no field for its parent. <code>Comment</code> below declares only its own
+data, and Protean adds <code>post</code> and <code>post_id</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Comment</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Post"</span><span class="p">):</span>
     <span class="n">content</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
@@ -5340,25 +5316,19 @@ and initialization.</p>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">comments</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Comment</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
-<p>A child held by a <code>HasMany</code> or <code>HasOne</code> field can declare its own <code>Reference</code>. It
-has to carry the parent's name and hold the link that the parent's field uses. Under <code>comments = HasMany("Comment")</code>, the
-declaration <code>article = Reference(Post)</code> holds the link <code>article_id</code>, and the
-parent loads its comments by <code>post_id</code>. <code>domain.init()</code> raises
-<code>IncorrectUsageError</code> for it. Name the field <code>post</code>. For a child entity field
-declared by annotation, Protean adds the <code>Reference</code>, so a child that declares
-its own <code>Reference</code> to that parent raises.</p>
+<p>A child that declares <code>post</code> or <code>post_id</code> itself raises <code>IncorrectUsageError</code>.
+Remove the declared field, or rename it when it holds other data. To give the
+link another name, set <a href="#the-via-parameter"><code>via</code></a> on the parent's field.</p>
 <h3 id="shadow-fields">Shadow Fields</h3>
-<p>A <code>Reference</code> stores the parent's identifier in a foreign key attribute. Protean adds
-this attribute as a shadow field, unless the child declares the field that
-<a href="#the-via-parameter"><code>via</code></a> names. <code>Comment</code> declares no such field, so it gets a
-shadow field:</p>
+<p>Protean stores the parent's identifier in a foreign key attribute on the child.
+This attribute is a shadow field, because no class declares it:</p>
 <ul>
-<li><code>Reference</code> field: <code>comment.post</code> → Contains the Post object</li>
+<li>Parent object: <code>comment.post</code> → Contains the Post object</li>
 <li>Shadow field: <code>comment.post_id</code> → Contains the Post's ID value</li>
 </ul>
 <h2 id="customizing-relationships">Customizing Relationships</h2>
 <h3 id="the-via-parameter">The <code>via</code> Parameter</h3>
-<p>The <code>via</code> parameter allows you to specify which field in the child entity should be used as the foreign key, instead of the default naming convention:</p>
+<p>The <code>via</code> parameter of <code>field()</code> names the foreign key that Protean adds to the child entity, instead of the default naming convention:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
@@ -5372,14 +5342,14 @@ shadow field:</p>
 <p>Without <code>via</code>, the foreign key would be <code>product_id</code>: the aggregate name followed
 by <code>_id</code>. With <code>via="reviewed_sku"</code>, Protean stores the
 product's <code>sku</code> in <code>reviewed_sku</code> and loads a product's reviews by that field.
-Protean adds <code>reviewed_sku</code> to <code>Review</code>, which gets no <code>product_id</code> field. The
-<code>review.product</code> reference reads <code>reviewed_sku</code>, so a new value in it links the
+Protean adds <code>reviewed_sku</code> to <code>Review</code>, which gets no <code>product_id</code> field.
+<code>review.product</code> reads <code>reviewed_sku</code>, so a new value in it links the
 review to another product.</p>
 <p>Two fields of one aggregate can hold the same child type. Give one of them a
 <code>via</code>, so that each field has its own link. A new review stores the product's
 <code>sku</code> in the link of the field you add it to.</p>
-<h3 id="the-referenced_as-parameter">The <code>referenced_as</code> Parameter</h3>
-<p>The <code>referenced_as</code> parameter of a <code>Reference</code> that the child declares gives the shadow field a custom name. For an annotated field of the parent, <code>via</code> alone sets that name, and the child declares no <code>Reference</code>:</p>
+<p><code>via</code> can take any name that the child does not use. Here each <code>OrderItem</code> stores
+the order's identity in <code>order_number</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
     <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
@@ -5388,43 +5358,10 @@ review to another product.</p>
     <span class="c1"># Adds the shadow field `order_number` to OrderItem, in place of `order_id`</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">via</span><span class="o">=</span><span class="s2">"order_number"</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
-<p>When you use both <code>via</code> and <code>referenced_as</code>, they must agree. The <code>via</code> value
-on the <code>HasOne</code>/<code>HasMany</code> side should match the <code>referenced_as</code> value on the
-<code>Reference</code> side, so both ends resolve to the same field.</p>
-<h2 id="auto-generated-helper-methods">Auto-Generated Helper Methods</h2>
-<p>For <code>HasMany</code> associations, Protean automatically generates helper methods
-on the parent object. Given a field named <code>comments</code>, the following methods
-are created:</p>
-<table>
-<thead>
-<tr>
-<th>Method</th>
-<th>Behavior</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>add_comments(item_or_list)</code></td>
-<td>Append one or more entities to the collection</td>
-</tr>
-<tr>
-<td><code>remove_comments(item_or_list)</code></td>
-<td>Remove one or more entities from the collection</td>
-</tr>
-<tr>
-<td><code>get_one_from_comments(**kwargs)</code></td>
-<td>Return a single entity matching the criteria (raises if zero or multiple matches)</td>
-</tr>
-<tr>
-<td><code>filter_comments(**kwargs)</code></td>
-<td>Return all entities matching the criteria</td>
-</tr>
-</tbody>
-</table>
-<p>The method names are derived from the field name: <code>add_&lt;field&gt;</code>,
-<code>remove_&lt;field&gt;</code>, <code>get_one_from_&lt;field&gt;</code>, <code>filter_&lt;field&gt;</code>.</p>
-<p>You can also change and search the list itself. This example calls <code>append()</code>,
-<code>extend()</code> and <code>remove()</code> on <code>post.comments</code>, and filters it with plain Python:</p>
+<h2 id="auto-generated-helper-methods">Adding, Removing and Finding Children</h2>
+<p>Add, remove and find children with list code. This example calls <code>append()</code>,
+<code>extend()</code> and <code>remove()</code> on <code>post.comments</code>, and filters it with a list
+comprehension:</p>
 <div class="highlight"><pre><span></span><code><span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
@@ -5446,17 +5383,17 @@ are created:</p>
     <span class="c1"># Remove</span>
     <span class="n">post</span><span class="o">.</span><span class="n">comments</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">bob_comment</span><span class="p">)</span>
 </code></pre></div>
-<p>A save that adds or removes a <code>HasMany</code> child advances the aggregate's version.
+<p>A save that adds or removes a child in a child list advances the aggregate's version.
 When two callers load the same aggregate and each adds a child, the second save
 raises <code>ExpectedVersionError</code>. A command or event handler
 <a href="../../server/error-handling/#version-conflict-auto-retry">retries the conflict</a>
 by default.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p><code>HasOne</code> fields do not generate helper methods, assign directly (e.g. <code>blog.settings = BlogSettings(...)</code>).</p>
+<p>Assign a single child directly, as in <code>blog.settings = BlogSettings(...)</code>.</p>
 </div>
 <h2 id="changing-the-list-directly">Changing the List Directly</h2>
-<p>Reading a <code>HasMany</code> field returns a list that records its changes. Each
+<p>Reading a child list returns a list that records its changes. Each
 operation below that adds or removes an entity runs the aggregate's invariants
 once. The next save stores the result. An operation that breaks an invariant
 raises and leaves the list as it was.</p>
@@ -5506,7 +5443,7 @@ order with <code>sorted(post.comments, key=...)</code>.</p>
 the list holds. Those three and an assignment raise it for another object with
 the identity of an entity in the list. Change the entity in the list instead.
 They also raise it for an entity given twice.</p>
-<p>Each list call, <code>add_&lt;field&gt;</code> and <code>remove_&lt;field&gt;</code> change the list in place. A
+<p>Each list call changes the list in place. A
 loop that adds or removes entities reads a copy, as in
 <code>for comment in list(post.comments)</code>.</p>
 <p>To make several changes and run the invariants once at the end, wrap the calls
@@ -5525,7 +5462,7 @@ in <a href="../../domain-behavior/invariants/"><code>atomic_change</code></a>.</
     <span class="n">post_id</span> <span class="o">=</span> <span class="n">comment</span><span class="o">.</span><span class="n">post_id</span>  <span class="c1"># Post's ID value</span>
 </code></pre></div>
 <h2 id="build-a-child-entity-from-a-dictionary">Build a child entity from a dictionary</h2>
-<p>A <code>HasOne</code> or <code>HasMany</code> field takes entity objects, and a value object field
+<p>A child entity field takes entity objects, and a value object field
 takes a value object. Build one from a plain dictionary with <code>from_dict</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Post</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
@@ -5553,27 +5490,30 @@ takes a value object. Build one from a plain dictionary with <code>from_dict</co
 <a href="../../../reference/domain-elements/object-model/#from_dict"><code>from_dict</code></a> on the
 aggregate.</p>
 <h2 id="association-constraints">Association Constraints</h2>
-<p>All association fields (<code>HasOne</code>, <code>HasMany</code>, <code>Reference</code>) are implicitly
-optional, Protean sets <code>required=False</code> on them internally. There is currently no way to
-make an association required at the field level; enforce mandatory children
-through aggregate invariants instead:</p>
+<p>The annotation states whether a child is required. <code>items: list[OrderItem]</code> needs
+at least one item, and <code>shipment: Shipment</code> needs a shipment. <code>min_length</code> and
+<code>max_length</code> on a child list set the fewest and the most children it holds.</p>
+<p>Write an aggregate invariant for a rule that the annotation and <code>field()</code> cannot
+state. This order refuses two items for the same product:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span>
 
     <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">must_have_at_least_one_item</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"items"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Order must have at least one item"</span><span class="p">]})</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">each_product_appears_once</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">item</span><span class="o">.</span><span class="n">product_name</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="p">]</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">names</span><span class="p">)):</span>
+            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"items"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Each product appears once"</span><span class="p">]})</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="cross-aggregate-references">Cross-Aggregate References</h2>
 <p>Aggregates are independent consistency boundaries. They should <strong>never</strong> hold
-direct object references (<code>HasOne</code>, <code>HasMany</code>, <code>Reference</code>) to other
-aggregates. Doing so would create hidden transactional coupling.</p>
+direct object references to other aggregates. Doing so would create hidden
+transactional coupling. A field annotated with an aggregate class raises
+<code>IncorrectUsageError</code>.</p>
 <p>Instead, reference another aggregate by storing its identity in a simple
 field, such as one annotated <code>str</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -5610,28 +5550,27 @@ its repository:</p>
 deployable. For keeping aggregates in sync after state changes, use
 <a href="../../domain-behavior/raising-events/">domain events</a>.</p>
 <h2 id="cascade-behavior">Cascade Behavior</h2>
-<p>When an aggregate is persisted, all enclosed entities (connected via
-<code>HasOne</code>/<code>HasMany</code>) are persisted together as part of the same transaction.
+<p>When an aggregate is persisted, all enclosed entities are persisted together as part of the same transaction.
 When an aggregate is deleted, its enclosed entities are deleted with it. They
 cannot exist independently.</p>
-<p>Removing a stored entity from a <code>HasMany</code> collection marks it for deletion
+<p>Removing a stored entity from a child list marks it for deletion
 during the next persistence operation, unless
-<a href="#entities-saved-under-another-parent">another parent has already saved it</a>. This holds for <code>remove_&lt;field&gt;</code>, for the
+<a href="#entities-saved-under-another-parent">another parent has already saved it</a>. This holds for the
 list calls that remove an entity, and for an assigned list that leaves the
 entity out. Removing an entity
 that was never stored drops it from the pending changes, so the save writes
 nothing for it.</p>
 <p>The save also deletes the entities enclosed in a removed entity, at every
-depth. This holds for an entity removed from a <code>HasMany</code>, and for a <code>HasOne</code>
-entity set to <code>None</code> or replaced. The save deletes each row after the rows enclosed
+depth. This holds for an entity removed from a child list, and for a single
+child set to <code>None</code> or replaced. The save deletes each row after the rows enclosed
 in it.</p>
 <p>The save keeps an enclosed entity that
 <a href="#entities-saved-under-another-parent">another parent has already saved</a>. It also
-keeps a stored enclosed entity that you assign to the <code>HasOne</code> field that held the
+keeps a stored enclosed entity that you assign to the single-child field that held the
 removed entity. The entities enclosed in a kept entity stay with it.</p>
 <p>An entity removed from one field of its parent and added to another field
 keeps its row and the entities enclosed in it.</p>
-<p>A stored entity removed from a <code>HasMany</code> field and added back to the same field
+<p>A stored entity removed from a child list and added back to the same field
 before the save also keeps its row and the entities enclosed in it. This holds
 for the removed object. It also holds for another loaded copy when the same
 entities are stored under both. A copy loaded before an enclosed entity was
@@ -5643,18 +5582,18 @@ the entities you gave it. Remove the new object before you add the stored entity
 back.</p>
 <p>When a save has already deleted the entity, adding the removed object back stores
 it again, together with the entities it holds.</p>
-<p>A new object assigned to a <code>HasOne</code> field replaces the stored entity when it
+<p>A new object assigned to a single-child field replaces the stored entity when it
 carries the same identity, also when you set the field to <code>None</code> first. The save
 deletes the stored entity and the entities enclosed in it, and then stores the new
 object with the entities you gave it. To keep an entity enclosed in the stored
 entity, pass it when you build the new object.</p>
-<p>A <code>HasMany</code> or <code>HasOne</code> field that you pass when you build the new object shows only
+<p>A child entity field that you pass when you build the new object shows only
 what you passed. Until the save, a field that you leave out shows the entities of the
 stored entity. The save drops them, together with any edit you made to them. To keep
-one, add it to the new object with <code>add_&lt;field&gt;</code>, or assign it to its <code>HasOne</code>
+one, pass it when you build the new object, or assign it to its single-child
 field. The save checks the invariants without the dropped entities, and raises
 <code>ValidationError</code> when an invariant fails.</p>
-<p>Assigning the stored object back to a <code>HasOne</code> field before the save keeps its row
+<p>Assigning the stored object back to a single-child field before the save keeps its row
 and the entities enclosed in it. Assigning another loaded copy also keeps the row.
 The save writes the field values of the copy only when you edited the copy. An
 unedited copy with older values leaves the row as it is, and the aggregate in memory
@@ -5664,10 +5603,10 @@ stored after the copy was loaded stays stored, and the save does not restore an
 entity deleted since then. The save raises <code>ObjectNotFoundError</code> when you edited an
 entity in the copy and its row was deleted after the copy was loaded.</p>
 <h3 id="entities-saved-under-another-parent">Entities saved under another parent</h3>
-<p>You can take a stored entity out of one parent and assign it to a <code>HasOne</code> field of
+<p>You can take a stored entity out of one parent and assign it to a single-child field of
 another parent. The new parent can be an entity of the same aggregate, or another
 aggregate. The assignment replaces or clears the entity's link to the old parent,
-except in the two cases at the end of this section.</p>
+except in the case at the end of this section.</p>
 <p>When the new parent is saved first, the save of the old parent keeps the entity and
 the entities enclosed in it. The entity must have no edit since the save of the new
 parent, and must not hold its link to the old parent. When it has an edit, the save of
@@ -5676,15 +5615,9 @@ again.</p>
 <p>When the old parent is saved first, its save deletes the entity. The save of the new
 parent then stores it again.</p>
 <p>The save of the old parent also deletes an entity that still holds its link to the old
-parent. The assignment leaves that link in place in two cases:</p>
-<ul>
-<li>The new parent uses another link field, and the entity declares the old link as a field
-  that is frozen or takes no <code>None</code>. You cannot clear such a link. A field with
-  <code>required=True</code> or with a default such as <code>Identifier(default="none")</code> takes no <code>None</code>.</li>
-<li>The new parent is of a different class and uses another link field, and the old link
-  accepts <code>None</code> and is not frozen. Set the old link to <code>None</code> before you save the new
-  parent, and the entity keeps its row.</li>
-</ul>
+parent. The assignment leaves that link in place when the new parent is of a different
+class and uses another link field. Set the old link to <code>None</code> before you save the new
+parent, and the entity keeps its row.</p>
 <h2 id="loading-behavior">Loading Behavior</h2>
 <p>Entity associations within an aggregate are loaded <strong>eagerly</strong>. When you
 retrieve an aggregate with <code>get</code>, <code>get_or_none</code> or <code>find_by</code>, the repository
@@ -5693,7 +5626,7 @@ or <code>query</code> returns loads its entities the first time code reads them.
 <p>This is by design: an aggregate is a consistency boundary, and partial
 loading would make it impossible to enforce invariants that span the root
 and its children.</p>
-<p>Each loaded entity's <code>Reference</code> to its parent holds the loaded parent
+<p>The parent field of each loaded entity holds the loaded parent
 object. After <code>post = repository.get(post_id)</code>, <code>post.comments[0].post is
 post</code> is true, and the link shows the post's unsaved changes. A child
 invariant that reads its parent sees that object during the load. The
@@ -5705,7 +5638,7 @@ parent, so its link fetches the parent on first read.</p>
 behave differently because state is reconstructed from events rather than
 loaded from a database:</p>
 <ul>
-<li>Entity collections (<code>HasMany</code>, <code>HasOne</code>) start empty after event replay
+<li>Child entity fields start empty after event replay
   begins and are populated only by <code>@apply</code> handlers that process the
   relevant events.</li>
 <li>There are no database-level foreign keys or joins. Protean rebuilds the
@@ -5724,7 +5657,7 @@ loaded from a database:</p>
 </ul>
 <p><strong>Reference:</strong></p>
 <ul>
-<li><a href="../../../reference/fields/association-fields/">Association Fields</a>: Full API reference for <code>HasOne</code>, <code>HasMany</code>, <code>Reference</code>, and <code>ValueObject</code> fields.</li>
+<li><a href="../../../reference/fields/association-fields/">Association Fields</a>: Full API reference for child entity fields, their options and the link to the parent.</li>
 </ul>
 <p><strong>Patterns:</strong></p>
 <ul>

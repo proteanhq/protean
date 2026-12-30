@@ -4772,7 +4772,7 @@ review or migration tooling.</p>
 <p>Configure how aggregate and entity identifiers are generated: UUIDs, integers,
 user-supplied keys, or a custom function you write yourself.</p>
 <h3 id="relationships"><a href="relationships/">Relationships</a></h3>
-<p>Connect domain elements with <code>HasOne</code>, <code>HasMany</code>, and <code>Reference</code> fields.
+<p>Connect an aggregate to its child entities by naming them in a field's annotation.
 Express one-to-one, one-to-many, and cross-aggregate references.</p>
 <h3 id="events"><a href="events/">Events</a></h3>
 <p>Define domain events, immutable records of state changes that enable decoupled
@@ -4781,7 +4781,7 @@ synchronously or asynchronously.</p>
 <h2 id="related">Related</h2>
 <ul>
 <li><a href="../../reference/fields/">Fields Reference</a>: All field types,
-  arguments, and definition styles.</li>
+  annotations, and arguments.</li>
 <li><a href="../../reference/domain-elements/identity/">Identity Reference</a>: Every
   configuration option for identity strategies and types.</li>
 <li><a href="../../concepts/building-blocks/choosing-element-types/">Choosing Element Types</a>:

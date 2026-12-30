@@ -3778,8 +3778,7 @@ aggregate and to the <code>OrderPlaced</code> event:</p>
 store contains thousands of old <code>OrderPlaced</code> events that were written
 <em>without</em> <code>discount_code</code>. When the system replays these events to rebuild
 an aggregate, the old events don't match the new class definition. If
-<code>discount_code</code> were marked <code>required=True</code>, every historical event would
-fail validation.</p>
+<code>discount_code</code> had no default, every historical event would fail validation.</p>
 <p>Even in non-event-sourced systems, event handlers and projectors process
 events from a stream. When a consumer catches up on historical events after
 a deployment, it encounters old events with the old schema. If the consumer
@@ -3863,7 +3862,7 @@ that do know about them treat <code>None</code> / <code>"web"</code> as the lega
 <a href="../../reference/compatibility/#breaking-change-rules"><code>field_number_changed</code> rule</a>.</p>
 <p><strong>Rules for adding fields:</strong></p>
 <ul>
-<li>Never mark new fields as <code>required=True</code> on an existing event type</li>
+<li>Give every new field on an existing event type a default</li>
 <li>Choose defaults that preserve pre-change behavior</li>
 <li>Document when the field was added (useful for consumers that reason about
   event history)</li>
@@ -3882,11 +3881,11 @@ don't handle <code>OrderGiftWrapped</code> ignore it.</p>
 <p>Changing a field's type to accept a broader range of values is safe if the
 serialization format is compatible:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># Before: status as String with limited choices</span>
-<span class="n">status</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="s2">"pending"</span><span class="p">,</span> <span class="s2">"shipped"</span><span class="p">])</span>
+<span class="c1"># Before: status with limited choices</span>
+<span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="s2">"pending"</span><span class="p">,</span> <span class="s2">"shipped"</span><span class="p">])</span>
 
 <span class="c1"># After: status with more choices</span>
-<span class="n">status</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="s2">"pending"</span><span class="p">,</span> <span class="s2">"shipped"</span><span class="p">,</span> <span class="s2">"returned"</span><span class="p">,</span> <span class="s2">"refunded"</span><span class="p">])</span>
+<span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="s2">"pending"</span><span class="p">,</span> <span class="s2">"shipped"</span><span class="p">,</span> <span class="s2">"returned"</span><span class="p">,</span> <span class="s2">"refunded"</span><span class="p">])</span>
 </code></pre></div>
 <p>Old events still match. New events use the expanded set of choices. Consumers
 should already process unknown values without failing.</p>
@@ -3913,11 +3912,11 @@ a safe <code>field_renamed</code> change rather than a breaking remove + add, wi
 exceptions below. Keep the <code>renamed_from</code> declaration for as long as payloads
 written under the old name may still be read.</p>
 <p>A rename only stays safe when the field type is unchanged: renaming <em>and</em>
-changing the type (say <code>String</code> to <code>Integer</code>) is still breaking, because an
+changing the type (say <code>str</code> to <code>int</code>) is still breaking, because an
 old payload's value cannot satisfy the new type. The checker reports that as a
 <code>field_type_changed</code> change. Write an upcaster to convert the old value to the
 new type. A <code>Decimal</code> field renamed with a lower or newly added <code>precision</code>, or
-a different <code>scale</code>, is breaking the same way. So is a <code>Dict</code> or <code>List</code> field
+a different <code>scale</code>, is breaking the same way. So is a <code>dict</code> or <code>list</code> field
 renamed with a value type that was added, changed or removed.</p>
 <p>When the renamed field keeps its type and gets a stricter check, such as a lower
 <code>max_length</code>, the checker reports a breaking <code>field_check_tightened</code>. An added or
@@ -3928,7 +3927,7 @@ Write an upcaster that gives an empty field a value. What the checker reports
 depends on what else the rename changes:</p>
 <ul>
 <li><strong>Type, value type and <code>Decimal</code> shape stay the same:</strong> a breaking
-  <code>field_made_non_nullable</code>. A string field that becomes required also gains a
+  <code>field_made_non_nullable</code>. A <code>str | None</code> field that becomes <code>str</code> also gains a
   <code>min_length</code> of 1 when neither version declares a <code>min_length</code>. The checker
   reports that as a breaking <code>field_check_tightened</code>.</li>
 <li><strong>A <code>Decimal</code> field's <code>precision</code> is raised and its <code>scale</code> stays the same:</strong>
@@ -4356,11 +4355,11 @@ Keep the transition period short.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Version 1: total includes tax</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">):</span>
-    <span class="n">total</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>  <span class="c1"># Includes tax</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span>  <span class="c1"># Includes tax</span>
 
 <span class="c1"># Version 2: total excludes tax (BREAKING CHANGE)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">):</span>
-    <span class="n">total</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>  <span class="c1"># Now excludes tax</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span>  <span class="c1"># Now excludes tax</span>
 </code></pre></div>
 <p>The field name is the same, but the meaning changed. Every consumer that
 processes historical events will compute wrong values. Create a new field
@@ -4369,7 +4368,7 @@ instead: <code>subtotal</code> for the tax-exclusive amount.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Version 1</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">):</span>
-    <span class="n">customer_name</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span>
 
 <span class="c1"># Version 2: removed customer_name (BREAKING CHANGE)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">):</span>
@@ -4383,8 +4382,8 @@ and mark it with <code>deprecated=</code>. To remove it under lenient mode, see 
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># NEVER add a required field to an existing event</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">currency</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># BREAKS all historical events</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">currency</span><span class="p">:</span> <span class="nb">str</span>  <span class="c1"># BREAKS all historical events</span>
 </code></pre></div>
 <p>Historical events don't have <code>currency</code>, so deserialization fails. Give a new
 field a default, or supply the value with an upcaster when it can be computed, or

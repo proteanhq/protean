@@ -1941,7 +1941,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#value-objects-can-project-entity-structure" class="md-nav__link">
+  <a href="#value-objects-can-carry-entity-data" class="md-nav__link">
     <span class="md-ellipsis">
       
         Entity Projections
@@ -3649,7 +3649,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#value-objects-can-project-entity-structure" class="md-nav__link">
+  <a href="#value-objects-can-carry-entity-data" class="md-nav__link">
     <span class="md-ellipsis">
       
         Entity Projections
@@ -3806,11 +3806,10 @@ independent identity and are always part of entities or aggregates.</p>
 <p>Since value objects are immutable, they provide a <code>replace()</code> method to create
 a new instance with selected fields changed, the functional equivalent of
 mutation. Invariants are re-validated on the new instance.</p>
-<h3 id="value-objects-can-project-entity-structure">Value Objects can project entity structure.</h3>
-<p>Value objects can be auto-generated from entity classes using
-<code>value_object_from_entity()</code>, eliminating field duplication when carrying
-entity data in commands and events. The inverse operation,
-<code>Entity.from_value_object()</code>, converts the value object back into an entity
+<h3 id="value-objects-can-carry-entity-data">Value Objects can carry entity data.</h3>
+<p>A command or an event holds a value object in place of an entity. You write the
+value object with the entity's fields that the message carries.
+<code>Entity.from_value_object()</code> converts the value object back into an entity
 instance.</p>
 <h3 id="value-objects-do-not-reference-entities">Value Objects do not reference entities.</h3>
 <p>Value objects should not hold references to entities. They are self-contained

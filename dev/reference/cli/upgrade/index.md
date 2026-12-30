@@ -671,7 +671,7 @@ The command reports each method with Pydantic's `@computed_field` in an element 
 
 ## Database models
 
-An element of this release takes no `schema_name` and no `Index.from_sql(...)`. The field functions, such as `String`, accept `referenced_as`, and `field()` refuses it. The command moves `schema_name`, `Index.from_sql(...)` and the `referenced_as` of a field function to a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) of the element:
+An element of this release takes no `schema_name` and no `Index.from_sql(...)`, and `field()` takes no `referenced_as`. The command moves `schema_name`, `Index.from_sql(...)` and the `referenced_as` of a field function to a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) of the element:
 
 | Old form                                                                     | New form on the database model                                                                      |
 | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |

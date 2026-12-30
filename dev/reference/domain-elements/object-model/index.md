@@ -78,19 +78,19 @@ Every element kind that declares fields has a `from_dict(data, *, rebuild=False)
 ```
 # fragment
 class Address(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
+    street: str
+    city: str
 
 
 class LineItem(Entity, part_of="Order"):
-    sku: String(required=True)
-    quantity: Integer(min_value=1)
+    sku: str
+    quantity: int = field(min_value=1)
 
 
 class Order(Aggregate):
-    customer: String(required=True)
-    shipping_address = ValueObject(Address)
-    items = HasMany(LineItem)
+    customer: str
+    shipping_address: Address | None = None
+    items: list[LineItem] = field(default_factory=list)
 
 
 order = Order.from_dict(
@@ -108,7 +108,14 @@ order = Order.from_dict(
 
 ### Nested dicts
 
-`from_dict` builds each nested dict as an object of the class the field names. The nested dicts are the value of a `ValueObject` field, of a field annotated with a value object or child entity class or of a `HasOne` field, each item of a `HasMany` field, each item of a list or set of value objects and each value of a dict of value objects. On an aggregate or entity, each item of a `ValueObjectList` of value objects is a nested dict too. `ValueObjectList` is an [internal helper](https://docs.proteanhq.com/dev/api/fields/containers/#valueobjectlist). In the example, `from_dict` builds `shipping_address` as an `Address` and each item as a `LineItem`. `from_dict` passes an object that is already built through unchanged.
+`from_dict` builds each nested dict as an object of the class the field names. The nested dicts are:
+
+- The value of a field annotated with a value object class or a child entity class
+- Each item of a list of child entities
+- Each item of a list or set of value objects
+- Each value of a dict of value objects
+
+In the example, `from_dict` builds `shipping_address` as an `Address` and each item as a `LineItem`. `from_dict` passes an object that is already built through unchanged.
 
 The constructor and an assignment refuse a dict in each of these fields. They raise `ValidationError` keyed by the field, and the message names `from_dict`:
 
@@ -118,13 +125,13 @@ ValidationError: {
 }
 ```
 
-When a field annotation or a `List()` or `Dict()` field holds several value objects, the message starts by naming the item:
+When a list, set or dict field holds several value objects, the message starts by naming the item:
 
 - A list item by its position, as in `item 0:`
 - A dict value by its key, as in `item 'home':`
 - A set item by its value, as in `item {'city': 'Pune'}:`
 
-A field that holds free-form JSON, such as [`Dict()`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#dict), takes a dict.
+A field that holds free-form JSON, such as [`dict[str, Any]`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#dict), takes a dict.
 
 In create mode, `from_dict` calls the `from_dict` method of the nested class. In rebuild mode, it does not call a `from_dict` that the nested class overrides.
 
@@ -137,11 +144,11 @@ In create mode, `from_dict` calls the `from_dict` method of the nested class. In
 - **Absent value in rebuild mode:** an identifier, a time field or an `auto()` field that rebuild mode does not generate.
 - **Stored value of the wrong type in rebuild mode:** the `_version` of an aggregate or the `_metadata` of an event or command.
 
-After one of these failures, the error also names each remaining `HasOne` or `HasMany` value of the wrong type. On a projection, it also names each remaining `ValueObject(...)` value whose check raises `ValidationError`. A class that defines its own `__init__` gets neither of these errors, because that method can convert the values.
+After one of these failures, the error also names each remaining child entity value of the wrong type. A class that defines its own `__init__` does not get this error, because that method can convert the values.
 
-A validator of the outer class can raise an exception that the constructor does not turn into a `ValidationError`, such as `RuntimeError`. The error then leaves out the field checks of the outer class. It keeps the failures in the list above, the association type errors and the `ValueObject(...)` errors of a projection. When the validator belongs to a `ValueObject(...)` field of a projection, the error leaves out only that field.
+A validator of the outer class can raise an exception that the constructor does not turn into a `ValidationError`, such as `RuntimeError`. The error then leaves out the field checks of the outer class. It keeps the failures in the list above and the child entity type errors.
 
-A failure in a `ValueObject(...)` field, a `HasOne` field or a field annotated with a child entity joins the outer field's name and the inner key with a dot. A failure in any other nested object keeps the inner key alone:
+A failure in a field annotated with a single child entity joins the outer field's name and the inner key with a dot, as in `shipment.code`. A failure in any other nested object keeps the inner key alone:
 
 ```
 # fragment
@@ -155,7 +162,7 @@ Order.from_dict(
 
 ```
 ValidationError: {
-    'shipping_address.city': ['is required'],
+    'city': ['is required'],
     'quantity': ['Input should be greater than or equal to 1'],
     'customer': ['is required']
 }
@@ -165,7 +172,7 @@ A nested value object runs its `post` invariants when `from_dict` builds it, so 
 
 ### Refused input
 
-- **Underscore keys:** A key that starts with an underscore, such as `_version` or `_metadata`, raises `ValidationError` keyed by that key, with the message `is an internal key, and from_dict does not take it`. The rule holds in nested dicts too. An event or command dict from `to_dict()` carries `_metadata`, so create mode refuses it. Rebuild mode takes the `_version` of an aggregate, the `_metadata` of an event or command, and the link of a `Reference` whose `referenced_as` name starts with an underscore. It refuses every other underscore key.
+- **Underscore keys:** A key that starts with an underscore, such as `_version` or `_metadata`, raises `ValidationError` keyed by that key, with the message `is an internal key, and from_dict does not take it`. The rule holds in nested dicts too. An event or command dict from `to_dict()` carries `_metadata`, so create mode refuses it. Rebuild mode takes the `_version` of an aggregate, the `_metadata` of an event or command, and the link of a child entity when its `via` name starts with an underscore. It refuses every other underscore key.
 - **`init=False` fields:** In create mode, a key that names a field declared `init=False` raises `ValidationError` keyed by the field, with the message `` is an `init=False` field, and from_dict does not take it ``. The constructor raises `TypeError` for the same key. Rebuild mode takes the key.
 - **Computed fields:** In create mode, a key that names a [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) field raises `ValidationError` keyed by the field. Rebuild mode ignores the key and computes the value.
 - **Input that is not a dict:** A list, a string or `None` raises `TypeError` that names the class and the type, for example `Order.from_dict() takes a dict, but received list.`
@@ -184,19 +191,15 @@ assert copy.to_dict() == data
 
 Rebuild mode takes the value of each field from the dict, `init=False` fields included. It ignores the value of a [`@computed` field](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields), which the method computes on each read. A string field with [`sanitize=True`](https://docs.proteanhq.com/dev/reference/fields/arguments/#sanitize) sanitizes the stored text too. Rebuild mode also builds each nested dict in rebuild mode. The `post` invariants run as in create mode. No `pre` invariant runs. The field checks run, with these exceptions:
 
-- **Required value object:** Rebuild mode accepts a stored `None` in a field that an aggregate, entity or projection declares with `ValueObject(Address, required=True)`. A repository load passes `None` when every column of the value object is empty.
 - **Length of a UUID identifier:** The [36-character limit](https://docs.proteanhq.com/dev/reference/migration/v0-19/#an-identifier-stored-as-uuid-text-holds-36-characters) on an identifier with no `max_length` does not apply.
 - **Time field that no event has set:** Rebuild mode accepts a stored `None` in a `timestamp()` field of an event-sourced aggregate or its entity. It also accepts one in the copy of any `timestamp()` field in a fact event or in a value object class made by `value_object_from_entity()`.
 
 The object differs from its source, or the build raises, in these cases:
 
-- **Optional `Reference` to another aggregate:** `to_dict()` leaves out the link, so the field of the new object holds `None`. The build raises no error.
-- **Optional `Reference` from a child entity to its parent:** `to_dict()` leaves out the link here too. A child entity rebuilt alone holds `None` in its link field, such as `order_id`. A child entity rebuilt as part of its aggregate gets the link from the aggregate.
-- **Required `Reference`:** The build raises `ValidationError` keyed by the field, on an aggregate and on a child entity.
-- **Required value object that holds `None` after a load:** On an aggregate or an entity, `to_dict()` leaves out the key, and the build raises `ValidationError` keyed by the field.
+- **Link from a child entity to its parent:** `to_dict()` leaves out the link. A child entity rebuilt alone holds `None` in its link field, such as `order_id`. A child entity rebuilt as part of its aggregate gets the link from the aggregate.
 - **Field that no event has set yet:** An event-sourced aggregate from `_create_new()` has no events. The new object holds its identifier. A `timestamp()` field stays unset. A list of child entities is empty, and the build raises `ValidationError` keyed by the field when a [check of the field](https://docs.proteanhq.com/dev/reference/fields/association-fields/#options) refuses an empty list. A field with a constant default, or with a `list`, `set` or `dict` factory, holds that value. Any other field holds `None`, and the build raises `ValidationError` keyed by the field when the field does not accept `None`.
 
-Add the link to the dict, as in `{**order.to_dict(), "customer_id": "c-1"}`, to keep it. A repository load reads the link from the stored row.
+Add the link to the dict, as in `{**line_item.to_dict(), "order_id": order.id}`, to keep it. A repository load reads the link from the stored row.
 
 Rebuild mode generates no identity, and it fills no time field from the clock. An event or command keeps the message ID, time, correlation ID, causation ID and store positions of its stored `_metadata`. The class sets the version in it. A dict with no `_metadata` gets new metadata, stamped with the current time.
 
@@ -209,7 +212,6 @@ The kind of field decides what an absent key does:
 | Time field of an event-sourced aggregate or its entity, and its copy in a fact event or in a value object class made by `value_object_from_entity()` | The field stays unset, because an event sets it. A stored `None` also leaves it unset                                                                                                                                                                                                |
 | Field declared with `auto()`                                                                                                                         | `ValidationError` keyed by the field                                                                                                                                                                                                                                                 |
 | Copy of an identifier or a unique field in a value object class made by `value_object_from_entity()`                                                 | `None`                                                                                                                                                                                                                                                                               |
-| Field declared with `Auto()` and no default                                                                                                          | `None`                                                                                                                                                                                                                                                                               |
 | Field with a default or a `default_factory`                                                                                                          | The default                                                                                                                                                                                                                                                                          |
 | Child entity field                                                                                                                                   | The children stored for the identifier in the dict. When none are stored, an empty list, or `None` for a single child. The [checks of the field](https://docs.proteanhq.com/dev/reference/fields/association-fields/#options) then run, and raise for a required field with no child |
 | Any other required field                                                                                                                             | `ValidationError` keyed by the field                                                                                                                                                                                                                                                 |
@@ -280,6 +282,6 @@ Raises `IncorrectUsageError` if called on non-container elements
 
 ### `unique_fields`
 
-Return a dictionary of the fields marked as unique, keyed by attribute name. These are the same keys `attributes` returns, so a field that sets `referenced_as` appears under that name. The identity field is always unique.
+Return a dictionary of the fields marked as unique, keyed by attribute name. These are the same keys `attributes` returns. The identity field is always unique.
 
 Raises `IncorrectUsageError` if called on non-container elements.

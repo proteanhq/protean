@@ -439,12 +439,12 @@ The shared identifier, the correlation ID, is what holds this pattern together. 
 # fragment
 # Sales (authority): customer_id is the primary identity
 class Customer:
-    customer_id: Auto(identifier=True)
+    customer_id: str = auto(identifier=True)
 
 # Billing (consumer): customer_id is a stored reference
 class BillingAccount:
-    account_id: Auto(identifier=True)       # Own identity
-    customer_id: Identifier(required=True)   # Correlation to Sales
+    account_id: str = auto(identifier=True)  # Own identity
+    customer_id: str                         # Correlation to Sales
 ```
 
 **Embed it in every event.** Every event that crosses context boundaries must carry the correlation ID. Without it, the consuming context cannot route the event to the right local entity:
@@ -452,8 +452,8 @@ class BillingAccount:
 ```
 # fragment
 class CustomerEmailUpdated:
-    customer_id: Identifier(required=True)  # Always present
-    new_email: String(required=True)
+    customer_id: str  # Always present
+    new_email: str
 ```
 
 **Index it for efficient lookup.** Consuming contexts will frequently query by the correlation ID. Make sure the field is indexed in whatever persistence layer backs the local model.

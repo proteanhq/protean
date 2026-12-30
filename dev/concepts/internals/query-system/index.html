@@ -4346,8 +4346,8 @@ hashing them, so it supports unhashable items such as dicts. <code>F()</code> co
 adapters but not on Elasticsearch. Full-text (<code>search</code>), geospatial, and
 vector-similarity lookups are backend-specific and are not part of the
 portable contract.</p>
-<p>A free-form list is a list field that declares no item type, such as <code>List()</code>
-or <code>list[Any]</code>. On a free-form list, the query layer raises
+<p>A free-form list is a list field that declares no item type, such as
+<code>list[Any]</code>. On a free-form list, the query layer raises
 <code>NotImplementedError</code> for <code>any</code>, <code>overlap</code> and <code>contains</code> before any adapter
 runs. PostgreSQL stores a free-form list in a <code>JSON</code> column. A <code>JSON</code> column
 has no equality or ordering operator. On such a field, and on any other field
@@ -4415,7 +4415,7 @@ the other adapters.</p>
 <td><code>status</code></td>
 </tr>
 <tr>
-<td>A <code>Reference</code>, or the link to a parent</td>
+<td>The link to a parent</td>
 <td><code>order_id</code></td>
 <td><code>order_id</code></td>
 </tr>

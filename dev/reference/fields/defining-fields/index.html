@@ -1415,32 +1415,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#field-function-annotation-style" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Field-function annotation style
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#assignment-style" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Assignment style
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#plain-type-style" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Plain type style
+        Annotations and field()
       
     </span>
   </a>
@@ -1524,28 +1502,6 @@
     <span class="md-ellipsis">
       
         Computed fields
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#mixing-styles" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Mixing styles
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#which-style-should-i-use" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Which style should I use?
       
     </span>
   </a>
@@ -5981,32 +5937,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#field-function-annotation-style" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Field-function annotation style
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#assignment-style" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Assignment style
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#plain-type-style" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Plain type style
+        Annotations and field()
       
     </span>
   </a>
@@ -6090,28 +6024,6 @@
     <span class="md-ellipsis">
       
         Computed fields
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#mixing-styles" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Mixing styles
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#which-style-should-i-use" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Which style should I use?
       
     </span>
   </a>
@@ -6213,59 +6125,17 @@
 <div class="admonition abstract">
 <p class="admonition-title">Applies to: DDD · CQRS · Event Sourcing</p>
 </div>
-<p>Protean supports three ways to define fields on domain elements. A class can
-mix the three. Choose the style that reads best for each field.</p>
+<p>You declare a field with a type annotation. <code>field()</code> sets its rules and its
+default. <a href="../simple-fields/#auto"><code>auto()</code></a> declares a value that Protean
+generates, and <code>auto(identifier=True)</code> makes that value the identifier.
+<a href="../simple-fields/#timestamp"><code>timestamp()</code></a> declares a time that Protean
+records.</p>
 <p>The field name <code>element_type</code> is reserved, because Protean stores the element's
 kind in the class attribute of that name. A domain element that declares a field
 named <code>element_type</code> raises <code>IncorrectUsageError</code> when Python creates the class.
 So does <code>class Memo(LabelMixin, Aggregate)</code> when <code>LabelMixin</code> declares the field.</p>
-<h2 id="field-function-annotation-style">Field-function annotation style</h2>
-<p>A field function can stand in the place of the type, as in
-<code>description: String(required=True, max_length=200)</code>. The example declares that
-field and the others in the <a href="#plain-type-style">plain type style</a>:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">LineItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-<span class="hll">    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
-</span><span class="hll">    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-</span><span class="hll">    <span class="n">unit_price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-</span>
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-<span class="hll">    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-</span>    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"LineItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
-</code></pre></div>
-<p>The field-function annotation reads as a declaration ("description IS a String"). It fits domain
-modeling, where you state what something <strong>is</strong> instead of assigning it a value.</p>
-<h2 id="assignment-style">Assignment style</h2>
-<p>A field function can also be the value of a class variable, as in
-<code>name = String(required=True, max_length=100)</code>. The example declares that field
-and the others in the <a href="#plain-type-style">plain type style</a>:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">InventoryManager</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Warehouse"</span><span class="p">):</span>
-<span class="hll">    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-</span>
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Warehouse</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-<span class="hll">    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-</span><span class="hll">    <span class="n">capacity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-</span>    <span class="n">manager</span><span class="p">:</span> <span class="s2">"InventoryManager | None"</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">via</span><span class="o">=</span><span class="s2">"warehouse_ref"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-</code></pre></div>
-<p>The assignment style is familiar if you have used Django models or earlier versions of
-Protean. It reads as "name equals a String with max_length 100." The semantics
-are identical to annotation style. Both produce the same runtime behavior,
-validation, and persistence.</p>
-<h2 id="plain-type-style">Plain type style</h2>
-<p>A field can state its type as a plain Python annotation:</p>
+<h2 id="plain-type-style">Annotations and <code>field()</code></h2>
+<p>A field states its type as a plain Python annotation:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -6281,20 +6151,18 @@ validation, and persistence.</p>
 </span><span class="hll">    <span class="n">loyalty_points</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
 </span><span class="hll">    <span class="n">tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </span></code></pre></div>
-<p>This is the recommended style. Documentation generators, schema exporters, and
-IDE inspectors can discover fields declared this way.</p>
+<p>Documentation generators, schema exporters, and IDE inspectors can discover
+fields declared this way.</p>
 <p>A bare annotation of <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>Decimal</code>, <code>date</code> or
-<code>datetime</code> builds a field with the checks of the matching field function. So
-does a <code>list</code> or <code>set</code> of one of these types, or a <code>dict</code> with <code>str</code> keys and
-values of one of these types. <code>born_on: date</code> declares the same field as
-<code>born_on: Date(required=True)</code>. A bare <code>int</code> or <code>float</code> field refuses <code>True</code>
-and <code>False</code>.</p>
+<code>datetime</code> builds a field. So does a <code>list</code> or <code>set</code> of one of these types, or a
+<code>dict</code> with <code>str</code> keys and values of one of these types. <code>born_on: date</code>
+declares the same field as <code>born_on: date = field()</code>. A bare <code>int</code> or <code>float</code>
+field refuses <code>True</code> and <code>False</code>.</p>
 <p>A bare annotation of <code>time</code> or <code>bytes</code>, alone or in one of these collections,
 also builds a field. The <code>time</code> field
 <a href="../simple-fields/#time-and-timedelta">refuses a UTC offset</a>. The <code>bytes</code> field
 <a href="../simple-fields/#base64-text-for-bytes">reads base64 text</a>.</p>
-<p>A bare <code>str</code> field has no <code>max_length</code>. <code>String()</code> sets <code>max_length</code> to 255, so
-<code>name: str</code> accepts a value that <code>name: String(required=True)</code> refuses.</p>
+<p>A bare <code>str</code> field has no <code>max_length</code>, so it accepts text of any length.</p>
 <p>A <code>str</code> field that a database key covers needs a <code>max_length</code>. MySQL and SQL
 Server refuse a key over a whole string column that has no length, and MySQL
 counts four bytes for each character. Registration raises
@@ -6311,8 +6179,7 @@ the rule:</p>
     <span class="n">slug</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">80</span><span class="p">)</span>
 </code></pre></div>
 <p>The rule covers fields declared with a <code>str</code> annotation, with or without
-<code>field()</code> or <code>auto()</code>, and a <code>str</code> field with <code>choices</code>. <code>String()</code>, <code>Text()</code>,
-<code>Identifier()</code> and <code>Auto()</code> stay outside the rule. The rule skips abstract elements, commands and events. The
+<code>field()</code> or <code>auto()</code>, and a <code>str</code> field with <code>choices</code>. The rule skips abstract elements, commands and events. The
 identifier of a cache-backed projection needs no <code>max_length</code> unless it sets
 <code>unique=True</code> or an <code>Index</code> lists it in <code>fields</code>. An <code>auto()</code> identifier annotated <code>str</code> on the <code>uuid</code>
 strategy needs no <code>max_length</code>. <code>Domain.init()</code> checks each field again, after
@@ -6323,8 +6190,6 @@ value over 36 characters for that identifier raises <code>ValidationError</code>
 <code>max_length</code>:</p>
 <ul>
 <li>the added <code>id</code>, on the <code>string</code> identity type</li>
-<li>an <code>Auto()</code> or <code>Identifier()</code> identifier with no <code>default</code> or
-  <code>default_factory</code>, on the <code>string</code> identity type</li>
 <li>an <code>auto()</code> identifier annotated <code>str</code>, on the <code>string</code> or <code>uuid</code> identity
   type</li>
 </ul>
@@ -6338,10 +6203,25 @@ database-backed projection cannot rely on the added <code>id</code> there, and
 <code>Domain.init()</code> raises <code>ConfigurationError</code>. Declare the identifier with the
 longest length your function returns:
 <code>id: str = field(identifier=True, max_length=N, default_factory=...)</code>.</p>
-<p><code>field()</code> sets the rules of a plain type, such as <code>max_length</code>, <code>min_value</code>
-and <code>choices</code>. Use a field function for a field that needs an option <code>field()</code>
-does not take.</p>
-<p>A field is required unless it has a default:</p>
+<p><code>field()</code> sets the rules of a type, such as <code>max_length</code>, <code>min_value</code> and
+<code>choices</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">LineItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
+<span class="hll">    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
+</span><span class="hll">    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span class="hll">    <span class="n">unit_price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+<span class="hll">    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+</span>    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"LineItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+</code></pre></div>
+<p>A field declared with a bare annotation or <code>field()</code> is required unless it has a default or sets <a href="../arguments/#init"><code>init=False</code></a>:</p>
 <ul>
 <li><code>name: str = field()</code> and <code>born_on: date</code> are required.</li>
 <li><code>nickname: str | None = None</code> is optional, and its value is <code>None</code> when the
@@ -6403,19 +6283,8 @@ in these cases:</p>
   so <code>Memo</code> has no <code>note</code> field. Write <code>class Memo(NoteMixin, Aggregate)</code>.</li>
 <li>The mixin's <code>field()</code> has no annotation, as in <code>note = field(default="hi")</code>.
   The element class then has no <code>note</code> field.</li>
-<li>The element class assigns the same name a field function such as <code>String()</code>.
-  The field function then declares the whole field. With
-  <code>note = String(max_length=20)</code> on <code>Memo</code>, <code>Memo().note</code> is <code>None</code>.</li>
 <li>A Pydantic model that is not a Protean element already inherits the mixin, and
   the element class inherits that model.</li>
-<li>A plain mixin listed before it assigns the same name a field function with no
-  annotation, such as <code>note = String()</code>. Creating the element without <code>note</code>
-  then raises <code>ValidationError</code>.</li>
-<li>An aggregate or an entity, or a base class it lists before the mixin, assigns
-  the same name a <code>ValueObject(...)</code> field or an
-  <a href="../association-fields/">association field</a>, with no annotation. That field
-  replaces the mixin's. On any other element, give the <code>ValueObject(...)</code> field
-  a different name.</li>
 <li>The element class, or a base class listed before the mixin, has a property with
   the same name. Creating the element without <code>note</code> then raises
   <code>ValidationError</code>.</li>
@@ -6431,7 +6300,6 @@ keeps the type, the default and the other constraints that <code>Note</code> dec
 <code>Note</code> declares <code>max_length=0</code>, creating <code>Memo</code> raises <code>IncorrectUsageError</code>.</p>
 <p>The rules skip a mixin field in these cases:</p>
 <ul>
-<li>The mixin declares the field with a field function such as <code>String()</code>.</li>
 <li>The element class, or a base class listed before the mixin, declares a field
   with the same name.</li>
 <li>The field is the <code>id</code> of an aggregate, an entity or a projection, and the
@@ -6449,7 +6317,7 @@ keeps the type, the default and the other constraints that <code>Note</code> dec
 </ul>
 <p><code>addresses: list[Address] = field(default_factory=list)</code> declares a list of
 value objects that accepts <code>[]</code>. <code>items: list[OrderItem]</code> declares a list of
-child entities as a <code>HasMany</code> field. See
+child entities. See
 <a href="../association-fields/#child-entity-annotations">Child entity annotations</a>.</p>
 <p>An error that Pydantic reports on a list or set item names the item at the
 start of its message. A list item is named by its position, as in
@@ -6464,9 +6332,7 @@ whole field and names no item.</p>
 <code>nick: str = field(default="", min_length=0)</code>. A <code>str</code> field with no
 <code>| None</code> and no <code>min_length</code> raises the same error when it declares
 <code>max_length=0</code> or the choice <code>""</code>. A <code>list</code>, <code>set</code> or <code>dict</code> field with no
-default and no <code>min_length</code> raises it when it declares <code>max_length=0</code>.
-A field function such as <code>String()</code> keeps its own rule: it refuses <code>""</code> only
-with <code>required=True</code>.</p>
+default and no <code>min_length</code> raises it when it declares <code>max_length=0</code>.</p>
 <p><code>field()</code> takes two keyword arguments for the default:</p>
 <table>
 <thead>
@@ -6502,8 +6368,6 @@ keywords and the types each one fits.</p>
 <li>an entity class on an aggregate or entity in a form other than
   <code>list[Child]</code>, <code>Child</code> or <code>Child | None</code> in the field's own annotation,
   such as a shared type,</li>
-<li>an annotation that is itself a field declaration, such as
-  <code>orders: HasMany("Order")</code>,</li>
 <li>a name that starts with <code>_</code>.</li>
 </ul>
 <p>On an aggregate or entity, <code>field()</code> on <code>list[Child]</code>, <code>Child</code> or
@@ -6622,11 +6486,6 @@ whose <code>field()</code> passes one of them raises <code>IncorrectUsageError</
 it passes the option's default value, as in <code>field(init=True)</code>. The message
 names the field, the shared type and the option. A shared type holds at most
 one <code>field()</code> call.</p>
-<p>A field that a field function declares, such as <code>buyer_email: Email =
-String()</code>, takes no options from its shared type. When the shared type holds
-a <code>field()</code> call, Protean raises <code>IncorrectUsageError</code>. When it holds none,
-as <code>type CustomerId = str</code> does, the field builds from its field function, and its <code>FieldSpec</code> holds <code>None</code> in
-<code>shared_type</code>.</p>
 <h3 id="field-inside-annotated-on-a-field"><code>field()</code> inside <code>Annotated</code> on a field</h3>
 <p><code>field()</code> declares a shared type only inside a <code>type</code> statement. A field
 annotated <code>Annotated[str, field(max_length=8)]</code> raises
@@ -6663,17 +6522,10 @@ table of refused annotations below covers. Other rows cover a Pydantic type, an
 aggregate class, a <code>TypedDict</code>, a <code>Protocol</code> without <code>@runtime_checkable</code>, and an
 Enum outside this list, so Protean refuses each of them with both options too.</p>
 <p>A free-form JSON field holds any JSON value:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Metric</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">score</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+    <span class="n">price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">stock</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 <span class="hll">    <span class="n">metadata</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
 </span></code></pre></div>
 <p>The items of a collection follow these rules:</p>
@@ -6759,7 +6611,7 @@ names the class, the field and the form to write:</p>
 </tr>
 <tr>
 <td><code>Annotated[T, ...]</code> on a legal type <code>T</code>, with any metadata such as a Pydantic <code>Field(...)</code>, a constrained type such as <code>conint(gt=0)</code>, or a <code>= Field(...)</code> default</td>
-<td>the plain type with <code>field(...)</code>, or a field function such as <code>String(max_length=50)</code></td>
+<td>the plain type with <code>field(...)</code></td>
 </tr>
 <tr>
 <td>a collection inside a collection</td>
@@ -6811,8 +6663,7 @@ names the class, the field and the form to write:</p>
 annotations of a base class that is not a Pydantic model, such as a mixin, and
 the message then names the mixin. For a field that the mixin declares with
 <code>field()</code>, the message names the element class. The check skips a name that
-starts with <code>_</code>, a <code>ClassVar</code>, a field function such as <code>String()</code>, an
-association such as <code>ValueObject(Money)</code>, and a string annotation that names a
+starts with <code>_</code>, a <code>ClassVar</code>, and a string annotation that names a
 class Protean cannot find yet. <code>domain.init()</code> checks that annotation once it resolves the name.
 It also skips the <code>id</code> field that Protean adds, and the classes that
 Protean builds itself, such as a fact event.</p>
@@ -7001,9 +6852,9 @@ computes the new one:</p>
 <p>The method takes <code>self</code> alone and has a return annotation, which is a
 <a href="#legal-field-types">legal field type</a>. Protean does not convert the returned
 value to that type. <code>sum()</code> over no items returns the <code>int</code> <code>0</code>, so pass a
-start value, as in <code>sum(prices, Decimal(0))</code>. A fact event and a value
-object class from <code>value_object_from_entity()</code> hold each returned <code>datetime</code> in
-UTC and read a naive one as UTC. The aggregate or entity keeps it as returned.</p>
+start value, as in <code>sum(prices, Decimal(0))</code>. A fact event holds each returned
+<code>datetime</code> in UTC and reads a naive one as UTC. The aggregate or entity keeps it
+as returned.</p>
 <p>MySQL, MariaDB and SQL Server refuse a <code>Decimal</code> column with no <code>precision</code> and
 <code>scale</code>. On these databases, return a
 <a href="#shared-field-types">shared type</a> that sets both:
@@ -7041,66 +6892,9 @@ value object.</p>
 <p>A subclass can override a <code>@computed</code> method. A plain mixin can declare one for
 the elements that extend it.</p>
 <hr />
-<h2 id="mixing-styles">Mixing styles</h2>
-<p>All three styles can coexist in a single class, and Protean processes each field
-according to its form. The example uses the plain type style for every field:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="c1"># Text with a length rule</span>
-<span class="hll">    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
-</span><span class="hll">    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-</span><span class="hll">
-</span><span class="hll">    <span class="c1"># A number rule and a plain default</span>
-</span><span class="hll">    <span class="n">price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-</span><span class="hll">    <span class="n">in_stock</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
-</span><span class="hll">
-</span><span class="hll">    <span class="c1"># Free-form JSON</span>
-</span><span class="hll">    <span class="n">metadata</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
-</span></code></pre></div>
-<p>A field function behaves the same in the annotation style and the assignment
-style. A plain type carries only the checks listed in
-<a href="#plain-type-style">Plain type style</a>.</p>
-<hr />
-<h2 id="which-style-should-i-use">Which style should I use?</h2>
-<table>
-<thead>
-<tr>
-<th>Style</th>
-<th>Best for</th>
-<th>Example</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Field-function annotation</strong></td>
-<td>Fields that need field-function options in annotation position</td>
-<td><code>name: String(max_length=100)</code></td>
-</tr>
-<tr>
-<td><strong>Field-function assignment</strong></td>
-<td>Teams familiar with Django-style models</td>
-<td><code>name = String(max_length=100)</code></td>
-</tr>
-<tr>
-<td><strong>Plain type</strong></td>
-<td>Most fields</td>
-<td><code>name: str = field(max_length=100)</code></td>
-</tr>
-</tbody>
-</table>
-<p><strong>Recommendation:</strong> Use plain type style as your default. Use a field function
-when you need an option that <code>field()</code> does not take.</p>
-<hr />
 <h2 id="deferred-annotations">Deferred annotations</h2>
-<p>Every style works for a field that a field function or <code>field()</code> declares in a
-module that uses <code>from __future__ import annotations</code>:</p>
+<p>A bare annotation and a <code>field()</code>, <code>auto()</code> or <code>timestamp()</code> call work the same way
+in a module that uses <code>from __future__ import annotations</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
@@ -7127,30 +6921,14 @@ class.</p>
 <p>Protean checks a string annotation against the
 <a href="#legal-field-types">legal field types</a> once the string evaluates. So
 <code>tuple[int, int]</code> raises under this import as it does without it.</p>
-<p>An association field such as <code>ValueObject(...)</code>, <code>HasOne(...)</code> or
-<code>HasMany(...)</code> stays a string in the annotation position under this import, and
-Pydantic raises <code>PydanticSchemaGenerationError</code>. Assign an association field,
-as in <code>address = ValueObject(Address)</code>, in such a module.</p>
 <hr />
 <h2 id="how-it-works">How it works</h2>
-<p>Protean's field functions (<code>String</code>, <code>Integer</code>, <code>Float</code>, etc.) each return a
-<code>FieldSpec</code> object that carries the base Python type, constraints, and
-metadata. A plain type annotation from the list in
-<a href="#plain-type-style">Plain type style</a> also gets a <code>FieldSpec</code>, with the checks
-of the matching field function. That spec sets no <code>max_length</code> on a <code>str</code>.
+<p>Protean reads each annotation and its <code>field()</code> call into a <code>FieldSpec</code> object.
+The <code>FieldSpec</code> carries the base Python type, the constraints and the metadata.
 During class creation, the metaclass resolves every <code>FieldSpec</code> into standard
-Pydantic type annotations.</p>
-<p>A field function gives the same field in the annotation style and the
-assignment style:</p>
-<ul>
-<li><strong>Validation</strong> applies the same checks. <code>String(max_length=50)</code> enforces the
-  same length limit whether written as an annotation or an assignment.</li>
-<li><strong>Serialization</strong> (<code>to_dict()</code>, JSON export) produces the same output.</li>
-<li><strong>Persistence</strong> stores and retrieves the same data.</li>
-<li><strong>JSON Schema</strong> generation includes the same constraints.</li>
-</ul>
-<p>For a deeper look at the resolution process and the design reasoning behind
-supporting multiple styles, see the
+Pydantic type annotations. A field for a child entity becomes an association
+instead, and Protean loads and saves its entities with the parent.</p>
+<p>For a deeper look at the resolution process, see the
 <a href="../../../concepts/internals/field-system/">Field system internals</a>.</p>
 
 

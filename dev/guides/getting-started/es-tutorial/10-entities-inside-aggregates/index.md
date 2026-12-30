@@ -36,7 +36,7 @@ class SignatoryRemoved(Event, part_of="Account"):
 
 ## Connecting Entities to the Aggregate
 
-The `Account` aggregate declares a collection of signatories with a `list[...]` annotation, which Protean builds into a `HasMany` field. Its `@apply` handlers add entities to that collection and remove them:
+The `Account` aggregate declares a collection of signatories with a `list[...]` annotation. Its `@apply` handlers add entities to that collection and remove them:
 
 ```
 # fragment

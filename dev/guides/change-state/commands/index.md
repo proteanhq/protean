@@ -37,21 +37,21 @@ class Article(Aggregate):
 
 A command is always associated with an aggregate class with the `part_of` option, as seen in the example above. You can use a class reference or a string forward reference (`part_of="Article"`) when the aggregate is defined later in the same module.
 
-A command field holds a plain value or a value object. A field whose type names an entity or an aggregate raises `IncorrectUsageError` when the class statement runs. The check reads unions, type arguments such as `list[Item]`, and type aliases. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. A `HasOne`, `HasMany` or `Reference` field raises the same error. Declare a value object with the fields the command needs, and use it as the type:
+A command field holds a plain value or a value object. A field whose type names an entity or an aggregate raises `IncorrectUsageError` when the class statement runs. The check reads unions, type arguments such as `list[Item]`, and type aliases. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. Declare a value object with the fields the command needs, and use it as the type:
 
 ```
 # fragment
 class OrderLine(ValueObject):
-    sku: String(required=True)
-    quantity: Integer(required=True)
+    sku: str
+    quantity: int
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    lines: List(content_type=OrderLine)
+    order_id: OrderId
+    lines: list[OrderLine]
 ```
 
-`ValueObjectFromEntity` builds such a value object from an entity. See [Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects).
+`OrderId` is the shared type of the order's identity, such as `type OrderId = str`. `lines` has no default, so the command requires it and refuses `[]`. To carry the data of an entity, see [Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects).
 
 ### Class keywords
 

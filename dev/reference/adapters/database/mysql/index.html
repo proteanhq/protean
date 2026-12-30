@@ -6572,8 +6572,8 @@ unapplied migration that already holds a functional index for such a server.</p>
 <li><img alt="✅" class="twemoji" src="../../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> <strong>SCHEMA_MANAGEMENT</strong>: Create and drop tables.</li>
 <li><img alt="✅" class="twemoji" src="../../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> <strong>CONNECTION_POOLING</strong>: SQLAlchemy pool management.</li>
 <li><img alt="✅" class="twemoji" src="../../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> <strong>SCHEMA_MIGRATIONS</strong>: Versioned migrations through Alembic.</li>
-<li><img alt="✅" class="twemoji" src="../../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> <strong>NATIVE_JSON</strong>: <code>Dict</code> fields map to the <code>JSON</code> column type.</li>
-<li><img alt="❌" class="twemoji" src="../../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/274c.svg" title=":x:"> <strong>NATIVE_ARRAY</strong>: MySQL has no array type. A <code>List</code> field is stored as
+<li><img alt="✅" class="twemoji" src="../../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> <strong>NATIVE_JSON</strong>: <code>dict</code> fields map to the <code>JSON</code> column type.</li>
+<li><img alt="❌" class="twemoji" src="../../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/274c.svg" title=":x:"> <strong>NATIVE_ARRAY</strong>: MySQL has no array type. A <code>list</code> field is stored as
   JSON, which is what the MSSQL provider does too. <code>contains</code>, <code>any</code> and
   <code>overlap</code> on a list or set field raise <code>NotImplementedError</code>.</li>
 <li><img alt="✅" class="twemoji" src="../../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> <strong>FILTERED_CLAIM_CANDIDATES</strong>: Leaves held rows out of a claim's candidates.</li>
@@ -6649,18 +6649,18 @@ primary key or a unique constraint needs a full index. Protean raises
     <span class="c1"># raises: past the key limit</span>
     <span class="n">token</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
-<p>A <code>String</code> field with <code>max_length=None</code> becomes a <code>TEXT</code> column, because MySQL
-cannot create a <code>VARCHAR</code> without a length. A <code>TEXT</code> column cannot be a key
-column without an index prefix length either, so <code>unique=True</code> on a <code>String</code>
-field with <code>max_length=None</code> raises the same error.
-<code>String(identifier=True, max_length=None)</code> becomes <code>VARCHAR(255)</code>, which MySQL
-can index. MySQL stores a <code>ValueObjectList(..., pickled=True)</code> as a BLOB, which
-cannot be a key column without a prefix length either, so <code>unique=True</code> on one
-raises too. An Enum field with <code>str</code> values takes no <code>max_length</code>, so it becomes
-a <code>TEXT</code> column and cannot be a key column. A <code>bytes</code> field becomes a <code>LONGBLOB</code>
-column, so <code>unique=True</code> on one raises, and so does an <code>Index</code> over one. No
-<code>max_length</code> fits a <code>bytes</code> field. To use one as a key, declare a <code>VARBINARY(n)</code>
-column for it in a
+<p>An <code>auto()</code> identifier annotated <code>str</code> on the <code>uuid</code> strategy needs no
+<code>max_length</code>, because Protean stores it in a <code>VARCHAR(36)</code> column. Any other
+<code>str</code> field with no <code>max_length</code> becomes a <code>TEXT</code> column, because MySQL cannot
+create a <code>VARCHAR</code> without a length. A <code>TEXT</code> column cannot be a key column
+without an index prefix length either. For any other unique field, identifier or
+index field annotated <code>str</code> with no <code>max_length</code>,
+<a href="../../../fields/defining-fields/">the length rule</a> raises <code>IncorrectUsageError</code>
+at registration or in <code>domain.init()</code>. An Enum field with <code>str</code> values takes no
+<code>max_length</code>, so it becomes a <code>TEXT</code> column and cannot be a key column. A <code>bytes</code>
+field becomes a <code>LONGBLOB</code> column, so <code>unique=True</code> on one raises, and so does an
+<code>Index</code> over one. No <code>max_length</code> fits a <code>bytes</code> field. To use one as a key,
+declare a <code>VARBINARY(n)</code> column for it in a
 <a href="../../../../guides/change-state/database-models/">custom database model</a>. For a
 plain unique field, the <code>unique=True</code> check skips a column whose type the model
 declares, whatever the type is. A model that only renames the column still raises.</p>
@@ -6674,11 +6674,11 @@ columns:</p>
 </code></pre></div>
 <p>Each field fits on its own; together they overrun the key.</p>
 <p>Every column in the key counts, not only the strings. Only a string column is
-wide enough to reach 3072 bytes alone, but a fixed-width column next to a
-string near the limit can push the key past 3072 bytes. For example,
-<code>String(max_length=768)</code> uses exactly 3072 bytes, and <code>Index("slug", "rank")</code>
-with an <code>Integer</code> needs 3076 bytes. The widths are the column's storage size,
-measured against both servers:</p>
+wide enough to reach 3072 bytes alone, but a fixed-width column next to a string
+near the limit can push the key past 3072 bytes. For example,
+<code>slug: str = field(max_length=768)</code> uses exactly 3072 bytes, and <code>Index("slug", "rank")</code> with
+an <code>int</code> needs 3076 bytes. The widths are the column's storage size, measured
+against both servers:</p>
 <table>
 <thead>
 <tr>
@@ -6689,7 +6689,7 @@ measured against both servers:</p>
 </thead>
 <tbody>
 <tr>
-<td><code>String(max_length=n)</code></td>
+<td><code>str</code> with <code>max_length=n</code></td>
 <td><code>VARCHAR(n)</code></td>
 <td style="text-align: right;"><code>4 * n</code></td>
 </tr>
@@ -6699,22 +6699,22 @@ measured against both servers:</p>
 <td style="text-align: right;">raises</td>
 </tr>
 <tr>
-<td><code>Boolean</code></td>
+<td><code>bool</code></td>
 <td><code>TINYINT</code></td>
 <td style="text-align: right;">1</td>
 </tr>
 <tr>
-<td><code>Date</code></td>
+<td><code>datetime.date</code></td>
 <td><code>DATE</code></td>
 <td style="text-align: right;">3</td>
 </tr>
 <tr>
-<td><code>Integer</code></td>
+<td><code>int</code></td>
 <td><code>INT</code></td>
 <td style="text-align: right;">4</td>
 </tr>
 <tr>
-<td><code>Float</code></td>
+<td><code>float</code></td>
 <td><code>FLOAT</code></td>
 <td style="text-align: right;">4</td>
 </tr>
@@ -6724,22 +6724,22 @@ measured against both servers:</p>
 <td style="text-align: right;">8</td>
 </tr>
 <tr>
-<td><code>DateTime</code></td>
+<td><code>datetime.datetime</code></td>
 <td><code>DATETIME(6)</code></td>
 <td style="text-align: right;">8</td>
 </tr>
 <tr>
-<td>annotated <code>datetime.time</code></td>
+<td><code>datetime.time</code></td>
 <td><code>TIME(6)</code></td>
 <td style="text-align: right;">6</td>
 </tr>
 <tr>
-<td>annotated <code>datetime.timedelta</code></td>
+<td><code>datetime.timedelta</code></td>
 <td><code>DATETIME(6)</code></td>
 <td style="text-align: right;">8</td>
 </tr>
 <tr>
-<td><code>Decimal(precision, scale)</code></td>
+<td><code>Decimal</code> with <code>precision</code> and <code>scale</code></td>
 <td><code>DECIMAL</code></td>
 <td style="text-align: right;">4 per 9 digits</td>
 </tr>
@@ -6757,11 +6757,6 @@ measured against both servers:</p>
 <td>A generated UUID identity stored as text, such as the added <code>id</code> on a <code>string</code> domain, or a reference to one</td>
 <td><code>VARCHAR(36)</code></td>
 <td style="text-align: right;">144</td>
-</tr>
-<tr>
-<td>Any other string identifier, such as <code>Identifier(identifier=True)</code> on the <code>function</code> strategy, or a reference to one</td>
-<td><code>VARCHAR(255)</code></td>
-<td style="text-align: right;">1020</td>
 </tr>
 <tr>
 <td>An integer identifier, or a reference to one</td>
@@ -6812,29 +6807,27 @@ has the type and width of that entity's identifier column. A link to
 <code>sku: str = field(identifier=True, max_length=13)</code> is <code>VARCHAR(13)</code>, and a link
 to the added <code>id</code> on a <code>string</code> domain is <code>VARCHAR(36)</code>. A UUID identifier
 column is <code>CHAR(32)</code> and an integer one is <code>INT</code>.
-An identifier of another type, such as <code>Date</code> or <code>DateTime</code>, has the width of
+An identifier of another type, such as <code>date</code> or <code>datetime</code>, has the width of
 that type. Each counts toward the key.</p>
 <p>A <a href="../../../../guides/change-state/database-models/">custom database model</a>
 declares its own columns. InnoDB applies the cap to those declared columns. So
-when an aggregate has a custom model, the check reads each width from the
-column the model declares and not from the field. A model that narrows
-<code>String(max_length=900)</code> to <code>Column(String(100))</code> indexes fine, and one that
-widens a short field past the cap raises. <code>protean schema render</code> cannot see
-those columns, so it skips the check for an aggregate with a custom model and
-leaves it to <code>protean db setup</code>.</p>
+when an aggregate has a custom model, the check reads each width from the column
+the model declares and not from the field. A model that narrows a <code>str</code> field
+with <code>max_length=900</code> to <code>Column(String(100))</code> indexes fine, and one that widens
+a short field past the cap raises. <code>protean schema render</code> cannot see those
+columns, so it skips the check for an aggregate with a custom model and leaves
+it to <code>protean db setup</code>.</p>
 <p><code>protean schema render --indexes</code> runs the same check for the <code>mysql</code> and
 <code>mariadb</code> dialects, so a rendered <code>.sql</code> file never carries DDL the server would
 reject on apply.</p>
 <h2 id="decimal-columns">Decimal columns</h2>
 <p>A <code>Decimal</code> field maps to <code>NUMERIC(precision, scale)</code>. MySQL and MariaDB read a
 <code>NUMERIC</code> column with no precision as <code>NUMERIC(10, 0)</code> and round each value to a
-whole number. So Protean raises <code>IncorrectUsageError</code> when it builds the model of
-an element with a <a href="../../../fields/simple-fields/#decimal"><code>Decimal</code></a> field that
-sets neither <code>precision</code> nor <code>scale</code>. The check covers a link to a <code>Decimal</code>
-identifier and each value object field that has a column of its own. A value object
-inside another value object is stored whole in one column, and the check skips it.</p>
-<p>Protean also refuses a union of several types that holds <code>Decimal</code> and would get an
-<code>INTEGER</code> column, such as <code>Custom(int | Decimal)</code>.</p>
+whole number. So Protean raises <code>IncorrectUsageError</code> when it builds the model
+of an element with a <a href="../../../fields/simple-fields/#decimal"><code>Decimal</code></a> field
+that sets neither <code>precision</code> nor <code>scale</code>. The check covers each value object
+field that has a column of its own. A value object inside another value object
+is stored whole in one column, and the check skips it.</p>
 <p>A list, set or dict of <code>Decimal</code> values is stored as <code>JSON</code> and needs neither. A
 <a href="../../../../guides/change-state/database-models/">custom database model</a> that
 declares the column's type keeps that type.</p>
@@ -6855,11 +6848,11 @@ then refuses.</p>
 <h2 id="timestamps">Timestamps</h2>
 <p>MySQL's <code>DATETIME</code> carries zero fractional-second digits unless the column says
 otherwise, and drops microseconds on write without an error. Protean writes
-microsecond-precision timestamps, so every <code>DateTime</code> field maps to
+microsecond-precision timestamps, so every <code>datetime</code> field maps to
 <code>DATETIME(6)</code>. A <code>datetime.time</code> field maps to <code>TIME(6)</code> for the same reason.
 A <code>datetime.timedelta</code> field maps to <code>DATETIME(6)</code>, which holds the duration as
 an offset from 1970-01-01.</p>
-<p>A <code>DateTime</code> column holds no UTC offset, so Protean converts each value to UTC
+<p>A <code>datetime</code> column holds no UTC offset, so Protean converts each value to UTC
 before it writes the value or compares it in a filter. Protean reads a naive
 value as UTC. A load returns a UTC-aware <code>datetime</code>. A filter value in any
 offset then matches the same instant. Rows written before 0.18.1 hold the
@@ -6875,10 +6868,10 @@ when <code>protean db setup</code> creates the indexes:</p>
   without the predicate and a warning is logged.</li>
 <li>Covering columns (<code>include=</code>) are <strong>not</strong> supported. The index is created
   without them and a warning is logged.</li>
-<li>A <code>Dict</code> or <code>List</code> field maps to a <code>JSON</code> column, and MySQL indexes one only
+<li>A <code>dict</code> or <code>list</code> field maps to a <code>JSON</code> column, and MySQL indexes one only
   through a generated column on a JSON path. Protean does not emit generated
   columns, so an <code>Index</code> over such a field raises <code>IncorrectUsageError</code>, as
-  does <code>unique=True</code> on a <code>List</code> field. Index a scalar field instead. On every
+  does <code>unique=True</code> on a <code>list</code> field. Index a scalar field instead. On every
   database, <code>domain.init()</code> refuses
   <a href="../../../fields/arguments/#unique"><code>unique=True</code> on a dict field</a>.</li>
 </ul>

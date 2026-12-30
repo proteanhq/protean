@@ -268,7 +268,7 @@ Every adapter registers the same core set of lookups, `REQUIRED_LOOKUPS` in `pro
 
 On a scalar field, the twelve lookups above `any` work on every adapter. The cross-adapter conformance suites exercise them under `tests/conformance/database/` and `tests/repository/`. The array lookups `any` and `overlap` match documents whose array field shares an element with the given values. SQLAlchemy maps them to native array operators (`= ANY(...)` and `&&`), so they need a backend with array columns such as PostgreSQL. Elasticsearch renders both as a `terms` query, because its fields are natively multivalued. On a list or set field that Protean maps to `text`, such as `list[str]`, the query compares each value with single lowercase words, so it misses an item such as `"Urgent"`. On a list or set of `Decimal`, it combines a `terms` query on the `.keyword` sub-field with one on the field itself, for an index that has no such sub-field. When a custom model declares the field as analyzed text, such as `Text`, it queries the `.keyword` sub-field only. The in-memory store compares elements by equality without hashing them, so it supports unhashable items such as dicts. `F()` column references work on the memory and SQLAlchemy adapters but not on Elasticsearch. Full-text (`search`), geospatial, and vector-similarity lookups are backend-specific and are not part of the portable contract.
 
-A free-form list is a list field that declares no item type, such as `List()` or `list[Any]`. On a free-form list, the query layer raises `NotImplementedError` for `any`, `overlap` and `contains` before any adapter runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column has no equality or ordering operator. On such a field, and on any other field stored as `JSON`, the PostgreSQL lookups raise `NotImplementedError` for `in`, and for `exact` with any value except `None`. PostgreSQL raises a database error for the comparison lookups and `order_by`.
+A free-form list is a list field that declares no item type, such as `list[Any]`. On a free-form list, the query layer raises `NotImplementedError` for `any`, `overlap` and `contains` before any adapter runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column has no equality or ordering operator. On such a field, and on any other field stored as `JSON`, the PostgreSQL lookups raise `NotImplementedError` for `in`, and for `exact` with any value except `None`. PostgreSQL raises a database error for the comparison lookups and `order_by`.
 
 On a list or set field, `exact` and `in` compare the whole collection. The query layer raises `IncorrectUsageError` when the value for `exact`, or a member of the `in` list, is a single item. It converts each collection to the form the database stores. For a set field, it sorts the items and removes the repeated ones. MySQL compares a `JSON` column with JSON text as unequal, so the MySQL lookups cast the value to `JSON`. Elasticsearch indexes the items of an array and keeps neither their order nor their duplicates, so the Elasticsearch adapter raises `NotImplementedError` for `exact` and `in` with any other value on a list or set field.
 
@@ -290,11 +290,11 @@ ______________________________________________________________________
 
 A query holds **domain names**: the names in the element's class. A DAO class receives **stored names**: the names of the columns or document fields. One module, `protean/infra/name_translation.py`, translates between the two. It reads the stored name of each field, link and value object attribute from the database model's `stored_names()`. The record version `_version` has no entry there. Its stored name is `entity_version` on Elasticsearch and `_version` on the other adapters.
 
-| Attribute                              | Domain name     | Default stored name |
-| -------------------------------------- | --------------- | ------------------- |
-| A field                                | `status`        | `status`            |
-| A `Reference`, or the link to a parent | `order_id`      | `order_id`          |
-| An attribute of a value object         | `address__city` | `address_city`      |
+| Attribute                      | Domain name     | Default stored name |
+| ------------------------------ | --------------- | ------------------- |
+| A field                        | `status`        | `status`            |
+| The link to a parent           | `order_id`      | `order_id`          |
+| An attribute of a value object | `address__city` | `address_city`      |
 
 The link to a parent is `<parent>_id` for any identifier when an annotated field of the parent with no `via` holds the child. When two fields of a parent reach one child class through separate links, the domain name of each link is its own name, such as `lead_id` and `backup_id`.
 

@@ -2435,12 +2435,12 @@ in detail.</p>
 <p><strong>Field &amp; Identity Reference</strong></p>
 <ul>
 <li><a href="../reference/fields/">Fields Overview</a>: Field types, attributes, options, and functionalities.</li>
-<li><a href="../reference/fields/defining-fields/">Defining Fields</a>: Three styles for declaring fields, and the legal field types.</li>
-<li><a href="../reference/fields/simple-fields/">Simple Fields</a>: String, Text, Integer, Float, Boolean, and other primitives.</li>
+<li><a href="../reference/fields/defining-fields/">Defining Fields</a>: Annotations, <code>field()</code> rules, and the legal field types.</li>
+<li><a href="../reference/fields/simple-fields/">Simple Fields</a>: <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, and other primitives.</li>
 <li><a href="../reference/fields/container-fields/">Container Fields</a>: Fields that hold and embed value objects.</li>
-<li><a href="../reference/fields/association-fields/">Association Fields</a>: HasOne, HasMany, and Reference fields for relationships.</li>
-<li><a href="../reference/fields/arguments/">Common Arguments</a>: Shared field arguments like <code>required</code>, <code>default</code>, and <code>description</code>.</li>
-<li><a href="../reference/fields/custom-fields/">Custom Fields</a>: Build a field over a Python type that has no built-in factory.</li>
+<li><a href="../reference/fields/association-fields/">Association Fields</a>: Fields that hold child entities, and the link to the parent.</li>
+<li><a href="../reference/fields/arguments/">Common Arguments</a>: Shared field arguments like <code>default</code>, <code>choices</code>, and <code>description</code>.</li>
+<li><a href="../reference/fields/custom-fields/">Custom Fields</a>: Build a field over a Python type that Protean has no rules for.</li>
 <li><a href="../reference/domain-elements/identity/">Identity Reference</a>: Identity strategies, types, generated values and errors.</li>
 <li><a href="../reference/domain-elements/indexes/">Indexes Reference</a>: The <code>Index</code> API, options, dialect support matrix, and <code>Index.from_sql</code> escape hatch.</li>
 </ul>
@@ -2450,7 +2450,7 @@ in detail.</p>
 <li><a href="../guides/domain-behavior/validations/">Validations</a>: Field-level validation using types, options, and custom validators.</li>
 <li><a href="../guides/domain-behavior/invariants/">Invariants</a>: Business rules that must always hold true within an aggregate.</li>
 <li><a href="../guides/domain-behavior/aggregate-mutation/">Mutating Aggregates</a>: Modify state through named methods reflecting actions and events.</li>
-<li><a href="../guides/domain-behavior/status-transitions/">Status Transitions</a>: Enforce lifecycle state machines with the Status field.</li>
+<li><a href="../guides/domain-behavior/status-transitions/">Status Transitions</a>: Enforce lifecycle state machines with an Enum field and its <code>transitions</code>.</li>
 <li><a href="../guides/domain-behavior/raising-events/">Raising Events</a>: Notify other parts of the system through domain events.</li>
 <li><a href="../guides/domain-behavior/message-enrichment/">Message Enrichment</a>: Register hooks that add custom metadata to every event and command.</li>
 <li><a href="../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a>: Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.</li>
@@ -2779,8 +2779,8 @@ Protean supports but does not enforce.</p>
 <p>Design reasoning and internal architecture for contributors and advanced users.</p>
 <ul>
 <li><a href="../concepts/internals/">Internals Overview</a>: The design reasoning behind Protean's internal architecture.</li>
-<li><a href="../concepts/internals/field-system/">Field System</a>: How FieldSpec translates domain vocabulary to Pydantic, and why three definition styles are supported.</li>
-<li><a href="../concepts/internals/shadow-fields/">Shadow Fields</a>: How ValueObject and Reference fields map to flat database columns through shadow fields.</li>
+<li><a href="../concepts/internals/field-system/">Field System</a>: How FieldSpec translates domain vocabulary to Pydantic, and how a declaration becomes a field.</li>
+<li><a href="../concepts/internals/shadow-fields/">Shadow Fields</a>: How value objects and parent links map to flat database columns through shadow fields.</li>
 <li><a href="../concepts/internals/query-system/">QuerySet internals</a>: How the Repository → QuerySet → DAO service → adapter DAO chain works, Q object expression trees, lookup resolution, and lazy evaluation.</li>
 <li><a href="../concepts/internals/event-sourcing/">Event Sourcing</a>: How <code>raise_()</code> invokes <code>@apply</code> handlers, aggregate reconstitution, version tracking, and causation chain traversal algorithms.</li>
 <li><a href="../concepts/internals/event-upcasting/">Event Upcasting</a>: How old event payloads are transparently transformed to the current schema during deserialization.</li>

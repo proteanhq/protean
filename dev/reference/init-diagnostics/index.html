@@ -6510,11 +6510,12 @@ A lint code at level <code>error</code> fails <code>protean check</code>.</p>
 <p><strong>Why.</strong> A short element name that matches more than one registered element cannot be
 resolved to a single element, so the lookup is ambiguous.</p>
 <p><code>domain.init()</code> and <code>domain.check()</code> raise this code when a string reference names more
-than one registered element. Examples are <code>HasMany("Line")</code>, <code>ValueObject("Geo")</code>,
+than one registered element. Examples are the annotation <code>geo: "Geo"</code> for a value object,
 <code>part_of="Order"</code> and <code>projector_for="Board"</code>. The error lists each such reference and the
 qualified names of its matches.</p>
-<p><strong>Fix.</strong> Use the fully qualified name in the lookup or the string reference, such as
-<code>HasMany("shop.billing.Line")</code>, or rename one of the colliding elements.</p>
+<p><strong>Fix.</strong> Use the fully qualified name in the lookup or the class keyword, such as
+<code>part_of="shop.billing.Order"</code>. In a field annotation, import the class and name it
+without quotes. You can also rename one of the colliding elements.</p>
 <h3 id="config-element-not-registered">CONFIG_ELEMENT_NOT_REGISTERED</h3>
 <table>
 <thead>
@@ -6603,7 +6604,7 @@ the store unset.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Why.</strong> <code>field_defaults.sanitize</code> decides whether String and Text fields that leave
+<p><strong>Why.</strong> <code>field_defaults.sanitize</code> decides whether <code>str</code> fields that leave
 <code>sanitize</code> unset are cleaned. Reading a malformed value as <code>false</code> would turn a typo
 into a silent fail-open, so the value is rejected at load time instead.</p>
 <p><strong>Fix.</strong> Write <code>[field_defaults]</code> as a table and give <code>sanitize</code> a boolean, one

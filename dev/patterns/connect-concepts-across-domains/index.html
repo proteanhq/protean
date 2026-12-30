@@ -4086,20 +4086,20 @@ its identity. All other contexts store this identity as a reference:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Sales (authority): customer_id is the primary identity</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">:</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
 <span class="c1"># Billing (consumer): customer_id is a stored reference</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">BillingAccount</span><span class="p">:</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="n">Auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>       <span class="c1"># Own identity</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>   <span class="c1"># Correlation to Sales</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># Own identity</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>                         <span class="c1"># Correlation to Sales</span>
 </code></pre></div>
 <p><strong>Embed it in every event.</strong> Every event that crosses context boundaries must
 carry the correlation ID. Without it, the consuming context cannot route the event
 to the right local entity:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">CustomerEmailUpdated</span><span class="p">:</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># Always present</span>
-    <span class="n">new_email</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>  <span class="c1"># Always present</span>
+    <span class="n">new_email</span><span class="p">:</span> <span class="nb">str</span>
 </code></pre></div>
 <p><strong>Index it for efficient lookup.</strong> Consuming contexts will frequently query by
 the correlation ID. Make sure the field is indexed in whatever persistence layer

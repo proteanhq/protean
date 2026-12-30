@@ -5005,8 +5005,8 @@ the fastest tests in your suite. Every business rule you encode in your domain
 model should have a corresponding test.</p>
 <div class="admonition note">
 <p class="admonition-title">Don't Test What Protean Guarantees</p>
-<p>Protean already guarantees that fields work correctly, <code>required=True</code> raises
-validation errors, <code>max_length</code> is enforced, <code>default</code> values are applied, value objects
+<p>Protean already guarantees that fields work correctly, a missing required field raises a
+validation error, <code>max_length</code> is enforced, <code>default</code> values are applied, value objects
 are immutable and compared by value, and events are dispatched in order.
 You do not need to write tests for these behaviors. Focus your tests on
 logic <strong>you</strong> wrote: custom methods, state transitions, invariants, and

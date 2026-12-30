@@ -4752,7 +4752,7 @@ and policies rather than from the code, and Protean checks them automatically
 during initialization and on every state change.</p>
 <p><a href="invariants/">Learn more about invariants →</a></p>
 <h3 id="status-transitions">Status Transitions</h3>
-<p>Most aggregates are state machines. The <code>Status</code> field lets you declare the
+<p>Most aggregates are state machines. An <code>Enum</code> field with <code>transitions</code> declares the
 allowed state-to-state moves right in the field declaration. Protean raises
 <code>ValidationError</code> on any move you did not allow. A state with no outgoing
 transitions is terminal, and <code>can_transition_to()</code> lets you check a

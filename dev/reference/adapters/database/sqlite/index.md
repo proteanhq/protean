@@ -71,7 +71,7 @@ The SQLite provider supports the following capabilities:
 
 ## Timestamps
 
-A `DateTime` field maps to a `DATETIME` column, which SQLite stores as text. A `DateTime` column holds no UTC offset, so Protean converts each value to UTC for writes and filter comparisons. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A filter value in any offset then matches the same instant. Rows written before 0.18.1 hold the wall-clock time they were saved with; see [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/dev/reference/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) to convert them.
+A `datetime` field maps to a `DATETIME` column, which SQLite stores as text. A `datetime` column holds no UTC offset, so Protean converts each value to UTC for writes and filter comparisons. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A filter value in any offset then matches the same instant. Rows written before 0.18.1 hold the wall-clock time they were saved with; see [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/dev/reference/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) to convert them.
 
 ## Decimals
 

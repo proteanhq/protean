@@ -1569,7 +1569,7 @@
   <a href="#required" class="md-nav__link">
     <span class="md-ellipsis">
       
-        required
+        Required fields
       
     </span>
   </a>
@@ -1608,12 +1608,12 @@
   <a href="#default" class="md-nav__link">
     <span class="md-ellipsis">
       
-        default
+        default and default_factory
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="default">
+    <nav class="md-nav" aria-label="default and default_factory">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1666,10 +1666,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#referenced_as" class="md-nav__link">
+  <a href="#stored-name" class="md-nav__link">
     <span class="md-ellipsis">
       
-        referenced_as
+        Stored name
       
     </span>
   </a>
@@ -6106,7 +6106,7 @@
   <a href="#required" class="md-nav__link">
     <span class="md-ellipsis">
       
-        required
+        Required fields
       
     </span>
   </a>
@@ -6145,12 +6145,12 @@
   <a href="#default" class="md-nav__link">
     <span class="md-ellipsis">
       
-        default
+        default and default_factory
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="default">
+    <nav class="md-nav" aria-label="default and default_factory">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -6203,10 +6203,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#referenced_as" class="md-nav__link">
+  <a href="#stored-name" class="md-nav__link">
     <span class="md-ellipsis">
       
-        referenced_as
+        Stored name
       
     </span>
   </a>
@@ -6447,17 +6447,14 @@ adapters to provide additional context to a field.</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">Building</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
 <span class="hll">    <span class="n">permit</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"Licences and Approvals"</span><span class="p">)</span>
 </span></code></pre></div>
-<h2 id="required"><code>required</code></h2>
-<p>A field-function argument. Field functions such as <code>String()</code> and <code>Integer()</code>
-take <code>required</code>, and <code>field()</code> raises <code>TypeError</code> for it.</p>
-<p>With <code>required=True</code>, the field refuses a missing or blank value. A field
-function leaves the field optional unless it sets <code>required=True</code> or
-<code>identifier=True</code>. An <code>Auto</code> field and an <code>Identifier(identifier=True)</code> field
-generate their value, so they stay optional.</p>
-<p>A field annotated with a Python type, such as <code>name: str</code> or
-<code>name: str = field()</code>, is required unless it has a default or is declared with
-<code>auto()</code>.
-<a href="../defining-fields/#plain-type-style">Plain type style</a> lists the cases.</p>
+<h2 id="required">Required fields</h2>
+<p>A field, such as <code>name: str</code> or <code>name: str = field()</code>, is required unless it has
+a default, is declared with <code>auto()</code> or <code>timestamp()</code>, or sets
+<a href="#init"><code>init=False</code></a>. A required field refuses a missing value. A required <code>str</code> that accepts no <code>None</code> also refuses an
+empty string, and a required <code>list</code>, <code>set</code> or <code>dict</code> refuses an empty collection.
+Setting <code>min_length=0</code> allows the empty value.
+<a href="../defining-fields/#plain-type-style">Defining fields</a> lists the cases.
+<code>field()</code> takes no <code>required</code> argument and raises <code>TypeError</code> for it.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
@@ -6507,13 +6504,10 @@ identifier. Declaring <code>id</code> without <code>identifier=True</code> raise
 <code>IncorrectUsageError</code> when the class is created. Mark <code>id</code> with
 <code>identifier=True</code>, or rename the field. Commands and events may declare an
 <code>id</code> field with no role.</p>
-<p>Alternatively, you can use <a href="../simple-fields/#identifier"><code>Identifier</code></a> field type for
-primary identifier fields.</p>
-<p>Protean generates a value for the added <code>id</code>, an <code>auto()</code> field, an <code>Auto</code>
-field and an <code>Identifier(identifier=True)</code> field when the caller passes none.
-An <code>Auto</code> or <code>Identifier</code> field with a <code>default</code> or a <code>default_factory</code> takes
-its default instead. Any other identifier field, such as <code>email</code> above, is required unless it has a
-<code>default</code> or a <code>default_factory</code>. The
+<p>Protean generates a value for the added <code>id</code> and for an
+<a href="../simple-fields/#auto"><code>auto()</code></a> field when the caller passes none. Any other
+identifier field, such as <code>email</code> above, is required unless it has a
+<code>default_factory</code>. The
 <a href="../../configuration/#identity_strategy"><code>identity_strategy</code></a> setting
 picks how Protean generates the value, and
 <a href="../../configuration/#identity_type"><code>identity_type</code></a> picks its type.
@@ -6563,21 +6557,18 @@ With the default settings, the value is a UUID string.</p>
 <p><code>Customer</code> takes its identifier from the caller. A <code>Customer</code> built with no
 <code>email</code> raises <code>ValidationError</code>, and so does <code>Customer._create_new()</code>.
 <code>Order</code> calls <code>next_order_id</code> for each new object that gets no <code>order_id</code>.</p>
-<p><code>String(identifier=True)</code> gets a generated value only from <code>_create_new()</code>,
-and a constructor call with no value raises <code>ValidationError</code>.</p>
-<h2 id="default"><code>default</code></h2>
+<h2 id="default"><code>default</code> and <code>default_factory</code></h2>
 <p>The default value for the field if no value is provided.</p>
-<p>This can be a value or a callable object. If callable, the function will be
-called every time a new object is created.</p>
-<p>Protean validates the default, or the callable's result, the same as a value
-the caller passes. A default that the field rejects raises <code>ValidationError</code>
-when the object is created. A default that the field can convert is stored
-converted, so <code>Integer(default="3")</code> stores <code>3</code>.</p>
-<p>These rules hold for field functions such as <code>Integer(...)</code> and <code>List(...)</code>.
-A field declared by its annotation and <code>field()</code> takes a value as <code>default</code>
-and a function as <code>default_factory</code>. Protean checks that default when it
-creates the class. <a href="../defining-fields/">Defining fields</a> lists the defaults
-it refuses.</p>
+<p><code>default</code> takes a value. <code>default_factory</code> takes a function of no arguments,
+and Protean calls the function every time it creates an object that gets no
+value for the field.</p>
+<p>Protean checks a <code>default</code> when it creates the class. A <code>default</code> that the
+field rejects raises <code>IncorrectUsageError</code>.
+<a href="../defining-fields/#plain-type-style">Defining fields</a> lists the defaults
+Protean refuses. Protean validates the function's return value the same as a
+value the caller passes. A return value that the field rejects raises
+<code>ValidationError</code> when the object is created. An <code>int</code> field stores a default of
+<code>"3"</code> as <code>3</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span>
@@ -6605,11 +6596,9 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
 <h3 id="mutable-object-defaults">Mutable object defaults</h3>
-<p>Protean copies a <code>list</code> or <code>dict</code> default of a field function for each
-instance, so <code>List(default=[])</code> and <code>Dict(default={})</code> are safe. The copy is
-shallow: objects nested inside the list or dict are still shared between
-instances. When the default holds mutable objects, wrap it in a callable that
-builds a new one each time.</p>
+<p>A <code>list</code>, <code>dict</code> or <code>set</code> as <code>default</code> raises <code>IncorrectUsageError</code>. Pass a
+function that builds a new one as <code>default_factory</code>. <code>default_factory=list</code>
+gives each instance its own empty list.</p>
 <p>For example, to give a list field a default list of topics, use a function:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
@@ -6762,8 +6751,6 @@ database, when one of these fields:</p>
 Protean generates such a column for these fields:</p>
 <ul>
 <li>a <code>bytes</code> field</li>
-<li>a <code>Text</code> or <code>Identifier</code> field with no <code>max_length</code></li>
-<li>a <code>String</code> field with <code>max_length=None</code></li>
 <li>an Enum field with <code>str</code> values</li>
 </ul>
 <p>When a unique value object has one of these fields, Protean raises
@@ -6786,10 +6773,8 @@ constraint.</p>
 <p><a href="../../../guides/change-state/persist-aggregates/">Persist Aggregates</a> shows how a
 repository saves an aggregate.</p>
 <h2 id="choices"><code>choices</code></h2>
-<p>The values a field accepts. A field function such as <code>String()</code> takes a list or
-an <code>Enum</code> class. <code>String(choices=BuildingStatus)</code> accepts the values of the
-<code>BuildingStatus</code> members. An annotated field names the Enum as its type and holds
-its members:</p>
+<p>The values a field accepts. A field annotated with an <code>Enum</code> class accepts the
+values of its members, and holds the member:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -6856,16 +6841,8 @@ names the field and the first such choice. The check refuses these declarations:
 <td><code>day: date = field(choices=[datetime(2026, 1, 1)])</code></td>
 <td>the <code>datetime</code> value</td>
 </tr>
-<tr>
-<td><code>level = String(choices=Priority)</code>, where <code>Priority</code> has the values 1 and 2</td>
-<td><code>1</code>, an <code>int</code></td>
-</tr>
 </tbody>
 </table>
-<p>The check also runs on the field functions and on a field function passed as
-<code>content_type</code>, such as <code>List(content_type=String(choices=Priority))</code>. It skips
-<a href="../simple-fields/#status"><code>Status</code></a>, which takes the values of its Enum of any
-type.</p>
 <p>On an element that keeps the
 <a href="../../domain-elements/object-model/#pydantic-validators-and-settings">default model configuration</a>,
 a field with <code>choices</code> reads the same text as the field without them. The field
@@ -6884,7 +6861,8 @@ text of a value outside the choices, raises <code>ValidationError</code>. A numb
 choice of the field is within that range, the field refuses the large <code>int</code>, as a
 number and as text. <code>field(choices=[1, 10**30])</code> refuses <code>10**30</code>, and
 <code>field(choices=[10**30, 10**31])</code> accepts both choices.</p>
-<p>A list item, a set item and a dict value follow the same rules. See
+<p>A list item, a set item and a dict value take their choices from an Enum or a
+shared type. See
 <a href="../container-fields/#items-with-choices">Items with <code>choices</code></a>.</p>
 <p><code>field()</code> refuses three more forms of <code>choices</code> with <code>IncorrectUsageError</code>:</p>
 <ul>
@@ -6894,7 +6872,7 @@ number and as text. <code>field(choices=[1, 10**30])</code> refuses <code>10**30
 <li><strong>An empty list:</strong> the field would accept no value.</li>
 </ul>
 <p><code>choices</code> also raises <code>IncorrectUsageError</code> on a type that no value has
-exactly. <code>field()</code>, <code>List()</code> and <code>Dict()</code> each refuse it:</p>
+exactly:</p>
 <ul>
 <li><strong>A <code>list</code>, <code>set</code> or <code>dict</code> type, or a union of <code>list</code> and <code>dict</code> types such
   as <code>dict[str, Any] | list[Any]</code>:</strong> annotate the items with an Enum instead, as
@@ -6902,13 +6880,10 @@ exactly. <code>field()</code>, <code>List()</code> and <code>Dict()</code> each 
 <li><strong>Any other union, such as <code>int &#124; str</code>, <code>Any</code>, a <code>Literal</code> or
   a <code>NewType</code>:</strong> annotate the field with one type, such as <code>str</code> or <code>int</code>.</li>
 </ul>
-<h2 id="referenced_as"><code>referenced_as</code></h2>
-<p>A field-function argument. Field functions such as <code>String()</code> take
-<code>referenced_as</code>, and <code>field()</code> raises <code>TypeError</code> for it.</p>
-<p>The name of the field as referenced in the database or external systems.
-Defaults to the field's name.</p>
-<p>A field declared by annotation takes its stored name from a
-<a href="../../../guides/change-state/database-models/">database model</a>:</p>
+<h2 id="stored-name">Stored name</h2>
+<p>The database stores a field under the field's name. To store it under another
+name, declare the name on a
+<a href="../../../guides/change-state/database-models/#renaming-a-stored-column">database model</a>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">DatabaseModel</span><span class="p">,</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
@@ -6982,8 +6957,7 @@ In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span 
 <p>A dictionary of texts that replace the default validation messages. Each key
 is the <code>field()</code> argument that declares the check, such as <code>max_length</code>,
 <code>min_value</code>, <code>pattern</code> or <code>choices</code>. The text under a key replaces the default
-message of that check only. The keys apply to <code>field()</code> and to the scalar
-field functions such as <code>String()</code> and <code>Integer()</code>.</p>
+message of that check only.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
@@ -7088,7 +7062,7 @@ names the one value a text under the key may write in braces.</p>
 </tr>
 <tr>
 <td><code>type</code></td>
-<td>any field</td>
+<td>any field except a child entity</td>
 <td>none</td>
 </tr>
 </tbody>
@@ -7120,13 +7094,8 @@ field that declares <code>max_length=50</code>. Write <code>{{</code> and <code>
 <li>A key names a check the field does not declare.</li>
 <li>A text names a placeholder its key does not take.</li>
 <li>A text does not format, such as one with an unbalanced brace.</li>
-<li>The <code>content_type</code> of a <code>List()</code> declares <code>error_messages</code>. Declare the texts
-  on the list field, where <code>required</code> and <code>type</code> cover its items.</li>
 </ul>
 <p>A check without a text under its key keeps its default message.</p>
-<p><code>ValueObject()</code>, <code>ValueObjectList()</code> and the association fields such as
-<code>HasMany()</code> and <code>Reference()</code> keep the keys of their error codes, such as
-<code>invalid</code> and <code>invalid_content</code>. Protean does not check those keys.</p>
 <h2 id="renamed_from"><code>renamed_from</code></h2>
 <p>The old name (or a list of old names) this field was renamed from. Declaring a
 rename lets a stored payload written under the old key deserialize into the
@@ -7148,8 +7117,8 @@ the value under the current name. Protean drops any stale alias keys. Protean
 also writes the rename into the IR, so <code>protean ir diff</code> reports a safe
 <code>field_renamed</code> change instead of a breaking remove + add on a command, an
 event, a value object, or an event-sourced aggregate and its entities. That entry
-is for the element that declares the field. When you rename an entity's field,
-other than a <code>ValueObject</code> field, the command also reports a breaking
+is for the element that declares the field. When you rename an entity field,
+except one declared with the <code>ValueObject</code> function, the command also reports a breaking
 <code>field_removed</code> on each aggregate, entity, value object, command, event and
 projection that holds an unregistered
 <a href="../../compatibility/#value-objects-built-from-an-entity">value object built from the entity</a>.
@@ -7162,9 +7131,7 @@ element's database models, because the check compares that model with the
 field's default stored name in the other IR.
 A field annotated with
 child entities, such as <code>items: list[Item]</code>, has no column, so its rename is safe
-there too. The IR does not record a <code>renamed_from</code> passed to <code>HasOne()</code> or
-<code>HasMany()</code>, so <code>protean ir diff</code> reports that rename as a breaking
-<code>field_removed</code>. On an event, a
+there too. On an event, a
 rename that moves a Protobuf field number within one <code>__version__</code> is also
 reported as a breaking <code>field_number_changed</code> change. The generated Avro
 schema carries an <code>aliases</code> entry, so an external Avro consumer resolves the
@@ -7255,10 +7222,8 @@ in replay. The handler can also set the field on a child it has built and not
 yet added. On an event-sourced aggregate, a write outside a handler raises
 <code>IncorrectUsageError</code> before the frozen check runs. A handler write to a frozen field of another
 aggregate, a projection or a process manager raises too.</p>
-<p>A save sets a frozen field that the save owns. An <code>auto_now_add</code> field gets
-its stamp on the first save. <code>auto_now=True</code> with <code>frozen=True</code> raises
-<code>ValidationError</code> at class creation, because <code>auto_now</code> changes the value on
-every save.</p>
+<p><code>timestamp(on="save", frozen=True)</code> raises <code>IncorrectUsageError</code>, because the
+value changes on every save.</p>
 <p>Protean builds a process manager from its start event and rebuilds it from
 its stored transitions. The build sets a frozen field to its default and the
 identifier field to the correlation value. A rebuild sets the stored values.
@@ -7271,7 +7236,7 @@ built. Each raises <code>IncorrectUsageError</code> at class creation when a fie
 declares <code>frozen=True</code>. A field with <code>frozen=True</code> and <code>init=False</code> needs a
 <code>default</code> or a <code>default_factory</code>. Protean raises <code>IncorrectUsageError</code> at
 class creation when it has neither, also when the annotation accepts <code>None</code>.
-An <code>Auto</code> field generates its value, so it needs neither. On an aggregate, an
+An <code>auto()</code> field generates its value, so it needs neither. On an aggregate, an
 entity, a projection or a process manager, a <code>timestamp(on="create")</code> field
 needs neither, because its time role supplies the value.</p>
 <h2 id="rule-keywords-on-field">Rule keywords on <code>field()</code></h2>
@@ -7343,10 +7308,7 @@ and the message names the class, the field, the keyword and the type. Each keywo
 <p>Protean compares the type exactly for each keyword with a listed type, so it
 refuses a subclass of that type. <code>transitions</code> fits any Enum class. A <code>bool</code>
 field takes no value bound, because <code>bool</code> subclasses <code>int</code>. An Enum that
-subclasses <code>str</code> takes no <code>max_length</code>. Protean runs the fit check on <code>field()</code> only. The field
-functions, such as <code>Integer()</code>, keep their own arguments. A field function
-raises <code>IncorrectUsageError</code> for <code>greater_than</code> or <code>less_than</code> on a type other
-than <code>int</code>, <code>float</code> or <code>Decimal</code>, and for <code>pattern</code> outside <code>String()</code>.</p>
+subclasses <code>str</code> takes no <code>max_length</code>.</p>
 <p>A child entity field, such as <code>items: list[OrderItem]</code>, takes a narrower set
 than the table. A child list takes <code>min_length</code>, <code>max_length</code>, <code>validators</code>,
 <code>frozen</code>, <code>init</code>, <code>error_messages</code>, <code>description</code>, <code>deprecated</code>,
@@ -7356,8 +7318,8 @@ its only default is <code>None</code>. <code>via</code> names the link on the ch
 keyword set to a value other than its default, such as <code>unique=True</code>, raises
 <code>IncorrectUsageError</code>. See
 <a href="../association-fields/#child-entity-annotations">Child entity annotations</a>.
-<code>field()</code> raises <code>TypeError</code> for <code>required</code>, <code>referenced_as</code> and any keyword
-outside this page, such as the Pydantic name <code>max_digits</code>.</p>
+<code>field()</code> raises <code>TypeError</code> for any keyword outside this page, such as the
+Pydantic name <code>max_digits</code>.</p>
 <h3 id="max_length-and-min_length"><code>max_length</code> and <code>min_length</code></h3>
 <p>The most and the fewest characters a <code>str</code> value allows. On a <code>list</code> or a <code>set</code>,
 they count items. On a <code>dict</code>, they count keys. On the free-form
@@ -7366,15 +7328,12 @@ of a list value. <code>tags: list[str] = field(max_length=2)</code> refuses thre
 and the error is keyed on <code>tags</code>.</p>
 <p>A <code>str</code> field declared by its annotation with no <code>| None</code> also gets
 <code>min_length=1</code>, with or without a default. So does a <code>list</code>, <code>set</code> or <code>dict</code>
-field declared by its annotation with no default. A <code>String()</code> field gets
-<code>min_length=1</code> only when it is required, and a <code>List()</code> field gets none.</p>
+field declared by its annotation with no default.</p>
 <p>The IR records the counts of a collection field as <code>max_length</code> and
 <code>min_length</code>. The generated JSON Schema writes them as <code>maxItems</code> and <code>minItems</code>
-on a <code>list[...]</code> annotation or a <code>List()</code> field. It writes them as
-<code>maxProperties</code> and <code>minProperties</code> on a dict. On <code>Dict()</code> and the free-form
-union, the JSON Schema types the value as an object, so it carries no count for
-a list value. The IR has no type for a <code>set</code> yet, so the IR and
-the JSON Schema leave out the counts of a <code>set</code> field.</p>
+on a <code>list</code> or a <code>set</code>. It writes them as <code>maxProperties</code> and <code>minProperties</code> on
+a dict. On the free-form union, the JSON Schema types the value as an object, so
+it carries no count for a list value.</p>
 <p>Each limit takes an <code>int</code> of zero or more, and <code>min_length</code> must not be above
 <code>max_length</code>. Any other value raises <code>IncorrectUsageError</code> when Protean creates
 the class.</p>
@@ -7398,8 +7357,8 @@ Schema writes them as <code>exclusiveMinimum</code> and <code>exclusiveMaximum</
 <code>Decimal</code> field, whose JSON value is a string.</p>
 <h3 id="precision-and-scale"><code>precision</code> and <code>scale</code></h3>
 <p>The total number of digits of a <code>Decimal</code> value, and the number of digits after
-the decimal point. Declare both or neither. They behave as they do on
-<a href="../simple-fields/#decimal"><code>Decimal</code></a>.</p>
+the decimal point. Declare both or neither. See
+<a href="../simple-fields/#decimal">Decimal</a> for how a value is checked and stored.</p>
 <h3 id="pattern"><code>pattern</code></h3>
 <p>A regular expression, given as a string, that the whole value must match.
 Protean checks the value with <code>re.fullmatch</code>, so <code>pattern=r"[A-Z]{3}-\d{3}"</code>
@@ -7409,10 +7368,10 @@ refuses <code>"xABC-123"</code> and <code>"ABC-1234"</code>. A value that does n
 ...
 ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'sku'</span>:<span class="w"> </span><span class="o">[</span><span class="s2">"String should match pattern '[A-Z]{3}-\\d{3}'"</span><span class="o">]}</span>
 </code></pre></div>
-<p>A <code>None</code> value skips the check. A <code>str</code> field with no <code>| None</code>, or a required
-<code>String()</code> field, refuses an empty string before the check runs, because it
-also gets <code>min_length=1</code>. A <code>str | None</code> field, an optional <code>String()</code> field
-and a field with <code>field(min_length=0)</code> pass an empty string to the check. When
+<p>A <code>None</code> value skips the check. A <code>str</code> field with no <code>| None</code> refuses an empty
+string before the check runs, because it also gets <code>min_length=1</code>. A
+<code>str | None</code> field and a field with <code>field(min_length=0)</code> pass an empty string
+to the check. When
 the field sanitizes its value, the check runs on the sanitized value. A
 <code>pattern</code> that is not a string, such as a compiled <code>re.Pattern</code>, or that does
 not compile, raises <code>IncorrectUsageError</code> when Protean creates the class. So
@@ -7427,13 +7386,13 @@ passes a value with a match anywhere in it.</p>
 allowed list, such as <code>&lt;script&gt;</code>, and keeps allowed tags such as <code>&lt;b&gt;</code>. Left unset, the domain's
 <a href="../../configuration/#field_defaults"><code>[field_defaults] sanitize</code></a> setting
 decides. <code>sanitize=False</code> turns sanitizing off for the field even when the
-domain turns it on. See <a href="../simple-fields/#string"><code>String</code></a> for how
+domain turns it on. See <a href="../simple-fields/#string"><code>str</code></a> for how
 sanitizing changes length bounds.</p>
 <h3 id="transitions"><code>transitions</code></h3>
 <p>A map from each state of an Enum field to the states it may move to next. The
 annotation must be an Enum class, alone or with <code>| None</code>. Every key and every
 target must be a member of that Enum. See
-<a href="../simple-fields/#transitions-on-field">Status</a> for the rules Protean
+<a href="../simple-fields/#transitions-on-field">Transitions</a> for the rules Protean
 enforces.</p>
 
 

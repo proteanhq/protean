@@ -5210,21 +5210,22 @@ instances break when a migration makes one of these changes:</p>
 <li>It narrows a column type or adds a unique constraint. Rows that the old code
   writes can break the new rule.</li>
 </ul>
-<p>To rename a field without a database rename, keep the column name with
-<code>referenced_as</code>. See
+<p>To rename a field without a database rename, keep the column name in a
+database model. See
 <a href="../../domain-definition/fields/#mapping-to-a-different-storage-name">Mapping to a different storage name</a>.</p>
 <p>For any other incompatible change, use expand-and-contract. It splits one
 change into compatible steps, one deploy for each. To replace a column with a
 new one:</p>
 <ol>
-<li>Add the new column as an additive change. Declare the new field without
-   <code>required=True</code>, or give it a <code>default=</code>. A field with a <code>default=</code> is not
-   required, even with <code>required=True</code>, so either field maps to a nullable
-   column. A field's <code>default=</code> applies in Python only, so the column gets no
-   database default.</li>
+<li>Add the new column as an additive change. Declare the new field with <code>| None</code>
+   and a <code>None</code> default, so the field maps to a nullable column. Each existing row
+   holds <code>NULL</code> in the new column until step 3 fills it. A field that refuses
+   <code>None</code>, such as <code>count: int = 0</code>, raises <code>ValidationError</code> when Protean loads
+   such a row. The default applies in Python only, so the column gets no database
+   default.</li>
 <li>Deploy code that writes both the old and the new column and still reads the
-   old one. In the same release, declare the old field with <code>required=False</code>,
-   so that a later release can stop writing it.</li>
+   old one. In the same release, declare the old field with <code>| None</code> and a
+   <code>None</code> default, so that a later release can stop writing it.</li>
 <li>Once no instance of the release before step 2 runs, backfill the new column
    from the old one, for every row.</li>
 <li>Deploy code that reads the new column and still writes both columns.
@@ -5237,6 +5238,9 @@ new one:</p>
    <code>protean db upgrade &lt;revision&gt;</code> up to the migration before the drop. Run
    <code>protean db upgrade</code> once the rollout completes.</li>
 </ol>
+<p>When the new field must always hold a value, remove its <code>| None</code> and its <code>None</code>
+default in a later release, after step 3 has filled every row. Ship that release
+with the migration that makes the column <code>NOT NULL</code>.</p>
 <p>An environment that is several releases behind takes the steps one deploy at
 a time. Upgrade it to each step's revision in turn, never straight to <code>head</code>.</p>
 <p>The alternative is to stop every instance of the old release before you run a

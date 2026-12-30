@@ -35,7 +35,7 @@ Notice that:
 
 - `shipping_address` uses the `Address` value object we created in the previous chapter.
 - `status` uses a Python `Enum` with a default of `PENDING`.
-- `items` is a `HasMany` association, built from the `list[...]` annotation. It holds a collection of `OrderItem` entities.
+- `items` holds a collection of `OrderItem` entities, declared with a `list[...]` annotation.
 
 ## Child Entities
 
@@ -147,7 +147,7 @@ All checks passed!
 ## What We Built
 
 - An **Order aggregate** with status tracking and a shipping address.
-- **OrderItem entities**: Child objects with their own identity, linked to the parent Order via `HasMany`.
+- **OrderItem entities**: Child objects with their own identity, linked to the parent Order through its `items` field.
 - An **aggregate cluster**: Order + OrderItems + Address persisted as one unit.
 
 Our domain now has two aggregates: `Book` and `Order`. In the next chapter, we will add business rules that keep these aggregates in a valid state.

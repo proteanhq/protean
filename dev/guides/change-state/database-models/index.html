@@ -4980,12 +4980,11 @@ name. It reads no database. For the model above it returns
 <code>{"id": "id", "name": "full_name", "email": "email"}</code>. A value object
 attribute takes the key <code>&lt;field&gt;__&lt;attribute&gt;</code>, such as
 <code>shipping_address__city</code>. The link of a child takes the key <code>&lt;parent&gt;_id</code>, such
-as <code>order_id</code>, when an annotated field of the parent with no <code>via</code> holds the
-child. A <code>HasMany</code> or <code>HasOne</code> field and <code>_version</code> have no entry. Call
-<code>stored_names()</code> after <code>domain.init()</code> for a model of a child entity, because
-<code>domain.init()</code> adds and names the links of the child. Call it after
-<code>domain.init()</code> also when <code>part_of</code>, or a value object field of the target,
-names its class by a string.</p>
+as <code>order_id</code>, when the field of the parent that holds the child has no <code>via</code>. A
+child entity field and <code>_version</code> have no entry. Call <code>stored_names()</code> after
+<code>domain.init()</code> for a model of a child entity, because <code>domain.init()</code> adds and
+names the links of the child. Call it after <code>domain.init()</code> also when <code>part_of</code>,
+or a value object field of the target, names its class by a string.</p>
 <hr />
 <h2 id="class-keywords">Class keywords</h2>
 <p>The <a href="../../../reference/domain-elements/element-bases/#database-model"><code>DatabaseModel</code></a>
@@ -5057,9 +5056,8 @@ and <code>CustomerWriteModel</code> on PostgreSQL. The aggregate is not written 
 <li>A model can have fewer fields than the aggregate (partial mapping).</li>
 <li>Protean raises <code>IncorrectUsageError</code> when a model renames an attribute and
   leaves <code>database_type</code> unset.</li>
-<li>Protean raises <code>IncorrectUsageError</code> when a model renames a field that sets
-  <code>referenced_as</code>, gives two attributes one stored name, or renames an
-  attribute to an empty name. <code>domain.init()</code> and <code>domain.check()</code> run the
+<li>Protean raises <code>IncorrectUsageError</code> when a model gives two attributes one
+  stored name, or renames an attribute to an empty name. <code>domain.init()</code> and <code>domain.check()</code> run the
   check again once each child entity has its links.</li>
 <li>A model renames a link under the name the link has on the child. An annotated
   field of <code>Author</code> names the link <code>author_id</code>, or the name that <code>via</code> sets,
@@ -5078,12 +5076,9 @@ and <code>CustomerWriteModel</code> on PostgreSQL. The aggregate is not written 
   covers a type declared for <code>author_code</code>. <code>domain.init()</code> and <code>domain.check()</code> raise the error. For
   a model registered after either one, registration raises it when <code>part_of</code> is
   a class.</li>
-<li>The <code>via</code> of a <code>HasMany</code> or <code>HasOne</code> field names a link only when the child
-  declares a field of that name. With no such field, the link keeps its default
-  name, and a model renames <code>author_id</code>.</li>
 <li>Protean raises <code>IncorrectUsageError</code> when a model renames a field that
-  stores no attribute of its own name: a <code>HasMany</code>, <code>HasOne</code> or <code>Reference</code>
-  field, or a value object field. Rename the attribute the field stores, such
+  stores no attribute of its own name: a child entity field, the parent object
+  of a child entity, or a value object field. Rename the attribute the field stores, such
   as <code>order_id</code> or <code>shipping_address_city</code>.</li>
 <li>Protean raises <code>IncorrectUsageError</code> when a model for an aggregate
   renames an attribute to the name the adapter stores <code>_version</code> under:

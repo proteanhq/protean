@@ -4975,16 +4975,17 @@ wider event-evolution workflow.</p>
 <p>A generated schema accepts <code>null</code> for these fields:</p>
 <ul>
 <li>A field that accepts <code>None</code>, such as <code>note: str | None = None</code>.</li>
-<li>A <code>Reference</code> field, which holds <code>None</code> until its entity is attached.</li>
+<li>The parent object of a child entity, which holds <code>None</code> until its parent is
+  attached.</li>
 </ul>
-<p>Every other field refuses <code>null</code>. <code>count: int = 0</code> and a <code>HasMany</code> field are two
-examples.</p>
+<p>Every other field refuses <code>null</code>. <code>count: int = 0</code> and a <code>list[OrderItem]</code> field
+are two examples.</p>
 <p>Building an object with <code>None</code> in such a field raises <code>ValidationError</code>. An
 event-sourced aggregate built with <code>_create_new()</code> does not get its field defaults. If
 no <code>@apply</code> method sets <code>count</code>, it holds <code>None</code>, and the aggregate's <code>to_dict()</code>
 output does not match its schema. Set each field that has a default in the <code>@apply</code>
 method of the first event.</p>
-<p>The item type of a list or set, and the value type of a <code>Dict</code>, can be a union with
+<p>The item type of a list or set, and the value type of a dict, can be a union with
 <code>None</code>, as in <code>tags: list[str | None]</code>:</p>
 <ul>
 <li>JSON Schema accepts <code>null</code> for such an item or value.</li>

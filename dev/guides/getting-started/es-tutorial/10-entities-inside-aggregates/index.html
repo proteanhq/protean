@@ -2656,7 +2656,7 @@ event for each one:</p>
 </code></pre></div>
 <h2 id="connecting-entities-to-the-aggregate">Connecting Entities to the Aggregate</h2>
 <p>The <code>Account</code> aggregate declares a collection of signatories with a <code>list[...]</code>
-annotation, which Protean builds into a <code>HasMany</code> field.
+annotation.
 Its <code>@apply</code> handlers add entities to that collection and remove them:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
     <span class="n">signatories</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">AuthorizedSignatory</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>

@@ -5838,19 +5838,18 @@ is assumed.</p>
 On a list field, the order of the items and repeated items count. On a set
 field, neither counts, and a filter takes a set, a list or a tuple. An empty
 collection matches an empty one and never matches <code>None</code>.</p>
-<p>SQLite, MySQL, MariaDB and SQL Server store a list, a set or a <code>Dict</code> as JSON.
+<p>SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON.
 On these databases, <code>exact</code> and <code>in</code> find no row for some values that Python
 calls equal:</p>
 <ul>
 <li><strong>SQLite, MariaDB and SQL Server</strong>: These databases compare the JSON text. A
   dict does not match a stored dict with the same keys in another order, in a
-  <code>Dict</code> field or inside a list. <code>[1, 2]</code> does not match a <code>list[float]</code> field
+  dict field or inside a list. <code>[1, 2]</code> does not match a <code>list[float]</code> field
   that holds <code>[1.0, 2.0]</code>.</li>
 <li><strong>SQLite, MySQL, MariaDB and SQL Server</strong>: <code>Decimal("10.5")</code> does not match a
-  stored <code>Decimal("10.50")</code>. In a dict inside a <code>List()</code> field with no
-  <code>content_type</code>, a <code>datetime</code> does not match the same instant stored with
-  another UTC offset. The same holds for a <code>dict[str, datetime]</code> field that
-  skips the <a href="../../../reference/fields/simple-fields/#datetime">UTC rule</a>.</li>
+  stored <code>Decimal("10.50")</code>. In a <code>dict[str, datetime]</code> field that skips the
+  <a href="../../../reference/fields/simple-fields/#datetime">UTC rule</a>, a <code>datetime</code>
+  does not match the same instant stored with another UTC offset.</li>
 </ul>
 <p><code>exact</code> and <code>in</code> on a list or set field raise <code>IncorrectUsageError</code> for a
 single item, such as <code>tags="a"</code> or <code>tags__in=["a", "b"]</code>. To match one item on
@@ -5864,11 +5863,11 @@ the databases that can compare them.</p>
   any value except a single item. That includes <code>None</code> and an <code>F</code> column
   reference.</li>
 <li><strong>PostgreSQL</strong>: It refuses <code>in</code>, and <code>exact</code> with any value except <code>None</code>, on
-  a field it stores as <code>JSON</code>. Examples are a <code>Dict</code>, a list of dicts, a list of
+  a field it stores as <code>JSON</code>. Examples are a dict, a list of dicts, a list of
   value objects, and a list with no item type. A single item on a list field
   still raises <code>IncorrectUsageError</code>.</li>
 </ul>
-<p>On a list with no item type, such as <code>List()</code> or <code>list[Any]</code>, <code>any</code>, <code>overlap</code>
+<p>On a list with no item type, such as <code>list[Any]</code>, <code>any</code>, <code>overlap</code>
 and <code>contains</code> raise <code>NotImplementedError</code> on every adapter. They also raise it
 on a list or set whose
 <a href="../../../reference/fields/custom-fields/#collections">serializer</a> returns a
@@ -5940,14 +5939,12 @@ underscores, and the attribute name. <code>filter()</code>, <code>exclude()</cod
     <span class="o">.</span><span class="n">items</span>
 <span class="p">)</span>
 </code></pre></div>
-<p>A query names a <code>Reference</code> field by its link. For <code>order = Reference(Order)</code>,
-the link is <code>order_id</code> when the identifier of <code>Order</code> is <code>id</code>, and
-<code>order_order_code</code> when it is <code>order_code</code>.</p>
-<p>A query names the link of a child by <code>&lt;parent&gt;_id</code> when an annotated field of the
-parent with no <code>via</code> holds the child. For <code>items: list[OrderItem]</code> on <code>Order</code>, the
-link is <code>order_id</code>, whatever the identifier of <code>Order</code> is called.</p>
-<p>A query names the attributes of the domain. A field's <code>referenced_as</code> option or
-the <a href="../database-models/#renaming-a-stored-column">database model</a> sets a
+<p>A query names the parent of a child entity by its link. When the field of the
+parent that holds the child has no <code>via</code>, the link is <code>&lt;parent&gt;_id</code>. For
+<code>items: list[OrderItem]</code> on <code>Order</code>, the link is <code>order_id</code>, whatever the
+identifier of <code>Order</code> is called.</p>
+<p>A query names the attributes of the domain. The
+<a href="../database-models/#renaming-a-stored-column">database model</a> sets a
 different name for the database. A stored name, such as <code>destination_city</code> or a
 renamed column, raises <code>KeyError</code>, and the message gives the name to use. An
 unknown name and a whole value object raise <code>KeyError</code> too.</p>
@@ -5984,7 +5981,7 @@ query.</p>
 <p class="admonition-title">Note</p>
 <p>These lookups have database-specific implementations, and some are not
 supported on every adapter: <code>any</code>, <code>overlap</code>, <code>F()</code>, <code>contains</code> on a list or
-set field, and <code>exact</code> and <code>in</code> on a list, set or <code>Dict</code> field.
+set field, and <code>exact</code> and <code>in</code> on a list, set or dict field.
 See the <a href="../../../concepts/internals/query-system/#lookup-support-across-adapters">lookup support matrix</a>
 for which adapter supports what. An unsupported lookup raises
 <code>NotImplementedError</code>, so it never returns wrong results.</p>
@@ -6480,14 +6477,6 @@ the stored record. It runs no <code>pre</code> invariant.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">data</span> <span class="o">=</span> <span class="n">person</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
 <span class="n">copy</span> <span class="o">=</span> <span class="n">Person</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</code></pre></div>
-<p><code>to_dict()</code> leaves out the link of a <code>Reference</code> field. The copy holds <code>None</code> in
-an optional <code>Reference</code> to another aggregate, and <code>from_dict</code> raises
-<code>ValidationError</code> for a <code>Reference</code> declared with <code>required=True</code>. Add the link
-to the dict:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">data</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">order</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(),</span> <span class="s2">"customer_id"</span><span class="p">:</span> <span class="n">order</span><span class="o">.</span><span class="n">customer_id</span><span class="p">}</span>
-<span class="n">copy</span> <span class="o">=</span> <span class="n">Order</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
 <p><code>from_dict</code> treats a field of an event-sourced aggregate that no event has set by
 its kind:</p>

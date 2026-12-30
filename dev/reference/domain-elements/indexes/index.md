@@ -46,11 +46,11 @@ Index(*fields, name=None, unique=False, desc=(), where=None, include=())
 
 `Index` is a frozen value object. An index takes the names a query takes:
 
-| Attribute                              | Name in an index                  |
-| -------------------------------------- | --------------------------------- |
-| A field                                | The field name, such as `status`  |
-| A `Reference`, or the link to a parent | The link, such as `order_id`      |
-| An attribute of a value object field   | The path, such as `address__city` |
+| Attribute                            | Name in an index                  |
+| ------------------------------------ | --------------------------------- |
+| A field                              | The field name, such as `status`  |
+| The link to a parent                 | The link, such as `order_id`      |
+| An attribute of a value object field | The path, such as `address__city` |
 
 The adapter translates each name to the column it stores, so an index on a field that a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column) renames still names the field.
 
@@ -138,7 +138,7 @@ ______________________________________________________________________
 
 Registering an aggregate, entity or projection raises `IncorrectUsageError` on a `RawIndex` in its `indexes`. `Domain.init()` checks the portable declarations after reference resolution, and raises `IncorrectUsageError` on:
 
-- a name in `fields`, `include` or `where` that no query on the element can use. A stored name such as `address_city`, a whole value object field and a `Reference` field are such names, and the message gives the name to use. For a column name that only a database model sets, the message lists the names a query can use;
+- a name in `fields`, `include` or `where` that no query on the element can use. A stored name such as `address_city`, a whole value object field and the parent object, such as `order`, are such names, and the message gives the name to use. For a column name that only a database model sets, the message lists the names a query can use;
 - on a concrete element, a key field in `fields` annotated `str` with no `max_length`, including an attribute that a path names. An `auto()` identifier on the `uuid` strategy is exempt, because its column is `VARCHAR(36)`;
 - a `desc` entry not present in `fields`;
 - a list entry that is not an `Index`;

@@ -100,7 +100,7 @@ Every field assignment on an aggregate or entity (`self.x = value`) runs the ful
 
 ### Identifier Immutability
 
-Identifier fields (marked with `identifier=True` or using the `Auto`/ `Identifier` field type) cannot be changed once set. Attempting to reassign an identifier raises `InvalidOperationError`:
+Identifier fields (marked with `identifier=True`) cannot be changed once set. Attempting to reassign an identifier raises `InvalidOperationError`:
 
 ```
 In [1]: account.id = "new-id"

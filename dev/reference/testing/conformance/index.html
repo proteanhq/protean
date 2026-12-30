@@ -7132,12 +7132,12 @@ or <code>requires_any</code> marker. The main modules:</p>
 <tr>
 <td><code>test_associations.py</code></td>
 <td><code>CRUD</code></td>
-<td>HasOne, HasMany, Reference associations</td>
+<td>Single children, child lists and links to a parent</td>
 </tr>
 <tr>
 <td><code>test_complex_fields.py</code></td>
 <td><code>CRUD</code></td>
-<td>List, Dict, and nested field types</td>
+<td><code>list</code>, <code>dict</code> and nested field types</td>
 </tr>
 <tr>
 <td><code>test_optimistic_locking.py</code></td>
@@ -7291,10 +7291,10 @@ implementation and re-run until all declared capabilities pass.
 <code>test_declared_capabilities.py</code> checks only the providers that ship with
 Protean, and it skips your adapter.</p>
 <h2 id="custom-field-conformance">Custom Field Conformance</h2>
-<p>The same idea applies to custom fields built with
-<a href="../../fields/custom-fields/"><code>Custom</code></a>. Protean ships a reusable check that you
-run against a <code>Custom</code> field, so you can prove your field before you depend
-on it.</p>
+<p>The same idea applies to a field over a
+<a href="../../fields/custom-fields/">custom Python type</a>. Protean ships a reusable check that
+you run against a field declared with the <code>Custom</code> function, so you can prove your
+field before you depend on it.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest.custom_field_conformance</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">run_custom_field_conformance</span><span class="p">,</span>

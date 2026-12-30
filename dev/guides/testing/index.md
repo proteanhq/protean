@@ -8,7 +8,7 @@ Because the domain model is separated from infrastructure, you can test all of i
 
 Protean encourages a layered testing strategy that mirrors how you build your application:
 
-1. **Test domain logic, not framework mechanics**: You don't need to verify that `String(required=True)` raises a validation error. Focus on *your* business rules, invariants, and state transitions.
+1. **Test domain logic, not framework mechanics**: You don't need to verify that a missing required field raises a validation error. Focus on *your* business rules, invariants, and state transitions.
 1. **Avoid mocks**: Use real (in-memory) adapters instead. They behave like production adapters but need no infrastructure. Reserve mocks for rare cases like external API calls.
 1. **Test the whole flow**: Commands, events, handlers, and projections work together. Validate their interactions, not just individual units.
 1. **Cover the domain fully**: Domain model code, command handlers, event handlers, and application services are worth covering completely. Configuration files, setup scripts, and adapter glue code are not.

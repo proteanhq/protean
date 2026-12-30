@@ -255,7 +255,7 @@ ______________________________________________________________________
 
 ### `Projection`
 
-A denormalized, query-optimized read model used on the read side of CQRS. Projections take simple field types and `ValueObject` fields. They refuse association fields (`Reference`, `HasOne`, `HasMany`).
+A denormalized, query-optimized read model used on the read side of CQRS. Projections take simple field types and value object fields. They refuse fields that hold an entity or an aggregate.
 
 Options: Projection.
 

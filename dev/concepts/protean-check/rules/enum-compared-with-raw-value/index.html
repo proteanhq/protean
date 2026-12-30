@@ -3628,7 +3628,7 @@ the element class. It skips these cases and reports nothing for them:</p>
   analysis gives a local variable no type.</li>
 <li><code>self.status.value == "shipped"</code>. This test compares the stored value with a
   text and works as written.</li>
-<li>A field declared with <code>Status(OrderStatus)</code> or <code>String(choices=OrderStatus)</code>.
+<li>A <code>str</code> field with <code>choices</code>, such as <code>field(choices=["draft", "shipped"])</code>.
   Such a field holds text.</li>
 <li>A <code>&lt;Name&gt;.&lt;MEMBER&gt;.value</code> expression whose <code>&lt;Name&gt;.&lt;MEMBER&gt;</code> resolves to no
   Enum member in an imported module, or to a member whose value is no text or

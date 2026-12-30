@@ -3641,13 +3641,13 @@ rules, and meaning beyond the primitive type's capabilities.</p>
 validation rules, are defined by their attributes (not identity), and make
 invalid states unrepresentable.</p>
 <div class="highlight"><pre><span></span><code>Primitive obsession:
-  email = String()                         # Accepts any string
-  balance_amount = Float()                 # Accepts any number
-  balance_currency = String()              # Disconnected from amount
+  email: str                               # Accepts any non-empty string
+  balance_amount: float                    # Accepts any number
+  balance_currency: str                    # Disconnected from amount
 
 Value objects:
-  email = ValueObject(Email)               # Only valid emails
-  balance = ValueObject(Money)             # Amount + currency, always together
+  email: Email                             # Only valid emails
+  balance: Money                           # Amount + currency, always together
 </code></pre></div>
 <h3 id="when-to-extract-a-value-object">When to Extract a Value Object</h3>
 <p>Apply these tests to identify primitives that should be value objects:</p>
@@ -4091,7 +4091,7 @@ both are immutable, and both validate themselves.</p>
 <h2 id="when-not-to-use-value-objects">When Not to Use Value Objects</h2>
 <h3 id="truly-simple-strings">Truly Simple Strings</h3>
 <p>Not every string needs to be a value object. A <code>name</code> field with no format
-rules, no operations, and no composition is fine as a <code>String</code>. Apply the
+rules, no operations, and no composition is fine as a <code>str</code>. Apply the
 extraction tests from the beginning of this pattern. If none of them apply,
 keep the primitive.</p>
 <h3 id="performance-critical-paths">Performance-Critical Paths</h3>
@@ -4110,17 +4110,17 @@ relationship, don't force them into a value object. <code>created_at</code> and
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: value object that adds no value</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Name</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">value</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">value</span><span class="p">:</span> <span class="nb">str</span>
     <span class="c1"># No validation, no operations, no composition</span>
 </code></pre></div>
-<p>This adds complexity without benefit. A plain <code>String</code> field is simpler and
+<p>This adds complexity without benefit. A plain <code>str</code> field is simpler and
 equally correct. Value objects earn their keep through validation, operations,
 or composition.</p>
 <h3 id="mutable-state-through-backdoors">Mutable State Through Backdoors</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: trying to work around immutability</span>
 <span class="n">email</span> <span class="o">=</span> <span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="s2">"old@example.com"</span><span class="p">)</span>
-<span class="n">email</span><span class="o">.</span><span class="n">_value_object_data</span><span class="p">[</span><span class="s2">"address"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"new@example.com"</span>  <span class="c1"># Don't do this</span>
+<span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="s2">"address"</span><span class="p">,</span> <span class="s2">"new@example.com"</span><span class="p">)</span>  <span class="c1"># Don't do this</span>
 </code></pre></div>
 <p>Protean enforces immutability through <code>__setattr__</code>. Bypassing it breaks the
 value object's guarantees. Replace the entire value object instead.</p>

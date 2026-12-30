@@ -3695,7 +3695,7 @@ aggregate.</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">Note</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">indexes</span><span class="o">=</span><span class="p">[</span><span class="n">Index</span><span class="p">(</span><span class="s2">"body"</span><span class="p">)]):</span>
     <span class="n">body</span> <span class="o">=</span> <span class="n">Text</span><span class="p">()</span>  <span class="c1"># unbounded; indexed -&gt; UNBOUNDED_INDEXED_STRING</span>
 </code></pre></div>
-<p>Compliant. A bounded <code>String</code> field is indexed, and the unbounded field is left
+<p>Compliant. A <code>str</code> field with a <code>max_length</code> is indexed, and the unbounded field is left
 out of every index:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Article</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">indexes</span><span class="o">=</span><span class="p">[</span><span class="n">Index</span><span class="p">(</span><span class="s2">"slug"</span><span class="p">)]):</span>
     <span class="c1"># bounded; indexed -&gt; no finding</span>

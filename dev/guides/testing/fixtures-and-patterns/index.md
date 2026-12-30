@@ -617,7 +617,7 @@ Protean guarantees that fields, value objects, and event dispatch work correctly
 
 ```
 # fragment
-# BAD: Testing that required=True works
+# BAD: Testing that a required field is required
 def test_string_required():
     with pytest.raises(ValidationError):
         User()  # name is required -- Protean already guarantees this

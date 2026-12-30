@@ -1667,7 +1667,7 @@
   <a href="#inline-field-descriptor" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Inline field descriptor
+        Payload in a command
       
     </span>
   </a>
@@ -1689,7 +1689,7 @@
   <a href="#payload-written-by-hand" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Payload written by hand
+        Fields missing from a payload
       
     </span>
   </a>
@@ -1700,7 +1700,7 @@
   <a href="#fact-event-refactoring" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Fact event refactoring
+        Fact events
       
     </span>
   </a>
@@ -5012,7 +5012,7 @@
   <a href="#inline-field-descriptor" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Inline field descriptor
+        Payload in a command
       
     </span>
   </a>
@@ -5034,7 +5034,7 @@
   <a href="#payload-written-by-hand" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Payload written by hand
+        Fields missing from a payload
       
     </span>
   </a>
@@ -5045,7 +5045,7 @@
   <a href="#fact-event-refactoring" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Fact event refactoring
+        Fact events
       
     </span>
   </a>
@@ -5378,31 +5378,23 @@ concepts:</p>
     <span class="n">location</span><span class="p">:</span> <span class="n">GeoLocation</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <p>A value object can also name a nested value object by a string, such as
-<code>location = ValueObject("GeoLocation")</code>. At <code>domain.init()</code>, the domain looks
-the name up among its registered value objects, by class name or by fully
-qualified name. The nested class can then come later in the module or live in
-another module. Sometimes the registry holds no value object with that name,
-or holds two. The field then takes the class that Pydantic finds in the
-defining function or module, and that class must be a value object.
-<code>domain.init()</code> raises <code>ConfigurationError</code> when the name leads to no value
-object.</p>
-<p>A string annotation such as <code>location: "GeoLocation | None" = None</code> follows
-Pydantic's lookup. When the defining function or module already holds the name,
-Pydantic resolves it as Python defines the class. Otherwise Pydantic resolves
-it at <code>domain.init()</code>. It searches the defining function first, then the
+<code>location: "GeoLocation | None" = None</code>. The nested class can then come later in
+the module or live in another module. When the defining function or module
+already holds the name, Pydantic resolves it as Python defines the class.
+Otherwise Pydantic resolves it at <code>domain.init()</code>. It searches the defining function first, then the
 registered value objects, then the defining module. A name that two registered
 value objects share is left out of that search.
 <code>domain.init()</code> raises <code>ConfigurationError</code> when no place holds a name in the
 annotation.</p>
 <p>The domain resolves these names in its registered value objects. It also
 resolves them in the value objects that a registered element embeds by class,
-as <code>ValueObject(Address)</code>, <code>List(content_type=ValueObject(Address))</code> or
-<code>addresses: list[Address]</code>.</p>
+as <code>address: Address | None</code> or <code>addresses: list[Address]</code>.</p>
 <p>When a value object is embedded in an aggregate, the database stores its
 fields flattened one level. Each column name joins the aggregate's field name
-and the value object's field name with an underscore. A value object field that
-sets <code>referenced_as</code> uses that name as its column name. A nested value object
-is stored whole in one column.</p>
+and the value object's field name with an underscore. To store a value object
+field under another column name, name <code>address_street</code> in a
+<a href="../../change-state/database-models/#renaming-a-stored-column">database model</a>. A
+nested value object is stored whole in one column.</p>
 <table>
 <thead>
 <tr>
@@ -5694,23 +5686,22 @@ keys or in sets:</p>
 <span class="n">unique_emails</span> <span class="o">=</span> <span class="p">{</span><span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="s2">"a@b.com"</span><span class="p">),</span> <span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="s2">"c@d.com"</span><span class="p">)}</span>
 </code></pre></div>
 <p><code>hash()</code> hashes the value of a field whose type hashes by value, such as an
-<code>Integer</code>, a <code>Date</code>, a <code>String</code> without <code>choices</code> or a nested value object.
+<code>int</code>, a <code>datetime.date</code>, a <code>str</code> without <code>choices</code>, a <code>str | None</code> or a nested
+value object.
 When one of these fields holds an unhashable value, <code>hash()</code> raises a
 <code>TypeError</code> that names the value object and the field. An instance of a <code>date</code>
 subclass that sets <code>__hash__ = None</code> is one such value. The cause of the error
 is the original <code>TypeError</code>. For a nested value object, the cause is the error
 of the inner value object, and the original <code>TypeError</code> is the cause of that
-error. A field of another type, such as a <code>List</code>, a <code>Dict</code> or a <code>String</code> with
-<code>choices</code>, adds a constant to the hash and raises nothing, even when it holds
-an unhashable value.</p>
+error. A field of another type, such as a <code>list</code>, a <code>dict</code> or a <code>str</code> with
+<code>choices</code> that accepts no <code>None</code>, adds a constant to the hash and raises nothing,
+even when it holds an unhashable value.</p>
 <h2 id="projecting-entities-into-value-objects">Projecting Entities into Value Objects</h2>
 <p>When building commands and events, you often need a value object that
-mirrors an entity's fields, for example, to carry <code>OrderItem</code> data in a <code>PlaceOrder</code> command.
-Manually duplicating the fields is tedious and error-prone. Protean provides
-<code>value_object_from_entity()</code> to auto-generate the VO class. The example writes
-<code>OrderItemVO</code> by hand. The class has the fields that
-<code>value_object_from_entity(OrderItem)</code> copies, and it also declares the
-<code>max_length</code>, <code>precision</code> and <code>scale</code> limits of <code>OrderItem</code>:</p>
+mirrors an entity's fields, for example, to carry <code>OrderItem</code> data in a <code>PlaceOrder</code> command.</p>
+<p>Write the value object class, and declare each field that the message carries.
+Give each field the entity's type and limits, such as <code>max_length</code>, <code>precision</code>
+and <code>scale</code>, so that the command refuses a value that the entity would refuse:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
@@ -5731,46 +5722,30 @@ Manually duplicating the fields is tedious and error-prone. Protean provides
     <span class="n">unit_price</span><span class="p">:</span> <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">internal_notes</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
-<p>The call returns a class named <code>OrderItemValueObject</code>. The generated class has
-the same fields as <code>OrderItem</code>, with these adjustments:</p>
+<p>Three kinds of entity field need a decision:</p>
 <ul>
-<li><strong>Identity fields become optional</strong>: Identifier and unique fields are
-  made optional with <code>None</code> defaults, since identity is not a value concern.</li>
-<li><strong><code>Reference</code> fields are excluded</strong>: Foreign key references are
-  infrastructure concerns, not domain values.</li>
-<li><strong><code>HasOne</code>/<code>HasMany</code> associations are recursively converted</strong>: Child
-  entities become nested value objects or lists of value objects. The
-  target must be a class at projection time. A target still named by a
-  string raises <code>IncorrectUsageError</code> (see <a href="#common-errors">Common errors</a>).</li>
-<li><strong>Private fields (prefixed with <code>_</code>) are skipped.</strong></li>
-<li><strong>Most limits are not copied</strong>: each field keeps its type, <code>choices</code>, required
-  flag, default and <code>min_length</code>. The copy drops the field's own
-  <code>max_length</code>, <code>min_value</code>, <code>max_value</code>, <code>precision</code> and <code>scale</code>, with two
-  exceptions. A <a href="../../../reference/fields/custom-fields/"><code>Custom</code> field</a> still
-  checks each of these limits, and a field with a <code>converter</code> still checks
-  <code>min_value</code> and <code>max_value</code>. A collection still checks the limits that a
-  <a href="../../../reference/fields/defining-fields/#shared-field-types">shared type</a>
-  sets on its items.</li>
+<li><strong>Identity fields are optional</strong>: Declare <code>id: str | None = None</code>, so that the
+  caller can leave out the identity of a new item. A value object refuses
+  <code>identifier=True</code> and <code>unique=True</code>.</li>
+<li><strong>The link to the parent stays out</strong>: Protean adds <code>order</code> and <code>order_id</code> to
+  <code>OrderItem</code>, and sets them when the item joins an order.</li>
+<li><strong>Child entities become value objects</strong>: Write a value object for each child
+  entity, and annotate the field with it, such as <code>list[OrderItemVO]</code>.</li>
 </ul>
-<p>The <code>name</code> argument sets the generated class name, and <code>exclude</code> takes the names
-of the fields to leave out. The example writes <code>OrderItemPayload</code> by hand. The
-class leaves out <code>internal_notes</code> and declares the limits of the other fields:</p>
+<p>A payload can carry fewer fields than the entity. <code>OrderItemPayload</code> leaves out
+<code>internal_notes</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderItemPayload</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
     <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">unit_price</span><span class="p">:</span> <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
-<h3 id="inline-field-descriptor">Inline field descriptor</h3>
-<p>For inline use in commands and events, use the <code>ValueObjectFromEntity</code> field
-descriptor instead of calling <code>value_object_from_entity()</code> separately. The
-annotated form of such a field names a written class:</p>
+<h3 id="inline-field-descriptor">Payload in a command</h3>
+<p>Annotate the field of the command or event with the value object class:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
-<p><code>ValueObjectFromEntity(OrderItem)</code> derives the VO class from the entity at
-class-body evaluation time, with no separate variable.</p>
 <h3 id="round-trip-vo-back-to-entity">Round-trip: VO back to Entity</h3>
 <p>To convert a value object back into an entity instance (e.g., in a command
 handler), use the <code>from_value_object()</code> classmethod on the entity:</p>
@@ -5783,15 +5758,14 @@ handler), use the <code>from_value_object()</code> classmethod on the entity:</p
 </code></pre></div>
 <p><code>from_value_object()</code> drops each <code>None</code> in an identifier, unique or <code>timestamp()</code>
 field of the value object and of its nested children. Protean then generates each
-identifier that has a default, such as the added <code>id</code>, fills the times and
-constructs the entity. An identifier with no default, such as
-<code>String(identifier=True)</code>, raises <code>ValidationError</code> when the value object holds
-<code>None</code> for it. An entity of an event-sourced aggregate, and each child in it,
-takes no time from the value object. An event sets those times. This is the
-inverse of <code>value_object_from_entity()</code>.</p>
-<h3 id="payload-written-by-hand">Payload written by hand</h3>
-<p>You can also write the payload class yourself. Declare each entity field that
-the command carries, with the entity's type and limits:</p>
+identifier declared with <code>auto()</code> or a <code>default_factory</code>, and the added <code>id</code>. It
+also fills the times and constructs the entity. An identifier with no default,
+such as <code>sku: str = field(identifier=True, max_length=20)</code>, raises
+<code>ValidationError</code> when the value object holds <code>None</code> for it. An entity of an event-sourced aggregate, and each child in it,
+takes no time from the value object. An event sets those times.</p>
+<h3 id="payload-written-by-hand">Fields missing from a payload</h3>
+<p><code>protean check</code> compares a payload with the entity it converts to. This
+<code>OrderItemPayload</code> leaves out a field of <code>OrderItem</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
@@ -5829,12 +5803,10 @@ reports the missing field:</p>
 <p>Add <code>gift_note: str | None = None</code> to <code>OrderItemPayload</code> to clear the finding.
 <a href="../../../concepts/protean-check/rules/value-object-entity-mismatch/"><code>VALUE_OBJECT_ENTITY_MISMATCH</code></a>
 lists the options the rule compares and the calls it reads.</p>
-<h3 id="fact-event-refactoring">Fact event refactoring</h3>
-<p>Protean's fact event generation internally uses <code>value_object_from_entity()</code>
-to convert entity associations in aggregates. If your aggregate has
-<code>fact_events=True</code> and contains <code>HasOne</code>/<code>HasMany</code> entity associations,
-the generated fact event automatically includes value object projections
-of those entities.</p>
+<h3 id="fact-event-refactoring">Fact events</h3>
+<p>A <a href="../events/#fact-events">fact event</a> carries the child entities of its
+aggregate as value objects. Protean generates these value objects when the
+aggregate sets <code>fact_events=True</code>, so you write none.</p>
 <h2 id="common-errors">Common Errors</h2>
 <table>
 <thead>
@@ -5846,7 +5818,7 @@ of those entities.</p>
 <tbody>
 <tr>
 <td><code>ValidationError</code></td>
-<td>Field validation fails during construction (e.g. missing <code>required</code> field, invalid format). Contains a <code>messages</code> dict.</td>
+<td>Field validation fails during construction (e.g. missing required field, invalid format). Contains a <code>messages</code> dict.</td>
 </tr>
 <tr>
 <td><code>ValidationError</code></td>
@@ -5866,11 +5838,7 @@ of those entities.</p>
 </tr>
 <tr>
 <td><code>IncorrectUsageError</code></td>
-<td>A field names an entity or an aggregate, or is a <code>HasOne</code>, <code>HasMany</code> or <code>Reference</code> field. Declare a value object with the fields it needs, and use it as the type. A quoted name raises once it resolves, when the class statement runs or at <code>domain.init()</code>.</td>
-</tr>
-<tr>
-<td><code>IncorrectUsageError</code></td>
-<td>Projecting an entity with <code>value_object_from_entity()</code> or <code>ValueObjectFromEntity</code> while a <code>HasOne</code>, <code>HasMany</code> or <code>ValueObject</code> field it projects still names its target as a string. Pass the target class itself. A <code>value_object_from_entity()</code> call can also run after <code>domain.init()</code>, which resolves the string. A <code>ValueObjectFromEntity</code> field in a module-level class body runs before <code>domain.init()</code>, so it needs the class. A top-level field named in the <code>exclude</code> argument of <code>value_object_from_entity()</code> is skipped and never raises.</td>
+<td>A field names an entity or an aggregate. Declare a value object with the fields it needs, and use it as the type. A quoted name raises once it resolves, when the class statement runs or at <code>domain.init()</code>.</td>
 </tr>
 </tbody>
 </table>

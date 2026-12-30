@@ -5242,12 +5242,12 @@ another domain's context raises <code>TransactionError</code>. A read or write t
 the open Unit of Work through a repository of the other domain raises the same
 error.</p>
 <p>A DAO from <code>outside_uow()</code> uses a session of its own, so it can read and write
-an aggregate of the other domain that has no <code>HasOne</code> or <code>HasMany</code> field. An
+an aggregate of the other domain that has no child entity field. An
 aggregate that has such a field and is not event-sourced reads its stored
 children through the open Unit of Work when it is built or loaded. That read
-raises <code>TransactionError</code>. A <code>HasMany</code> field reads nothing when the constructor
-receives its children. A <code>HasOne</code> field reads nothing when the constructor receives
-its child or <code>None</code>.</p>
+raises <code>TransactionError</code>. A <code>list[Child]</code> field reads nothing when the constructor
+receives its children. A <code>Child | None</code> field reads nothing when the constructor
+receives its child or <code>None</code>.</p>
 <p>Run each domain's work in its own domain context, one Unit of Work after the
 other:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -5394,9 +5394,8 @@ adds a state-based aggregate or a projection.</p>
   and their pending child changes go back to the values from before the first
   save. A change made after a save is kept. The aggregate loses the save's fact
   event. A <code>repo.add()</code> of the same object then writes every change again. Field
-  values the save wrote stay on the objects: the <code>auto_now</code>, <code>auto_now_add</code> and
-  <code>timestamp(on="save")</code>
-  stamps and the enricher writes. On a provider without transactions, the write is already stored,
+  values the save wrote stay on the objects: the
+  <code>timestamp(on="save")</code> stamps and the enricher writes. On a provider without transactions, the write is already stored,
   and the objects keep the state the save gave them. When <code>add()</code> fails while it
   saves the child entities of a state-stored aggregate with <code>fact_events=True</code>,
   the aggregate holds no fact event for that save. A repeated <code>add()</code> of the same

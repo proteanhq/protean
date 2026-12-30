@@ -16,11 +16,11 @@ Once constructed, a query's fields cannot be changed, assigning to a field raise
 
 ### Queries are validated at construction.
 
-Field constraints (`required`, `min_value`, `max_value`, `choices`, and so on) are enforced when the query is created, before it reaches a handler. An invalid query raises `ValidationError` immediately.
+Field constraints (required fields, `min_value`, `max_value`, `choices`, and so on) are enforced when the query is created, before it reaches a handler. An invalid query raises `ValidationError` immediately.
 
 ### Queries carry only basic data.
 
-A query holds simple field types (and value objects). The parameters of a read. It cannot contain associations (`HasOne`, `HasMany`, `Reference`); those belong to aggregates.
+A query holds simple field types (and value objects). The parameters of a read. It cannot contain entities or aggregates.
 
 ### Queries are named for what they return.
 

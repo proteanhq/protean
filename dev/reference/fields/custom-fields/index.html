@@ -1532,28 +1532,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#custom" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Custom
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#signature" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Signature
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#a-worked-example" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1569,17 +1547,6 @@
     <span class="md-ellipsis">
       
         The validation order is guaranteed
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#the-serialization-boundary-adapters-read" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The serialization boundary adapters read
       
     </span>
   </a>
@@ -6009,28 +5976,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#custom" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Custom
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#signature" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Signature
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#a-worked-example" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6046,17 +5991,6 @@
     <span class="md-ellipsis">
       
         The validation order is guaranteed
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#the-serialization-boundary-adapters-read" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The serialization boundary adapters read
       
     </span>
   </a>
@@ -6148,15 +6082,11 @@
 <p class="admonition-title">Applies to: DDD · CQRS · Event Sourcing</p>
 </div>
 <p>A field can hold a class that is not one of the
-<a href="../defining-fields/#legal-field-types">legal field types</a>. There are two ways to
-declare it:</p>
-<ul>
-<li><strong><code>field(converter=..., serializer=...)</code></strong>: you annotate the field with the
-  class and pass two functions. One builds an instance, and the other returns
-  the value Protean stores.</li>
-<li><strong><code>Custom</code></strong>: you pass the class with Pydantic validators and serializers.</li>
-</ul>
-<p>A plain annotation of such a class, with neither option, raises
+<a href="../defining-fields/#legal-field-types">legal field types</a>. Annotate the field with
+the class, and pass two functions to <code>field(converter=..., serializer=...)</code>. The
+converter builds an instance, and the serializer returns the value Protean
+stores.</p>
+<p>An annotation of such a class with neither option raises
 <code>IncorrectUsageError</code>. When the class only groups several values, declare a
 <a href="../../../concepts/building-blocks/value-objects/">value object</a> in its place.</p>
 <h2 id="converter-and-serializer">Converter and serializer</h2>
@@ -6343,30 +6273,9 @@ that value once.</p>
 PostgreSQL holds the field in a <code>JSON</code> column. The <code>any</code>, <code>overlap</code> and
 <code>contains</code> lookups on that field then raise <code>NotImplementedError</code> on every
 database. Return a scalar, such as <code>str</code>, to filter by item.</p>
-<h2 id="custom"><code>Custom</code></h2>
-<p><code>Custom</code> builds a field from a class and the Pydantic objects that parse a raw
-value into it and render it back. Protean adds those objects to the field
-pipeline that every built-in field uses.</p>
-<h2 id="signature">Signature</h2>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">Custom</span><span class="p">(</span><span class="n">python_type</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">validators</span><span class="o">=</span><span class="p">(),</span> <span class="n">serializers</span><span class="o">=</span><span class="p">(),</span> <span class="o">**</span><span class="n">constraints</span><span class="p">)</span>
-</code></pre></div>
-<ul>
-<li><strong><code>python_type</code></strong>: the field's Python type (any class).</li>
-<li><strong><code>validators</code></strong>: the Pydantic validators that parse a raw value into the type.
-  An arbitrary class has no Pydantic schema on its own, so supply at least a
-  <code>PlainValidator</code> that builds an instance. Add an <code>AfterValidator</code> to run a check
-  after the parse (this is the "validators" stage of the order below).</li>
-<li><strong><code>serializers</code></strong>: the Pydantic serializers (for example <code>PlainSerializer</code>) that
-  render an instance back to a plain value for <code>model_dump</code>.</li>
-<li><strong><code>**constraints</code></strong>: the usual field constraints (<code>required</code>, <code>default</code>,
-  <code>unique</code>, <code>description</code>, <code>min_value</code>/<code>max_value</code>, and so on), passed straight to
-  the field.</li>
-</ul>
 <h2 id="a-worked-example">A worked example</h2>
-<p>A <code>Color</code> type stored as a <code>#RRGGBB</code> hex string. It parses a raw string into a
-<code>Color</code>, and implements <code>to_dict()</code> so it round-trips through persistence and
-events:</p>
+<p>A <code>Color</code> type stored as a <code>#RRGGBB</code> hex string. <code>parse_color</code> parses a raw string
+into a <code>Color</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 
 
@@ -6402,7 +6311,7 @@ events:</p>
         <span class="k">return</span> <span class="n">value</span>
     <span class="k">return</span> <span class="n">Color</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]</span>
 </code></pre></div>
-<p>Declare the field with <code>Custom</code>, passing the parser and serializer the type needs:</p>
+<p><code>color_to_hex</code> returns the string to store. The field takes both functions:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 
@@ -6414,55 +6323,20 @@ events:</p>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">brand</span><span class="p">:</span> <span class="n">Color</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">converter</span><span class="o">=</span><span class="n">parse_color</span><span class="p">,</span> <span class="n">serializer</span><span class="o">=</span><span class="n">color_to_hex</span><span class="p">)</span>
 </code></pre></div>
-<p><code>brand</code> now behaves like any other field: <code>Palette(name="sky", brand="#3366ff")</code>
-parses the string into a <code>Color</code>, and <code>brand=Color("#3366FF")</code> passes an existing
-instance straight through.</p>
+<p><code>Palette(name="sky", brand="#3366ff")</code> parses the string into a <code>Color</code>, and
+<code>brand=Color("#3366FF")</code> keeps the instance it gets.</p>
 <h2 id="the-validation-order-is-guaranteed">The validation order is guaranteed</h2>
-<p>A field runs its checks in a fixed order, and <code>Custom</code> inherits it unchanged:</p>
+<p>A field that sets a converter runs its checks in a fixed order:</p>
 <ol>
-<li><strong>empty</strong>: an optional field left unset resolves to its default, or to <code>None</code>
-   when it has none, and short-circuits here. The parser is never asked to build
-   an instance out of nothing.</li>
-<li><strong>cast</strong>: the value is parsed into the type. For <code>Custom</code>, this is the
-   <code>PlainValidator</code> you supplied.</li>
-<li><strong>validators</strong>: post-cast checks run on the parsed value. For <code>Custom</code>, these
-   are any <code>AfterValidator</code> objects you passed in <code>validators</code>.</li>
+<li><strong>empty</strong>: an optional field left unset takes its default. The converter does
+   not receive a <code>None</code>.</li>
+<li><strong>cast</strong>: the converter builds an instance from a value that is not one.</li>
+<li><strong>validators</strong>: the functions passed as
+   <a href="../arguments/#validators"><code>validators</code></a> receive the instance.</li>
 </ol>
-<p>So an <code>AfterValidator</code> always sees a parsed instance, never a raw value, and a
-missing optional value never reaches your parser.</p>
-<div class="admonition warning">
-<p class="admonition-title"><code>Custom</code> rejects <code>choices</code></p>
-<p>Passing <code>choices</code> to <code>Custom</code> raises <code>IncorrectUsageError</code> at declaration.
-A choice set makes Protean replace the field's type with a <code>Literal</code> of the
-choice values. That replacement would discard your custom type, so the
-field would store the raw primitive and your parser would never run.
-<code>Custom</code> is for a type that parses and validates, not for a closed
-vocabulary of primitive values. For that, use <code>String(choices=...)</code> or
-<code>Status</code>.</p>
-</div>
-<h2 id="the-serialization-boundary-adapters-read">The serialization boundary adapters read</h2>
-<p>Adapters and the persistence and event paths do not read your Pydantic serializer.
-They read <code>ResolvedField.as_dict</code>, which turns a stored value into a JSON-compatible
-form. <code>as_dict</code> calls a value's <code>to_dict()</code> when it has one, so <strong>implement
-<code>to_dict()</code> on your type</strong> and the field round-trips through save, reload, and
-event replay. The <code>serializers</code> you pass to <code>Custom</code> cover Pydantic's own
-<code>model_dump</code>; <code>to_dict()</code> covers Protean's persistence.</p>
-<p>The value your <code>to_dict()</code> returns must be something your parser accepts back. In
-the example, <code>to_dict()</code> returns the hex string and <code>parse_color</code> accepts a hex
-string, so a <code>Color</code> saved as <code>"#3366FF"</code> reloads as the same <code>Color</code>.</p>
-<p>That serialized form is what the store holds, so it is also what a query compares
-against. Protean serializes a custom value in a filter the same way, so both
-<code>filter(brand=Color("#3366FF"))</code> and <code>filter(brand="#3366FF")</code> find the record.
-For the same reason, <code>unique=True</code> catches a duplicate.</p>
-<p>The generated schemas (JSON Schema, Avro, Protobuf) read the field's Python type.
-A custom field over a primitive is typed as that primitive: <code>Custom(int, ...)</code> is
-an integer. A custom field over a class of your own is typed as a string, because
-Protean cannot know what your <code>to_dict()</code> returns. So if you publish schemas, have
-<code>to_dict()</code> return a string, as the <code>Color</code> example does.</p>
 <h2 id="prove-your-field-with-the-conformance-suite">Prove your field with the conformance suite</h2>
-<p>Protean ships a reusable check your <code>Custom</code> field can run against itself. Give it
-the field, a raw value that should parse, the value it should parse to, and a raw
-value it should reject:</p>
+<p><code>run_custom_field_conformance</code> takes a <code>Custom</code> field, a raw value that should
+parse, the value it should parse to, and a raw value it should reject:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">PlainSerializer</span><span class="p">,</span> <span class="n">PlainValidator</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Custom</span>
@@ -6485,9 +6359,10 @@ value it should reject:</p>
         <span class="n">invalid_input</span><span class="o">=</span><span class="s2">"not-a-color"</span><span class="p">,</span>
     <span class="p">)</span>
 </code></pre></div>
-<p>The harness declares a throwaway aggregate carrying the field, then asserts the
-whole contract: the validation order, the <code>ResolvedField</code> reflection, and a
-serialize, persist, reload, and event-replay round-trip. See
+<p>The harness reads the stored form from the <code>to_dict()</code> method of the class. It
+declares a throwaway aggregate carrying the field, then asserts the whole
+contract: the validation order, the <code>ResolvedField</code> reflection, and a serialize,
+persist, reload, and event-replay round-trip. See
 <a href="../../testing/conformance/">Conformance testing</a> for details.</p>
 
 

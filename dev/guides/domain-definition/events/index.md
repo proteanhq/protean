@@ -321,23 +321,23 @@ Out[6]: {'user_id': '1'}
 
 ### Entity data in the payload
 
-An event field holds a plain value or a value object. A field whose type names an entity or an aggregate raises `IncorrectUsageError` when the class statement runs. The check reads unions such as `Item | None`, type arguments such as `list[Item]`, and type aliases. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. A `HasOne`, `HasMany` or `Reference` field raises the same error.
+An event field holds a plain value or a value object. A field whose type names an entity or an aggregate raises `IncorrectUsageError` when the class statement runs. The check reads unions such as `Item | None`, type arguments such as `list[Item]`, and type aliases. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`.
 
 Declare a value object with the fields the event needs, and use it as the type:
 
 ```
 # fragment
 class OrderLine(ValueObject):
-    sku: String(required=True)
-    quantity: Integer(required=True)
+    sku: str
+    quantity: int
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    lines: List(content_type=OrderLine)
+    order_id: str
+    lines: list[OrderLine]
 ```
 
-`ValueObjectFromEntity` builds such a value object from an entity. See [Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects).
+[Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) shows how to write a value object that mirrors an entity.
 
 ## Versioning
 
@@ -560,15 +560,15 @@ ______________________________________________________________________
 
 ## Common Errors
 
-| Exception             | When it occurs                                                                                                             |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `ValidationError`     | Event construction fails because a required field is missing or a field value is invalid.                                  |
-| `IncorrectUsageError` | Attempting to modify an event attribute after creation; events are immutable.                                              |
-| `NotSupportedError`   | Creating an event declared with `abstract=True`; create a concrete subclass instead.                                       |
-| `IncorrectUsageError` | Non-abstract event defined without `part_of`; every concrete event must be associated with an aggregate.                   |
-| `IncorrectUsageError` | Event's `part_of` names a class that is neither an aggregate nor a process manager, such as an entity.                     |
-| `ConfigurationError`  | Event raised on an aggregate it is not associated with (`part_of` mismatch).                                               |
-| `IncorrectUsageError` | A field names an entity or an aggregate, or is a `HasOne`, `HasMany` or `Reference` field. Use a value object as the type. |
+| Exception             | When it occurs                                                                                           |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| `ValidationError`     | Event construction fails because a required field is missing or a field value is invalid.                |
+| `IncorrectUsageError` | Attempting to modify an event attribute after creation; events are immutable.                            |
+| `NotSupportedError`   | Creating an event declared with `abstract=True`; create a concrete subclass instead.                     |
+| `IncorrectUsageError` | Non-abstract event defined without `part_of`; every concrete event must be associated with an aggregate. |
+| `IncorrectUsageError` | Event's `part_of` names a class that is neither an aggregate nor a process manager, such as an entity.   |
+| `ConfigurationError`  | Event raised on an aggregate it is not associated with (`part_of` mismatch).                             |
+| `IncorrectUsageError` | A field names an entity or an aggregate. Use a value object as the type.                                 |
 
 ______________________________________________________________________
 

@@ -53,7 +53,7 @@ The `mssql` provider uses [SQLAlchemy](https://www.sqlalchemy.org/) with [pyodbc
 The `mysql` provider uses [SQLAlchemy](https://www.sqlalchemy.org/) with [PyMySQL](https://github.com/PyMySQL/PyMySQL) to communicate with MySQL and MariaDB. One provider serves both servers.
 
 - **Use cases**: Production environments on MySQL or MariaDB
-- **Capabilities**: Full relational set plus JSON columns. MySQL has no array type, so a `List` field is stored as JSON
+- **Capabilities**: Full relational set plus JSON columns. MySQL has no array type, so a `list` field is stored as JSON
 - **Requires**: `pymysql`, which installs from a wheel everywhere
 
 [MySQL provider reference](https://docs.proteanhq.com/dev/reference/adapters/database/mysql/index.md)

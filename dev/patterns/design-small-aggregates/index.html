@@ -1458,7 +1458,7 @@
   <a href="#mistake-2-using-hasonehasmany-across-aggregates" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Mistake 2: using HasOne/HasMany across aggregates
+        Mistake 2: embedding one aggregate in another
       
     </span>
   </a>
@@ -3543,7 +3543,7 @@
   <a href="#mistake-2-using-hasonehasmany-across-aggregates" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Mistake 2: using HasOne/HasMany across aggregates
+        Mistake 2: embedding one aggregate in another
       
     </span>
   </a>
@@ -3765,13 +3765,18 @@ the object. This is what lets you keep aggregates small and still model the
 relationships between them.</p>
 <h3 id="the-anti-pattern-embedding-aggregates">The anti-pattern: embedding aggregates</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># Anti-pattern: Customer embedded inside Order</span>
+<span class="c1"># Anti-pattern: Customer embedded inside Order as a child entity</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer</span> <span class="o">=</span> <span class="n">HasOne</span><span class="p">(</span><span class="n">Customer</span><span class="p">)</span>        <span class="c1"># Embeds the entire Customer aggregate</span>
-    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">)</span>
-    <span class="n">status</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"pending"</span><span class="p">)</span>
-    <span class="n">total</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer</span><span class="p">:</span> <span class="n">Customer</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Embeds the entire Customer</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"pending"</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
 </code></pre></div>
 <p>Which gives you:</p>
 <ul>
@@ -4117,13 +4122,13 @@ events and by the commands that event handlers issue.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: everything in one aggregate</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Project</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">description</span><span class="p">:</span> <span class="n">Text</span><span class="p">()</span>
-    <span class="n">status</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"active"</span><span class="p">)</span>
-    <span class="n">team</span> <span class="o">=</span> <span class="n">HasOne</span><span class="p">(</span><span class="n">Team</span><span class="p">)</span>
-    <span class="n">tasks</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="n">Task</span><span class="p">)</span>              <span class="c1"># Could be hundreds</span>
-    <span class="n">time_entries</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="n">TimeEntry</span><span class="p">)</span>   <span class="c1"># Could be thousands</span>
-    <span class="n">progress</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"active"</span>
+    <span class="n">team</span><span class="p">:</span> <span class="n">Team</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">tasks</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Task</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>              <span class="c1"># Could be hundreds</span>
+    <span class="n">time_entries</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">TimeEntry</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>  <span class="c1"># Could be thousands</span>
+    <span class="n">progress</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
 </code></pre></div>
 <p>Logging a single time entry loads and saves the whole Project, with every task,
 team member, comment, and time entry attached. On a project with 500 tasks and
@@ -4307,14 +4312,16 @@ they should be separate aggregates." That reasoning gives the right split for
 the wrong reason. Boundaries come from <strong>business rules</strong>, not screen layout.
 Put orders and customers on one page tomorrow and the boundaries should
 not move.</p>
-<h3 id="mistake-2-using-hasonehasmany-across-aggregates">Mistake 2: using HasOne/HasMany across aggregates</h3>
+<h3 id="mistake-2-using-hasonehasmany-across-aggregates">Mistake 2: embedding one aggregate in another</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># Mistake: using association fields for separate aggregates</span>
+<span class="c1"># Mistake: annotating a field with another aggregate</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">customer</span> <span class="o">=</span> <span class="n">HasOne</span><span class="p">(</span><span class="n">Customer</span><span class="p">)</span>  <span class="c1"># This embeds Customer inside Order</span>
+    <span class="n">customer</span><span class="p">:</span> <span class="n">Customer</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Raises IncorrectUsageError</span>
 </code></pre></div>
-<p><code>HasOne</code> and <code>HasMany</code> are for entities <strong>inside</strong> the aggregate. To point at
-another aggregate, declare a field that holds its identity:</p>
+<p>Protean refuses an aggregate class in a field's annotation. An entity class
+(<code>Shipment | None</code>) or a list of one (<code>list[OrderItem]</code>) declares children
+<strong>inside</strong> the aggregate. To point at another aggregate, declare a field that
+holds its identity:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Correct: identity reference to another aggregate</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>  <span class="c1"># References Customer</span>
@@ -4341,7 +4348,7 @@ agree with each other. Count of fields is not the test. Consistency is.</p>
 </tr>
 <tr>
 <td>Cross-aggregate reference</td>
-<td>Embed (HasOne/HasMany)</td>
+<td>Embed (as a child entity)</td>
 <td>Identity (<code>customer_id: str</code>)</td>
 </tr>
 <tr>

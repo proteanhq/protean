@@ -6528,8 +6528,8 @@ sqlite:///test.db                     # File in current directory
 <li><img alt="✅" class="twemoji" src="../../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> <strong>INSERT_IF_ABSENT</strong>: Writes a row only when no other row holds its unique key, in one atomic step</li>
 </ul>
 <h2 id="timestamps">Timestamps</h2>
-<p>A <code>DateTime</code> field maps to a <code>DATETIME</code> column, which SQLite stores as text.
-A <code>DateTime</code> column holds no UTC offset, so Protean converts each value to UTC
+<p>A <code>datetime</code> field maps to a <code>DATETIME</code> column, which SQLite stores as text.
+A <code>datetime</code> column holds no UTC offset, so Protean converts each value to UTC
 for writes and filter comparisons. Protean reads a naive value as UTC. A load
 returns a UTC-aware <code>datetime</code>. A filter value in any offset then matches the
 same instant. Rows written before 0.18.1 hold the wall-clock time

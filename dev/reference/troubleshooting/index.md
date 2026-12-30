@@ -296,7 +296,7 @@ def show_validation_errors():
 
 The `messages` dict maps field names to lists of error strings. When a field validator raises a dict, each of its keys is joined to the field name with a dot: `{"code": ["has x"]}` raised on a field named `address` gives `{'address.code': ['has x']}`. The codes the validators raised are in `codes`. Common causes:
 
-- **Missing required fields:** Fields with `required=True` must be provided
+- **Missing required fields:** A field with no default must be provided. The exceptions are the added `id`, an `auto()` field, a `timestamp()` field and a field with [`init=False`](https://docs.proteanhq.com/dev/reference/fields/arguments/#init)
 - **Invariant violations:** `@invariant.post` checks run after every mutation
 - **Value object validation:** Embedded value objects validate their own constraints
 

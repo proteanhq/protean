@@ -3717,7 +3717,7 @@
 <p>A developer raises a domain event when an order is placed:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
 </code></pre></div>
 <p>The event carries just the order ID. Downstream, an event handler needs to
 send a confirmation email:</p>
@@ -4046,11 +4046,14 @@ consumer needs should be omitted:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Too much -- includes internal implementation details</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">internal_processing_flags</span><span class="p">:</span> <span class="n">Dict</span><span class="p">()</span>     <span class="c1"># Internal detail, no consumer needs this</span>
-    <span class="n">database_version</span><span class="p">:</span> <span class="n">Integer</span><span class="p">()</span>           <span class="c1"># Infrastructure concern</span>
-    <span class="n">raw_request_payload</span><span class="p">:</span> <span class="n">Dict</span><span class="p">()</span>           <span class="c1"># API concern, not domain</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="c1"># Internal detail, no consumer needs this</span>
+    <span class="n">internal_processing_flags</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
+    <span class="c1"># Infrastructure concern</span>
+    <span class="n">database_version</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1"># API concern, not domain</span>
+    <span class="n">raw_request_payload</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
 </code></pre></div>
 <p>The rule of thumb: include business data that consumers need, exclude
 infrastructure details.</p>
@@ -4199,28 +4202,28 @@ consider that consumers may be added later.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: event that's useless without a query</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="c1"># That's it. Every consumer must load the Order aggregate.</span>
 </code></pre></div>
 <h3 id="the-event-that-carries-everything">The event that carries everything</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: event with every field from the aggregate</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_name</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
-    <span class="n">customer_email</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
-    <span class="n">customer_phone</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
-    <span class="n">customer_address</span><span class="p">:</span> <span class="n">Dict</span><span class="p">()</span>
-    <span class="n">items</span><span class="p">:</span> <span class="n">List</span><span class="p">()</span>
-    <span class="n">item_count</span><span class="p">:</span> <span class="n">Integer</span><span class="p">()</span>          <span class="c1"># Derivable from items</span>
-    <span class="n">total</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>
-    <span class="n">subtotal</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>              <span class="c1"># Derivable from items</span>
-    <span class="n">tax</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>                   <span class="c1"># Derivable from total - subtotal</span>
-    <span class="n">discount</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>
-    <span class="n">coupon_code</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
-    <span class="n">internal_notes</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>       <span class="c1"># No consumer needs this</span>
-    <span class="n">created_by_admin</span><span class="p">:</span> <span class="n">Boolean</span><span class="p">()</span>    <span class="c1"># Internal flag</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">customer_email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">customer_phone</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">customer_address</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">item_count</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>         <span class="c1"># Derivable from items</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">subtotal</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>         <span class="c1"># Derivable from items</span>
+    <span class="n">tax</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>              <span class="c1"># Derivable from total - subtotal</span>
+    <span class="n">discount</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">coupon_code</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">internal_notes</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>     <span class="c1"># No consumer needs this</span>
+    <span class="n">created_by_admin</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Internal flag</span>
     <span class="c1"># ... 20 more fields</span>
 </code></pre></div>
 <p>Include what consumers need, not everything the aggregate has. Derivable fields
@@ -4230,10 +4233,10 @@ can compute.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: leaking implementation details</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">state_machine_state</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>   <span class="c1"># Internal implementation detail</span>
-    <span class="n">_version</span><span class="p">:</span> <span class="n">Integer</span><span class="p">()</span>             <span class="c1"># Framework concern</span>
-    <span class="n">retry_count</span><span class="p">:</span> <span class="n">Integer</span><span class="p">()</span>          <span class="c1"># Infrastructure concern</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">state_machine_state</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Internal implementation detail</span>
+    <span class="n">aggregate_version</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>    <span class="c1"># Framework concern</span>
+    <span class="n">retry_count</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>          <span class="c1"># Infrastructure concern</span>
 </code></pre></div>
 <p>Events are part of your domain's public contract. They should contain
 business-meaningful data, not implementation details.</p>

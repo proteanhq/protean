@@ -4933,8 +4933,8 @@ caches the class for each entity. The model class subclasses the
 keyed by domain name. Its
 <code>_entity_to_dict()</code> helper converts an entity to a flat dictionary for
 <code>from_entity</code>, keyed by stored name. The dictionary holds one key for each
-attribute of a value object and each <code>Reference</code> as its id. It leaves out
-<code>HasOne</code> and <code>HasMany</code> associations.</p>
+attribute of a value object and one for the id of each parent link. It leaves
+out child entities.</p>
 <p>A model class that overrides <code>to_entity</code> builds the element with
 <code>from_dict(values, rebuild=True)</code>, where <code>values</code> is keyed by domain name and
 holds a value object as one nested value. The constructor refuses a stored

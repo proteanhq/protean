@@ -6400,7 +6400,7 @@ iterating another.</p>
 <li><img alt="✅" class="twemoji" src="../../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> <strong>SCHEMA_MIGRATIONS</strong>: Versioned migrations through Alembic.</li>
 <li><img alt="✅" class="twemoji" src="../../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> <strong>NATIVE_JSON</strong> and <strong>NATIVE_ARRAY</strong>: The provider
   declares both. SQL Server has no <code>JSON</code> or array column type, so the provider
-  stores <code>Dict</code>, <code>List</code> and <code>set</code> fields as JSON text in <code>NVARCHAR</code> columns.
+  stores <code>dict</code>, <code>list</code> and <code>set</code> fields as JSON text in <code>NVARCHAR</code> columns.
   <code>contains</code>, <code>any</code> and <code>overlap</code> on a list or set field raise
   <code>NotImplementedError</code>.</li>
 </ul>
@@ -6415,14 +6415,14 @@ and <code>protean db setup</code> creates the indexes:</p>
 </ul>
 <h2 id="string-columns-used-as-keys">String columns used as keys</h2>
 <p>SQL Server rejects an unbounded <code>VARCHAR</code> in a primary key or a unique
-constraint. Protean gives every string identifier column a length, so
-<code>String(identifier=True, max_length=None)</code> becomes <code>VARCHAR(255)</code>. A unique
-column can still have no length. When a field function such as <code>String()</code>
-declares that column, Protean raises <code>IncorrectUsageError</code> with the field's name
-as it generates the schema. For a unique field annotated <code>str</code>,
-<a href="../../../fields/defining-fields/">the length rule</a> raises earlier, at
-registration. Without these checks, the database fails with its own message about
-a column being invalid as a key:</p>
+constraint. An <code>auto()</code> identifier annotated <code>str</code> on the <code>uuid</code> strategy needs
+no <code>max_length</code>, because Protean stores it in a <code>VARCHAR(36)</code> column. For any
+other unique field, identifier or index field annotated <code>str</code> with no
+<code>max_length</code>, <a href="../../../fields/defining-fields/">the length rule</a> raises
+<code>IncorrectUsageError</code> at registration or in <code>domain.init()</code>. For a unique Enum
+field with <code>str</code> values, Protean raises <code>IncorrectUsageError</code> with the field's
+name as it generates the schema. Without these checks, the database fails with its own
+message about a column being invalid as a key:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 
@@ -6440,12 +6440,10 @@ a column being invalid as a key:</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">Coupon</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">code</span><span class="p">:</span> <span class="n">CouponCode</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># raises: a key column with no length</span>
 </code></pre></div>
-<p><code>String()</code> has a default <code>max_length</code> of 255, so it is a valid key column. A
-field that is not the identifier and sets <code>max_length=None</code> gets a column with
-no length. That is fine on MSSQL as an ordinary column. Protean raises
-<code>IncorrectUsageError</code> when that column is <code>unique=True</code>, is a key column of a
-declared <code>Index</code>, or is one of the columns of a unique value object. An Enum
-field with <code>str</code> values takes no <code>max_length</code>, so it cannot be a key column.</p>
+<p>A <code>str</code> field that is not a key can leave <code>max_length</code> out. Its column has no
+length, which is fine on MSSQL as an ordinary column. Each column of a unique
+value object is a key column. An Enum field with <code>str</code> values takes no
+<code>max_length</code>, so it cannot be a key column.</p>
 <p>A <code>bytes</code> field maps to <code>VARBINARY(max)</code>, which SQL Server refuses as a key.
 Protean raises <code>IncorrectUsageError</code> for a <code>bytes</code> field with <code>unique=True</code>,
 unless a <a href="../../../../guides/change-state/database-models/">custom database model</a>
@@ -6491,17 +6489,16 @@ counts <code>b"hi"</code> and <code>b"hi\x00"</code> as equal:</p>
   equal. These four filters fail with SQL Server's error 402 for a value longer
   than 8,000 bytes.</li>
 </ul>
-<p>SQL Server refuses a <code>max</code> type as a key column of an index. A string field
-or <code>Text</code> field that has no <code>max_length</code> and is not the identifier maps to
-<code>VARCHAR(max)</code>, a <code>Dict</code> or <code>List</code> field maps to <code>NVARCHAR(max)</code>, and a <code>bytes</code>
-field maps to <code>VARBINARY(max)</code>. When a
-declared <code>Index</code> names such a field as a key column, Protean raises
-<code>IncorrectUsageError</code> with the index and the field. The model builder raises,
-and so does <code>protean schema render --indexes</code> for <code>mssql</code>. The model builder
-reads the column types of a custom database model. The renderer cannot see those
-types, so it skips the check for an entity with a custom model registered for
-<code>mssql</code> or for every database. Protean accepts the same field as an <code>include=</code>
-column.</p>
+<p>SQL Server refuses a <code>max</code> type as a key column of an index. A <code>str</code> field with
+no <code>max_length</code> maps to <code>VARCHAR(max)</code>, unless it is an <code>auto()</code> identifier on
+the <code>uuid</code> strategy. A <code>dict</code> or <code>list</code> field maps to <code>NVARCHAR(max)</code>, and a
+<code>bytes</code> field maps to <code>VARBINARY(max)</code>. When a declared
+<code>Index</code> names such a field as a key column, Protean raises <code>IncorrectUsageError</code>
+with the index and the field. The model builder raises, and so does
+<code>protean schema render --indexes</code> for <code>mssql</code>. The model builder reads the column types
+of a custom database model. The renderer cannot see those types, so it skips the
+check for an entity with a custom model registered for <code>mssql</code> or for every
+database. Protean accepts the same field as an <code>include=</code> column.</p>
 <p>With <code>deprecate_large_types: false</code> in the database config, SQLAlchemy emits
 <code>Text</code> as <code>TEXT</code> and <code>LargeBinary</code> as <code>IMAGE</code> at any length. Protean refuses
 those as key columns too, along with <code>NTEXT</code> and <code>XML</code>. SQL Server also
@@ -6510,14 +6507,12 @@ stores and loads a <code>bytes</code> field, and an <code>exact</code> or <code>
 fails with SQL Server's error 402.</p>
 <h2 id="decimal-columns">Decimal columns</h2>
 <p>A <code>Decimal</code> field maps to <code>NUMERIC(precision, scale)</code>. SQL Server reads a
-<code>NUMERIC</code> column with no precision as <code>NUMERIC(18, 0)</code> and rounds each value to a
-whole number. So Protean raises <code>IncorrectUsageError</code> when it builds the model of
-an element with a <a href="../../../fields/simple-fields/#decimal"><code>Decimal</code></a> field that
-sets neither <code>precision</code> nor <code>scale</code>. The check covers a link to a <code>Decimal</code>
-identifier and each value object field that has a column of its own. A value object
-inside another value object is stored whole in one column, and the check skips it.</p>
-<p>Protean also refuses a union of several types that holds <code>Decimal</code> and would get an
-<code>INTEGER</code> column, such as <code>Custom(int | Decimal)</code>.</p>
+<code>NUMERIC</code> column with no precision as <code>NUMERIC(18, 0)</code> and rounds each value to
+a whole number. So Protean raises <code>IncorrectUsageError</code> when it builds the model
+of an element with a <a href="../../../fields/simple-fields/#decimal"><code>Decimal</code></a> field
+that sets neither <code>precision</code> nor <code>scale</code>. The check covers each value object
+field that has a column of its own. A value object inside another value object
+is stored whole in one column, and the check skips it.</p>
 <p>A list, set or dict of <code>Decimal</code> values is stored as <code>NVARCHAR(max)</code> and needs
 neither. A <a href="../../../../guides/change-state/database-models/">custom database model</a>
 that declares the column's type keeps that type.</p>
@@ -6531,19 +6526,19 @@ that declares the column's type keeps that type.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>DateTime</code></td>
+<td><code>datetime.datetime</code></td>
 <td><code>DATETIME2</code></td>
 </tr>
 <tr>
-<td><code>Date</code></td>
+<td><code>datetime.date</code></td>
 <td><code>DATE</code></td>
 </tr>
 <tr>
-<td>annotated <code>datetime.time</code></td>
+<td><code>datetime.time</code></td>
 <td><code>TIME</code></td>
 </tr>
 <tr>
-<td>annotated <code>datetime.timedelta</code></td>
+<td><code>datetime.timedelta</code></td>
 <td><code>DATETIME2</code></td>
 </tr>
 </tbody>
@@ -6552,13 +6547,13 @@ that declares the column's type keeps that type.</p>
 digit of the milliseconds becomes 0, 3 or 7, so <code>.125</code> is stored as <code>.127</code>.
 Protean writes microsecond-precision timestamps, so two values written less
 than 3 ms apart could read back equal, and a value read back could differ from
-the one written. <code>DATETIME2</code> keeps 100-nanosecond steps, so every <code>DateTime</code>
+the one written. <code>DATETIME2</code> keeps 100-nanosecond steps, so every <code>datetime</code>
 column Protean generates uses it.
 A <code>datetime.timedelta</code> field also uses <code>DATETIME2</code>, which holds the duration
 as an offset from 1970-01-01.</p>
 <p>A table created before 0.19 keeps its <code>DATETIME</code> columns, because Protean does
 not change an existing table. See
-<a href="../../../migration/v0-19/#sql-server-stores-datetime-as-datetime2">SQL Server stores <code>DateTime</code> as <code>DATETIME2</code></a>
+<a href="../../../migration/v0-19/#sql-server-stores-datetime-as-datetime2">SQL Server stores <code>datetime</code> as <code>DATETIME2</code></a>
 for the statements that convert them.</p>
 <p>Because a <code>DATETIME2</code> column holds no UTC offset, Protean converts each value
 to UTC on write and in filter comparisons. Protean reads a naive value as UTC.

@@ -6337,9 +6337,8 @@ field that has none is not <code>BACKWARD</code>, unless an upcaster covers the 
 event. Removing one is not <code>FORWARD</code>, unless the left IR is older than schema v0.5.0 and
 the field is neither required nor an identifier. 0.18 gave that field the default
 <code>null</code>. These fields have none when they refuse <code>None</code>: a required field with no
-default, a <code>HasMany</code> field, an <code>auto()</code> or <code>timestamp()</code> field, a field with a
-<code>default_factory</code> or a callable default, and a collection whose item or value type is a
-union with <code>None</code> and whose static default holds an item other than <code>None</code>. The <a href="../schema/#optional-fields">Avro
+default, a list of child entities, an <code>auto()</code> or <code>timestamp()</code> field, and a field with a
+<code>default_factory</code>. The <a href="../schema/#optional-fields">Avro
 types and defaults</a> table lists each case. A type change is
 <code>NONE</code>. A declared rename with no other change to the field is <code>BACKWARD</code> (the emitted
 schema carries Avro <code>aliases</code>), or <code>FULL</code> when the old field had a default in its Avro
@@ -6361,15 +6360,15 @@ So an unchanged <code>id</code> gives the verdict <code>NONE</code>, with no bre
 in the report. An unchanged <code>dict[str, int]</code> field gives <code>NONE</code> too, because 0.18
 wrote its values as <code>string</code>. An unchanged <code>datetime</code> or <code>list[datetime]</code> field
 also gives <code>NONE</code>, because 0.18 wrote each <code>datetime</code> there as a <code>long</code>. An
-<code>Auto(identifier=True, increment=True)</code> field that becomes an <code>int</code> identifier
+auto-increment identifier from 0.18 that becomes an <code>int</code> identifier
 is a breaking <code>field_type_changed</code> with the verdict <code>FULL</code>, because both schemas
 hold a <code>long</code>. 0.18 also gave every field that is
 neither required nor an identifier a <code>null</code> branch and the default <code>null</code>. So an
-unchanged <code>count: int = 0</code> or <code>HasMany</code> field, which has no <code>null</code> branch from 0.19,
+unchanged <code>count: int = 0</code> or list of child entities, which has no <code>null</code> branch from 0.19,
 gives <code>FORWARD</code> and is listed in <code>avro_type_changes</code>.</p>
 <p>When only the right IR is older than v0.5.0, <code>protean schema generate --ir</code> gives a
 <code>null</code> branch to each field of that IR that is not required, is not an identifier and
-is not a <code>HasMany</code> field. So an unchanged <code>count: int = 0</code> gives <code>BACKWARD</code> and is
+is not a list of child entities. So an unchanged <code>count: int = 0</code> gives <code>BACKWARD</code> and is
 listed in <code>avro_type_changes</code>.</p>
 <p>One rule is <strong>Protean-specific</strong>: an upcaster that covers the version bump
 makes an otherwise-incompatible change <code>BACKWARD</code>, because Protean rewrites old

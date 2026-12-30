@@ -4702,7 +4702,7 @@ a test needs them.</p>
 application:</p>
 <ol>
 <li><strong>Test domain logic, not framework mechanics</strong>: You don't need to verify
-   that <code>String(required=True)</code> raises a validation error. Focus on <em>your</em>
+   that a missing required field raises a validation error. Focus on <em>your</em>
    business rules, invariants, and state transitions.</li>
 <li><strong>Avoid mocks</strong>: Use real (in-memory) adapters instead. They behave like
    production adapters but need no infrastructure. Reserve mocks for rare

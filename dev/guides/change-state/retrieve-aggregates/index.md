@@ -242,19 +242,19 @@ Queries use lookup suffixes appended to field names with double underscores (`__
 
 `tags=["a", "b"]` matches a row whose `tags` is `["a", "b"]`. `tags__in=[["a", "b"], []]` matches that row and a row whose `tags` is empty. On a list field, the order of the items and repeated items count. On a set field, neither counts, and a filter takes a set, a list or a tuple. An empty collection matches an empty one and never matches `None`.
 
-SQLite, MySQL, MariaDB and SQL Server store a list, a set or a `Dict` as JSON. On these databases, `exact` and `in` find no row for some values that Python calls equal:
+SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON. On these databases, `exact` and `in` find no row for some values that Python calls equal:
 
-- **SQLite, MariaDB and SQL Server**: These databases compare the JSON text. A dict does not match a stored dict with the same keys in another order, in a `Dict` field or inside a list. `[1, 2]` does not match a `list[float]` field that holds `[1.0, 2.0]`.
-- **SQLite, MySQL, MariaDB and SQL Server**: `Decimal("10.5")` does not match a stored `Decimal("10.50")`. In a dict inside a `List()` field with no `content_type`, a `datetime` does not match the same instant stored with another UTC offset. The same holds for a `dict[str, datetime]` field that skips the [UTC rule](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#datetime).
+- **SQLite, MariaDB and SQL Server**: These databases compare the JSON text. A dict does not match a stored dict with the same keys in another order, in a dict field or inside a list. `[1, 2]` does not match a `list[float]` field that holds `[1.0, 2.0]`.
+- **SQLite, MySQL, MariaDB and SQL Server**: `Decimal("10.5")` does not match a stored `Decimal("10.50")`. In a `dict[str, datetime]` field that skips the [UTC rule](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#datetime), a `datetime` does not match the same instant stored with another UTC offset.
 
 `exact` and `in` on a list or set field raise `IncorrectUsageError` for a single item, such as `tags="a"` or `tags__in=["a", "b"]`. To match one item on the memory, PostgreSQL and Elasticsearch adapters, use `tags__contains=["a"]`. The field must hold single values of a declared type, such as `list[str]`. `exact` also takes `None` or an `F` column reference on the databases that can compare them.
 
 Two databases refuse some of these filters with `NotImplementedError`:
 
 - **Elasticsearch**: It refuses `exact` and `in` on every list or set field, for any value except a single item. That includes `None` and an `F` column reference.
-- **PostgreSQL**: It refuses `in`, and `exact` with any value except `None`, on a field it stores as `JSON`. Examples are a `Dict`, a list of dicts, a list of value objects, and a list with no item type. A single item on a list field still raises `IncorrectUsageError`.
+- **PostgreSQL**: It refuses `in`, and `exact` with any value except `None`, on a field it stores as `JSON`. Examples are a dict, a list of dicts, a list of value objects, and a list with no item type. A single item on a list field still raises `IncorrectUsageError`.
 
-On a list with no item type, such as `List()` or `list[Any]`, `any`, `overlap` and `contains` raise `NotImplementedError` on every adapter. They also raise it on a list or set whose [serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#collections) returns a `dict` or a `list` for each item. On any other list that declares its item type, such as `list[str]`, the memory, PostgreSQL and Elasticsearch adapters compare the items. SQLite, MySQL, MariaDB and SQL Server store a list or set as JSON text. On these databases, `contains`, `any` and `overlap` on a list or set field raise `NotImplementedError`.
+On a list with no item type, such as `list[Any]`, `any`, `overlap` and `contains` raise `NotImplementedError` on every adapter. They also raise it on a list or set whose [serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#collections) returns a `dict` or a `list` for each item. On any other list that declares its item type, such as `list[str]`, the memory, PostgreSQL and Elasticsearch adapters compare the items. SQLite, MySQL, MariaDB and SQL Server store a list or set as JSON text. On these databases, `contains`, `any` and `overlap` on a list or set field raise `NotImplementedError`.
 
 `tags__contains=["a", "b"]` matches a row whose `tags` holds both `"a"` and `"b"`. On every adapter, `contains` on a list or set field raises `IncorrectUsageError` for an empty list, a list that holds a list or `None`, and a value that is not a list, a tuple or an `F` column reference, such as `tags__contains="a"`. To match one item, pass a one-item list.
 
@@ -319,11 +319,9 @@ to_pu = (
 )
 ```
 
-A query names a `Reference` field by its link. For `order = Reference(Order)`, the link is `order_id` when the identifier of `Order` is `id`, and `order_order_code` when it is `order_code`.
+A query names the parent of a child entity by its link. When the field of the parent that holds the child has no `via`, the link is `<parent>_id`. For `items: list[OrderItem]` on `Order`, the link is `order_id`, whatever the identifier of `Order` is called.
 
-A query names the link of a child by `<parent>_id` when an annotated field of the parent with no `via` holds the child. For `items: list[OrderItem]` on `Order`, the link is `order_id`, whatever the identifier of `Order` is called.
-
-A query names the attributes of the domain. A field's `referenced_as` option or the [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column) sets a different name for the database. A stored name, such as `destination_city` or a renamed column, raises `KeyError`, and the message gives the name to use. An unknown name and a whole value object raise `KeyError` too.
+A query names the attributes of the domain. The [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column) sets a different name for the database. A stored name, such as `destination_city` or a renamed column, raises `KeyError`, and the message gives the name to use. An unknown name and a whole value object raise `KeyError` too.
 
 ### Comparing two fields with `F`
 
@@ -353,7 +351,7 @@ The in-memory and SQLAlchemy adapters resolve `F` to the referenced column. The 
 
 Note
 
-These lookups have database-specific implementations, and some are not supported on every adapter: `any`, `overlap`, `F()`, `contains` on a list or set field, and `exact` and `in` on a list, set or `Dict` field. See the [lookup support matrix](https://docs.proteanhq.com/dev/concepts/internals/query-system/#lookup-support-across-adapters) for which adapter supports what. An unsupported lookup raises `NotImplementedError`, so it never returns wrong results.
+These lookups have database-specific implementations, and some are not supported on every adapter: `any`, `overlap`, `F()`, `contains` on a list or set field, and `exact` and `in` on a list, set or dict field. See the [lookup support matrix](https://docs.proteanhq.com/dev/concepts/internals/query-system/#lookup-support-across-adapters) for which adapter supports what. An unsupported lookup raises `NotImplementedError`, so it never returns wrong results.
 
 ______________________________________________________________________
 
@@ -887,14 +885,6 @@ To copy an aggregate, pass its `to_dict()` to `from_dict` with `rebuild=True`:
 # fragment
 data = person.to_dict()
 copy = Person.from_dict(data, rebuild=True)
-```
-
-`to_dict()` leaves out the link of a `Reference` field. The copy holds `None` in an optional `Reference` to another aggregate, and `from_dict` raises `ValidationError` for a `Reference` declared with `required=True`. Add the link to the dict:
-
-```
-# fragment
-data = {**order.to_dict(), "customer_id": order.customer_id}
-copy = Order.from_dict(data, rebuild=True)
 ```
 
 `from_dict` treats a field of an event-sourced aggregate that no event has set by its kind:

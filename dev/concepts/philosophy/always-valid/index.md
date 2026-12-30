@@ -70,7 +70,7 @@ When you write `order.status = "confirmed"`, Protean's `__setattr__` implementat
 
 If step 1 or 2 fails, the assignment never takes effect. If step 4 fails, the field goes back to its previous value. In each case Protean raises `ValidationError` and the aggregate stays in its previous valid state.
 
-This enforcement is **recursive**. When invariants run on the aggregate root, Protean also walks all associated entities (via `HasOne` and `HasMany`) and runs their invariants too. A child entity deep within the cluster cannot silently violate its own rules.
+This enforcement is **recursive**. When invariants run on the aggregate root, Protean also walks all the child entities that it holds and runs their invariants too. A child entity deep within the cluster cannot silently violate its own rules.
 
 ```
 order.status = "confirmed"

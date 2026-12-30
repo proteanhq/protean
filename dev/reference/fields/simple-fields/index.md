@@ -2,9 +2,9 @@
 
 Applies to: DDD · CQRS · Event Sourcing
 
-## String
+## `str`
 
-A string field, for small- to large-sized strings. For large amounts of text, use [Text](#text).
+A `str` field holds text. For large amounts of text, leave out `max_length`, as [Long text](#text) shows.
 
 ```
 from protean import Aggregate, Domain
@@ -19,8 +19,8 @@ class Person(Aggregate):
 
 **Optional Arguments**
 
-- **`max_length`**: The maximum length (in characters) of the field. Defaults to 255.
-- **`min_length`**: The minimum length (in characters) of the field. Defaults to `None` (no minimum).
+- **`max_length`**: The maximum length (in characters) of the field. Defaults to `None` (no maximum).
+- **`min_length`**: The minimum length (in characters) of the field. Defaults to 1 on a `str` field and to `None` (no minimum) on a `str | None` field.
 - **`sanitize`**: Opt in to HTML sanitization (`bleach.clean()`) of the stored value. Default is `False`: the stored value is the raw input.
 
 Sanitization is opt-in, and off by default
@@ -31,9 +31,9 @@ Length bounds apply to the sanitized value
 
 When `sanitize=True`, sanitization changes the length of a value: HTML-escaping grows it (`&` → `&amp;`) and stripping HTML comments/attributes shrinks it. So `min_length`/`max_length` are checked against **both** the raw input and the **stored** (sanitized) form. Because the stored form is bounded, a value that is accepted always round-trips through serialization and event-sourced replay. If *either* form is out of bounds, the input is rejected on write. So a raw length that looks fine can still be rejected once sanitized, and vice versa. If you need the raw form, widen the bound or pass `sanitize=False`. Pass it explicitly rather than leaving `sanitize` unset: an unset field follows the domain's `[field_defaults] sanitize` default, which a domain can set to `true`. A `choices` field is **never** sanitized, even with `sanitize=True`: its value must match a declared choice exactly. See [ADR-0026](https://docs.proteanhq.com/dev/adr/0026-max-length-bounds-the-sanitized-value/index.md).
 
-## Text
+## Long text
 
-A text field for large amounts of text. Text fields do not have size constraints.
+A `str` field with no `max_length` accepts text of any length. Here `content` holds the text of a book:
 
 ```
 from protean import Aggregate, Domain
@@ -49,9 +49,9 @@ class Book(Aggregate):
 
 **Optional Arguments**
 
-- **`sanitize`**: Opt in to HTML sanitization (`bleach.clean()`) of the stored value. Default is `False`; see [String](#string) for when to opt in and the precedence rules.
+- **`sanitize`**: Opt in to HTML sanitization (`bleach.clean()`) of the stored value. Default is `False`; see [`str`](#string) for when to opt in and the precedence rules.
 
-## Integer
+## `int`
 
 An integer. The field accepts an `int`, or a float or string that holds a whole number, such as `3.0` or `"3"`. It rejects a value with a fractional part, and rejects `True` and `False`, with a `ValidationError`.
 
@@ -72,9 +72,9 @@ class Person(Aggregate):
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
 
-Each bound must be a finite number. The field raises `ValidationError` when you declare it with a NaN or infinite bound, a fractional bound too large for a float, or an integer bound with more digits than Python writes as text (4300 by default). With `choices`, the field checks each bound against the type of the choice values, as the IR does.
+Write each bound as an `int`. The field raises `ValidationError` when you declare it with a NaN or infinite bound, or a bound with more digits than Python writes as text (4300 by default).
 
-## Float
+## `float`
 
 A floating-point number represented in Python by a float instance. The field accepts a `float`, an `int` or a string that holds a number, and rejects `True` and `False` with a `ValidationError`.
 
@@ -95,11 +95,11 @@ class Account(Aggregate):
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
 
-Each bound must be a finite number. The field raises `ValidationError` when you declare it with a NaN or infinite bound, or an `int` bound with more digits than Python writes as text (4300 by default). A field without `choices` also raises it for a `decimal.Decimal` or numeric-string bound too large for a float. With `choices`, the field checks each bound against the type of the choice values, as the IR does.
+Each bound must be a finite number. The field raises `ValidationError` when you declare it with a NaN or infinite bound, or an `int` bound with more digits than Python writes as text (4300 by default). It also raises `ValidationError` for a `decimal.Decimal` bound too large for a float.
 
-## Decimal
+## `decimal.Decimal`
 
-An exact decimal number, represented in Python by a `decimal.Decimal` instance. Prefer this over `Float` for money and other values where binary floating-point rounding is unacceptable.
+An exact decimal number, represented in Python by a `decimal.Decimal` instance. Prefer this over `float` for money and other values where binary floating-point rounding is unacceptable.
 
 ```
 from protean.fields import field
@@ -113,7 +113,7 @@ class Product(Aggregate):
 
 Declare `precision` and `scale` together, or neither. A field that sets only one raises `IncorrectUsageError`, on every element and every database. The error comes as Python creates the class, or at `domain.init()` when the annotation holds a name that Python cannot resolve while it creates the class. The rule also covers an item of a list or a set and a value of a dict. Protean checks the combined declaration, so a [shared type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) can set `precision` and the field can add `scale`.
 
-A union of several types, such as `Custom(Decimal | int)`, takes neither number, and neither does a collection. To limit each item of a collection, use a shared type that declares both as the item type.
+A collection takes neither number. To limit each item of a collection, use a shared type that declares both as the item type.
 
 On PostgreSQL, MySQL, MariaDB and SQL Server, the field maps to `NUMERIC(precision, scale)`. SQLite stores the exact value as [text that sorts by number](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#decimals).
 
@@ -134,9 +134,9 @@ Values are string-encoded in JSON and event payloads, so they never round-trip t
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
 
-Each bound must be a finite number. The field raises `ValidationError` when you declare it with a NaN or infinite bound, or an `int` bound with more digits than Python writes as text (4300 by default). With `choices`, the field checks each bound against the type of the choice values, as the IR does.
+Each bound must be a finite number. The field raises `ValidationError` when you declare it with a NaN or infinite bound, or an `int` bound with more digits than Python writes as text (4300 by default).
 
-## Date
+## `datetime.date`
 
 A date, represented in Python by a `datetime.date` instance.
 
@@ -182,19 +182,17 @@ In [3]: Post(title='Foo', published_on="2019-02-29")
 ValidationError: {'published_on': ['Input should be a valid date or datetime, day value is outside expected range']}
 ```
 
-## DateTime
+## `datetime.datetime`
 
 A date and time, represented in Python by a `datetime.datetime` instance.
 
-A field that you declare on an element class, or with `field()` on a plain mixin, holds every value as a UTC-aware `datetime`. It reads a naive value, or a naive string, as UTC and converts an aware value to UTC. It converts its `choices` the same way when it is declared. It reads the values of an `Enum` class of choices the same way when it builds its type. Each item of a `List(content_type=DateTime())`, `list[datetime]` or `set[datetime]` field and each value of a `dict[str, datetime]` field, declared in one of these two places, follow the same rule.
+A field that you declare on an element class, or with `field()` on a plain mixin, holds every value as a UTC-aware `datetime`. It reads a naive value, or a naive string, as UTC and converts an aware value to UTC. It converts its `choices` the same way when it is declared. Each item of a `list[datetime]` or `set[datetime]` field and each value of a `dict[str, datetime]` field, declared in one of these two places, follow the same rule.
 
 A field that the element takes from a Pydantic model that is not a Protean element skips the rule and keeps each `datetime` as given. So does a field that a plain mixin annotates without `field()`. To apply the rule, declare the field on the element class.
 
 A plain value over a field inherited from another Protean element, such as `at = datetime(2026, 1, 1)`, replaces only the default. The field keeps the rule. The value can come from the class body or from a plain mixin.
 
-A `Status` field whose Enum has `datetime` values keeps each value as the Enum declares it. So does a `List()` field whose `content_type` is a `Literal` of `datetime` values with `| None`.
-
-A fact event class and a value object class from `value_object_from_entity()` copy the fields of an aggregate or entity. The copy of a declared field follows the rule of that field. One copy differs. When a Pydantic model types a field with a [shared field type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types), the field skips the rule and its copy follows it. The copy of a [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) field follows the rule of a field declared with the method's return type.
+A fact event class copies the fields of an aggregate. The copy of a declared field follows the rule of that field. One copy differs. When a Pydantic model types a field with a [shared field type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types), the field skips the rule and its copy follows it. The copy of a [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) field follows the rule of a field declared with the method's return type.
 
 Compare a field that follows the rule with an aware value, such as `datetime.now(UTC)`: Python raises `TypeError` when `<` compares a naive `datetime` with an aware one.
 
@@ -225,12 +223,7 @@ Out[2]:
 
 ### Auto-populated timestamps
 
-`DateTime` and `Date` support two Django-parity flags that let the persistence layer stamp the field on save:
-
-- **`auto_now_add=True`**: Set to the current UTC time on the **create** save, then never touched again. Use it for `created_at`.
-- **`auto_now=True`**: Set to the current UTC time on **every** save (create and update). Use it for `updated_at`.
-
-The annotated form states the same two roles with [`timestamp()`](#timestamp):
+[`timestamp()`](#timestamp) fills a creation time and a last-saved time:
 
 ```
 import datetime
@@ -246,17 +239,11 @@ class Article(Aggregate):
 
 Outside event sourcing, the constructor fills both `timestamp()` fields, and the values are equal until the first save.
 
-The two flags are mutually exclusive, are only valid on `DateTime`/`Date` fields, and cannot be combined with `required=True` (the value is filled at save time, so the field must be optional). Unlike a construction-time `default=utc_now`, an `auto_now*` field is `None` until the first save. Protean stamps the value on the `repository.add()` → save path. Pass `apply_hooks=False` to the DAO's `save()` to skip the stamp.
-
-[`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/#identifiers-and-time-roles) rewrites both flags as `timestamp()`.
-
-The deprecated `DAO.update()` and `QuerySet.update()` also stamp each aggregate they save, and take `apply_hooks=False`. Both emit `RemovedInProtean020Warning` (see the [deprecation warning](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/#update)). In their place, load the aggregate, call a behaviour method, and save it with `repository.add()`.
-
-The stamp does not run the aggregate's `@invariant.pre` checks. So you can still save an aggregate after `close()`, even when its pre-invariant rejects changes to a closed aggregate. The `@invariant.post` checks run once after the stamp. If one fails, the save is aborted with a `ValidationError` whose `location` names the stamping and the fields, for example `auto_now stamping of updated_at on Account`.
+The refresh of `updated_at` does not run the aggregate's `@invariant.pre` checks. So you can still save an aggregate after `close()`, even when its pre-invariant rejects changes to a closed aggregate.
 
 See [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md) for the full recipe (abstract base + timestamps + `created_by`/`updated_by`).
 
-## timestamp
+## `timestamp()`
 
 `timestamp(on=...)` declares a `datetime.datetime` field whose value Protean sets from the domain clock (`domain.clock`). The value is an aware UTC `datetime`. A value object built outside a domain context takes the time from the system clock.
 
@@ -282,7 +269,7 @@ These rules hold outside event sourcing. An event-sourced aggregate follows the 
 - A command or an event that Protean rebuilds from a stored message keeps the stored payload. When the payload holds no value for the field, the field stays unset.
 - Before each save of an aggregate, an entity or a projection, Protean sets each `on="save"` field to the clock time. A value you assigned before the save is replaced. Protean never changes an `on="create"` field on save.
 - Aggregate enrichers run after the refresh, so an enricher can set an `on="save"` field.
-- When an `@invariant.post` check fails after the refresh, the `ValidationError` names the refresh in its `location`, for example `timestamp refresh of updated_at on Order`. When the class also has `auto_now` fields, the `location` names both steps, as in `auto_now stamping of changed_at and timestamp refresh of updated_at on Order`.
+- When an `@invariant.post` check fails after the refresh, the `ValidationError` names the refresh in its `location`, for example `timestamp refresh of updated_at on Order`.
 - `apply_hooks=False` on the DAO's `save()` skips the refresh. The deprecated `DAO.update()` and `QuerySet.update()` also take it (see the [deprecation warning](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/#update)). In their place, load the aggregate, call a behaviour method, and save it with `repository.add()`.
 - `Cache.add` sets each `on="save"` field of the projection before it caches the data, so the object and the cached data hold the same time.
 - A process manager fills both roles when it starts. Each transition sets the `on="save"` fields again.
@@ -292,7 +279,7 @@ These rules hold outside event sourcing. An event-sourced aggregate follows the 
 On an event-sourced aggregate and its entities, the value comes from the applied event's `_metadata.headers.time`. A replay of the stored events sets the same values, whatever the clock reads at the replay.
 
 - Before an `@apply` method runs, Protean sets the aggregate's `on="save"` fields to the event time. It sets an `on="create"` field only when the field has no value yet.
-- A child that the method adds to a `HasMany` field or assigns to a `HasOne` field takes the event time in its unset `on="create"` fields and in its `on="save"` fields. The method can add the child with `add_<field>()`, a list call such as `append()`, or an assignment of the whole list. A child added below another child takes the event time too.
+- A child that the method adds to a `list` of children or assigns to a field that holds one child takes the event time in its unset `on="create"` fields and in its `on="save"` fields. The method can add the child with a list call such as `append()`, or with an assignment of the whole list. A child added below another child takes the event time too.
 - When the method assigns a field of an existing child, the child's `on="save"` fields take the event time. Other children keep their time. A change to a child below the child moves the times of that lower child only.
 - A child built with `from_value_object()` takes no time from the value object. The event that adds it sets its time.
 - A value the method assigns to a time field wins over the event time.
@@ -318,9 +305,9 @@ On an event-sourced aggregate and its entities, the value comes from the applied
 - `on="save"` on a value object, a command, an event or a query. These elements never change after they are built, so they take `on="create"`.
 - A shared type holds the `timestamp()` call, as in `type CreatedAt = Annotated[datetime, timestamp(on="create")]`. Declare `timestamp()` on each field.
 
-## Time and timedelta
+## `datetime.time` and `datetime.timedelta`
 
-A field annotated `datetime.time` holds a time of day. A field annotated `datetime.timedelta` holds a duration, which can be negative. Neither has a field class of its own.
+A field annotated `datetime.time` holds a time of day. A field annotated `datetime.timedelta` holds a duration, which can be negative.
 
 ```
 # fragment
@@ -352,7 +339,7 @@ A `time` field that you declare on an element class, or with `field()` on a plai
 
 A plain value over a field inherited from another Protean element, such as `opens = time(1)`, replaces only the default. The field keeps these checks. The value can come from the class body or from a plain mixin.
 
-When you declare such a field by its annotation, a default or a choice with a `tzinfo` raises `IncorrectUsageError`. The error comes as Python creates the class, or at `domain.init()` when the annotation holds a name that Python cannot resolve while it creates the class. On a field with a `before`, `wrap` or `plain` Pydantic validator, Protean skips this check of the default and validates the default when you build an instance with it.
+A default or a choice with a `tzinfo` raises `IncorrectUsageError`. The error comes as Python creates the class, or at `domain.init()` when the annotation holds a name that Python cannot resolve while it creates the class. On a field with a `before`, `wrap` or `plain` Pydantic validator, Protean skips this check of the default and validates the default when you build an instance with it.
 
 A field that the element takes from a Pydantic model that is not a Protean element skips these checks. So does a field that a plain mixin annotates without `field()`. To apply the checks, declare the field on the element class.
 
@@ -373,7 +360,7 @@ class Shop(Aggregate):
 Shop(opens=time(9), time_zone="Europe/Paris")
 ```
 
-## Boolean
+## `bool`
 
 A `True`/`False` field.
 
@@ -399,9 +386,7 @@ Out[2]:
  '_version': -1}
 ```
 
-## Auto
-
-### auto()
+## `auto()`
 
 `auto()` declares an identifier or a surrogate key whose value comes from the domain's identity settings. The annotation states the field's type and accepts no `None` value.
 
@@ -424,21 +409,7 @@ An off-identifier `auto()` field adds no uniqueness. Pass `unique=True` when the
 
 On a concrete element, `Domain.init()` checks the annotation against the domain's `identity_type`. A `string` domain takes `str`, an `integer` domain takes `int`, and a `uuid` domain takes `uuid.UUID` or `str`. On an abstract element, `Domain.init()` accepts `str`, `int` and `uuid.UUID` under every `identity_type`.
 
-### Auto
-
-Automatically-generated unique identifiers.
-
-When the caller passes no value, Protean generates one for an `Auto` field and for an `Identifier(identifier=True)` field. A field with a `default` or a `default_factory` takes its default instead. A plain `Identifier()` with no default holds `None`. `Identifier` takes no `identity_*` options. `Auto` sets `required=False`, so Protean ignores `required=True` on an `Auto` field.
-
-`Auto` takes keyword arguments only. Declare a sequence number as `field(default_factory=..., unique=True)`, as [Add a sequence number](https://docs.proteanhq.com/dev/guides/domain-definition/identity/#add-a-sequence-number) shows. Leave out `unique=True` on an event-sourced aggregate, its entities and a value object, which refuse it.
-
-**Optional Arguments**
-
-- **`identity_strategy`**: The strategy that generates the identity value. If not provided, the strategy defined at the domain level is used.
-- **`identity_function`**: A function that is used to generate the identity value. If not provided, the function defined at the domain level is used.
-- **`identity_type`**: The type of the identity value. If not provided, the type defined at the domain level is used. On a SQL provider, an `Auto` field with `identifier=True` gets a column of this type. A column that links to the field gets the same type.
-
-The identity params are useful when constructing an entity whose identity schema differs from the default.
+Declare a sequence number as `field(default_factory=..., unique=True)`, as [Add a sequence number](https://docs.proteanhq.com/dev/guides/domain-definition/identity/#add-a-sequence-number) shows. Leave out `unique=True` on an event-sourced aggregate, its entities and a value object, which refuse it.
 
 An aggregate, an entity or a projection that declares no identifier gets a field named `id` that holds its unique identifier.
 
@@ -470,13 +441,11 @@ Identity values are UUIDs by default. You can customize this behavior with `iden
 
 The [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) section covers identities in Protean.
 
-[`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/#identifiers-and-time-roles) rewrites `Auto` as `auto()` or `field()`.
+## Identifier fields
 
-## Identifier
+`identifier=True` marks the field that identifies an aggregate, an entity or a projection. Use `auto(identifier=True)` when Protean generates the value, and `field(identifier=True)` when the caller passes it. A `field(identifier=True)` with no `default_factory` is required.
 
-An Identifier. It always holds its value as a string. The `identity_type` configuration attribute does not change that, and `Identifier` takes no `identity_type` argument. On a SQL provider the column type does follow the domain's `identity_type`, so on an `integer` domain the string is stored in an integer column. An `Identifier` with no default then gets a 128-bit integer under the `uuid` strategy, which `Domain.init()` refuses (see [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type)).
-
-An identifier declared by annotation holds a value of its annotated type. Here `user_id` is an `int`:
+The field holds a value of its annotated type. Here `user_id` is an `int`:
 
 ```
 from protean import Aggregate, Domain
@@ -504,11 +473,9 @@ Out[2]: {'user_id': 1, 'name': 'John Doe', 'subscribed': False, '_version': -1}
 
 Refer to [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) section for more on identities in Protean.
 
-[`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/#identifiers-and-time-roles) rewrites `Identifier` as an annotation, with `auto()` or `field()` where needed.
+## Enum fields and `transitions`
 
-## Status
-
-A status field for modeling aggregate lifecycle states with enforced transitions. `Status(OrderStatus)` requires an Enum class as the first argument. Its valid values are the Enum members' `value` attributes. The annotated form names the Enum and holds its members:
+A field annotated with an Enum class models the lifecycle states of an aggregate. The field accepts a member or a member's value, and holds the member:
 
 ```
 from enum import Enum
@@ -527,7 +494,7 @@ class Order(Aggregate):
     status: OrderStatus = OrderStatus.DRAFT
 ```
 
-Without `transitions`, `Status` accepts only the values of its Enum and enforces no transition rules. The values may be of any type, so an Enum with integer values builds a `Status` field. The same Enum raises `IncorrectUsageError` as the choices of a `String` field. See [`choices`](https://docs.proteanhq.com/dev/reference/fields/arguments/#choices).
+Without `transitions`, the field enforces no transition rules. The values of the Enum are all `str` or all `int`. See [Legal field types](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#legal-field-types).
 
 ### Enforcing transitions
 
@@ -581,53 +548,16 @@ order.can_transition_to("status", OrderStatus.CONFIRMED)  # True
 
 The method raises `IncorrectUsageError` when the field name is not a field of the class.
 
-**Optional Arguments**
-
-- **`transitions`**: A dict mapping each status to a list of allowed target statuses. When provided, the framework prevents illegal transitions. Accepts both Enum members and member values as keys/values. A member of another Enum, or a value that is not a member value, raises `IncorrectUsageError` when the class is created. A state must list itself as a target to allow idempotent self-transitions.
-
-### `transitions` on `field()`
-
-An annotated field takes the same map through `field()`. The field then holds Enum members:
-
-```
-from enum import Enum
-
-from protean.fields import field
-
-
-class OrderStatus(Enum):
-    DRAFT = "DRAFT"
-    PLACED = "PLACED"
-    CONFIRMED = "CONFIRMED"
-    SHIPPED = "SHIPPED"
-    DELIVERED = "DELIVERED"
-    CANCELLED = "CANCELLED"
-
-
-class Order(Aggregate):
-    status: OrderStatus = field(
-        default=OrderStatus.DRAFT,
-        transitions={
-            OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
-            OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
-            OrderStatus.CONFIRMED: [OrderStatus.SHIPPED],
-            OrderStatus.SHIPPED: [OrderStatus.DELIVERED],
-        },
-    )
-```
+### Rules for a `transitions` map
 
 Protean checks the declaration when it creates the class:
 
 - The annotation must be an Enum class, alone or with `| None`. Any other annotation raises `IncorrectUsageError`.
 - Every key and every target must be a member of the annotated Enum. A string or a member of another Enum raises `IncorrectUsageError`.
 
-A type checker reads `field()` as returning the Enum of the map. mypy and pyright report a map whose states do not match the annotation.
-
-The map behaves as it does on `Status`. A state absent from the map's keys is terminal, and `transitions={}` makes every state terminal.
-
 ### Elements that refuse a transition map
 
-Commands, events, queries and value objects never change after they are built. A transition map on one of their fields, through `Status` or `field()`, raises `IncorrectUsageError` when the class is created.
+Commands, events, queries and value objects never change after they are built. A transition map on one of their fields raises `IncorrectUsageError` when the class is created.
 
 Projections and process managers enforce the map on each assignment after they are built. A repository load, and a process manager rebuilt from its transition events, restore the stored state without the check.
 
@@ -641,16 +571,14 @@ On an element that keeps the [default model configuration](https://docs.proteanh
 
 Three kinds of field follow their own declaration, on the element and on each value object and entity that it holds:
 
-- **A [`Custom()`](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md) field:** it reads what its type or converter accepts.
+- **A field with a [`converter`](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md):** it reads what its converter accepts.
 - **A field that the element takes from a Pydantic model that is not a Protean element:** it reads what that model's field accepts.
 - **A field with a Pydantic `@field_validator` or `@validator`:** the validator runs again on a rebuild, and it can refuse or change the value.
 
 A field does not read back an equal value from the JSON form of these values:
 
 - **A `time` or a `datetime` with a UTC offset in seconds, such as `+00:00:30`:** a field that skips the [`time` checks](#time-and-timedelta) or the [`datetime` rule](#datetime) can hold it.
-- **A [`Status`](#status) value that is no `str`, `int`, `float` or `bool`:** an Enum whose values are dates gives such a field. A `List()` of `Status` items over UTC-aware `datetime` values reads the text.
 - **An infinite `Decimal` in a field with `choices`:** the field refuses the text of its own choice.
-- **An item of an untyped [`List()`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#list) that JSON has no type for, such as a `date`:** the field keeps the JSON form of the item, so a `date` comes back as text.
 - **A `bytes` value in a field that skips the base64 rule:** see [Base64 text for `bytes`](#base64-text-for-bytes).
 
 A field with `choices` can also refuse [a large `int` choice](https://docs.proteanhq.com/dev/reference/fields/arguments/#choices).
@@ -715,6 +643,6 @@ A SQL database stores a `bytes` field in a binary column:
 | MySQL and MariaDB | `LONGBLOB`       |
 | SQL Server        | `VARBINARY(max)` |
 
-A `list`, `set` or `dict` stores its `bytes` items as base64 text. A [`Custom(bytes)`](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md) field stores base64 text in a string column.
+A `list`, `set` or `dict` stores its `bytes` items as base64 text.
 
 MySQL, MariaDB and SQL Server cannot index the whole binary column. Protean raises `IncorrectUsageError` for a `bytes` field with `unique=True` when it builds the model for one of these databases. The check skips a field when a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) declares the type of its column. Declare a sized type, such as `VARBINARY(64)`. An `Index` over a `bytes` field raises the same error, unless the model declares a sized column for the field. PostgreSQL and SQLite accept a unique `bytes` field and an `Index` over one.

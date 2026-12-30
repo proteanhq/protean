@@ -108,7 +108,7 @@ The JSON query has no placeholders, so `raw(query, data)` raises `NotSupportedEr
 
 The three lookups raise `NotImplementedError` on these fields, as they do on every adapter:
 
-- a list with no item type, such as `List()` or `list[Any]`
+- a list with no item type, such as `list[Any]`
 - a list or set whose [serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#collections) returns a `dict` or a `list` for each item
 
 ## Limitations

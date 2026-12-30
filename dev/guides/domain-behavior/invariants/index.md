@@ -149,7 +149,7 @@ A `pre` invariant can itself change the aggregate. When the assignment, or the `
 - A change that the invariant made to another aggregate.
 - A change that the invariant made when an `atomic_change` block started. Protean runs the `pre` invariants before the block takes its copy of the aggregate.
 
-Rollback applies to every kind of field, on the aggregate and on its child entities: plain fields, `ValueObject` fields with their embedded attributes, `Reference` fields with their `<name>_id` attribute, and `HasOne` and `HasMany` fields. A failed `add_<field>()` or `remove_<field>()` call is undone the same way, including the removal of the child's own children. So is a failed list call on a `HasMany` field, such as `order.items.append(item)`. The assignment is also undone when an invariant fails with an error other than `ValidationError`, such as a `TypeError` from comparing `None`.
+Rollback applies to every kind of field, on the aggregate and on its child entities: plain fields, value object fields with their embedded attributes, a child entity's parent object with its `<parent>_id` attribute, and child entity fields. A failed `add_<field>()` or `remove_<field>()` call is undone the same way, including the removal of the child's own children. So is a failed list call on a `list[Child]` field, such as `order.items.append(item)`. The assignment is also undone when an invariant fails with an error other than `ValidationError`, such as a `TypeError` from comparing `None`.
 
 A change made to a list, dict or set field in place, such as `self.tags.append("x")`, `self.tags += ["x"]` or `self.labels.add("x")`, counts as an assignment of the changed value. When a check fails, the call raises `ValidationError` and the field keeps its value from before the call. Inside an `atomic_change` block, in-place changes are undone as well, because the block keeps a copy of every field from block entry.
 
@@ -190,7 +190,7 @@ ValidationError: {'_entity': ['Total should be sum of item prices']}
 
 ### Entities Built on Their Own
 
-You can build an `OrderItem` before any `Order` holds it. Until then, Protean runs the item's field checks and `Status` transition checks. Its `pre` and `post` invariants wait, because they can read the parent through `self.order`.
+You can build an `OrderItem` before any `Order` holds it. Until then, Protean runs the item's field checks and the transition checks of its `Enum` fields. Its `pre` and `post` invariants wait, because they can read the parent through `self.order`.
 
 The `post` invariants first run when the item joins the order. The item joins through the `Order` constructor, `add_items()`, a list call such as `order.items.append(item)` or an assignment. The `pre` invariants first run before the next change to the order. This example adds an item that fails a `post` invariant:
 
@@ -253,10 +253,10 @@ When a child entity in an aggregate changes an attribute, invariants fire on the
 
 ### Adding and Removing Entities
 
-`add_*` and `remove_*` methods on `HasMany` associations also trigger invariants. So do list calls that add or remove a child, such as `order.items.append(item)`, and an assignment of a new list. Both pre-invariants and post-invariants fire, just as they do for direct attribute assignments.
+List calls that add or remove a child of a `list[Child]` field, such as `order.items.append(item)`, also trigger invariants. So does an assignment of a new list. Both pre-invariants and post-invariants fire, just as they do for direct attribute assignments.
 
 ```
-In [4]: order.add_items(OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0))
+In [4]: order.items.append(OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0))
 ...
 ValidationError: {'_entity': ['Total should be sum of item prices']}
 ```
@@ -348,7 +348,7 @@ from protean import Aggregate
 
 
 class Order(Aggregate):
-    total: Float()
+    total: float | None = None
 
     @invariant.post
     def total_within_limit(self):
@@ -427,7 +427,7 @@ See also
 **Related guides:**
 
 - [Validations](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/index.md): Field-level constraints (Layer 1).
-- [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforcing state machine rules with the `Status` field.
+- [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforcing state machine rules with an `Enum` field.
 - [Aggregate Mutation](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md): Changing state through methods on the aggregate.
 - [How assignments are checked](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works): The `__setattr__` mechanism that triggers invariants.
 - [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md): Cross-aggregate invariants in domain services.

@@ -2717,52 +2717,19 @@
   <a href="#why-three-definition-styles" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Why three definition styles
+        How a declaration becomes a field
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Why three definition styles">
+    <nav class="md-nav" aria-label="How a declaration becomes a field">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#field-function-annotation-style" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Field-function annotation style
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#assignment-style" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Assignment style
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#plain-type-style" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Plain type style
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#why-not-pick-one" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Why not pick one
+        Annotations with no field() call
       
     </span>
   </a>
@@ -2812,7 +2779,7 @@
   <a href="#requiredtrue-with-an-explicit-default" class="md-nav__link">
     <span class="md-ellipsis">
       
-        required=True with an explicit default
+        A default on a type that refuses None
       
     </span>
   </a>
@@ -2834,7 +2801,7 @@
   <a href="#identifiertrue-on-non-string-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        identifier=True on non-String fields
+        identifier=True on other types than str
       
     </span>
   </a>
@@ -2856,18 +2823,7 @@
   <a href="#string-with-no-arguments" class="md-nav__link">
     <span class="md-ellipsis">
       
-        String() with no arguments
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#distinguishing-text-from-string" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Distinguishing Text from String
+        str with no max_length
       
     </span>
   </a>
@@ -2878,7 +2834,7 @@
   <a href="#conflict-between-annotation-and-assignment" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Conflict between annotation and assignment
+        A field() call with no annotation
       
     </span>
   </a>
@@ -2916,7 +2872,7 @@
   <a href="#association-fields-are-not-data-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Association fields are not data fields
+        Child entity fields are not data fields
       
     </span>
   </a>
@@ -3680,52 +3636,19 @@
   <a href="#why-three-definition-styles" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Why three definition styles
+        How a declaration becomes a field
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Why three definition styles">
+    <nav class="md-nav" aria-label="How a declaration becomes a field">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#field-function-annotation-style" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Field-function annotation style
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#assignment-style" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Assignment style
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#plain-type-style" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Plain type style
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#why-not-pick-one" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Why not pick one
+        Annotations with no field() call
       
     </span>
   </a>
@@ -3775,7 +3698,7 @@
   <a href="#requiredtrue-with-an-explicit-default" class="md-nav__link">
     <span class="md-ellipsis">
       
-        required=True with an explicit default
+        A default on a type that refuses None
       
     </span>
   </a>
@@ -3797,7 +3720,7 @@
   <a href="#identifiertrue-on-non-string-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        identifier=True on non-String fields
+        identifier=True on other types than str
       
     </span>
   </a>
@@ -3819,18 +3742,7 @@
   <a href="#string-with-no-arguments" class="md-nav__link">
     <span class="md-ellipsis">
       
-        String() with no arguments
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#distinguishing-text-from-string" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Distinguishing Text from String
+        str with no max_length
       
     </span>
   </a>
@@ -3841,7 +3753,7 @@
   <a href="#conflict-between-annotation-and-assignment" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Conflict between annotation and assignment
+        A field() call with no annotation
       
     </span>
   </a>
@@ -3879,7 +3791,7 @@
   <a href="#association-fields-are-not-data-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Association fields are not data fields
+        Child entity fields are not data fields
       
     </span>
   </a>
@@ -3957,33 +3869,33 @@
 
 <h1 id="field-system">Field system</h1>
 <p>Protean's field system lets you define domain model attributes using a
-domain-friendly vocabulary (<code>String(max_length=100)</code>, <code>Float(min_value=0)</code>,
-<code>HasMany("Product")</code>) while Pydantic v2 handles validation, serialization, and
-JSON Schema generation.</p>
+domain-friendly vocabulary (<code>str = field(max_length=100)</code>,
+<code>float = field(min_value=0)</code>, <code>list[Product] = field(default_factory=list)</code>)
+while Pydantic v2 handles validation, serialization, and JSON Schema
+generation.</p>
 <p>Three pieces make that work: the <code>FieldSpec</code> abstraction, the translation
-from Protean's vocabulary into Pydantic's, and the reasoning behind supporting
-three field definition styles.</p>
+from Protean's vocabulary into Pydantic's, and the metaclass that turns each
+annotation into a field.</p>
 <hr />
 <h2 id="fieldspec-the-translation-layer">FieldSpec: the translation layer</h2>
-<p>Every Protean field function (<code>String</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>,
-<code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Text</code>, <code>Identifier</code>, <code>Auto</code>, <code>Status</code>,
-<code>Custom</code>, <code>List</code>, <code>Dict</code>) returns a <code>FieldSpec</code> instance. A FieldSpec is a
+<p>The metaclass builds a <code>FieldSpec</code> from the annotation of a field and its
+<code>field()</code>, <code>auto()</code> or <code>timestamp()</code> call. A FieldSpec is a
 plain Python object that carries four things:</p>
 <ol>
 <li><strong>The base Python type</strong>: <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>datetime.date</code>,
    <code>datetime.datetime</code>, <code>list[T]</code>, etc.</li>
 <li><strong>Constraints in Protean's vocabulary</strong>: <code>max_length</code>, <code>min_length</code>,
    <code>max_value</code>, <code>min_value</code>, <code>greater_than</code>, <code>less_than</code>, <code>pattern</code>.</li>
-<li><strong>Protean-specific metadata</strong>: <code>identifier</code>, <code>unique</code>, <code>referenced_as</code>,
-   <code>field_kind</code>. Concepts that have no Pydantic equivalent.</li>
-<li><strong>Behavioral flags</strong>: <code>required</code>, <code>default</code>, <code>choices</code>, which affect how the
-   type and field are resolved.</li>
+<li><strong>Protean-specific metadata</strong>: <code>identifier</code>, <code>unique</code>,
+   <code>transitions</code>. Concepts that have no Pydantic equivalent.</li>
+<li><strong>Behavioral settings</strong>: <code>default</code>, <code>default_factory</code>, <code>choices</code>, which affect
+   how the type and field are resolved.</li>
 </ol>
 <p>FieldSpec has three resolution methods:</p>
 <ul>
 <li><code>resolve_type()</code> produces the final Python type annotation. For example,
-  <code>choices=("a", "b")</code> becomes <code>Literal["a", "b"]</code>, and <code>required=False</code>
-  wraps the type in <code>Optional[...]</code>.</li>
+  <code>choices=["a", "b"]</code> becomes <code>Literal["a", "b"]</code>, and <code>str | None</code> becomes
+  <code>Optional[str]</code>.</li>
 <li><code>resolve_field()</code> produces a Pydantic <code>Field(...)</code> with translated
   constraints.</li>
 <li><code>resolve_annotated()</code> combines both into <code>Annotated[resolved_type,
@@ -4029,23 +3941,35 @@ translates them to Pydantic's API vocabulary:</p>
 <td>An <code>AfterValidator</code> that runs <code>re.fullmatch</code>, and <code>Field(json_schema_extra={"_pattern": ...})</code></td>
 </tr>
 <tr>
-<td><code>required=True</code></td>
-<td>No default set (Pydantic enforces presence); a string also gets <code>Field(min_length=1)</code></td>
+<td>No default</td>
+<td>No default set (Pydantic enforces presence)</td>
 </tr>
 <tr>
-<td><code>required=False</code></td>
-<td>Type becomes <code>Optional[T]</code>, <code>default=None</code></td>
+<td><code>str</code> with no <code>&#124; None</code></td>
+<td><code>Field(min_length=1)</code></td>
+</tr>
+<tr>
+<td><code>str &#124; None = None</code></td>
+<td>Type becomes <code>Optional[str]</code>, <code>Field(default=None)</code></td>
 </tr>
 <tr>
 <td><code>default="hello"</code></td>
 <td><code>Field(default="hello")</code></td>
 </tr>
 <tr>
-<td><code>choices=("a", "b")</code></td>
+<td><code>default_factory=list</code></td>
+<td><code>Field(default_factory=list)</code></td>
+</tr>
+<tr>
+<td><code>choices=["a", "b"]</code></td>
 <td>Type becomes <code>Literal["a", "b"]</code></td>
 </tr>
 <tr>
-<td><code>identifier=True</code></td>
+<td><code>field(identifier=True)</code></td>
+<td><code>Field(json_schema_extra={"identifier": True})</code></td>
+</tr>
+<tr>
+<td><code>auto(identifier=True)</code></td>
 <td><code>Field(json_schema_extra={"identifier": True}, default_factory=...)</code></td>
 </tr>
 <tr>
@@ -4092,9 +4016,9 @@ resolution, Protean domain elements ARE Pydantic models with full access to
 validation, serialization, JSON Schema generation, and the broader Pydantic
 ecosystem.</p>
 <hr />
-<h2 id="why-three-definition-styles">Why three definition styles</h2>
-<p>Protean supports three ways to define fields. The example declares each field in
-the <a href="#plain-type-style">plain type style</a>:</p>
+<h2 id="why-three-definition-styles">How a declaration becomes a field</h2>
+<p>You declare a field with a Python annotation. The annotation states the type,
+and <code>field()</code>, <code>auto()</code> or <code>timestamp()</code> states the rules:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
@@ -4104,73 +4028,32 @@ the <a href="#plain-type-style">plain type style</a>:</p>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>  <span class="c1"># a number rule</span>
     <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># no rule</span>
 </code></pre></div>
-<h3 id="field-function-annotation-style">Field-function annotation style</h3>
-<p>Fields are declared as type annotations with field functions:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
-</code></pre></div>
-<p>This reads as "name IS a String", a declaration of what the attribute is.
-Domain modelers think about structure in the same way. Python also keeps
-extending annotations as the mechanism for declarative metadata: PEP 526
-(variable annotations), PEP 593 (<code>Annotated</code>), and PEP 649 (deferred
-evaluation) all build on them.</p>
-<p>From an implementation perspective, annotation style also matches how Pydantic
-works. Pydantic discovers fields through <code>__annotations__</code>, so fields declared
-as annotations are already where Pydantic expects them. The metaclass replaces
-the FieldSpec with a resolved <code>Annotated[...]</code> type and lets Pydantic
-proceed normally.</p>
-<h3 id="assignment-style">Assignment style</h3>
-<p>Fields are assigned as class variables:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
-</code></pre></div>
-<p>This style is familiar from Django models and earlier versions of Protean.
-It reads as "name equals a String with max_length 50." The semantics are
-identical to annotation style.</p>
-<p>Assignment style requires more metaclass work. The metaclass must find the
-FieldSpec in the class namespace, generate a synthetic annotation, inject it
-into <code>__annotations__</code>, and remove the original FieldSpec before Pydantic's
-metaclass runs. This is additional machinery, but it produces the same result.</p>
-<h3 id="plain-type-style">Plain type style</h3>
-<p>A plain Python annotation, alone or with <code>field()</code> or a plain default,
-declares a field:</p>
+<p>Pydantic discovers fields through <code>__annotations__</code>, so each field is already
+where Pydantic expects it. The metaclass replaces the annotation with the
+resolved <code>Annotated[...]</code> type and lets Pydantic proceed.</p>
+<h3 id="plain-type-style">Annotations with no <code>field()</code> call</h3>
+<p>A plain annotation, alone or with a plain default, declares a field:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">score</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
 <span class="n">tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
-<p>The metaclass builds a FieldSpec with the checks of the matching field function
-from a plain annotation of <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>Decimal</code>, <code>date</code> or
-<code>datetime</code>. It also builds a FieldSpec from <code>time</code> or <code>bytes</code>, which have no
-field function. The FieldSpec of a <code>time</code> field refuses a UTC offset, and the
-FieldSpec of a <code>bytes</code> field reads base64 text. A <code>list</code> or <code>set</code> of one of
-these types and a <code>dict</code> with <code>str</code> keys and values of one of these types build
-a FieldSpec too. The items and values can also be <code>bytes | None</code>, <code>datetime |
-None</code> or <code>time | None</code>. So <code>score: float = 0.0</code> declares the same field as
-<code>score = Float(default=0.0)</code>. A bare <code>str</code> sets no <code>max_length</code>, and <code>String()</code>
-sets it to 255.</p>
+<p>The metaclass builds a FieldSpec from a plain annotation of <code>str</code>, <code>int</code>,
+<code>float</code>, <code>bool</code>, <code>Decimal</code>, <code>date</code>, <code>datetime</code>, <code>time</code> or <code>bytes</code>. The FieldSpec
+of a <code>time</code> field refuses a UTC offset, and the FieldSpec of a <code>bytes</code> field
+reads base64 text. A <code>list</code> or <code>set</code> of one of these types and a <code>dict</code> with
+<code>str</code> keys and values of one of these types build a FieldSpec too. The items and
+values can also be <code>bytes | None</code>, <code>datetime | None</code> or <code>time | None</code>. A bare
+<code>str</code> sets no <code>max_length</code>.</p>
 <p>The metaclass leaves a bare annotation of any other legal type, such as an Enum
 or a value object, to Pydantic. It raises <code>IncorrectUsageError</code> for an annotation outside the
 <a href="../../../reference/fields/defining-fields/#legal-field-types">legal field types</a>.
 It also leaves the plain annotations of a class that Protean builds from
 another class, such as a fact event.</p>
-<h3 id="why-not-pick-one">Why not pick one</h3>
-<p>A framework could enforce a single style. Protean chose to support all three
-because:</p>
-<ol>
-<li><strong>Backward compatibility</strong>: Assignment style is the convention from
-   Protean's earlier field system and from Django. Requiring migration to a
-   new syntax would impose unnecessary churn on existing codebases.</li>
-<li><strong>Zero cost</strong>: All three styles resolve to the same Pydantic internals.
-   There is no runtime performance difference. The metaclass handles normalization
-   once at class creation time.</li>
-</ol>
-<p>The recommendation is plain type style for new code.</p>
 <hr />
 <h2 id="protean-specific-metadata">Protean-specific metadata</h2>
-<p>Pydantic has no concept of <code>unique</code>, <code>identifier</code>, or <code>referenced_as</code>. These
+<p>Pydantic has no concept of <code>unique</code> or <code>identifier</code>. These
 are Protean concerns. Protean reads <code>unique</code> when it generates the database
-schema, <code>identifier</code> to find the identity field for repository operations, and
-<code>referenced_as</code> to name the persistence column.</p>
+schema, and <code>identifier</code> to find the identity field for repository operations.</p>
 <p>These values are stored in Pydantic's <code>json_schema_extra</code> parameter, a dictionary that Pydantic
 attaches to the field's JSON Schema output but otherwise ignores for
 validation. This is the standard extension point for framework-specific
@@ -4188,14 +4071,13 @@ resolution, they benefit from Pydantic's core machinery:</p>
 <li><strong>Validation</strong> using Pydantic's Rust core, type coercion, constraint
   checking, nested model validation.</li>
 <li><strong>Serialization</strong> via <code>to_dict()</code>, which handles domain-specific concerns
-  (skipping Reference fields, serializing nested ValueObject/Reference data
-  at the domain level, and converting datetimes to JSON-safe strings). This
+  (leaving out the parent object, serializing nested value objects and child
+  entities, and converting datetimes to JSON-safe strings). This
   is the canonical serialization method for all domain elements.</li>
 <li><strong>JSON Schema generation</strong> via <code>model_json_schema()</code>. A constraint that
   Pydantic runs maps to its JSON Schema keyword. <code>max_length</code> becomes
   <code>maxLength</code> on a string, <code>maxItems</code> on a list and <code>maxProperties</code> on a
-  typed dict such as <code>dict[str, int]</code>. On <code>Dict()</code> and on
-  <code>dict[str, Any] | list[Any]</code>, Pydantic writes <code>maxLength</code> beside the
+  dict. On <code>dict[str, Any] | list[Any]</code>, Pydantic writes <code>maxLength</code> beside the
   <code>anyOf</code>, and a JSON Schema validator applies <code>maxLength</code> only to strings.
   <code>choices</code> becomes <code>enum</code>. A <code>pattern</code> appears as the
   <code>_pattern</code> key, because Pydantic does not run it.</li>
@@ -4206,37 +4088,31 @@ resolution, they benefit from Pydantic's core machinery:</p>
 <div class="admonition warning">
 <p class="admonition-title">Do not use Pydantic's <code>model_dump()</code> on domain elements</p>
 <p>While <code>model_dump()</code> is inherited from Pydantic, it does not handle
-domain-specific serialization correctly. It includes Reference fields,
-omits shadow fields, and returns raw <code>datetime</code> objects. Always use
+domain-specific serialization correctly. It leaves out child entities and
+parent links, and returns raw <code>datetime</code> objects. Always use
 <code>to_dict()</code> instead.</p>
 </div>
 <hr />
 <h2 id="edge-cases-and-design-decisions">Edge cases and design decisions</h2>
-<h3 id="requiredtrue-with-an-explicit-default"><code>required=True</code> with an explicit <code>default</code></h3>
-<p>If the user writes <code>String(required=True, default="hello")</code>, the field has a
-default value and is effectively optional from Pydantic's perspective. Protean
-honors the default and emits a <code>UserWarning</code> about the contradiction. The safe
-behavior is to give the default precedence. The field can always be
-constructed.</p>
+<h3 id="requiredtrue-with-an-explicit-default">A default on a type that refuses <code>None</code></h3>
+<p>With <code>status: str = "draft"</code>, a caller can leave <code>status</code> out, and the field
+takes the default. The annotation decides whether the field accepts <code>None</code>, so
+<code>status=None</code> raises a <code>ValidationError</code>.</p>
 <h3 id="choices-alongside-max_length"><code>choices</code> alongside <code>max_length</code></h3>
 <p>When <code>choices</code> is active, the type becomes <code>Literal[...]</code>, making Pydantic's
 runtime <code>max_length</code> validation redundant (Literal restricts exact values).
 However, <code>max_length</code> stays on the field, because database adapters still
 need it for VARCHAR column sizing. The constraint serves
 different purposes at different layers.</p>
-<h3 id="identifiertrue-on-non-string-fields"><code>identifier=True</code> on non-String fields</h3>
-<p>This is allowed. An <code>Integer(identifier=True)</code> is valid. Protean adds a
-<code>default_factory</code> that generates the identity to an <code>auto()</code> field, an <code>Auto</code>
-field and an <code>Identifier(identifier=True)</code> field that have no default of their
-own. Any other identifier, such as <code>Integer(identifier=True)</code> or
-<code>String(identifier=True)</code>, is required unless the user gives it a <code>default</code> or
-a <code>default_factory</code>.</p>
+<h3 id="identifiertrue-on-non-string-fields"><code>identifier=True</code> on other types than <code>str</code></h3>
+<p>An identifier can be a <code>str</code>, an <code>int</code> or a <code>uuid.UUID</code>. Protean raises
+<code>IncorrectUsageError</code> for any other type, and for <code>str | None</code>. An <code>auto()</code>
+field gets a <code>default_factory</code> that generates the identity. An identifier
+declared with <code>field(identifier=True)</code> is required, unless you give it a
+<code>default_factory</code>. It refuses a <code>default</code>.</p>
 <h3 id="mutable-defaults">Mutable defaults</h3>
-<p>A field function such as <code>List(default=[])</code> takes a mutable default. Protean
-converts a <code>list</code> or <code>dict</code> default to a <code>default_factory</code> that copies the
-given value. Each instance then gets its own list or dict.</p>
-<p>A field declared by its annotation gets a check at class creation instead.
-Protean raises <code>IncorrectUsageError</code> for a <code>list</code>, <code>dict</code> or <code>set</code> default,
+<p>Protean checks each default at class creation.
+It raises <code>IncorrectUsageError</code> for a <code>list</code>, <code>dict</code> or <code>set</code> default,
 for a function or class passed as the default, and for a default the field
 rejects. It covers the class's own annotations and two cases where the class
 takes a field from a base: an inherited field that gets a plain value with no
@@ -4274,34 +4150,21 @@ type check in six cases:</p>
 </ul>
 <p>In the first five cases, Pydantic validates the default when it builds an
 instance.</p>
-<h3 id="string-with-no-arguments"><code>String()</code> with no arguments</h3>
-<p>Returns a FieldSpec with <code>max_length=255</code>, <code>required=False</code>, no explicit
-default. Resolves to <code>Annotated[Optional[str], Field(default=None,
-max_length=255)]</code>. A bare <code>String()</code> is an optional string field with a
-max of 255 characters and a default of None.</p>
-<h3 id="distinguishing-text-from-string">Distinguishing Text from String</h3>
-<p><code>Text()</code> sets <code>field_kind="text"</code> in <code>json_schema_extra</code>. Both resolve to
-<code>str</code> at the Python/Pydantic level. The distinction exists for database
-adapters, VARCHAR vs TEXT/CLOB. Encoding it as metadata rather than a different
-Python type keeps the Pydantic model simple while giving adapters the
-information they need.</p>
-<h3 id="conflict-between-annotation-and-assignment">Conflict between annotation and assignment</h3>
-<p>If a field name has a field function in both positions, as in
-<code>name: String() = String(max_length=50)</code>, the assignment takes precedence.
-Protean emits a warning that names the field. A plain type annotation with a
-field function assignment, as in <code>name: str = String(max_length=50)</code>, declares
-the field once and emits no warning.</p>
+<h3 id="string-with-no-arguments"><code>str</code> with no <code>max_length</code></h3>
+<p>A bare <code>name: str</code> is a required field that refuses an empty string and sets no
+limit on length. Database adapters read <code>max_length</code> to size a column, so they
+give such a field a column type for text of any length, such as <code>TEXT</code> on MySQL.
+On an element that a database stores, an identifier, an indexed field and a
+unique field need a <code>max_length</code>. An <code>auto()</code> identifier on the <code>uuid</code> strategy
+needs none, because its text is a 36-character UUID.</p>
+<h3 id="conflict-between-annotation-and-assignment">A <code>field()</code> call with no annotation</h3>
+<p><code>name = field(max_length=50)</code> gives the metaclass rules and no type. Protean
+raises <code>IncorrectUsageError</code> and asks for the annotation.</p>
 <h3 id="from-__future__-import-annotations-pep-563"><code>from __future__ import annotations</code> (PEP 563)</h3>
 <p>When <code>from __future__ import annotations</code> is active, Python stores each
-annotation as a string, so <code>String(max_length=50)</code> becomes the string
-<code>"String(max_length=50)"</code>. Protean evaluates each string annotation on its own,
-against the class's module and the class body, before it resolves the fields.
-The string evaluates back to the FieldSpec, so annotation style works under
-deferred evaluation.</p>
-<p>An association field in the annotation position, such as
-<code>address: ValueObject(Address)</code>, stays a string. Protean looks for association
-fields among the annotations before it evaluates any string, so it does not
-find this one. Pydantic then raises <code>PydanticSchemaGenerationError</code>.</p>
+annotation as a string, so <code>str | None</code> becomes the string
+<code>"str | None"</code>. Protean evaluates each string annotation on its own,
+against the class's module and the class body, before it resolves the fields.</p>
 <p>A string that names a class declared later in the module does not evaluate
 when the class is built. A name local to the function that declares the class
 does not evaluate either, because the class's module does not hold it.
@@ -4317,36 +4180,21 @@ Pydantic element kinds carries it, and the base class that aggregates and entiti
 share carries its own. pyright reads the one on the metaclass for every kind. mypy
 reads the one on the base class for aggregates and entities, and the one on the
 metaclass for the other kinds.</p>
-<p>Because annotation-style fields place a <code>FieldSpec</code> instance (a function call
-like <code>String(max_length=100)</code>) in the annotation position, static type checkers
-that validate annotation forms may flag them. Pyright and Pylance, for example,
-report <code>reportInvalidTypeForm</code> errors since a FieldSpec is not a type in the
-traditional sense. It is a compile-time descriptor that the metaclass resolves
-before Pydantic ever sees the class.</p>
-<p>To suppress these errors, add a <code>pyrightconfig.json</code> at the project root:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"reportInvalidTypeForm"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
-<span class="p">}</span>
-</code></pre></div>
-<p>Projects scaffolded with <code>protean new</code> include this file automatically. If
-you are adding Protean to an existing project and your IDE shows type errors
-on field annotations, this is likely the fix.</p>
-<p>For <strong>mypy</strong> users, Protean ships an optional mypy plugin that resolves FieldSpec
-return types to their underlying Python types (<code>String → str</code>,
-<code>Integer → int</code>, etc.). Enable it in <code>pyproject.toml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[tool.mypy]</span>
-<span class="n">plugins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"protean.ext.mypy_plugin"</span><span class="p">]</span>
-</code></pre></div>
+<p>Protean also ships an optional mypy plugin. It adds the members that a class
+body does not state. See
+<a href="../../../reference/type-checking/">Type checking</a>.</p>
 <hr />
-<h2 id="association-fields-are-not-data-fields">Association fields are not data fields</h2>
-<p>Association fields (<code>HasOne</code>, <code>HasMany</code>) are not data fields. They declare
-relationships between domain elements. Protean resolves them in the repository
-layer and leaves them out of validation. The metaclass intercepts them, removes
-them from the class before Pydantic processes it, and stores them separately
-in <code>__protean_associations__</code>.</p>
-<p>This means associations do not appear in JSON Schema output. <code>to_dict()</code> still
-includes the values of <code>HasMany</code> and <code>HasOne</code> fields. Associations are
-resolved when aggregates are loaded from or persisted to a repository.</p>
+<h2 id="association-fields-are-not-data-fields">Child entity fields are not data fields</h2>
+<p>A field that holds child entities, such as <code>items: list[LineItem]</code> or
+<code>address: ShippingAddress | None</code>, is not a data field. It declares a
+relationship between an aggregate and its entities. The metaclass removes the
+field from the class before Pydantic processes it, and sets a descriptor under
+the same name. When the annotation names a class that is not defined yet, such as
+<code>list["LineItem"]</code>, <code>domain.init()</code> replaces the field. Protean runs the rules of
+the field, such as <code>max_length</code>, with the <code>@invariant.post</code> checks.</p>
+<p>This means child entity fields do not appear in JSON Schema output. <code>to_dict()</code>
+still includes their values. Protean loads and persists the children with their
+aggregate.</p>
 
 
 

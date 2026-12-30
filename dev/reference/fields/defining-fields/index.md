@@ -2,13 +2,60 @@
 
 Applies to: DDD · CQRS · Event Sourcing
 
-Protean supports three ways to define fields on domain elements. A class can mix the three. Choose the style that reads best for each field.
+You declare a field with a type annotation. `field()` sets its rules and its default. [`auto()`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#auto) declares a value that Protean generates, and `auto(identifier=True)` makes that value the identifier. [`timestamp()`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#timestamp) declares a time that Protean records.
 
 The field name `element_type` is reserved, because Protean stores the element's kind in the class attribute of that name. A domain element that declares a field named `element_type` raises `IncorrectUsageError` when Python creates the class. So does `class Memo(LabelMixin, Aggregate)` when `LabelMixin` declares the field.
 
-## Field-function annotation style
+## Annotations and `field()`
 
-A field function can stand in the place of the type, as in `description: String(required=True, max_length=200)`. The example declares that field and the others in the [plain type style](#plain-type-style):
+A field states its type as a plain Python annotation:
+
+```
+from datetime import date
+
+from protean import Aggregate, Domain
+from protean.fields import field
+
+domain = Domain()
+
+
+class Customer(Aggregate):
+    name: str = field()
+    born_on: date
+    nickname: str | None = None
+    loyalty_points: int = 0
+    tags: list[str] = field(default_factory=list)
+```
+
+Documentation generators, schema exporters, and IDE inspectors can discover fields declared this way.
+
+A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or `datetime` builds a field. So does a `list` or `set` of one of these types, or a `dict` with `str` keys and values of one of these types. `born_on: date` declares the same field as `born_on: date = field()`. A bare `int` or `float` field refuses `True` and `False`.
+
+A bare annotation of `time` or `bytes`, alone or in one of these collections, also builds a field. The `time` field [refuses a UTC offset](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#time-and-timedelta). The `bytes` field [reads base64 text](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#base64-text-for-bytes).
+
+A bare `str` field has no `max_length`, so it accepts text of any length.
+
+A `str` field that a database key covers needs a `max_length`. MySQL and SQL Server refuse a key over a whole string column that has no length, and MySQL counts four bytes for each character. Registration raises `IncorrectUsageError` for a `str` field with `unique=True` or `identifier=True` and no `max_length`, on a concrete aggregate, entity or projection. `Domain.init()` raises it for a `str` field with no `max_length` that an `Index` on such an element lists in `fields`, including a field that a plain mixin annotates. For a mixin field, declare the field on the element with `field(max_length=...)`. Declare the length with the rule:
+
+```
+# fragment
+class Product(Aggregate):
+    sku: str = field(identifier=True, max_length=13)
+    slug: str = field(unique=True, max_length=80)
+```
+
+The rule covers fields declared with a `str` annotation, with or without `field()` or `auto()`, and a `str` field with `choices`. The rule skips abstract elements, commands and events. The identifier of a cache-backed projection needs no `max_length` unless it sets `unique=True` or an `Index` lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid` strategy needs no `max_length`. `Domain.init()` checks each field again, after every alias and setting is in place.
+
+Protean stores a UUID it generates as text in a `VARCHAR(36)` column, so a value over 36 characters for that identifier raises `ValidationError`. On the `uuid` strategy, this applies to each identifier below when it has no `max_length`:
+
+- the added `id`, on the `string` identity type
+- an `auto()` identifier annotated `str`, on the `string` or `uuid` identity type
+
+A value that Protean loads from a database, a cache or a snapshot skips this check. So does an identifier that an `@apply` handler sets on its own aggregate or on a child of that aggregate. The constructor of a cache-backed projection runs the check too.
+
+On the `function` strategy with the `string` identity type, your identity function sets the length of each value. A concrete aggregate, entity or database-backed projection cannot rely on the added `id` there, and `Domain.init()` raises `ConfigurationError`. Declare the identifier with the longest length your function returns: `id: str = field(identifier=True, max_length=N, default_factory=...)`.
+
+`field()` sets the rules of a type, such as `max_length`, `min_value` and `choices`:
 
 ```
 from protean import Aggregate, Domain, Entity
@@ -28,84 +75,7 @@ class Order(Aggregate):
     items: list["LineItem"] = field(default_factory=list)
 ```
 
-The field-function annotation reads as a declaration ("description IS a String"). It fits domain modeling, where you state what something **is** instead of assigning it a value.
-
-## Assignment style
-
-A field function can also be the value of a class variable, as in `name = String(required=True, max_length=100)`. The example declares that field and the others in the [plain type style](#plain-type-style):
-
-```
-from protean import Aggregate, Domain, Entity
-from protean.fields import field
-
-domain = Domain()
-
-
-class InventoryManager(Entity, part_of="Warehouse"):
-    name: str | None = field(max_length=100, default=None)
-
-
-class Warehouse(Aggregate):
-    name: str = field(max_length=100)
-    capacity: int | None = field(min_value=0, default=None)
-    manager: "InventoryManager | None" = field(via="warehouse_ref", default=None)
-```
-
-The assignment style is familiar if you have used Django models or earlier versions of Protean. It reads as "name equals a String with max_length 100." The semantics are identical to annotation style. Both produce the same runtime behavior, validation, and persistence.
-
-## Plain type style
-
-A field can state its type as a plain Python annotation:
-
-```
-from datetime import date
-
-from protean import Aggregate, Domain
-from protean.fields import field
-
-domain = Domain()
-
-
-class Customer(Aggregate):
-    name: str = field()
-    born_on: date
-    nickname: str | None = None
-    loyalty_points: int = 0
-    tags: list[str] = field(default_factory=list)
-```
-
-This is the recommended style. Documentation generators, schema exporters, and IDE inspectors can discover fields declared this way.
-
-A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or `datetime` builds a field with the checks of the matching field function. So does a `list` or `set` of one of these types, or a `dict` with `str` keys and values of one of these types. `born_on: date` declares the same field as `born_on: Date(required=True)`. A bare `int` or `float` field refuses `True` and `False`.
-
-A bare annotation of `time` or `bytes`, alone or in one of these collections, also builds a field. The `time` field [refuses a UTC offset](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#time-and-timedelta). The `bytes` field [reads base64 text](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#base64-text-for-bytes).
-
-A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so `name: str` accepts a value that `name: String(required=True)` refuses.
-
-A `str` field that a database key covers needs a `max_length`. MySQL and SQL Server refuse a key over a whole string column that has no length, and MySQL counts four bytes for each character. Registration raises `IncorrectUsageError` for a `str` field with `unique=True` or `identifier=True` and no `max_length`, on a concrete aggregate, entity or projection. `Domain.init()` raises it for a `str` field with no `max_length` that an `Index` on such an element lists in `fields`, including a field that a plain mixin annotates. For a mixin field, declare the field on the element with `field(max_length=...)`. Declare the length with the rule:
-
-```
-# fragment
-class Product(Aggregate):
-    sku: str = field(identifier=True, max_length=13)
-    slug: str = field(unique=True, max_length=80)
-```
-
-The rule covers fields declared with a `str` annotation, with or without `field()` or `auto()`, and a `str` field with `choices`. `String()`, `Text()`, `Identifier()` and `Auto()` stay outside the rule. The rule skips abstract elements, commands and events. The identifier of a cache-backed projection needs no `max_length` unless it sets `unique=True` or an `Index` lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid` strategy needs no `max_length`. `Domain.init()` checks each field again, after every alias and setting is in place.
-
-Protean stores a UUID it generates as text in a `VARCHAR(36)` column, so a value over 36 characters for that identifier raises `ValidationError`. On the `uuid` strategy, this applies to each identifier below when it has no `max_length`:
-
-- the added `id`, on the `string` identity type
-- an `Auto()` or `Identifier()` identifier with no `default` or `default_factory`, on the `string` identity type
-- an `auto()` identifier annotated `str`, on the `string` or `uuid` identity type
-
-A value that Protean loads from a database, a cache or a snapshot skips this check. So does an identifier that an `@apply` handler sets on its own aggregate or on a child of that aggregate. The constructor of a cache-backed projection runs the check too.
-
-On the `function` strategy with the `string` identity type, your identity function sets the length of each value. A concrete aggregate, entity or database-backed projection cannot rely on the added `id` there, and `Domain.init()` raises `ConfigurationError`. Declare the identifier with the longest length your function returns: `id: str = field(identifier=True, max_length=N, default_factory=...)`.
-
-`field()` sets the rules of a plain type, such as `max_length`, `min_value` and `choices`. Use a field function for a field that needs an option `field()` does not take.
-
-A field is required unless it has a default:
+A field declared with a bare annotation or `field()` is required unless it has a default or sets [`init=False`](https://docs.proteanhq.com/dev/reference/fields/arguments/#init):
 
 - `name: str = field()` and `born_on: date` are required.
 - `nickname: str | None = None` is optional, and its value is `None` when the caller passes none.
@@ -133,10 +103,7 @@ The element class does not take the default or the options of a mixin's `field()
 
 - An element decorator, such as the aggregate decorator, turns a plain `class Memo(NoteMixin)` into the element. Protean drops the plain base classes, so `Memo` has no `note` field. Write `class Memo(NoteMixin, Aggregate)`.
 - The mixin's `field()` has no annotation, as in `note = field(default="hi")`. The element class then has no `note` field.
-- The element class assigns the same name a field function such as `String()`. The field function then declares the whole field. With `note = String(max_length=20)` on `Memo`, `Memo().note` is `None`.
 - A Pydantic model that is not a Protean element already inherits the mixin, and the element class inherits that model.
-- A plain mixin listed before it assigns the same name a field function with no annotation, such as `note = String()`. Creating the element without `note` then raises `ValidationError`.
-- An aggregate or an entity, or a base class it lists before the mixin, assigns the same name a `ValueObject(...)` field or an [association field](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md), with no annotation. That field replaces the mixin's. On any other element, give the `ValueObject(...)` field a different name.
 - The element class, or a base class listed before the mixin, has a property with the same name. Creating the element without `note` then raises `ValidationError`.
 
 Do not apply `@dataclass` to a mixin that holds a `field()`. A dataclass treats the field as one with no default. Python raises `TypeError` when a field with a default comes before it.
@@ -145,7 +112,6 @@ A mixin with no `field()` can come before a base element that has a field with t
 
 The rules skip a mixin field in these cases:
 
-- The mixin declares the field with a field function such as `String()`.
 - The element class, or a base class listed before the mixin, declares a field with the same name.
 - The field is the `id` of an aggregate, an entity or a projection, and the mixin's annotation has no value or a plain default. An `id` that the mixin declares with `field(identifier=True)` refuses `""`.
 - A Pydantic model that is not a Protean element already inherits the mixin, and the element class inherits that model.
@@ -155,11 +121,11 @@ Two declarations lift the rule for a field whose empty value is valid:
 - `caption: str = field(min_length=0)` accepts `""`, and `slots: list[str] = field(min_length=0)` accepts `[]`. The items of `slots` still refuse `""`.
 - `tags: list[str] = field(default_factory=list)` accepts `[]`.
 
-`addresses: list[Address] = field(default_factory=list)` declares a list of value objects that accepts `[]`. `items: list[OrderItem]` declares a list of child entities as a `HasMany` field. See [Child entity annotations](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations).
+`addresses: list[Address] = field(default_factory=list)` declares a list of value objects that accepts `[]`. `items: list[OrderItem]` declares a list of child entities. See [Child entity annotations](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations).
 
 An error that Pydantic reports on a list or set item names the item at the start of its message. A list item is named by its position, as in `item 1: String should have at least 1 character`. A set item is named by its value, as in `item '': String should have at least 1 character`. A dict value is named by its key, as in `item 'home': String should have at least 1 character`. A field validator's error, such as the boolean check on a `list[int]`, sits on the whole field and names no item.
 
-A `str` field with no `| None` and the default `""` raises `IncorrectUsageError` when Protean creates the class. Declare it as `nick: str = field(default="", min_length=0)`. A `str` field with no `| None` and no `min_length` raises the same error when it declares `max_length=0` or the choice `""`. A `list`, `set` or `dict` field with no default and no `min_length` raises it when it declares `max_length=0`. A field function such as `String()` keeps its own rule: it refuses `""` only with `required=True`.
+A `str` field with no `| None` and the default `""` raises `IncorrectUsageError` when Protean creates the class. Declare it as `nick: str = field(default="", min_length=0)`. A `str` field with no `| None` and no `min_length` raises the same error when it declares `max_length=0` or the choice `""`. A `list`, `set` or `dict` field with no default and no `min_length` raises it when it declares `max_length=0`.
 
 `field()` takes two keyword arguments for the default:
 
@@ -179,7 +145,6 @@ Protean raises `IncorrectUsageError` when `field()` sits on:
 - an aggregate class, alone or in a `list`, `dict`, `tuple` or `set`,
 - an entity class on any element other than an aggregate or entity,
 - an entity class on an aggregate or entity in a form other than `list[Child]`, `Child` or `Child | None` in the field's own annotation, such as a shared type,
-- an annotation that is itself a field declaration, such as `orders: HasMany("Order")`,
 - a name that starts with `_`.
 
 On an aggregate or entity, `field()` on `list[Child]`, `Child` or `Child | None` declares a child entity field. See [Child entity annotations](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations).
@@ -259,8 +224,6 @@ A shared type can be built from another shared type, as `WorkEmail` is built fro
 
 These options describe one field, so only the field's own `field()` sets them: `identifier`, `unique`, `transitions`, `frozen`, `init`, `renamed_from`, `deprecated`, `default`, `default_factory` and `via`. A shared type whose `field()` passes one of them raises `IncorrectUsageError`, also when it passes the option's default value, as in `field(init=True)`. The message names the field, the shared type and the option. A shared type holds at most one `field()` call.
 
-A field that a field function declares, such as `buyer_email: Email = String()`, takes no options from its shared type. When the shared type holds a `field()` call, Protean raises `IncorrectUsageError`. When it holds none, as `type CustomerId = str` does, the field builds from its field function, and its `FieldSpec` holds `None` in `shared_type`.
-
 ### `field()` inside `Annotated` on a field
 
 `field()` declares a shared type only inside a `type` statement. A field annotated `Annotated[str, field(max_length=8)]` raises `IncorrectUsageError`. So does an alias assigned with `=`, such as `OrderId = Annotated[str, field(max_length=8)]`, and a `field()` call inside the item of a collection. The message gives the two forms to write: the plain type with `= field(...)` after it, or a `type` statement.
@@ -285,17 +248,10 @@ Each of these types is also legal as `T | None`. `Optional[int]` reads as `int |
 A free-form JSON field holds any JSON value:
 
 ```
-from typing import Any
-
-from protean import Aggregate, Domain
-from protean.fields import field
-
-domain = Domain()
-
-
-class Metric(Aggregate):
-    name: str = field(max_length=100)
-    score: float = 0.0
+class Product(Aggregate):
+    name: str = field(max_length=50)
+    price: float | None = field(min_value=0, default=None)
+    stock: int = field(default=0)
     metadata: dict[str, Any] = field(default_factory=dict)
 ```
 
@@ -327,7 +283,7 @@ Protean raises `IncorrectUsageError` for any other annotation. The message names
 | a plain class                                                                                                                                                      | a value object, or the class with [`field(converter=..., serializer=...)`](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#converter-and-serializer) |
 | a generic `type` statement alias, such as `type Many[T] = list[T]`                                                                                                 | the alias's value, written on the field                                                                                                                             |
 | a shared type in another position, such as \`list\[Email                                                                                                           | None\]\`                                                                                                                                                            |
-| `Annotated[T, ...]` on a legal type `T`, with any metadata such as a Pydantic `Field(...)`, a constrained type such as `conint(gt=0)`, or a `= Field(...)` default | the plain type with `field(...)`, or a field function such as `String(max_length=50)`                                                                               |
+| `Annotated[T, ...]` on a legal type `T`, with any metadata such as a Pydantic `Field(...)`, a constrained type such as `conint(gt=0)`, or a `= Field(...)` default | the plain type with `field(...)`                                                                                                                                    |
 | a collection inside a collection                                                                                                                                   | a value object                                                                                                                                                      |
 | `dict[int, T]`                                                                                                                                                     | `dict[str, T]`                                                                                                                                                      |
 | `set[LineItem]` or `dict[str, LineItem]` with a child entity `LineItem`                                                                                            | `list[LineItem]`                                                                                                                                                    |
@@ -340,7 +296,7 @@ Protean raises `IncorrectUsageError` for any other annotation. The message names
 | `Self` or another `typing` special form                                                                                                                            | the type the field holds                                                                                                                                            |
 | an Enum with no members, or whose values are not all `str` or all `int`, such as `float` values or a mix of `str` and `int`                                        | an Enum whose values are all `str` or all `int`                                                                                                                     |
 
-Protean checks the annotations a class declares. It also checks the annotations of a base class that is not a Pydantic model, such as a mixin, and the message then names the mixin. For a field that the mixin declares with `field()`, the message names the element class. The check skips a name that starts with `_`, a `ClassVar`, a field function such as `String()`, an association such as `ValueObject(Money)`, and a string annotation that names a class Protean cannot find yet. `domain.init()` checks that annotation once it resolves the name. It also skips the `id` field that Protean adds, and the classes that Protean builds itself, such as a fact event.
+Protean checks the annotations a class declares. It also checks the annotations of a base class that is not a Pydantic model, such as a mixin, and the message then names the mixin. For a field that the mixin declares with `field()`, the message names the element class. The check skips a name that starts with `_`, a `ClassVar`, and a string annotation that names a class Protean cannot find yet. `domain.init()` checks that annotation once it resolves the name. It also skips the `id` field that Protean adds, and the classes that Protean builds itself, such as a fact event.
 
 ## Enum and UUID fields
 
@@ -453,7 +409,7 @@ These changes leave an old computed value in the database until the next save th
 - A save writes the row of a child entity only when a field of that child changes. A change to its parent or to an entity below it does not count.
 - SQLite, MySQL, MariaDB and SQL Server store a `list`, `set` or `dict` of value objects as JSON that includes their computed values. After an edit to the method's code, an `exact` or `in` filter on the collection misses the rows saved before the edit.
 
-The method takes `self` alone and has a return annotation, which is a [legal field type](#legal-field-types). Protean does not convert the returned value to that type. `sum()` over no items returns the `int` `0`, so pass a start value, as in `sum(prices, Decimal(0))`. A fact event and a value object class from `value_object_from_entity()` hold each returned `datetime` in UTC and read a naive one as UTC. The aggregate or entity keeps it as returned.
+The method takes `self` alone and has a return annotation, which is a [legal field type](#legal-field-types). Protean does not convert the returned value to that type. `sum()` over no items returns the `int` `0`, so pass a start value, as in `sum(prices, Decimal(0))`. A fact event holds each returned `datetime` in UTC and reads a naive one as UTC. The aggregate or entity keeps it as returned.
 
 MySQL, MariaDB and SQL Server refuse a `Decimal` column with no `precision` and `scale`. On these databases, return a [shared type](#shared-field-types) that sets both: `type Amount = Annotated[Decimal, field(precision=19, scale=4)]`.
 
@@ -481,51 +437,9 @@ A subclass can override a `@computed` method. A plain mixin can declare one for 
 
 ______________________________________________________________________
 
-## Mixing styles
-
-All three styles can coexist in a single class, and Protean processes each field according to its form. The example uses the plain type style for every field:
-
-```
-from typing import Any
-
-from protean import Aggregate, Domain
-from protean.fields import field
-
-domain = Domain()
-
-
-class Product(Aggregate):
-    # Text with a length rule
-    name: str = field(max_length=50)
-    sku: str | None = field(max_length=20, unique=True, default=None)
-
-    # A number rule and a plain default
-    price: float | None = field(min_value=0, default=None)
-    in_stock: bool = True
-
-    # Free-form JSON
-    metadata: dict[str, Any] = field(default_factory=dict)
-```
-
-A field function behaves the same in the annotation style and the assignment style. A plain type carries only the checks listed in [Plain type style](#plain-type-style).
-
-______________________________________________________________________
-
-## Which style should I use?
-
-| Style                         | Best for                                                       | Example                             |
-| ----------------------------- | -------------------------------------------------------------- | ----------------------------------- |
-| **Field-function annotation** | Fields that need field-function options in annotation position | `name: String(max_length=100)`      |
-| **Field-function assignment** | Teams familiar with Django-style models                        | `name = String(max_length=100)`     |
-| **Plain type**                | Most fields                                                    | `name: str = field(max_length=100)` |
-
-**Recommendation:** Use plain type style as your default. Use a field function when you need an option that `field()` does not take.
-
-______________________________________________________________________
-
 ## Deferred annotations
 
-Every style works for a field that a field function or `field()` declares in a module that uses `from __future__ import annotations`:
+A bare annotation and a `field()`, `auto()` or `timestamp()` call work the same way in a module that uses `from __future__ import annotations`:
 
 ```
 from __future__ import annotations
@@ -549,19 +463,10 @@ Under this import, Python stores each annotation as a string. Protean evaluates 
 
 Protean checks a string annotation against the [legal field types](#legal-field-types) once the string evaluates. So `tuple[int, int]` raises under this import as it does without it.
 
-An association field such as `ValueObject(...)`, `HasOne(...)` or `HasMany(...)` stays a string in the annotation position under this import, and Pydantic raises `PydanticSchemaGenerationError`. Assign an association field, as in `address = ValueObject(Address)`, in such a module.
-
 ______________________________________________________________________
 
 ## How it works
 
-Protean's field functions (`String`, `Integer`, `Float`, etc.) each return a `FieldSpec` object that carries the base Python type, constraints, and metadata. A plain type annotation from the list in [Plain type style](#plain-type-style) also gets a `FieldSpec`, with the checks of the matching field function. That spec sets no `max_length` on a `str`. During class creation, the metaclass resolves every `FieldSpec` into standard Pydantic type annotations.
+Protean reads each annotation and its `field()` call into a `FieldSpec` object. The `FieldSpec` carries the base Python type, the constraints and the metadata. During class creation, the metaclass resolves every `FieldSpec` into standard Pydantic type annotations. A field for a child entity becomes an association instead, and Protean loads and saves its entities with the parent.
 
-A field function gives the same field in the annotation style and the assignment style:
-
-- **Validation** applies the same checks. `String(max_length=50)` enforces the same length limit whether written as an annotation or an assignment.
-- **Serialization** (`to_dict()`, JSON export) produces the same output.
-- **Persistence** stores and retrieves the same data.
-- **JSON Schema** generation includes the same constraints.
-
-For a deeper look at the resolution process and the design reasoning behind supporting multiple styles, see the [Field system internals](https://docs.proteanhq.com/dev/concepts/internals/field-system/index.md).
+For a deeper look at the resolution process, see the [Field system internals](https://docs.proteanhq.com/dev/concepts/internals/field-system/index.md).

@@ -8,7 +8,7 @@ These tests require no infrastructure and run entirely in-memory, making them th
 
 Don't Test What Protean Guarantees
 
-Protean already guarantees that fields work correctly, `required=True` raises validation errors, `max_length` is enforced, `default` values are applied, value objects are immutable and compared by value, and events are dispatched in order. You do not need to write tests for these behaviors. Focus your tests on logic **you** wrote: custom methods, state transitions, invariants, and domain rules.
+Protean already guarantees that fields work correctly, a missing required field raises a validation error, `max_length` is enforced, `default` values are applied, value objects are immutable and compared by value, and events are dispatched in order. You do not need to write tests for these behaviors. Focus your tests on logic **you** wrote: custom methods, state transitions, invariants, and domain rules.
 
 ## Test Setup
 

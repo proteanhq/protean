@@ -5062,7 +5062,7 @@ processing live commands or being reconstructed from stored events.</p>
   <code>IncorrectUsageError</code>, on the aggregate and on each of its entities. So does
   an in-place change to a list, dict or set field, such as <code>append()</code> or
   <code>add()</code>. An <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> call outside a handler
-  raises it too, and so does a list call that changes a <code>HasMany</code> field.</li>
+  raises it too, and so does a list call that changes a <code>list[Child]</code> field.</li>
 <li><code>raise_()</code> wraps the <code>@apply</code> call inside <code>atomic_change()</code>, so
   <strong>invariants are checked</strong> before and after the state change.</li>
 <li>Every event raised <strong>must</strong> have a corresponding <code>@apply</code> handler.
@@ -5117,15 +5117,16 @@ with new events, however many events the save holds.</p>
 <li>a new aggregate</li>
 <li>a change to the aggregate's own fields</li>
 <li>a change to the fields of a child entity</li>
-<li>a <code>HasOne</code> child that is set, replaced or cleared</li>
-<li>a <code>HasMany</code> child that is added or removed, or a new list assigned to the field</li>
+<li>a single child entity that is set, replaced or cleared</li>
+<li>a child entity that is added to a list or removed from it, or a new list assigned to
+  the field</li>
 </ul>
 <p>A change to a child counts at any depth. A save that holds several of these
 changes raises one fact event. A save with none of them raises no fact event,
 unless an earlier <code>add()</code> of the same object stored the aggregate's row and failed
 before it raised the fact event.</p>
 <p>The repository raises the event after it saves the child entities. The event
-holds the same <code>auto_now</code>, <code>auto_now_add</code> and <code>timestamp(on="save")</code> values for
+holds the same <code>timestamp()</code> values for
 each child as the stored rows.</p>
 <p>The event name has the format <code>&lt;AggregateName&gt;FactEvent</code>. The stream name is
 <code>&lt;stream_category&gt;-fact-&lt;aggregate_id&gt;</code>, where <code>stream_category</code> is the

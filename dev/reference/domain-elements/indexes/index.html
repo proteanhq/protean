@@ -6156,7 +6156,7 @@ records why element options are class keywords.</p>
 <td>The field name, such as <code>status</code></td>
 </tr>
 <tr>
-<td>A <code>Reference</code>, or the link to a parent</td>
+<td>The link to a parent</td>
 <td>The link, such as <code>order_id</code></td>
 </tr>
 <tr>
@@ -6361,8 +6361,8 @@ on a <code>RawIndex</code> in its <code>indexes</code>. <code>Domain.init()</cod
 declarations after reference resolution, and raises <code>IncorrectUsageError</code> on:</p>
 <ul>
 <li>a name in <code>fields</code>, <code>include</code> or <code>where</code> that no query on the element can use.
-  A stored name such as <code>address_city</code>, a whole value object field and a
-  <code>Reference</code> field are such names, and the message gives the name to use.
+  A stored name such as <code>address_city</code>, a whole value object field and the
+  parent object, such as <code>order</code>, are such names, and the message gives the name to use.
   For a column name that only a database model sets, the message lists the names
   a query can use;</li>
 <li>on a concrete element, a key field in <code>fields</code> annotated <code>str</code> with no

@@ -6507,17 +6507,17 @@ aggregate. Each Protean field type is mapped to an appropriate
 </thead>
 <tbody>
 <tr>
-<td><code>String</code>, <code>Text</code> or annotated <code>str</code> with <code>max_length</code> up to 8191</td>
+<td><code>str</code> with <code>max_length</code> up to 8191</td>
 <td><code>keyword</code></td>
 <td>Exact match, sortable, aggregatable</td>
 </tr>
 <tr>
-<td><code>String</code>, <code>Text</code> or annotated <code>str</code> with no <code>max_length</code> or one over 8191</td>
+<td><code>str</code> with no <code>max_length</code> or one over 8191</td>
 <td><code>text</code> with a <code>wildcard</code> sub-field named <code>keyword</code></td>
-<td>Holds a value of any length. A field with <code>choices</code> maps to <code>keyword</code></td>
+<td>Holds a value of any length. A field with <code>choices</code>, or declared with <code>auto()</code>, maps to <code>keyword</code></td>
 </tr>
 <tr>
-<td><code>Identifier</code> / <code>Auto</code></td>
+<td>An identifier annotated <code>str</code>, <code>int</code> or <code>uuid.UUID</code></td>
 <td><code>keyword</code></td>
 <td>Identity fields</td>
 </tr>
@@ -6542,12 +6542,12 @@ aggregate. Each Protean field type is mapped to an appropriate
 <td>Holds the lowercase hyphenated text</td>
 </tr>
 <tr>
-<td><code>Integer</code></td>
+<td><code>int</code></td>
 <td><code>integer</code></td>
 <td></td>
 </tr>
 <tr>
-<td><code>Float</code></td>
+<td><code>float</code></td>
 <td><code>float</code></td>
 <td></td>
 </tr>
@@ -6557,49 +6557,44 @@ aggregate. Each Protean field type is mapped to an appropriate
 <td>Holds the exact value as text, with no trailing zeros after the point and no exponent, such as <code>1.1</code> for <code>1.10</code></td>
 </tr>
 <tr>
-<td><code>Boolean</code></td>
+<td><code>bool</code></td>
 <td><code>boolean</code></td>
 <td></td>
 </tr>
 <tr>
-<td><code>DateTime</code></td>
+<td><code>datetime.datetime</code></td>
 <td><code>date</code></td>
 <td></td>
 </tr>
 <tr>
-<td><code>Date</code></td>
+<td><code>datetime.date</code></td>
 <td><code>date</code></td>
 <td></td>
 </tr>
 <tr>
-<td>annotated <code>datetime.time</code></td>
+<td><code>datetime.time</code></td>
 <td><code>keyword</code></td>
 <td>Holds the ISO 8601 text, such as <code>09:30:00</code></td>
 </tr>
 <tr>
-<td>annotated <code>datetime.timedelta</code></td>
+<td><code>datetime.timedelta</code></td>
 <td><code>long</code></td>
 <td>Holds the whole number of microseconds</td>
 </tr>
 <tr>
-<td><code>List</code>, annotated <code>list[T]</code> or <code>set[T]</code>, with <code>str</code>, <code>uuid.UUID</code>, <code>str</code>-valued Enum or <code>str</code> choice items</td>
+<td><code>list[T]</code> or <code>set[T]</code>, with <code>str</code>, <code>uuid.UUID</code>, <code>str</code>-valued Enum or <code>str</code> choice items</td>
 <td><code>text</code> with a <code>wildcard</code> sub-field named <code>keyword</code></td>
 <td><code>contains</code> reads the sub-field and matches an item of any length. The document holds a set as a list</td>
 </tr>
 <tr>
-<td>Any other <code>List</code>, <code>list[T]</code> or <code>set[T]</code></td>
+<td>Any other <code>list[T]</code> or <code>set[T]</code>, such as a list of value objects</td>
 <td><em>(dynamic)</em></td>
 <td>Uses ES dynamic mapping. The document holds a set as a list</td>
 </tr>
 <tr>
-<td><code>Dict</code> or annotated <code>dict</code></td>
+<td><code>dict[str, T]</code></td>
 <td><em>(dynamic)</em></td>
 <td>Uses ES dynamic mapping</td>
-</tr>
-<tr>
-<td><code>ValueObjectList</code></td>
-<td><code>nested</code></td>
-<td>Nested objects</td>
 </tr>
 </tbody>
 </table>
@@ -6607,14 +6602,12 @@ aggregate. Each Protean field type is mapped to an appropriate
 supports exact matching, sorting and aggregations. Elasticsearch refuses a
 <code>keyword</code> value over 32766 bytes, and 8191 characters is the longest string
 that always fits in UTF-8.</p>
-<p>A string field with no <code>max_length</code>, or a <code>max_length</code> over 8191, maps to
-<code>text</code> with a <code>wildcard</code> sub-field named <code>keyword</code>. This covers <code>Text()</code>,
-<code>String(max_length=None)</code> and an annotated <code>str</code> with no <code>max_length</code>. The
-<code>wildcard</code> sub-field holds a value of any length. Every lookup on the field
-reads the sub-field, except <code>isnull</code>. An <code>order_by</code> on the field sorts by the
-sub-field, in code point order, as <code>keyword</code> does. Identifier fields always map to <code>keyword</code>. A string field with <code>choices</code>,
-such as <code>Text(choices=...)</code> or a <code>Status</code> over an Enum with <code>str</code> values, also
-maps to <code>keyword</code>.</p>
+<p>A string field with no <code>max_length</code>, or a <code>max_length</code> over 8191, maps to <code>text</code>
+with a <code>wildcard</code> sub-field named <code>keyword</code>. The <code>wildcard</code> sub-field holds a
+value of any length. Every lookup on the field reads the sub-field, except
+<code>isnull</code>. An <code>order_by</code> on the field sorts by the sub-field, in code point
+order, as <code>keyword</code> does. Identifier fields and <code>str</code> fields declared with <code>auto()</code> always map to <code>keyword</code>. A string
+field with <code>choices</code> and an Enum field with <code>str</code> values also map to <code>keyword</code>.</p>
 <p>On a list or set field that maps to <code>text</code>, <code>contains</code> reads the <code>wildcard</code>
 sub-field and compares whole items. <code>exact</code> and <code>in</code>
 <a href="#limitations">raise an error</a>. Every other lookup, and <code>order_by</code>, reads the
@@ -6633,10 +6626,10 @@ words:</p>
 <code>Keyword()</code> in a <a href="#custom-elasticsearch-model">custom model</a>. A save then raises
 <code>DatabaseError</code> for an item over 32766 bytes.</p>
 <p>A <code>list</code>, <code>set</code> or <code>dict</code> of <code>Decimal</code> holds the same text for each value. A
-saved <code>Decimal("1.10")</code> loads as <code>Decimal("1.1")</code>. The two are equal. An untyped
-<code>List()</code> loads the text <code>"1.1"</code> as a <code>str</code>. When you load an aggregate, a field
-with <code>choices</code> holds the choice as you declared it, such as <code>Decimal("1.50")</code>.
-<code>only()</code> returns <code>Decimal("1.5")</code> for the same choice.</p>
+saved <code>Decimal("1.10")</code> loads as <code>Decimal("1.1")</code>. The two are equal. When you
+load an aggregate, a field with <code>choices</code> holds the choice as you declared it,
+such as <code>Decimal("1.50")</code>. <code>only()</code> returns <code>Decimal("1.5")</code> for the same
+choice.</p>
 <p>A value object inside a list, a set, a dict or another value object is stored as
 a JSON object. A <code>Decimal</code> in that object keeps the text of <code>str()</code>, such as
 <code>1.10</code> or <code>1E+25</code>, and loads as you saved it.</p>
@@ -6665,9 +6658,6 @@ a JSON object. A <code>Decimal</code> in that object keeps the text of <code>str
   32766 characters, such as <code>1E+40000</code>. A filter raises it for the same
   value. A value object stored as a JSON object accepts the value and holds the
   text <code>1E+40000</code>.</li>
-<li>A <code>Decimal</code> identifier is also the document id, which Elasticsearch limits to
-  512 bytes. A save raises <code>DatabaseError</code> for a longer text, such as the one for
-  <code>1E-600</code>.</li>
 </ul>
 <p>Documents saved before 0.19 hold JSON numbers.
 <a href="../../../migration/v0-19/#elasticsearch-stores-a-decimal-as-exact-text">Save them again</a>

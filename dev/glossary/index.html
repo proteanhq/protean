@@ -3743,22 +3743,22 @@ reaches a terminal state. In Protean, process managers are declared as a subclas
 <hr />
 <h2 id="fields-data">Fields &amp; Data</h2>
 <h3 id="association-field">Association Field</h3>
-<p>A field type that defines a relationship between domain elements. Protean provides three association field types: <code>HasOne</code> for one-to-one relationships, <code>HasMany</code> for one-to-many relationships, and <code>Reference</code> for establishing the inverse relationship from a child entity back to its parent aggregate.</p>
+<p>A field type that defines a relationship between domain elements. An aggregate declares one with a type annotation: <code>list[Child]</code> for a one-to-many relationship and <code>Child | None</code> for a one-to-one relationship. Protean adds the inverse relationship, from a child entity back to its parent aggregate.</p>
 <p><a href="../reference/fields/association-fields/">Learn more →</a> | <strong>See also</strong>: <a href="#field">Field</a>, <a href="#shadow-field">Shadow Field</a></p>
 <h3 id="container-field">Container Field</h3>
-<p>A field type that holds multiple or composite values. Protean provides <code>List</code> for ordered collections, <code>Dict</code> for key-value mappings, and <code>ValueObject</code> for embedding a value object directly within an entity or aggregate.</p>
+<p>A field type that holds multiple or composite values. You annotate a field with <code>list[T]</code> for an ordered collection, <code>set[T]</code> for unique items, <code>dict[str, T]</code> for a key-value mapping, or a value object class to embed a value object directly within an entity or aggregate.</p>
 <p><a href="../reference/fields/container-fields/">Learn more →</a> | <strong>See also</strong>: <a href="#field">Field</a>, <a href="#value-object">Value Object</a></p>
 <h3 id="field">Field</h3>
-<p>The fundamental building block for defining the structure and data types of domain elements. Fields are implemented as Python descriptors and handle type validation, constraints, and defaults. Protean provides simple fields (String, Integer, Float, Boolean, Date, DateTime, etc.), container fields, and association fields.</p>
+<p>The fundamental building block for defining the structure and data types of domain elements. Fields handle type validation, constraints, and defaults. Protean provides simple fields (<code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>datetime.date</code>, <code>datetime.datetime</code>, etc.), container fields, and association fields.</p>
 <p><a href="../reference/fields/">Learn more →</a> | <strong>See also</strong>: <a href="#simple-field">Simple Field</a>, <a href="#container-field">Container Field</a>, <a href="#association-field">Association Field</a></p>
 <h3 id="identity">Identity</h3>
 <p>A unique identifier that distinguishes one entity or aggregate instance from all others. In Protean, identity can be configured through identity strategies (<code>uuid</code>, <code>function</code>), identity types (<code>string</code>, <code>integer</code>, <code>uuid</code>), and custom identifier fields.</p>
 <p><a href="../reference/domain-elements/identity/">Learn more →</a> | <strong>See also</strong>: <a href="#entity">Entity</a>, <a href="#aggregate">Aggregate</a></p>
 <h3 id="shadow-field">Shadow Field</h3>
-<p>A field that Protean adds to store the identifier (the foreign key) of a <code>Reference</code>, such as <code>order_id</code> for the <code>order</code> of a child entity. When the child declares the field that <code>via</code> names, the <code>Reference</code> stores the identifier in that declared field, and that link has no shadow field.</p>
+<p>A field that Protean adds to store the identifier (the foreign key) of a child entity's parent, such as <code>order_id</code> for the <code>order</code> of a child entity. <code>via</code> on the parent's field gives the link another name. Each inner field of an embedded value object also has a shadow field, which names its column.</p>
 <p><a href="../guides/domain-definition/relationships/">Learn more →</a> | <strong>See also</strong>: <a href="#association-field">Association Field</a>, <a href="#identity">Identity</a></p>
 <h3 id="simple-field">Simple Field</h3>
-<p>A basic field type for scalar data values. Protean's simple fields include <code>String</code>, <code>Text</code>, <code>Integer</code>, <code>Float</code>, <code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Auto</code> (auto-generated identities), and <code>Identifier</code> (explicit identity fields).</p>
+<p>A basic field type for scalar data values. You annotate one with a type such as <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>datetime.date</code> or <code>datetime.datetime</code>. <code>auto(identifier=True)</code> declares an identity that Protean generates, and <code>field(identifier=True)</code> declares an identity that you supply.</p>
 <p><a href="../reference/fields/simple-fields/">Learn more →</a> | <strong>See also</strong>: <a href="#field">Field</a>, <a href="#identity">Identity</a></p>
 <h3 id="validation">Validation</h3>
 <p>The process of ensuring data conforms to defined constraints and business rules. Protean supports field-level validation (type checks, required fields, max length, allowed values) and domain-level validation through invariants. Custom validators can be attached to individual fields for domain-specific constraints.</p>

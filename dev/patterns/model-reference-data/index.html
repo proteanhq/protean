@@ -3530,13 +3530,14 @@ statuses, product categories, tax codes, units of measure. Developers used to
 database-first design often store all of it in one shared table:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">MasterData</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">master_id</span><span class="p">:</span> <span class="n">Auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">category</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>      <span class="c1"># "CURRENCY", "ORDER_STATUS", "COUNTRY"</span>
-    <span class="n">code</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>          <span class="c1"># "USD", "SHIPPED", "IN"</span>
-    <span class="n">label</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>         <span class="c1"># "US Dollar", "Shipped", "India"</span>
-    <span class="n">sort_order</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-    <span class="n">active</span><span class="p">:</span> <span class="n">Boolean</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">extra</span><span class="p">:</span> <span class="n">Dict</span><span class="p">()</span>                        <span class="c1"># a grab-bag for the fields that don't fit</span>
+    <span class="n">master_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">category</span><span class="p">:</span> <span class="nb">str</span>  <span class="c1"># "CURRENCY", "ORDER_STATUS", "COUNTRY"</span>
+    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span>      <span class="c1"># "USD", "SHIPPED", "IN"</span>
+    <span class="n">label</span><span class="p">:</span> <span class="nb">str</span>     <span class="c1"># "US Dollar", "Shipped", "India"</span>
+    <span class="n">sort_order</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">active</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="c1"># a grab-bag for the fields that don't fit</span>
+    <span class="n">extra</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
 </code></pre></div>
 <p>One table, every lookup. It feels economical. Over time, it causes
 these problems:</p>
@@ -3597,14 +3598,14 @@ runtime?</strong></p>
   order statuses, units of measure              currencies, countries, tax codes
   ────────────────────────────────             ──────────────────────────────────
   Enumeration value object                      Aggregate keyed by `code`
-  or String(choices=[...])                      + repository + (optional) cache
+  or a str field with choices                   + repository + (optional) cache
   No persistence                                Persisted, queryable, evolvable
 </code></pre></div>
 <ul>
 <li>
 <p><strong>Closed and static</strong>: The values are part of the model's vocabulary and
-  rarely change. Encode them in the type system: a <code>String(choices=[...])</code>
-  constraint for a bare code, or an <strong>enumeration value object</strong> when the value
+  rarely change. Encode them in the type system: a <code>str</code> field with <code>choices</code>
+  for a bare code, or an <strong>enumeration value object</strong> when the value
   carries a label or behavior.</p>
 </li>
 <li>
@@ -3639,8 +3640,9 @@ object with a frozen registry. It is immutable, equality-by-value, and carries
 no identity, exactly what reference data is.</p>
 <h3 id="aggregates-keyed-by-a-natural-code">Aggregates keyed by a natural code</h3>
 <p>Protean aggregates take a single surrogate identity, and that identity can be
-the natural <code>code</code> itself via <code>String(identifier=True)</code>. Editable reference
-data becomes an ordinary aggregate with an ordinary repository, with no special
+the natural <code>code</code> itself, declared as
+<code>code: str = field(identifier=True, max_length=3)</code>. Editable reference data
+becomes an ordinary aggregate with an ordinary repository, with no special
 machinery.</p>
 <h3 id="custom-repositories-for-all-of-a-kind">Custom repositories for "all of a kind"</h3>
 <p>A method on <code>class CurrencyRepository(Repository, part_of=Currency):</code> expresses
@@ -3880,10 +3882,10 @@ the domain model.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: the storage shape becomes a domain concept</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">MasterData</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">master_id</span><span class="p">:</span> <span class="n">Auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">category</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
-    <span class="n">code</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
-    <span class="n">label</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">master_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">category</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">label</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <p>This is the One True Lookup Table, declared as <code>class MasterData(Aggregate):</code>.
 <code>MasterData</code> is not a concept anyone in the business talks about; <code>Currency</code>
@@ -3892,8 +3894,8 @@ and <code>Country</code> are. Model the concepts, not the table.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: leaking the storage discriminator into the model</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Currency</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">code</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">category</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"CURRENCY"</span><span class="p">)</span>   <span class="c1"># why does a Currency know this?</span>
+    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="n">category</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"CURRENCY"</span>  <span class="c1"># why does a Currency know this?</span>
 </code></pre></div>
 <p>A <code>Currency</code> is always a currency. A <code>category</code> field that exists only to
 distinguish rows in a shared table brings a persistence concern into
@@ -3924,7 +3926,7 @@ its own, and a missing currency is obvious instead of a dangling integer.</p>
 <li>
 <p><strong>Trivial flags don't need a type</strong>: A two- or three-value set with no label
   and no behavior (<code>"draft" | "active" | "archived"</code>) is well served by a bare
-  <code>String(choices=[...])</code>. Promoting it to a value object adds ceremony without
+  <code>str</code> field with <code>choices</code>. Promoting it to a value object adds ceremony without
   benefit.</p>
 </li>
 <li>
@@ -3954,7 +3956,7 @@ its own, and a missing currency is obvious instead of a dangling integer.</p>
 <tbody>
 <tr>
 <td>Bare closed code</td>
-<td><code>String(choices=[...])</code></td>
+<td><code>str</code> field with <code>choices</code></td>
 <td>None</td>
 <td>Field constraint</td>
 </tr>

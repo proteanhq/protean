@@ -1502,19 +1502,19 @@
   <a href="#valueobject" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ValueObject
+        Value objects
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="ValueObject">
+    <nav class="md-nav" aria-label="Value objects">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#annotation-form" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Annotation form
+        Values, columns and options
       
     </span>
   </a>
@@ -1530,7 +1530,7 @@
   <a href="#valueobjectfromentity" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ValueObjectFromEntity
+        A value object that carries an entity's fields
       
     </span>
   </a>
@@ -1541,12 +1541,12 @@
   <a href="#list" class="md-nav__link">
     <span class="md-ellipsis">
       
-        List
+        list
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="List">
+    <nav class="md-nav" aria-label="list">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1602,12 +1602,12 @@
   <a href="#dict" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Dict
+        dict
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Dict">
+    <nav class="md-nav" aria-label="dict">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -5952,19 +5952,19 @@
   <a href="#valueobject" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ValueObject
+        Value objects
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="ValueObject">
+    <nav class="md-nav" aria-label="Value objects">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#annotation-form" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Annotation form
+        Values, columns and options
       
     </span>
   </a>
@@ -5980,7 +5980,7 @@
   <a href="#valueobjectfromentity" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ValueObjectFromEntity
+        A value object that carries an entity's fields
       
     </span>
   </a>
@@ -5991,12 +5991,12 @@
   <a href="#list" class="md-nav__link">
     <span class="md-ellipsis">
       
-        List
+        list
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="List">
+    <nav class="md-nav" aria-label="list">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -6052,12 +6052,12 @@
   <a href="#dict" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Dict
+        dict
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Dict">
+    <nav class="md-nav" aria-label="dict">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -6149,15 +6149,10 @@
 <div class="admonition abstract">
 <p class="admonition-title">Applies to: DDD · CQRS · Event Sourcing</p>
 </div>
-<h2 id="valueobject"><code>ValueObject</code></h2>
-<p>Represents a field that holds a value object. This field is used to embed a
-Value Object within an entity or within another value object.</p>
-<p><strong>Arguments</strong></p>
-<ul>
-<li><strong><code>value_object_cls</code></strong>: The class of the value object to be embedded, or
-  its name as a string. The domain resolves a name at <code>domain.init()</code>.</li>
-</ul>
-<p>The example embeds <code>Balance</code> in the <a href="#annotation-form">annotation form</a>:</p>
+<h2 id="valueobject">Value objects</h2>
+<p>A field annotated with a value object class embeds the value object in an
+entity or in another value object.</p>
+<p>The example embeds <code>Balance</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
@@ -6192,11 +6187,10 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
 <span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'513b8a78-e00f-45ce-bb6f-11ef0cccbec6'</span>,
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
-<h3 id="annotation-form">Annotation form</h3>
-<p>An annotation that names a value object class also embeds the value object.
-The field holds one nested value and takes an instance. A dict raises
+<h3 id="annotation-form">Values, columns and options</h3>
+<p>The field holds one nested value and takes an instance. A dict raises
 <code>ValidationError</code> that names <a href="../../domain-elements/object-model/#from_dict"><code>from_dict</code></a>.
-Both forms store one column per field of the value object, such as
+The database stores one column per field of the value object, such as
 <code>shipping_address_city</code>. Pass and read the value object as a whole:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
@@ -6242,30 +6236,19 @@ field type. A quoted name that holds a value other than a
 type, such as a module constant, also raises <code>IncorrectUsageError</code>:</p>
 <div class="highlight"><pre><span></span><code>Field `stop` of `Order` is annotated `Stop | MAX_STOPS`, which does not evaluate to a type.
 </code></pre></div>
-<p>On an aggregate or entity, a quoted name of a registered entity declares a
-<code>HasOne</code> or <code>HasMany</code> field at <code>domain.init()</code>, as
+<p>On an aggregate or entity, a quoted name of a registered entity declares a child
+entity field at <code>domain.init()</code>, as
 <a href="../association-fields/#child-entity-annotations">Child Entity Annotations</a>
 describes. A quoted name of a registered aggregate on an aggregate or entity
 raises <code>IncorrectUsageError</code>. A quoted name of a registered entity or aggregate
 on any other element also raises <code>IncorrectUsageError</code>. Each raises once the
-name resolves, when the class statement runs or at <code>domain.init()</code>. With
-<code>field()</code>, <code>domain.init()</code> raises <code>IncorrectUsageError</code> for an entity name too.</p>
-<h2 id="valueobjectfromentity"><code>ValueObjectFromEntity</code></h2>
-<p>A convenience variant of <code>ValueObject</code> that auto-generates its value object
-class from an entity. Instead of manually defining a VO that mirrors an
-entity's fields, this descriptor derives it at class-body evaluation time.</p>
-<p><strong>Arguments</strong></p>
-<ul>
-<li><strong><code>entity_cls</code></strong>: The entity (or aggregate) class to project into a value
-  object. Identity/unique fields become optional, <code>Reference</code> fields are
-  excluded, and <code>HasOne</code>/<code>HasMany</code> associations are recursively converted.
-  A <code>HasOne</code>, <code>HasMany</code> or <code>ValueObject</code> field whose target is still a string
-  raises <code>IncorrectUsageError</code>, so pass the target class itself.</li>
-</ul>
-<p>The example writes <code>OrderItemValueObject</code> by hand and annotates <code>items</code> with it.
-The class has the fields that the descriptor derives from <code>OrderItem</code>. It also
-declares the <code>max_length</code> and <code>min_value</code> limits, which the descriptor does not
-copy:</p>
+name resolves, when the class statement runs or at <code>domain.init()</code>.</p>
+<h2 id="valueobjectfromentity">A value object that carries an entity's fields</h2>
+<p>A command or an event carries an entity's data in a value object that you
+write.</p>
+<p><code>OrderItemValueObject</code> declares the fields of <code>OrderItem</code> with the same
+<code>max_length</code> and <code>min_value</code> limits. Its <code>id</code> is optional, so the caller can leave
+out the identity of a new item:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 
@@ -6289,30 +6272,22 @@ copy:</p>
     <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItemValueObject</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
-<p>A <code>ValueObjectFromEntity(OrderItem)</code> field is equivalent to calling
-<code>value_object_from_entity(OrderItem)</code> and passing the result to a <code>ValueObject</code>
-field. Use whichever form is clearer for your use case.</p>
 <p>See <a href="../../../guides/domain-definition/value-objects/#projecting-entities-into-value-objects">Projecting Entities into Value Objects</a>
 for the full guide including round-trip conversion back to entities.</p>
-<h2 id="list"><code>List</code></h2>
-<p>A field that represents a list of values.</p>
+<h2 id="list"><code>list</code></h2>
+<p>A field annotated <code>list[T]</code> holds a list of values of the type <code>T</code>.</p>
 <p><strong>Optional Arguments</strong></p>
 <ul>
-<li><strong><code>content_type</code></strong>: The type of items in the list. It can be a simple field
-such as <code>String</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>, <code>Boolean</code>, <code>Date</code>,
-<code>DateTime</code>, <code>Identifier</code>, <code>Text</code> or <code>Dict</code>, or a <code>ValueObject</code> field (see
-<a href="#list-of-value-objects">List of Value Objects</a>). <code>Auto</code> raises a
-<code>ValidationError</code>. Association fields such as <code>HasMany</code> and <code>Reference</code> are not
-supported. When you leave out <code>content_type</code>, the list accepts items of any
-type.</li>
 <li><strong><code>max_length</code></strong>: The most items the list holds.</li>
 <li><strong><code>min_length</code></strong>: The fewest items the list holds.</li>
 </ul>
-<p><code>List(content_type=String(), max_length=2)</code> refuses <code>["a", "b", "c"]</code> with a
-<code>ValidationError</code> keyed on the field. A required <code>List</code> with no <code>min_length</code>
-accepts an empty list. The <code>List</code> ignores the <code>max_length</code> of its item field,
-so <code>List(content_type=String(max_length=2))</code> accepts <code>["abcdef"]</code>.</p>
-<p>The example declares the list with an annotation:</p>
+<p>A <code>list[str]</code> field with <code>field(max_length=2)</code> refuses <code>["a", "b", "c"]</code> with a
+<code>ValidationError</code> keyed on the field. A required list refuses an empty list,
+unless the field sets <code>min_length=0</code>. To limit each item, use a
+<a href="../defining-fields/#shared-field-types">shared type</a> as the item type.</p>
+<p><a href="../defining-fields/#legal-field-types">Legal field types</a> lists the item types.
+A list of child entities follows
+<a href="../association-fields/#child-entity-annotations">Child Entity Annotations</a>.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
@@ -6325,15 +6300,13 @@ so <code>List(content_type=String(max_length=2))</code> accepts <code>["abcdef"]
 </span></code></pre></div>
 <p>You provide the value as a <code>list</code>. Protean validates that each value in the
 <code>list</code> is of the right type.
-A <code>List(content_type=DateTime())</code> field holds each element as a UTC-aware
-<code>datetime</code>, with the rule of the <a href="../simple-fields/#datetime"><code>DateTime</code></a> field.
+A <code>list[datetime]</code> field holds each element as a UTC-aware
+<code>datetime</code>, with the rule of the <a href="../simple-fields/#datetime"><code>datetime</code></a> field.
 The same rule covers each item of a <code>set[datetime]</code> field and each value of a
 <code>dict[str, datetime]</code> field. In a <code>list[datetime | None]</code>, <code>set[datetime | None]</code>
 or <code>dict[str, datetime | None]</code> field, it covers each <code>datetime</code>, and <code>None</code>
-stays <code>None</code>. A <code>List()</code> field whose <code>content_type</code> is one of these types, such
-as <code>List(content_type=set[datetime])</code>, follows the rule too. Some fields skip the
-rule, such as one that a plain mixin annotates without <code>field()</code>. See
-<a href="../simple-fields/#datetime"><code>DateTime</code></a>.</p>
+stays <code>None</code>. Some fields skip the rule, such as one that a plain mixin annotates
+without <code>field()</code>. See <a href="../simple-fields/#datetime"><code>datetime</code></a>.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>User<span class="o">(</span><span class="nv">email</span><span class="o">=</span><span class="s2">"john.doe@gmail.com"</span>,<span class="w"> </span><span class="nv">roles</span><span class="o">=[</span><span class="s1">'ADMIN'</span>,<span class="w"> </span><span class="s1">'EDITOR'</span><span class="o">])</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>user.to_dict<span class="o">()</span>
@@ -6355,27 +6328,24 @@ covers a list item, a set item and a dict value. The field compares the parsed
 value with each choice and holds the choice that is equal:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="nb">type</span> <span class="n">Fare</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">Decimal</span><span class="p">,</span> <span class="n">field</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"1.50"</span><span class="p">),</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"2.00"</span><span class="p">)])]</span>
+<span class="nb">type</span> <span class="n">Holiday</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">date</span><span class="p">,</span> <span class="n">field</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="n">date</span><span class="p">(</span><span class="mi">2025</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)])]</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Route</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">fares</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Fare</span><span class="p">]</span>
     <span class="n">fares_by_zone</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Fare</span><span class="p">]</span>
-    <span class="n">holidays</span> <span class="o">=</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">Date</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="n">date</span><span class="p">(</span><span class="mi">2025</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)]))</span>
+    <span class="n">holidays</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Holiday</span><span class="p">]</span>
 </code></pre></div>
 <p><code>Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])</code>
 holds <code>Decimal("2.00")</code>, <code>Decimal("1.50")</code> and <code>date(2025, 1, 1)</code>. Text that
 does not parse, and text of a value outside the choices, raises
 <code>ValidationError</code> keyed on the field. The exception for a large <code>int</code> in
 <a href="../arguments/#choices"><code>choices</code></a> applies to items too.</p>
-<p>A <code>List()</code> of <a href="../simple-fields/#status"><code>Status</code></a> items refuses the text of an
-Enum value that is no <code>str</code>. <code>List(content_type=Status(Priority))</code>, where
-<code>Priority</code> has the values 1 and 2, refuses <code>"1"</code>. Items over UTC-aware
-<code>datetime</code> values are the exception, and read the text of a value.</p>
+<p>A list of Enum items refuses the text of an <code>int</code> value. <code>list[Priority]</code>, where
+<code>Priority</code> has the values 1 and 2, accepts <code>1</code> and refuses <code>"1"</code>.</p>
 <h3 id="list-of-value-objects">List of Value Objects</h3>
-<p>A <code>List</code> field can even hold a list of <code>ValueObject</code> instances. Protean
-persists the content of the <code>List</code> as a list of dicts, so for persistence the
-field behaves like <code>List(Dict())</code>. Unlike <code>List(Dict())</code>, it also validates each
-item against the value object. The annotated form is <code>list[Address]</code>:</p>
+<p>A field annotated <code>list[Address]</code> holds a list of <code>Address</code> value objects. Each
+item is an instance. Protean stores the list as a list of dicts:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">ValueObject</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
@@ -6454,15 +6424,12 @@ Out<span class="o">[</span><span class="m">7</span><span class="o">]</span>:<spa
 </code></pre></div>
 <h3 id="in-place-changes">In-place changes</h3>
 <p>On an aggregate, an entity or a projection, an in-place change counts as an
-assignment to the field. <code>append()</code> on a <code>List</code> field, <code>d["key"] = value</code> on a
-<code>Dict</code> field and <code>add()</code> on a <code>set</code> field are such changes. The change runs the
+assignment to the field. <code>append()</code> on a <code>list</code> field, <code>d["key"] = value</code> on a
+<code>dict</code> field and <code>add()</code> on a <code>set</code> field are such changes. The change runs the
 field's rules and marks the element changed, so the next save stores it. On an
 aggregate, or on an entity that an aggregate holds, it also runs the invariants.
 A change to a list, dict or set nested inside the field's value counts the same
 way.</p>
-<p>An untyped <code>List()</code> field can hold a set. Protean stores that set as a list, so
-a stored <code>[{1}]</code> loads as <code>[[1]]</code>. A call to <code>add()</code> on the loaded item raises
-<code>AttributeError</code>.</p>
 <p>The outer list, dict or set of a process manager field is a plain one. A change
 to it, such as <code>append()</code> on the list, runs no check. The exception is a stored
 value that breaks a rule of its field, such as a list longer than <code>max_length</code>.
@@ -6479,8 +6446,7 @@ nested where the field's type says <code>Any</code> keeps the behaviour of its s
   still belongs to that element's field. A change to it runs that element's
   checks and marks that element changed.</li>
 </ul>
-<p>An untyped <code>List()</code> or <code>Dict()</code> field follows the same rules. When the source
-is read-only, each dict nested in a <code>list[Any]</code> field stays read-only. In a
+<p>When the source is read-only, each dict nested in a <code>list[Any]</code> field stays read-only. In a
 <code>list[dict[str, Any]]</code> field, each dict accepts changes, and a list inside that
 dict stays read-only. To change the nested values, assign a <code>copy.deepcopy()</code>
 of the value, and change the copy.</p>
@@ -6500,12 +6466,6 @@ They run no check, so the list can grow past its <code>max_length</code>. To use
 copy the value with <code>list()</code> first.</p>
 <p>Protean copies the lists, dicts and sets passed to a value object, an event, a
 command or a query. An element with a longer value takes longer to build.</p>
-<p>An untyped <code>List()</code> field can also hold other Python objects, such as a tuple
-or an <code>OrderedDict</code>. Protean stores such an object as it is. The
-<code>OrderedDict</code>, and a plain list inside the tuple, accept in-place changes on
-every kind of element. A list taken from a field of a value object, an event, a
-command or a query stays read-only inside the tuple. A field of an aggregate, an
-entity or a projection assigned the value shares the object.</p>
 <p>A shallow copy of an entity that has joined an aggregate runs its invariants on
 an in-place change. Any other entity that has never joined an aggregate skips
 them. On an aggregate, an entity or a projection, when a field rule or an
@@ -6513,7 +6473,7 @@ invariant refuses the change, the call raises <code>ValidationError</code> and t
 keeps its value from before the call:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Basket</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">items</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">String</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
 
 
 <span class="n">basket</span> <span class="o">=</span> <span class="n">Basket</span><span class="p">(</span><span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="s2">"apple"</span><span class="p">,</span> <span class="s2">"pear"</span><span class="p">])</span>
@@ -6531,8 +6491,6 @@ value. Protean does not mark the element changed when it changes.</p>
 <li>A call through a <code>heapq</code> function, such as <code>heapq.heappush(order.tags,
   "rush")</code>, which writes the list's storage directly.</li>
 <li>A call through the built-in class, such as <code>set.add(order.labels, "rush")</code>.</li>
-<li>A change to a <code>list</code>, <code>dict</code> or <code>set</code> subclass nested in the value, such as
-  an <code>OrderedDict</code>, or to a list, dict or set inside a tuple.</li>
 </ul>
 <p>To mark the element changed after such a call, assign the field its own value,
 as in <code>order.tags = order.tags</code>. That assignment runs the same checks as any
@@ -6633,8 +6591,7 @@ set field.</p>
 store its items in the same sorted order, and store equal items once. Each item
 must have the field's item type, with two exceptions:</p>
 <ul>
-<li>A <code>time</code>, <code>datetime</code> or <code>uuid.UUID</code> item can be given as text. A
-  <code>Custom(set[uuid.UUID])</code> field takes <code>uuid.UUID</code> items only.</li>
+<li>A <code>time</code>, <code>datetime</code> or <code>uuid.UUID</code> item can be given as text.</li>
 <li>An Enum member can be given as its value.</li>
 </ul>
 <p><code>update_all()</code> and <code>claim()</code> do not convert any other item, such as the text
@@ -6643,8 +6600,9 @@ twice or in another order, and an <code>exact</code> filter can miss the row.</p
 <p>A JSON column holds each item in its <a href="../simple-fields/#json-forms">JSON form</a>.
 A <code>time</code> or <code>timedelta</code> item is therefore stored as ISO 8601 text on SQLite,
 MySQL, MariaDB and SQL Server, and loads back as a <code>time</code> or <code>timedelta</code>.</p>
-<h2 id="dict"><code>Dict</code></h2>
-<p>A field that represents a dictionary. The example declares it with an annotation:</p>
+<h2 id="dict"><code>dict</code></h2>
+<p>A field annotated <code>dict[str, T]</code> holds a dictionary. The example holds free-form
+JSON, as a dict or a list:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -6670,8 +6628,8 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
 </span><span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'44e9143f-f4a6-40da-9128-4b6c013420d4'</span>,
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
-<p>A <code>Dict()</code> field declared without <code>value_type</code> holds JSON content. Its value is
-a dict or a list. At any depth, it may contain these values:</p>
+<p>A <code>dict[str, Any] | list[Any]</code> field holds JSON content. Its value is a dict or a
+list. At any depth, it may contain these values:</p>
 <ul>
 <li><code>None</code>, <code>bool</code>, <code>int</code>, <code>str</code> and a finite <code>float</code></li>
 <li>a list of these values</li>
@@ -6693,41 +6651,34 @@ for example with <code>isoformat()</code> for a <code>datetime</code> or <code>s
 aggregate, an entity or a projection, it also runs on a change made inside the
 stored dict or list. <code>user.payload["at"] = datetime.now()</code> raises the same <code>ValidationError</code>
 and leaves the dict unchanged.</p>
-<p><code>Dict(max_length=1)</code> refuses a dict with two keys, and a list value with two
+<p><code>field(max_length=1)</code> refuses a dict with two keys, and a list value with two
 items. <code>min_length</code> sets the fewest keys or items. Each count applies to the top
 level of the value only.</p>
-<p><code>List(content_type=Dict())</code> holds a list of such dicts. Each dict follows the
-same rule, and so does each dict in a nested <code>List(content_type=List(...))</code>.
-The list itself may be passed as a tuple or a generator, as for any <code>List</code>.</p>
 <p>Four free-form JSON annotations check the content inside the value by the same
-rule. A value inside gives the error message <code>Dict()</code> gives for it.</p>
+rule and give the same error messages.</p>
 <ul>
 <li><code>dict[str, Any]</code> holds an object.</li>
 <li><code>list[Any]</code> holds an array. Each item must be JSON content.</li>
 <li><code>list[dict[str, Any]]</code> holds an array of objects. Pydantic refuses an item
   that is not a dict.</li>
 <li><code>dict[str, Any] | list[Any]</code> holds either. The field refuses a set or a tuple
-  as the whole value, as <code>Dict()</code> does.</li>
+  as the whole value.</li>
 </ul>
 <p>The <code>typing</code> spellings, such as <code>Dict[str, Any]</code>, <code>List[Any]</code> and
 <code>Optional[...]</code>, get the same check. Each form may add <code>| None</code>, and then the
 field also holds <code>None</code>.</p>
-<p>The list forms take the whole value as a <code>List</code> field does. A tuple, a set, a
+<p>The list forms take the whole value as any <code>list</code> field does. A tuple, a set, a
 range or a generator is stored as a list. A set has no fixed order, so sort it
 before you store it.</p>
 <p>The check runs on a bare annotation, an annotation with a default and an
-annotation with <code>field()</code>. It runs on build and on assignment, as for <code>Dict()</code>.
+annotation with <code>field()</code>. It runs on build and on assignment.
 On an aggregate, an entity or a projection, it also runs on a change inside the
 stored value.</p>
 <p>The check also covers an annotation on a base class that is not a Pydantic
 model, such as a plain mixin. The annotation may have no value, a plain default
-or a <code>field()</code>. The check skips a base class's annotation in these cases:</p>
-<ul>
-<li>The base class declares the field with a field function such as <code>Dict()</code>.</li>
-<li>The base class's annotation has no value or a <code>field()</code>, a Pydantic model that
-  is not a Protean element already inherits the base class, and the element
-  inherits that model.</li>
-</ul>
+or a <code>field()</code>. The check skips the annotation when it has no value or a
+<code>field()</code>, a Pydantic model that is not a Protean element already inherits the
+base class, and the element inherits that model.</p>
 <p>When the mixin's annotation has no value and a Pydantic base class, such as
 another element, has a field of the same name, the element takes the field of the
 Pydantic base class, with the checks that field has.</p>
@@ -6738,8 +6689,6 @@ instance gets its own copy. The same value in the class body, such as
 <code>tags = ["a"]</code>, raises <code>IncorrectUsageError</code>. Declare the field on the subclass with
 a default factory, as in
 <code>tags: list[str] = field(default_factory=lambda: ["a"])</code>.</p>
-<p>An untyped <code>List()</code> field keeps unchecked content, also when it is annotated
-<code>items: list[Any] = List()</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">meta</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
@@ -6750,12 +6699,11 @@ a default factory, as in
 <span class="c1"># which is not a JSON type"]}</span>
 </code></pre></div>
 <h3 id="dict-of-value-objects">Dict of Value Objects</h3>
-<p>A <code>Dict</code> field can hold a string-keyed <code>code → value object</code> map with
-<code>value_type</code>. Each value is a <code>ValueObject</code> instance that Protean reconstructs
+<p>A field annotated <code>dict[str, Address]</code> holds a string-keyed <code>code → value object</code>
+map. Each value is a <code>ValueObject</code> instance that Protean reconstructs
 and validates on load. For storage, Protean serializes each value to a plain
 dict (a single JSON column), as it does for a
-<a href="#list-of-value-objects">list of value objects</a>. The annotated form is
-<code>dict[str, Address]</code>:</p>
+<a href="#list-of-value-objects">list of value objects</a>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 
@@ -6772,8 +6720,8 @@ dict (a single JSON column), as it does for a
 <p>The values must be value objects. A dict value raises <code>ValidationError</code> in the
 constructor and on assignment. <code>from_dict</code> builds each dict value as a value
 object. For JSON of primitives with no fixed
-structure, use the untyped <code>Dict()</code> instead. When you model a small, embedded
-<code>code → concept</code> map, use a <code>Dict</code> field with <code>value_type</code> (see the
+structure, use <code>dict[str, Any]</code> instead. When you model a small, embedded
+<code>code → concept</code> map, use a <code>dict</code> of value objects (see the
 <a href="../../../patterns/model-reference-data/">reference-data pattern</a>).</p>
 
 

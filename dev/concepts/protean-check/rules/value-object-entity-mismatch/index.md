@@ -10,7 +10,7 @@
 
 The rule flags a value object that does not match the entity it is converted to. `OrderItem.from_value_object(item)` passes the values of `item` to the `OrderItem` constructor and compares no fields. The rule compares the fields of the two classes and reports each of these:
 
-- An entity field that the value object does not declare under the same name. The entity then takes the field's default, or raises `ValidationError` when the field is required. [Association fields](#association-fields) work differently.
+- An entity field that the value object does not declare under the same name. The entity then takes the field's default, or raises `ValidationError` when the field is required. [Child entity fields](#association-fields) work differently.
 - A field that both classes declare with a difference in one of the [compared options](#compared-options).
 
 The rule reads calls to `from_value_object()` on an aggregate or entity, in the methods that a registered element's own class body defines. [Scope and limits](#scope-and-limits) lists the main calls it leaves out. The rule reports one finding for each field and each pair of value object and entity. The message names the first call for the pair. The rule orders the calls by the element's full name with its module, such as `app.PlaceOrderHandler`, then by method name and line number.
@@ -44,19 +44,15 @@ A field annotated `str` has a `min_length` of 1 unless it declares its own. A fi
 The rule skips these entity fields:
 
 - the `id` that Protean adds to a class with no identifier, or an `auto()` field.
-- a field with `auto_now` or `auto_now_add`.
 - a `timestamp()` field.
 - a [`@computed`](https://docs.proteanhq.com/dev/guides/domain-definition/fields/#storing-a-computed-value) field.
 - the link from a child entity to its parent.
 
-The rule still reports two identifiers that `from_value_object()` fills when the value object does not declare them: one with a `default` or a `default_factory`, and one declared with `Identifier(identifier=True)`.
+The rule still reports an identifier with a `default_factory` when the value object does not declare it, although `from_value_object()` fills it.
 
-## Association fields
+## Child entity fields
 
-The rule always reports these entity fields, apart from the link to the parent:
-
-- **`Reference`:** A value object cannot declare a `Reference`. The rule reports the field as missing, or as a different type when the value object declares another field under that name. For `vendor = Reference(Vendor)`, a value object that declares `vendor_id` still sets the link on the entity.
-- **`HasMany` and `HasOne`:** A value object holds the children as value objects, such as `items: list[OrderItemPayload]`. The rule reports that field as a different type, and `from_value_object()` still builds the children from it. The rule does not compare `OrderItemPayload` with `OrderItem` for this field.
+The rule always reports an entity field that holds child entities. A value object holds the children as value objects, such as `items: list[OrderItemPayload]`. The rule reports that field as a different type, and `from_value_object()` still builds the children from it. The rule does not compare `OrderItemPayload` with `OrderItem` for this field.
 
 [Suppress the rule](#suppressing) for a value object that carries these values.
 
@@ -77,7 +73,7 @@ The rule reports nothing for a conversion that involves one of these classes:
 
 - An aggregate or entity that defines or inherits its own `from_value_object()`.
 - A value object that defines or inherits its own `to_dict()`.
-- A value object that is not registered with the domain, such as the class that a `ValueObjectFromEntity` field generates.
+- A value object that is not registered with the domain.
 
 The rule must also resolve each class that the code names: the class before `.from_value_object()`, the class that builds the value object, and the class in the parameter's annotation. It cannot resolve these names:
 
@@ -201,8 +197,8 @@ class PlaceOrderHandler(CommandHandler, part_of=Order):
 
 ## How to fix
 
-- For a missing field that is not an association, declare the field on the value object with the entity's type and limits.
-- For an [association field](#association-fields), suppress the finding. No declaration on the value object clears it.
+- For a missing field that holds no child entities, declare the field on the value object with the entity's type and limits.
+- For a [child entity field](#association-fields), suppress the finding. No declaration on the value object clears it.
 - For any other field that differs, change the declaration on the value object or the entity so that both state the same type and limits.
 
 ## Suppressing

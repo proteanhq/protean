@@ -255,13 +255,11 @@ class Address(ValueObject):
     location: GeoLocation | None = None
 ```
 
-A value object can also name a nested value object by a string, such as `location = ValueObject("GeoLocation")`. At `domain.init()`, the domain looks the name up among its registered value objects, by class name or by fully qualified name. The nested class can then come later in the module or live in another module. Sometimes the registry holds no value object with that name, or holds two. The field then takes the class that Pydantic finds in the defining function or module, and that class must be a value object. `domain.init()` raises `ConfigurationError` when the name leads to no value object.
+A value object can also name a nested value object by a string, such as `location: "GeoLocation | None" = None`. The nested class can then come later in the module or live in another module. When the defining function or module already holds the name, Pydantic resolves it as Python defines the class. Otherwise Pydantic resolves it at `domain.init()`. It searches the defining function first, then the registered value objects, then the defining module. A name that two registered value objects share is left out of that search. `domain.init()` raises `ConfigurationError` when no place holds a name in the annotation.
 
-A string annotation such as `location: "GeoLocation | None" = None` follows Pydantic's lookup. When the defining function or module already holds the name, Pydantic resolves it as Python defines the class. Otherwise Pydantic resolves it at `domain.init()`. It searches the defining function first, then the registered value objects, then the defining module. A name that two registered value objects share is left out of that search. `domain.init()` raises `ConfigurationError` when no place holds a name in the annotation.
+The domain resolves these names in its registered value objects. It also resolves them in the value objects that a registered element embeds by class, as `address: Address | None` or `addresses: list[Address]`.
 
-The domain resolves these names in its registered value objects. It also resolves them in the value objects that a registered element embeds by class, as `ValueObject(Address)`, `List(content_type=ValueObject(Address))` or `addresses: list[Address]`.
-
-When a value object is embedded in an aggregate, the database stores its fields flattened one level. Each column name joins the aggregate's field name and the value object's field name with an underscore. A value object field that sets `referenced_as` uses that name as its column name. A nested value object is stored whole in one column.
+When a value object is embedded in an aggregate, the database stores its fields flattened one level. Each column name joins the aggregate's field name and the value object's field name with an underscore. To store a value object field under another column name, name `address_street` in a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column). A nested value object is stored whole in one column.
 
 | Aggregate field | VO field   | Database column                              |
 | --------------- | ---------- | -------------------------------------------- |
@@ -548,11 +546,13 @@ prices = {
 unique_emails = {Email(address="a@b.com"), Email(address="c@d.com")}
 ```
 
-`hash()` hashes the value of a field whose type hashes by value, such as an `Integer`, a `Date`, a `String` without `choices` or a nested value object. When one of these fields holds an unhashable value, `hash()` raises a `TypeError` that names the value object and the field. An instance of a `date` subclass that sets `__hash__ = None` is one such value. The cause of the error is the original `TypeError`. For a nested value object, the cause is the error of the inner value object, and the original `TypeError` is the cause of that error. A field of another type, such as a `List`, a `Dict` or a `String` with `choices`, adds a constant to the hash and raises nothing, even when it holds an unhashable value.
+`hash()` hashes the value of a field whose type hashes by value, such as an `int`, a `datetime.date`, a `str` without `choices`, a `str | None` or a nested value object. When one of these fields holds an unhashable value, `hash()` raises a `TypeError` that names the value object and the field. An instance of a `date` subclass that sets `__hash__ = None` is one such value. The cause of the error is the original `TypeError`. For a nested value object, the cause is the error of the inner value object, and the original `TypeError` is the cause of that error. A field of another type, such as a `list`, a `dict` or a `str` with `choices` that accepts no `None`, adds a constant to the hash and raises nothing, even when it holds an unhashable value.
 
 ## Projecting Entities into Value Objects
 
-When building commands and events, you often need a value object that mirrors an entity's fields, for example, to carry `OrderItem` data in a `PlaceOrder` command. Manually duplicating the fields is tedious and error-prone. Protean provides `value_object_from_entity()` to auto-generate the VO class. The example writes `OrderItemVO` by hand. The class has the fields that `value_object_from_entity(OrderItem)` copies, and it also declares the `max_length`, `precision` and `scale` limits of `OrderItem`:
+When building commands and events, you often need a value object that mirrors an entity's fields, for example, to carry `OrderItem` data in a `PlaceOrder` command.
+
+Write the value object class, and declare each field that the message carries. Give each field the entity's type and limits, such as `max_length`, `precision` and `scale`, so that the command refuses a value that the entity would refuse:
 
 ```
 class Order(Aggregate):
@@ -576,15 +576,13 @@ class OrderItemVO(ValueObject):
     internal_notes: str | None = field(max_length=500, default=None)
 ```
 
-The call returns a class named `OrderItemValueObject`. The generated class has the same fields as `OrderItem`, with these adjustments:
+Three kinds of entity field need a decision:
 
-- **Identity fields become optional**: Identifier and unique fields are made optional with `None` defaults, since identity is not a value concern.
-- **`Reference` fields are excluded**: Foreign key references are infrastructure concerns, not domain values.
-- **`HasOne`/`HasMany` associations are recursively converted**: Child entities become nested value objects or lists of value objects. The target must be a class at projection time. A target still named by a string raises `IncorrectUsageError` (see [Common errors](#common-errors)).
-- **Private fields (prefixed with `_`) are skipped.**
-- **Most limits are not copied**: each field keeps its type, `choices`, required flag, default and `min_length`. The copy drops the field's own `max_length`, `min_value`, `max_value`, `precision` and `scale`, with two exceptions. A [`Custom` field](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md) still checks each of these limits, and a field with a `converter` still checks `min_value` and `max_value`. A collection still checks the limits that a [shared type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) sets on its items.
+- **Identity fields are optional**: Declare `id: str | None = None`, so that the caller can leave out the identity of a new item. A value object refuses `identifier=True` and `unique=True`.
+- **The link to the parent stays out**: Protean adds `order` and `order_id` to `OrderItem`, and sets them when the item joins an order.
+- **Child entities become value objects**: Write a value object for each child entity, and annotate the field with it, such as `list[OrderItemVO]`.
 
-The `name` argument sets the generated class name, and `exclude` takes the names of the fields to leave out. The example writes `OrderItemPayload` by hand. The class leaves out `internal_notes` and declares the limits of the other fields:
+A payload can carry fewer fields than the entity. `OrderItemPayload` leaves out `internal_notes`:
 
 ```
 class OrderItemPayload(ValueObject):
@@ -594,17 +592,15 @@ class OrderItemPayload(ValueObject):
     unit_price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
 ```
 
-### Inline field descriptor
+### Payload in a command
 
-For inline use in commands and events, use the `ValueObjectFromEntity` field descriptor instead of calling `value_object_from_entity()` separately. The annotated form of such a field names a written class:
+Annotate the field of the command or event with the value object class:
 
 ```
 class PlaceOrder(Command, part_of=Order):
     customer_id: str
     items: list[OrderItemVO] = field(default_factory=list)
 ```
-
-`ValueObjectFromEntity(OrderItem)` derives the VO class from the entity at class-body evaluation time, with no separate variable.
 
 ### Round-trip: VO back to Entity
 
@@ -619,11 +615,11 @@ class PlaceOrderHandler(CommandHandler, part_of=Order):
         return order
 ```
 
-`from_value_object()` drops each `None` in an identifier, unique or `timestamp()` field of the value object and of its nested children. Protean then generates each identifier that has a default, such as the added `id`, fills the times and constructs the entity. An identifier with no default, such as `String(identifier=True)`, raises `ValidationError` when the value object holds `None` for it. An entity of an event-sourced aggregate, and each child in it, takes no time from the value object. An event sets those times. This is the inverse of `value_object_from_entity()`.
+`from_value_object()` drops each `None` in an identifier, unique or `timestamp()` field of the value object and of its nested children. Protean then generates each identifier declared with `auto()` or a `default_factory`, and the added `id`. It also fills the times and constructs the entity. An identifier with no default, such as `sku: str = field(identifier=True, max_length=20)`, raises `ValidationError` when the value object holds `None` for it. An entity of an event-sourced aggregate, and each child in it, takes no time from the value object. An event sets those times.
 
-### Payload written by hand
+### Fields missing from a payload
 
-You can also write the payload class yourself. Declare each entity field that the command carries, with the entity's type and limits:
+`protean check` compares a payload with the entity it converts to. This `OrderItemPayload` leaves out a field of `OrderItem`:
 
 ```
 # fragment
@@ -667,21 +663,20 @@ Value object `OrderItemPayload` does not declare field `gift_note` of `OrderItem
 
 Add `gift_note: str | None = None` to `OrderItemPayload` to clear the finding. [`VALUE_OBJECT_ENTITY_MISMATCH`](https://docs.proteanhq.com/dev/concepts/protean-check/rules/value-object-entity-mismatch/index.md) lists the options the rule compares and the calls it reads.
 
-### Fact event refactoring
+### Fact events
 
-Protean's fact event generation internally uses `value_object_from_entity()` to convert entity associations in aggregates. If your aggregate has `fact_events=True` and contains `HasOne`/`HasMany` entity associations, the generated fact event automatically includes value object projections of those entities.
+A [fact event](https://docs.proteanhq.com/dev/guides/domain-definition/events/#fact-events) carries the child entities of its aggregate as value objects. Protean generates these value objects when the aggregate sets `fact_events=True`, so you write none.
 
 ## Common Errors
 
-| Exception             | When it occurs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValidationError`     | Field validation fails during construction (e.g. missing `required` field, invalid format). Contains a `messages` dict.                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `ValidationError`     | An `@invariant.post` check raises a validation error (e.g. "balance cannot be negative for USD").                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `IncorrectUsageError` | Trying to modify a value object attribute after creation (value objects are immutable). Use `replace()` instead.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `IncorrectUsageError` | Passing an unknown field name to `replace()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `IncorrectUsageError` | Defining a field with `unique=True` or `identifier=True`, value objects have no concept of identity.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `IncorrectUsageError` | A field names an entity or an aggregate, or is a `HasOne`, `HasMany` or `Reference` field. Declare a value object with the fields it needs, and use it as the type. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`.                                                                                                                                                                                                                                                                                       |
-| `IncorrectUsageError` | Projecting an entity with `value_object_from_entity()` or `ValueObjectFromEntity` while a `HasOne`, `HasMany` or `ValueObject` field it projects still names its target as a string. Pass the target class itself. A `value_object_from_entity()` call can also run after `domain.init()`, which resolves the string. A `ValueObjectFromEntity` field in a module-level class body runs before `domain.init()`, so it needs the class. A top-level field named in the `exclude` argument of `value_object_from_entity()` is skipped and never raises. |
+| Exception             | When it occurs                                                                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValidationError`     | Field validation fails during construction (e.g. missing required field, invalid format). Contains a `messages` dict.                                                                                         |
+| `ValidationError`     | An `@invariant.post` check raises a validation error (e.g. "balance cannot be negative for USD").                                                                                                             |
+| `IncorrectUsageError` | Trying to modify a value object attribute after creation (value objects are immutable). Use `replace()` instead.                                                                                              |
+| `IncorrectUsageError` | Passing an unknown field name to `replace()`.                                                                                                                                                                 |
+| `IncorrectUsageError` | Defining a field with `unique=True` or `identifier=True`, value objects have no concept of identity.                                                                                                          |
+| `IncorrectUsageError` | A field names an entity or an aggregate. Declare a value object with the fields it needs, and use it as the type. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. |
 
 ______________________________________________________________________
 

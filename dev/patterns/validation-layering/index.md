@@ -454,8 +454,8 @@ ______________________________________________________________________
 
 | Validation Type       | Layer | Location               | Example                           |
 | --------------------- | ----- | ---------------------- | --------------------------------- |
-| Required fields       | 1     | Field declaration      | `name = String(required=True)`    |
-| Type constraints      | 1     | Field declaration      | `age = Integer(min_value=0)`      |
+| Required fields       | 1     | Field declaration      | `name: str`                       |
+| Type constraints      | 1     | Field declaration      | `age: int = field(min_value=0)`   |
 | Format patterns       | 2     | Value object invariant | `Email` format check              |
 | Internal consistency  | 2     | Value object invariant | `DateRange` end > start           |
 | Currency validity     | 2     | Value object invariant | `Money` valid currency            |
@@ -477,7 +477,8 @@ ______________________________________________________________________
 # fragment
 # Anti-pattern: business rule encoded as a field constraint
 class Order:
-    discount_percent: Float(max_value=50.0)  # "Max 50% discount" is a business rule
+    # "Max 50% discount" is a business rule
+    discount_percent: float | None = field(max_value=50.0, default=None)
 ```
 
 This embeds a business rule in the field definition. When the business changes the maximum discount to 60%, you're modifying the field schema instead of the business rule layer. Use an invariant instead:
@@ -506,7 +507,7 @@ class Order(Aggregate):
 # fragment
 # Anti-pattern: email validated in both VO and aggregate
 class Email(ValueObject):
-    address: String(required=True)
+    address: str
 
     @invariant.post
     def must_be_valid(self):
@@ -515,7 +516,7 @@ class Email(ValueObject):
 
 
 class User(Aggregate):
-    email = ValueObjectField(Email, required=True)
+    email: Email
 
     @invariant.post
     def email_must_be_valid(self):
@@ -571,12 +572,12 @@ ______________________________________________________________________
 
 ## Summary
 
-| Layer            | What                           | Where                | When                         | Example                           |
-| ---------------- | ------------------------------ | -------------------- | ---------------------------- | --------------------------------- |
-| 1 - Field        | Type, format, range, required  | Field declarations   | At construction/assignment   | `String(max_length=200)`          |
-| 2 - Value Object | Concept-level rules            | VO invariants        | At VO construction           | Email format, Money non-negative  |
-| 3 - Aggregate    | Business rules                 | Aggregate invariants | After methods/mutations      | Discount < total, must have items |
-| 4 - Handler      | Context, auth, cross-aggregate | Handlers/services    | Before aggregate method call | Authorization, time-based rules   |
+| Layer            | What                           | Where                | When                         | Example                              |
+| ---------------- | ------------------------------ | -------------------- | ---------------------------- | ------------------------------------ |
+| 1 - Field        | Type, format, range, required  | Field declarations   | At construction/assignment   | `title: str = field(max_length=200)` |
+| 2 - Value Object | Concept-level rules            | VO invariants        | At VO construction           | Email format, Money non-negative     |
+| 3 - Aggregate    | Business rules                 | Aggregate invariants | After methods/mutations      | Discount < total, must have items    |
+| 4 - Handler      | Context, auth, cross-aggregate | Handlers/services    | Before aggregate method call | Authorization, time-based rules      |
 
 Each validation layer has a specific scope. Field constraints catch data errors. Value objects enforce concept rules. Aggregate invariants guard business rules. Handlers check contextual and cross-aggregate conditions. Each layer trusts the lower-numbered layers and adds what they don't cover.
 

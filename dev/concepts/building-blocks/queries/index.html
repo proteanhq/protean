@@ -3762,13 +3762,12 @@ read against the denormalized views that projectors maintain.</p>
 <p>Once constructed, a query's fields cannot be changed, assigning to a field
 raises <code>IncorrectUsageError</code>. To issue a different read, build a new query.</p>
 <h3 id="queries-are-validated-at-construction">Queries are validated at construction.</h3>
-<p>Field constraints (<code>required</code>, <code>min_value</code>, <code>max_value</code>, <code>choices</code>, and so on) are
+<p>Field constraints (required fields, <code>min_value</code>, <code>max_value</code>, <code>choices</code>, and so on) are
 enforced when the query is created, before it reaches a handler. An invalid query
 raises <code>ValidationError</code> immediately.</p>
 <h3 id="queries-carry-only-basic-data">Queries carry only basic data.</h3>
 <p>A query holds simple field types (and value objects). The parameters of a read.
-It cannot contain associations (<code>HasOne</code>, <code>HasMany</code>, <code>Reference</code>); those belong
-to aggregates.</p>
+It cannot contain entities or aggregates.</p>
 <h3 id="queries-are-named-for-what-they-return">Queries are named for what they return.</h3>
 <p>Commands are imperative (<code>PlaceOrder</code>); queries are named for their result
 (<code>GetOrderById</code>, <code>SearchOrders</code>, <code>ListActiveCustomers</code>).</p>

@@ -44,7 +44,7 @@ Access projection data through `domain.view_for(Projection)` which returns a rea
 
 ### Validate through query fields.
 
-Use query field constraints (`required`, `min_value`, `max_value`, `choices`) for input validation. The query object validates its fields before reaching the handler.
+Use query field constraints (`min_value`, `max_value`, `max_length`, `choices`) for input validation. A field with no default is required. The query object validates its fields before reaching the handler.
 
 ______________________________________________________________________
 

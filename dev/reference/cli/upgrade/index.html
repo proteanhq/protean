@@ -8224,9 +8224,9 @@ report a call such as <code>total = computed_field(property(...))</code> either.
 raises <code>IncorrectUsageError</code> when it creates a class with one of these forms. See
 <a href="../../migration/v0-19/#replace-computed_field-with-computed">Replace <code>@computed_field</code> with <code>@computed</code></a>.</p>
 <h2 id="database-models">Database models</h2>
-<p>An element of this release takes no <code>schema_name</code> and no <code>Index.from_sql(...)</code>. The
-field functions, such as <code>String</code>, accept <code>referenced_as</code>, and <code>field()</code> refuses it. The
-command moves <code>schema_name</code>, <code>Index.from_sql(...)</code> and the <code>referenced_as</code> of a field
+<p>An element of this release takes no <code>schema_name</code> and no <code>Index.from_sql(...)</code>, and
+<code>field()</code> takes no <code>referenced_as</code>.
+The command moves <code>schema_name</code>, <code>Index.from_sql(...)</code> and the <code>referenced_as</code> of a field
 function to a
 <a href="../../../guides/change-state/database-models/">database model</a> of the element:</p>
 <table>

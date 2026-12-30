@@ -2,49 +2,50 @@
 
 DDD CQRS ES
 
-Every aggregate and entity in Protean has a unique identity that is generated at construction time, before the object is ever persisted. Every aggregate and entity needs an identity, and Protean gives it one without being asked. Here is how to accept that default, name the identifier field, choose a different type, plug in your own generator, and use natural keys that come from your users.
+Every aggregate and entity in Protean has a unique identity. Protean generates it when the object is constructed, before the object is persisted. Here is how to declare the identifier with a type of its own, choose a different identity type, plug in your own generator, and use natural keys that come from your users.
 
 To learn why Protean generates identity on construction and does not support composite keys, see [Identity](https://docs.proteanhq.com/dev/concepts/foundations/identity/index.md) and the [Creating Identities Early](https://docs.proteanhq.com/dev/patterns/creating-identities-early/index.md) pattern.
 
-## Accept the defaults
+## Declare the identifier
 
-If you don't declare an identifier field, Protean adds one for you. It's a field named `id` that holds a generated UUID. Under the default `string` identity type, the UUID is text:
+Give the identity a name with a `type` statement, and declare the identifier with `auto(identifier=True)`:
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Sales")
 
+type CustomerId = str
+
 
 class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
     name: str = field(max_length=100)
 ```
+
+Protean generates a UUID for `customer_id` when you create a `Customer`. Under the default `string` identity type, the UUID is text:
 
 ```
 In [1]: customer = Customer(name="Jane Doe")
 
 In [2]: customer.to_dict()
-Out[2]: {'name': 'Jane Doe', 'id': '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7', '_version': -1}
+Out[2]: {'customer_id': '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7', 'name': 'Jane Doe', '_version': -1}
 ```
 
-This is the right choice for most aggregates: UUIDs are globally unique, can be generated without coordination, and are safe to reference across aggregates, events, and bounded contexts.
+Another aggregate that refers to a customer annotates its field `CustomerId`, as [Refer to another aggregate by its identity](#refer-to-another-aggregate-by-its-identity) shows. UUIDs are globally unique, can be generated without coordination, and are safe to reference across aggregates, events, and bounded contexts.
 
-______________________________________________________________________
+### When you declare no identifier
 
-## Name the identifier field
-
-When you want the identifier to have a domain-meaningful name, declare it explicitly with `auto(identifier=True)`:
+An aggregate or entity that declares no identifier gets a field named `id`. Protean adds the field and generates its value the same way:
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import auto
 
 domain = Domain(name="Accounts")
 
 
 class User(Aggregate):
-    user_id: str = auto(identifier=True)
     name: str
 ```
 
@@ -52,10 +53,10 @@ class User(Aggregate):
 In [1]: user = User(name="John Doe")
 
 In [2]: user.to_dict()
-Out[2]: {'user_id': '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7', 'name': 'John Doe', '_version': -1}
+Out[2]: {'name': 'John Doe', 'id': '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7', '_version': -1}
 ```
 
-The default `id` field is dropped once you declare your own identifier.
+An aggregate that declares its own identifier has no added `id`.
 
 Only one identifier per aggregate
 
@@ -81,7 +82,7 @@ Supported types are `string`, `uuid`, and `integer`:
 | `uuid`    | `UUID("9cf4ddc4-...")` (a `uuid.UUID` object; stored in a native UUID column) | Your database has a native UUID column (e.g. PostgreSQL)        |
 | `integer` | `154702789254628181...`                                                       | Your persistence layer requires integer ids (on SQL, see below) |
 
-The [identity types table](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types) shows the Python value that each kind of field holds under each type.
+The [identity types table](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types) shows the Python value that the identifier holds under each type.
 
 An `integer` identity on a SQL provider cannot use the default `uuid` strategy, as [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) describes.
 
@@ -201,13 +202,11 @@ In [2]: User(email="john@example.com", name="John Doe").to_dict()
 Out[2]: {'email': 'john@example.com', 'name': 'John Doe', '_version': -1}
 ```
 
-Do not use `Identifier(identifier=True)` for a natural key. That field behaves like `Auto`: leave the value out and Protean generates one with the configured identity generator, a UUID by default.
-
-`User._create_new()` still generates an `email` with the configured identity generator when it gets none. Declare the key with `field()` when the factory must refuse a missing value as well.
+Do not use `auto(identifier=True)` for a natural key. When the caller leaves the value out, `auto()` generates one with the configured identity generator, a UUID by default.
 
 ### Declare the identifier with `field()`
 
-The annotation form declares the identifier with `field(identifier=True)`. Annotate the field `str`, `int` or `uuid.UUID`. A `str` identifier needs a `max_length` on a concrete aggregate, entity or database-backed projection. With no `default_factory`, the caller gives the value. With a `default_factory`, Protean calls the function for each new object that gets no value:
+`field(identifier=True)` declares an identifier that the identity strategy does not generate. Annotate the field `str`, `int` or `uuid.UUID`. A `str` identifier needs a `max_length` on a concrete aggregate, entity or database-backed projection. With no `default_factory`, the caller gives the value. With a `default_factory`, Protean calls the function for each new object that gets no value:
 
 ```
 import itertools
@@ -250,7 +249,7 @@ Out[3]: ('A-1', 'A-2', 'X-9')
 
 Natural keys are rarely stable
 
-If the "natural" identifier of a concept can change (an email address being the classic example) then it is not an identity. Treat it as a regular attribute and keep a surrogate `Auto` identifier. See [Identity Should Be Immutable](https://docs.proteanhq.com/dev/concepts/foundations/identity/#identity-should-be-immutable).
+If the "natural" identifier of a concept can change (an email address being the classic example) then it is not an identity. Treat it as a regular attribute and keep a surrogate identifier declared with `auto(identifier=True)`. See [Identity Should Be Immutable](https://docs.proteanhq.com/dev/concepts/foundations/identity/#identity-should-be-immutable).
 
 ______________________________________________________________________
 
@@ -354,8 +353,8 @@ See also
 **Reference:**
 
 - [Identity Reference](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md): All configuration options, strategies, and types.
-- [`Auto` field](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#auto): Options for auto-generated identifiers.
-- [`Identifier` field](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#identifier): Options for user-supplied identifiers.
+- [`auto()`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#auto): Options for identifiers that Protean generates.
+- [Identifiers declared with `field()`](https://docs.proteanhq.com/dev/reference/fields/arguments/#identifiers-declared-with-field): Rules for identifiers that the caller or your own function supplies.
 - [`identity_function` parameter](https://docs.proteanhq.com/dev/reference/domain-elements/domain-constructor/#identity_function): Passing a generator to the Domain constructor.
 - [Configuration: `identity_strategy`](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy), [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type).
 

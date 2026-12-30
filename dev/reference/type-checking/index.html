@@ -5969,8 +5969,7 @@ state. It handles three patterns:</p>
 <li><strong>Element bases</strong>: a class that subclasses <code>Aggregate</code>, <code>Entity</code> or
    another element base gets members at runtime that its class statement does
    not declare. The plugin adds them during type analysis, so mypy sees the
-   added <code>id</code>, a keyword <code>__init__</code>, and the <code>add_&lt;field&gt;()</code> and
-   <code>remove_&lt;field&gt;()</code> methods of a <code>HasMany</code> field.</li>
+   added <code>id</code> and a keyword <code>__init__</code>.</li>
 <li><strong>Class keywords</strong>: the plugin makes mypy check the keywords in the class
    statement of an aggregate, entity, value object, command, event, query,
    projection or process manager. See <a href="#class-keywords">Class keywords</a>.</li>
@@ -6080,57 +6079,41 @@ left out at construction reads as <code>None</code>. <code>HasOne</code> is alwa
 named by string, such as <code>Reference("Order")</code>, resolves to <code>Any</code>, so the
 annotation on the field states the type.</p>
 <h2 id="declaring-fields-for-mypy-strict">Declaring fields for <code>mypy --strict</code></h2>
-<p>The typed-annotation form gives every field its real type. mypy checks the
-annotation against the field call and reports a mismatch as an error:</p>
+<p>The annotation gives every field its type. mypy checks the default against the
+annotation and reports a mismatch as an error, with or without the plugin:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">ValueObject</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">HasMany</span><span class="p">,</span> <span class="n">String</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Money</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">LineItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">customer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
-    <span class="n">note</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
-    <span class="n">total</span><span class="p">:</span> <span class="n">Money</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Money</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">LineItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="n">LineItem</span><span class="p">)</span>
+    <span class="n">customer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+    <span class="n">note</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">total</span><span class="p">:</span> <span class="n">Money</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">LineItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
 <p>Both of these lines are mypy errors:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">count</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># error: str is not int</span>
-<span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>                <span class="c1"># error: the field is optional</span>
+<span class="n">count</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"none"</span><span class="p">)</span>               <span class="c1"># error: str is not int</span>
+<span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>   <span class="c1"># error: None is not str</span>
 </code></pre></div>
-<p>The assignment form (<code>customer = String(required=True)</code>) type-checks the
-same way. See
-<a href="../../adr/0038-canonical-field-style-for-mypy-strict/">ADR-0038</a>
-for why the typed-annotation form is the canonical one.</p>
-<p>The annotation-only form (<code>customer: String(required=True)</code>) also passes
-<code>mypy --strict</code> in a class that inherits a Protean base. mypy rejects a call in
-an annotation and keeps no type for it, so the plugin replaces the annotation with <code>Any</code> and accepts the field as an
-optional keyword argument. mypy reports no error when you construct the element
-by keyword or use the field, but it does not check the field's type. When a
-function declared to return <code>str</code> returns the field, mypy reports
-<code>no-any-return</code>. Move a field to the typed-annotation form to get its
-real type.</p>
-<p>mypy's note for a call with keyword arguments does not name the function, so
-the plugin accepts any such call in an annotation as a field. A call without
-keyword arguments counts only when it names a Protean field factory:
-<code>label: str()</code> still reports <code>valid-type</code>.</p>
+<p><a href="../../adr/0050-annotation-states-the-type-field-states-the-rules/">ADR-0050</a>
+explains why the annotation states the type.</p>
 <h2 id="element-members">Element Members</h2>
 <p>An element class subclasses its base in the class statement, so mypy sees the
 base's methods and properties, such as <code>raise_()</code>, <code>to_dict()</code> and <code>state_</code>,
 without the plugin. The plugin adds these members:</p>
 <ul>
 <li><code>.id</code>: the identifier, typed <code>str</code>. The plugin adds it to an aggregate, an
-  entity or a projection that declares no identifier field, in any
-  <a href="#declaring-fields-for-mypy-strict">field form</a>. It also adds <code>.id</code> when it
-  does not detect the declared identifier, as
+  entity or a projection that declares no identifier field. It also adds <code>.id</code>
+  when it does not detect the declared identifier, as
   <a href="#known-limitations">Known Limitations</a> describes. The
   <a href="#class-keywords">class keyword</a> <code>abstract=True</code> turns it off on all three
   kinds. <code>auto_add_id_field=False</code> turns it off on an aggregate or an entity.
@@ -6142,7 +6125,6 @@ without the plugin. The plugin adds these members:</p>
   <a href="../domain-elements/identity/#identity-types">identity types table</a>
   shows the value it holds at runtime.</li>
 <li>a keyword <code>__init__</code></li>
-<li><code>add_&lt;field&gt;()</code> and <code>remove_&lt;field&gt;()</code> for each <code>HasMany</code> field</li>
 </ul>
 <p>Aggregates, entities, value objects, commands, events, projections and queries
 get a keyword <code>__init__</code> built from their Protean field declarations and their
@@ -6157,8 +6139,7 @@ are required keywords:</p>
 <li>an annotated <code>field()</code> call that passes none of <code>default</code>, <code>default_factory</code>
   and <code>init=False</code></li>
 </ul>
-<p>Every other keyword is optional, including the added <code>id</code> and each field
-declared with a factory such as <code>String(required=True)</code>.</p>
+<p>Every other keyword is optional, including the added <code>id</code>.</p>
 <p>A subclass keeps the required keywords of its parent. To change one, redeclare
 the field with an annotation, such as <code>name: str = "unnamed"</code>. The keyword stays
 required after <code>name = "unnamed"</code>. With two parents that have the field, the first
@@ -6230,7 +6211,7 @@ drops them.</p>
 <code>__init__</code> when its class statement holds the literal <code>abstract=True</code> or the
 literal <code>auto_add_id_field=False</code>, as at runtime. A subclass of an abstract
 class can then declare its own identifier, such as
-<code>id = Integer(identifier=True)</code>. On <code>class Note(Aggregate,
+<code>id: int = field(identifier=True)</code>. On <code>class Note(Aggregate,
 auto_add_id_field=False)</code>, mypy reports <code>Note(id="x")</code> as an unexpected
 keyword.</p>
 <h2 id="typed-framework-entry-points">Typed framework entry points</h2>
@@ -6284,9 +6265,14 @@ cannot read the plugin. The settings combination:</p>
   A name or an expression in its place still adds the <code>id</code>.</p>
 </li>
 <li>
-<p><strong>Autocomplete for added members</strong>: The plugin adds <code>id</code> and the <code>HasMany</code>
-  methods for mypy only. IDE engines that do not run the plugin, such as
-  Pylance, may not show them in suggestions.</p>
+<p><strong><code>add_&lt;field&gt;</code> and the other child methods</strong>: mypy reports a call such as
+  <code>order.add_items(item)</code> as an unknown attribute, for a child list declared by
+  its annotation. Call the list methods, as in <code>order.items.append(item)</code>.</p>
+</li>
+<li>
+<p><strong>Autocomplete for added members</strong>: The plugin adds <code>id</code> for mypy only. IDE
+  engines that do not run the plugin, such as Pylance, may not show it in
+  suggestions.</p>
 </li>
 <li>
 <p><strong>Identifiers the plugin does not detect</strong>: The plugin reads only the
@@ -6300,18 +6286,6 @@ cannot read the plugin. The settings combination:</p>
 <li>an identifier marked with a name or an expression that is true at
   runtime, such as <code>identifier=IS_KEY</code></li>
 </ul>
-</li>
-<li>
-<p><strong>Annotation-only identifiers are read from the file on disk</strong>: mypy's parser
-  drops the keyword arguments of a call in an annotation. The plugin therefore
-  reads <code>pid: Identifier(identifier=True)</code> from the module's file. <code>mypy -c</code>
-  checks text that has no file, so the element still gets <code>id</code>. With
-  <code>--shadow-file</code>, the plugin reads the original file and ignores the shadow
-  file's text. The plugin parses the file with the Python version that runs
-  mypy. When that version cannot parse the file, each element with an
-  annotation-only identifier in the file still gets <code>id</code>. This happens when
-  <code>--python-version</code> names a newer version and the file uses that version's
-  syntax.</p>
 </li>
 </ul>
 

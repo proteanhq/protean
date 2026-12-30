@@ -22,7 +22,7 @@ An invariant is a business rule that must hold true at all times, and it is what
 
 ### Status Transitions
 
-Most aggregates are state machines. The `Status` field lets you declare the allowed state-to-state moves right in the field declaration. Protean raises `ValidationError` on any move you did not allow. A state with no outgoing transitions is terminal, and `can_transition_to()` lets you check a move without raising `ValidationError`. It raises `IncorrectUsageError` for a name that is not a field of the class.
+Most aggregates are state machines. An `Enum` field with `transitions` declares the allowed state-to-state moves right in the field declaration. Protean raises `ValidationError` on any move you did not allow. A state with no outgoing transitions is terminal, and `can_transition_to()` lets you check a move without raising `ValidationError`. It raises `IncorrectUsageError` for a name that is not a field of the class.
 
 [Learn more about status transitions →](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md)
 

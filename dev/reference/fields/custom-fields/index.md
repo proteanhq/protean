@@ -2,12 +2,9 @@
 
 Applies to: DDD · CQRS · Event Sourcing
 
-A field can hold a class that is not one of the [legal field types](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#legal-field-types). There are two ways to declare it:
+A field can hold a class that is not one of the [legal field types](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#legal-field-types). Annotate the field with the class, and pass two functions to `field(converter=..., serializer=...)`. The converter builds an instance, and the serializer returns the value Protean stores.
 
-- **`field(converter=..., serializer=...)`**: you annotate the field with the class and pass two functions. One builds an instance, and the other returns the value Protean stores.
-- **`Custom`**: you pass the class with Pydantic validators and serializers.
-
-A plain annotation of such a class, with neither option, raises `IncorrectUsageError`. When the class only groups several values, declare a [value object](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) in its place.
+An annotation of such a class with neither option raises `IncorrectUsageError`. When the class only groups several values, declare a [value object](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) in its place.
 
 ## Converter and serializer
 
@@ -136,25 +133,9 @@ The class of a `set` item must be hashable, as a frozen dataclass is. When the s
 
 When the serializer of a `list` or `set` item returns a `dict` or a `list`, PostgreSQL holds the field in a `JSON` column. The `any`, `overlap` and `contains` lookups on that field then raise `NotImplementedError` on every database. Return a scalar, such as `str`, to filter by item.
 
-## `Custom`
-
-`Custom` builds a field from a class and the Pydantic objects that parse a raw value into it and render it back. Protean adds those objects to the field pipeline that every built-in field uses.
-
-## Signature
-
-```
-# fragment
-Custom(python_type, *, validators=(), serializers=(), **constraints)
-```
-
-- **`python_type`**: the field's Python type (any class).
-- **`validators`**: the Pydantic validators that parse a raw value into the type. An arbitrary class has no Pydantic schema on its own, so supply at least a `PlainValidator` that builds an instance. Add an `AfterValidator` to run a check after the parse (this is the "validators" stage of the order below).
-- **`serializers`**: the Pydantic serializers (for example `PlainSerializer`) that render an instance back to a plain value for `model_dump`.
-- **`**constraints`**: the usual field constraints (`required`, `default`, `unique`, `description`, `min_value`/`max_value`, and so on), passed straight to the field.
-
 ## A worked example
 
-A `Color` type stored as a `#RRGGBB` hex string. It parses a raw string into a `Color`, and implements `to_dict()` so it round-trips through persistence and events:
+A `Color` type stored as a `#RRGGBB` hex string. `parse_color` parses a raw string into a `Color`:
 
 ```
 import re
@@ -193,7 +174,7 @@ def parse_color(value: object) -> Color:
     return Color(value)  # type: ignore[arg-type]
 ```
 
-Declare the field with `Custom`, passing the parser and serializer the type needs:
+`color_to_hex` returns the string to store. The field takes both functions:
 
 ```
 from protean.fields import field
@@ -208,35 +189,19 @@ class Palette(Aggregate, fact_events=True):
     brand: Color = field(converter=parse_color, serializer=color_to_hex)
 ```
 
-`brand` now behaves like any other field: `Palette(name="sky", brand="#3366ff")` parses the string into a `Color`, and `brand=Color("#3366FF")` passes an existing instance straight through.
+`Palette(name="sky", brand="#3366ff")` parses the string into a `Color`, and `brand=Color("#3366FF")` keeps the instance it gets.
 
 ## The validation order is guaranteed
 
-A field runs its checks in a fixed order, and `Custom` inherits it unchanged:
+A field that sets a converter runs its checks in a fixed order:
 
-1. **empty**: an optional field left unset resolves to its default, or to `None` when it has none, and short-circuits here. The parser is never asked to build an instance out of nothing.
-1. **cast**: the value is parsed into the type. For `Custom`, this is the `PlainValidator` you supplied.
-1. **validators**: post-cast checks run on the parsed value. For `Custom`, these are any `AfterValidator` objects you passed in `validators`.
-
-So an `AfterValidator` always sees a parsed instance, never a raw value, and a missing optional value never reaches your parser.
-
-`Custom` rejects `choices`
-
-Passing `choices` to `Custom` raises `IncorrectUsageError` at declaration. A choice set makes Protean replace the field's type with a `Literal` of the choice values. That replacement would discard your custom type, so the field would store the raw primitive and your parser would never run. `Custom` is for a type that parses and validates, not for a closed vocabulary of primitive values. For that, use `String(choices=...)` or `Status`.
-
-## The serialization boundary adapters read
-
-Adapters and the persistence and event paths do not read your Pydantic serializer. They read `ResolvedField.as_dict`, which turns a stored value into a JSON-compatible form. `as_dict` calls a value's `to_dict()` when it has one, so **implement `to_dict()` on your type** and the field round-trips through save, reload, and event replay. The `serializers` you pass to `Custom` cover Pydantic's own `model_dump`; `to_dict()` covers Protean's persistence.
-
-The value your `to_dict()` returns must be something your parser accepts back. In the example, `to_dict()` returns the hex string and `parse_color` accepts a hex string, so a `Color` saved as `"#3366FF"` reloads as the same `Color`.
-
-That serialized form is what the store holds, so it is also what a query compares against. Protean serializes a custom value in a filter the same way, so both `filter(brand=Color("#3366FF"))` and `filter(brand="#3366FF")` find the record. For the same reason, `unique=True` catches a duplicate.
-
-The generated schemas (JSON Schema, Avro, Protobuf) read the field's Python type. A custom field over a primitive is typed as that primitive: `Custom(int, ...)` is an integer. A custom field over a class of your own is typed as a string, because Protean cannot know what your `to_dict()` returns. So if you publish schemas, have `to_dict()` return a string, as the `Color` example does.
+1. **empty**: an optional field left unset takes its default. The converter does not receive a `None`.
+1. **cast**: the converter builds an instance from a value that is not one.
+1. **validators**: the functions passed as [`validators`](https://docs.proteanhq.com/dev/reference/fields/arguments/#validators) receive the instance.
 
 ## Prove your field with the conformance suite
 
-Protean ships a reusable check your `Custom` field can run against itself. Give it the field, a raw value that should parse, the value it should parse to, and a raw value it should reject:
+`run_custom_field_conformance` takes a `Custom` field, a raw value that should parse, the value it should parse to, and a raw value it should reject:
 
 ```
 from pydantic import PlainSerializer, PlainValidator
@@ -262,4 +227,4 @@ def test_color_field_conformance():
     )
 ```
 
-The harness declares a throwaway aggregate carrying the field, then asserts the whole contract: the validation order, the `ResolvedField` reflection, and a serialize, persist, reload, and event-replay round-trip. See [Conformance testing](https://docs.proteanhq.com/dev/reference/testing/conformance/index.md) for details.
+The harness reads the stored form from the `to_dict()` method of the class. It declares a throwaway aggregate carrying the field, then asserts the whole contract: the validation order, the `ResolvedField` reflection, and a serialize, persist, reload, and event-replay round-trip. See [Conformance testing](https://docs.proteanhq.com/dev/reference/testing/conformance/index.md) for details.

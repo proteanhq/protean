@@ -4177,8 +4177,8 @@ method takes these steps:</p>
 <li>Every other field holds <code>None</code></li>
 </ul>
 </li>
-<li>Initializes each Reference's link value to <code>None</code></li>
-<li>Sets up HasMany pseudo-methods (<code>add_*</code>, <code>remove_*</code>, etc.)</li>
+<li>Sets each shadow field that holds another element's identifier to <code>None</code></li>
+<li>Sets up the methods of each <code>list[Child]</code> field (<code>add_*</code>, <code>remove_*</code>, etc.)</li>
 <li>Discovers invariants from the MRO</li>
 </ol>
 <p><code>_create_for_reconstitution()</code> calls no other factory and generates no identity. A
@@ -4277,8 +4277,8 @@ calls <code>raise_()</code>:</p>
    <code>from_dict</code> and discards the copy. The build runs every field check and every
    <code>post</code> invariant, child entities included.</li>
 </ol>
-<p>Protean builds the copy from the values of <code>to_dict()</code> and the link of each
-<code>Reference</code>. It leaves out a child entity's optional link to its parent. It also
+<p>Protean builds the copy from the values of <code>to_dict()</code>. It leaves out a child
+entity's link to its parent. It also
 leaves out every
 <a href="../../../reference/fields/defining-fields/#computed-fields"><code>@computed</code></a> value. An
 invariant that reads one gets a newly computed value. The copy holds no events and
@@ -4333,19 +4333,13 @@ simple field of the copy runs the invariants of the item, in a live <code>@apply
 and during replay.</p>
 <h2 id="association-handling-for-es-aggregates">Association Handling for ES Aggregates</h2>
 <p>Event-sourced aggregates don't have traditional database tables for child
-entities. When an association field's cache misses during a <code>__get__</code> call
-on an ES aggregate, the framework skips the database query. An empty
-<code>HasMany</code> reads as an empty list, and an empty <code>HasOne</code> reads as <code>None</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># In Association.__get__:</span>
-<span class="n">root</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="s2">"_root"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="n">instance</span>
-<span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="s2">"meta_"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="s2">"is_event_sourced"</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
-    <span class="n">reference_obj</span> <span class="o">=</span> <span class="p">[]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">HasMany</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
-    <span class="bp">self</span><span class="o">.</span><span class="n">set_cached_value</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">reference_obj</span><span class="p">)</span>
-</code></pre></div>
+entities. When a child entity field's cache misses during a <code>__get__</code> call
+on an ES aggregate, the framework skips the database query. With no children, a
+<code>list[Child]</code> field reads as an empty list, and a <code>Child | None</code> field reads as
+<code>None</code>. <code>Association.__get__</code> makes this check.</p>
 <p>An <code>@apply</code> handler changes the child entities of an ES aggregate. It assigns a
-<code>HasOne</code> or <code>HasMany</code> field, calls the <code>add_&lt;name&gt;</code> or <code>remove_&lt;name&gt;</code> helper of
-a <code>HasMany</code> field, or calls a method such as <code>append</code> on the field's list.
+child entity field, calls the <code>add_&lt;name&gt;</code> or <code>remove_&lt;name&gt;</code> helper of
+a <code>list[Child]</code> field, or calls a method such as <code>append</code> on the field's list.
 On an aggregate that is already built, each of these raises
 <code>IncorrectUsageError</code> outside an <code>@apply</code> handler.</p>
 <h2 id="event-upcasting">Event Upcasting</h2>
@@ -4359,10 +4353,10 @@ architecture, chain building algorithm, and integration details.</p>
 <h3 id="automatic-snapshots">Automatic Snapshots</h3>
 <p>Protean writes each snapshot to the snapshot stream,
 <code>{category}:snapshot-{identifier}</code>. A snapshot holds the values of
-<code>to_dict()</code> and the link of each <code>Reference</code>. It leaves out every
+<code>to_dict()</code>. It leaves out every
 <a href="../../../reference/fields/defining-fields/#computed-fields"><code>@computed</code></a> value,
 because a load computes the value again. It also leaves out a child entity's
-optional link to its parent, because the parent sets that link on load. It has the
+link to its parent, because the parent sets that link on load. It has the
 type <code>"SNAPSHOT"</code>.</p>
 <p>A load that starts from a snapshot applies the later events and then runs the
 <a href="#from_eventsevents">final check</a> once. When the snapshot has no later events, the

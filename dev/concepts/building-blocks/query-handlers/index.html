@@ -3796,8 +3796,8 @@ in the projection design, not the handler.</p>
 returns a read-only facade. The read-only facade enforces CQRS separation and
 prevents accidental mutations.</p>
 <h3 id="validate-through-query-fields">Validate through query fields.</h3>
-<p>Use query field constraints (<code>required</code>, <code>min_value</code>, <code>max_value</code>,
-<code>choices</code>) for input validation. The query object validates its fields
+<p>Use query field constraints (<code>min_value</code>, <code>max_value</code>, <code>max_length</code>,
+<code>choices</code>) for input validation. A field with no default is required. The query object validates its fields
 before reaching the handler.</p>
 <hr />
 <h2 id="next-steps">Next steps</h2>

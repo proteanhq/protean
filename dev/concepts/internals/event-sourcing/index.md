@@ -111,8 +111,8 @@ Creates a blank aggregate instance for event replay. It uses `__new__` to skip `
    - Any other field with a constant default holds that value. A validator that reads other fields through `info.data` finds none of them
    - A field with a `list`, `set` or `dict` factory holds a new empty collection
    - Every other field holds `None`
-1. Initializes each Reference's link value to `None`
-1. Sets up HasMany pseudo-methods (`add_*`, `remove_*`, etc.)
+1. Sets each shadow field that holds another element's identifier to `None`
+1. Sets up the methods of each `list[Child]` field (`add_*`, `remove_*`, etc.)
 1. Discovers invariants from the MRO
 
 `_create_for_reconstitution()` calls no other factory and generates no identity. A factory such as `datetime.date.today` returns another value on another day, so each load would give a different state. The creation event carries the value of such a field.
@@ -203,7 +203,7 @@ The final check has two steps:
 1. It raises one `ValidationError` that names every field that refuses `None` and still holds `None`.
 1. It builds a copy of the aggregate in the [rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode) of `from_dict` and discards the copy. The build runs every field check and every `post` invariant, child entities included.
 
-Protean builds the copy from the values of `to_dict()` and the link of each `Reference`. It leaves out a child entity's optional link to its parent. It also leaves out every [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) value. An invariant that reads one gets a newly computed value. The copy holds no events and no private attributes. A child entity's invariant runs while the child's `_root` is `None`. A field can hold an object of a subclass of its declared class. The check builds that object as its own class.
+Protean builds the copy from the values of `to_dict()`. It leaves out a child entity's link to its parent. It also leaves out every [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) value. An invariant that reads one gets a newly computed value. The copy holds no events and no private attributes. A child entity's invariant runs while the child's `_root` is `None`. A field can hold an object of a subclass of its declared class. The check builds that object as its own class.
 
 The check runs once per rebuild. A state in the middle of the stream may break a rule, because a later event can repair it. No `pre` invariant runs, because a `pre` invariant guards a change and each stored change already passed it.
 
@@ -232,18 +232,9 @@ A shallow copy of a child entity, from `copy.copy(item)` or `item.model_copy()`,
 
 ## Association Handling for ES Aggregates
 
-Event-sourced aggregates don't have traditional database tables for child entities. When an association field's cache misses during a `__get__` call on an ES aggregate, the framework skips the database query. An empty `HasMany` reads as an empty list, and an empty `HasOne` reads as `None`:
+Event-sourced aggregates don't have traditional database tables for child entities. When a child entity field's cache misses during a `__get__` call on an ES aggregate, the framework skips the database query. With no children, a `list[Child]` field reads as an empty list, and a `Child | None` field reads as `None`. `Association.__get__` makes this check.
 
-```
-# fragment
-# In Association.__get__:
-root = getattr(instance, "_root", None) or instance
-if getattr(getattr(root, "meta_", None), "is_event_sourced", False):
-    reference_obj = [] if isinstance(self, HasMany) else None
-    self.set_cached_value(instance, reference_obj)
-```
-
-An `@apply` handler changes the child entities of an ES aggregate. It assigns a `HasOne` or `HasMany` field, calls the `add_<name>` or `remove_<name>` helper of a `HasMany` field, or calls a method such as `append` on the field's list. On an aggregate that is already built, each of these raises `IncorrectUsageError` outside an `@apply` handler.
+An `@apply` handler changes the child entities of an ES aggregate. It assigns a child entity field, calls the `add_<name>` or `remove_<name>` helper of a `list[Child]` field, or calls a method such as `append` on the field's list. On an aggregate that is already built, each of these raises `IncorrectUsageError` outside an `@apply` handler.
 
 ## Event Upcasting
 
@@ -255,7 +246,7 @@ See [Event Upcasting Internals](https://docs.proteanhq.com/dev/concepts/internal
 
 ### Automatic Snapshots
 
-Protean writes each snapshot to the snapshot stream, `{category}:snapshot-{identifier}`. A snapshot holds the values of `to_dict()` and the link of each `Reference`. It leaves out every [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) value, because a load computes the value again. It also leaves out a child entity's optional link to its parent, because the parent sets that link on load. It has the type `"SNAPSHOT"`.
+Protean writes each snapshot to the snapshot stream, `{category}:snapshot-{identifier}`. A snapshot holds the values of `to_dict()`. It leaves out every [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) value, because a load computes the value again. It also leaves out a child entity's link to its parent, because the parent sets that link on load. It has the type `"SNAPSHOT"`.
 
 A load that starts from a snapshot applies the later events and then runs the [final check](#from_eventsevents) once. When the snapshot has no later events, the load skips the final check, because the rebuild mode of `from_dict` already checked the snapshot's values. The [Snapshots guide](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#how-snapshots-work) describes when a load reads or writes a snapshot, and [`snapshot_threshold`](https://docs.proteanhq.com/dev/reference/configuration/#snapshot_threshold) sets how often a load writes one.
 

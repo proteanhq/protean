@@ -723,7 +723,7 @@ ______________________________________________________________________
 1. **List appends without checking**: `items.append(new_item)` without checking if the item is already present.
 1. **Creating records without existence checks**: `repo.add(new_record)` without checking if a record for this event already exists.
 1. **Direct external API calls**: Sending emails, SMS, or API requests without deduplication.
-1. **Generating new identifiers**: If the handler creates a new aggregate with `Auto(identifier=True)`, a duplicate delivery creates a second aggregate with a different ID.
+1. **Generating new identifiers**: If the handler creates a new aggregate with an `auto(identifier=True)` field, a duplicate delivery creates a second aggregate with a different ID.
 
 ______________________________________________________________________
 

@@ -7159,18 +7159,18 @@ inside one. It reports a method that changes a field of its own class through
 <li>It assigns the field: <code>self.balance = amount</code>.</li>
 <li>It augments the field: <code>self.balance += amount</code>.</li>
 <li>It deletes the field: <code>del self.nickname</code>.</li>
-<li>It calls the <code>add_&lt;field&gt;</code> or <code>remove_&lt;field&gt;</code> helper of a <code>HasMany</code> field:
+<li>It calls the <code>add_&lt;field&gt;</code> or <code>remove_&lt;field&gt;</code> helper of a list of child entities:
   <code>self.add_entries(entry)</code>.</li>
-<li>It calls a method that changes a <code>List</code> or <code>Dict</code> field in place:
+<li>It calls a method that changes a list or dict field in place:
   <code>self.tags.append(tag)</code> or <code>self.meta.update(values)</code>. The methods are
   <code>append</code>, <code>extend</code>, <code>insert</code>, <code>pop</code>, <code>remove</code>, <code>clear</code>, <code>sort</code>, <code>reverse</code>,
   <code>update</code>, <code>setdefault</code> and <code>popitem</code>.</li>
-<li>It assigns or deletes an item of a <code>List</code> or <code>Dict</code> field:
+<li>It assigns or deletes an item of a list or dict field:
   <code>self.tags[0] = tag</code> or <code>del self.meta[key]</code>. An item nested inside the
   field's value counts too: <code>self.meta["history"].append(value)</code>.</li>
 </ul>
 <p>A field is a declared field or an attribute that a field stores, such as the
-<code>&lt;name&gt;_id</code> of a <code>Reference</code>. The rule reports each field once per method, at
+<code>&lt;parent&gt;_id</code> link of a child entity. The rule reports each field once per method, at
 its first change.</p>
 <p>The rule skips abstract aggregates, <code>@apply</code> methods, dunder methods such as
 <code>__init__</code>, <code>model_post_init</code>, class methods and static methods. An <code>@apply</code>
@@ -7209,25 +7209,21 @@ writes in the method's own body. It does not report these writes:</p>
   <code>self.meta.get("history").append(value)</code>.</li>
 <li>A method call that changes a set field, such as <code>self.labels.add("x")</code>. The
   rule does report an augmented assignment, such as <code>self.labels |= {"x"}</code>.</li>
-<li>A call of a method that lists and dicts lack, on a set inside an untyped
-  <code>List()</code> field, such as <code>self.rows[0].add("x")</code>.</li>
 <li>A field assignment in a <code>model_post_init</code> override, after the call to
   <code>super().model_post_init(context)</code>.</li>
-<li>A call of <code>append</code>, <code>extend</code>, <code>remove</code>, <code>pop</code> or <code>clear</code> on a <code>HasMany</code>
-  field, or a <code>del</code> of its items, such as <code>self.entries.append(entry)</code>.</li>
+<li>A call of <code>append</code>, <code>extend</code>, <code>remove</code>, <code>pop</code> or <code>clear</code> on a list of
+  child entities, or a <code>del</code> of its items, such as <code>self.entries.append(entry)</code>.</li>
 </ul>
 <p>The rule does not report <code>insert</code>, <code>sort</code>, <code>reverse</code> or an index assignment on
-a <code>HasMany</code> field. Each of them raises <code>NotSupportedError</code> at run time, inside
+a list of child entities. Each of them raises <code>NotSupportedError</code> at run time, inside
 an <code>@apply</code> method too.</p>
 <p>Outside an <code>@apply</code> method of an event-sourced aggregate, Protean still raises
-<code>IncorrectUsageError</code> at run time for each write in the list above. The rule also
-leaves out an in-place change to a container that Protean does not track, such
-as <code>self.amounts.append(amount)</code> on a <code>ValueObjectList</code> field.</p>
+<code>IncorrectUsageError</code> at run time for each write in the list above.</p>
 <p><strong>Fix.</strong> Raise an event that carries the new value, and change the field in
 that event's <code>@apply</code> method:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-    <span class="n">balance</span> <span class="o">=</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+    <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">deposit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">Deposited</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">))</span>
@@ -7262,12 +7258,12 @@ The rule also reports a <code>__post_init__</code> that the element inherits fro
 class or a mixin.</p>
 <p><strong>Fix.</strong> On an aggregate, entity or value object, move a validation rule into an
 <code>@invariant.post</code> method. On a command, event, query, projection or process
-manager, state the rule as a field option such as <code>required</code> or <code>max_length</code>.
+manager, state the rule as a field option such as <code>max_length</code> or <code>pattern</code>.
 Move other setup into a field default or into the code that creates the element.</p>
 <p>The check in this <code>__post_init__</code> never runs:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">EmailAddress</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">address</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">)</span>
+    <span class="n">address</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">if</span> <span class="s2">"@"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">address</span><span class="p">:</span>
@@ -7276,13 +7272,13 @@ Move other setup into a field default or into the code that creates the element.
 <p>Protean runs the invariant each time it builds the value object:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">,</span> <span class="n">invariant</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Mailing"</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">EmailAddress</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">address</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">address</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">)</span>
 
     <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">address_has_an_at_sign</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -7359,7 +7355,7 @@ identity. A <code>type</code> statement keeps the name.</p>
 new declaration too.</p>
 <p>A <code>type</code> statement is legal in fewer positions than a plain alias.
 <a href="../fields/defining-fields/#shared-field-types">Shared field types</a> lists them.
-For a field declared by annotation alone or with <code>field()</code>, any other position
+Any other position
 needs one <code>type</code> statement for the field's whole type:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Reported</span>
 <span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
@@ -7374,7 +7370,7 @@ needs one <code>type</code> statement for the field's whole type:</p>
     <span class="n">customer_ids</span><span class="p">:</span> <span class="n">CustomerIds</span>
 </code></pre></div>
 <p>A field of a mixin, which is a plain class that elements inherit from, takes a
-<code>type</code> statement only with <code>field()</code> or a field function:</p>
+<code>type</code> statement only with <code>field()</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Reported</span>
 <span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
 
@@ -7387,14 +7383,10 @@ needs one <code>type</code> statement for the field's whole type:</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">HasCustomer</span><span class="p">:</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="n">field</span><span class="p">()</span>
 </code></pre></div>
-<p>The check does not read the key of a <code>dict</code>. For a field declared by annotation
-alone or with <code>field()</code>, Protean refuses a key that is a <code>type</code> statement. When the
-alias is also a key of such a field, as in <code>scores: dict[CustomerId, int]</code>, write the
-key as <code>str</code>.</p>
-<p>A field declared with a field function, such as
-<code>customer_id: CustomerId = String()</code>, gets the finding too. After the fix, the IR
-still records no name for that field. To record the name, declare the field with
-<code>field()</code> or with the annotation alone.</p>
+<p>The check does not read the key of a <code>dict</code>. For a field declared by annotation,
+alone or with <code>field()</code>, Protean refuses a key that is a <code>type</code> statement. When
+the alias is also a key of such a field, as in <code>scores: dict[CustomerId, int]</code>,
+write the key as <code>str</code>.</p>
 <p>The check reads the fields of every element that has fields, inherited fields
 included. It reports an alias only when both of these hold:</p>
 <ul>
@@ -7407,10 +7399,7 @@ included. It reports an alias only when both of these hold:</p>
 <li>Apart from <code>dict</code> keys, the alias is built only from simple types, such as
   <code>str</code>, <code>int</code> or <code>Decimal</code>, and from <code>list</code>, <code>set</code> and <code>dict</code>. A collection can
   hold <code>Any</code> or another collection, and a union counts too. Examples are
-  <code>list[dict[str, Any]]</code> and <code>dict[str, Any] | list[Any]</code>. The check ignores the
-  type of a <code>dict</code> key, so it also reports an alias of <code>dict[Status, int]</code>, where
-  <code>Status</code> is an Enum. Protean accepts that alias only on a field declared with a
-  field function, such as <code>Dict()</code>.</li>
+  <code>list[dict[str, Any]]</code> and <code>dict[str, Any] | list[Any]</code>.</li>
 </ul>
 <p>The check reads the names written in the field's annotation. It does not read the
 value of a <code>type</code> statement that the annotation names. Annotations that it reports
@@ -7430,8 +7419,6 @@ a custom class. The other main forms it skips are:</p>
   that function,</li>
 <li>an alias that the annotation subscripts, such as <code>Items[str]</code> for
   <code>Items = list</code>,</li>
-<li>an alias inside a call in the annotation, such as
-  <code>customer_ids: List(content_type=CustomerId)</code>,</li>
 <li>an alias assigned by unpacking, such as <code>CustomerId, LineId = str, int</code>,</li>
 <li>an alias annotated with anything except <code>TypeAlias</code>, such as
   <code>CustomerId: type[str] = str</code>,</li>
@@ -7467,8 +7454,8 @@ accepts a value that the entity refuses, the error shows up only when a handler
 runs.</p>
 <p><strong>Fix.</strong> Declare the field on the value object with the entity's type and
 limits, such as <code>sku: str = field(max_length=20)</code> on both. Suppress the finding
-for a <code>Reference</code>, <code>HasMany</code> or <code>HasOne</code> field, because no declaration on the
-value object clears it.</p>
+for a field that holds child entities, because no declaration on the value
+object clears it.</p>
 <p>The check reports one finding for each field that is missing or differs. It
 skips the <code>id</code> that Protean adds, an <code>auto()</code> field and a <code>timestamp()</code> field,
 among others.</p>
@@ -7598,23 +7585,16 @@ aggregates independently.</p>
 <p><strong>What links two clusters.</strong> The rule reads the fields of each cluster's
 aggregate and entities:</p>
 <ul>
-<li><strong>Shared identity type:</strong> A field declared by annotation, such as
+<li><strong>Shared identity type:</strong> A field such as
   <code>customer_id: CustomerId</code>, links its cluster to each other aggregate whose
   identifier is declared with the same type and <code>auto()</code> or <code>field()</code>, such as
   <code>customer_id: CustomerId = auto(identifier=True)</code>. An annotation such as
   <code>CustomerId | None</code>, <code>list[CustomerId]</code>, <code>set[CustomerId]</code> or
   <code>dict[str, CustomerId]</code> adds the same link.</li>
-<li><strong>Shared identity type with a field function:</strong> With <code>type CustomerId = str</code>, a
-  declaration such as <code>customer_id: CustomerId = Identifier()</code> or
-  <code>Auto(identifier=True)</code> does not record the shared type. As a field it adds no
-  link, and as an identifier it receives none. When <code>CustomerId</code>, or a shared
-  type it is built from, holds a <code>field()</code>, the same declaration raises
-  <code>IncorrectUsageError</code>.</li>
 <li><strong>Shared type built from another:</strong> The field also adds the links of the inner
   type.</li>
 <li><strong>Value object:</strong> A field of a value object that the cluster embeds adds the
   same link. The rule also reads the value objects nested inside it.</li>
-<li><strong><code>Reference</code>:</strong> The field links its cluster to the aggregate it targets.</li>
 <li><strong>Identifier:</strong> An identifier field adds no link, so two aggregates can use one
   shared type as their key.</li>
 <li><strong>Bare <code>str</code> or <code>int</code>:</strong> The field names no target and adds no link. Declare the

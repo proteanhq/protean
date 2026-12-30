@@ -3746,7 +3746,7 @@ implementation does more than set a field:</p>
 field goes back to its previous value. In each case Protean raises
 <code>ValidationError</code> and the aggregate stays in its previous valid state.</p>
 <p>This enforcement is <strong>recursive</strong>. When invariants run on the aggregate root,
-Protean also walks all associated entities (via <code>HasOne</code> and <code>HasMany</code>) and
+Protean also walks all the child entities that it holds and
 runs their invariants too. A child entity deep within the cluster cannot
 silently violate its own rules.</p>
 <div class="highlight"><pre><span></span><code>order.status = "confirmed"

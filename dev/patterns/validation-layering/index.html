@@ -3828,13 +3828,13 @@ guard before it builds the Layer 2 <code>Money</code> value object.</p>
 <td>Required fields</td>
 <td>1</td>
 <td>Field declaration</td>
-<td><code>name = String(required=True)</code></td>
+<td><code>name: str</code></td>
 </tr>
 <tr>
 <td>Type constraints</td>
 <td>1</td>
 <td>Field declaration</td>
-<td><code>age = Integer(min_value=0)</code></td>
+<td><code>age: int = field(min_value=0)</code></td>
 </tr>
 <tr>
 <td>Format patterns</td>
@@ -3904,7 +3904,8 @@ guard before it builds the Layer 2 <code>Money</code> value object.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: business rule encoded as a field constraint</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">:</span>
-    <span class="n">discount_percent</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">max_value</span><span class="o">=</span><span class="mf">50.0</span><span class="p">)</span>  <span class="c1"># "Max 50% discount" is a business rule</span>
+    <span class="c1"># "Max 50% discount" is a business rule</span>
+    <span class="n">discount_percent</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_value</span><span class="o">=</span><span class="mf">50.0</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 <p>This embeds a business rule in the field definition. When the business changes
 the maximum discount to 60%, you're modifying the field schema instead of the
@@ -3929,7 +3930,7 @@ business rule layer. Use an invariant instead:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: email validated in both VO and aggregate</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Email</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">address</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">address</span><span class="p">:</span> <span class="nb">str</span>
 
     <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">must_be_valid</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -3938,7 +3939,7 @@ business rule layer. Use an invariant instead:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">email</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Email</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">email</span><span class="p">:</span> <span class="n">Email</span>
 
     <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">email_must_be_valid</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -4006,7 +4007,7 @@ layers so each layer protects its own concerns.</p>
 <td>Type, format, range, required</td>
 <td>Field declarations</td>
 <td>At construction/assignment</td>
-<td><code>String(max_length=200)</code></td>
+<td><code>title: str = field(max_length=200)</code></td>
 </tr>
 <tr>
 <td>2 - Value Object</td>

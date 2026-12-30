@@ -1854,7 +1854,7 @@
   <a href="#defining-a-status-field" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Defining a Status field
+        Defining a status field
       
     </span>
   </a>
@@ -4779,7 +4779,7 @@
   <a href="#defining-a-status-field" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Defining a Status field
+        Defining a status field
       
     </span>
   </a>
@@ -5000,7 +5000,7 @@ CONFIRMED, SHIPPED, and DELIVERED. A Subscription cycles through TRIAL,
 ACTIVE, PAUSED, and CANCELLED. The business rules about which transitions
 are legal often define the most critical behavior in a domain.</p>
 <p>Protean enforces these lifecycle rules through a transition map. You declare
-the map on a field whose annotation is an Enum, or on a <code>Status</code> field.</p>
+the map on a field whose annotation is an Enum.</p>
 <h2 id="declaring-transitions-with-field">Declaring transitions with <code>field()</code></h2>
 <p>Annotate the field with an Enum and pass <code>transitions</code> to <code>field()</code>. The map
 sends each state to the states it may move to next:</p>
@@ -5041,7 +5041,7 @@ map whose states do not match the annotation.</p>
 </code></pre></div>
 <p><code>transitions</code> fits only an Enum annotation, alone or with <code>| None</code>. Any other
 annotation raises <code>IncorrectUsageError</code> when the class is created.</p>
-<h2 id="defining-a-status-field">Defining a Status field</h2>
+<h2 id="defining-a-status-field">Defining a status field</h2>
 <p>An Enum annotation declares a status field that holds Enum members:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
@@ -5060,13 +5060,8 @@ annotation raises <code>IncorrectUsageError</code> when the class is created.</p
 </code></pre></div>
 <p>Without <code>transitions</code>, the field accepts only the states of the Enum and
 enforces no transition rules.</p>
-<p>The field function <code>Status(OrderStatus)</code> declares a field that holds the member
-values, such as <code>"DRAFT"</code>. It requires the Enum class as its first argument.
-Without a <code>transitions</code> argument, it behaves like <code>String(choices=OrderStatus)</code>.</p>
 <h2 id="adding-transitions">Adding transitions</h2>
-<p>Pass a <code>transitions</code> dict mapping each state to its allowed next states. In the
-map of a <code>Status</code> field, a key or a target may also be a member value. A member
-of another Enum raises <code>IncorrectUsageError</code> when the class is created:</p>
+<p>Pass a <code>transitions</code> dict mapping each state to its allowed next states:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">status</span><span class="p">:</span> <span class="n">OrderStatus</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
         <span class="n">transitions</span><span class="o">=</span><span class="p">{</span>
@@ -5151,7 +5146,7 @@ transition map:</p>
 <h2 id="working-with-atomic_change">Working with <code>atomic_change</code></h2>
 <p>When using <code>atomic_change</code> to batch multiple mutations, the framework captures
 status snapshots on entry and validates the <strong>start-to-end</strong> transition on exit.
-The check covers the <code>Status</code> fields of the aggregate and of its child
+The check covers the fields with <code>transitions</code> of the aggregate and of its child
 entities, including a child linked or removed inside the block. Intermediate
 states are not checked:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">atomic_change</span>
@@ -5231,7 +5226,7 @@ assignment after it is built. Two paths skip the check:</p>
 A transition map on one of their fields raises <code>IncorrectUsageError</code> when the
 class is created.</p>
 <h2 id="multiple-status-fields">Multiple status fields</h2>
-<p>An aggregate can have multiple independent <code>Status</code> fields. Each validates
+<p>An aggregate can have multiple independent status fields. Each validates
 its transitions independently:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
@@ -5287,7 +5282,7 @@ its transitions independently:</p>
    the state to its own target list: <code>CANCELLED: [CANCELLED]</code>.</p>
 </li>
 <li>
-<p><strong>Combine with invariants</strong>: <code>Status</code> enforces <em>which</em> transitions are
+<p><strong>Combine with invariants</strong>: <code>transitions</code> enforces <em>which</em> transitions are
    legal. Use <code>@invariant.pre</code> for <em>under what conditions</em>, for example, "can
    only confirm an order if payment has been received."</p>
 </li>
@@ -5295,7 +5290,7 @@ its transitions independently:</p>
 <hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
-<p><strong>Reference:</strong> <a href="../../../reference/fields/simple-fields/#status">Status field</a>: Field options and argument details.</p>
+<p><strong>Reference:</strong> <a href="../../../reference/fields/simple-fields/#status">Fields with status transitions</a>: Field options and argument details.</p>
 <p><strong>Related guides:</strong></p>
 <ul>
 <li><a href="../invariants/">Invariants</a>: Business rules that complement transition enforcement.</li>

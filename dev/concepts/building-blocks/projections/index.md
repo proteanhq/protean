@@ -14,7 +14,7 @@ A projection is shaped for the needs of the reader, not the writer. It may flatt
 
 Projections hold simple, scalar field types (strings, integers, floats, identifiers, timestamps). They may also embed [value objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) to group related attributes, such as an address or a monetary amount. The database stores a value object as one column per inner field (e.g. `billing_address_street`, `billing_address_city`), so a query can filter on one column.
 
-Projections cannot contain associations (`HasOne`, `HasMany`) or references (`Reference`). These navigational constructs belong to the domain model, not the read side.
+Projections cannot contain entities or aggregates. These belong to the domain model, not the read side.
 
 ### Projections can be stored in a database or cache.
 

@@ -6017,7 +6017,7 @@ validation is still just a string. It may end up in HTML, in a shell command, or
 in a SQL string you built by hand. You escape the value at the output or sink
 where your code uses it.</p>
 <h2 id="field-sanitization">Field sanitization</h2>
-<p><code>String</code> and <code>Text</code> fields do not sanitize their input by default. The stored
+<p><code>str</code> fields do not sanitize their input by default. The stored
 value is the raw input you gave them. Protean leaves sanitization off on
 purpose, because sanitizing at input mangles data that was never meant for
 HTML. For an HTML sink, the real fix is to encode the output where your code
@@ -6025,7 +6025,7 @@ renders it.</p>
 <p>You can opt in when a field's value is HTML that your code renders without
 output encoding. There are two ways:</p>
 <ul>
-<li>Per field, pass <code>sanitize=True</code> on the <code>String</code> or <code>Text</code> field.</li>
+<li>Per field, pass <code>sanitize=True</code> to <code>field()</code> on a <code>str</code> field.</li>
 <li>Across the domain, set <code>sanitize = true</code> under <code>[field_defaults]</code> in
   <code>domain.toml</code>. Individual fields can still override it.</li>
 </ul>

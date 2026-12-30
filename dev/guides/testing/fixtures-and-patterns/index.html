@@ -6016,7 +6016,7 @@ supported place where a test can replace the time.</p>
 <p>Protean guarantees that fields, value objects, and event dispatch work
 correctly. Don't waste tests on behavior the framework already ensures:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># BAD: Testing that required=True works</span>
+<span class="c1"># BAD: Testing that a required field is required</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">test_string_required</span><span class="p">():</span>
     <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">):</span>
         <span class="n">User</span><span class="p">()</span>  <span class="c1"># name is required -- Protean already guarantees this</span>

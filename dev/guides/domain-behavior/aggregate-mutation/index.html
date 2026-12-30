@@ -4916,8 +4916,7 @@ cycle of checks that
 describes. To change several fields whose intermediate states would be invalid,
 use <a href="../invariants/#atomic-changes"><code>atomic_change</code></a>.</p>
 <h3 id="identifier-immutability">Identifier Immutability</h3>
-<p>Identifier fields (marked with <code>identifier=True</code> or using the <code>Auto</code>/
-<code>Identifier</code> field type) cannot be changed once set. Attempting to reassign
+<p>Identifier fields (marked with <code>identifier=True</code>) cannot be changed once set. Attempting to reassign
 an identifier raises <code>InvalidOperationError</code>:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>account.id<span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"new-id"</span>
 ...

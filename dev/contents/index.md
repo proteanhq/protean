@@ -146,12 +146,12 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 **Field & Identity Reference**
 
 - [Fields Overview](https://docs.proteanhq.com/dev/reference/fields/index.md): Field types, attributes, options, and functionalities.
-- [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md): Three styles for declaring fields, and the legal field types.
-- [Simple Fields](https://docs.proteanhq.com/dev/reference/fields/simple-fields/index.md): String, Text, Integer, Float, Boolean, and other primitives.
+- [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md): Annotations, `field()` rules, and the legal field types.
+- [Simple Fields](https://docs.proteanhq.com/dev/reference/fields/simple-fields/index.md): `str`, `int`, `float`, `bool`, and other primitives.
 - [Container Fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/index.md): Fields that hold and embed value objects.
-- [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md): HasOne, HasMany, and Reference fields for relationships.
-- [Common Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md): Shared field arguments like `required`, `default`, and `description`.
-- [Custom Fields](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md): Build a field over a Python type that has no built-in factory.
+- [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md): Fields that hold child entities, and the link to the parent.
+- [Common Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md): Shared field arguments like `default`, `choices`, and `description`.
+- [Custom Fields](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md): Build a field over a Python type that Protean has no rules for.
 - [Identity Reference](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md): Identity strategies, types, generated values and errors.
 - [Indexes Reference](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md): The `Index` API, options, dialect support matrix, and `Index.from_sql` escape hatch.
 
@@ -161,7 +161,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Validations](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/index.md): Field-level validation using types, options, and custom validators.
 - [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md): Business rules that must always hold true within an aggregate.
 - [Mutating Aggregates](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md): Modify state through named methods reflecting actions and events.
-- [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforce lifecycle state machines with the Status field.
+- [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforce lifecycle state machines with an Enum field and its `transitions`.
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Notify other parts of the system through domain events.
 - [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): Register hooks that add custom metadata to every event and command.
 - [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
@@ -497,8 +497,8 @@ ______________________________________________________________________
 Design reasoning and internal architecture for contributors and advanced users.
 
 - [Internals Overview](https://docs.proteanhq.com/dev/concepts/internals/index.md): The design reasoning behind Protean's internal architecture.
-- [Field System](https://docs.proteanhq.com/dev/concepts/internals/field-system/index.md): How FieldSpec translates domain vocabulary to Pydantic, and why three definition styles are supported.
-- [Shadow Fields](https://docs.proteanhq.com/dev/concepts/internals/shadow-fields/index.md): How ValueObject and Reference fields map to flat database columns through shadow fields.
+- [Field System](https://docs.proteanhq.com/dev/concepts/internals/field-system/index.md): How FieldSpec translates domain vocabulary to Pydantic, and how a declaration becomes a field.
+- [Shadow Fields](https://docs.proteanhq.com/dev/concepts/internals/shadow-fields/index.md): How value objects and parent links map to flat database columns through shadow fields.
 - [QuerySet internals](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md): How the Repository → QuerySet → DAO service → adapter DAO chain works, Q object expression trees, lookup resolution, and lazy evaluation.
 - [Event Sourcing](https://docs.proteanhq.com/dev/concepts/internals/event-sourcing/index.md): How `raise_()` invokes `@apply` handlers, aggregate reconstitution, version tracking, and causation chain traversal algorithms.
 - [Event Upcasting](https://docs.proteanhq.com/dev/concepts/internals/event-upcasting/index.md): How old event payloads are transparently transformed to the current schema during deserialization.

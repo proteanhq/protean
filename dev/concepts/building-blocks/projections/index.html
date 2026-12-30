@@ -3755,9 +3755,8 @@ identifiers, timestamps). They may also embed
 address or a monetary amount. The database stores a value object as one
 column per inner field (e.g. <code>billing_address_street</code>, <code>billing_address_city</code>),
 so a query can filter on one column.</p>
-<p>Projections cannot contain associations (<code>HasOne</code>, <code>HasMany</code>) or references
-(<code>Reference</code>). These navigational constructs belong to the domain model, not
-the read side.</p>
+<p>Projections cannot contain entities or aggregates. These belong to the domain
+model, not the read side.</p>
 <h3 id="projections-can-be-stored-in-a-database-or-cache">Projections can be stored in a database or cache.</h3>
 <p>A projection can be persisted to a database provider for durable storage, or
 to a cache (such as Redis) for high-speed access. The choice depends on the

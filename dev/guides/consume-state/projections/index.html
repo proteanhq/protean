@@ -4987,11 +4987,10 @@ precedence.</p>
 <code>Cache.remove()</code> raise <code>IncorrectUsageError</code> for a projection whose identifier
 is <code>None</code>.</p>
 <h3 id="supported-field-types">Supported Field Types</h3>
-<p>Projections support basic field types (<code>String</code>, <code>Integer</code>, <code>Float</code>,
-<code>Identifier</code>, <code>DateTime</code>, <code>Boolean</code>, etc.) and <code>ValueObject</code> fields.
+<p>Projections support basic field types (<code>str</code>, <code>int</code>, <code>float</code>,
+<code>datetime.datetime</code>, <code>bool</code>, etc.) and value objects.
 A field whose type names an entity or an aggregate raises
-<code>IncorrectUsageError</code>, and so does a <code>Reference</code>, <code>HasOne</code> or <code>HasMany</code>
-field. A quoted name raises once it resolves, when the class statement runs
+<code>IncorrectUsageError</code>. A quoted name raises once it resolves, when the class statement runs
 or at <code>domain.init()</code>. Declare a value object with the
 fields the projection needs, and use it as the type.</p>
 <p>The database stores a value object field as one column per inner field:</p>

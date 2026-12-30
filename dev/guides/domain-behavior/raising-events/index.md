@@ -207,7 +207,7 @@ class Order(Aggregate, event_sourced=True):
 
 Key points for ES aggregates:
 
-- Business methods **only raise events**, and the `@apply` handler changes the state. Assigning or deleting a field outside an `@apply` handler raises `IncorrectUsageError`, on the aggregate and on each of its entities. So does an in-place change to a list, dict or set field, such as `append()` or `add()`. An `add_<field>()` or `remove_<field>()` call outside a handler raises it too, and so does a list call that changes a `HasMany` field.
+- Business methods **only raise events**, and the `@apply` handler changes the state. Assigning or deleting a field outside an `@apply` handler raises `IncorrectUsageError`, on the aggregate and on each of its entities. So does an in-place change to a list, dict or set field, such as `append()` or `add()`. An `add_<field>()` or `remove_<field>()` call outside a handler raises it too, and so does a list call that changes a `list[Child]` field.
 - `raise_()` wraps the `@apply` call inside `atomic_change()`, so **invariants are checked** before and after the state change.
 - Every event raised **must** have a corresponding `@apply` handler. Raising an event without one throws `IncorrectUsageError`.
 - If the `@apply` handler or an invariant check raises, the event is not recorded. `raise_()` leaves the pending events and the version as they were. It then re-raises the error. When an invariant check fails, the field changes the handler made are undone too. When the handler raises its own error while it runs on this aggregate, its field changes stay. The identifier is the exception: it goes back to its earlier value when the first event's handler raises. If the handler breaks a post-invariant there and then raises, the invariant's `ValidationError` replaces the handler's error.
@@ -232,12 +232,12 @@ A state-stored aggregate gets a fact event when the repository saves:
 - a new aggregate
 - a change to the aggregate's own fields
 - a change to the fields of a child entity
-- a `HasOne` child that is set, replaced or cleared
-- a `HasMany` child that is added or removed, or a new list assigned to the field
+- a single child entity that is set, replaced or cleared
+- a child entity that is added to a list or removed from it, or a new list assigned to the field
 
 A change to a child counts at any depth. A save that holds several of these changes raises one fact event. A save with none of them raises no fact event, unless an earlier `add()` of the same object stored the aggregate's row and failed before it raised the fact event.
 
-The repository raises the event after it saves the child entities. The event holds the same `auto_now`, `auto_now_add` and `timestamp(on="save")` values for each child as the stored rows.
+The repository raises the event after it saves the child entities. The event holds the same `timestamp()` values for each child as the stored rows.
 
 The event name has the format `<AggregateName>FactEvent`. The stream name is `<stream_category>-fact-<aggregate_id>`, where `stream_category` is the aggregate's [stream category](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md).
 

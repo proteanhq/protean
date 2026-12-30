@@ -9,9 +9,9 @@ A developer building a user registration endpoint reaches for a command handler 
 ```
 # fragment
 class RegisterUser(Command, part_of=User):
-    email: String(required=True)
-    name: String(required=True)
-    password: String(required=True)
+    email: str
+    name: str
+    password: str
 
 
 class UserCommandHandler(CommandHandler, part_of=User):
@@ -387,8 +387,8 @@ class OrderService(ApplicationService, part_of=Order):
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id: Identifier(required=True)
-    items: List(required=True)
+    customer_id: str
+    items: list[Any]
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

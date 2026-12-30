@@ -3407,7 +3407,7 @@ transition logic across multiple command handlers:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Auto</span><span class="p">,</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">handle</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
@@ -3415,10 +3415,10 @@ transition logic across multiple command handlers:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">status</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"draft"</span><span class="p">)</span>
-    <span class="n">total</span> <span class="o">=</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"draft"</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
@@ -3467,8 +3467,8 @@ transition logic across multiple command handlers:</p>
 <li>
 <p><strong>Invalid transitions are silent</strong>: Setting <code>order.status = "shipped"</code>
   when the order is in <code>"draft"</code> produces no error, no log, no event. The
-  aggregate accepts any string. Downstream consumers then see state sequences
-  that cannot happen in the business.</p>
+  aggregate accepts any non-empty string. Downstream consumers then see state
+  sequences that cannot happen in the business.</p>
 </li>
 <li>
 <p><strong>New team members guess</strong>: A developer who joined last month adds a new
@@ -3856,19 +3856,20 @@ at a glance:</p>
     <span class="p">}</span>
 </code></pre></div>
 <div class="admonition tip">
-<p class="admonition-title">Use the <code>Status</code> field for automatic enforcement</p>
-<p>Protean's <code>Status</code> field can enforce transitions automatically, no manual
-guards required. The <code>Status</code> field uses a simpler format (<code>state →
-[allowed_targets]</code>) rather than the method-mapped dict above. See the
+<p class="admonition-title">Use <code>transitions</code> for automatic enforcement</p>
+<p>An <code>Enum</code> field with <code>transitions</code> enforces the transitions with no manual
+guards. Its map uses a simpler format (<code>state → [allowed_targets]</code>) than
+the method-mapped dict above. See the
 <a href="../../guides/domain-behavior/status-transitions/">Status Transitions</a> guide
 for details.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Idempotent transitions</p>
 <p>Some operations should be safe to call twice, e.g., <code>cancel()</code> on an
-already-cancelled order. With <code>Status</code> field transitions, add the state to its
-own target list (<code>OrderStatus.CANCELLED: [OrderStatus.CANCELLED]</code>). Without <code>Status</code> transitions, add an explicit early
-return in the method guard.</p>
+already-cancelled order. On a field with <code>transitions</code>, add the state to its
+own target list (<code>OrderStatus.CANCELLED: [OrderStatus.CANCELLED]</code>). On a
+field without <code>transitions</code>, add an explicit early return in the method
+guard.</p>
 </div>
 <hr />
 <h3 id="using-invariantpre-and-invariantpost-as-safety-nets">Using <code>@invariant.pre</code> and <code>@invariant.post</code> as safety nets</h3>
@@ -3888,7 +3889,7 @@ invariants that run on every mutation to catch anything that slips through:</p>
     <span class="n">tracking_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">shipped_at</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
-    <span class="n">TERMINAL_STATES</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="n">TERMINAL_STATES</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">set</span><span class="p">[</span><span class="n">OrderStatus</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{</span>
         <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DELIVERED</span><span class="p">,</span>
         <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CANCELLED</span><span class="p">,</span>
         <span class="n">OrderStatus</span><span class="o">.</span><span class="n">REFUNDED</span><span class="p">,</span>
@@ -3956,12 +3957,13 @@ Use both together for comprehensive protection.</p>
 </code></pre></div>
 <h3 id="open-ended-status-field">Open-ended status field</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># Anti-pattern: status accepts any string</span>
+<span class="c1"># Anti-pattern: status accepts any non-empty string</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">status</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"draft"</span><span class="p">)</span>  <span class="c1"># No choices constraint</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"draft"</span>  <span class="c1"># No closed set of states</span>
 </code></pre></div>
-<p>Without <code>choices</code>, the field accepts <code>"shiped"</code> (typo), <code>"DRAFT"</code> (wrong
-case), or <code>"pending_review"</code> (invented state). Use an enum:</p>
+<p>With a plain <code>str</code> annotation, the field accepts <code>"shiped"</code> (typo), <code>"DRAFT"</code>
+(wrong case), or <code>"pending_review"</code> (invented state). Annotate the field with an
+enum:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">status</span><span class="p">:</span> <span class="n">OrderStatus</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span>
 </code></pre></div>
@@ -4033,7 +4035,7 @@ machine, consumers can trust the events they receive.</p>
 <tr>
 <td>Valid states</td>
 <td>Implicit, scattered in code</td>
-<td>Explicit enum with <code>choices</code></td>
+<td>Explicit <code>Enum</code> annotation</td>
 </tr>
 <tr>
 <td>Valid transitions</td>

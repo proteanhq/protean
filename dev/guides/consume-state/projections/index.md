@@ -71,7 +71,7 @@ A cache stores each projection under its identifier. `Cache.add()` and `Cache.re
 
 ### Supported Field Types
 
-Projections support basic field types (`String`, `Integer`, `Float`, `Identifier`, `DateTime`, `Boolean`, etc.) and `ValueObject` fields. A field whose type names an entity or an aggregate raises `IncorrectUsageError`, and so does a `Reference`, `HasOne` or `HasMany` field. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. Declare a value object with the fields the projection needs, and use it as the type.
+Projections support basic field types (`str`, `int`, `float`, `datetime.datetime`, `bool`, etc.) and value objects. A field whose type names an entity or an aggregate raises `IncorrectUsageError`. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. Declare a value object with the fields the projection needs, and use it as the type.
 
 The database stores a value object field as one column per inner field:
 

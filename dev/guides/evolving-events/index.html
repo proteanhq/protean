@@ -4952,7 +4952,7 @@ it work:</p>
 decodes old events written without the field and supplies the default as its
 value. We add a <code>currency</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">currency</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
+<span class="n">currency</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"USD"</span>
 </code></pre></div>
 <p>In Protean, a field with a default is <strong>optional</strong>: Protean uses the default
 when the field is absent. Protean writes the default <code>"USD"</code> in the generated
@@ -4961,7 +4961,7 @@ in both schemas is a plain <code>string</code>.</p>
 <p>Under a schema registry's rules, adding <code>currency</code> is <strong>fully compatible</strong>. A
 new-schema reader takes the default from the Avro schema for old data, and an
 old-schema reader ignores the added field. A field that refuses <code>None</code> and has a
-callable default or a <code>default_factory</code> gets no default in its Avro schema.
+<code>default_factory</code> gets no default in its Avro schema.
 Protean still decodes old events without that field, but <code>ir diff</code> does not rate
 adding it as <code>BACKWARD</code>, unless an <a href="#bump-the-version-and-write-upcasters">upcaster</a>
 covers a version bump of the event. The CLI reference lists <a href="../../reference/cli/schema/#optional-fields">which fields get an
@@ -4992,7 +4992,7 @@ the fields after it. <code>ir diff</code> reports that as breaking unless you bu
 "remove the old field, add a new one". Declare the rename instead, with
 <code>renamed_from</code>, and Protean treats it as a rename:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">customer</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">renamed_from</span><span class="o">=</span><span class="p">[</span><span class="s2">"customer_name"</span><span class="p">])</span>
+<span class="n">customer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">renamed_from</span><span class="o">=</span><span class="p">[</span><span class="s2">"customer_name"</span><span class="p">])</span>
 </code></pre></div>
 <p><code>renamed_from</code> does two things:</p>
 <ul>
@@ -5006,8 +5006,7 @@ the fields after it. <code>ir diff</code> reports that as breaking unless you bu
 remove-plus-add (more on that <a href="#check-compatibility-protean-ir-diff">below</a>).</p>
 <p>This rule covers the fields of events and commands. A saved aggregate, entity
 or projection is read by its stored names. When you rename a field that has a
-column there, keep the old column with a database model or the field's
-<code>referenced_as</code>, or rename the column in a database migration. See
+column there, keep the old column with a database model, or rename the column in a database migration. See
 <a href="../compatibility-checking/#rename-a-field-of-a-saved-aggregate-entity-or-projection">Rename a field of a saved aggregate, entity or projection</a>.</p>
 <h2 id="bump-the-version-and-write-upcasters">Bump the version and write upcasters</h2>
 <p>A rename is handled by <code>renamed_from</code> alone, shown above, with no version bump,

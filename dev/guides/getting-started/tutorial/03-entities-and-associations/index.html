@@ -2628,8 +2628,8 @@ multiple items, has a shipping address, and tracks its status. Let's model it:</
 <li><code>shipping_address</code> uses the <code>Address</code> value object we created in the
   previous chapter.</li>
 <li><code>status</code> uses a Python <code>Enum</code> with a default of <code>PENDING</code>.</li>
-<li><code>items</code> is a <code>HasMany</code> association, built from the <code>list[...]</code> annotation. It holds a collection of <code>OrderItem</code>
-  entities.</li>
+<li><code>items</code> holds a collection of <code>OrderItem</code> entities, declared with a <code>list[...]</code>
+  annotation.</li>
 </ul>
 <h2 id="child-entities">Child Entities</h2>
 <p>Each order item is an <strong>entity</strong>. An object with its own identity that belongs
@@ -2729,7 +2729,7 @@ All checks passed!
 <ul>
 <li>An <strong>Order aggregate</strong> with status tracking and a shipping address.</li>
 <li><strong>OrderItem entities</strong>: Child objects with their own identity, linked
-  to the parent Order via <code>HasMany</code>.</li>
+  to the parent Order through its <code>items</code> field.</li>
 <li>An <strong>aggregate cluster</strong>: Order + OrderItems + Address persisted as
   one unit.</li>
 </ul>

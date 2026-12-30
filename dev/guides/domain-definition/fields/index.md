@@ -8,7 +8,7 @@ Here is the everyday work of **putting fields on a domain element**: picking the
 
 ## Declaring a field
 
-Fields are declared inside a domain element. The recommended form is an annotation that states the type, with `field()` for the rules:
+Fields are declared inside a domain element. An annotation states the type, and `field()` states the rules:
 
 ```
 from datetime import UTC, datetime
@@ -28,8 +28,6 @@ class Product(Aggregate):
     price: float | None = field(min_value=0, default=None)
     created_at: datetime = field(default_factory=utc_now)
 ```
-
-You can also declare a field with one of Protean's field functions, such as `String`, `Integer` or `DateTime`, as in `name = String(...)`. A class can mix the two styles.
 
 `field()` also sets a default:
 
@@ -52,7 +50,7 @@ class Customer(Aggregate):
 
 `name` and `born_on` are required. `nickname` and `loyalty_points` take their defaults, and `default_factory=list` gives each `Customer` its own list. `field()` also takes rule keywords, such as `max_length`. See [Rule keywords on `field()`](https://docs.proteanhq.com/dev/reference/fields/arguments/#rule-keywords-on-field).
 
-See [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md) for the differences between styles and the types a plain annotation covers.
+See [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md) for the rules on annotations and the types a field can hold.
 
 ______________________________________________________________________
 
@@ -94,13 +92,13 @@ class LineItem(Entity, part_of=Order):
     price: float | None = field(min_value=0, default=None)
 ```
 
-Lifecycle state gets its own type. Use [`Status`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#status) when the value must move through a defined state machine. See the [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md) guide for patterns like `atomic_change` and event-sourced flows.
+Lifecycle state gets its own type. Annotate the field with an `Enum`, and pass `transitions` to `field()` when the value must move through a defined state machine. See the [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md) guide for patterns like `atomic_change` and event-sourced flows.
 
 ______________________________________________________________________
 
-## Making a field required
+## Required and optional fields
 
-A bare annotation, such as `name: str`, declares a required field. Protean rejects construction when the value is missing or blank:
+A field with no default is required, unless it is an `auto()` field, a `timestamp()` field or a field with `init=False`. `email: str` declares a required field:
 
 ```
 class Customer(Aggregate):
@@ -116,11 +114,36 @@ In [1]: Customer(name="Jane Doe")
 ValidationError: {'email': ['is required']}
 ```
 
-A field declared with a field function, such as `String()`, is optional unless it sets `required=True` or `identifier=True`.
+A default makes a field optional. `name` takes `None` when the caller leaves it out, because its annotation accepts `None` and its default is `None`. The annotation alone does not make a field optional: `name: str | None` with no default is required, and the caller can pass `None`.
 
-Protean generates a value for an `Auto` field, an `Identifier(identifier=True)` field, an `auto()` field and the `id` field it adds when you don't provide one. An `Auto` or `Identifier` field with a `default` or a `default_factory` takes its default instead. Any other identifier field, such as `String(identifier=True)`, is required unless it has a `default` or a `default_factory`. An identifier declared with `field(identifier=True)` is required unless it has a `default_factory`, and it cannot have a `default`. See [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) for how identity generation is configured.
+The annotation and the default also decide whether a field accepts an empty value:
 
-A field annotated with a Python type, such as `body: str`, is required unless it has a default or is declared with `auto()`. A `str` field with no `| None` refuses `""`, with or without a default. A `list`, `set` or `dict` field with no default refuses an empty value. So `body: str` refuses `""`, and `slots: list[str]` refuses `[]` and an item of `""`. `notes: str | None` accepts `""`, and `tags: list[str] | None = None` accepts `[]`. When an empty value is valid for a field, declare it with `field(min_length=0)`, as in `caption: str = field(min_length=0)`. A `list`, `set` or `dict` field also accepts an empty value when it has a default factory, as in `tags: list[str] = field(default_factory=list)`. See [Plain type style](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style) for the full rule.
+| Declaration                                     | Empty value                               |
+| ----------------------------------------------- | ----------------------------------------- |
+| `body: str`                                     | Refuses `""`, with or without a default   |
+| \`notes: str                                    | None = None\`                             |
+| `slots: list[str]`                              | Refuses `[]`, and refuses `""` as an item |
+| `tags: list[str] = field(default_factory=list)` | Accepts `[]`                              |
+
+A `set` or `dict` field follows the same rule as a `list` field. When an empty value is valid for a required field, declare it with `field(min_length=0)`, as in `caption: str = field(min_length=0)`.
+
+To accept `None` and refuse `""`, give an optional `str` field a `min_length` of 1:
+
+```
+class Customer(Aggregate):
+    name: str
+    nickname: str | None = field(default=None, min_length=1)
+```
+
+```
+In [1]: Customer(name="Jane Doe", nickname="")
+...
+ValidationError: {'nickname': ['String should have at least 1 character']}
+```
+
+See [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style) for the full rule.
+
+Protean generates a value for an `auto()` field, and for the `id` field it adds to an aggregate or entity that declares no identifier. An identifier declared with `field(identifier=True)` is required unless it has a `default_factory`, and it cannot have a `default`. See [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) for how identity generation is configured.
 
 ______________________________________________________________________
 
@@ -146,22 +169,13 @@ class ShoppingCart(Aggregate):
     currency: str = "USD"
 ```
 
-List and dict defaults are copied for each instance
+A list or dict default needs a function
 
-A field function such as `String(...)` takes a literal value or a callable as `default`. Protean turns `default=[]` and `default={}` into a fresh list or dict for each instance. The copy is shallow, so objects nested inside the default are still shared. A callable such as `default=list` gives the same result:
+Each instance needs its own list, so pass the function that builds one, as in `tags: list[str] = field(default_factory=list)`. Use `default_factory=dict` for a `dict` field. A list or dict as the default, such as `= []` or `field(default={})`, raises `IncorrectUsageError` at class creation.
 
-```
-# fragment
-# Protean gives each Customer its own copy of this list
-tags: List(default=[])
+When a default needs to reference other field values (e.g. `total = subtotal * (1 + tax_rate)`), compute it in a [named factory classmethod](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) rather than in `field()`.
 
-# The same result, with a callable
-tags: List(default=list)
-```
-
-When a default needs to reference other field values (e.g. `total = subtotal * (1 + tax_rate)`), compute it in a [named factory classmethod](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) rather than in `default=`.
-
-A field declared with `field()` takes a value as `default` and a callable as `default_factory`. Protean never calls a `default`. A function, method, class or `functools.partial` as `default` raises `IncorrectUsageError` at class creation. See [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style).
+Protean never calls a `default`. A function, method, class or `functools.partial` as `default` raises `IncorrectUsageError` at class creation. See [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style).
 
 ______________________________________________________________________
 
@@ -269,7 +283,7 @@ In [1]: order = Order(
 In [2]: order.total
 Out[2]: Decimal('10')
 
-In [3]: order.add_items(OrderItem(price=Decimal("7.50"), quantity=1))
+In [3]: order.items.append(OrderItem(price=Decimal("7.50"), quantity=1))
 
 In [4]: order.total
 Out[4]: Decimal('17.50')
@@ -322,11 +336,14 @@ ______________________________________________________________________
 
 ## Expressing relationships
 
-Associations connect aggregates to the entities they own and let entities reference their parent aggregate. Use the association field that matches the cardinality you need:
+Associations connect aggregates to the entities they own. The annotation names the child entity and states how many of them the aggregate holds:
 
-- `HasOne`: The aggregate owns exactly one child entity.
-- `HasMany`: The aggregate owns zero or more child entities.
-- `Reference`: The inverse link from a child entity back to its aggregate (Protean adds this automatically when you define `HasOne` or `HasMany`).
+- `comments: list[Comment] = field(default_factory=list)`: The aggregate owns zero or more child entities.
+- `comments: list[Comment]`: The aggregate owns one or more child entities.
+- `shipment: Shipment | None = None`: The aggregate owns at most one child entity.
+- `shipment: Shipment`: The aggregate owns exactly one child entity.
+
+The child declares no link to its parent. Protean adds the parent object and a field with the parent's identity, such as `post` and `post_id` on `Comment`.
 
 ```
 from protean import Aggregate, Domain, Entity
@@ -427,10 +444,10 @@ To see what's declared on an element (during debugging, or inside a custom behav
 In [1]: from protean.utils.reflection import declared_fields
 
 In [2]: list(declared_fields(Post))
-Out[2]: ['title', 'id', 'comments']
+Out[2]: ['title', 'comments', 'id']
 ```
 
-`attributes()` additionally exposes shadow fields such as the foreign key columns that `HasMany` and `Reference` create behind the scenes.
+`attributes()` lists the stored attributes. On a child entity, it includes the link that Protean adds, such as `post_id` on `Comment`.
 
 ______________________________________________________________________
 
@@ -438,7 +455,7 @@ ______________________________________________________________________
 
 | Exception             | When it occurs                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValidationError`     | A `required` field is missing, a length/numeric bound is violated, or a value isn't in the declared `choices`. Contains a `messages` dict keyed by field name.                                                                                                                                                                                                                                                                     |
+| `ValidationError`     | A required field is missing or empty, a length/numeric bound is violated, or a value isn't in the declared `choices`. Contains a `messages` dict keyed by field name.                                                                                                                                                                                                                                                              |
 | `ValidationError`     | A custom `validators` callable raises it. The message from the validator is preserved.                                                                                                                                                                                                                                                                                                                                             |
 | `ValidationError`     | A `unique` field collides with an existing record at persistence time.                                                                                                                                                                                                                                                                                                                                                             |
 | `IncorrectUsageError` | A field declared inside a value object is marked `unique=True` or `identifier=True`, value objects have no concept of identity.                                                                                                                                                                                                                                                                                                    |
@@ -455,15 +472,15 @@ See also
 **Reference:**
 
 - [Fields Overview](https://docs.proteanhq.com/dev/reference/fields/index.md): All field types and options.
-- [Common Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md): `required`, `default`, `choices`, `unique`, `validators`, `referenced_as`, and more.
+- [Common Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md): `default`, `choices`, `unique`, `validators`, and more.
 - [Simple Fields](https://docs.proteanhq.com/dev/reference/fields/simple-fields/index.md), [Container Fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/index.md), [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md), Per-type specs.
 
 **Related guides:**
 
-- [Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md): `HasOne`, `HasMany`, `Reference`, `via`, and shadow fields.
+- [Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md): Child entities, `via`, and shadow fields.
 - [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md): Immutable, attribute-identified types.
 - [Validations](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/index.md) and [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md), Single-field vs. cross-field rules.
-- [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforced lifecycle states with the `Status` field.
+- [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforced lifecycle states on an `Enum` field with `transitions`.
 
 **Explanation:**
 

@@ -28,7 +28,7 @@ The rule checks a field read through `self` in the element's own methods, includ
 
 - A comparison through a local variable, a constructor's result or a call's result, such as `order.status == "shipped"` in a command handler. Static analysis gives a local variable no type.
 - `self.status.value == "shipped"`. This test compares the stored value with a text and works as written.
-- A field declared with `Status(OrderStatus)` or `String(choices=OrderStatus)`. Such a field holds text.
+- A `str` field with `choices`, such as `field(choices=["draft", "shipped"])`. Such a field holds text.
 - A `<Name>.<MEMBER>.value` expression whose `<Name>.<MEMBER>` resolves to no Enum member in an imported module, or to a member whose value is no text or `int`.
 - A `<Name>.<MEMBER>.value` expression whose `<Name>` is a parameter of the method or a name the method assigns.
 - A comparison where the method rebinds `self`, such as `[self.status == "shipped" for self in others]`.

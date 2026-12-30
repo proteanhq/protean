@@ -62,7 +62,7 @@ class Note(Aggregate, indexes=[Index("body")]):
     body = Text()  # unbounded; indexed -> UNBOUNDED_INDEXED_STRING
 ```
 
-Compliant. A bounded `String` field is indexed, and the unbounded field is left out of every index:
+Compliant. A `str` field with a `max_length` is indexed, and the unbounded field is left out of every index:
 
 ```
 class Article(Aggregate, indexes=[Index("slug")]):

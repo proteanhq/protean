@@ -19,7 +19,7 @@ class OrderPlaced(Event, part_of=Order):
     discount_code: str | None = None  # New field
 ```
 
-The change works for new orders. But in an event-sourced system, the event store contains thousands of old `OrderPlaced` events that were written *without* `discount_code`. When the system replays these events to rebuild an aggregate, the old events don't match the new class definition. If `discount_code` were marked `required=True`, every historical event would fail validation.
+The change works for new orders. But in an event-sourced system, the event store contains thousands of old `OrderPlaced` events that were written *without* `discount_code`. When the system replays these events to rebuild an aggregate, the old events don't match the new class definition. If `discount_code` had no default, every historical event would fail validation.
 
 Even in non-event-sourced systems, event handlers and projectors process events from a stream. When a consumer catches up on historical events after a deployment, it encounters old events with the old schema. If the consumer expects the new field, it breaks.
 
@@ -81,7 +81,7 @@ A new field that moves a Protobuf field number, as `channel` and `discount_code`
 
 **Rules for adding fields:**
 
-- Never mark new fields as `required=True` on an existing event type
+- Give every new field on an existing event type a default
 - Choose defaults that preserve pre-change behavior
 - Document when the field was added (useful for consumers that reason about event history)
 
@@ -105,11 +105,11 @@ Changing a field's type to accept a broader range of values is safe if the seria
 
 ```
 # fragment
-# Before: status as String with limited choices
-status = String(choices=["pending", "shipped"])
+# Before: status with limited choices
+status: str = field(choices=["pending", "shipped"])
 
 # After: status with more choices
-status = String(choices=["pending", "shipped", "returned", "refunded"])
+status: str = field(choices=["pending", "shipped", "returned", "refunded"])
 ```
 
 Old events still match. New events use the expanded set of choices. Consumers should already process unknown values without failing.
@@ -133,13 +133,13 @@ class OrderPlaced(Event, part_of=Order):
 
 A stored payload written with the old `name` key now deserializes into `customer_name` without an upcaster. `renamed_from` also accepts a list of aliases (`renamed_from=["name", "full_name"]`) when a field has been renamed more than once. The compatibility checker reads the declared rename and reports a safe `field_renamed` change rather than a breaking remove + add, with the exceptions below. Keep the `renamed_from` declaration for as long as payloads written under the old name may still be read.
 
-A rename only stays safe when the field type is unchanged: renaming *and* changing the type (say `String` to `Integer`) is still breaking, because an old payload's value cannot satisfy the new type. The checker reports that as a `field_type_changed` change. Write an upcaster to convert the old value to the new type. A `Decimal` field renamed with a lower or newly added `precision`, or a different `scale`, is breaking the same way. So is a `Dict` or `List` field renamed with a value type that was added, changed or removed.
+A rename only stays safe when the field type is unchanged: renaming *and* changing the type (say `str` to `int`) is still breaking, because an old payload's value cannot satisfy the new type. The checker reports that as a `field_type_changed` change. Write an upcaster to convert the old value to the new type. A `Decimal` field renamed with a lower or newly added `precision`, or a different `scale`, is breaking the same way. So is a `dict` or `list` field renamed with a value type that was added, changed or removed.
 
 When the renamed field keeps its type and gets a stricter check, such as a lower `max_length`, the checker reports a breaking `field_check_tightened`. An added or changed validator gives a breaking `field_validator_changed`. Write an upcaster that turns each old value into one the new check accepts.
 
 A stored `None` no longer loads when a renamed field stops accepting `None`. Write an upcaster that gives an empty field a value. What the checker reports depends on what else the rename changes:
 
-- **Type, value type and `Decimal` shape stay the same:** a breaking `field_made_non_nullable`. A string field that becomes required also gains a `min_length` of 1 when neither version declares a `min_length`. The checker reports that as a breaking `field_check_tightened`.
+- **Type, value type and `Decimal` shape stay the same:** a breaking `field_made_non_nullable`. A `str | None` field that becomes `str` also gains a `min_length` of 1 when neither version declares a `min_length`. The checker reports that as a breaking `field_check_tightened`.
 - **A `Decimal` field's `precision` is raised and its `scale` stays the same:** only the safe `field_renamed` and `field_precision_widened`. The checker does not report the lost `None`.
 - **The type or value type changes, or the `Decimal` shape changes in a breaking way:** the `field_type_changed` described above, and no entry for the lost `None`.
 
@@ -554,11 +554,11 @@ ______________________________________________________________________
 # fragment
 # Version 1: total includes tax
 class OrderPlaced(Event):
-    total: Float()  # Includes tax
+    total: float  # Includes tax
 
 # Version 2: total excludes tax (BREAKING CHANGE)
 class OrderPlaced(Event):
-    total: Float()  # Now excludes tax
+    total: float  # Now excludes tax
 ```
 
 The field name is the same, but the meaning changed. Every consumer that processes historical events will compute wrong values. Create a new field instead: `subtotal` for the tax-exclusive amount.
@@ -569,7 +569,7 @@ The field name is the same, but the meaning changed. Every consumer that process
 # fragment
 # Version 1
 class OrderPlaced(Event):
-    customer_name: String()
+    customer_name: str
 
 # Version 2: removed customer_name (BREAKING CHANGE)
 class OrderPlaced(Event):
@@ -584,8 +584,8 @@ Consumers that expect `customer_name` will crash. Even if no current consumer ne
 # fragment
 # NEVER add a required field to an existing event
 class OrderPlaced(Event):
-    order_id: Identifier(required=True)
-    currency: String(required=True)  # BREAKS all historical events
+    order_id: str
+    currency: str  # BREAKS all historical events
 ```
 
 Historical events don't have `currency`, so deserialization fails. Give a new field a default, or supply the value with an upcaster when it can be computed, or create a new event type. The Decision Guide below lists the routes.

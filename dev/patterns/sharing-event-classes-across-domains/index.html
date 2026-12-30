@@ -3606,16 +3606,16 @@ Each domain defines its own classes that conform to the agreed-upon schema.</p>
 
 Order domain (publisher):
   class OrderPlaced(Event, part_of=Order):     # Order domain's own class
-      order_id = Identifier(...)
-      customer_id = Identifier(...)
-      items = List(...)
-      total = Float(...)
+      order_id: str
+      customer_id: str
+      items: list[Any]
+      total: float
 
 Fulfillment domain (consumer):
   class ExternalOrderPlaced(Event, part_of=Shipment):  # Fulfillment domain's own class
-      order_id = Identifier(...)
-      customer_id = Identifier(...)
-      items = List(...)
+      order_id: str
+      customer_id: str
+      items: list[Any]
 </code></pre></div>
 <p>Both classes read the same JSON structure. The Fulfillment class declares only
 the fields Fulfillment uses, so it leaves out <code>total</code>. They don't need to be
@@ -3929,14 +3929,14 @@ accidental shared kernel, coupling by convenience, not by design.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: sharing events that include internal details</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">items</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">total</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span>
     <span class="c1"># Internal implementation details shared with consumers</span>
-    <span class="n">_processing_flags</span><span class="p">:</span> <span class="n">Dict</span><span class="p">()</span>
-    <span class="n">_audit_trail</span><span class="p">:</span> <span class="n">List</span><span class="p">()</span>
-    <span class="n">_internal_status</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">processing_flags</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
+    <span class="n">audit_trail</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">internal_status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <p>Only publish events with fields that consumers should see. Internal details
 belong to the publishing domain and should not be part of the public contract.</p>

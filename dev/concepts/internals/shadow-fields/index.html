@@ -2718,7 +2718,7 @@
   <a href="#valueobject-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ValueObject fields
+        Value object fields
       
     </span>
   </a>
@@ -2729,7 +2729,7 @@
   <a href="#reference-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Reference fields
+        Parent links
       
     </span>
   </a>
@@ -2796,7 +2796,7 @@
   <a href="#reference-links" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Reference links
+        Link values
       
     </span>
   </a>
@@ -3571,7 +3571,7 @@
   <a href="#valueobject-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ValueObject fields
+        Value object fields
       
     </span>
   </a>
@@ -3582,7 +3582,7 @@
   <a href="#reference-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Reference fields
+        Parent links
       
     </span>
   </a>
@@ -3649,7 +3649,7 @@
   <a href="#reference-links" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Reference links
+        Link values
       
     </span>
   </a>
@@ -3792,17 +3792,17 @@
 
 
 <h1 id="shadow-fields">Shadow fields</h1>
-<p>When a domain element contains a <code>ValueObject</code> or <code>Reference</code> field, Protean
-records <em>shadow fields</em>: the flat column names that the database stores for
-that field.</p>
-<p>A <code>Reference</code> keeps its link value on the instance, and you can read and write it. A value object
+<p>When a domain element holds a value object, or a child entity links to its
+parent, Protean records <em>shadow fields</em>: the flat column names that the
+database stores for that field.</p>
+<p>A child entity keeps its parent link on the instance, and you can read and write it. A value object
 field keeps only the value object on the instance. Its column names appear in
 <code>attributes()</code> and in the stored record, and the instance holds no attribute
 under a column name. A repository filter takes a path, such as
 <code>billing_address__city</code>, and refuses the column name.</p>
 <hr />
 <h2 id="what-creates-shadow-fields">What creates shadow fields</h2>
-<h3 id="valueobject-fields">ValueObject fields</h3>
+<h3 id="valueobject-fields">Value object fields</h3>
 <p>Each field inside an embedded value object produces one shadow field, which
 names a column of the parent entity's table:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
@@ -3824,9 +3824,11 @@ names a column of the parent entity's table:</p>
 <li><code>billing_address_city</code></li>
 <li><code>billing_address_zip_code</code></li>
 </ul>
-<h3 id="reference-fields">Reference fields</h3>
-<p>A <code>Reference</code> stores its link, the foreign key, in a shadow field. The link of a
-child can also be a field that the child declares, as described below for <code>via</code>.</p>
+<h3 id="reference-fields">Parent links</h3>
+<p>When an aggregate or entity holds a child entity in a <code>list[Child]</code> or
+<code>Child | None</code> field, Protean adds two attributes to the child: the parent
+object, such as <code>order</code>, and its link, such as <code>order_id</code>. The link is the
+foreign key, and Protean stores it in a shadow field. The child declares neither.</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">placed_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"LineItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
@@ -3841,21 +3843,15 @@ child can also be a field that the child declares, as described below for <code>
 </ul>
 <p>A child entity that more than one field of its parent holds stores one link
 per link name. A field with no <code>via</code> keeps the default link, such as
-<code>order_id</code>, and each other field names its link with <code>via</code>. The parent
-<code>Reference</code> holds each link. Two <code>HasMany</code> or <code>HasOne</code> fields that name the same
-link share it. When the <code>Reference</code> holds more than one link, a query names each
-link by its own name, such as <code>lead_id</code> and <code>backup_id</code>.</p>
-<p>With <code>posts = HasMany("Post", via="writer_uuid")</code>, <code>Post</code> declares
-<code>writer_uuid</code> as a field of its own, and the link has no shadow field.
-<code>attributes()</code> returns the declared field for the link, so its column keeps the
-declared type, length and constraints.
-With the annotation <code>posts: list[Post] = field(via="writer_uuid")</code>, Protean adds
-<code>writer_uuid</code> to <code>Post</code>. If <code>Post</code> declares it too, Protean raises
+<code>order_id</code>, and each other field names its link with <code>via</code>. Two fields that use
+the same link raise <code>IncorrectUsageError</code>. When a child holds more than one
+link, a query names each link by its own name, such as <code>lead_id</code> and
+<code>backup_id</code>.</p>
+<p>With <code>posts: list[Post] = field(default_factory=list, via="writer_uuid")</code>,
+Protean adds <code>writer_uuid</code> to <code>Post</code>. If <code>Post</code> declares it too, Protean raises
 <code>IncorrectUsageError</code>.</p>
-<p>If the target aggregate uses a custom identifier (e.g., <code>email</code> with
-<code>identifier=True</code>), the shadow field name of a <code>Reference</code>, <code>HasMany</code> or
-<code>HasOne</code> field reflects it: <code>order_email</code> instead of <code>order_id</code>. A child
-entity annotation keeps <code>order_id</code>, the <code>&lt;parent&gt;_id</code> name.</p>
+<p>The link is named <code>&lt;parent&gt;_id</code> when the parent has a custom identifier too. An
+<code>Order</code> identified by <code>email</code> gives its children <code>order_id</code>.</p>
 <hr />
 <h2 id="naming-convention">Naming convention</h2>
 <table>
@@ -3868,20 +3864,17 @@ entity annotation keeps <code>order_id</code>, the <code>&lt;parent&gt;_id</code
 </thead>
 <tbody>
 <tr>
-<td>ValueObject</td>
+<td>Value object</td>
 <td><code>{field_name}_{embedded_field_name}</code></td>
 <td><code>billing_address_street</code></td>
 </tr>
 <tr>
-<td>Reference</td>
-<td><code>{field_name}_{target_id_field}</code></td>
+<td>Parent link</td>
+<td><code>{parent}_id</code>, or the name in <code>via</code></td>
 <td><code>order_id</code></td>
 </tr>
 </tbody>
 </table>
-<p>The <code>ValueObject</code> and <code>Reference</code> field functions take another shadow field name in
-<code>referenced_as</code>. An annotated field takes no <code>referenced_as</code>. For a child entity
-annotation, <code>via</code> on the parent's field names the link.</p>
 <h3 id="renaming-the-stored-column">Renaming the stored column</h3>
 <p>A <a href="../../../guides/change-state/database-models/">database model</a> gives a shadow
 field another stored name (the database column name). The shadow field keeps its
@@ -3914,8 +3907,7 @@ too:</p>
 <h2 id="where-shadow-fields-live">Where shadow fields live</h2>
 <p>Shadow fields are not Pydantic model fields. <code>model_fields</code>, <code>model_dump()</code>
 and <code>model_json_schema()</code> leave them out. <code>to_dict()</code> serializes a value
-object as a nested dict. A <code>via</code> link that the child declares is a model field,
-so each of these methods includes it.</p>
+object as a nested dict.</p>
 <h3 id="value-object-columns">Value object columns</h3>
 <p>A value object field takes a value object. The element has no attribute for a
 column name:</p>
@@ -3937,8 +3929,8 @@ column name:</p>
 <p>Setting the field to <code>None</code> clears it. <code>Domain.init()</code> raises an
 <code>IncorrectUsageError</code> when another field of the element stores a column with
 the same name as a value object column.</p>
-<h3 id="reference-links">Reference links</h3>
-<p>A <code>Reference</code> keeps its link value in the instance's <code>__dict__</code>. You can pass
+<h3 id="reference-links">Link values</h3>
+<p>A child entity keeps its link value in the instance's <code>__dict__</code>. You can pass
 it as a keyword, read it, and assign it:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
@@ -3946,14 +3938,15 @@ it as a keyword, read it, and assign it:</p>
 <span class="n">line_item</span><span class="o">.</span><span class="n">order_id</span>  <span class="c1"># "ord-1"</span>
 <span class="n">line_item</span><span class="o">.</span><span class="n">order_id</span> <span class="o">=</span> <span class="s2">"ord-2"</span>  <span class="c1"># Updates the link, marks the entity as changed</span>
 </code></pre></div>
-<p>Assigning a <code>Reference</code> to an aggregate also updates its link value.</p>
+<p>Assigning the parent object, as in <code>line_item.order = order</code>, also updates the
+link value.</p>
 <hr />
 <h2 id="shadow-fields-and-persistence">Shadow fields and persistence</h2>
-<p>Shadow fields let database adapters store value objects and references as flat
+<p>Shadow fields let database adapters store value objects and parent links as flat
 columns.</p>
 <h3 id="schema-generation">Schema generation</h3>
 <p>The <code>attributes()</code> reflection function returns shadow fields in place of the
-value object or <code>Reference</code> field:</p>
+value object or the parent object:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.reflection</span><span class="w"> </span><span class="kn">import</span> <span class="n">attributes</span>
 
 <span class="n">attributes</span><span class="p">(</span><span class="n">Customer</span><span class="p">)</span>
@@ -3970,7 +3963,7 @@ value object or <code>Reference</code> field:</p>
 shadow field becomes a separate database column.</p>
 <h3 id="entity-to-model-conversion">Entity-to-model conversion</h3>
 <p>When it persists an entity, the database model splits each value object into
-its columns. It reads each <code>Reference</code> link from the instance:</p>
+its columns. It reads each parent link from the instance:</p>
 <div class="highlight"><pre><span></span><code>Customer instance → {billing_address_street: "123 Main", ...} → INSERT INTO customers
 </code></pre></div>
 <h3 id="model-to-entity-conversion">Model-to-entity conversion</h3>
@@ -3980,9 +3973,8 @@ that the inherited <code>from_dict</code> calls. A <code>from_dict</code> that t
 defines does not run on a load:</p>
 <div class="highlight"><pre><span></span><code>SELECT * FROM customers → {billing_address_street: "123 Main", ...} → build_from_dict(Customer, {"billing_address": {"street": "123 Main", ...}}, rebuild=True)
 </code></pre></div>
-<p>When every column is empty, a <code>ValueObject</code> field loads as <code>None</code>. An
-annotation whose type accepts <code>None</code>, such as <code>phone: Phone | None</code>, also loads
-as <code>None</code>. An annotation whose type refuses <code>None</code>, such as <code>phone: Phone</code>,
+<p>When every column is empty, an annotation whose type accepts <code>None</code>, such as
+<code>phone: Phone | None</code>, loads as <code>None</code>. An annotation whose type refuses <code>None</code>, such as <code>phone: Phone</code>,
 loads a <code>Phone</code> whose fields are <code>None</code>, with or without a default. The columns
 of <code>@computed</code> fields count only when the value object has no other field.</p>
 <p>A repository filter names an inner field by its path, as in
@@ -4011,7 +4003,7 @@ the column.</p>
 </tr>
 <tr>
 <td>Attribute access</td>
-<td><code>Reference</code> links only</td>
+<td>Parent links only</td>
 <td><code>line_item.order_id</code> returns the link value</td>
 </tr>
 <tr>

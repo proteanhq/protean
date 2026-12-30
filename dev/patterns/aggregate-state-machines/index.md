@@ -8,7 +8,7 @@ A developer adds a `status` field to an `Order` aggregate and scatters transitio
 # fragment
 from __future__ import annotations
 
-from protean.fields import Auto, Float, Identifier, String
+from protean.fields import auto
 
 from protean import handle
 from protean import current_domain
@@ -16,10 +16,10 @@ from protean import Aggregate, CommandHandler
 
 
 class Order(Aggregate):
-    order_id = Auto(identifier=True)
-    customer_id = Identifier(required=True)
-    status = String(default="draft")
-    total = Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    status: str = "draft"
+    total: float = 0.0
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -52,7 +52,7 @@ It compiles. It passes the happy-path tests. Then things go wrong:
 - **A cancelled order gets shipped**: Nothing prevents calling `ship_order` on an order whose status is `"cancelled"`. The handler blindly sets `status = "shipped"` regardless of the current state.
 - **Valid states are implicit**: Is `"refund_requested"` a valid status? What about `"PAID"` or `"Shipped"`? Only the developer knows the set of allowed states. The code records it only as the strings that appear in handler code.
 - **Transitions are invisible**: Which states can transition to which? Can a `"delivered"` order be cancelled? The only way to answer is to read every handler, every event handler, and every batch job that touches the `status` field.
-- **Invalid transitions are silent**: Setting `order.status = "shipped"` when the order is in `"draft"` produces no error, no log, no event. The aggregate accepts any string. Downstream consumers then see state sequences that cannot happen in the business.
+- **Invalid transitions are silent**: Setting `order.status = "shipped"` when the order is in `"draft"` produces no error, no log, no event. The aggregate accepts any non-empty string. Downstream consumers then see state sequences that cannot happen in the business.
 - **New team members guess**: A developer who joined last month adds a new handler that sets `status = "processing"`, a state that no consumer knows about. Nothing in the codebase prevents it.
 
 The root cause: **the aggregate has a lifecycle, but the lifecycle is encoded as ad-hoc string assignments scattered across the codebase instead of being modeled as an explicit, enforced state machine**.
@@ -437,13 +437,13 @@ class Order(Aggregate):
     }
 ```
 
-Use the `Status` field for automatic enforcement
+Use `transitions` for automatic enforcement
 
-Protean's `Status` field can enforce transitions automatically, no manual guards required. The `Status` field uses a simpler format (`state → [allowed_targets]`) rather than the method-mapped dict above. See the [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md) guide for details.
+An `Enum` field with `transitions` enforces the transitions with no manual guards. Its map uses a simpler format (`state → [allowed_targets]`) than the method-mapped dict above. See the [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md) guide for details.
 
 Idempotent transitions
 
-Some operations should be safe to call twice, e.g., `cancel()` on an already-cancelled order. With `Status` field transitions, add the state to its own target list (`OrderStatus.CANCELLED: [OrderStatus.CANCELLED]`). Without `Status` transitions, add an explicit early return in the method guard.
+Some operations should be safe to call twice, e.g., `cancel()` on an already-cancelled order. On a field with `transitions`, add the state to its own target list (`OrderStatus.CANCELLED: [OrderStatus.CANCELLED]`). On a field without `transitions`, add an explicit early return in the method guard.
 
 ______________________________________________________________________
 
@@ -466,7 +466,7 @@ class Order(Aggregate):
     tracking_number: str | None = None
     shipped_at: datetime.datetime | None = None
 
-    TERMINAL_STATES: ClassVar[set[str]] = {
+    TERMINAL_STATES: ClassVar[set[OrderStatus]] = {
         OrderStatus.DELIVERED,
         OrderStatus.CANCELLED,
         OrderStatus.REFUNDED,
@@ -540,12 +540,12 @@ def ship(self, tracking_number: str) -> None:
 
 ```
 # fragment
-# Anti-pattern: status accepts any string
+# Anti-pattern: status accepts any non-empty string
 class Order(Aggregate):
-    status = String(default="draft")  # No choices constraint
+    status: str = "draft"  # No closed set of states
 ```
 
-Without `choices`, the field accepts `"shiped"` (typo), `"DRAFT"` (wrong case), or `"pending_review"` (invented state). Use an enum:
+With a plain `str` annotation, the field accepts `"shiped"` (typo), `"DRAFT"` (wrong case), or `"pending_review"` (invented state). Annotate the field with an enum:
 
 ```
 class Order(Aggregate):
@@ -617,7 +617,7 @@ ______________________________________________________________________
 
 | Aspect                   | Without State Machine                      | With State Machine                      |
 | ------------------------ | ------------------------------------------ | --------------------------------------- |
-| Valid states             | Implicit, scattered in code                | Explicit enum with `choices`            |
+| Valid states             | Implicit, scattered in code                | Explicit `Enum` annotation              |
 | Valid transitions        | Discovered by reading all handlers         | Visible in method signatures and guards |
 | Invalid transitions      | Silent, accepted                           | Immediate `ValidationError`             |
 | Transition logic         | Duplicated across handlers                 | Centralized in aggregate methods        |

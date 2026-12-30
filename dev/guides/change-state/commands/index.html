@@ -5296,20 +5296,21 @@ the same module.</p>
 names an entity or an aggregate raises <code>IncorrectUsageError</code> when the class
 statement runs. The check reads unions, type arguments such as <code>list[Item]</code>,
 and type aliases. A quoted name raises once it resolves, when the class
-statement runs or at <code>domain.init()</code>. A <code>HasOne</code>, <code>HasMany</code> or <code>Reference</code>
-field raises the same error. Declare a value object with the fields the
+statement runs or at <code>domain.init()</code>. Declare a value object with the fields the
 command needs, and use it as the type:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderLine</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">sku</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">lines</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">OrderLine</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
+    <span class="n">lines</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderLine</span><span class="p">]</span>
 </code></pre></div>
-<p><code>ValueObjectFromEntity</code> builds such a value object from an entity. See
+<p><code>OrderId</code> is the shared type of the order's identity, such as
+<code>type OrderId = str</code>. <code>lines</code> has no default, so the command requires it and refuses
+<code>[]</code>. To carry the data of an entity, see
 <a href="../../domain-definition/value-objects/#projecting-entities-into-value-objects">Projecting Entities into Value
 Objects</a>.</p>
 <h3 id="class-keywords">Class keywords</h3>

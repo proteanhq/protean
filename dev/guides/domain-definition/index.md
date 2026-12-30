@@ -34,7 +34,7 @@ Configure how aggregate and entity identifiers are generated: UUIDs, integers, u
 
 ### [Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md)
 
-Connect domain elements with `HasOne`, `HasMany`, and `Reference` fields. Express one-to-one, one-to-many, and cross-aggregate references.
+Connect an aggregate to its child entities by naming them in a field's annotation. Express one-to-one, one-to-many, and cross-aggregate references.
 
 ### [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md)
 
@@ -42,6 +42,6 @@ Define domain events, immutable records of state changes that enable decoupled c
 
 ## Related
 
-- [Fields Reference](https://docs.proteanhq.com/dev/reference/fields/index.md): All field types, arguments, and definition styles.
+- [Fields Reference](https://docs.proteanhq.com/dev/reference/fields/index.md): All field types, annotations, and arguments.
 - [Identity Reference](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md): Every configuration option for identity strategies and types.
 - [Choosing Element Types](https://docs.proteanhq.com/dev/concepts/building-blocks/choosing-element-types/index.md): Guidance on when to use an aggregate vs. entity vs. value object.

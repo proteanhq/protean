@@ -7,13 +7,14 @@ Every application accumulates **reference data**: the slowly-changing, enumerabl
 ```
 # fragment
 class MasterData(Aggregate):
-    master_id: Auto(identifier=True)
-    category: String(required=True)      # "CURRENCY", "ORDER_STATUS", "COUNTRY"
-    code: String(required=True)          # "USD", "SHIPPED", "IN"
-    label: String(required=True)         # "US Dollar", "Shipped", "India"
-    sort_order: Integer(default=0)
-    active: Boolean(default=True)
-    extra: Dict()                        # a grab-bag for the fields that don't fit
+    master_id: str = auto(identifier=True)
+    category: str  # "CURRENCY", "ORDER_STATUS", "COUNTRY"
+    code: str      # "USD", "SHIPPED", "IN"
+    label: str     # "US Dollar", "Shipped", "India"
+    sort_order: int = 0
+    active: bool = True
+    # a grab-bag for the fields that don't fit
+    extra: dict[str, Any] = field(default_factory=dict)
 ```
 
 One table, every lookup. It feels economical. Over time, it causes these problems:
@@ -51,11 +52,11 @@ Closed & static (known at design time)        Open & dynamic (admin-managed)
   order statuses, units of measure              currencies, countries, tax codes
   ────────────────────────────────             ──────────────────────────────────
   Enumeration value object                      Aggregate keyed by `code`
-  or String(choices=[...])                      + repository + (optional) cache
+  or a str field with choices                   + repository + (optional) cache
   No persistence                                Persisted, queryable, evolvable
 ```
 
-- **Closed and static**: The values are part of the model's vocabulary and rarely change. Encode them in the type system: a `String(choices=[...])` constraint for a bare code, or an **enumeration value object** when the value carries a label or behavior.
+- **Closed and static**: The values are part of the model's vocabulary and rarely change. Encode them in the type system: a `str` field with `choices` for a bare code, or an **enumeration value object** when the value carries a label or behavior.
 - **Open and dynamic**: Operators add and retire values at runtime. Model each such kind of reference data as its own **aggregate**, with the natural `code` as its identity. A repository loads it; a cache-backed projection or a catalog service makes it available across the application.
 
 Either way, the concept has its own name and its own type, defined in one place. Consumers import `Currency`, not `MasterData WHERE category='CURRENCY'`.
@@ -88,7 +89,7 @@ When a closed value needs a label, a symbol, or behavior, model it as a value ob
 
 ### Aggregates keyed by a natural code
 
-Protean aggregates take a single surrogate identity, and that identity can be the natural `code` itself via `String(identifier=True)`. Editable reference data becomes an ordinary aggregate with an ordinary repository, with no special machinery.
+Protean aggregates take a single surrogate identity, and that identity can be the natural `code` itself, declared as `code: str = field(identifier=True, max_length=3)`. Editable reference data becomes an ordinary aggregate with an ordinary repository, with no special machinery.
 
 ### Custom repositories for "all of a kind"
 
@@ -336,10 +337,10 @@ ______________________________________________________________________
 # fragment
 # Anti-pattern: the storage shape becomes a domain concept
 class MasterData(Aggregate):
-    master_id: Auto(identifier=True)
-    category: String()
-    code: String()
-    label: String()
+    master_id: str = auto(identifier=True)
+    category: str | None = None
+    code: str | None = None
+    label: str | None = None
 ```
 
 This is the One True Lookup Table, declared as `class MasterData(Aggregate):`. `MasterData` is not a concept anyone in the business talks about; `Currency` and `Country` are. Model the concepts, not the table.
@@ -350,8 +351,8 @@ This is the One True Lookup Table, declared as `class MasterData(Aggregate):`. `
 # fragment
 # Anti-pattern: leaking the storage discriminator into the model
 class Currency(Aggregate):
-    code: String(identifier=True)
-    category: String(default="CURRENCY")   # why does a Currency know this?
+    code: str = field(identifier=True, max_length=3)
+    category: str = "CURRENCY"  # why does a Currency know this?
 ```
 
 A `Currency` is always a currency. A `category` field that exists only to distinguish rows in a shared table brings a persistence concern into the domain.
@@ -384,7 +385,7 @@ ______________________________________________________________________
 
 ## When Not to Use / Trade-offs
 
-- **Trivial flags don't need a type**: A two- or three-value set with no label and no behavior (`"draft" | "active" | "archived"`) is well served by a bare `String(choices=[...])`. Promoting it to a value object adds ceremony without benefit.
+- **Trivial flags don't need a type**: A two- or three-value set with no label and no behavior (`"draft" | "active" | "archived"`) is well served by a bare `str` field with `choices`. Promoting it to a value object adds ceremony without benefit.
 - **Static vs. dynamic is a judgement call that can change**: A set that starts closed (shipping carriers, say) may later need runtime administration. Starting with an enumeration value object and migrating to an aggregate is a deliberate refactor, so model for what you know now.
 - **The cache is a freshness trade-off**: A cache-backed catalog is fast but eventually consistent: a newly added currency appears once the projector runs. For data that must be immediately consistent on the write path, validate against the aggregate repository, not the cached projection.
 
@@ -392,12 +393,12 @@ ______________________________________________________________________
 
 ## Summary
 
-| Data character                  | Construct                 | Persistence    | Validity enforced             |
-| ------------------------------- | ------------------------- | -------------- | ----------------------------- |
-| Bare closed code                | `String(choices=[...])`   | None           | Field constraint              |
-| Closed code + label/behavior    | Enumeration value object  | None           | VO invariant, at construction |
-| Editable, queryable             | Aggregate keyed by `code` | Own table      | Aggregate invariant           |
-| Read everywhere, written rarely | Cache-backed projection   | Cache/provider | Refreshed by projector        |
+| Data character                  | Construct                  | Persistence    | Validity enforced             |
+| ------------------------------- | -------------------------- | -------------- | ----------------------------- |
+| Bare closed code                | `str` field with `choices` | None           | Field constraint              |
+| Closed code + label/behavior    | Enumeration value object   | None           | VO invariant, at construction |
+| Editable, queryable             | Aggregate keyed by `code`  | Own table      | Aggregate invariant           |
+| Read everywhere, written rarely | Cache-backed projection    | Cache/provider | Refreshed by projector        |
 
 One physical table is not one domain concept. Model each kind of reference data as its own type: an enumeration value object when it is closed and static, or an aggregate keyed by its natural code when it is editable.
 

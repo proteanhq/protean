@@ -4009,15 +4009,15 @@ database sequence.</p>
 <tr>
 <td>Protean default</td>
 <td>No</td>
-<td><strong>Yes</strong> (Auto field with UUID)</td>
+<td><strong>Yes</strong> (<code>auto(identifier=True)</code> with UUID)</td>
 </tr>
 </tbody>
 </table>
 <p>Generate the identity where the intent originates, at the caller, and pass it
-in. Protean's <code>Auto</code> field takes that value as given, and generates a UUID when
-the aggregate is constructed without one. The command carries the identity, the
-events reference it, and the handler uses it to spot duplicates. Add an
-idempotency key where retries have to be safe.</p>
+in. An <code>auto(identifier=True)</code> field takes that value as given, and generates a
+UUID when the aggregate is constructed without one. The command carries the
+identity, the events reference it, and the handler uses it to spot duplicates.
+Add an idempotency key where retries have to be safe.</p>
 <hr />
 <div class="admonition tip">
 <p class="admonition-title">Related reading</p>
@@ -4028,7 +4028,7 @@ idempotency key where retries have to be safe.</p>
 <p><strong>Guides:</strong></p>
 <ul>
 <li><a href="../../reference/domain-elements/identity/">Identity</a>: Identity strategies, types, and configuration.</li>
-<li><a href="../../reference/fields/">Fields</a>: The Auto and Identifier field types.</li>
+<li><a href="../../reference/fields/">Fields</a>: Field annotations, <code>field()</code> and <code>auto()</code>.</li>
 </ul>
 </div>
 

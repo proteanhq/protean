@@ -31,19 +31,15 @@ Protean discards and logs a stale snapshot again on each load in these cases:
 - **Failed checks:** The aggregate [fails its checks](#aggregates-that-fail-their-checks), so the load raises and writes no snapshot.
 - **Object of a subclass:** A field holds an object of a subclass that adds a field to the declared class. The declared class refuses the added field in the snapshot.
 
-`protean snapshot create` or `domain.create_snapshots(YourAggregate)` stops the repeat in the first two cases. An aggregate that fails its checks needs corrected events or code first. For an object of a subclass, declare the added field on the field's own class. A field declared with `ValueObject(...)` stores only the fields of its declared class, so a load from a snapshot gives an object of that class. On a stream that holds every position from 0, an `as_of` query never reads snapshots, so it neither uses nor discards them.
+`protean snapshot create` or `domain.create_snapshots(YourAggregate)` stops the repeat in the first two cases. An aggregate that fails its checks needs corrected events or code first. For an object of a subclass, declare the added field on the field's own class. On a stream that holds every position from 0, an `as_of` query never reads snapshots, so it neither uses nor discards them.
 
 Each discard is logged as a WARNING on the [`protean.snapshot`](https://docs.proteanhq.com/dev/reference/logging/#proteansnapshot) channel, with the aggregate name, its identifier, and the reason the snapshot was rejected.
 
 ______________________________________________________________________
 
-## `Reference` links in a snapshot
+## Links in a snapshot
 
-A snapshot holds the link of each `Reference` field, such as `customer_id`, on the aggregate and on its child entities. It leaves out a child entity's optional link to its parent, because the parent sets that link on load.
-
-A snapshot stores a `UUID` link as text. When an `@apply` method sets a link to a `UUID` object, a replay of the events gives a `UUID`, and a load from a snapshot gives a `str`. Set the link to text in the `@apply` method to get a `str` on both paths.
-
-A snapshot written before 0.19 holds no links. A load from it gives `None` in an optional link, unless a later event sets it, and logs no warning. A snapshot that such a load writes still lacks the link. Protean discards a snapshot that lacks a required link, and replays the stream. To restore an optional link, rebuild the snapshot with `protean snapshot create`.
+A snapshot holds each link to another aggregate, such as `customer_id`, on the aggregate and on its child entities. It leaves out a child entity's link to its parent, because the parent sets that link on load.
 
 ______________________________________________________________________
 

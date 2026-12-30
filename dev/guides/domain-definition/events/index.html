@@ -5774,23 +5774,22 @@ Out<span class="o">[</span><span class="m">5</span><span class="o">]</span>:
 names an entity or an aggregate raises <code>IncorrectUsageError</code> when the class
 statement runs. The check reads unions such as <code>Item | None</code>, type arguments
 such as <code>list[Item]</code>, and type aliases. A quoted name raises once it
-resolves, when the class statement runs or at <code>domain.init()</code>. A <code>HasOne</code>,
-<code>HasMany</code> or <code>Reference</code> field raises the same error.</p>
+resolves, when the class statement runs or at <code>domain.init()</code>.</p>
 <p>Declare a value object with the fields the event needs, and use it as the
 type:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderLine</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">sku</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">lines</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">OrderLine</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">lines</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderLine</span><span class="p">]</span>
 </code></pre></div>
-<p><code>ValueObjectFromEntity</code> builds such a value object from an entity. See
-<a href="../value-objects/#projecting-entities-into-value-objects">Projecting Entities into Value
-Objects</a>.</p>
+<p><a href="../value-objects/#projecting-entities-into-value-objects">Projecting Entities into Value
+Objects</a> shows how to
+write a value object that mirrors an entity.</p>
 <h2 id="versioning">Versioning</h2>
 <p>Because events serve as API contracts of an aggregate with the rest of the
 ecosystem, they are versioned to signal changes to contract.</p>
@@ -6059,7 +6058,7 @@ values refuse changes.</p>
 </tr>
 <tr>
 <td><code>IncorrectUsageError</code></td>
-<td>A field names an entity or an aggregate, or is a <code>HasOne</code>, <code>HasMany</code> or <code>Reference</code> field. Use a value object as the type.</td>
+<td>A field names an entity or an aggregate. Use a value object as the type.</td>
 </tr>
 </tbody>
 </table>

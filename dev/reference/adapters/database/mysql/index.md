@@ -76,8 +76,8 @@ A migration carries the sort-index DDL of the server that generated it. Both com
 - **SCHEMA_MANAGEMENT**: Create and drop tables.
 - **CONNECTION_POOLING**: SQLAlchemy pool management.
 - **SCHEMA_MIGRATIONS**: Versioned migrations through Alembic.
-- **NATIVE_JSON**: `Dict` fields map to the `JSON` column type.
-- **NATIVE_ARRAY**: MySQL has no array type. A `List` field is stored as JSON, which is what the MSSQL provider does too. `contains`, `any` and `overlap` on a list or set field raise `NotImplementedError`.
+- **NATIVE_JSON**: `dict` fields map to the `JSON` column type.
+- **NATIVE_ARRAY**: MySQL has no array type. A `list` field is stored as JSON, which is what the MSSQL provider does too. `contains`, `any` and `overlap` on a list or set field raise `NotImplementedError`.
 - **FILTERED_CLAIM_CANDIDATES**: Leaves held rows out of a claim's candidates.
 - **NATIVE_CLAIM**: Claims rows in one statement.
 - **BOUNDED_DELETE**: Deletes up to `limit` rows in one operation, without a separate read of their ids.
@@ -129,7 +129,7 @@ class User(Aggregate):
     token: str | None = field(max_length=1000, unique=True, default=None)
 ```
 
-A `String` field with `max_length=None` becomes a `TEXT` column, because MySQL cannot create a `VARCHAR` without a length. A `TEXT` column cannot be a key column without an index prefix length either, so `unique=True` on a `String` field with `max_length=None` raises the same error. `String(identifier=True, max_length=None)` becomes `VARCHAR(255)`, which MySQL can index. MySQL stores a `ValueObjectList(..., pickled=True)` as a BLOB, which cannot be a key column without a prefix length either, so `unique=True` on one raises too. An Enum field with `str` values takes no `max_length`, so it becomes a `TEXT` column and cannot be a key column. A `bytes` field becomes a `LONGBLOB` column, so `unique=True` on one raises, and so does an `Index` over one. No `max_length` fits a `bytes` field. To use one as a key, declare a `VARBINARY(n)` column for it in a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md). For a plain unique field, the `unique=True` check skips a column whose type the model declares, whatever the type is. A model that only renames the column still raises.
+An `auto()` identifier annotated `str` on the `uuid` strategy needs no `max_length`, because Protean stores it in a `VARCHAR(36)` column. Any other `str` field with no `max_length` becomes a `TEXT` column, because MySQL cannot create a `VARCHAR` without a length. A `TEXT` column cannot be a key column without an index prefix length either. For any other unique field, identifier or index field annotated `str` with no `max_length`, [the length rule](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md) raises `IncorrectUsageError` at registration or in `domain.init()`. An Enum field with `str` values takes no `max_length`, so it becomes a `TEXT` column and cannot be a key column. A `bytes` field becomes a `LONGBLOB` column, so `unique=True` on one raises, and so does an `Index` over one. No `max_length` fits a `bytes` field. To use one as a key, declare a `VARBINARY(n)` column for it in a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md). For a plain unique field, the `unique=True` check skips a column whose type the model declares, whatever the type is. A model that only renames the column still raises.
 
 The cap applies to a declared [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) too, and InnoDB measures the whole key, so a composite index is the sum of its string columns:
 
@@ -142,26 +142,25 @@ class Document(Aggregate, indexes=[Index("tenant", "slug")]):
 
 Each field fits on its own; together they overrun the key.
 
-Every column in the key counts, not only the strings. Only a string column is wide enough to reach 3072 bytes alone, but a fixed-width column next to a string near the limit can push the key past 3072 bytes. For example, `String(max_length=768)` uses exactly 3072 bytes, and `Index("slug", "rank")` with an `Integer` needs 3076 bytes. The widths are the column's storage size, measured against both servers:
+Every column in the key counts, not only the strings. Only a string column is wide enough to reach 3072 bytes alone, but a fixed-width column next to a string near the limit can push the key past 3072 bytes. For example, `slug: str = field(max_length=768)` uses exactly 3072 bytes, and `Index("slug", "rank")` with an `int` needs 3076 bytes. The widths are the column's storage size, measured against both servers:
 
-| Field                                                                                                                | Column                         | Bytes          |
-| -------------------------------------------------------------------------------------------------------------------- | ------------------------------ | -------------- |
-| `String(max_length=n)`                                                                                               | `VARCHAR(n)`                   | `4 * n`        |
-| a `TEXT`, `BLOB` or `LONGBLOB` column                                                                                | not indexable without a prefix | raises         |
-| `Boolean`                                                                                                            | `TINYINT`                      | 1              |
-| `Date`                                                                                                               | `DATE`                         | 3              |
-| `Integer`                                                                                                            | `INT`                          | 4              |
-| `Float`                                                                                                              | `FLOAT`                        | 4              |
-| a `DOUBLE` or `REAL` column                                                                                          | `DOUBLE`                       | 8              |
-| `DateTime`                                                                                                           | `DATETIME(6)`                  | 8              |
-| annotated `datetime.time`                                                                                            | `TIME(6)`                      | 6              |
-| annotated `datetime.timedelta`                                                                                       | `DATETIME(6)`                  | 8              |
-| `Decimal(precision, scale)`                                                                                          | `DECIMAL`                      | 4 per 9 digits |
-| A `uuid.UUID` field, a UUID identifier, or a reference to one                                                        | `CHAR(32)`                     | 128            |
-| A string identifier with `max_length=n`, or a reference to one                                                       | `VARCHAR(n)`                   | `4 * n`        |
-| A generated UUID identity stored as text, such as the added `id` on a `string` domain, or a reference to one         | `VARCHAR(36)`                  | 144            |
-| Any other string identifier, such as `Identifier(identifier=True)` on the `function` strategy, or a reference to one | `VARCHAR(255)`                 | 1020           |
-| An integer identifier, or a reference to one                                                                         | `INT`                          | 4              |
+| Field                                                                                                        | Column                         | Bytes          |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------ | -------------- |
+| `str` with `max_length=n`                                                                                    | `VARCHAR(n)`                   | `4 * n`        |
+| a `TEXT`, `BLOB` or `LONGBLOB` column                                                                        | not indexable without a prefix | raises         |
+| `bool`                                                                                                       | `TINYINT`                      | 1              |
+| `datetime.date`                                                                                              | `DATE`                         | 3              |
+| `int`                                                                                                        | `INT`                          | 4              |
+| `float`                                                                                                      | `FLOAT`                        | 4              |
+| a `DOUBLE` or `REAL` column                                                                                  | `DOUBLE`                       | 8              |
+| `datetime.datetime`                                                                                          | `DATETIME(6)`                  | 8              |
+| `datetime.time`                                                                                              | `TIME(6)`                      | 6              |
+| `datetime.timedelta`                                                                                         | `DATETIME(6)`                  | 8              |
+| `Decimal` with `precision` and `scale`                                                                       | `DECIMAL`                      | 4 per 9 digits |
+| A `uuid.UUID` field, a UUID identifier, or a reference to one                                                | `CHAR(32)`                     | 128            |
+| A string identifier with `max_length=n`, or a reference to one                                               | `VARCHAR(n)`                   | `4 * n`        |
+| A generated UUID identity stored as text, such as the added `id` on a `string` domain, or a reference to one | `VARCHAR(36)`                  | 144            |
+| An integer identifier, or a reference to one                                                                 | `INT`                          | 4              |
 
 An Enum field whose member values are all `int` or all `str` is measured as a field of that value type, because its column holds the member's value.
 
@@ -185,17 +184,15 @@ A key holds at most 16 columns on MySQL and 32 on MariaDB. Protean does not chec
 
 A value object with one field that is not `@computed` gets a unique column, which follows the rules of a plain unique field.
 
-An association column holds the identity of the entity it references, so it has the type and width of that entity's identifier column. A link to `sku: str = field(identifier=True, max_length=13)` is `VARCHAR(13)`, and a link to the added `id` on a `string` domain is `VARCHAR(36)`. A UUID identifier column is `CHAR(32)` and an integer one is `INT`. An identifier of another type, such as `Date` or `DateTime`, has the width of that type. Each counts toward the key.
+An association column holds the identity of the entity it references, so it has the type and width of that entity's identifier column. A link to `sku: str = field(identifier=True, max_length=13)` is `VARCHAR(13)`, and a link to the added `id` on a `string` domain is `VARCHAR(36)`. A UUID identifier column is `CHAR(32)` and an integer one is `INT`. An identifier of another type, such as `date` or `datetime`, has the width of that type. Each counts toward the key.
 
-A [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) declares its own columns. InnoDB applies the cap to those declared columns. So when an aggregate has a custom model, the check reads each width from the column the model declares and not from the field. A model that narrows `String(max_length=900)` to `Column(String(100))` indexes fine, and one that widens a short field past the cap raises. `protean schema render` cannot see those columns, so it skips the check for an aggregate with a custom model and leaves it to `protean db setup`.
+A [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) declares its own columns. InnoDB applies the cap to those declared columns. So when an aggregate has a custom model, the check reads each width from the column the model declares and not from the field. A model that narrows a `str` field with `max_length=900` to `Column(String(100))` indexes fine, and one that widens a short field past the cap raises. `protean schema render` cannot see those columns, so it skips the check for an aggregate with a custom model and leaves it to `protean db setup`.
 
 `protean schema render --indexes` runs the same check for the `mysql` and `mariadb` dialects, so a rendered `.sql` file never carries DDL the server would reject on apply.
 
 ## Decimal columns
 
-A `Decimal` field maps to `NUMERIC(precision, scale)`. MySQL and MariaDB read a `NUMERIC` column with no precision as `NUMERIC(10, 0)` and round each value to a whole number. So Protean raises `IncorrectUsageError` when it builds the model of an element with a [`Decimal`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#decimal) field that sets neither `precision` nor `scale`. The check covers a link to a `Decimal` identifier and each value object field that has a column of its own. A value object inside another value object is stored whole in one column, and the check skips it.
-
-Protean also refuses a union of several types that holds `Decimal` and would get an `INTEGER` column, such as `Custom(int | Decimal)`.
+A `Decimal` field maps to `NUMERIC(precision, scale)`. MySQL and MariaDB read a `NUMERIC` column with no precision as `NUMERIC(10, 0)` and round each value to a whole number. So Protean raises `IncorrectUsageError` when it builds the model of an element with a [`Decimal`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#decimal) field that sets neither `precision` nor `scale`. The check covers each value object field that has a column of its own. A value object inside another value object is stored whole in one column, and the check skips it.
 
 A list, set or dict of `Decimal` values is stored as `JSON` and needs neither. A [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) that declares the column's type keeps that type.
 
@@ -209,9 +206,9 @@ The 3072-byte index key limit above is the `DYNAMIC` and `COMPRESSED` figure. Un
 
 ## Timestamps
 
-MySQL's `DATETIME` carries zero fractional-second digits unless the column says otherwise, and drops microseconds on write without an error. Protean writes microsecond-precision timestamps, so every `DateTime` field maps to `DATETIME(6)`. A `datetime.time` field maps to `TIME(6)` for the same reason. A `datetime.timedelta` field maps to `DATETIME(6)`, which holds the duration as an offset from 1970-01-01.
+MySQL's `DATETIME` carries zero fractional-second digits unless the column says otherwise, and drops microseconds on write without an error. Protean writes microsecond-precision timestamps, so every `datetime` field maps to `DATETIME(6)`. A `datetime.time` field maps to `TIME(6)` for the same reason. A `datetime.timedelta` field maps to `DATETIME(6)`, which holds the duration as an offset from 1970-01-01.
 
-A `DateTime` column holds no UTC offset, so Protean converts each value to UTC before it writes the value or compares it in a filter. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A filter value in any offset then matches the same instant. Rows written before 0.18.1 hold the wall-clock time they were saved with; see [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/dev/reference/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) to convert them.
+A `datetime` column holds no UTC offset, so Protean converts each value to UTC before it writes the value or compares it in a filter. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A filter value in any offset then matches the same instant. Rows written before 0.18.1 hold the wall-clock time they were saved with; see [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/dev/reference/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) to convert them.
 
 ## Indexes
 
@@ -220,7 +217,7 @@ MySQL supports some of the [`Index`](https://docs.proteanhq.com/dev/reference/do
 - Composite, descending (`desc=`), and unique (`unique=`) indexes.
 - Partial indexes (`where=Q(...)`) are **not** supported. The index is created without the predicate and a warning is logged.
 - Covering columns (`include=`) are **not** supported. The index is created without them and a warning is logged.
-- A `Dict` or `List` field maps to a `JSON` column, and MySQL indexes one only through a generated column on a JSON path. Protean does not emit generated columns, so an `Index` over such a field raises `IncorrectUsageError`, as does `unique=True` on a `List` field. Index a scalar field instead. On every database, `domain.init()` refuses [`unique=True` on a dict field](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique).
+- A `dict` or `list` field maps to a `JSON` column, and MySQL indexes one only through a generated column on a JSON path. Protean does not emit generated columns, so an `Index` over such a field raises `IncorrectUsageError`, as does `unique=True` on a `list` field. Index a scalar field instead. On every database, `domain.init()` refuses [`unique=True` on a dict field](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique).
 
 `protean schema render --indexes --dialects mysql` (or `mariadb`) writes the `CREATE INDEX` statements to `.sql` files without touching a database.
 

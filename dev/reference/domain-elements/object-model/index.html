@@ -6482,19 +6482,19 @@ With <code>rebuild=True</code>, it builds an instance from stored values in
 <a href="#rebuild-mode">rebuild mode</a>.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">street</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">city</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">street</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">city</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">LineItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">sku</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">customer</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">shipping_address</span> <span class="o">=</span> <span class="n">ValueObject</span><span class="p">(</span><span class="n">Address</span><span class="p">)</span>
-    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="n">LineItem</span><span class="p">)</span>
+    <span class="n">customer</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">shipping_address</span><span class="p">:</span> <span class="n">Address</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">LineItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 
 
 <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
@@ -6514,13 +6514,15 @@ too. An entity's invariants wait until an aggregate holds the entity.
 caller's dict unchanged, nested dicts included.</p>
 <h3 id="nested-dicts">Nested dicts</h3>
 <p><code>from_dict</code> builds each nested dict as an object of the class the field names.
-The nested dicts are the value of a <code>ValueObject</code> field, of a field annotated
-with a value object or child entity class or of a <code>HasOne</code> field, each item of a <code>HasMany</code> field,
-each item of a list or set of value objects and each value of a dict of value
-objects. On an aggregate or entity, each item of a <code>ValueObjectList</code> of value
-objects is a nested dict too. <code>ValueObjectList</code> is an
-<a href="../../../api/fields/containers/#valueobjectlist">internal helper</a>. In the
-example, <code>from_dict</code> builds <code>shipping_address</code> as an <code>Address</code> and each item as
+The nested dicts are:</p>
+<ul>
+<li>The value of a field annotated with a value object class or a child entity
+  class</li>
+<li>Each item of a list of child entities</li>
+<li>Each item of a list or set of value objects</li>
+<li>Each value of a dict of value objects</li>
+</ul>
+<p>In the example, <code>from_dict</code> builds <code>shipping_address</code> as an <code>Address</code> and each item as
 a <code>LineItem</code>. <code>from_dict</code> passes an object that is already built through
 unchanged.</p>
 <p>The constructor and an assignment refuse a dict in each of these fields. They
@@ -6529,15 +6531,14 @@ raise <code>ValidationError</code> keyed by the field, and the message names <co
 <span class="w">    </span><span class="s1">'shipping_address'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Expected an Address object and got a dict. Build it with Address.from_dict(...).'</span><span class="o">]</span>
 <span class="o">}</span>
 </code></pre></div>
-<p>When a field annotation or a <code>List()</code> or <code>Dict()</code> field holds several value
-objects, the message starts by naming the item:</p>
+<p>When a list, set or dict field holds several value objects, the message starts by naming the item:</p>
 <ul>
 <li>A list item by its position, as in <code>item 0:</code></li>
 <li>A dict value by its key, as in <code>item 'home':</code></li>
 <li>A set item by its value, as in <code>item {'city': 'Pune'}:</code></li>
 </ul>
 <p>A field that holds free-form JSON, such as
-<a href="../../fields/container-fields/#dict"><code>Dict()</code></a>, takes a dict.</p>
+<a href="../../fields/container-fields/#dict"><code>dict[str, Any]</code></a>, takes a dict.</p>
 <p>In create mode, <code>from_dict</code> calls the <code>from_dict</code> method of the nested class. In
 rebuild mode, it does not call a <code>from_dict</code> that the nested class overrides.</p>
 <h3 id="one-error-for-the-whole-tree">One error for the whole tree</h3>
@@ -6553,21 +6554,16 @@ outer class after each of these failures:</p>
 <li><strong>Stored value of the wrong type in rebuild mode:</strong> the <code>_version</code> of an
   aggregate or the <code>_metadata</code> of an event or command.</li>
 </ul>
-<p>After one of these failures, the error also names each remaining <code>HasOne</code> or
-<code>HasMany</code> value of the wrong type. On a projection, it also names each remaining
-<code>ValueObject(...)</code> value whose check raises <code>ValidationError</code>. A class that
-defines its own <code>__init__</code> gets neither of these errors, because that method can
-convert the values.</p>
+<p>After one of these failures, the error also names each remaining child entity
+value of the wrong type. A class that defines its own <code>__init__</code> does not get
+this error, because that method can convert the values.</p>
 <p>A validator of the outer class can raise an exception that the constructor does
 not turn into a <code>ValidationError</code>, such as <code>RuntimeError</code>. The error then leaves
-out the field checks of the outer class. It keeps the failures in the list above,
-the association type errors and the <code>ValueObject(...)</code> errors of a projection.
-When the validator belongs to a <code>ValueObject(...)</code> field of a projection, the
-error leaves out only that field.</p>
-<p>A failure in a <code>ValueObject(...)</code> field,
-a <code>HasOne</code> field or a field annotated with a child entity joins the outer
-field's name and the inner key with a dot. A
-failure in any other nested object keeps the inner key alone:</p>
+out the field checks of the outer class. It keeps the failures in the list above
+and the child entity type errors.</p>
+<p>A failure in a field annotated with a single child entity joins the outer
+field's name and the inner key with a dot, as in <code>shipment.code</code>. A failure in
+any other nested object keeps the inner key alone:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">Order</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
     <span class="p">{</span>
@@ -6577,7 +6573,7 @@ failure in any other nested object keeps the inner key alone:</p>
 <span class="p">)</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>ValidationError:<span class="w"> </span><span class="o">{</span>
-<span class="w">    </span><span class="s1">'shipping_address.city'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]</span>,
+<span class="w">    </span><span class="s1">'city'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]</span>,
 <span class="w">    </span><span class="s1">'quantity'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Input should be greater than or equal to 1'</span><span class="o">]</span>,
 <span class="w">    </span><span class="s1">'customer'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]</span>
 <span class="o">}</span>
@@ -6598,8 +6594,8 @@ invariant error keeps the key that the invariant raises.</p>
   holds in nested dicts too. An event or command dict from <code>to_dict()</code> carries
   <code>_metadata</code>, so create mode refuses it. Rebuild mode takes the <code>_version</code> of
   an aggregate, the <code>_metadata</code> of an event or command, and the link of a
-  <code>Reference</code> whose <code>referenced_as</code> name starts with an underscore. It refuses
-  every other underscore key.</li>
+  child entity when its <code>via</code> name starts with an underscore. It refuses every
+  other underscore key.</li>
 <li><strong><code>init=False</code> fields:</strong> In create mode, a key that names a field declared
   <code>init=False</code> raises <code>ValidationError</code> keyed by the field, with the message
   <code>is an `init=False` field, and from_dict does not take it</code>. The constructor
@@ -6632,10 +6628,6 @@ sanitizes the stored text too. Rebuild mode also builds each nested dict in
 rebuild mode. The <code>post</code> invariants run as in create mode. No <code>pre</code> invariant
 runs. The field checks run, with these exceptions:</p>
 <ul>
-<li><strong>Required value object:</strong> Rebuild mode accepts a stored <code>None</code> in a field that
-  an aggregate, entity or projection declares with
-  <code>ValueObject(Address, required=True)</code>. A repository load passes <code>None</code> when
-  every column of the value object is empty.</li>
 <li><strong>Length of a UUID identifier:</strong> The
   <a href="../../migration/v0-19/#an-identifier-stored-as-uuid-text-holds-36-characters">36-character limit</a>
   on an identifier with no <code>max_length</code> does not apply.</li>
@@ -6646,17 +6638,10 @@ runs. The field checks run, with these exceptions:</p>
 </ul>
 <p>The object differs from its source, or the build raises, in these cases:</p>
 <ul>
-<li><strong>Optional <code>Reference</code> to another aggregate:</strong> <code>to_dict()</code> leaves out the link,
-  so the field of the new object holds <code>None</code>. The build raises no error.</li>
-<li><strong>Optional <code>Reference</code> from a child entity to its parent:</strong> <code>to_dict()</code> leaves
-  out the link here too. A child entity rebuilt alone holds <code>None</code> in its link
-  field, such as <code>order_id</code>. A child entity rebuilt as part of its aggregate
-  gets the link from the aggregate.</li>
-<li><strong>Required <code>Reference</code>:</strong> The build raises <code>ValidationError</code> keyed by the
-  field, on an aggregate and on a child entity.</li>
-<li><strong>Required value object that holds <code>None</code> after a load:</strong> On an aggregate or an
-  entity, <code>to_dict()</code> leaves out the key, and the build raises <code>ValidationError</code>
-  keyed by the field.</li>
+<li><strong>Link from a child entity to its parent:</strong> <code>to_dict()</code> leaves out the link. A
+  child entity rebuilt alone holds <code>None</code> in its link field, such as <code>order_id</code>.
+  A child entity rebuilt as part of its aggregate gets the link from the
+  aggregate.</li>
 <li><strong>Field that no event has set yet:</strong> An event-sourced aggregate from
   <code>_create_new()</code> has no events. The new object holds its identifier. A
   <code>timestamp()</code> field stays unset. A list of child entities is empty, and the build raises <code>ValidationError</code>
@@ -6666,8 +6651,8 @@ runs. The field checks run, with these exceptions:</p>
   holds that value. Any other field holds <code>None</code>, and the build raises
   <code>ValidationError</code> keyed by the field when the field does not accept <code>None</code>.</li>
 </ul>
-<p>Add the link to the dict, as in <code>{**order.to_dict(), "customer_id": "c-1"}</code>, to
-keep it. A repository load reads the link from the stored row.</p>
+<p>Add the link to the dict, as in <code>{**line_item.to_dict(), "order_id": order.id}</code>,
+to keep it. A repository load reads the link from the stored row.</p>
 <p>Rebuild mode generates no identity, and it fills no time field from the clock.
 An event or command keeps the message ID, time, correlation ID, causation ID and
 store positions of its stored <code>_metadata</code>. The class sets the version in it. A
@@ -6699,10 +6684,6 @@ dict with no <code>_metadata</code> gets new metadata, stamped with the current 
 </tr>
 <tr>
 <td>Copy of an identifier or a unique field in a value object class made by <code>value_object_from_entity()</code></td>
-<td><code>None</code></td>
-</tr>
-<tr>
-<td>Field declared with <code>Auto()</code> and no default</td>
 <td><code>None</code></td>
 </tr>
 <tr>
@@ -6766,8 +6747,7 @@ value objects and associations.</p>
 <p>Raises <code>IncorrectUsageError</code> if called on non-container elements</p>
 <h3 id="unique_fields"><code>unique_fields</code></h3>
 <p>Return a dictionary of the fields marked as unique, keyed by attribute name.
-These are the same keys <code>attributes</code> returns, so a field that sets
-<code>referenced_as</code> appears under that name. The identity field is always unique.</p>
+These are the same keys <code>attributes</code> returns. The identity field is always unique.</p>
 <p>Raises <code>IncorrectUsageError</code> if called on non-container elements.</p>
 
 

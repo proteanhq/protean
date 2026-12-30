@@ -1606,7 +1606,7 @@
   <a href="#hasone" class="md-nav__link">
     <span class="md-ellipsis">
       
-        HasOne
+        One child entity
       
     </span>
   </a>
@@ -1617,7 +1617,7 @@
   <a href="#hasmany" class="md-nav__link">
     <span class="md-ellipsis">
       
-        HasMany
+        A list of child entities
       
     </span>
   </a>
@@ -4991,7 +4991,7 @@
   <a href="#hasone" class="md-nav__link">
     <span class="md-ellipsis">
       
-        HasOne
+        One child entity
       
     </span>
   </a>
@@ -5002,7 +5002,7 @@
   <a href="#hasmany" class="md-nav__link">
     <span class="md-ellipsis">
       
-        HasMany
+        A list of child entities
       
     </span>
   </a>
@@ -5449,10 +5449,10 @@ projections use the same factory form.</p>
 <h2 id="associations">Associations</h2>
 <p>Protean provides multiple options for linking an Aggregate to the Entities it encloses. Associations define relationships between the aggregate and its child entities, establishing clear parent-child hierarchies within aggregate boundaries.</p>
 <p>For comprehensive documentation on relationships, see <a href="../relationships/">Expressing Relationships</a>.</p>
-<h3 id="hasone"><code>HasOne</code></h3>
-<p>A HasOne field on an aggregate establishes a has-one relation with a child
-entity. In the example below, <code>Post</code> has exactly one <code>Statistic</code> record
-associated with it.</p>
+<h3 id="hasone">One child entity</h3>
+<p>A field annotated with a child entity links the aggregate to one child. In the
+example below, <code>stats: "Statistic | None" = None</code> lets a <code>Post</code> hold at most one
+<code>Statistic</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Entity</span>
@@ -5489,7 +5489,9 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>current_domain.repository_for<span class="o">(</span>Post<span class="o">)</span>.add<span class="o">(</span>post<span class="o">)</span>
 </code></pre></div>
-<h3 id="hasmany"><code>HasMany</code></h3>
+<h3 id="hasmany">A list of child entities</h3>
+<p>A field annotated with a list of a child entity links the aggregate to many
+children. <code>default_factory=list</code> lets a <code>Post</code> start with no comments:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Entity</span>
@@ -5529,7 +5531,7 @@ In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span 
 
 In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span><span class="nv">comment2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Comment<span class="o">(</span><span class="nv">content</span><span class="o">=</span><span class="s1">'baz'</span><span class="o">)</span>
 
-In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span>post.add_comments<span class="o">([</span>comment1,<span class="w"> </span>comment2<span class="o">])</span>
+In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span>post.comments.extend<span class="o">([</span>comment1,<span class="w"> </span>comment2<span class="o">])</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span>current_domain.repository_for<span class="o">(</span>Post<span class="o">)</span>.add<span class="o">(</span>post<span class="o">)</span>
 Out<span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span>&lt;Post:<span class="w"> </span>Post<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span><span class="m">19031285</span>-6e27-4b7e-8b06-47ba6766208a<span class="o">)</span>&gt;
@@ -5545,7 +5547,7 @@ Out<span class="o">[</span><span class="m">7</span><span class="o">]</span>:
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span><span class="m">0</span><span class="o">}</span>
 </code></pre></div>
 <h3 id="bidirectional-relationships">Bidirectional Relationships</h3>
-<p>Associations automatically create bidirectional relationships. Child entities get <code>Reference</code> fields that point back to their parent aggregate, enabling navigation in both directions:</p>
+<p>Associations automatically create bidirectional relationships. Protean adds two fields to each child entity, the parent object and the parent's identity. It names them after the class whose field holds the child, such as <code>post</code> and <code>post_id</code>. You can navigate in both directions:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Navigation from parent to child</span>
 In<span class="w"> </span><span class="o">[</span><span class="m">8</span><span class="o">]</span>:<span class="w"> </span><span class="nv">post</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>current_domain.repository_for<span class="o">(</span>Post<span class="o">)</span>.get<span class="o">(</span>post.id<span class="o">)</span>
 In<span class="w"> </span><span class="o">[</span><span class="m">9</span><span class="o">]</span>:<span class="w"> </span>post.comments
@@ -5560,7 +5562,7 @@ Out<span class="o">[</span><span class="m">11</span><span class="o">]</span>:<sp
 In<span class="w"> </span><span class="o">[</span><span class="m">12</span><span class="o">]</span>:<span class="w"> </span>comment.post_id
 Out<span class="o">[</span><span class="m">12</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'e288ee30-e1d5-4fb3-94d8-d8083a6dc9db'</span>
 </code></pre></div>
-<p>The <code>Reference</code> field (<code>comment.post</code>) provides access to the full parent object, while the shadow field (<code>comment.post_id</code>) contains the foreign key value.</p>
+<p><code>comment.post</code> provides access to the full parent object, while the shadow field (<code>comment.post_id</code>) contains the foreign key value.</p>
 <h2 id="common-errors">Common Errors</h2>
 <table>
 <thead>
@@ -5572,7 +5574,7 @@ Out<span class="o">[</span><span class="m">12</span><span class="o">]</span>:<sp
 <tbody>
 <tr>
 <td><code>ValidationError</code></td>
-<td>Field validation fails during construction or mutation (e.g. missing <code>required</code> field, value exceeds <code>max_length</code>). Contains a <code>messages</code> dict mapping field names to error lists.</td>
+<td>Field validation fails during construction or mutation (e.g. missing required field, value exceeds <code>max_length</code>). Contains a <code>messages</code> dict mapping field names to error lists.</td>
 </tr>
 <tr>
 <td><code>ValidationError</code></td>

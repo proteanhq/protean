@@ -414,11 +414,11 @@ Fact events carry **what the state is**, not **what happened**. Internal consume
 # fragment
 # Anti-pattern: fact_events=True but no delta events raised
 class Customer(Aggregate, fact_events=True):
-    customer_id: Auto(identifier=True)
-    first_name: String(required=True)
-    last_name: String(required=True)
-    email: String(required=True)
-    tier: String(default="STANDARD")
+    customer_id: str = auto(identifier=True)
+    first_name: str
+    last_name: str
+    email: str
+    tier: str = "STANDARD"
 
     def correct_name(self, first_name: str, last_name: str):
         # Just mutate -- no delta event
