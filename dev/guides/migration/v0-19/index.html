@@ -8302,6 +8302,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Give the field a <code>max_length</code>, or remove the index. A column that maps to <code>max</code> or <code>XML</code> may move to <code>include=</code>. A <code>TEXT</code>, <code>NTEXT</code> or <code>IMAGE</code> column may not.</td>
 </tr>
 <tr>
+<td><strong id="a-range-filter-or-a-sort-on-a-decimal-field-raises-on-elasticsearch">A range filter or a sort on a <code>Decimal</code> field raises on Elasticsearch</strong></td>
+<td><code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code>, <code>order_by()</code> and <code>delete_top()</code> on a <code>Decimal</code> field raise <code>IncorrectUsageError</code>. When a projection names the field in its <code>order_by</code> option, <code>get()</code>, <code>find_by()</code>, a query that loads records with no <code>order_by()</code> of its own and the save of a new record raise it. A projector that saves a new record then raises it too, and a rebuild of the projection deletes its records and skips those events.</td>
+<td>Map the field to <code>Double()</code> in a <a href="../../../reference/adapters/database/elasticsearch/#custom-elasticsearch-model">custom model</a>, which compares about 16 significant digits. Then <a href="#reindex-an-elasticsearch-index">recreate the index and reindex</a>. For a projection, do both before a rebuild, or remove the field from <code>order_by</code>. When the custom model renames the field, as <code>amount = "price_net"</code> does, only a subclass of <code>ElasticsearchModel</code> can add <code>price_net = Double()</code>. Such a model <a href="../../../reference/adapters/database/elasticsearch/#custom-elasticsearch-model">reads a <code>Text</code> field itself</a>, without the <code>.keyword</code> sub-field.</td>
+</tr>
+<tr>
 <td><strong id="elasticsearch-schema-commands-cover-the-outbox-and-skip-abstract-elements">Elasticsearch schema commands cover the outbox and skip abstract elements</strong></td>
 <td>The Elasticsearch provider's <code>drop_schema()</code> and <code>clear()</code> delete and empty the outbox and <code>processed_message</code> indexes. <code>create_schema()</code>, <code>clear()</code> and <code>drop_schema()</code> skip abstract aggregates, entities and projections.</td>
 <td>Delete by hand any index an earlier <code>create_schema()</code> made for an abstract element. Check tests that call <code>clear()</code> or <code>drop_schema()</code> with the outbox on.</td>
@@ -10732,6 +10737,10 @@ and every <code>order_by</code>, reads the <code>keyword</code> sub-field.</p>
 </ul>
 <p>A custom model that subclasses <code>ElasticsearchModel</code> reads each field itself,
 as before.</p>
+<p>On a <code>Decimal</code> field that a custom model maps to <code>Text</code>, <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code>
+and sorts
+<a href="#a-range-filter-or-a-sort-on-a-decimal-field-raises-on-elasticsearch">raise <code>IncorrectUsageError</code></a>,
+with or without a <code>keyword</code> sub-field.</p>
 <p>See <a href="../../../reference/adapters/database/elasticsearch/#field-mapping">Field Mapping</a>.</p>
 <hr />
 <h2 id="elasticsearch-maps-a-field-with-choices-by-its-values-type">Elasticsearch maps a field with <code>choices</code> by its values' type</h2>

@@ -4742,7 +4742,7 @@ the Projections guide for storage and querying.</p>
 <td><code>order_by</code></td>
 <td><code>tuple</code></td>
 <td><code>()</code></td>
-<td>The default sort of the projection's queries: field names, or paths into a value object field such as <code>ship__city</code>, each with an optional leading <code>-</code> for descending order. A query with no <code>order_by()</code> call sorts by it, and an <code>order_by()</code> call with at least one field replaces it. <code>Domain.init()</code> raises <code>IncorrectUsageError</code> for a value that is not a tuple or list, for any other name, and for a value object, list or dict field.</td>
+<td>The default sort of the projection's queries: field names, or paths into a value object field such as <code>ship__city</code>, each with an optional leading <code>-</code> for descending order. A query with no <code>order_by()</code> call sorts by it, and an <code>order_by()</code> call with at least one field replaces it. <code>Domain.init()</code> raises <code>IncorrectUsageError</code> for a value that is not a tuple or list, for any other name, and for a value object, list or dict field. On Elasticsearch, a <code>Decimal</code> field that the database model maps to no numeric type raises <code>IncorrectUsageError</code> on a read that uses this sort and on the save of a new record.</td>
 </tr>
 <tr>
 <td><code>database</code></td>

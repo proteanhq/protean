@@ -3835,7 +3835,7 @@ unsupported lookup fails loudly and never silently returns wrong results.</p>
 <tr>
 <td><code>contains</code> / <code>icontains</code></td>
 <td style="text-align: center;">✅</td>
-<td style="text-align: center;">✅</td>
+<td style="text-align: center;">✅ (partial)</td>
 <td style="text-align: center;">✅</td>
 </tr>
 <tr>
@@ -3848,7 +3848,7 @@ unsupported lookup fails loudly and never silently returns wrong results.</p>
 <td><code>gt</code> / <code>gte</code> / <code>lt</code> / <code>lte</code></td>
 <td style="text-align: center;">✅</td>
 <td style="text-align: center;">✅</td>
-<td style="text-align: center;">✅</td>
+<td style="text-align: center;">✅ (partial)</td>
 </tr>
 <tr>
 <td><code>in</code></td>
@@ -3882,10 +3882,35 @@ unsupported lookup fails loudly and never silently returns wrong results.</p>
 </tr>
 </tbody>
 </table>
-<p><em>Partial</em> applies to <code>exact</code> and <code>in</code>. Elasticsearch raises
-<code>NotImplementedError</code> for both on a list or set field, and PostgreSQL raises it
-on a field stored as <code>JSON</code>. The paragraphs below state the exceptions.</p>
-<p>On a scalar field, the twelve lookups above <code>any</code> work on every adapter. The
+<p>The table covers these field types:</p>
+<ul>
+<li><code>iexact</code>, <code>icontains</code>, <code>startswith</code> and <code>endswith</code> on a <code>str</code> field</li>
+<li><code>contains</code> on a <code>str</code>, list or set field</li>
+<li><code>gt</code>, <code>gte</code>, <code>lt</code> and <code>lte</code> on a field that holds one number, string or date</li>
+</ul>
+<p><em>Partial</em> marks a row with one of these exceptions:</p>
+<ul>
+<li>For <code>exact</code> and <code>in</code>, Elasticsearch raises <code>NotImplementedError</code> on a list or
+  set field, and PostgreSQL raises it on a field stored as <code>JSON</code>. The paragraphs
+  below give the details.</li>
+<li>For <code>contains</code>, every SQL database except PostgreSQL raises
+  <code>NotImplementedError</code> on a list or set field.</li>
+<li>For <code>gt</code>, <code>gte</code>, <code>lt</code> and <code>lte</code>, Elasticsearch raises <code>IncorrectUsageError</code> on a
+  <code>Decimal</code> field, because it stores the value as text. A
+  <a href="../../../reference/adapters/database/elasticsearch/#custom-elasticsearch-model">custom model</a>
+  that maps the field to a numeric type removes this limit, once you
+  <a href="../../../guides/migration/v0-19/#reindex-an-elasticsearch-index">recreate the index and reindex</a>.</li>
+<li>For <code>gt</code>, <code>gte</code>, <code>lt</code> and <code>lte</code>, Elasticsearch raises no error on an integer that
+  the default model maps to <code>keyword</code>, and compares it as text. <code>number__gt=9</code> then
+  misses <code>10</code> and <code>100</code>. These integers are an identifier, a reference to one, and a
+  field with an <code>int</code> choice that needs more than 64 bits.</li>
+</ul>
+<p>Elasticsearch raises <code>DatabaseError</code> for <code>iexact</code>, <code>contains</code>, <code>icontains</code>,
+<code>startswith</code> and <code>endswith</code> on a field that maps to <code>integer</code>, such as an
+<code>int</code> field that is not an identifier, when the query loads records. <code>count()</code>
+raises the Elasticsearch client's own error instead.</p>
+<p>With the default model, the twelve lookups above <code>any</code> work on a <code>str</code> field on
+every adapter. The
 cross-adapter conformance suites exercise them under <code>tests/conformance/database/</code> and
 <code>tests/repository/</code>. The array lookups <code>any</code> and <code>overlap</code> match documents
 whose array field shares an element with the given values. SQLAlchemy maps them

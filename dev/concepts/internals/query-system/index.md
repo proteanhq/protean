@@ -255,18 +255,31 @@ Every adapter registers the same core set of lookups, `REQUIRED_LOOKUPS` in `pro
 | Lookup                      | Memory | SQLAlchemy        | Elasticsearch |
 | --------------------------- | ------ | ----------------- | ------------- |
 | `exact` / `iexact`          | ✅     | ✅ (partial)      | ✅ (partial)  |
-| `contains` / `icontains`    | ✅     | ✅                | ✅            |
+| `contains` / `icontains`    | ✅     | ✅ (partial)      | ✅            |
 | `startswith` / `endswith`   | ✅     | ✅                | ✅            |
-| `gt` / `gte` / `lt` / `lte` | ✅     | ✅                | ✅            |
+| `gt` / `gte` / `lt` / `lte` | ✅     | ✅                | ✅ (partial)  |
 | `in`                        | ✅     | ✅ (partial)      | ✅ (partial)  |
 | `isnull`                    | ✅     | ✅                | ✅            |
 | `any` (array)               | ✅     | ✅ (native array) | ✅            |
 | `overlap` (array)           | ✅     | ✅ (native array) | ✅            |
 | `F()` column ref            | ✅     | ✅                | ❌            |
 
-*Partial* applies to `exact` and `in`. Elasticsearch raises `NotImplementedError` for both on a list or set field, and PostgreSQL raises it on a field stored as `JSON`. The paragraphs below state the exceptions.
+The table covers these field types:
 
-On a scalar field, the twelve lookups above `any` work on every adapter. The cross-adapter conformance suites exercise them under `tests/conformance/database/` and `tests/repository/`. The array lookups `any` and `overlap` match documents whose array field shares an element with the given values. SQLAlchemy maps them to native array operators (`= ANY(...)` and `&&`), so they need a backend with array columns such as PostgreSQL. Elasticsearch renders both as a `terms` query, because its fields are natively multivalued. On a list or set field that Protean maps to `text`, such as `list[str]`, the query compares each value with single lowercase words, so it misses an item such as `"Urgent"`. On a list or set of `Decimal`, it combines a `terms` query on the `.keyword` sub-field with one on the field itself, for an index that has no such sub-field. When a custom model declares the field as analyzed text, such as `Text`, it queries the `.keyword` sub-field only. The in-memory store compares elements by equality without hashing them, so it supports unhashable items such as dicts. `F()` column references work on the memory and SQLAlchemy adapters but not on Elasticsearch. Full-text (`search`), geospatial, and vector-similarity lookups are backend-specific and are not part of the portable contract.
+- `iexact`, `icontains`, `startswith` and `endswith` on a `str` field
+- `contains` on a `str`, list or set field
+- `gt`, `gte`, `lt` and `lte` on a field that holds one number, string or date
+
+*Partial* marks a row with one of these exceptions:
+
+- For `exact` and `in`, Elasticsearch raises `NotImplementedError` on a list or set field, and PostgreSQL raises it on a field stored as `JSON`. The paragraphs below give the details.
+- For `contains`, every SQL database except PostgreSQL raises `NotImplementedError` on a list or set field.
+- For `gt`, `gte`, `lt` and `lte`, Elasticsearch raises `IncorrectUsageError` on a `Decimal` field, because it stores the value as text. A [custom model](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#custom-elasticsearch-model) that maps the field to a numeric type removes this limit, once you [recreate the index and reindex](https://docs.proteanhq.com/dev/guides/migration/v0-19/#reindex-an-elasticsearch-index).
+- For `gt`, `gte`, `lt` and `lte`, Elasticsearch raises no error on an integer that the default model maps to `keyword`, and compares it as text. `number__gt=9` then misses `10` and `100`. These integers are an identifier, a reference to one, and a field with an `int` choice that needs more than 64 bits.
+
+Elasticsearch raises `DatabaseError` for `iexact`, `contains`, `icontains`, `startswith` and `endswith` on a field that maps to `integer`, such as an `int` field that is not an identifier, when the query loads records. `count()` raises the Elasticsearch client's own error instead.
+
+With the default model, the twelve lookups above `any` work on a `str` field on every adapter. The cross-adapter conformance suites exercise them under `tests/conformance/database/` and `tests/repository/`. The array lookups `any` and `overlap` match documents whose array field shares an element with the given values. SQLAlchemy maps them to native array operators (`= ANY(...)` and `&&`), so they need a backend with array columns such as PostgreSQL. Elasticsearch renders both as a `terms` query, because its fields are natively multivalued. On a list or set field that Protean maps to `text`, such as `list[str]`, the query compares each value with single lowercase words, so it misses an item such as `"Urgent"`. On a list or set of `Decimal`, it combines a `terms` query on the `.keyword` sub-field with one on the field itself, for an index that has no such sub-field. When a custom model declares the field as analyzed text, such as `Text`, it queries the `.keyword` sub-field only. The in-memory store compares elements by equality without hashing them, so it supports unhashable items such as dicts. `F()` column references work on the memory and SQLAlchemy adapters but not on Elasticsearch. Full-text (`search`), geospatial, and vector-similarity lookups are backend-specific and are not part of the portable contract.
 
 A free-form list is a list field that declares no item type, such as `list[Any]`. On a free-form list, the query layer raises `NotImplementedError` for `any`, `overlap` and `contains` before any adapter runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column has no equality or ordering operator. On such a field, and on any other field stored as `JSON`, the PostgreSQL lookups raise `NotImplementedError` for `in`, and for `exact` with any value except `None`. PostgreSQL raises a database error for the comparison lookups and `order_by`.
 
