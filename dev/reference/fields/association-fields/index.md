@@ -125,6 +125,8 @@ Out[4]:
 
 The field returns a list. Its `append`, `extend` and `+=` add child entities, and `remove`, `pop`, `clear` and `del` remove them. Assigning a list replaces the child entities. `insert`, `sort`, `reverse`, `*=` and an assignment to an index or a slice raise `NotSupportedError`. The [relationships guide](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/#changing-the-list-directly) describes each operation.
 
+The constructor, an assignment to a child entity field and the list calls raise `IncorrectUsageError` for an entity that belongs to [another aggregate object](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/#entities-of-another-aggregate).
+
 A list comprehension finds specific child entities:
 
 ```
@@ -275,6 +277,6 @@ When two fields of one parent hold the same child type through different links:
 
 - Adding a child to a field stores the parent's identifier in that field's link and clears the other link. Protean keeps the other link while the other field holds the child too.
 - Removing the child from a field clears that field's link.
-- Assigning a parent object to the child's parent field writes the link of the field declared first, even if that field sets `via`. A child held through the other link then holds two identifiers and loads under both parents. To move the child, remove it from one parent and add it to the other.
+- Assigning a parent object to the child's parent field writes the link of the field declared first, even if that field sets `via`. A child held through the other link then holds two identifiers and loads under both parents. To move the child to another parent in the same aggregate, remove it from one parent and add it to the other. A move into a child list needs [a save between the two steps](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/#entities-saved-under-another-parent).
 
 Assigning `None` to the child's parent field, or deleting it with `del`, clears each link that holds an identifier.

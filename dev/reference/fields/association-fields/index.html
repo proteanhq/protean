@@ -4869,6 +4869,9 @@ the child entities. <code>insert</code>, <code>sort</code>, <code>reverse</code>
 index or a slice raise <code>NotSupportedError</code>. The
 <a href="../../../guides/domain-definition/relationships/#changing-the-list-directly">relationships guide</a>
 describes each operation.</p>
+<p>The constructor, an assignment to a child entity field and the list calls raise
+<code>IncorrectUsageError</code> for an entity that belongs to
+<a href="../../../guides/domain-definition/relationships/#entities-of-another-aggregate">another aggregate object</a>.</p>
 <p>A list comprehension finds specific child entities:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">post</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Post<span class="o">(</span>
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">title</span><span class="o">=</span><span class="s2">"Foo"</span>,
@@ -5069,7 +5072,7 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 <ul>
 <li>Adding a child to a field stores the parent's identifier in that field's link and clears the other link. Protean keeps the other link while the other field holds the child too.</li>
 <li>Removing the child from a field clears that field's link.</li>
-<li>Assigning a parent object to the child's parent field writes the link of the field declared first, even if that field sets <code>via</code>. A child held through the other link then holds two identifiers and loads under both parents. To move the child, remove it from one parent and add it to the other.</li>
+<li>Assigning a parent object to the child's parent field writes the link of the field declared first, even if that field sets <code>via</code>. A child held through the other link then holds two identifiers and loads under both parents. To move the child to another parent in the same aggregate, remove it from one parent and add it to the other. A move into a child list needs <a href="../../../guides/domain-definition/relationships/#entities-saved-under-another-parent">a save between the two steps</a>.</li>
 </ul>
 <p>Assigning <code>None</code> to the child's parent field, or deleting it with <code>del</code>, clears each link that holds an identifier.</p>
 

@@ -16,7 +16,7 @@ A field that holds at most one child entity of an aggregate.
 
 The field takes an object of the target entity and refuses a dict. Assigning `None` removes the child. The child's link field takes the parent's identity.
 
-The parent's `_temp_cache` records the change as `ADDED`, `UPDATED` or `DELETED`. The repository reads this record to decide what to persist. Replacing or removing a stored child also records that child for deletion. The save keeps the child's row when another field of the same parent holds the child. It also keeps the row when a save has stored the child under another parent, the child is unchanged since, and the child no longer holds its link to this parent. A later replacement leaves the recorded child in place. A new object that carries the stored child's identity replaces the stored child and the entities enclosed in it, also when `None` is assigned in between. Assigning a stored, unchanged child back to a stored parent records no change for the child and marks the parent changed. A new parent records a change for it, so the save stores it. Assigning an unsaved child back keeps its pending `ADDED`.
+The parent's `_temp_cache` records the change as `ADDED`, `UPDATED` or `DELETED`. The repository reads this record to decide what to persist. Replacing or removing a stored child also records that child for deletion. The save keeps the child's row when another field of the same parent holds the child. It also keeps the row when the save has stored the child under another parent in the same aggregate, and the child no longer holds its link to this parent. A later replacement leaves the recorded child in place. A new object that carries the stored child's identity replaces the stored child and the entities enclosed in it, also when `None` is assigned in between. Assigning a stored, unchanged child back to a stored parent records no change for the child and marks the parent changed. A new parent records a change for it, so the save stores it. Assigning an unsaved child back keeps its pending `ADDED`.
 
 The save that deletes a removed child also deletes the entities stored under it. The aggregate checks its invariants after the assignment. A shallow copy of an entity that has joined an aggregate checks its own invariants. Any other parent that has never joined an aggregate checks only the rules of its child fields. Inside an `@apply` method of an event-sourced aggregate, an assigned child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
 
@@ -25,9 +25,10 @@ The save that deletes a removed child also deletes the entities stored under it.
 | `to_cls`   | The target entity class, or its name. **TYPE:** \`str                                                                                                                             |
 | `**kwargs` | description, referenced_as, and via: the attribute on the target entity that holds the parent's identifier, in place of <parent>\_<identifier>. **TYPE:** `Any` **DEFAULT:** `{}` |
 
-| RAISES            | DESCRIPTION                                                |
-| ----------------- | ---------------------------------------------------------- |
-| `ValidationError` | An assigned value is not an instance of the target entity. |
+| RAISES                | DESCRIPTION                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | An assigned child, or a child below it, belongs to an aggregate object that does not hold the parent. |
+| `ValidationError`     | An assigned value is not an instance of the target entity.                                            |
 
 Source code in `src/protean/fields/association.py`
 
@@ -65,10 +66,10 @@ Assigning a list, as in `order.items = [item1, item2]`, replaces the children. I
 | `to_cls`   | The target entity class, or its name. **TYPE:** \`str                                                                                                                             |
 | `**kwargs` | description, referenced_as, and via: the attribute on the target entity that holds the parent's identifier, in place of <parent>\_<identifier>. **TYPE:** `Any` **DEFAULT:** `{}` |
 
-| RAISES                | DESCRIPTION                                                                                                                                                                      |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError` | An assigned list holds one identity twice, or holds another object with the identity of a current child. The parent is in an event-sourced aggregate, and no @apply method runs. |
-| `ValidationError`     | An assigned item is not an instance of the target entity, the field is frozen, or a rule or an invariant fails.                                                                  |
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | An assigned list holds one identity twice, or holds another object with the identity of a current child. An assigned child, or a child below it, belongs to an aggregate object that does not hold the parent. The parent is in an event-sourced aggregate, and no @apply method runs. |
+| `ValidationError`     | An assigned item is not an instance of the target entity, the field is frozen, or a rule or an invariant fails.                                                                                                                                                                        |
 
 Source code in `src/protean/fields/association.py`
 
@@ -99,7 +100,7 @@ The parent's `_temp_cache` records an entity whose identity is not yet linked as
 
 A new parent can have the identity of a stored parent. When its constructor did not set the field, the first read of the field loads the entities stored under that identity. An entity given under the identity of a loaded one takes its place, and the record holds it as updated when it is stored and as added when it is new.
 
-When the field holds no entity with the identity of a removed one, adding the removed object back before the save cancels its removal. The entity then keeps its row and the entities enclosed in it. Another stored copy cancels the removal when the same entities are stored under both. Any other entity with that identity replaces the removed one, and the removal stays pending. When one call gives the identity of a removed entity twice, the field holds only the last entity given. A field declared with `HasMany` does the same for a stored entity that it does not hold yet.
+When the field holds no entity with the identity of a removed one, adding the removed object back before the save cancels its removal. The entity then keeps its row and the entities enclosed in it. A stored copy that no aggregate holds, such as one read through the entity's own repository, cancels the removal when the same entities are stored under both. Any other entity with that identity replaces the removed one, and the removal stays pending. When one call gives the identity of a removed entity twice, the field holds only the last entity given. A field declared with `HasMany` does the same for a stored entity that it does not hold yet.
 
 Each child's link field takes the parent's identity. An empty list removes every current child. The aggregate checks its invariants before and after the change. A shallow copy of an entity that has joined an aggregate checks its own invariants at the same two points. Any other parent that has never joined an aggregate checks only the rules of its child fields, after the change. Inside an `@apply` method of an event-sourced aggregate, each added child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
 
@@ -108,9 +109,10 @@ Each child's link field takes the parent's identity. An empty list removes every
 | `instance` | The parent entity. **TYPE:** `Any`                   |
 | `items`    | The child entity or entities to add. **TYPE:** `Any` |
 
-| RAISES            | DESCRIPTION                                      |
-| ----------------- | ------------------------------------------------ |
-| `ValidationError` | An item is not an instance of the target entity. |
+| RAISES                | DESCRIPTION                                                                                                    |
+| --------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | An item, or a child below it, belongs to an aggregate object that does not hold the parent. No item is linked. |
+| `ValidationError`     | An item is not an instance of the target entity.                                                               |
 
 Source code in `src/protean/fields/association.py`
 
@@ -135,9 +137,11 @@ def add(self, instance: Any, items: Any) -> None:
 
     When the field holds no entity with the identity of a removed one, adding
     the removed object back before the save cancels its removal. The entity then
-    keeps its row and the entities enclosed in it. Another stored copy cancels
-    the removal when the same entities are stored under both. Any other entity
-    with that identity replaces the removed one, and the removal stays pending.
+    keeps its row and the entities enclosed in it. A stored copy that no
+    aggregate holds, such as one read through the entity's own repository,
+    cancels the removal when the same entities are stored under both. Any other
+    entity with that identity replaces the removed one, and the removal stays
+    pending.
     When one call gives the identity of a removed entity twice, the field holds
     only the last entity given. A field declared with ``HasMany`` does the same
     for a stored entity that it does not hold yet.
@@ -156,6 +160,8 @@ def add(self, instance: Any, items: Any) -> None:
         items: The child entity or entities to add.
 
     Raises:
+        IncorrectUsageError: An item, or a child below it, belongs to an
+            aggregate object that does not hold the parent. No item is linked.
         ValidationError: An item is not an instance of the target entity.
     """
     # A copy, because the caller can pass the list this call changes.
