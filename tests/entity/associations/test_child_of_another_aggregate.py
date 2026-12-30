@@ -228,6 +228,34 @@ class TestAChildOfAnotherAggregate:
         assert note.text == "edited"
         assert b.note is None
 
+    @pytest.mark.parametrize(
+        "give",
+        [
+            pytest.param(lambda b, a: b.add_items([a.items[0], None]), id="add none"),
+            pytest.param(lambda b, a: b.add_items([a.items[0], {}]), id="add dict"),
+            pytest.param(lambda b, a: b.add_items(a.note), id="add wrong class"),
+            pytest.param(
+                lambda b, a: setattr(b, "items", [a.items[0], None]), id="assign"
+            ),
+            pytest.param(lambda b, a: b.items.extend([a.items[0], None]), id="extend"),
+            pytest.param(lambda b, a: setattr(b, "note", a.items[0]), id="has one"),
+        ],
+    )
+    def test_a_later_rollback_keeps_the_writes_to_a_child_given_with_a_wrong_type(
+        self, a, b, give
+    ):
+        with pytest.raises(ValidationError), atomic_change(b):
+            with pytest.raises(ValidationError):
+                give(b, a)
+            a.items[0].sku = "new"
+            a.note.text = "edited"
+            b.add_items(Item(qty=11))
+
+        assert a.items[0].sku == "new"
+        assert a.note.text == "edited"
+        assert [child.sku for child in b.items] == ["own"]
+        assert b.note is None
+
     @pytest.mark.parametrize("deep_copy", DEEP_COPIES)
     @pytest.mark.parametrize("link", HAS_MANY_CALLS)
     def test_a_deep_copy_of_a_child_is_refused(self, a, b, deep_copy, link):

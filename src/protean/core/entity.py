@@ -51,6 +51,7 @@ from protean.fields import (
 from protean.fields.association import (
     Association,
     _ReferenceField,
+    check_assigned_type,
     is_linked_now,
     is_linking_child,
 )
@@ -1559,8 +1560,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     ) -> None:
         """Run an ``add_<name>`` or ``remove_<name>`` call, undoing it on failure.
 
-        ``links`` says that the call links ``items`` to this entity. A child of
-        another aggregate object is then refused before anything changes.
+        ``links`` says that the call links ``items`` to this entity. An item of the
+        wrong type, or a child of another aggregate object, is then refused before
+        anything changes.
 
         The association methods run the root's invariant checks themselves. A
         shallow copy of an entity that has joined an aggregate runs its own
@@ -1574,6 +1576,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         if links:
             # An open block restores each child it has a snapshot of, so a refused
             # child must raise before the snapshots join the block.
+            # ``refuse_moving`` passes a list that holds an item of the wrong type.
+            check_assigned_type(field_obj, items)
             field_obj.refuse_moving(self, items)
         target = self._root if self._root is not None else self
         undo = _WriteUndo(target)
@@ -2777,6 +2781,8 @@ def _set_descriptor_field(
         return
     if isinstance(descriptor, Association):
         # A refused child must raise before its snapshot joins an open block.
+        # ``refuse_moving`` passes a value of the wrong type.
+        check_assigned_type(descriptor, value)
         descriptor.refuse_moving(entity, value)
     target = entity._root if entity._root is not None else entity
     undo = _check_before_write(target)
