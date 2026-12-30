@@ -2047,8 +2047,9 @@ def _mysql_column_key_width(
 ) -> int:
     """Return the InnoDB key width in bytes of a column of ``column_type``.
 
-    A string column counts ``bytes_per_char`` for each character. Appends ``name`` to ``unbounded`` for a ``TEXT``, BLOB or unlengthed string
-    column, and to ``json_columns`` for a ``JSON`` one. Such a column gives 0.
+    A string column counts ``bytes_per_char`` for each character. Appends
+    ``name`` to ``unbounded`` for a ``TEXT``, BLOB or unlengthed string column,
+    and to ``json_columns`` for a ``JSON`` one. Such a column gives 0.
     """
     if isinstance(column_type, sa_types.JSON):
         json_columns.append(name)
@@ -2096,10 +2097,10 @@ def _check_mysql_index_key_widths(
     """Reject a declared ``Index`` whose key cannot fit InnoDB's 3072-byte cap.
 
     The column-level guard in the model builder covers primary key columns,
-    unique columns and the columns of a unique value object. Without this check, an index declared
-    through ``Index(...)`` fails at ``create_all()`` with MySQL's ``Specified
-    key was too long``, which names no field. Composite indexes are summed,
-    since InnoDB caps the whole key.
+    unique columns and the columns of a unique value object. Without this
+    check, an index declared through ``Index(...)`` fails at ``create_all()``
+    with MySQL's ``Specified key was too long``, which names no field.
+    Composite indexes are summed, since InnoDB caps the whole key.
 
     With ``column_for``, the check measures the model's columns, which InnoDB
     caps. The offline renderer passes no ``column_for``, because its temporary
@@ -3421,7 +3422,9 @@ def _add_unique_value_constraints(
     A constraint that the model declares over the same columns stands in for it.
 
     Raises:
-        IncorrectUsageError: MySQL, MariaDB or SQL Server cannot hold the key.
+        IncorrectUsageError: A column has no bounded length on MySQL, MariaDB
+            or SQL Server, or the columns measure over the key cap on MySQL or
+            MariaDB.
     """
     table = model_cls.__table__
     dialect = model_cls.__dict__["engine"].dialect

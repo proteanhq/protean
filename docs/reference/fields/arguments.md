@@ -288,17 +288,28 @@ database, when one of these fields:
 - is annotated with a class whose `serializer` returns `str`. Such a field takes no
   `max_length`.
 
-MySQL, MariaDB and SQL Server cannot index every type that `domain.init()`
-accepts. They raise `IncorrectUsageError` when Protean builds the model of an
-element whose unique value object has a `bytes` field, a `Text` or `Identifier`
-field with no `max_length`, or an Enum field with `str` values. [MySQL](../adapters/database/mysql.md#string-columns-used-as-keys)
-and [SQL Server](../adapters/database/mssql.md#string-columns-used-as-keys) list
-their limits. PostgreSQL allows 32 columns in a key. It refuses to store a value
+MySQL, MariaDB and SQL Server cannot index a column with no bounded length.
+Protean generates such a column for these fields:
+
+- a `bytes` field
+- a `Text` or `Identifier` field with no `max_length`
+- a `String` field with `max_length=None`
+- an Enum field with `str` values
+
+When a unique value object has one of these fields, Protean raises
+`IncorrectUsageError` as it builds the element's model for one of these databases.
+To use the field, declare a bounded type for its column, such as `VARBINARY(n)` for
+`bytes`, in a [custom database model](../../guides/change-state/database-models.md).
+[MySQL](../adapters/database/mysql.md#string-columns-used-as-keys) and
+[SQL Server](../adapters/database/mssql.md#string-columns-used-as-keys) list their
+other limits.
+
+PostgreSQL allows 32 columns in a key. It refuses to store a value
 whose key is over 2704 bytes, and the save raises `TransactionError`.
 
 The error from `domain.init()` names the field and the value object's field. When a
-value object needs such a field, move the fields that identify the value into a value object of their
-own, and declare `unique=True` on that one.
+value object needs such a field, move the fields that identify the value into a
+value object of their own, and declare `unique=True` on that one.
 
 The value object field itself can be optional, as in
 `seat: Seat | None = field(unique=True, default=None)`. SQLite, PostgreSQL, MySQL

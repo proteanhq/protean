@@ -6,6 +6,7 @@ test. The other classes build the table with no server.
 
 import decimal
 from contextlib import contextmanager, suppress
+from enum import Enum
 from unittest import mock
 
 import pytest
@@ -26,7 +27,7 @@ from protean import (
 )
 from protean.adapters.database.sqlalchemy import _compares_length
 from protean.exceptions import IncorrectUsageError, TransactionError, ValidationError
-from protean.fields import String, auto, computed, field
+from protean.fields import Identifier, String, Text, auto, computed, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.infra import dao_write
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
@@ -585,6 +586,41 @@ class DigestHolder(Aggregate):
     held: Digest = field(unique=True)
 
 
+class Level(Enum):
+    HIGH = "high"
+
+
+class TextValue(ValueObject):
+    value = Text(required=True)
+
+
+class IdentifierValue(ValueObject):
+    value = Identifier(required=True)
+
+
+class StringValue(ValueObject):
+    value = String(max_length=None, required=True)
+
+
+class LevelValue(ValueObject):
+    value: Level
+
+
+def _holder_of(value_cls):
+    class Holder(Aggregate):
+        held = ValueObjectField(value_cls, unique=True)
+
+    return Holder
+
+
+UNBOUNDED_HOLDERS = {
+    "text": _holder_of(TextValue),
+    "identifier": _holder_of(IdentifierValue),
+    "string": _holder_of(StringValue),
+    "level": _holder_of(LevelValue),
+}
+
+
 class TextModel(DatabaseModel, part_of=Contact):
     phone_number = sa.Column(sa.Text)
 
@@ -764,6 +800,20 @@ class TestAKeyTheDatabaseCannotHold:
         self, aggregate_cls, message
     ):
         assert refusal(aggregate_cls, "mssql") == message
+
+    @on(["mysql", "mariadb", "mssql"])
+    @pytest.mark.parametrize("field_name", ["text", "identifier", "string", "level"])
+    def test_each_field_with_no_bounded_length(self, dialect, field_name):
+        message = refusal(UNBOUNDED_HOLDERS[field_name], dialect)
+
+        assert message.startswith("Field 'held_value' on 'Holder' is ")
+        assert "max_length" in message
+
+    @on(["mysql", "mariadb", "mssql"])
+    def test_a_custom_model_gives_a_bytes_column_a_bound(self, dialect):
+        table = table_of(DigestHolder, dialect, SizedDigestModel)
+
+        assert any("held_value" in columns for columns in unique_columns(table))
 
     @on(["sqlite", "postgresql"])
     @pytest.mark.parametrize("aggregate_cls", [UnboundedHolder, DigestHolder])

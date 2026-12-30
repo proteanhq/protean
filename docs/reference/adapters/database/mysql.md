@@ -274,17 +274,17 @@ Protean raises `IncorrectUsageError` in each of these cases:
 - One column that Protean generates cannot be a key: a BLOB, a string column with
   no length, or a string column that is over the cap alone. The message names the
   column.
-- A custom database model declares one of the columns as `TEXT`, a BLOB, `JSON`
-  or a string with no length. The message names the value object field and the
-  column.
-- The total is over the cap. The message names the value object field and its
-  columns.
+- A custom database model declares one of the columns with a type that the
+  database stores as `TEXT`, a BLOB, `JSON` or a string with no length. The
+  message names the value object field and the column.
+- The widths of the columns add up to more than 3072 bytes. The message names the
+  value object field and its columns.
 
-For this total, a column that a custom database model declares with a `charset` or
-a `collation` counts the bytes per character of that charset. A `latin1` column
-counts one. A `VARBINARY(n)` column counts `n` bytes. For a `TypeDecorator` or a type
-with a `with_variant()` for the database, the check reads the type the database
-stores.
+The table above gives the widths. For a unique value object, a column that a custom
+database model declares with a `charset` or a `collation` counts the bytes per
+character of that charset. A `latin1` column counts one. A `VARBINARY(n)` column
+counts `n` bytes. For a `TypeDecorator` or a type with a `with_variant()` for the
+database, the check reads the type the database stores.
 
 A key holds at most 16 columns on MySQL and 32 on MariaDB. Protean does not check
 this limit. When a unique value object has more fields that are not `@computed`,
