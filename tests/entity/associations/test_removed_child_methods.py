@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 
+import pydantic
 import pytest
 
 from protean import Aggregate, Entity, Event, apply, atomic_change, invariant
@@ -183,7 +184,7 @@ class TestTheGeneratedMethodsAreGone:
     @pytest.mark.parametrize("name", REMOVED)
     def test_assigning_a_generated_name_fails_as_an_undeclared_name_does(self, name):
         order = _order("pen")
-        with pytest.raises(Exception) as undeclared:
+        with pytest.raises(pydantic.ValidationError) as undeclared:
             order.undeclared_name = 1
 
         with pytest.raises(Exception) as generated:
