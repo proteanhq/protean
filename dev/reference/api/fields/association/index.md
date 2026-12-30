@@ -95,11 +95,11 @@ Add one or more child entities to the parent.
 
 Available on the parent as `add_<field name>`.
 
-The parent's `_temp_cache` records an entity whose identity is not yet linked as added, unless the add cancels a removal. It records an entity that cancels a removal, and a linked entity that is persisted and changed, as updated. The repository reads this record to decide what to persist.
+The parent's `_temp_cache` records an entity whose identity is not yet linked as added, unless the add cancels a removal. It records an entity that cancels a removal, and a linked entity that is persisted and changed, as updated. When that linked entity is still recorded as added, the added record takes the new object too. The repository reads this record to decide what to persist.
 
 A new parent can have the identity of a stored parent. When its constructor did not set the field, the first read of the field loads the entities stored under that identity. An entity given under the identity of a loaded one takes its place, and the record holds it as updated when it is stored and as added when it is new.
 
-When the field holds no entity with the identity of a removed one, adding the removed object back before the save cancels its removal. The entity then keeps its row and the entities enclosed in it. Another stored copy cancels the removal when the same entities are stored under both. Any other entity with that identity replaces the removed one, and the removal stays pending. When one call gives the identity of a removed entity twice, the field holds only the last entity given.
+When the field holds no entity with the identity of a removed one, adding the removed object back before the save cancels its removal. The entity then keeps its row and the entities enclosed in it. Another stored copy cancels the removal when the same entities are stored under both. Any other entity with that identity replaces the removed one, and the removal stays pending. When one call gives the identity of a removed entity twice, the field holds only the last entity given. A field declared with `HasMany` does the same for a stored entity that it does not hold yet.
 
 Each child's link field takes the parent's identity. An empty list removes every current child. The aggregate checks its invariants before and after the change. A shallow copy of an entity that has joined an aggregate checks its own invariants at the same two points. Any other parent that has never joined an aggregate checks only the rules of its child fields, after the change. Inside an `@apply` method of an event-sourced aggregate, each added child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
 
@@ -123,7 +123,9 @@ def add(self, instance: Any, items: Any) -> None:
     The parent's ``_temp_cache`` records an entity whose identity is not yet
     linked as added, unless the add cancels a removal. It records an entity
     that cancels a removal, and a linked entity that is persisted and changed,
-    as updated. The repository reads this record to decide what to persist.
+    as updated. When that linked entity is still recorded as added, the added
+    record takes the new object too. The repository reads this record to decide
+    what to persist.
 
     A new parent can have the identity of a stored parent. When its constructor
     did not set the field, the first read of the field loads the entities stored
@@ -137,7 +139,8 @@ def add(self, instance: Any, items: Any) -> None:
     the removal when the same entities are stored under both. Any other entity
     with that identity replaces the removed one, and the removal stays pending.
     When one call gives the identity of a removed entity twice, the field holds
-    only the last entity given.
+    only the last entity given. A field declared with ``HasMany`` does the same
+    for a stored entity that it does not hold yet.
 
     Each child's link field takes the parent's identity. An empty list removes
     every current child. The aggregate checks its invariants before and after
@@ -174,7 +177,8 @@ def add(self, instance: Any, items: Any) -> None:
 
     cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
     cache.rekey()
-    for item in _last_of_removed(items, cache.removed.keys() - current_keys):
+    given_once = cache.removed.keys() | _stored_keys(self, items)
+    for item in _last_of(items, given_once - set(current_keys)):
         key = child_key(item)
         if key not in current_keys:
             if _cancels_removal(cache, item):
@@ -187,7 +191,7 @@ def add(self, instance: Any, items: Any) -> None:
             _replace_by_identity(data, item)
         elif item.state_.is_persisted and item.state_.is_changed:
             _link_has_many_child(self, instance, item, instance_id_name)
-            cache.updated[key] = item
+            _record_updated(cache, item)
             _replace_by_identity(data, item)
 
     _postcheck_root(instance)
