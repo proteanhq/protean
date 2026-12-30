@@ -763,7 +763,7 @@ On these elements, a field does not read back the text of these values:
   Enum whose values are dates gives such a field. A `List()` of `Status` items
   over UTC-aware `datetime` values reads the text.
 - **An infinite `Decimal`:** a field can hold it only as one of its `choices`.
-- **A `bytes` value in some inherited fields:** see
+- **A `bytes` value in a field that skips the base64 rule:** see
   [Base64 text for `bytes`](#base64-text-for-bytes).
 
 A field with `choices` can also refuse
@@ -818,11 +818,18 @@ Attachment(content="AP9o*Q==")
 The error text after `Base64 decoding error:` is the reason Python's
 `base64.b64decode()` gives for the text.
 
-Two kinds of field skip the base64 rule: one that a plain mixin annotates
-without `field()`, and one that the element takes from a Pydantic model that is not a
-Protean element. Such a field encodes the text as UTF-8 and raises no error, so
-it holds `b"AP9oaQ=="` for the text `"AP9oaQ=="`. To apply the rule, declare the
-field on the element class.
+These fields skip the base64 rule:
+
+- A field that a plain mixin annotates without `field()`.
+- A field that the element takes from a Pydantic model that is not a Protean
+  element.
+- A field declared without `field()` whose annotation holds a name that Python
+  cannot resolve while it creates the class, such as an alias of `bytes` defined
+  later in the module.
+
+Such a field encodes the text as UTF-8 and raises no error, so it holds
+`b"AP9oaQ=="` for the text `"AP9oaQ=="`. To apply the rule, declare the field on
+the element class with `field()`.
 
 ### Column type of a `bytes` field
 
