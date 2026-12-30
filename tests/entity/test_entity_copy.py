@@ -94,11 +94,16 @@ class Seal(Entity, part_of="Box"):
     number: str | None = field(max_length=10, default=None)
 
 
+class Stamp(Entity, part_of="Box"):
+    code: str | None = field(max_length=10, default=None)
+
+
 class Box(Entity, part_of="Parcel"):
     low: int | None = None
     high: int | None = None
     labels: list[Label] = field(default_factory=list)
     seal: Seal | None = None
+    stamps: list[Stamp] = field(default_factory=list, frozen=True)
 
     @invariant.post
     def low_is_at_most_high(self):
@@ -136,6 +141,7 @@ def register_elements(test_domain):
     test_domain.register(Box)
     test_domain.register(Label)
     test_domain.register(Seal)
+    test_domain.register(Stamp)
     test_domain.register(ParcelOpened)
     test_domain.register(BoxChanged)
     test_domain.init(traverse=False)
@@ -701,6 +707,31 @@ class TestEventSourcedChild:
         assert box.low == 0
         assert [label.text for label in box.labels] == ["b", "c"]
         assert box.seal.number == "1"
+
+    def test_an_apply_method_changes_a_frozen_association_of_a_shallow_copy(
+        self, parcel
+    ):
+        def replace_box(parcel):
+            box = parcel.boxes[0]
+            copy_ = box.model_copy()
+            copy_.stamps = [Stamp(code="a")]
+            copy_.add_stamps(Stamp(code="b"))
+            parcel.boxes.remove(box)
+            parcel.boxes.append(copy_)
+
+        self._change_box(parcel, replace_box)
+
+        assert [stamp.code for stamp in parcel.boxes[0].stamps] == ["a", "b"]
+
+    def test_a_copy_refuses_a_change_of_a_frozen_association_outside_apply(
+        self, parcel
+    ):
+        copy_ = parcel.boxes[0].model_copy()
+
+        with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
+            copy_.stamps = [Stamp(code="a")]
+        with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
+            copy_.add_stamps(Stamp(code="a"))
 
     @pytest.mark.parametrize(
         "make_change",
