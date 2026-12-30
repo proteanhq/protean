@@ -5602,6 +5602,10 @@ Out<span class="o">[</span><span class="m">12</span><span class="o">]</span>:<sp
 <td><code>IncorrectUsageError</code></td>
 <td>A concrete aggregate, or one of its entities, declares <code>unique=True</code> on a field that can hold a dict, or names one as a key in <code>Index(..., unique=True)</code>. Raised at <code>domain.init()</code>. See <a href="../../../reference/fields/arguments/#unique"><code>unique</code></a>.</td>
 </tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>A concrete aggregate, or one of its entities, declares <code>unique=True</code> on a value object field, and a field of the value object that is not <code>@computed</code> accepts <code>None</code>, holds another value object, a dict, a list or a set, or is annotated <code>str</code> with no <code>max_length</code> or with a class whose <code>serializer</code> returns <code>str</code>. Raised at <code>domain.init()</code>. See <a href="../../../reference/fields/arguments/#unique"><code>unique</code></a>.</td>
+</tr>
 </tbody>
 </table>
 <hr />

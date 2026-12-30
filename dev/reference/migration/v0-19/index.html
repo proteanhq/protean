@@ -4665,6 +4665,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-unique-value-object-gets-a-database-constraint" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A unique value object gets a database constraint
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-field-named-element_type-raises" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8705,6 +8716,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-unique-value-object-gets-a-database-constraint" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A unique value object gets a database constraint
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-field-named-element_type-raises" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9361,6 +9383,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#optional-value-objects-get-nullable-columns">Optional value objects get nullable columns</a></li>
 <li><a href="#a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</a></li>
 <li><a href="#replace-a-unique-dict-field-in-an-existing-table">Replace a unique dict field in an existing table</a></li>
+<li><a href="#a-unique-value-object-gets-a-database-constraint">A unique value object gets a database constraint</a></li>
 <li><a href="#a-field-named-element_type-raises">A field named <code>element_type</code> raises</a></li>
 <li><a href="#a-constructor-refuses-a-dict-where-an-object-is-expected">A constructor refuses a dict where an object is expected</a></li>
 <li><a href="#custom-becomes-fieldconverter-serializer"><code>Custom</code> becomes <code>field(converter=..., serializer=...)</code></a></li>
@@ -10512,6 +10535,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><strong id="a-dict-field-cannot-be-unique">A dict field cannot be unique</strong></td>
 <td><code>domain.init()</code> raises <code>IncorrectUsageError</code> for a field that can hold a dict and sets <code>unique=True</code>, on every database. It raises the same error for an <code>Index</code> with <code>unique=True</code> whose key is a dict field, or a nested value object with a dict field. The rule covers concrete aggregates, entities and projections. In 0.18, <code>domain.init()</code> accepted these declarations. For a <code>Dict()</code> or <code>dict[str, int]</code> field with <code>unique=True</code>, creating the column that Protean generates then failed on PostgreSQL, SQL Server, MySQL and MariaDB. SQLite and the memory database stored the field.</td>
 <td>Hold the keys that must be unique in a <a href="../../fields/arguments/#unique">value object with required fields</a>, and declare the value object field on the aggregate, entity or projection itself with <code>unique=True</code>. When the keys are not known in advance, remove <code>unique=True</code>. For an existing table or a custom database model, see <a href="#replace-a-unique-dict-field-in-an-existing-table">Replace a unique dict field in an existing table</a>.</td>
+</tr>
+<tr>
+<td><strong id="a-unique-value-object-needs-required-plain-fields">A unique value object needs required, plain fields</strong></td>
+<td><code>domain.init()</code> raises <code>IncorrectUsageError</code> for a value object field with <code>unique=True</code> when a field of the value object that is not <code>@computed</code> accepts <code>None</code>, holds another value object, a dict, a list or a set, or is annotated <code>str</code> with no <code>max_length</code> or with a class whose <code>serializer</code> returns <code>str</code>. The error is the same on every database. The rule covers concrete aggregates, entities and projections. SQL databases now enforce the uniqueness, as <a href="#a-unique-value-object-gets-a-database-constraint">A unique value object gets a database constraint</a> describes.</td>
+<td>Make each of those fields required and give each <code>str</code> one a <code>max_length</code>, or move the fields that identify the value into a value object of their own. For an existing table, follow the steps in that section.</td>
 </tr>
 </tbody>
 </table>
@@ -13850,9 +13878,9 @@ the aggregate with no value object raised <code>IntegrityError</code>:</p>
 <p>On SQLite, the error read:</p>
 <div class="highlight"><pre><span></span><code>sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) NOT NULL constraint failed: order.discount_amount
 </code></pre></div>
-<p>A column is now NOT NULL only when the <code>ValueObject</code> field and the inner
-field are both required. The rule holds for aggregates, entities and
-projections. A value object nested in another value object is stored in one
+<p>A column is now NOT NULL only when the value object field and the inner
+field are both required, and the value object field's annotation does not accept
+<code>None</code>. The rule holds for aggregates, entities and projections. A value object nested in another value object is stored in one
 column, and that column is nullable when any <code>ValueObject</code> field above it is
 optional. The value object's own validation still rejects a <code>Money</code> with no
 <code>amount</code>.</p>
@@ -13926,10 +13954,11 @@ it pickled in one column. The Elasticsearch adapter used to store it under one
 <code>shipping_address</code> key, and now stores keys such as <code>shipping_address_city</code>.</p>
 <p>The new storage changes these behaviours of an annotated value object:</p>
 <ul>
-<li><code>field(unique=True)</code> no longer creates a database <code>UNIQUE</code> constraint. The
-  repository checks before each save that no other record holds the same value
-  in every column. <code>ValueObject(Email, unique=True)</code> gets the same check, and
-  now rejects a second record with the same value.</li>
+<li>With <code>field(unique=True)</code>, the repository checks before each save that no other
+  record holds the same value. <code>ValueObject(Email, unique=True)</code> gets the same
+  check, and now rejects a second record with the same value.
+  <a href="#a-unique-value-object-gets-a-database-constraint">A unique value object gets a database constraint</a>
+  states when a SQL database enforces the uniqueness too.</li>
 <li>A query must name an attribute by its path, as in
   <code>filter(shipping_address__city="Pune")</code>. <code>filter()</code>, <code>order_by()</code> and
   <code>only()</code> raise <code>KeyError</code> for the field name <code>shipping_address</code>.</li>
@@ -14002,7 +14031,7 @@ with the required fields <code>mon: int</code> and <code>tue: int</code>.</p>
 <li>
 <p>Edit <code>upgrade()</code> in the revision. Add each new column as nullable, copy the
    values, set <code>NOT NULL</code> on each column that the generated revision declares NOT
-   NULL, and then drop the dict's column:</p>
+   NULL, drop the dict's column, and add a unique constraint over the new columns:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">upgrade</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="k">with</span> <span class="n">op</span><span class="o">.</span><span class="n">batch_alter_table</span><span class="p">(</span><span class="s2">"shop"</span><span class="p">)</span> <span class="k">as</span> <span class="n">batch_op</span><span class="p">:</span>
@@ -14035,6 +14064,9 @@ with the required fields <code>mon: int</code> and <code>tue: int</code>.</p>
         <span class="p">)</span>
         <span class="n">batch_op</span><span class="o">.</span><span class="n">drop_constraint</span><span class="p">(</span><span class="s2">"shop_opens_key"</span><span class="p">,</span> <span class="n">type_</span><span class="o">=</span><span class="s2">"unique"</span><span class="p">)</span>
         <span class="n">batch_op</span><span class="o">.</span><span class="n">drop_column</span><span class="p">(</span><span class="s2">"opens"</span><span class="p">)</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">create_unique_constraint</span><span class="p">(</span>
+            <span class="s2">"shop_opens_mon_opens_tue_key"</span><span class="p">,</span> <span class="p">[</span><span class="s2">"opens_mon"</span><span class="p">,</span> <span class="s2">"opens_tue"</span><span class="p">]</span>
+        <span class="p">)</span>
 </code></pre></div>
 <p>For an optional value object, such as <code>opens: Hours | None</code>, leave out the two
 <code>alter_column()</code> calls. Keep every other change that the generated revision
@@ -14042,6 +14074,112 @@ makes to the table.
 4. Run <code>protean db upgrade</code>.</p>
 </li>
 </ol>
+<hr />
+<h2 id="a-unique-value-object-gets-a-database-constraint">A unique value object gets a database constraint</h2>
+<p>When a value object has two or more fields that are not <code>@computed</code>, a field with
+<code>unique=True</code> that holds it gets a <code>UNIQUE</code> constraint over their columns on every
+SQL database. When every field is <code>@computed</code>, there is no constraint, and the
+repository check alone applies. A value object with one field that is not
+<code>@computed</code> gets a unique column. A
+<a href="../../../guides/change-state/database-models/">custom database model</a> that
+declares this one column without renaming it must set <code>unique=True</code> on it. With
+the constraint, two saves that run at the same time can no longer store the same
+value. The database refuses the second, and the save raises <code>TransactionError</code>. A
+duplicate that the repository finds first still raises <code>ValidationError</code>.</p>
+<p><code>domain.init()</code> raises <code>IncorrectUsageError</code>, on every database, when a field of
+the unique value object that is not <code>@computed</code>:</p>
+<ul>
+<li>accepts <code>None</code></li>
+<li>holds another value object, a dict, a list or a set</li>
+<li>is annotated <code>str</code> with no <code>max_length</code>, or with a class whose <code>serializer</code>
+  returns <code>str</code></li>
+</ul>
+<p><a href="../../fields/arguments/#unique"><code>unique</code></a> states the whole rule. To pass the
+check, change the value object:</p>
+<ul>
+<li>Make each of these fields required, as in <code>number: str = field(max_length=15)</code>.</li>
+<li>Replace a field whose <code>serializer</code> returns <code>str</code> with a <code>str</code> field that has a
+  <code>max_length</code>.</li>
+<li>When a field must stay optional or hold a collection, move the fields that
+  identify the value into a value object of their own, and set <code>unique=True</code> on
+  that one.</li>
+</ul>
+<p>MySQL, MariaDB and SQL Server cannot index a column with no bounded length. On
+these databases, Protean raises <code>IncorrectUsageError</code> when it generates such a
+column for a field of the unique value object:</p>
+<ul>
+<li>a <code>bytes</code> field</li>
+<li>a <code>Text</code> or <code>Identifier</code> field with no <code>max_length</code></li>
+<li>a <code>String</code> field with <code>max_length=None</code></li>
+<li>an Enum field with <code>str</code> values</li>
+</ul>
+<p>On MySQL and MariaDB, Protean also raises it when
+<a href="../../adapters/database/mysql/#string-columns-used-as-keys">the widths of the columns</a>
+add up to more than 3072 bytes. To fix either error, declare a bounded type that
+fits the key for the column in a custom database model, or move the field out of the
+unique value object.</p>
+<p>Then add the constraint to each existing table. A project with no <code>migrations/</code>
+folder runs <code>protean db init</code> first, as
+<a href="../../../guides/compose-a-domain/schema-migrations/#adopt-migrations-on-an-existing-database">Adopt migrations on an existing database</a>
+shows.</p>
+<ul>
+<li><strong>New deployments</strong>: Nothing to do.</li>
+<li><strong>Existing SQL tables, annotated field</strong>: In 0.18, a field such as
+  <code>phone: Phone = field(unique=True)</code> was one pickled column. Follow the steps in
+  <a href="#a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</a>,
+  which copy its values into the new columns. The generated revision drops the
+  pickled column, so an unedited revision loses the values. It also creates the
+  unique constraint, except on SQL Server. Create the constraint after the copy, and
+  on SQL Server add the <code>op.create_unique_constraint()</code> call shown below. The upgrade
+  fails when two rows hold the same value, so change the value in all but one first.</li>
+<li>
+<p><strong>Existing SQL tables, <code>ValueObject()</code> field</strong>: In 0.18, a field such as
+  <code>phone = ValueObject(Phone, unique=True)</code> already had one column for each field of
+  <code>Phone</code>. These steps use that field on a <code>Contact</code> aggregate. <code>Phone</code> has the
+  required fields <code>country_code</code> and <code>number</code>.</p>
+<ol>
+<li>Find the rows where only one of <code>phone_country_code</code> and <code>phone_number</code> is
+   empty. Fill the empty column, or clear both.</li>
+<li>Find the rows that share the same <code>phone_country_code</code> and <code>phone_number</code>.
+   Change or clear the value in all but one. On SQL Server, at most one row of
+   the table can have both columns empty.</li>
+<li>
+<p>Write the revision. On SQLite, PostgreSQL, MySQL and MariaDB, run
+   <code>protean db migrate -m "unique phone"</code>, and review the revision. It creates the
+   constraint <code>contact_phone_country_code_phone_number_key</code>.</p>
+<p>On SQL Server, <code>protean db migrate</code>
+<a href="../../cli/data/database/#protean-db-migrate">misses unique constraints</a>, and
+writes no revision when nothing else changed. Create an empty revision with
+<code>alembic -c migrations/alembic.ini revision -m "unique phone"</code>, and fill in
+both functions:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">upgrade</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">op</span><span class="o">.</span><span class="n">create_unique_constraint</span><span class="p">(</span>
+        <span class="s2">"contact_phone_country_code_phone_number_key"</span><span class="p">,</span>
+        <span class="s2">"contact"</span><span class="p">,</span>
+        <span class="p">[</span><span class="s2">"phone_country_code"</span><span class="p">,</span> <span class="s2">"phone_number"</span><span class="p">],</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">downgrade</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">op</span><span class="o">.</span><span class="n">drop_constraint</span><span class="p">(</span>
+        <span class="s2">"contact_phone_country_code_phone_number_key"</span><span class="p">,</span> <span class="s2">"contact"</span><span class="p">,</span> <span class="n">type_</span><span class="o">=</span><span class="s2">"unique"</span>
+    <span class="p">)</span>
+</code></pre></div>
+</li>
+<li>
+<p>Run <code>protean db upgrade</code>.</p>
+</li>
+</ol>
+</li>
+<li>
+<p><strong>Memory and Elasticsearch</strong>: Neither has the constraint. The repository check
+  still runs before each save.</p>
+</li>
+</ul>
+<p>SQL Server counts two empty values as equal in a unique constraint. An optional
+unique value object can be <code>None</code> in only one row there, the same as any optional
+unique field.</p>
 <hr />
 <h2 id="a-field-named-element_type-raises">A field named <code>element_type</code> raises</h2>
 <p><code>element_type</code> is a reserved field name. An aggregate, entity, value object,

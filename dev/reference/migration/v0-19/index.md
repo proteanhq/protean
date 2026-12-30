@@ -58,6 +58,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [Optional value objects get nullable columns](#optional-value-objects-get-nullable-columns)
    - [A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object)
    - [Replace a unique dict field in an existing table](#replace-a-unique-dict-field-in-an-existing-table)
+   - [A unique value object gets a database constraint](#a-unique-value-object-gets-a-database-constraint)
    - [A field named `element_type` raises](#a-field-named-element_type-raises)
    - [A constructor refuses a dict where an object is expected](#a-constructor-refuses-a-dict-where-an-object-is-expected)
    - [`Custom` becomes `field(converter=..., serializer=...)`](#custom-becomes-fieldconverter-serializer)
@@ -319,6 +320,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **`Outbox`, `ProcessedMessage` and `MessageHeaders` store times in UTC**                                | A time given with another offset, such as `+05:30`, reads back as the same instant in UTC. A time given with no offset is taken as UTC and reads back with the UTC offset. Comparing it with a `datetime` that has no offset raises `TypeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Compare the instant, and give the other `datetime` an offset. Code that read the original offset from one of these fields stores the offset in a field of its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **`Outbox` and `ProcessedMessage` refuse an empty string**                                              | Building an `Outbox` with `id`, `message_id`, `stream_name`, `type`, `status` or `target_broker` set to `""`, or a `ProcessedMessage` with `id`, `message_id` or `handler` set to `""`, raises `ValidationError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Pass the value. Where `[outbox] broker` is `""` or `external_brokers` holds `""`, name a configured broker. Protean fills the other fields of the rows it writes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **A dict field cannot be unique**                                                                       | `domain.init()` raises `IncorrectUsageError` for a field that can hold a dict and sets `unique=True`, on every database. It raises the same error for an `Index` with `unique=True` whose key is a dict field, or a nested value object with a dict field. The rule covers concrete aggregates, entities and projections. In 0.18, `domain.init()` accepted these declarations. For a `Dict()` or `dict[str, int]` field with `unique=True`, creating the column that Protean generates then failed on PostgreSQL, SQL Server, MySQL and MariaDB. SQLite and the memory database stored the field.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Hold the keys that must be unique in a [value object with required fields](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique), and declare the value object field on the aggregate, entity or projection itself with `unique=True`. When the keys are not known in advance, remove `unique=True`. For an existing table or a custom database model, see [Replace a unique dict field in an existing table](#replace-a-unique-dict-field-in-an-existing-table).                                                                                                                                                                                                                                                                                      |
+| **A unique value object needs required, plain fields**                                                  | `domain.init()` raises `IncorrectUsageError` for a value object field with `unique=True` when a field of the value object that is not `@computed` accepts `None`, holds another value object, a dict, a list or a set, or is annotated `str` with no `max_length` or with a class whose `serializer` returns `str`. The error is the same on every database. The rule covers concrete aggregates, entities and projections. SQL databases now enforce the uniqueness, as [A unique value object gets a database constraint](#a-unique-value-object-gets-a-database-constraint) describes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Make each of those fields required and give each `str` one a `max_length`, or move the fields that identify the value into a value object of their own. For an existing table, follow the steps in that section.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### Server
 
@@ -3296,9 +3298,9 @@ sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) NOT NULL constraint fail
 
 ```
 
-A column is now NOT NULL only when the `ValueObject` field and the inner
-field are both required. The rule holds for aggregates, entities and
-projections. A value object nested in another value object is stored in one
+A column is now NOT NULL only when the value object field and the inner
+field are both required, and the value object field's annotation does not accept
+`None`. The rule holds for aggregates, entities and projections. A value object nested in another value object is stored in one
 column, and that column is nullable when any `ValueObject` field above it is
 optional. The value object's own validation still rejects a `Money` with no
 `amount`.
@@ -3395,10 +3397,11 @@ it pickled in one column. The Elasticsearch adapter used to store it under one
 
 The new storage changes these behaviours of an annotated value object:
 
-- `field(unique=True)` no longer creates a database `UNIQUE` constraint. The
-  repository checks before each save that no other record holds the same value
-  in every column. `ValueObject(Email, unique=True)` gets the same check, and
-  now rejects a second record with the same value.
+- With `field(unique=True)`, the repository checks before each save that no other
+  record holds the same value. `ValueObject(Email, unique=True)` gets the same
+  check, and now rejects a second record with the same value.
+  [A unique value object gets a database constraint](#a-unique-value-object-gets-a-database-constraint)
+  states when a SQL database enforces the uniqueness too.
 - A query must name an attribute by its path, as in
   `filter(shipping_address__city="Pune")`. `filter()`, `order_by()` and
   `only()` raise `KeyError` for the field name `shipping_address`.
@@ -3465,7 +3468,7 @@ with the required fields `mon: int` and `tue: int`.
    stored values.
 3. Edit `upgrade()` in the revision. Add each new column as nullable, copy the
    values, set `NOT NULL` on each column that the generated revision declares NOT
-   NULL, and then drop the dict's column:
+   NULL, drop the dict's column, and add a unique constraint over the new columns:
 
 ```
 
@@ -3500,14 +3503,122 @@ def upgrade() -> None: with op.batch_alter_table("shop") as batch_op: batch_op.a
        )
        batch_op.drop_constraint("shop_opens_key", type_="unique")
        batch_op.drop_column("opens")
+       batch_op.create_unique_constraint(
+           "shop_opens_mon_opens_tue_key", ["opens_mon", "opens_tue"]
+       )
 ```
 
-```
+````
 
 For an optional value object, such as `opens: Hours | None`, leave out the two
 `alter_column()` calls. Keep every other change that the generated revision
 makes to the table.
 4. Run `protean db upgrade`.
+
+---
+
+## A unique value object gets a database constraint
+
+When a value object has two or more fields that are not `@computed`, a field with
+`unique=True` that holds it gets a `UNIQUE` constraint over their columns on every
+SQL database. When every field is `@computed`, there is no constraint, and the
+repository check alone applies. A value object with one field that is not
+`@computed` gets a unique column. A
+[custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) that
+declares this one column without renaming it must set `unique=True` on it. With
+the constraint, two saves that run at the same time can no longer store the same
+value. The database refuses the second, and the save raises `TransactionError`. A
+duplicate that the repository finds first still raises `ValidationError`.
+
+`domain.init()` raises `IncorrectUsageError`, on every database, when a field of
+the unique value object that is not `@computed`:
+
+- accepts `None`
+- holds another value object, a dict, a list or a set
+- is annotated `str` with no `max_length`, or with a class whose `serializer`
+returns `str`
+
+[`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique) states the whole rule. To pass the
+check, change the value object:
+
+- Make each of these fields required, as in `number: str = field(max_length=15)`.
+- Replace a field whose `serializer` returns `str` with a `str` field that has a
+`max_length`.
+- When a field must stay optional or hold a collection, move the fields that
+identify the value into a value object of their own, and set `unique=True` on
+that one.
+
+MySQL, MariaDB and SQL Server cannot index a column with no bounded length. On
+these databases, Protean raises `IncorrectUsageError` when it generates such a
+column for a field of the unique value object:
+
+- a `bytes` field
+- a `Text` or `Identifier` field with no `max_length`
+- a `String` field with `max_length=None`
+- an Enum field with `str` values
+
+On MySQL and MariaDB, Protean also raises it when
+[the widths of the columns](https://docs.proteanhq.com/dev/reference/adapters/database/mysql/#string-columns-used-as-keys)
+add up to more than 3072 bytes. To fix either error, declare a bounded type that
+fits the key for the column in a custom database model, or move the field out of the
+unique value object.
+
+Then add the constraint to each existing table. A project with no `migrations/`
+folder runs `protean db init` first, as
+[Adopt migrations on an existing database](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/#adopt-migrations-on-an-existing-database)
+shows.
+
+- **New deployments**: Nothing to do.
+- **Existing SQL tables, annotated field**: In 0.18, a field such as
+`phone: Phone = field(unique=True)` was one pickled column. Follow the steps in
+[A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object),
+which copy its values into the new columns. The generated revision drops the
+pickled column, so an unedited revision loses the values. It also creates the
+unique constraint, except on SQL Server. Create the constraint after the copy, and
+on SQL Server add the `op.create_unique_constraint()` call shown below. The upgrade
+fails when two rows hold the same value, so change the value in all but one first.
+- **Existing SQL tables, `ValueObject()` field**: In 0.18, a field such as
+`phone = ValueObject(Phone, unique=True)` already had one column for each field of
+`Phone`. These steps use that field on a `Contact` aggregate. `Phone` has the
+required fields `country_code` and `number`.
+
+1. Find the rows where only one of `phone_country_code` and `phone_number` is
+  empty. Fill the empty column, or clear both.
+2. Find the rows that share the same `phone_country_code` and `phone_number`.
+  Change or clear the value in all but one. On SQL Server, at most one row of
+  the table can have both columns empty.
+3. Write the revision. On SQLite, PostgreSQL, MySQL and MariaDB, run
+  `protean db migrate -m "unique phone"`, and review the revision. It creates the
+  constraint `contact_phone_country_code_phone_number_key`.
+
+  On SQL Server, `protean db migrate`
+  [misses unique constraints](https://docs.proteanhq.com/dev/reference/cli/data/database/#protean-db-migrate), and
+  writes no revision when nothing else changed. Create an empty revision with
+  `alembic -c migrations/alembic.ini revision -m "unique phone"`, and fill in
+  both functions:
+
+  ```
+  # fragment
+  def upgrade() -> None:
+      op.create_unique_constraint(
+          "contact_phone_country_code_phone_number_key",
+          "contact",
+          ["phone_country_code", "phone_number"],
+      )
+
+
+  def downgrade() -> None:
+      op.drop_constraint(
+          "contact_phone_country_code_phone_number_key", "contact", type_="unique"
+      )
+  ```
+4. Run `protean db upgrade`.
+- **Memory and Elasticsearch**: Neither has the constraint. The repository check
+still runs before each save.
+
+SQL Server counts two empty values as equal in a unique constraint. An optional
+unique value object can be `None` in only one row there, the same as any optional
+unique field.
 
 ---
 
@@ -3564,7 +3675,7 @@ also with `renamed_from` on the value object's field.
 register an [upcaster](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md) that
 renames the key inside the nested dict:
 
-```
+````
 
 # fragment
 

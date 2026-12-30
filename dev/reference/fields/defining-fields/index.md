@@ -110,7 +110,7 @@ A field is required unless it has a default:
 - `name: str = field()` and `born_on: date` are required.
 - `nickname: str | None = None` is optional, and its value is `None` when the caller passes none.
 - `loyalty_points: int = 0` takes `0` when the caller passes none.
-- `notes: str | None = field()` is required, and it accepts `None` as its value. A SQL database stores a required field in a `NOT NULL` column, so saving `None` in `notes` fails there. Declare `notes: str | None = None` to store `None`.
+- `notes: str | None = field()` is required, and it accepts `None` as its value. A SQL database stores a required field in a `NOT NULL` column, so saving `None` in `notes` fails there. Declare `notes: str | None = None` to store `None`. A value object field is the exception: `address: Address | None` gets nullable columns, so it stores `None`.
 
 A field declared by its annotation refuses an empty value:
 

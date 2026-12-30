@@ -6443,9 +6443,9 @@ a column being invalid as a key:</p>
 <p><code>String()</code> has a default <code>max_length</code> of 255, so it is a valid key column. A
 field that is not the identifier and sets <code>max_length=None</code> gets a column with
 no length. That is fine on MSSQL as an ordinary column. Protean raises
-<code>IncorrectUsageError</code> when that column is <code>unique=True</code> or is a key column of a
-declared <code>Index</code>. An Enum field with <code>str</code> values takes no <code>max_length</code>, so it
-cannot be a key column.</p>
+<code>IncorrectUsageError</code> when that column is <code>unique=True</code>, is a key column of a
+declared <code>Index</code>, or is one of the columns of a unique value object. An Enum
+field with <code>str</code> values takes no <code>max_length</code>, so it cannot be a key column.</p>
 <p>A <code>bytes</code> field maps to <code>VARBINARY(max)</code>, which SQL Server refuses as a key.
 Protean raises <code>IncorrectUsageError</code> for a <code>bytes</code> field with <code>unique=True</code>,
 unless a <a href="../../../../guides/change-state/database-models/">custom database model</a>
@@ -6453,16 +6453,38 @@ declares the type of the field's column. No <code>max_length</code> fits a <code
 remove the constraint or declare a <code>VARBINARY(n)</code> column for it. The check skips a
 declared type of any kind. SQL Server itself refuses a declared <code>LargeBinary</code>
 column as a key.</p>
+<p>When a value object with two or more fields that are not <code>@computed</code> is unique,
+the column of each of those fields is a key column. Protean raises
+<code>IncorrectUsageError</code> when one of them has no bounded length. This check also
+reads the type that a custom database model declares.</p>
+<p>SQL Server allows 32 columns and 1700 bytes in the key of a unique constraint.
+Protean checks neither limit:</p>
+<ul>
+<li>When a unique value object has more than 32 fields that are not <code>@computed</code>,
+  creating the table fails with SQL Server's error.</li>
+<li>When a stored key is over 1700 bytes, the save raises <code>TransactionError</code>. The
+  same happens for a plain unique field.</li>
+</ul>
+<p>The default collation of SQL Server ignores letter case, and Protean sets no
+collation. A unique constraint then counts <code>"abc"</code> and <code>"ABC"</code> as equal, but the
+repository's check reads them as different. Saving the second value raises
+<code>TransactionError</code> in place of <code>ValidationError</code>. This applies to a plain unique
+field and to a unique value object. To store both values, declare the column with a
+case-sensitive collation in a
+<a href="../../../../guides/change-state/database-models/">custom database model</a>.</p>
 <p>SQL Server ignores trailing zero bytes when it compares two binary values, so it
 counts <code>b"hi"</code> and <code>b"hi\x00"</code> as equal:</p>
 <ul>
-<li>On a <code>VARBINARY</code> column that is neither unique nor the primary key, an <code>exact</code>
-  or <code>in</code> filter compares the lengths too, and returns only the equal value. When
-  a custom database model declares the column as <code>BINARY(n)</code> or as a
-  <code>TypeDecorator</code>, the filter does not compare lengths.</li>
+<li>On a <code>VARBINARY</code> column that is not unique, not the primary key and not part of
+  a unique value object, an <code>exact</code> or <code>in</code> filter compares the lengths too, and
+  returns only the equal value. When a custom database model declares the column
+  as <code>BINARY(n)</code> or as a <code>TypeDecorator</code>, the filter does not compare lengths.</li>
 <li>A unique or primary key column holds one of the two values. Protean raises
   <code>ValidationError</code> for the second, and an <code>exact</code> or <code>in</code> filter on the column
   finds the stored value for either.</li>
+<li>When a unique value object has two or more fields that are not <code>@computed</code>, the
+  column of one of those fields can hold both values if the column of another
+  differs. An <code>exact</code> or <code>in</code> filter on the column finds both for either.</li>
 <li>A unique <code>Index</code> over the column refuses the second value too. A filter on the
   column still compares the lengths.</li>
 <li>The <code>gt</code>, <code>gte</code>, <code>lt</code> and <code>lte</code> filters and <code>order_by</code> treat the two values as

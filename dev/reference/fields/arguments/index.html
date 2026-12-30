@@ -6731,6 +6731,58 @@ the value object field on the aggregate, entity or projection itself with
 </span></code></pre></div>
 <p>Two tickets can share a row or a number. Saving a second ticket with the same
 row and number raises <code>ValidationError</code>.</p>
+<p>When a value object has two or more fields that are not <code>@computed</code>, a SQL
+database holds a <code>UNIQUE</code> constraint over their columns, here <code>seat_row</code> and
+<code>seat_number</code>. A value object with one such field gets a unique column. A
+<a href="../../../guides/change-state/database-models/">custom database model</a> that
+declares this one column without renaming it must set <code>unique=True</code> on it. A
+value object with no such field gets no constraint, and the repository check
+alone applies.</p>
+<p>When two saves of the same value run at once, both can pass the repository's
+check. The database then refuses the second, and the save raises
+<code>TransactionError</code>. The memory and Elasticsearch databases have the repository
+check alone. On SQL Server, a value that differs from a stored one only in letter
+case also raises <code>TransactionError</code>, as
+<a href="../../adapters/database/mssql/#string-columns-used-as-keys">String columns used as keys</a>
+explains.</p>
+<p>A concrete aggregate, entity or projection can declare <code>unique=True</code> on a value
+object field only when every field of the value object that is not <code>@computed</code>
+fits in the constraint. <code>domain.init()</code> raises <code>IncorrectUsageError</code>, on every
+database, when one of these fields:</p>
+<ul>
+<li>accepts <code>None</code>. SQL databases differ on whether two values with an empty column
+  are equal. <code>code: str | None = field(max_length=5, default="a")</code> accepts <code>None</code>
+  too. <code>code: str = field(max_length=5, default="a")</code> passes.</li>
+<li>holds another value object, a dict, a list or a set.</li>
+<li>is annotated <code>str</code> and has no <code>max_length</code>.</li>
+<li>is annotated with a class whose <code>serializer</code> returns <code>str</code>. Such a field takes no
+  <code>max_length</code>.</li>
+</ul>
+<p>MySQL, MariaDB and SQL Server cannot index a column with no bounded length.
+Protean generates such a column for these fields:</p>
+<ul>
+<li>a <code>bytes</code> field</li>
+<li>a <code>Text</code> or <code>Identifier</code> field with no <code>max_length</code></li>
+<li>a <code>String</code> field with <code>max_length=None</code></li>
+<li>an Enum field with <code>str</code> values</li>
+</ul>
+<p>When a unique value object has one of these fields, Protean raises
+<code>IncorrectUsageError</code> as it builds the element's model for one of these databases.
+To use the field, declare a bounded type for its column, such as <code>VARBINARY(n)</code> for
+<code>bytes</code>, in a <a href="../../../guides/change-state/database-models/">custom database model</a>.
+<a href="../../adapters/database/mysql/#string-columns-used-as-keys">MySQL</a> and
+<a href="../../adapters/database/mssql/#string-columns-used-as-keys">SQL Server</a> list their
+other limits.</p>
+<p>PostgreSQL allows 32 columns in a key. It refuses to store a value
+whose key is over 2704 bytes, and the save raises <code>TransactionError</code>.</p>
+<p>The error from <code>domain.init()</code> names the field and the value object's field. When a
+value object needs such a field, move the fields that identify the value into a
+value object of their own, and declare <code>unique=True</code> on that one.</p>
+<p>The value object field itself can accept <code>None</code>, as in
+<code>seat: Seat | None = field(unique=True)</code>, with or without <code>default=None</code>.
+SQLite, PostgreSQL, MySQL and MariaDB store any number of records with no value.
+SQL Server stores one, because it counts two <code>NULL</code> values as equal in a unique
+constraint.</p>
 <p><a href="../../../guides/change-state/persist-aggregates/">Persist Aggregates</a> shows how a
 repository saves an aggregate.</p>
 <h2 id="choices"><code>choices</code></h2>
@@ -7276,7 +7328,7 @@ and the message names the class, the field, the keyword and the type. Each keywo
 </tr>
 <tr>
 <td><a href="#unique"><code>unique</code></a></td>
-<td>Any type except a child entity. <code>domain.init()</code> refuses it later on a dict field of a concrete aggregate, entity or projection</td>
+<td>Any type except a child entity. On a concrete aggregate, entity or projection, <code>domain.init()</code> refuses it later on a dict field, and on a value object field that no constraint can cover</td>
 </tr>
 <tr>
 <td><code>validators</code>, <code>description</code>, <code>deprecated</code>, <code>renamed_from</code>, <code>init</code>, <code>frozen</code></td>

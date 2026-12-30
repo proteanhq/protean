@@ -5269,7 +5269,9 @@ its identifier. See <a href="../../../reference/fields/arguments/#unique"><code>
 the reason.</p>
 <p>A concrete aggregate, entity or projection cannot declare <code>unique=True</code> on a
 field that can hold a dict. Hold the keys that must be unique in a value object,
-as <a href="../../../reference/fields/arguments/#unique"><code>unique</code></a> shows.</p>
+as <a href="../../../reference/fields/arguments/#unique"><code>unique</code></a> shows. Every field of
+that value object that is not <code>@computed</code> must refuse <code>None</code> and hold one plain
+value.</p>
 <p>For multi-field uniqueness, conditional (partial) uniqueness, or non-unique
 indexes that speed up queries, declare an
 <a href="../indexes/">index on the aggregate</a> instead. Protean raises
@@ -5496,11 +5498,15 @@ key columns that <code>HasMany</code> and <code>Reference</code> create behind t
 </tr>
 <tr>
 <td><code>IncorrectUsageError</code></td>
-<td>A value object field is marked <code>unique=True</code> or <code>identifier=True</code>, value objects have no concept of identity.</td>
+<td>A field declared inside a value object is marked <code>unique=True</code> or <code>identifier=True</code>, value objects have no concept of identity.</td>
 </tr>
 <tr>
 <td><code>IncorrectUsageError</code></td>
 <td>A concrete aggregate, entity or projection declares <code>unique=True</code> on a field that can hold a dict. Raised at <code>domain.init()</code>. See <a href="../../../reference/fields/arguments/#unique"><code>unique</code></a>.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>A concrete aggregate, entity or projection declares <code>unique=True</code> on a value object field, and a field of the value object that is not <code>@computed</code> accepts <code>None</code>, holds another value object, a dict, a list or a set, or is annotated <code>str</code> with no <code>max_length</code> or with a class whose <code>serializer</code> returns <code>str</code>. Raised at <code>domain.init()</code>. See <a href="../../../reference/fields/arguments/#unique"><code>unique</code></a>.</td>
 </tr>
 <tr>
 <td><code>IncorrectUsageError</code></td>

@@ -6350,7 +6350,8 @@ does not take.</p>
 <li><code>notes: str | None = field()</code> is required, and it accepts <code>None</code> as its value.
   A SQL database stores a required field in a <code>NOT NULL</code> column, so saving
   <code>None</code> in <code>notes</code> fails there. Declare <code>notes: str | None = None</code> to store
-  <code>None</code>.</li>
+  <code>None</code>. A value object field is the exception: <code>address: Address | None</code> gets
+  nullable columns, so it stores <code>None</code>.</li>
 </ul>
 <p>A field declared by its annotation refuses an empty value:</p>
 <ul>

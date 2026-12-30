@@ -6661,9 +6661,9 @@ a <code>TEXT</code> column and cannot be a key column. A <code>bytes</code> fiel
 column, so <code>unique=True</code> on one raises, and so does an <code>Index</code> over one. No
 <code>max_length</code> fits a <code>bytes</code> field. To use one as a key, declare a <code>VARBINARY(n)</code>
 column for it in a
-<a href="../../../../guides/change-state/database-models/">custom database model</a>. The
-<code>unique=True</code> check skips a column whose type the model declares, whatever the
-type is. A model that only renames the column still raises.</p>
+<a href="../../../../guides/change-state/database-models/">custom database model</a>. For a
+plain unique field, the <code>unique=True</code> check skips a column whose type the model
+declares, whatever the type is. A model that only renames the column still raises.</p>
 <p>The cap applies to a declared <a href="../../../domain-elements/indexes/"><code>Index</code></a> too,
 and InnoDB measures the whole key, so a composite index is the sum of its string
 columns:</p>
@@ -6778,6 +6778,35 @@ still gets MySQL's own error.</p>
 <p>An index names a value object's attribute by its path (<code>Index("address__city")</code>
 for a <code>city</code> field on an embedded <code>Address</code>). The check measures its column the
 same way, from the value object's own field.</p>
+<p>When a value object with two or more fields that are not <code>@computed</code> is unique, the
+columns of those fields share one constraint, and the cap applies to their total.
+Protean raises <code>IncorrectUsageError</code> in each of these cases:</p>
+<ul>
+<li>One column that Protean generates cannot be a key: a BLOB, a string column with
+  no length, or a string column that is over the cap alone. The message names the
+  column.</li>
+<li>A custom database model declares one of the columns with a type that the
+  database stores as <code>TEXT</code>, a BLOB, <code>JSON</code> or a string with no length. The
+  message names the value object field and the column.</li>
+<li>The widths of the columns add up to more than 3072 bytes. The message names the
+  value object field and its columns.</li>
+</ul>
+<p>The table above gives the widths. For a unique value object, the check also reads
+these types from a custom database model:</p>
+<ul>
+<li>A string column with a <code>charset</code> or a <code>collation</code> counts four bytes per character
+  for <code>utf8mb4</code>, <code>utf16</code>, <code>utf16le</code> and <code>utf32</code>, three for <code>utf8</code> and <code>utf8mb3</code>, and
+  two for <code>ucs2</code>. Every other charset counts one byte. A key that goes over the
+  limit in another multi-byte charset, such as <code>gbk</code>, gets MySQL's own error.</li>
+<li>A <code>VARBINARY(n)</code> column counts <code>n</code> bytes.</li>
+<li>A <code>TypeDecorator</code>, or a type with a <code>with_variant()</code> for the database, counts as
+  the type the database stores.</li>
+</ul>
+<p>A key holds at most 16 columns on MySQL and 32 on MariaDB. Protean does not check
+this limit. When a unique value object has more fields that are not <code>@computed</code>,
+creating the table fails with the database's own error.</p>
+<p>A value object with one field that is not <code>@computed</code> gets a unique column, which
+follows the rules of a plain unique field.</p>
 <p>An association column holds the identity of the entity it references, so it
 has the type and width of that entity's identifier column. A link to
 <code>sku: str = field(identifier=True, max_length=13)</code> is <code>VARCHAR(13)</code>, and a link

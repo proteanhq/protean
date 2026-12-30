@@ -78,14 +78,24 @@ class Coupon(Aggregate):
     code: CouponCode = field(unique=True)  # raises: a key column with no length
 ```
 
-`String()` has a default `max_length` of 255, so it is a valid key column. A field that is not the identifier and sets `max_length=None` gets a column with no length. That is fine on MSSQL as an ordinary column. Protean raises `IncorrectUsageError` when that column is `unique=True` or is a key column of a declared `Index`. An Enum field with `str` values takes no `max_length`, so it cannot be a key column.
+`String()` has a default `max_length` of 255, so it is a valid key column. A field that is not the identifier and sets `max_length=None` gets a column with no length. That is fine on MSSQL as an ordinary column. Protean raises `IncorrectUsageError` when that column is `unique=True`, is a key column of a declared `Index`, or is one of the columns of a unique value object. An Enum field with `str` values takes no `max_length`, so it cannot be a key column.
 
 A `bytes` field maps to `VARBINARY(max)`, which SQL Server refuses as a key. Protean raises `IncorrectUsageError` for a `bytes` field with `unique=True`, unless a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) declares the type of the field's column. No `max_length` fits a `bytes` field, so remove the constraint or declare a `VARBINARY(n)` column for it. The check skips a declared type of any kind. SQL Server itself refuses a declared `LargeBinary` column as a key.
 
+When a value object with two or more fields that are not `@computed` is unique, the column of each of those fields is a key column. Protean raises `IncorrectUsageError` when one of them has no bounded length. This check also reads the type that a custom database model declares.
+
+SQL Server allows 32 columns and 1700 bytes in the key of a unique constraint. Protean checks neither limit:
+
+- When a unique value object has more than 32 fields that are not `@computed`, creating the table fails with SQL Server's error.
+- When a stored key is over 1700 bytes, the save raises `TransactionError`. The same happens for a plain unique field.
+
+The default collation of SQL Server ignores letter case, and Protean sets no collation. A unique constraint then counts `"abc"` and `"ABC"` as equal, but the repository's check reads them as different. Saving the second value raises `TransactionError` in place of `ValidationError`. This applies to a plain unique field and to a unique value object. To store both values, declare the column with a case-sensitive collation in a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md).
+
 SQL Server ignores trailing zero bytes when it compares two binary values, so it counts `b"hi"` and `b"hi\x00"` as equal:
 
-- On a `VARBINARY` column that is neither unique nor the primary key, an `exact` or `in` filter compares the lengths too, and returns only the equal value. When a custom database model declares the column as `BINARY(n)` or as a `TypeDecorator`, the filter does not compare lengths.
+- On a `VARBINARY` column that is not unique, not the primary key and not part of a unique value object, an `exact` or `in` filter compares the lengths too, and returns only the equal value. When a custom database model declares the column as `BINARY(n)` or as a `TypeDecorator`, the filter does not compare lengths.
 - A unique or primary key column holds one of the two values. Protean raises `ValidationError` for the second, and an `exact` or `in` filter on the column finds the stored value for either.
+- When a unique value object has two or more fields that are not `@computed`, the column of one of those fields can hold both values if the column of another differs. An `exact` or `in` filter on the column finds both for either.
 - A unique `Index` over the column refuses the second value too. A filter on the column still compares the lengths.
 - The `gt`, `gte`, `lt` and `lte` filters and `order_by` treat the two values as equal. These four filters fail with SQL Server's error 402 for a value longer than 8,000 bytes.
 

@@ -129,7 +129,7 @@ class User(Aggregate):
     token: str | None = field(max_length=1000, unique=True, default=None)
 ```
 
-A `String` field with `max_length=None` becomes a `TEXT` column, because MySQL cannot create a `VARCHAR` without a length. A `TEXT` column cannot be a key column without an index prefix length either, so `unique=True` on a `String` field with `max_length=None` raises the same error. `String(identifier=True, max_length=None)` becomes `VARCHAR(255)`, which MySQL can index. MySQL stores a `ValueObjectList(..., pickled=True)` as a BLOB, which cannot be a key column without a prefix length either, so `unique=True` on one raises too. An Enum field with `str` values takes no `max_length`, so it becomes a `TEXT` column and cannot be a key column. A `bytes` field becomes a `LONGBLOB` column, so `unique=True` on one raises, and so does an `Index` over one. No `max_length` fits a `bytes` field. To use one as a key, declare a `VARBINARY(n)` column for it in a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md). The `unique=True` check skips a column whose type the model declares, whatever the type is. A model that only renames the column still raises.
+A `String` field with `max_length=None` becomes a `TEXT` column, because MySQL cannot create a `VARCHAR` without a length. A `TEXT` column cannot be a key column without an index prefix length either, so `unique=True` on a `String` field with `max_length=None` raises the same error. `String(identifier=True, max_length=None)` becomes `VARCHAR(255)`, which MySQL can index. MySQL stores a `ValueObjectList(..., pickled=True)` as a BLOB, which cannot be a key column without a prefix length either, so `unique=True` on one raises too. An Enum field with `str` values takes no `max_length`, so it becomes a `TEXT` column and cannot be a key column. A `bytes` field becomes a `LONGBLOB` column, so `unique=True` on one raises, and so does an `Index` over one. No `max_length` fits a `bytes` field. To use one as a key, declare a `VARBINARY(n)` column for it in a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md). For a plain unique field, the `unique=True` check skips a column whose type the model declares, whatever the type is. A model that only renames the column still raises.
 
 The cap applies to a declared [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) too, and InnoDB measures the whole key, so a composite index is the sum of its string columns:
 
@@ -168,6 +168,22 @@ An Enum field whose member values are all `int` or all `str` is measured as a fi
 The check counts a type missing from this table as zero bytes instead of guessing its width. So a key that goes over the limit because of such a type still gets MySQL's own error.
 
 An index names a value object's attribute by its path (`Index("address__city")` for a `city` field on an embedded `Address`). The check measures its column the same way, from the value object's own field.
+
+When a value object with two or more fields that are not `@computed` is unique, the columns of those fields share one constraint, and the cap applies to their total. Protean raises `IncorrectUsageError` in each of these cases:
+
+- One column that Protean generates cannot be a key: a BLOB, a string column with no length, or a string column that is over the cap alone. The message names the column.
+- A custom database model declares one of the columns with a type that the database stores as `TEXT`, a BLOB, `JSON` or a string with no length. The message names the value object field and the column.
+- The widths of the columns add up to more than 3072 bytes. The message names the value object field and its columns.
+
+The table above gives the widths. For a unique value object, the check also reads these types from a custom database model:
+
+- A string column with a `charset` or a `collation` counts four bytes per character for `utf8mb4`, `utf16`, `utf16le` and `utf32`, three for `utf8` and `utf8mb3`, and two for `ucs2`. Every other charset counts one byte. A key that goes over the limit in another multi-byte charset, such as `gbk`, gets MySQL's own error.
+- A `VARBINARY(n)` column counts `n` bytes.
+- A `TypeDecorator`, or a type with a `with_variant()` for the database, counts as the type the database stores.
+
+A key holds at most 16 columns on MySQL and 32 on MariaDB. Protean does not check this limit. When a unique value object has more fields that are not `@computed`, creating the table fails with the database's own error.
+
+A value object with one field that is not `@computed` gets a unique column, which follows the rules of a plain unique field.
 
 An association column holds the identity of the entity it references, so it has the type and width of that entity's identifier column. A link to `sku: str = field(identifier=True, max_length=13)` is `VARCHAR(13)`, and a link to the added `id` on a `string` domain is `VARCHAR(36)`. A UUID identifier column is `CHAR(32)` and an integer one is `INT`. An identifier of another type, such as `Date` or `DateTime`, has the width of that type. Each counts toward the key.
 
