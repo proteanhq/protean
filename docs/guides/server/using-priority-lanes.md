@@ -52,6 +52,10 @@ provider. For a larger batch or another provider, move the outbox to a durable
 database. Then run
 [`protean outbox reconcile`](../../reference/cli/data/outbox.md#protean-outbox-reconcile)
 with a `--limit` that covers the batch. Name another provider with `--provider`.
+Run it before the batch is older than the shorter of `published_retention_hours`
+and `abandoned_retention_hours` in
+[`[outbox.cleanup]`](../../reference/configuration/index.md#outbox). The startup
+scan and the command both skip older events, whatever the `--limit`.
 
 [Create the outbox table](./outbox.md#create-the-outbox-table) in the durable
 database before you run a batch.
@@ -202,6 +206,8 @@ Batch events should have a negative priority value (e.g., `-50` for
 4. If events are still missing, run `protean outbox reconcile` with a higher
    `--limit`. The command reads the event store, so it cannot recover events
    from an event store that was lost too.
+   It also skips events older than the shorter of `published_retention_hours`
+   and `abandoned_retention_hours`, and a higher `--limit` does not change that.
 
 ### Backfill stream grows but never drains
 
