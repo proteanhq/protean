@@ -20,7 +20,7 @@ from protean import (
 )
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, HasOne, Integer, field, timestamp
+from protean.fields import HasMany, HasOne, Identifier, Integer, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
 from tests.shared import FrozenClock
 
@@ -136,6 +136,29 @@ class Fruit(Entity, part_of=Basket):
 
 class Card(Entity, part_of=Basket):
     size = Integer(default=1)
+
+
+class Tray(Aggregate):
+    fail: bool = False
+    cups = HasMany("Cup")
+    lid = HasOne("Lid")
+
+    @invariant.post
+    def must_not_fail(self):
+        if self.fail:
+            for change in changes_before_save:
+                change()
+            raise ValidationError({"fail": ["refused"]})
+
+
+class Cup(Entity, part_of=Tray):
+    code = Identifier(identifier=True, default=None)
+    size = Integer()
+
+
+class Lid(Entity, part_of=Tray):
+    code = Identifier(identifier=True, default=None)
+    size = Integer()
 
 
 class Shipment(Aggregate):
@@ -256,6 +279,9 @@ def register_elements(test_domain):
         Basket,
         Fruit,
         Card,
+        Tray,
+        Cup,
+        Lid,
         Cart,
         Box,
         Line,
@@ -690,6 +716,76 @@ class TestASaveDuringTheFailedCall:
 
         loaded = self._save_and_load(test_domain, first)
         assert [part.name for part in loaded.items[0].parts] == ["bolt"]
+
+
+class TestAnIdentifierAssignedDuringTheFailedCall:
+    """A child that a save stored keeps the identifier its row has."""
+
+    @pytest.fixture
+    def tray(self):
+        return Tray(cups=[Cup(size=1)], lid=Lid(size=1))
+
+    @staticmethod
+    def _refuse_after(*changes, tray):
+        changes_before_save.extend(changes)
+        with pytest.raises(ValidationError):
+            Tray(fail=True, cups=tray.cups, lid=tray.lid)
+
+    @staticmethod
+    def _assign_identifiers(tray):
+        tray.cups[0].code = "cup-1"
+        tray.lid.code = "lid-1"
+        tray.cups[0].size = tray.lid.size = 2
+
+    @pytest.mark.parametrize("deleted", [False, True])
+    def test_a_saved_child_can_be_saved_again(self, test_domain, tray, deleted):
+        cup, lid = tray.cups[0], tray.lid
+        repository = test_domain.repository_for(Tray)
+
+        def delete():
+            if deleted:
+                for child_cls, child in ((Cup, cup), (Lid, lid)):
+                    test_domain.repository_for(child_cls)._dao.delete(child)
+
+        self._refuse_after(
+            lambda: self._assign_identifiers(tray),
+            lambda: repository.add(tray),
+            delete,
+            tray=tray,
+        )
+
+        assert (cup.code, cup.size, cup.tray_id) == ("cup-1", 1, tray.id)
+        assert (lid.code, lid.size, lid.tray_id) == ("lid-1", 1, tray.id)
+
+        repository.add(tray)
+        for child_cls, code in ((Cup, "cup-1"), (Lid, "lid-1")):
+            rows = test_domain.repository_for(child_cls)._dao.query.all().items
+            assert [(row.code, row.size, row.tray_id) for row in rows] == [
+                (code, 1, tray.id)
+            ]
+
+    def test_an_unsaved_child_loses_the_identifier(self, tray):
+        self._refuse_after(lambda: self._assign_identifiers(tray), tray=tray)
+
+        assert tray.cups[0].code is None
+        assert tray.lid.code is None
+
+    def test_a_child_of_a_rolled_back_save_loses_the_identifier(
+        self, test_domain, tray
+    ):
+        with pytest.raises(KeyError), UnitOfWork():
+            self._refuse_after(
+                lambda: self._assign_identifiers(tray),
+                lambda: test_domain.repository_for(Tray).add(tray),
+                tray=tray,
+            )
+            raise KeyError("undo")
+
+        assert tray.cups[0].state_.is_new
+        self._assign_identifiers(tray)
+        test_domain.repository_for(Tray).add(tray)
+        loaded = test_domain.repository_for(Tray).get(tray.id)
+        assert [cup.code for cup in loaded.cups] == ["cup-1"]
 
 
 def test_a_part_stays_with_its_item_when_another_item_fails():

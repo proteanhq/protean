@@ -570,19 +570,26 @@ class _SuppliedChildren:
 
 
 def _keep_save(captured: _SuppliedChild) -> _EntitySnapshot:
-    """Return the snapshot of ``captured``, with flags that match the row a later save left.
+    """Return the snapshot of ``captured``, with what a later save or delete of its row fixed.
 
     An entity that a save wrote is marked stored and changed. The row can hold
-    the link to the refused parent, so the next save has to write it again. An
-    entity whose row a save deleted stays marked deleted, and the next save
+    the link to the refused parent, so the next save has to write it again. The
+    entity also keeps its identifier, which can be first assigned during the call.
+    An entity whose row a save deleted stays marked deleted, and the next save
     of its parent inserts it.
     """
     snapshot = captured.snapshot
-    state = snapshot.entity._state
+    entity = snapshot.entity
+    state = entity._state
+    if state.last_save > captured.save_number:
+        id_name = getattr(type(entity), _ID_FIELD_NAME)
+        snapshot = snapshot._replace(
+            flags=(False, True, False),
+            values={**snapshot.values, id_name: getattr(entity, id_name)},
+            fields_set=snapshot.fields_set | {id_name},
+        )
     if state._destroyed:
         return snapshot._replace(flags=(False, False, True))
-    if state.last_save > captured.save_number:
-        return snapshot._replace(flags=(False, True, False))
     return snapshot
 
 
