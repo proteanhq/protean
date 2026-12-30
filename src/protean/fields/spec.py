@@ -3615,7 +3615,9 @@ def add_naive_time_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) ->
     Raises:
         IncorrectUsageError: The default of a plain annotation, or a plain value
             that replaces the default of an inherited ``List``, fails the
-            field's validation. No field of ``cls`` gets the check.
+            field's validation. No field of ``cls`` gets the check. The
+            function does not validate the default of a field with a ``before``,
+            ``wrap`` or ``plain`` Pydantic validator.
     """
     reader = _NamespaceReader(namespace)
     checked: dict[str, FieldInfo] = {}

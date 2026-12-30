@@ -12,7 +12,7 @@ from typing import Annotated
 from zoneinfo import ZoneInfo
 
 import pytest
-from pydantic import ConfigDict
+from pydantic import ConfigDict, field_validator
 
 from protean import (
     Aggregate,
@@ -829,6 +829,39 @@ class TestAListOfATypeStatementThatResolvesAtInit:
             test_domain.init(traverse=False)
         assert "`slots`" in str(exc.value)
         assert MESSAGE in str(exc.value)
+
+    @pytest.mark.parametrize("mode", ["before", "wrap", "plain"])
+    def test_a_mixins_aware_default_with_a_pydantic_validator(self, test_domain, mode):
+        aware = time(9, tzinfo=UTC)
+
+        def keep(cls, value):
+            return value
+
+        def call_next(cls, value, handler):
+            return handler(value)
+
+        class Defaults:
+            slots = [aware]
+
+        class Shelf(Aggregate):
+            slots = List(content_type="time")
+
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class TopShelf(Defaults, Shelf):
+                read_slots = field_validator("slots", mode=mode)(
+                    classmethod(call_next if mode == "wrap" else keep)
+                )
+
+        test_domain.register(TopShelf)
+        test_domain.init(traverse=False)
+
+        if mode == "plain":
+            assert TopShelf().slots == [aware]
+            return
+        with pytest.raises(ValidationError) as exc:
+            TopShelf()
+        assert exc.value.messages == {"slots": [MESSAGE]}
 
     def test_a_value_object_built_before_init(self, test_domain):
         type Slots = Unready
