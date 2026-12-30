@@ -1507,8 +1507,7 @@ class TestConvertASharedTypeColumn:
             self._assert_converted(domain)
         project.forget_modules()
 
-    @pytest.mark.sqlite
-    def test_the_edited_migration_keeps_each_value(self, project):
+    def _write_edited_migration(self, project):
         before, after = [
             block.removeprefix("# fragment\n")
             for block in self._blocks("migrate-shared-type-columns", "python")
@@ -1526,10 +1525,45 @@ class TestConvertASharedTypeColumn:
             head + indent(before) + body + "\n" + indent(after) + tail,
             encoding="utf-8",
         )
+
+    @pytest.mark.sqlite
+    def test_the_edited_migration_keeps_each_value(self, project):
+        self._write_edited_migration(project)
         project.run_ok("upgrade")
 
         with project.domain() as domain:
             self._assert_converted(domain)
+        project.forget_modules()
+
+    @pytest.mark.sqlite
+    def test_the_edited_migration_stops_at_a_datetime_it_cannot_read(self, project):
+        url = f"sqlite:///{project.root / 'shop.db'}"
+        execute(url, self.ODD_OFFSET)
+        self._write_edited_migration(project)
+
+        result = project.run("upgrade")
+
+        assert result.exit_code != 0
+        assert "2026-01-01 09:00:00+05:53:28" in f"{result.output}{result.exception}"
+        with sqlite3.connect(project.root / "shop.db") as connection:
+            columns = [
+                row[1] for row in connection.execute("PRAGMA table_info(shipment)")
+            ]
+            stored = connection.execute(
+                "SELECT starts_at FROM shipment WHERE id = 'odd'"
+            ).fetchone()
+        assert "starts_at_text" not in columns
+        assert stored == ("2026-01-01 09:00:00+05:53:28",)
+
+        [corrected] = re.findall(
+            r"`([^`]+)` for `2026-01-01 09:00:00\+05:53:28`", _page()
+        )
+        execute(url, f"UPDATE shipment SET starts_at = '{corrected}' WHERE id = 'odd'")
+        project.run_ok("upgrade")
+        with project.domain() as domain:
+            shipment_cls = domain.registry.aggregates["domain.Shipment"].cls
+            odd = domain.repository_for(shipment_cls).get("odd")
+            assert odd.starts_at == datetime(2026, 1, 1, 3, 6, 32, tzinfo=UTC)
         project.forget_modules()
 
     @pytest.mark.sqlite
