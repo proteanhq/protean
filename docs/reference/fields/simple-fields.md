@@ -449,6 +449,21 @@ A repository query that filters on a checked `time` field raises
 field raises it for an aware `time`, text with an offset or a number. A query on
 a field that skips the checks accepts an aware `time`.
 
+Keep the time zone in a second field:
+
+```python
+# fragment
+from datetime import time
+
+
+class Shop(Aggregate):
+    opens: time
+    time_zone: str = field(max_length=64)
+
+
+Shop(opens=time(9), time_zone="Europe/Paris")
+```
+
 ### Text for a `timedelta` field
 
 A `timedelta` field raises `ValidationError` for text with a negative day count
@@ -471,36 +486,27 @@ Write the value as an ISO 8601 duration, the
 | `"1 day, 1:00:00"` | `timedelta(days=1, hours=1)` |
 
 The rule covers a field with `choices` and each `timedelta` in a list, a set or
-a dict. On an element class, a default that is such text raises
-`IncorrectUsageError`.
-[Timing of the default checks](../../concepts/internals/field-system.md#timing-of-the-default-checks)
-says when a rejected default raises, and names the field that raises
-`ValidationError` in its place.
+a dict. An `update_all()` that sets the field raises `ValidationError` for such
+text too.
+
+A default with two readings raises `IncorrectUsageError`. The
+[timing table](../../concepts/internals/field-system.md#timing-of-the-default-checks)
+says when the error comes. On a field with a `before`, `wrap` or `plain` Pydantic
+validator, Protean validates the default when you build an instance with it.
+
+Python can fail to resolve a name in the annotation while it creates the element
+class. The rule then applies from `domain.init()`. An element that you build
+before that call reads such text with the minus on the whole duration.
 
 Two kinds of field skip the rule and read such text with the minus on the whole
 duration:
 
-- A field that the element takes from a Pydantic model that is not a Protean
-  element.
-- A field that a plain mixin annotates without `field()`, when Python cannot
-  resolve a name in the annotation while it creates the element class.
+- **A field from a Pydantic model**: The model is not a Protean element.
+- **A late name on a plain mixin**: The mixin annotates the field without
+  `field()`. Python cannot resolve a name in the annotation while it creates the
+  element class.
 
 To apply the rule, declare the field on the element class.
-
-Keep the time zone in a second field:
-
-```python
-# fragment
-from datetime import time
-
-
-class Shop(Aggregate):
-    opens: time
-    time_zone: str = field(max_length=64)
-
-
-Shop(opens=time(9), time_zone="Europe/Paris")
-```
 
 ## `bool` {#boolean}
 

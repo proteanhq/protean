@@ -501,6 +501,8 @@ class QuerySet:
             KeyError: A key is no domain name of a stored attribute.
             ValidationError: A field refuses an aware ``time``, and its value is
                 or holds an aware ``time``, text with a UTC offset or a number.
+                Or a field refuses ``timedelta`` text with two readings, and its
+                value is or holds such text.
                 Or the field is a collection that converts its datetimes to
                 UTC, and one in its value is out of range in UTC.
         """

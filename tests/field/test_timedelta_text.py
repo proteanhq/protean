@@ -4,11 +4,12 @@
 text as 23 hours back, and Pydantic reads it as 25 hours back.
 """
 
+import sys
 from datetime import timedelta
 from typing import Annotated
 
 import pytest
-from pydantic import BeforeValidator, ConfigDict
+from pydantic import BaseModel, BeforeValidator, ConfigDict
 
 from protean import (
     Aggregate,
@@ -23,6 +24,7 @@ from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import List, field
 from protean.fields.spec import FieldSpec
+from protean.utils.query import Q
 from tests.field.late_timedelta_shift import LateChildShift, LateShift
 
 MESSAGE = (
@@ -149,6 +151,10 @@ class TestText:
             "-1d1:00:00",
             "-1 DAYS, 01:00:00",
             "-1 day, 00:00:00.000001",
+            "-10 days, 1:00:00",
+            "-365 days, 0:00:01",
+            "-0001 day, 1:00:00",
+            pytest.param("-" + "0" * 5000 + "1 day, 1:00:00", id="many zeros"),
             b"-1 day, 1:00:00",
         ],
     )
@@ -168,6 +174,7 @@ class TestText:
             ("-PT23H", LATE),
             ("-P1DT1H", timedelta(hours=-25)),
             ("-0 days, 1:00:00", timedelta(hours=-1)),
+            pytest.param("-" + "0" * 5000 + "1 day", timedelta(days=-1), id="zeros"),
             (b"-PT23H", LATE),
             (LATE, LATE),
             (-3600, timedelta(hours=-1)),
@@ -194,7 +201,13 @@ class TestText:
                     "duration is too large"
                 ),
             ),
-            ("-1 day, 1:00:00\ud800", None),
+            (
+                "-1 day, 1:00:00\ud800",
+                (
+                    "Input should be a valid string, unable to parse raw data as "
+                    "a unicode string"
+                ),
+            ),
             (None, "Input should be a valid timedelta"),
         ],
     )
@@ -202,10 +215,7 @@ class TestText:
         with pytest.raises(ValidationError) as exc:
             Shift(offset=value)
 
-        assert list(exc.value.messages) == ["offset"]
-        [reported] = exc.value.messages["offset"]
-        assert reported != MESSAGE
-        assert message is None or reported == message
+        assert exc.value.messages == {"offset": [message]}
 
     def test_text_outside_the_range_of_timedelta_keeps_pydantics_error(self):
         with pytest.raises(OverflowError):
@@ -423,6 +433,211 @@ class TestAnAnnotationThatResolvesAtInit:
             test_domain.init(traverse=False)
 
         assert MESSAGE in str(exc.value)
+
+
+class DeclaresOffset(ValueObject):
+    offset: timedelta
+
+
+class BareOffset:
+    offset: timedelta
+
+
+class OffsetWithDefault:
+    offset: timedelta = HOUR
+
+
+class OffsetWithField:
+    offset: timedelta = field(default=HOUR)
+
+
+class OutsideModel(BaseModel):
+    offset: timedelta
+
+
+def offset_checks(cls):
+    metadata = cls.model_fields["offset"].metadata
+    return [item for item in metadata if isinstance(item, BeforeValidator)]
+
+
+class TestAFieldThatABaseDeclares:
+    """The field keeps the check when Pydantic rebuilds it from the annotation of a base."""
+
+    def refuses(self, cls):
+        with pytest.raises(ValidationError) as exc:
+            cls(offset=AMBIGUOUS)
+        assert exc.value.messages == {"offset": [MESSAGE]}
+        assert cls(offset="-PT23H").offset == LATE
+        assert len(offset_checks(cls)) == 1
+
+    def test_text_in_the_class_body_is_the_default(self):
+        class Break(BareOffset, ValueObject):
+            offset = "PT1H"
+
+        class LongBreak(Break):
+            pass
+
+        for cls in (Break, LongBreak):
+            self.refuses(cls)
+            assert cls().offset == HOUR
+
+    def test_a_property_in_the_class_body(self):
+        class Break(BareOffset, ValueObject):
+            @property
+            def offset(self):
+                return HOUR
+
+        self.refuses(Break)
+
+    def test_a_mixin_after_the_element_gives_the_default(self):
+        class Break(DeclaresOffset, OffsetWithDefault):
+            pass
+
+        class LongBreak(Break):
+            pass
+
+        for cls in (Break, LongBreak):
+            self.refuses(cls)
+            assert cls().offset == HOUR
+
+    def test_a_mixin_before_the_element_gives_the_default(self):
+        class Break(OffsetWithDefault, DeclaresOffset):
+            pass
+
+        self.refuses(Break)
+        assert Break().offset == HOUR
+
+    def test_a_bare_mixin_before_a_mixin_with_a_field_call(self):
+        class Break(BareOffset, OffsetWithField, ValueObject):
+            pass
+
+        self.refuses(Break)
+
+    def test_a_field_call_on_the_first_mixin_adds_no_second_check(self):
+        class Break(OffsetWithField, BareOffset, ValueObject):
+            pass
+
+        self.refuses(Break)
+        assert Break().offset == HOUR
+
+    def test_a_default_with_two_readings_raises_at_class_creation(self):
+        class AmbiguousDefault:
+            offset: timedelta = AMBIGUOUS
+
+        def text_in_the_body():
+            class Break(BareOffset, ValueObject):
+                offset = AMBIGUOUS
+
+        def mixin():
+            class Break(AmbiguousDefault, ValueObject):
+                pass
+
+        def mixin_after_the_element():
+            class Break(DeclaresOffset, AmbiguousDefault):
+                pass
+
+        for declare in (text_in_the_body, mixin, mixin_after_the_element):
+            with pytest.raises(IncorrectUsageError) as exc:
+                declare()
+            assert MESSAGE in str(exc.value)
+
+
+@pytest.fixture
+def define_late_duration(monkeypatch):
+    """Return the function that gives this module the name ``LateDuration``."""
+    return lambda: monkeypatch.setattr(
+        sys.modules[__name__], "LateDuration", timedelta, raising=False
+    )
+
+
+class TestALateNameInAnElement:
+    def test_a_mixin_after_the_element_gives_the_default(
+        self, test_domain, define_late_duration
+    ):
+        class LateOffset(ValueObject):
+            offset: "LateDuration"  # noqa: F821
+
+        class Break(LateOffset, OffsetWithDefault):
+            pass
+
+        define_late_duration()
+        test_domain.register(LateOffset)
+        test_domain.register(Break)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Break(offset=AMBIGUOUS)
+        assert exc.value.messages == {"offset": [MESSAGE]}
+        assert Break().offset == HOUR
+        assert len(offset_checks(Break)) == 1
+
+    def test_the_check_starts_at_init(self, test_domain, define_late_duration):
+        class Break(ValueObject):
+            offset: "LateDuration"  # noqa: F821
+
+        define_late_duration()
+        assert Break(offset=AMBIGUOUS).offset == timedelta(hours=-25)
+
+        test_domain.register(Break)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Break(offset=AMBIGUOUS)
+        assert exc.value.messages == {"offset": [MESSAGE]}
+
+
+class TestAFieldThatSkipsTheCheck:
+    def test_a_field_of_a_pydantic_model(self):
+        class Break(OutsideModel, ValueObject):
+            pass
+
+        assert Break(offset=AMBIGUOUS).offset == timedelta(hours=-25)
+
+    def test_a_late_name_on_a_plain_mixin(self, test_domain, define_late_duration):
+        class LateMixin:
+            offset: "LateDuration"  # noqa: F821
+
+        class Break(LateMixin, ValueObject):
+            pass
+
+        define_late_duration()
+        test_domain.register(Break)
+        test_domain.init(traverse=False)
+
+        assert Break(offset=AMBIGUOUS).offset == timedelta(hours=-25)
+
+
+class TestUpdateAll:
+    @pytest.fixture
+    def dao(self, test_domain):
+        repo = test_domain.repository_for(Shift)
+        repo.add(Shift(id="s-1", offset=HOUR))
+        return repo._dao
+
+    @pytest.mark.parametrize("name", SHAPES)
+    def test_the_text_is_refused_and_no_row_changes(self, dao, name):
+        before = dao.get("s-1").to_dict()
+
+        with pytest.raises(ValidationError) as exc:
+            dao.update_all(Q(id="s-1"), {name: SHAPES[name](AMBIGUOUS)})
+        assert exc.value.messages == {name: [MESSAGE]}
+
+        with pytest.raises(ValidationError) as exc:
+            dao.claim(Q(id="s-1"), {name: SHAPES[name](AMBIGUOUS)}, limit=1)
+        assert exc.value.messages == {name: [MESSAGE]}
+
+        assert dao.get("s-1").to_dict() == before
+
+    @pytest.mark.parametrize("name", SHAPES)
+    def test_a_timedelta_is_written(self, dao, name):
+        assert dao.update_all(Q(id="s-1"), {name: SHAPES[name](LATE)}) == 1
+
+        assert getattr(dao.get("s-1"), name) == SHAPES[name](LATE)
+
+    def test_the_iso_8601_text_is_written(self, dao):
+        assert dao.update_all(Q(id="s-1"), {"offset": "-PT23H"}) == 1
+
+        assert dao.get("s-1").offset == LATE
 
 
 class TestDeclarations:

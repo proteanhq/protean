@@ -1,4 +1,7 @@
-"""The rule that a ``datetime.time`` field holds a time with no ``tzinfo``, for fields, filters and updates."""
+"""The rule that a ``datetime.time`` field holds a time with no ``tzinfo``, for fields, filters and updates.
+
+An update also refuses the text that a ``datetime.timedelta`` field refuses.
+"""
 
 import functools
 import numbers
@@ -21,6 +24,7 @@ from protean.fields.resolved import (
     serialize_custom_value,
     whole_collection_value,
 )
+from protean.fields.timedelta_text import refuse_ambiguous_timedelta
 
 _TIME_ADAPTER: TypeAdapter[time] = TypeAdapter(time)
 
@@ -95,13 +99,14 @@ def validator_that_applies(
     return None
 
 
-def _validator_of(field_obj: Any) -> BeforeValidator | None:
+def _applies(field_obj: Any, reader: Callable[[Any], Any]) -> bool:
+    """Return whether the field, or the field of an embedded value object, reads its input with ``reader``."""
     # The shadow attribute of an embedded value object's field holds that field.
     source = getattr(field_obj, "field_obj", field_obj)
     # Protean's own ``_version`` field has no ``FieldInfo``.
     if not isinstance(source, ResolvedField) or source._field_info is None:
-        return None
-    return naive_time_validator(source._field_info)
+        return False
+    return validator_that_applies(source._field_info, reader) is not None
 
 
 def refuse_aware_time(field_obj: Any, name: str, value: Any) -> None:
@@ -109,7 +114,7 @@ def refuse_aware_time(field_obj: Any, name: str, value: Any) -> None:
 
     The error names ``name``.
     """
-    if _validator_of(field_obj) is not None and _has_aware_time(value):
+    if _applies(field_obj, read_naive_time) and _has_aware_time(value):
         raise ValidationError({name: [AWARE_TIME_MESSAGE]})
 
 
@@ -136,17 +141,23 @@ def stored_update_value(field_obj: Any, name: str, value: Any) -> Any:
 
     Raises:
         ValidationError: The field refuses an aware ``time``, and the value is
-            or holds an aware ``time``, text with a UTC offset or a number. The
-            error names ``name``.
+            or holds an aware ``time``, text with a UTC offset or a number. Or
+            the field refuses ``timedelta`` text with two readings, and the value
+            is or holds such text. The error names ``name``.
+        OverflowError: The value for a ``timedelta`` field is or holds text with a
+            negative day count, and its duration is outside the range of
+            ``timedelta``.
         IncorrectUsageError: The field's serializer returns a value that does
             not fit its return annotation.
     """
-    if _validator_of(field_obj) is None:
+    readers = (read_naive_time, refuse_ambiguous_timedelta)
+    read = next((reader for reader in readers if _applies(field_obj, reader)), None)
+    if read is None:
         return _stored_form_of_update(field_obj, value)
     try:
         # The items are read first, because a set is stored in the sorted order
         # of its times.
-        return _stored_form_of_update(field_obj, _read_times(value))
+        return _stored_form_of_update(field_obj, _read_leaves(read, value))
     except PydanticCustomError as exc:
         raise ValidationError({name: [exc.message()]}) from exc
 
@@ -164,8 +175,8 @@ def _stored_form_of_update(field_obj: Any, value: Any) -> Any:
     return serialize_custom_value(field_obj, value)
 
 
-def _read_times(value: Any) -> Any:
-    """Return ``value`` with each ``time`` in it read by ``read_naive_time``, whatever the shape of the field.
+def _read_leaves(read: Callable[[Any], Any], value: Any) -> Any:
+    """Return ``value`` with ``read`` applied to each value inside it, whatever the shape of the field.
 
     A mapping comes back as a ``dict``, and an iterable other than a tuple, a set
     or text comes back as a list.
@@ -175,14 +186,14 @@ def _read_times(value: Any) -> Any:
     if isinstance(value, Enum):
         value = value.value
     if isinstance(value, Mapping):
-        return {key: _read_times(item) for key, item in value.items()}
+        return {key: _read_leaves(read, item) for key, item in value.items()}
     if isinstance(value, tuple):
-        return tuple(_read_times(item) for item in value)
+        return tuple(_read_leaves(read, item) for item in value)
     if isinstance(value, (set, frozenset)):
-        return {_read_times(item) for item in value}
+        return {_read_leaves(read, item) for item in value}
     if _holds_items(value):
-        return [_read_times(item) for item in value]
-    return read_naive_time(value)
+        return [_read_leaves(read, item) for item in value]
+    return read(value)
 
 
 def _has_aware_time(value: Any) -> bool:
