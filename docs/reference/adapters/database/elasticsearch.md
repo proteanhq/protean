@@ -197,7 +197,7 @@ a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
   text `1E+40000`.
 
 Documents saved before 0.19 hold JSON numbers.
-[Save them again](../../migration/v0-19.md#elasticsearch-stores-a-decimal-as-exact-text)
+[Save them again](../../../guides/migration/v0-19.md#elasticsearch-stores-a-decimal-as-exact-text)
 so that filters find them.
 
 !!! warning "Existing indexes"
@@ -214,10 +214,10 @@ so that filters find them.
     An existing index does not get the `wildcard` sub-field of a list or set
     field either. Until you recreate the index and reindex the data, `contains`
     can miss an item, and a save can fail. See
-    [the 0.19 migration guide](../../migration/v0-19.md#contains-on-a-list-field-takes-a-list).
+    [the 0.19 migration guide](../../../guides/migration/v0-19.md#contains-on-a-list-field-takes-a-list).
 
     For an index with a `timedelta` or set field that Protean 0.18 created, see the
-    [0.19 migration guide](../../migration/v0-19.md#time-timedelta-and-set-fields-get-columns-of-their-own-type).
+    [0.19 migration guide](../../../guides/migration/v0-19.md#time-timedelta-and-set-fields-get-columns-of-their-own-type).
 
 If you need full-text search with analyzers, define a custom Elasticsearch
 Model (see below).

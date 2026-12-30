@@ -154,11 +154,7 @@ ADR_0029 = (
     / "0029-runtime-dependency-boundary-and-extras.md"
 )
 MIGRATION_V0_18 = (
-    Path(__file__).resolve().parents[1]
-    / "docs"
-    / "reference"
-    / "migration"
-    / "v0-18.md"
+    Path(__file__).resolve().parents[1] / "docs" / "guides" / "migration" / "v0-18.md"
 )
 
 

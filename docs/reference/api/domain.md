@@ -1,0 +1,22 @@
+# Domain
+
+The central registry object. Create one per bounded context to register all
+domain elements, load configuration, and initialize and shut down
+infrastructure adapters.
+
+See [Compose a Domain](../../guides/compose-a-domain/index.md) for a practical guide.
+
+::: protean.domain.Domain
+    options:
+      show_root_heading: false
+      members:
+        - __init__
+        - init
+        - domain_context
+        - has_outbox
+        - camel_case_name
+        - normalized_name
+        - register
+        - close
+        - process
+      filters: []

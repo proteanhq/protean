@@ -9,7 +9,7 @@ from tests.support.anchors import anchors, rendered_ids, slug
 
 REPO = Path(__file__).resolve().parents[1]
 FRAGMENTS = REPO / "changes"
-MIGRATION_DIR = REPO / "docs" / "reference" / "migration"
+MIGRATION_DIR = REPO / "docs" / "guides" / "migration"
 
 VALID_CATEGORIES = {
     "added",
@@ -28,7 +28,7 @@ _DECLARES_BREAK = re.compile(
 )
 # A `**Migration:**` link names one guide on the docs site and one anchor in it.
 _GUIDE_URL = re.compile(
-    r"https://docs\.proteanhq\.com/reference/migration/(v0-\d+)/#([^#\s]+)"
+    r"https://docs\.proteanhq\.com/guides/migration/(v0-\d+)/#([^#\s]+)"
 )
 # The link text may hold one level of brackets, as in ``[`dict[str, int]` keys]``.
 _MIGRATION_LINK = re.compile(
@@ -151,7 +151,7 @@ class TestDeclaredBreaksReachTheMigrationGuide:
             "These fragments declare a breaking change but do not point at the "
             "migration row or section that tells a user what to do. Add a line:\n"
             "    **Migration:** [Section title](https://docs.proteanhq.com/"
-            "reference/migration/v0-NN/#row-or-section-anchor)\n"
+            "guides/migration/v0-NN/#row-or-section-anchor)\n"
             f"Missing: {missing}"
         )
 
@@ -201,11 +201,11 @@ class TestDeclaredBreaksReachTheMigrationGuide:
 @pytest.mark.parametrize(
     "url",
     [
-        "https://example.com/reference/migration/v0-19/#who-is-affected",
-        "https://docs.proteanhq.com/reference/migration/v0-19-notes/#who-is-affected",
+        "https://example.com/guides/migration/v0-19/#who-is-affected",
+        "https://docs.proteanhq.com/guides/migration/v0-19-notes/#who-is-affected",
         "https://docs.proteanhq.com/guides/v0-19/#who-is-affected",
-        "https://docs.proteanhq.com/reference/migration/v0-19/?q=#x#who-is-affected",
-        "https://docs.proteanhq.com/reference/migration/v0-19/",
+        "https://docs.proteanhq.com/guides/migration/v0-19/?q=#x#who-is-affected",
+        "https://docs.proteanhq.com/guides/migration/v0-19/",
     ],
 )
 def test_a_link_outside_a_guide_anchor_is_refused(url):

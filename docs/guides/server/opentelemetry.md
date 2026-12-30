@@ -455,5 +455,5 @@ Spans and metrics are printed to stdout.
   exception handlers
 - [Engine Architecture](../../concepts/async-processing/engine.md): How the
   engine manages subscriptions and lifecycle
-- [Adding telemetry](../../community/contributing/telemetry.md):
+- [Adding telemetry](../../project/contributing/telemetry.md):
   Conventions for a contributor who adds a span or a metric

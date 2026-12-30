@@ -6,7 +6,7 @@
 # untested (or under-asserted) code path. This script mutates a target module,
 # runs a FAST subset of its unit tests against each mutant, and reports the ones
 # that survive so they can be turned into tests. Run it as a repeatable
-# (quarterly) pass; see docs/community/contributing/mutation-testing.md.
+# (quarterly) pass; see docs/project/contributing/mutation-testing.md.
 #
 # Environment: runs in a DEDICATED Python 3.12 environment at .venv-mutation, not
 # the project .venv. Python 3.14 is too bleeding-edge for reliable mutation

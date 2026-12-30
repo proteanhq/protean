@@ -47,7 +47,7 @@ replace = '__version__ = "{new_version}"'
 filename = "src/protean/template/domain_template/pyproject.toml.jinja"
 
 [[tool.bumpversion.files]]
-filename = "docs/guides/getting-started/installation.md"
+filename = "docs/tutorials/installation.md"
 
 # The MCP registry manifest. Both version references are the framework version;
 # anchoring on `"version": "..."` skips the schema URL's date, which is not a

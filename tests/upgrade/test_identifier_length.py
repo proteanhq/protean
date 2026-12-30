@@ -18,7 +18,7 @@ RULES = ROLES.parent / "report_rules"
 CODE = "IDENTIFIER_NEEDS_MAX_LENGTH"
 OLD = "OLD_FIELD_FUNCTION"
 GUIDE = (
-    "https://docs.proteanhq.com/reference/migration/v0-19/"
+    "https://docs.proteanhq.com/guides/migration/v0-19/"
     "#a-key-str-field-needs-a-max_length"
 )
 HEAD = """

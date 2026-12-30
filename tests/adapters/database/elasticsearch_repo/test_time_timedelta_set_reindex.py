@@ -12,7 +12,7 @@ from tests.shared import provider_adapter
 pytestmark = pytest.mark.elasticsearch
 
 MIGRATION_GUIDE = (
-    pathlib.Path(__file__).parents[4] / "docs" / "reference" / "migration" / "v0-19.md"
+    pathlib.Path(__file__).parents[4] / "docs" / "guides" / "migration" / "v0-19.md"
 )
 
 CREATE_COPY = '{"mappings": {"dynamic": false}}'

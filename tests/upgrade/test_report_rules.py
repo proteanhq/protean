@@ -16,7 +16,7 @@ from protean.upgrade_rewrite.findings import TITLES
 from tests.support.upgrade_roles import ROLES, upgrade
 
 RULES = ROLES.parent / "report_rules"
-GUIDE = "https://docs.proteanhq.com/reference/migration/v0-19/#"
+GUIDE = "https://docs.proteanhq.com/guides/migration/v0-19/#"
 RULE_TITLES = {
     "INCREMENT_REMOVED": "Database-assigned identifier",
     "DEFAULTS_HOOK_REMOVED": "`defaults` method that Protean no longer calls",

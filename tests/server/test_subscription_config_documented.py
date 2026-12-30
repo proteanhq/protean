@@ -129,7 +129,7 @@ def _documented_toml() -> list[tuple[str, str]]:
     ]
     for path in sorted(DOCS.rglob("*.md")):
         name = str(path.relative_to(DOCS.parent))
-        if name.startswith(("docs/reference/migration/", "docs/adr/")):
+        if name.startswith(("docs/guides/migration/", "docs/adr/")):
             continue
         blocks = re.findall(
             r"^( *)```toml[^\n]*\n(.*?)^\1```",

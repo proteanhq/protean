@@ -569,9 +569,9 @@ def test_conformance_section_shows_the_cli_command_and_the_source_checkout():
     ("listing", "link"),
     [
         ("mkdocs.yml", "guides/write-an-adapter/database.md"),
-        ("docs/contents.md", "(./guides/write-an-adapter/database.md)"),
+        ("docs/overview/contents.md", "(../guides/write-an-adapter/database.md)"),
         ("docs/guides/write-an-adapter/index.md", "(database.md)"),
-        ("docs/how-do-i.md", "(./guides/write-an-adapter/database.md)"),
+        ("docs/guides/how-do-i.md", "(./write-an-adapter/database.md)"),
     ],
 )
 def test_listing_links_to_the_guide(listing, link):
@@ -581,14 +581,17 @@ def test_listing_links_to_the_guide(listing, link):
 @pytest.mark.parametrize(
     ("page", "link"),
     [
-        ("docs/api/ports/database.md", "(../../guides/write-an-adapter/database.md)"),
         (
-            "docs/reference/migration/v0-19.md",
-            "(../../guides/write-an-adapter/database.md#declare-capabilities)",
+            "docs/reference/api/ports/database.md",
+            "(../../../guides/write-an-adapter/database.md)",
         ),
         (
-            "docs/reference/migration/v0-19.md",
-            "(../../guides/write-an-adapter/event-store.md)",
+            "docs/guides/migration/v0-19.md",
+            "(../write-an-adapter/database.md#declare-capabilities)",
+        ),
+        (
+            "docs/guides/migration/v0-19.md",
+            "(../write-an-adapter/event-store.md)",
         ),
     ],
 )

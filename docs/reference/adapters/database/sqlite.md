@@ -80,7 +80,7 @@ for writes and filter comparisons. Protean reads a naive value as UTC. A load
 returns a UTC-aware `datetime`. A filter value in any offset then matches the
 same instant. Rows written before 0.18.1 hold the wall-clock time
 they were saved with; see
-[Datetimes are compared and stored as UTC](../../migration/v0-18.md#datetimes-are-compared-and-stored-as-utc)
+[Datetimes are compared and stored as UTC](../../../guides/migration/v0-18.md#datetimes-are-compared-and-stored-as-utc)
 to convert them.
 
 ## Decimals
@@ -139,7 +139,7 @@ rebuilds the whole database. Examples:
 ### Existing tables
 
 A table created before 0.19 keeps its `NUMERIC` column until you
-[convert it](../../migration/v0-19.md#sqlite-stores-a-decimal-as-exact-text).
+[convert it](../../../guides/migration/v0-19.md#sqlite-stores-a-decimal-as-exact-text).
 
 ## Indexes
 

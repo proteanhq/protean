@@ -360,7 +360,7 @@ therefore published in commit order.
 The outbox can still publish events out of that order in four cases: a retried
 row, a second worker, host clocks that disagree or step back, and the
 `DATETIME` rounding (about 3 ms) of a SQL Server outbox table created before
-0.19 and [not converted](migration/v0-19.md#sql-server-stores-datetime-as-datetime2).
+0.19 and [not converted](../guides/migration/v0-19.md#sql-server-stores-datetime-as-datetime2).
 End-to-end FIFO through the outbox is therefore not promised.
 
 A category partitioned with
@@ -496,7 +496,7 @@ not part of CI.
 
 ## Related reading
 
-- [Applicability charter](applicability.md): Whether Protean fits your system at
+- [Applicability charter](../overview/applicability.md): Whether Protean fits your system at
   all, before you weigh this contract.
 - [Versioning policy](versioning-policy.md): A weakened guarantee here is a
   breaking change; this is how such changes are handled.

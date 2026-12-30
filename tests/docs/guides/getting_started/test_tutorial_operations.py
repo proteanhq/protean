@@ -31,7 +31,7 @@ from tests.docs.support import (
 
 pytestmark = pytest.mark.no_test_domain
 
-TUTORIAL_DOCS = REPO_ROOT / "docs" / "guides" / "getting-started" / "tutorial"
+TUTORIAL_DOCS = REPO_ROOT / "docs" / "tutorials" / "bookshelf"
 TUTORIAL_SRC = DOCS_SRC / "guides" / "getting-started" / "tutorial"
 
 runner = CliRunner()

@@ -110,8 +110,8 @@ can hurt the project as it matures.
 Protean is designed for **progressive evolution**:
 
 - **Start with an aggregate, then commands and handlers**: The
-  [quickstart](../../guides/getting-started/quickstart.md) and the
-  [tutorial](../../guides/getting-started/tutorial/index.md) follow this
+  [quickstart](../../tutorials/quickstart.md) and the
+  [tutorial](../../tutorials/bookshelf/index.md) follow this
   order. An application that needs no commands can call its aggregates from
   application services instead.
 - **Add projections when reads need their own model**: Introduce projections

@@ -20,9 +20,9 @@ caches and event stores.
 Each aggregate can use CQRS or event sourcing on its own, so you add them
 where you need them.
 
-[Quickstart](./guides/getting-started/quickstart.md){ .md-button .md-button--primary }
-[Why Protean?](./why-protean.md){ .md-button }
-[How Do I...?](./how-do-i.md){ .md-button }
+[Quickstart](./tutorials/quickstart.md){ .md-button .md-button--primary }
+[Why Protean?](./overview/why-protean.md){ .md-button }
+[How Do I...?](./guides/how-do-i.md){ .md-button }
 
 [![Python](https://img.shields.io/pypi/pyversions/protean?label=Python)](https://github.com/proteanhq/protean/)
 [![Release](https://img.shields.io/pypi/v/protean?label=Release)](https://pypi.org/project/protean/)
@@ -48,7 +48,7 @@ handler receives the `PublishPost` command, creates the post and saves it.
 6. :material-cog-outline: **Command handler**: Receives the command, creates the aggregate and saves it.
 7. :material-database-outline: **Repository**: Adds and loads aggregates on whichever database the domain is configured with.
 
-The [quickstart](./guides/getting-started/quickstart.md) builds this domain,
+The [quickstart](./tutorials/quickstart.md) builds this domain,
 adds an event handler and a read-optimized projection, and runs it in memory.
 
 ---
@@ -61,16 +61,16 @@ adds an event handler and a read-optimized projection, and runs it in memory.
 
     ---
 
-    1. [Install Protean](./guides/getting-started/installation.md).
-    2. Save and load a first aggregate in [Hello, Protean!](./guides/getting-started/hello.md).
-    3. Build a domain with commands and handlers in the [quickstart](./guides/getting-started/quickstart.md).
-    4. Work through the [Bookshelf tutorial](./guides/getting-started/tutorial/index.md).
+    1. [Install Protean](./tutorials/installation.md).
+    2. Save and load a first aggregate in [Hello, Protean!](./tutorials/hello.md).
+    3. Build a domain with commands and handlers in the [quickstart](./tutorials/quickstart.md).
+    4. Work through the [Bookshelf tutorial](./tutorials/bookshelf/index.md).
 
 -   __:material-swap-horizontal: Coming from another framework__
 
     ---
 
-    [Comparisons](./concepts/comparisons.md) sets Protean beside FastAPI with
+    [Comparisons](./overview/comparisons.md) sets Protean beside FastAPI with
     SQLAlchemy, Django, the `eventsourcing` library, KurrentDB, Axon and
     Marten.
     [Choose a path](./guides/pathways/index.md) lists the Protean elements
@@ -95,7 +95,7 @@ adds an event handler and a read-optimized projection, and runs it in memory.
 ## Is Protean ready for my project?
 
 Protean is under the [Apache License 2.0](https://github.com/proteanhq/protean/blob/main/LICENSE).
-It is pre-1.0 and has [one maintainer](community/index.md#maintenance-and-support).
+It is pre-1.0 and has [one maintainer](project/index.md#maintenance-and-support).
 
 A deprecated Stable API keeps working, with a warning, for at least two minor
 releases: an API deprecated in 0.N still works in 0.N+1 and is removed in 0.N+2
@@ -108,7 +108,7 @@ The [versioning policy](./reference/versioning-policy.md) states the full
 contract. The [stable surface](./reference/stable-surface.md) lists the names
 it covers.
 
-The [applicability charter](./reference/applicability.md) describes the
+The [applicability charter](./overview/applicability.md) describes the
 systems Protean is built for and the systems it does not suit.
 
 ---
@@ -120,25 +120,25 @@ systems Protean is built for and the systems it does not suit.
 - **Model-checked protocols**: Four protocols have TLA+ specifications in the
   repository. [How the guarantees are checked](./reference/guarantees.md#how-the-guarantees-are-checked)
   names them and says what the model checker covers.
-- **CI database matrix**: The [test matrix](./community/quality.md#test-matrix)
+- **CI database matrix**: The [test matrix](./overview/quality.md#test-matrix)
   lists the databases, brokers and Python versions that CI runs, and when.
-- **Coverage floor**: The [pipeline steps](./community/quality.md#pipeline-steps)
+- **Coverage floor**: The [pipeline steps](./overview/quality.md#pipeline-steps)
   give the coverage that CI requires of each pull request and of `main`.
 
 ---
 
 ## Documentation map
 
-- [Getting started](./guides/getting-started/installation.md): Installation,
-  [Hello, Protean!](./guides/getting-started/hello.md), the
-  [quickstart](./guides/getting-started/quickstart.md), the
-  [Bookshelf tutorial](./guides/getting-started/tutorial/index.md), and the
-  [Fidelis tutorial](./guides/getting-started/es-tutorial/index.md), which
+- [Getting started](./tutorials/installation.md): Installation,
+  [Hello, Protean!](./tutorials/hello.md), the
+  [quickstart](./tutorials/quickstart.md), the
+  [Bookshelf tutorial](./tutorials/bookshelf/index.md), and the
+  [Fidelis tutorial](./tutorials/fidelis/index.md), which
   builds an event-sourced banking ledger.
 - [Guides](./guides/index.md): How to define a domain, add business rules,
   change state through commands and handlers, react to events, and run in
   production.
-- [How Do I...?](./how-do-i.md): A task index that links each task to its
+- [How Do I...?](./guides/how-do-i.md): A task index that links each task to its
   guide.
 - [Testing](./guides/testing/index.md): Pytest fixtures, from in-memory
   domain model tests to integration tests against real databases.
@@ -152,9 +152,9 @@ systems Protean is built for and the systems it does not suit.
   in `domain.toml`, [adapters](./reference/adapters/index.md), the
   [server](./reference/server/index.md), the
   [CLI](./reference/cli/index.md) and fields.
-- [Migration guides](./reference/migration/index.md): The required changes
+- [Migration guides](./guides/migration/index.md): The required changes
   and behaviour differences in each release.
-- [Glossary](./glossary.md): The terms these pages use.
-- [Contents](./contents.md): Every page, with a one-line description.
-- [Community](./community/index.md): Where to ask questions, report a
+- [Glossary](./reference/glossary.md): The terms these pages use.
+- [Contents](./overview/contents.md): Most pages, with a one-line description.
+- [Community](./project/index.md): Where to ask questions, report a
   problem, or contribute.

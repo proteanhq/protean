@@ -394,7 +394,7 @@ def _text_id_finding(name: str, table: str) -> UpgradeFinding:
         ),
         remediation=(
             "Stop the server and convert the column with the statements in "
-            "https://docs.proteanhq.com/reference/migration/v0-19/"
+            "https://docs.proteanhq.com/guides/migration/v0-19/"
             "#convert-the-id-columns."
         ),
         element=f"databases.{name}",

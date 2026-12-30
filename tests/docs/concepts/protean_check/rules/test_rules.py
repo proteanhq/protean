@@ -188,7 +188,7 @@ def test_the_mismatch_page_quotes_the_messages_of_its_example():
         "concepts/protean-check/rules/value-object-entity-mismatch/001/domain.py"
     )
     page = DOCS_SRC.parent.joinpath(
-        "docs/concepts/protean-check/rules/value-object-entity-mismatch.md"
+        "docs/reference/check-rules/value-object-entity-mismatch.md"
     ).read_text(encoding="utf-8")
     handler = example.PlaceOrderHandler
 

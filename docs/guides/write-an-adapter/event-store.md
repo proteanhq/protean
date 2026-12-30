@@ -42,7 +42,7 @@ The constructor takes `(name, domain, config)`, where `config` is the
 constructor does not store them, so the adapter sets `name`, `domain` and
 `config` itself.
 
-The [`EventStorePort` reference](../../api/ports/event-store.md) lists each
+The [`EventStorePort` reference](../../reference/api/ports/event-store.md) lists each
 member's signature and what it returns or raises.
 
 ## Declare capabilities

@@ -16,7 +16,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Change | Classification |
 |--------|---------------|
 | Add optional field (or with default) | Safe, unless it moves an event's Protobuf field number (see the `field_number_changed` row). The Avro verdict is not `BACKWARD` when the field's [Avro schema has no default](../cli/schema.md#optional-fields), unless an upcaster covers the version bump of its event. |
-| Add a `timestamp()` or `auto()` field to a [saved element](#stored-names) | Safe (`optional_field_added`). A load raises `ValidationError` for each stored row with no value in the field, so [fill the column](../migration/v0-19.md#correct-the-stored-data) with a data migration. |
+| Add a `timestamp()` or `auto()` field to a [saved element](#stored-names) | Safe (`optional_field_added`). A load raises `ValidationError` for each stored row with no value in the field, so [fill the column](../../guides/migration/v0-19.md#correct-the-stored-data) with a data migration. |
 | Add required field without default | **Breaking** |
 | Remove field from any persisted element | **Breaking** |
 | Remove a field deprecated past its removal version | Safe (expected removal), unless it moves an event's Protobuf field number (see the `field_number_changed` row) |
@@ -371,7 +371,7 @@ applies these rules:
   It also happens for the `min_length` of 1 on an annotated field such as
   `note: str` or `tags: list[str]`, and on a required string of a fact event.
   Since 0.19, such an annotated field
-  [refuses an empty value](../migration/v0-19.md#a-str-or-collection-field-refuses-an-empty-value),
+  [refuses an empty value](../../guides/migration/v0-19.md#a-str-or-collection-field-refuses-an-empty-value),
   so correct stored empty values first. Then regenerate the baseline to clear
   these entries.
 - An older IR records the `id` of a value object built with

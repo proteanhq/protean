@@ -34,7 +34,7 @@ Import it from `protean.integrations.pytest`:
 --8<-- "guides/testing/fixtures-and-patterns/minimal/conftest.py:import"
 ```
 
-[`DomainFixture`](../../api/testing.md#domainfixture) has three methods:
+[`DomainFixture`](../../reference/api/testing.md#domainfixture) has three methods:
 `setup()`, `teardown()` and `domain_context()`. The API page describes each one.
 
 !!! warning "`teardown()` drops the tables of the configured database"

@@ -8,7 +8,7 @@
 -#}
 {% extends "base.html" %}
 
-{#- The nav puts index.md inside the "Protean" section, so MkDocs does not
+{#- The nav puts index.md inside the "Overview" section, so MkDocs does not
     mark it as the homepage and Material would title it "Index - Protean". -#}
 {% if page and page.file.src_uri == "index.md" %}
   {% set pt_title = config.site_name %}

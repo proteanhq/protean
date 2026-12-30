@@ -332,10 +332,10 @@ def test_conformance_section_shows_the_cli_command_and_the_source_checkout():
     ("listing", "link"),
     [
         ("mkdocs.yml", "guides/write-an-adapter/broker.md"),
-        ("docs/contents.md", "(./guides/write-an-adapter/broker.md)"),
+        ("docs/overview/contents.md", "(../guides/write-an-adapter/broker.md)"),
         ("docs/guides/index.md", "(./write-an-adapter/broker.md)"),
         ("docs/guides/write-an-adapter/index.md", "(broker.md)"),
-        ("docs/how-do-i.md", "(./guides/write-an-adapter/broker.md)"),
+        ("docs/guides/how-do-i.md", "(./write-an-adapter/broker.md)"),
     ],
 )
 def test_listing_links_to_the_guide(listing, link):

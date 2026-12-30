@@ -483,7 +483,7 @@ Value object `OrderItemPayload` does not declare field `gift_note` of `OrderItem
 ```
 
 Add `gift_note: str | None = None` to `OrderItemPayload` to clear the finding.
-[`VALUE_OBJECT_ENTITY_MISMATCH`](../../concepts/protean-check/rules/value-object-entity-mismatch.md)
+[`VALUE_OBJECT_ENTITY_MISMATCH`](../../reference/check-rules/value-object-entity-mismatch.md)
 lists the options the rule compares and the calls it reads.
 
 ### Fact events {#fact-event-refactoring}

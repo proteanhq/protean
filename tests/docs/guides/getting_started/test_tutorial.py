@@ -477,9 +477,7 @@ class TestTutorialCh08(_TutorialBase):
 @functools.cache
 def _domain_toml(page: str) -> str:
     """Return the source of the one TOML block on a tutorial page."""
-    text = (DOCS / "guides" / "getting-started" / "tutorial" / page).read_text(
-        encoding="utf-8"
-    )
+    text = (DOCS / "tutorials" / "bookshelf" / page).read_text(encoding="utf-8")
     [block] = extract_toml_blocks(text)
     return block.source
 
@@ -1343,7 +1341,7 @@ class TestTutorialCh15InThePackage:
         with (package / "projections.py").open("a", encoding="utf-8") as file:
             file.write(_snippet("ch15", "projection"))
 
-        page = (DOCS / "guides/getting-started/tutorial/15-fact-events.md").read_text(
+        page = (DOCS / "tutorials/bookshelf/15-fact-events.md").read_text(
             encoding="utf-8"
         )
         [import_line] = re.findall(

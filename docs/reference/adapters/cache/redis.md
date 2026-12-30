@@ -98,7 +98,7 @@ them. `get_ttl` returns the seconds left as a float, so right after
 
 `RedisCache` is the adapter inside the service. It implements `CachePort`,
 `CacheTTLPort` and `CachePatternPort`, described in the
-[cache port API reference](../../../api/ports/cache.md).
+[cache port API reference](../../api/ports/cache.md).
 
 ## Limitations
 

@@ -402,7 +402,7 @@ built in. Items that do not compare with each other are sorted by their
 loads the list back as a `set`.
 
 To convert a column that Protean 0.18 created, see the
-[0.19 migration guide](../migration/v0-19.md#time-timedelta-and-set-fields-get-columns-of-their-own-type).
+[0.19 migration guide](../../guides/migration/v0-19.md#time-timedelta-and-set-fields-get-columns-of-their-own-type).
 
 An `exact` filter on the field takes a set, a list or a tuple. An `in` filter
 takes a list of them, such as `[{"a", "b"}, {"c"}]`. Both ignore the order of

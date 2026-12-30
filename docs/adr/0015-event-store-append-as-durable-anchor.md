@@ -234,4 +234,4 @@ is the change that stops the event store from missing committed events.
 
 - In 0.19 the event store's `append` moved to the `EventStore` service, so the
   call in Context is now `current_domain.event_store.append(event)`. See the
-  [0.19 migration guide](../reference/migration/v0-19.md#eventstore-moved-to-proteaninfra).
+  [0.19 migration guide](../guides/migration/v0-19.md#eventstore-moved-to-proteaninfra).

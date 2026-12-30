@@ -203,7 +203,7 @@ end.
 **The tutorials build complete applications.** If you want to see each
 approach in a complete application context:
 
-- [CQRS Tutorial](../getting-started/tutorial/index.md): 22 chapters
+- [CQRS Tutorial](../../tutorials/bookshelf/index.md): 22 chapters
   building a bookshelf app with commands, command handlers and projections
-- [Event Sourcing Tutorial](../getting-started/es-tutorial/index.md): 22
+- [Event Sourcing Tutorial](../../tutorials/fidelis/index.md): 22
   chapters building a banking app with full event sourcing

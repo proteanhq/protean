@@ -99,7 +99,7 @@ also skips an aggregate whose invariant raises an error other than
 `ValidationError`, and the warning then holds the traceback.
 
 To fix an aggregate whose events leave a required field unset, see
-[the migration guide](../../reference/migration/v0-19.md#an-event-sourced-rebuild-checks-the-state-after-the-last-event).
+[the migration guide](../migration/v0-19.md#an-event-sourced-rebuild-checks-the-state-after-the-last-event).
 
 ---
 

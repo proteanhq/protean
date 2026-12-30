@@ -203,7 +203,7 @@ Boolean element options are bare predicates (`event_sourced`, `fact_events`,
 !!! note "Removed: `is_event_sourced`"
     0.19.0 removed the `is_event_sourced` alias. Passing `is_event_sourced`
     raises `ConfigurationError`, so use `event_sourced`. See
-    [Migrating to 0.19](../migration/v0-19.md#apis-deprecated-for-removal-in-0190-are-removed).
+    [Migrating to 0.19](../../guides/migration/v0-19.md#apis-deprecated-for-removal-in-0190-are-removed).
 
 Guide: [Aggregates](../../guides/domain-definition/aggregates.md) ·
 [Declaring Indexes](../../guides/domain-definition/indexes.md)

@@ -55,7 +55,7 @@ behavior on their own.
 ## Domain fixtures
 
 The plugin defines no domain fixture. Application tests build the domain
-lifecycle with [`DomainFixture`](../../api/testing.md#domainfixture).
+lifecycle with [`DomainFixture`](../api/testing.md#domainfixture).
 The `test_domain` fixture of the deprecated `adapter_conformance` plugin is
 described in [Adapter Conformance Testing](./conformance.md#pytest-plugin).
 
@@ -92,5 +92,5 @@ in-memory adapter). See
 
 Protean's contributors use the `protean test` CLI command to run Protean's own
 test suite across adapter configurations. It is not intended for user
-applications. See [Testing Protean](../../community/contributing/testing.md)
+applications. See [Testing Protean](../../project/contributing/testing.md)
 for details.

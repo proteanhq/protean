@@ -58,7 +58,7 @@ table. The Protocol's constructor does not store them, so the adapter sets
 `Domain.init()` builds a new broker only when the configuration differs from
 the one the adapter holds.
 
-The [`BrokerPort` reference](../../api/ports/broker.md) lists each member's
+The [`BrokerPort` reference](../../reference/api/ports/broker.md) lists each member's
 signature and what it returns or raises.
 [Partitioning](../../reference/adapters/broker/partitioning.md) describes the
 partitioned stream consumer.

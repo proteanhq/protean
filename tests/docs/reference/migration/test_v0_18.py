@@ -576,7 +576,7 @@ class TestDatabaseModelOptionRemoved:
             assert issubclass(model, module.UserModel)
 
 
-PAGE = pathlib.Path(__file__).parents[4] / "docs/reference/migration/v0-18.md"
+PAGE = pathlib.Path(__file__).parents[4] / "docs/guides/migration/v0-18.md"
 
 # The deprecations whose removal moved off 1.0.0 in 0.18, by registry slug.
 MOVED_OFF_1_0 = (

@@ -311,7 +311,7 @@ If you are new to these patterns, these sequences build on each other:
 
 !!! note "Related how-to guides"
     Procedural guides for testing and infrastructure are in the
-    **Guides** section:
+    [How-to guides](../guides/index.md):
 
     - [Testing Guide](../guides/testing/index.md): Overview of Protean's testing strategy and tools.
     - [Using Priority Lanes](../guides/server/using-priority-lanes.md): Enable and configure priority lanes for background workloads.

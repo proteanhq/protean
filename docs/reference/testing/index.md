@@ -2,7 +2,7 @@
 
 Reference documentation for Protean's testing infrastructure.
 
-- [**Testing DSL**](../../api/testing.md): `given()` and the other helpers in
+- [**Testing DSL**](../api/testing.md): `given()` and the other helpers in
   `protean.testing`, and `DomainFixture`, which sets up a domain for tests.
 - [**Pytest Plugin**](./pytest-plugin.md): The `--protean-env` and
   `--update-snapshots` options, the registered markers, and the query-shape

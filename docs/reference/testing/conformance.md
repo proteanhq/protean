@@ -56,7 +56,7 @@ and a table
 that runs `event_store:sql` with a PostgreSQL `database_uri` as
 `--adapter-config`. `-c EVENTSTORE` runs the event-store suite on Message
 DB from its own store list. See
-[Which runs include the conformance suites](../../community/contributing/testing.md#which-runs-include-the-conformance-suites).
+[Which runs include the conformance suites](../../project/contributing/testing.md#which-runs-include-the-conformance-suites).
 
 The suites are tests, so the wheel that `pip install protean` fetches does
 not include them. Run them from a source checkout.

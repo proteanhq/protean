@@ -12,7 +12,7 @@ body:
     attributes:
       label: Page or Section
       description: Which documentation page or section is this about?
-      placeholder: "e.g., https://docs.proteanhq.com/guides/getting-started or 'Aggregate documentation'"
+      placeholder: "e.g., https://docs.proteanhq.com/tutorials/installation/ or 'Aggregate documentation'"
     validations:
       required: true
 

@@ -197,7 +197,7 @@ as an offset from 1970-01-01.
 
 A table created before 0.19 keeps its `DATETIME` columns, because Protean does
 not change an existing table. See
-[SQL Server stores `datetime` as `DATETIME2`](../../migration/v0-19.md#sql-server-stores-datetime-as-datetime2)
+[SQL Server stores `datetime` as `DATETIME2`](../../../guides/migration/v0-19.md#sql-server-stores-datetime-as-datetime2)
 for the statements that convert them.
 
 Because a `DATETIME2` column holds no UTC offset, Protean converts each value
@@ -205,7 +205,7 @@ to UTC on write and in filter comparisons. Protean reads a naive value as UTC.
 A load returns a UTC-aware `datetime`. A filter value in any offset then
 matches the same instant. Rows written before 0.18.1 hold the wall-clock time
 they were saved with; see
-[Datetimes are compared and stored as UTC](../../migration/v0-18.md#datetimes-are-compared-and-stored-as-utc)
+[Datetimes are compared and stored as UTC](../../../guides/migration/v0-18.md#datetimes-are-compared-and-stored-as-utc)
 to convert them.
 
 ## SQLAlchemy model

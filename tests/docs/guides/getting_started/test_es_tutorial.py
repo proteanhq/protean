@@ -648,9 +648,9 @@ class TestESTutorialCh09(_ESTutorialBase):
         assert run.returncode == 0, run.stderr
         assert run.stderr == ""
 
-        page = (
-            DOCS / "guides/getting-started/es-tutorial/09-transferring-funds.md"
-        ).read_text(encoding="utf-8")
+        page = (DOCS / "tutorials/fidelis/09-transferring-funds.md").read_text(
+            encoding="utf-8"
+        )
         block = page.split("$ python fidelis.py\n", 1)[1].split("```", 1)[0]
         assert run.stdout == block
 

@@ -73,7 +73,7 @@ Click's convention, which the usage class here matches. The table above applies
 once `verify` itself starts running.
 
 (These codes shifted up by one from an earlier unreleased set so that `2` is
-reserved for usage; see the [v0.18 migration note](../migration/v0-18.md#check-and-verify-machine-output-changed-shape-and-exit-codes).)
+reserved for usage; see the [v0.18 migration note](../../guides/migration/v0-18.md#check-and-verify-machine-output-changed-shape-and-exit-codes).)
 
 The check stage honours `[lint].level` (default `"warn"`), the **same** severity
 floor [`protean check`](check.md) uses: `"error"` gates on errors only, `"warn"`

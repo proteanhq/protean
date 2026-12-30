@@ -79,7 +79,7 @@ The in-memory adapters implement these same methods as no-ops or simple dictiona
 
 Protean provides `DomainFixture` (from `protean.integrations.pytest`) that encapsulates the pattern described above. `DomainFixture` initializes the domain, creates the schema, and drops the schema. After each test it clears the data in the database providers, the brokers and the event store. Caches keep their data.
 
-[`DomainFixture`](../api/testing.md#domainfixture) in the API reference describes
+[`DomainFixture`](../reference/api/testing.md#domainfixture) in the API reference describes
 each method. `teardown()` drops the tables of whatever database the test
 configuration names, so read
 [the warning in the fixtures guide](../guides/testing/fixtures-and-patterns.md#domainfixture)

@@ -92,6 +92,111 @@ plugins:
       redirect_maps:
         guides/domain-behavior/message-tracing.md: guides/observability/correlation-and-causation.md
         concepts/internals/ir-specification.md: reference/ir-specification.md
+        api/aggregate.md: reference/api/aggregate.md
+        api/database-model.md: reference/api/database-model.md
+        api/domain.md: reference/api/domain.md
+        api/entity.md: reference/api/entity.md
+        api/event-processing.md: reference/api/event-processing.md
+        api/eventing.md: reference/api/eventing.md
+        api/exceptions.md: reference/api/exceptions.md
+        api/fields/association.md: reference/api/fields/association.md
+        api/fields/containers.md: reference/api/fields/containers.md
+        api/fields/embedded.md: reference/api/fields/embedded.md
+        api/fields/index.md: reference/api/fields/index.md
+        api/fields/simple.md: reference/api/fields/simple.md
+        api/fields/spec.md: reference/api/fields/spec.md
+        api/handlers.md: reference/api/handlers.md
+        api/index.md: reference/api/index.md
+        api/messages.md: reference/api/messages.md
+        api/ports/broker.md: reference/api/ports/broker.md
+        api/ports/cache.md: reference/api/ports/cache.md
+        api/ports/database.md: reference/api/ports/database.md
+        api/ports/event-store.md: reference/api/ports/event-store.md
+        api/ports/index.md: reference/api/ports/index.md
+        api/processing.md: reference/api/processing.md
+        api/queryset.md: reference/api/queryset.md
+        api/read-models.md: reference/api/read-models.md
+        api/repository.md: reference/api/repository.md
+        api/services.md: reference/api/services.md
+        api/testing.md: reference/api/testing.md
+        api/unit-of-work.md: reference/api/unit-of-work.md
+        api/value-object.md: reference/api/value-object.md
+        community/contributing/changelog.md: project/contributing/changelog.md
+        community/contributing/docstrings.md: project/contributing/docstrings.md
+        community/contributing/mutation-testing.md: project/contributing/mutation-testing.md
+        community/contributing/setup.md: project/contributing/setup.md
+        community/contributing/telemetry.md: project/contributing/telemetry.md
+        community/contributing/testing.md: project/contributing/testing.md
+        community/index.md: project/index.md
+        community/quality.md: overview/quality.md
+        concepts/comparisons.md: overview/comparisons.md
+        concepts/protean-check/rules/adapter-call-from-domain.md: reference/check-rules/adapter-call-from-domain.md
+        concepts/protean-check/rules/enum-compared-with-raw-value.md: reference/check-rules/enum-compared-with-raw-value.md
+        concepts/protean-check/rules/unbounded-indexed-string.md: reference/check-rules/unbounded-indexed-string.md
+        concepts/protean-check/rules/unindexed-filter-path.md: reference/check-rules/unindexed-filter-path.md
+        concepts/protean-check/rules/value-object-entity-mismatch.md: reference/check-rules/value-object-entity-mismatch.md
+        contents.md: overview/contents.md
+        glossary.md: reference/glossary.md
+        guides/getting-started/es-tutorial/01-the-faithful-ledger.md: tutorials/fidelis/01-the-faithful-ledger.md
+        guides/getting-started/es-tutorial/02-deposits-and-withdrawals.md: tutorials/fidelis/02-deposits-and-withdrawals.md
+        guides/getting-started/es-tutorial/03-commands-and-pipeline.md: tutorials/fidelis/03-commands-and-pipeline.md
+        guides/getting-started/es-tutorial/04-business-rules.md: tutorials/fidelis/04-business-rules.md
+        guides/getting-started/es-tutorial/05-testing-the-ledger.md: tutorials/fidelis/05-testing-the-ledger.md
+        guides/getting-started/es-tutorial/06-account-dashboard.md: tutorials/fidelis/06-account-dashboard.md
+        guides/getting-started/es-tutorial/07-reacting-to-events.md: tutorials/fidelis/07-reacting-to-events.md
+        guides/getting-started/es-tutorial/08-going-async.md: tutorials/fidelis/08-going-async.md
+        guides/getting-started/es-tutorial/09-transferring-funds.md: tutorials/fidelis/09-transferring-funds.md
+        guides/getting-started/es-tutorial/10-entities-inside-aggregates.md: tutorials/fidelis/10-entities-inside-aggregates.md
+        guides/getting-started/es-tutorial/11-event-upcasting.md: tutorials/fidelis/11-event-upcasting.md
+        guides/getting-started/es-tutorial/12-snapshots.md: tutorials/fidelis/12-snapshots.md
+        guides/getting-started/es-tutorial/13-temporal-queries.md: tutorials/fidelis/13-temporal-queries.md
+        guides/getting-started/es-tutorial/14-connecting-outside-world.md: tutorials/fidelis/14-connecting-outside-world.md
+        guides/getting-started/es-tutorial/15-fact-events.md: tutorials/fidelis/15-fact-events.md
+        guides/getting-started/es-tutorial/16-message-tracing.md: tutorials/fidelis/16-message-tracing.md
+        guides/getting-started/es-tutorial/17-dead-letter-queues.md: tutorials/fidelis/17-dead-letter-queues.md
+        guides/getting-started/es-tutorial/18-monitoring-health.md: tutorials/fidelis/18-monitoring-health.md
+        guides/getting-started/es-tutorial/19-priority-lanes.md: tutorials/fidelis/19-priority-lanes.md
+        guides/getting-started/es-tutorial/20-rebuilding-projections.md: tutorials/fidelis/20-rebuilding-projections.md
+        guides/getting-started/es-tutorial/21-event-store-database.md: tutorials/fidelis/21-event-store-database.md
+        guides/getting-started/es-tutorial/22-the-full-picture.md: tutorials/fidelis/22-the-full-picture.md
+        guides/getting-started/es-tutorial/index.md: tutorials/fidelis/index.md
+        guides/getting-started/hello.md: tutorials/hello.md
+        guides/getting-started/installation.md: tutorials/installation.md
+        guides/getting-started/quickstart.md: tutorials/quickstart.md
+        guides/getting-started/tutorial/01-your-first-aggregate.md: tutorials/bookshelf/01-your-first-aggregate.md
+        guides/getting-started/tutorial/02-fields-and-value-objects.md: tutorials/bookshelf/02-fields-and-value-objects.md
+        guides/getting-started/tutorial/03-entities-and-associations.md: tutorials/bookshelf/03-entities-and-associations.md
+        guides/getting-started/tutorial/04-business-rules.md: tutorials/bookshelf/04-business-rules.md
+        guides/getting-started/tutorial/05-commands.md: tutorials/bookshelf/05-commands.md
+        guides/getting-started/tutorial/06-events-and-reactions.md: tutorials/bookshelf/06-events-and-reactions.md
+        guides/getting-started/tutorial/07-projections.md: tutorials/bookshelf/07-projections.md
+        guides/getting-started/tutorial/08-persistence.md: tutorials/bookshelf/08-persistence.md
+        guides/getting-started/tutorial/09-project-structure.md: tutorials/bookshelf/09-project-structure.md
+        guides/getting-started/tutorial/10-api.md: tutorials/bookshelf/10-api.md
+        guides/getting-started/tutorial/11-testing.md: tutorials/bookshelf/11-testing.md
+        guides/getting-started/tutorial/12-going-async.md: tutorials/bookshelf/12-going-async.md
+        guides/getting-started/tutorial/13-domain-services.md: tutorials/bookshelf/13-domain-services.md
+        guides/getting-started/tutorial/14-subscribers.md: tutorials/bookshelf/14-subscribers.md
+        guides/getting-started/tutorial/15-fact-events.md: tutorials/bookshelf/15-fact-events.md
+        guides/getting-started/tutorial/16-message-tracing.md: tutorials/bookshelf/16-message-tracing.md
+        guides/getting-started/tutorial/17-dead-letter-queues.md: tutorials/bookshelf/17-dead-letter-queues.md
+        guides/getting-started/tutorial/18-monitoring.md: tutorials/bookshelf/18-monitoring.md
+        guides/getting-started/tutorial/19-priority-lanes.md: tutorials/bookshelf/19-priority-lanes.md
+        guides/getting-started/tutorial/20-process-managers.md: tutorials/bookshelf/20-process-managers.md
+        guides/getting-started/tutorial/21-query-patterns.md: tutorials/bookshelf/21-query-patterns.md
+        guides/getting-started/tutorial/22-full-picture.md: tutorials/bookshelf/22-full-picture.md
+        guides/getting-started/tutorial/index.md: tutorials/bookshelf/index.md
+        how-do-i.md: guides/how-do-i.md
+        reference/applicability.md: overview/applicability.md
+        reference/migration/index.md: guides/migration/index.md
+        reference/migration/v0-15.md: guides/migration/v0-15.md
+        reference/migration/v0-16.md: guides/migration/v0-16.md
+        reference/migration/v0-17.md: guides/migration/v0-17.md
+        reference/migration/v0-18.md: guides/migration/v0-18.md
+        reference/migration/v0-19.md: guides/migration/v0-19.md
+        reference/security.md: overview/security.md
+        reference/troubleshooting.md: guides/troubleshooting.md
+        why-protean.md: overview/why-protean.md
   - llmstxt:
       full_output: llms-full.txt
       markdown_description: >-
@@ -103,12 +208,12 @@ plugins:
       # fnmatch's `*` also matches `/`, so each `<folder>/*.md` covers the
       # whole folder. The plugin skips a page that no pattern matches.
       sections:
-        Home:
+        Overview:
           - index.md
-          - why-protean.md
-          - how-do-i.md
-          - glossary.md
-        Guides:
+          - overview/*.md
+        Tutorials:
+          - tutorials/*.md
+        How-to guides:
           - guides/*.md
         Concepts:
           - concepts/*.md
@@ -116,12 +221,9 @@ plugins:
           - patterns/*.md
         Reference:
           - reference/*.md
-        Python API:
-          - api/*.md
         Project:
-          - contents.md
+          - project/*.md
           - changelog.md
-          - community/*.md
           # adr/TEMPLATE.md is excluded from the build, so a pattern that
           # matches it fails the strict build.
           - adr/README.md
@@ -190,77 +292,81 @@ markdown_extensions:
       emoji_index: !!python/name:material.extensions.emoji.twemoji
       emoji_generator: !!python/name:material.extensions.emoji.to_svg
 nav:
-  - Protean:
+  - Overview:
     - index.md
-    - why-protean.md
-    - contents.md
-    - how-do-i.md
+    - Why Protean: overview/why-protean.md
+    - overview/comparisons.md
+    - Applicability Charter: overview/applicability.md
+    - Security Considerations: overview/security.md
+    - Quality Report: overview/quality.md
+    - overview/contents.md
 
-  - Getting Started:
-    - guides/getting-started/installation.md
-    - "Hello, Protean!": guides/getting-started/hello.md
-    - guides/getting-started/quickstart.md
-    - Tutorial:
-      - guides/getting-started/tutorial/index.md
+  - Tutorials:
+    - tutorials/installation.md
+    - "Hello, Protean!": tutorials/hello.md
+    - tutorials/quickstart.md
+    - Bookshelf:
+      - tutorials/bookshelf/index.md
       - "Part I: Building the Domain":
-        - "1. Your First Aggregate": guides/getting-started/tutorial/01-your-first-aggregate.md
-        - "2. Rich Fields and Value Objects": guides/getting-started/tutorial/02-fields-and-value-objects.md
-        - "3. Entities and Associations": guides/getting-started/tutorial/03-entities-and-associations.md
-        - "4. Business Rules": guides/getting-started/tutorial/04-business-rules.md
+        - "1. Your First Aggregate": tutorials/bookshelf/01-your-first-aggregate.md
+        - "2. Rich Fields and Value Objects": tutorials/bookshelf/02-fields-and-value-objects.md
+        - "3. Entities and Associations": tutorials/bookshelf/03-entities-and-associations.md
+        - "4. Business Rules": tutorials/bookshelf/04-business-rules.md
       - "Part II: Making It Real":
-        - "5. Commands and Handlers": guides/getting-started/tutorial/05-commands.md
-        - "6. Events and Reactions": guides/getting-started/tutorial/06-events-and-reactions.md
-        - "7. Projections": guides/getting-started/tutorial/07-projections.md
-        - "8. Connecting a Real Database": guides/getting-started/tutorial/08-persistence.md
-        - "9. Structuring the Project": guides/getting-started/tutorial/09-project-structure.md
-        - "10. Exposing the Domain Through an API": guides/getting-started/tutorial/10-api.md
-        - "11. Testing Your Domain": guides/getting-started/tutorial/11-testing.md
+        - "5. Commands and Handlers": tutorials/bookshelf/05-commands.md
+        - "6. Events and Reactions": tutorials/bookshelf/06-events-and-reactions.md
+        - "7. Projections": tutorials/bookshelf/07-projections.md
+        - "8. Connecting a Real Database": tutorials/bookshelf/08-persistence.md
+        - "9. Structuring the Project": tutorials/bookshelf/09-project-structure.md
+        - "10. Exposing the Domain Through an API": tutorials/bookshelf/10-api.md
+        - "11. Testing Your Domain": tutorials/bookshelf/11-testing.md
       - "Part III: Growing the System":
-        - "12. Going Async with the Server": guides/getting-started/tutorial/12-going-async.md
-        - "13. Domain Services": guides/getting-started/tutorial/13-domain-services.md
-        - "14. Subscribers": guides/getting-started/tutorial/14-subscribers.md
-        - "15. Fact Events": guides/getting-started/tutorial/15-fact-events.md
+        - "12. Going Async with the Server": tutorials/bookshelf/12-going-async.md
+        - "13. Domain Services": tutorials/bookshelf/13-domain-services.md
+        - "14. Subscribers": tutorials/bookshelf/14-subscribers.md
+        - "15. Fact Events": tutorials/bookshelf/15-fact-events.md
       - "Part IV: Production Operations":
-        - "16. Message Tracing": guides/getting-started/tutorial/16-message-tracing.md
-        - "17. Dead Letter Queues": guides/getting-started/tutorial/17-dead-letter-queues.md
-        - "18. Monitoring Subscription Health": guides/getting-started/tutorial/18-monitoring.md
-        - "19. Priority Lanes": guides/getting-started/tutorial/19-priority-lanes.md
+        - "16. Message Tracing": tutorials/bookshelf/16-message-tracing.md
+        - "17. Dead Letter Queues": tutorials/bookshelf/17-dead-letter-queues.md
+        - "18. Monitoring Subscription Health": tutorials/bookshelf/18-monitoring.md
+        - "19. Priority Lanes": tutorials/bookshelf/19-priority-lanes.md
       - "Part V: System Mastery":
-        - "20. Process Managers": guides/getting-started/tutorial/20-process-managers.md
-        - "21. Advanced Query Patterns": guides/getting-started/tutorial/21-query-patterns.md
-        - "22. The Full Picture": guides/getting-started/tutorial/22-full-picture.md
-    - "Event Sourcing Tutorial":
-      - guides/getting-started/es-tutorial/index.md
+        - "20. Process Managers": tutorials/bookshelf/20-process-managers.md
+        - "21. Advanced Query Patterns": tutorials/bookshelf/21-query-patterns.md
+        - "22. The Full Picture": tutorials/bookshelf/22-full-picture.md
+    - Fidelis:
+      - tutorials/fidelis/index.md
       - "Part I: Building the Foundation":
-        - "1. The Faithful Ledger": guides/getting-started/es-tutorial/01-the-faithful-ledger.md
-        - "2. Deposits and Withdrawals": guides/getting-started/es-tutorial/02-deposits-and-withdrawals.md
-        - "3. Commands and the Pipeline": guides/getting-started/es-tutorial/03-commands-and-pipeline.md
-        - "4. Business Rules": guides/getting-started/es-tutorial/04-business-rules.md
-        - "5. Testing the Ledger": guides/getting-started/es-tutorial/05-testing-the-ledger.md
+        - "1. The Faithful Ledger": tutorials/fidelis/01-the-faithful-ledger.md
+        - "2. Deposits and Withdrawals": tutorials/fidelis/02-deposits-and-withdrawals.md
+        - "3. Commands and the Pipeline": tutorials/fidelis/03-commands-and-pipeline.md
+        - "4. Business Rules": tutorials/fidelis/04-business-rules.md
+        - "5. Testing the Ledger": tutorials/fidelis/05-testing-the-ledger.md
       - "Part II: Growing the Platform":
-        - "6. The Account Dashboard": guides/getting-started/es-tutorial/06-account-dashboard.md
-        - "7. Reacting to Events": guides/getting-started/es-tutorial/07-reacting-to-events.md
-        - "8. Going Async": guides/getting-started/es-tutorial/08-going-async.md
-        - "9. Transferring Funds": guides/getting-started/es-tutorial/09-transferring-funds.md
-        - "10. Entities Inside Aggregates": guides/getting-started/es-tutorial/10-entities-inside-aggregates.md
+        - "6. The Account Dashboard": tutorials/fidelis/06-account-dashboard.md
+        - "7. Reacting to Events": tutorials/fidelis/07-reacting-to-events.md
+        - "8. Going Async": tutorials/fidelis/08-going-async.md
+        - "9. Transferring Funds": tutorials/fidelis/09-transferring-funds.md
+        - "10. Entities Inside Aggregates": tutorials/fidelis/10-entities-inside-aggregates.md
       - "Part III: Evolution and Adaptation":
-        - "11. Event Upcasting": guides/getting-started/es-tutorial/11-event-upcasting.md
-        - "12. Snapshots": guides/getting-started/es-tutorial/12-snapshots.md
-        - "13. Temporal Queries": guides/getting-started/es-tutorial/13-temporal-queries.md
-        - "14. External Integrations": guides/getting-started/es-tutorial/14-connecting-outside-world.md
+        - "11. Event Upcasting": tutorials/fidelis/11-event-upcasting.md
+        - "12. Snapshots": tutorials/fidelis/12-snapshots.md
+        - "13. Temporal Queries": tutorials/fidelis/13-temporal-queries.md
+        - "14. External Integrations": tutorials/fidelis/14-connecting-outside-world.md
       - "Part IV: Production Operations":
-        - "15. Fact Events": guides/getting-started/es-tutorial/15-fact-events.md
-        - "16. Message Tracing": guides/getting-started/es-tutorial/16-message-tracing.md
-        - "17. Dead Letter Queues": guides/getting-started/es-tutorial/17-dead-letter-queues.md
-        - "18. Monitoring Subscription Health": guides/getting-started/es-tutorial/18-monitoring-health.md
-        - "19. Priority Lanes": guides/getting-started/es-tutorial/19-priority-lanes.md
+        - "15. Fact Events": tutorials/fidelis/15-fact-events.md
+        - "16. Message Tracing": tutorials/fidelis/16-message-tracing.md
+        - "17. Dead Letter Queues": tutorials/fidelis/17-dead-letter-queues.md
+        - "18. Monitoring Subscription Health": tutorials/fidelis/18-monitoring-health.md
+        - "19. Priority Lanes": tutorials/fidelis/19-priority-lanes.md
       - "Part V: Mastery":
-        - "20. Rebuilding Projections": guides/getting-started/es-tutorial/20-rebuilding-projections.md
-        - "21. The Event Store as a Database": guides/getting-started/es-tutorial/21-event-store-database.md
-        - "22. The Full Picture": guides/getting-started/es-tutorial/22-the-full-picture.md
+        - "20. Rebuilding Projections": tutorials/fidelis/20-rebuilding-projections.md
+        - "21. The Event Store as a Database": tutorials/fidelis/21-event-store-database.md
+        - "22. The Full Picture": tutorials/fidelis/22-the-full-picture.md
 
-  - Guides:
+  - How-to guides:
     - guides/index.md
+    - How Do I: guides/how-do-i.md
     - Choose a Path:
       - guides/pathways/index.md
       - "Domain-Driven Design": guides/pathways/ddd.md
@@ -361,14 +467,130 @@ nav:
       - guides/write-an-adapter/cache.md
       - guides/write-an-adapter/broker.md
       - guides/write-an-adapter/database.md
+    - Migration Guides:
+      - guides/migration/index.md
+      - guides/migration/v0-19.md
+      - guides/migration/v0-18.md
+      - guides/migration/v0-17.md
+      - guides/migration/v0-16.md
+      - guides/migration/v0-15.md
+    - guides/troubleshooting.md
+
+  - Concepts:
+    - concepts/index.md
+    - Philosophy & Principles:
+      - concepts/philosophy/index.md
+      - concepts/philosophy/always-valid.md
+    - Foundations:
+      - concepts/foundations/index.md
+      - concepts/foundations/ubiquitous-language.md
+      - concepts/foundations/bounded-contexts.md
+      - concepts/foundations/analysis-model.md
+      - concepts/foundations/identity.md
+      - concepts/foundations/invariants.md
+      - concepts/foundations/changing-state.md
+      - concepts/foundations/streams.md
+    - Architecture Patterns:
+      - concepts/architecture/index.md
+      - concepts/architecture/ddd.md
+      - concepts/architecture/cqrs.md
+      - concepts/architecture/event-sourcing.md
+      - concepts/architecture/architecture-decision.md
+    - Building Blocks:
+      - concepts/building-blocks/index.md
+      - concepts/building-blocks/aggregates.md
+      - concepts/building-blocks/entities.md
+      - concepts/building-blocks/value-objects.md
+      - concepts/building-blocks/choosing-element-types.md
+      - concepts/building-blocks/domain-services.md
+      - concepts/building-blocks/events.md
+      - concepts/building-blocks/commands.md
+      - concepts/building-blocks/command-handlers.md
+      - concepts/building-blocks/event-handlers.md
+      - concepts/building-blocks/application-services.md
+      - concepts/building-blocks/repositories.md
+      - concepts/building-blocks/subscribers.md
+      - concepts/building-blocks/projections.md
+      - concepts/building-blocks/projectors.md
+      - concepts/building-blocks/queries.md
+      - concepts/building-blocks/query-handlers.md
+      - concepts/building-blocks/process-managers.md
+    - Async Processing:
+      - concepts/async-processing/index.md
+      - concepts/async-processing/engine.md
+      - concepts/async-processing/subscriptions.md
+      - concepts/async-processing/outbox.md
+      - concepts/async-processing/priority-lanes.md
+      - concepts/async-processing/stream-categories.md
+    - "Observability: Logging": concepts/observability/logging.md
+    - Ports & Adapters:
+      - concepts/ports-and-adapters/index.md
+    - Internals:
+      - concepts/internals/index.md
+      - concepts/internals/field-system.md
+      - concepts/internals/shadow-fields.md
+      - "QuerySet internals": concepts/internals/query-system.md
+      - concepts/internals/event-sourcing.md
+      - concepts/internals/event-upcasting.md
+      - "Intermediate Representation": concepts/internals/ir.md
+    - concepts/protean-check/behavioral-analysis.md
+
+  - Patterns:
+    - patterns/index.md
+    - Aggregate Design:
+      - patterns/design-small-aggregates.md
+      - patterns/one-aggregate-per-transaction.md
+      - "Optimistic Concurrency": patterns/optimistic-concurrency-as-design-tool.md
+      - "Encapsulate State Changes": patterns/encapsulate-state-changes.md
+      - "Primitives to Value Objects": patterns/replace-primitives-with-value-objects.md
+      - "Factory Methods": patterns/factory-methods-for-aggregate-creation.md
+      - "Aggregate State Machines": patterns/aggregate-state-machines.md
+    - Event-Driven Patterns:
+      - patterns/design-events-for-consumers.md
+      - patterns/idempotent-event-handlers.md
+      - patterns/event-versioning-and-evolution.md
+      - patterns/command-idempotency.md
+      - "Calling External Systems": patterns/calling-external-systems-from-handlers.md
+      - "Long-Running Processes": patterns/coordinating-long-running-processes.md
+      - "Message Tracing": patterns/message-tracing.md
+      - "Message Enrichment": patterns/message-enrichment.md
+      - "Multi-Tenancy": patterns/multi-tenancy.md
+      - "CloudEvents Interoperability": patterns/cloudevents-interoperability.md
+    - Architecture & Quality:
+      - patterns/organize-by-domain-concept.md
+      - "Index Aggregates": patterns/index-aggregates-for-query-paths.md
+      - patterns/validation-layering.md
+      - "Model Reference Data": patterns/model-reference-data.md
+      - "Audit and Lifecycle Fields": patterns/track-audit-fields.md
+      - patterns/thin-handlers-rich-domain.md
+      - "Service vs Command Handler": patterns/application-service-vs-command-handler.md
+      - "Projection Granularity": patterns/projection-granularity.md
+      - "Projection Rebuilds": patterns/projection-rebuilds-as-deployment.md
+      - "Eventual Consistency in UIs": patterns/eventual-consistency-in-uis.md
+      - "Testing Domain Logic": patterns/testing-domain-logic-in-isolation.md
+      - "Dual-Mode Testing": patterns/dual-mode-testing.md
+      - "Testing Event-Driven Flows": patterns/testing-event-driven-flows.md
+      - "Database Setup and Teardown": patterns/setting-up-and-tearing-down-database-for-tests.md
+    - Identity & Communication:
+      - patterns/creating-identities-early.md
+      - "Concepts Across Contexts": patterns/connect-concepts-across-domains.md
+      - "Events from Other Domains": patterns/consuming-events-from-other-domains.md
+      - "Sharing Event Classes": patterns/sharing-event-classes-across-domains.md
+      - "Fact Events as Contracts": patterns/fact-events-as-integration-contracts.md
+      - "Publishing to External Brokers": patterns/publishing-events-to-external-brokers.md
+    - Operations:
+      - "Migrations on Priority Lanes": patterns/running-data-migrations-with-priority-lanes.md
+      - patterns/moving-between-event-stores.md
+      - "Classifying Async Errors": patterns/classify-async-processing-errors.md
+      - patterns/expiring-stale-commands.md
+      - "Concurrent Event Processing": patterns/designing-for-concurrent-event-processing.md
+      - "Temporal Queries for Audit": patterns/temporal-queries.md
 
   - Reference:
     - reference/index.md
-    - Applicability Charter: reference/applicability.md
     - Guarantees: reference/guarantees.md
     - Versioning Policy: reference/versioning-policy.md
     - Stable Surface: reference/stable-surface.md
-    - Security Considerations: reference/security.md
     - Domain Elements:
       - reference/domain-elements/index.md
       - reference/domain-elements/domain-constructor.md
@@ -468,13 +690,57 @@ nav:
     - Compatibility:
       - reference/compatibility/index.md
     - "IR Specification": reference/ir-specification.md
-    - Migration:
-      - reference/migration/index.md
-      - reference/migration/v0-19.md
-      - reference/migration/v0-18.md
-      - reference/migration/v0-17.md
-      - reference/migration/v0-16.md
-      - reference/migration/v0-15.md
+    - Python API:
+      - reference/api/index.md
+      - reference/api/domain.md
+      - reference/api/aggregate.md
+      - reference/api/entity.md
+      - reference/api/value-object.md
+      - reference/api/messages.md
+      - reference/api/handlers.md
+      - reference/api/services.md
+      - reference/api/repository.md
+      - reference/api/unit-of-work.md
+      - reference/api/queryset.md
+      - reference/api/database-model.md
+      - reference/api/read-models.md
+      - reference/api/event-processing.md
+      - Fields:
+        - reference/api/fields/index.md
+        - reference/api/fields/simple.md
+        - reference/api/fields/containers.md
+        - reference/api/fields/association.md
+        - reference/api/fields/embedded.md
+        - reference/api/fields/spec.md
+      - Ports:
+        - reference/api/ports/index.md
+        - reference/api/ports/database.md
+        - reference/api/ports/broker.md
+        - reference/api/ports/event-store.md
+        - reference/api/ports/cache.md
+      - Utilities:
+        - reference/api/exceptions.md
+        - reference/api/testing.md
+        - reference/api/processing.md
+        - reference/api/eventing.md
+    - Check Rules:
+      - reference/check-rules/unbounded-indexed-string.md
+      - reference/check-rules/adapter-call-from-domain.md
+      - reference/check-rules/unindexed-filter-path.md
+      - reference/check-rules/enum-compared-with-raw-value.md
+      - reference/check-rules/value-object-entity-mismatch.md
+    - reference/glossary.md
+
+  - Project:
+    - Project: project/index.md
+    - Developer setup:
+      - project/contributing/setup.md
+      - project/contributing/testing.md
+      - project/contributing/changelog.md
+      - project/contributing/docstrings.md
+      - project/contributing/mutation-testing.md
+      - project/contributing/telemetry.md
+    - Changelog: changelog.md
     - Architecture Decisions:
       - adr/README.md
       - "0000 · Guiding principles": adr/0000-guiding-principles.md
@@ -532,171 +798,3 @@ nav:
       - "0052 · Track in-place changes to list, dict and set fields": adr/0052-track-in-place-changes-to-list-and-dict-fields.md
       - "0053 · Sync handlers run under their event": adr/0053-run-each-sync-event-handler-under-its-event.md
       - "0054 · Refuse field changes outside @apply on event-sourced aggregates": adr/0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates.md
-    - Troubleshooting:
-      - reference/troubleshooting.md
-
-  - Concepts:
-    - concepts/index.md
-    - concepts/comparisons.md
-    - Philosophy & Principles:
-      - concepts/philosophy/index.md
-      - concepts/philosophy/always-valid.md
-    - Foundations:
-      - concepts/foundations/index.md
-      - concepts/foundations/ubiquitous-language.md
-      - concepts/foundations/bounded-contexts.md
-      - concepts/foundations/analysis-model.md
-      - concepts/foundations/identity.md
-      - concepts/foundations/invariants.md
-      - concepts/foundations/changing-state.md
-      - concepts/foundations/streams.md
-    - Architecture Patterns:
-      - concepts/architecture/index.md
-      - concepts/architecture/ddd.md
-      - concepts/architecture/cqrs.md
-      - concepts/architecture/event-sourcing.md
-      - concepts/architecture/architecture-decision.md
-    - Building Blocks:
-      - concepts/building-blocks/index.md
-      - concepts/building-blocks/aggregates.md
-      - concepts/building-blocks/entities.md
-      - concepts/building-blocks/value-objects.md
-      - concepts/building-blocks/choosing-element-types.md
-      - concepts/building-blocks/domain-services.md
-      - concepts/building-blocks/events.md
-      - concepts/building-blocks/commands.md
-      - concepts/building-blocks/command-handlers.md
-      - concepts/building-blocks/event-handlers.md
-      - concepts/building-blocks/application-services.md
-      - concepts/building-blocks/repositories.md
-      - concepts/building-blocks/subscribers.md
-      - concepts/building-blocks/projections.md
-      - concepts/building-blocks/projectors.md
-      - concepts/building-blocks/queries.md
-      - concepts/building-blocks/query-handlers.md
-      - concepts/building-blocks/process-managers.md
-    - Async Processing:
-      - concepts/async-processing/index.md
-      - concepts/async-processing/engine.md
-      - concepts/async-processing/subscriptions.md
-      - concepts/async-processing/outbox.md
-      - concepts/async-processing/priority-lanes.md
-      - concepts/async-processing/stream-categories.md
-    - "Observability: Logging": concepts/observability/logging.md
-    - Ports & Adapters:
-      - concepts/ports-and-adapters/index.md
-    - Internals:
-      - concepts/internals/index.md
-      - concepts/internals/field-system.md
-      - concepts/internals/shadow-fields.md
-      - "QuerySet internals": concepts/internals/query-system.md
-      - concepts/internals/event-sourcing.md
-      - concepts/internals/event-upcasting.md
-      - "Intermediate Representation": concepts/internals/ir.md
-    - Architecture Checks:
-      - concepts/protean-check/behavioral-analysis.md
-      - concepts/protean-check/rules/unbounded-indexed-string.md
-      - concepts/protean-check/rules/adapter-call-from-domain.md
-      - concepts/protean-check/rules/unindexed-filter-path.md
-      - concepts/protean-check/rules/enum-compared-with-raw-value.md
-      - concepts/protean-check/rules/value-object-entity-mismatch.md
-
-  - Patterns & Recipes:
-    - patterns/index.md
-    - Aggregate Design:
-      - patterns/design-small-aggregates.md
-      - patterns/one-aggregate-per-transaction.md
-      - "Optimistic Concurrency": patterns/optimistic-concurrency-as-design-tool.md
-      - "Encapsulate State Changes": patterns/encapsulate-state-changes.md
-      - "Primitives to Value Objects": patterns/replace-primitives-with-value-objects.md
-      - "Factory Methods": patterns/factory-methods-for-aggregate-creation.md
-      - "Aggregate State Machines": patterns/aggregate-state-machines.md
-    - Event-Driven Patterns:
-      - patterns/design-events-for-consumers.md
-      - patterns/idempotent-event-handlers.md
-      - patterns/event-versioning-and-evolution.md
-      - patterns/command-idempotency.md
-      - "Calling External Systems": patterns/calling-external-systems-from-handlers.md
-      - "Long-Running Processes": patterns/coordinating-long-running-processes.md
-      - "Message Tracing": patterns/message-tracing.md
-      - "Message Enrichment": patterns/message-enrichment.md
-      - "Multi-Tenancy": patterns/multi-tenancy.md
-      - "CloudEvents Interoperability": patterns/cloudevents-interoperability.md
-    - Architecture & Quality:
-      - patterns/organize-by-domain-concept.md
-      - "Index Aggregates": patterns/index-aggregates-for-query-paths.md
-      - patterns/validation-layering.md
-      - "Model Reference Data": patterns/model-reference-data.md
-      - "Audit and Lifecycle Fields": patterns/track-audit-fields.md
-      - patterns/thin-handlers-rich-domain.md
-      - "Service vs Command Handler": patterns/application-service-vs-command-handler.md
-      - "Projection Granularity": patterns/projection-granularity.md
-      - "Projection Rebuilds": patterns/projection-rebuilds-as-deployment.md
-      - "Eventual Consistency in UIs": patterns/eventual-consistency-in-uis.md
-      - "Testing Domain Logic": patterns/testing-domain-logic-in-isolation.md
-      - "Dual-Mode Testing": patterns/dual-mode-testing.md
-      - "Testing Event-Driven Flows": patterns/testing-event-driven-flows.md
-      - "Database Setup and Teardown": patterns/setting-up-and-tearing-down-database-for-tests.md
-    - Identity & Communication:
-      - patterns/creating-identities-early.md
-      - "Concepts Across Contexts": patterns/connect-concepts-across-domains.md
-      - "Events from Other Domains": patterns/consuming-events-from-other-domains.md
-      - "Sharing Event Classes": patterns/sharing-event-classes-across-domains.md
-      - "Fact Events as Contracts": patterns/fact-events-as-integration-contracts.md
-      - "Publishing to External Brokers": patterns/publishing-events-to-external-brokers.md
-    - Operations:
-      - "Migrations on Priority Lanes": patterns/running-data-migrations-with-priority-lanes.md
-      - patterns/moving-between-event-stores.md
-      - "Classifying Async Errors": patterns/classify-async-processing-errors.md
-      - patterns/expiring-stale-commands.md
-      - "Concurrent Event Processing": patterns/designing-for-concurrent-event-processing.md
-      - "Temporal Queries for Audit": patterns/temporal-queries.md
-
-  - API:
-    - api/index.md
-    - api/domain.md
-    - api/aggregate.md
-    - api/entity.md
-    - api/value-object.md
-    - api/messages.md
-    - api/handlers.md
-    - api/services.md
-    - api/repository.md
-    - api/unit-of-work.md
-    - api/queryset.md
-    - api/database-model.md
-    - api/read-models.md
-    - api/event-processing.md
-    - Fields:
-      - api/fields/index.md
-      - api/fields/simple.md
-      - api/fields/containers.md
-      - api/fields/association.md
-      - api/fields/embedded.md
-      - api/fields/spec.md
-    - Ports:
-      - api/ports/index.md
-      - api/ports/database.md
-      - api/ports/broker.md
-      - api/ports/event-store.md
-      - api/ports/cache.md
-    - Utilities:
-      - api/exceptions.md
-      - api/testing.md
-      - api/processing.md
-      - api/eventing.md
-
-  - glossary.md
-
-  - Changelog: changelog.md
-
-  - Community:
-    - community/index.md
-    - Developer setup:
-      - community/contributing/setup.md
-      - community/contributing/testing.md
-      - community/contributing/changelog.md
-      - community/contributing/docstrings.md
-      - community/contributing/mutation-testing.md
-      - community/contributing/telemetry.md
-    - Quality Report: community/quality.md

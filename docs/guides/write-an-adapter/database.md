@@ -133,7 +133,7 @@ lookups](../../reference/adapters/database/index.md#required-lookups). The
 database registry raises `ConfigurationError` for a provider class that
 lacks one of them.
 
-The [`DatabasePort` reference](../../api/ports/database.md) lists each
+The [`DatabasePort` reference](../../reference/api/ports/database.md) lists each
 member's signature and what it returns or raises, for the four Ports and
 their sub-protocols.
 

@@ -1,6 +1,6 @@
-"""Check the figures on `docs/community/quality.md` and the pages that quote them.
+"""Check the figures on `docs/overview/quality.md` and the pages that quote them.
 
-`docs/community/quality.md` says it is "the single source of truth for these
+`docs/overview/quality.md` says it is "the single source of truth for these
 numbers; other pages quote round figures and link here". Every PR adds tests, so
 the guard on test counts pins no number. It fails when another page states an
 exact count, which keeps one page to refresh with
@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-SOURCE_OF_TRUTH = REPO / "docs" / "community" / "quality.md"
+SOURCE_OF_TRUTH = REPO / "docs" / "overview" / "quality.md"
 
 _spec = importlib.util.spec_from_file_location(
     "metrics", REPO / "scripts" / "metrics.py"
@@ -37,7 +37,7 @@ _EXACT_COUNT = re.compile(
     re.IGNORECASE,
 )
 
-_SEARCHED = ["README.md", "docs/index.md", "docs/why-protean.md"]
+_SEARCHED = ["README.md", "docs/index.md", "docs/overview/why-protean.md"]
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -45,7 +45,7 @@ pytestmark = pytest.mark.no_test_domain
 def _exact_counts(text: str) -> list[str]:
     hits = []
     for line in text.splitlines():
-        if "quality.md" in line or "/community/quality" in line:
+        if "quality.md" in line or "/overview/quality" in line:
             # A link to the source of truth is the approved form.
             continue
         hits.extend(
@@ -73,7 +73,7 @@ class TestOnlyQualityMdCarriesExactCounts:
         found = _exact_counts(page.read_text(encoding="utf-8"))
         assert not found, (
             f"{relative} states an exact test count ({found}). Only "
-            "docs/community/quality.md may. Quote a round figure such as "
+            "docs/overview/quality.md may. Quote a round figure such as "
             "'12,000+' and link to the quality report instead, so there is one "
             "place to refresh when the number moves."
         )
@@ -82,7 +82,7 @@ class TestOnlyQualityMdCarriesExactCounts:
         assert _exact_counts("The suite has 12,440 tests.")
         assert _exact_counts("| Tests | 7,674 |")
         assert not _exact_counts("Over 12,000+ tests back every release.")
-        assert not _exact_counts("See the [quality report](community/quality.md).")
+        assert not _exact_counts("See the [quality report](overview/quality.md).")
 
 
 def _stated_history(text: str) -> tuple[str, dict[str, str]]:
