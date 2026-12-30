@@ -126,6 +126,7 @@ the check reports that rename as a breaking `field_removed`.
 | Rename `name` to `full_name` with neither | **Breaking** (`field_removed`, and `required_field_added` when `full_name` is required and has no default) |
 | Swap the names of `name` and `label`, with `renamed_from` on both fields, and no database model keeps the old stored names | **Breaking** (`stored_name_changed` for each field) |
 | Give `name` another stored name in the database model | **Breaking** (`stored_name_changed`) |
+| Give the link of a child, such as `order_id`, another stored name in the database model of the child | **Breaking** (`stored_name_changed`, for the `Reference` field that holds the link) |
 | Rename an attribute, with `renamed_from`, of a value object that the element holds in a list, set or dict | **Breaking** (`stored_name_changed`, for the key in the stored document) |
 | Change `schema_name` in the database model | **Breaking** (`stored_name_changed`) |
 
@@ -194,7 +195,7 @@ it:
 - With `items: list[Item]` as the only field that holds the child, the name is
   the field's `via`. With no `via`, it is `<parent>_id`, such as `order_id`.
 
-The check reads the name only from a database model of the child. When neither
+The IR records a renamed link only in a database model of the child. When neither
 IR has a database model for the child, the check reports no change to the link
 of the `Reference`. A `via` field that `Item` declares is also a field of
 `Item`, so a rename of it follows the rows above for a renamed field.

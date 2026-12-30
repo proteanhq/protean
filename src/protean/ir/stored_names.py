@@ -164,11 +164,11 @@ class _ModelPair:
         names: Mapping[str, str] = side.get("stored_names") or {}
         return names.get(column.key, column.default)
 
-    def records(self, old: _Column, new: _Column) -> bool:
-        """Return whether the IRs show the stored names of the two columns.
+    def covers(self, old: _Column, new: _Column) -> bool:
+        """Return whether the comparison covers the two columns.
 
-        The parent's child field names the link of a generated reference, and only
-        a database model of the child records that name.
+        It covers the link of a generated reference only through a database model
+        of the child.
         """
         generated = old.entry.get("auto_generated") or new.entry.get("auto_generated")
         return self.model is not None or not generated
@@ -548,7 +548,7 @@ def _record_column_changes(
             continue
         for model in models:
             stored, renamed = model.old_name(old), model.new_name(new)
-            if stored == renamed or not model.records(old, new):
+            if stored == renamed or not model.covers(old, new):
                 continue
             subject = f"Field '{old.path}'"
             if old.path != new.path:

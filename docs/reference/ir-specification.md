@@ -351,7 +351,8 @@ such a name. The key is absent when no stored name differs.
 
 The key and the default name of the link to a parent depend on the parent's
 field that holds the child. The `links` map of the child's `Reference` lists
-both ([Field attributes](#field-attributes)). For an `Order` with the identifier
+each key with the attribute that holds the link
+([Field attributes](#field-attributes)). For an `Order` with the identifier
 `order_code`:
 
 | Field of `Order` | Key | Default name |

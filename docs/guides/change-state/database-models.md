@@ -166,10 +166,9 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 - A rename of `author_id` raises `IncorrectUsageError` when `via` names the
   link `writer_uuid`, unless another field of `Author` links the child through
   `author_id`. When the identifier of `Author` is `code`, an annotated field
-  with no `via` still names the link `author_id`. Protean then accepts a
-  rename or a typed column of `author_code` in two cases: the child has a plain
-  field of that name, or another field of `Author` links the child through
-  `author_code`. In any other case it raises `IncorrectUsageError`.
+  with no `via` still names the link `author_id`. A model that uses
+  `author_code` for that link, in a rename or a typed column, raises
+  `IncorrectUsageError`.
 - A model sets the column type of a link under the same name as a rename. When
   an annotated field of `Author` sets `via="writer_uuid"`, declare
   `writer_uuid = sa.Column(sa.String(40))`. A type declared for `author_id`
