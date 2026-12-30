@@ -399,7 +399,7 @@ def _pair_columns(
     The first list holds every other pair, which includes each pair of links.
     """
     if not old.is_embedded and not new.is_embedded:
-        return _pair_links(old, new), []
+        return _pair_links(old, new, models), []
     same = [
         (column, new.columns[attribute])
         for attribute, column in old.columns.items()
@@ -411,13 +411,17 @@ def _pair_columns(
     return same, [(old.columns[o], new.columns[n]) for o, n in renames.items()]
 
 
-def _pair_links(old: _StoredField, new: _StoredField) -> list[_ColumnPair]:
-    """Pair the links of a reference by attribute, and then each lost link with an added one.
+def _pair_links(
+    old: _StoredField, new: _StoredField, models: list[_ModelPair]
+) -> list[_ColumnPair]:
+    """Pair the links of a reference by attribute, then by stored name, then in order.
 
-    The ``<parent>_<identifier>`` links pair first, because a renamed identifier
-    renames them. The one column of a field that is no reference counts as a link.
+    The ``<parent>_<identifier>`` links come first in that order, because a renamed
+    identifier renames them. The one column of a field that is no reference counts
+    as a link.
     """
     kept = old.columns.keys() & new.columns.keys()
+    pairs = [(column, new.columns[k]) for k, column in old.columns.items() if k in kept]
     lost, added = (
         sorted(
             (column for link, column in side.columns.items() if link not in kept),
@@ -425,10 +429,13 @@ def _pair_links(old: _StoredField, new: _StoredField) -> list[_ColumnPair]:
         )
         for side in (old, new)
     )
-    return [
-        *((column, new.columns[k]) for k, column in old.columns.items() if k in kept),
-        *zip(lost, added, strict=False),
-    ]
+    for column in list(lost):
+        match = next((c for c in added if _kept_by_any([(column, c)], models)), None)
+        if match is not None:
+            pairs.append((column, match))
+            lost.remove(column)
+            added.remove(match)
+    return [*pairs, *zip(lost, added, strict=False)]
 
 
 def _only_in(

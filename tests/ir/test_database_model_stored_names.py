@@ -2029,6 +2029,25 @@ class TestTheLinksOfAGeneratedReference:
         assert "from 'product_sku' to 'product_id'" in message
 
     @pytest.mark.parametrize(
+        ("columns", "changes"),
+        [
+            ({"zeta": "alpha", "eta": "beta"}, []),
+            ({"zeta": "alpha"}, ["from 'beta' to 'eta'"]),
+            ({"eta": "beta"}, ["from 'alpha' to 'zeta'"]),
+        ],
+    )
+    def test_renamed_links_pair_by_stored_name_before_order(self, columns, changes):
+        """``eta`` sorts before ``zeta``, so the order alone pairs it with ``alpha``."""
+        left = _holding_ir({"parts": "alpha", "spares": "beta"})
+        right = _holding_ir({"parts": "zeta", "spares": "eta"}, columns=columns)
+
+        messages = _stored_name_changes(left, right)
+
+        assert len(messages) == len(changes)
+        for message, change in zip(messages, changes, strict=True):
+            assert change in message
+
+    @pytest.mark.parametrize(
         ("before", "after"),
         [
             ({"parts": HasMany("Part", via="product_sku")}, {"spares": None}),
