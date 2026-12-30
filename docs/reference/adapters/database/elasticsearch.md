@@ -270,13 +270,21 @@ The index is named `articles`, from the database model's `schema_name` option.
 !!! note
     When a custom model written as a plain class defines a `Text` field,
     every lookup on it reads its `.keyword` sub-field, and so does an
-    `order_by` on it. Two exceptions apply: `isnull`, and `any`, `overlap` and
-    `contains` on a list or set of `Decimal`. Give each such field a `keyword`
-    sub-field, as `fields={"keyword": Keyword()}` does. On a `Text` field
-    without one, the lookups that need the sub-field match nothing. A `filter`
-    drops the sort, and `delete_top` raises `DatabaseError`. A custom model
-    that subclasses `ElasticsearchModel` reads each field itself, with the
-    same `Decimal` exception.
+    `order_by` on it. Three exceptions apply:
+
+    - `isnull` reads the field itself.
+    - `any`, `overlap` and `contains` on a list or set of `Decimal` follow the
+      rule at the end of this note.
+    - `gt`, `gte`, `lt`, `lte` and a sort on a `Decimal` field raise
+      `IncorrectUsageError`, with or without the sub-field. Map the field to a
+      numeric type instead of `Text`.
+
+    Give each `Text` field a `keyword` sub-field, as
+    `fields={"keyword": Keyword()}` does. On a `Text` field without one, the
+    lookups that need the sub-field match nothing. A `filter` drops the sort,
+    and `delete_top` raises `DatabaseError`. A custom model that subclasses
+    `ElasticsearchModel` reads each field itself, with the same two `Decimal`
+    exceptions.
 
     On a list or set of `Decimal`, `any`, `overlap` and `contains` read the
     `.keyword` sub-field in both kinds of model. On a `Text`, `MatchOnlyText` or

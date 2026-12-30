@@ -670,7 +670,9 @@ def test_the_mapping_the_error_names_removes_the_error(daos, price_dao, base, st
 
 
 @pytest.mark.parametrize("base", [DatabaseModel, ElasticsearchModel])
-@pytest.mark.parametrize("mapped", [Keyword(), Text(fields={"keyword": Keyword()})])
+@pytest.mark.parametrize(
+    "mapped", [Keyword(), Text(), Text(fields={"keyword": Keyword()})]
+)
 def test_a_field_mapped_to_a_text_type_raises(price_dao, base, mapped):
     class PriceModel(base, part_of=Price, schema_name="prices"):
         amount = mapped
