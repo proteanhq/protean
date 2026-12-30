@@ -5232,11 +5232,12 @@ run keeps the usual order too, because <code>tests/conftest.py</code> sets
 <p>Protean's CI runs in three lanes, so a pull request's cost follows the size of the change rather than the number of adapters:</p>
 <ul>
 <li><strong>Pull request.</strong> Lint, mypy, and the DX pack. The in-memory core suite on 3.12, 3.13, 3.14, and 3.15. The 3.14 leg runs at the lowest supported dependency versions, and the 3.15 leg follows <code>.python-version</code>. The <code>Adapters</code> check: PostgreSQL and Redis on every pull request, plus each adapter whose files the pull request changes. <code>tests/adapters.toml</code> lists every adapter, its paths, and the services it needs; a test fails if an adapter module is missing from it. The <code>Coverage</code> job combines the core and adapter coverage into one upload, and Codecov's <code>codecov/patch</code> check requires 96% of the changed lines to be covered.</li>
-<li><strong>Push to <code>main</code>.</strong> Lint, mypy, the DX pack and the core suite, plus the tests that need a service, for every adapter on 3.15 (<code>protean test -c FULL --no-core</code>). The <code>Coverage</code> job combines their coverage with the 3.15 core leg's, uploads it as <code>main</code>'s coverage and enforces the 94% project floor. A red run opens or updates a <code>ci-failure</code> issue.</li>
-<li><strong>Nightly.</strong> The full suite (<code>protean test -c FULL</code>) on every Python version, and at the lowest supported dependency versions on 3.14. A red run opens or updates the same <code>ci-failure</code> issue.</li>
+<li><strong>Push to <code>main</code>.</strong> Lint, mypy, the DX pack and the core suite, plus the tests that need a service, for every adapter on 3.15 (<code>protean test -c FULL --no-core</code>). The <code>Coverage</code> job combines their coverage with the 3.15 core leg's, uploads it as <code>main</code>'s coverage and enforces the 94% project floor. A red run opens or updates the <code>ci-failure</code> issue titled "CI on main is failing".</li>
+<li><strong>Nightly.</strong> The full suite (<code>protean test -c FULL</code>) on every Python version, and at the lowest supported dependency versions on 3.14. A red run opens or updates the <code>ci-failure</code> issue titled "Nightly CI is failing".</li>
 </ul>
 <p>Pull requests cannot be merged until the required checks pass. The checks run the tests on every supported Python version, catch regressions, and keep code coverage high.</p>
-<p>The pipeline also deploys documentation updates when changes are merged to the main branch.</p>
+<p>The pipeline also deploys documentation updates when changes are merged to the main branch. A failed deployment opens or updates the <code>ci-failure</code> issue titled "Docs on main is failing".</p>
+<p>A maintainer closes a <code>ci-failure</code> issue by hand. The next failure with the same title opens a new one. When pushing a release tag starts a docs run and publishing fails, the issue's title names the tag.</p>
 
 
 
