@@ -9,7 +9,6 @@ from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
     Boolean,
-    Custom,
     Date,
     Decimal,
     Float,
@@ -59,11 +58,6 @@ class TestAMisfitRaises:
                 lambda: Identifier(pattern="x"),
                 "`Identifier` declares `pattern`, which fits only `String`.",
                 id="pattern-on-identifier",
-            ),
-            pytest.param(
-                lambda: Custom(str, pattern="x"),
-                "`FieldSpec` declares `pattern`, which fits only `String`.",
-                id="pattern-on-custom",
             ),
             pytest.param(
                 lambda: Integer(min_value=1, greater_than=0),

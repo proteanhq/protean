@@ -258,10 +258,6 @@ class FieldSpec:
     # keeps ``name: str`` distinct from ``String(max_length=None)``, which builds
     # the same spec.
     _from_annotation: bool
-    # The ``Custom`` factory sets it. ``resolve_type`` attaches these to the
-    # annotation. Off ``python_type``, they leave the base type visible to the
-    # type-specific constraints.
-    _custom_metadata: tuple[Any, ...]
     # A spec built from an annotation sets both. ``_default_is_value`` passes a
     # callable ``default`` to Pydantic as a value. ``_accepts_none`` records the
     # annotation's ``| None``, and ``None`` leaves the choice to ``resolve_type``.
@@ -408,10 +404,6 @@ class FieldSpec:
         if self.choices is not None:
             resolved = Literal[_choice_values(self.choices, self.python_type)]
 
-        # Pydantic needs a custom type's validators and serializers to parse it.
-        custom_metadata = getattr(self, "_custom_metadata", ())
-        if custom_metadata:
-            resolved = Annotated[(resolved, *custom_metadata)]
         # Inside ``| None``, so a field that accepts ``None`` keeps it.
         if self.conversion is not None:
             resolved = Annotated[resolved, self.conversion]

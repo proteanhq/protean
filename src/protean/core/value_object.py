@@ -53,7 +53,6 @@ from protean.fields.legal_types import refuse_association_field
 from protean.fields.naive_time import naive_time_validator
 from protean.fields.resolved import (
     ResolvedField,
-    custom_field_declaration,
     validation_error_from_pydantic,
 )
 from protean.fields.spec import (
@@ -1033,15 +1032,7 @@ def _project_resolved_field(
     ``time_role`` marks a ``timestamp()`` field. Its copy accepts ``None``,
     because an event-sourced aggregate holds an unset time role as ``None``.
     """
-    # A custom field (built by ``Custom``) needs its Pydantic metadata and its
-    # kind marker on the projected field, and ``custom_field_declaration``
-    # builds both. Without the metadata, the projection fails when Pydantic
-    # builds the schema. Without the marker, the projected field is classified
-    # ``standard`` and a live custom instance reaches the adapter.
     finfo = projection.field(finfo)
-    if value.field_kind == "custom":
-        annotations[key], namespace[key] = custom_field_declaration(finfo)
-        return
     metadata = _copied_metadata(entity_cls, key, value, finfo)
     annotations[key] = (
         Annotated[finfo.annotation, *metadata] if metadata else finfo.annotation
@@ -1120,8 +1111,6 @@ def _refuses_choice_text(entity_cls: type[Any], key: str, value: ResolvedField) 
 
 def _copied_marker(source: ResolvedField) -> dict[str, Any] | None:
     """Return the ``json_schema_extra`` that marks a copy of ``source``, or ``None`` when it needs no mark."""
-    if source.field_kind == "custom":
-        return {"field_kind": "custom"}
     if source._auto_generated and source.identifier:
         return {"_added_id_copy": True}
     return None

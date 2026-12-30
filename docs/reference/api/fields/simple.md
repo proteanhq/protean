@@ -55,7 +55,3 @@ available keyword arguments.
 ---
 
 ::: protean.fields.simple.Status
-
----
-
-::: protean.fields.simple.Custom

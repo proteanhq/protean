@@ -7,7 +7,6 @@ over a ``bytes`` field. The live round trip is in
 """
 
 from dataclasses import dataclass
-from typing import Literal
 
 import pytest
 import sqlalchemy
@@ -21,7 +20,7 @@ from protean.adapters.database.sqlalchemy import (
     render_index_ddl,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Custom, FieldSpec, String, ValueObjectList, field
+from protean.fields import FieldSpec, String, ValueObjectList, field
 from protean.fields import ValueObject as ValueObjectField
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
     compiled_type,
@@ -73,12 +72,6 @@ class UniqueBlob(Aggregate):
     digest: bytes = field(unique=True)
 
 
-class TextBlob(Aggregate):
-    digest: Custom(bytes, identifier=True)
-    content: Custom(bytes, max_length=10)
-    mark: Custom(Literal[b"a", b"b"], max_length=10)
-
-
 class PickledKey(Aggregate):
     seals = ValueObjectList(
         content_type=ValueObjectField(Seal), pickled=True, unique=True
@@ -121,43 +114,6 @@ class TestScalarColumns:
     @on(["mysql", "mariadb"])
     def test_a_pickled_list_keeps_its_blob_column(self, dialect):
         assert compiled_type(Attachment, dialect, "seals") == "BLOB"
-
-
-class TestCustomColumns:
-    """A ``Custom(bytes)`` field stores base64 text, so its column stays text."""
-
-    @pytest.mark.parametrize("attribute", ["digest", "content", "mark"])
-    @pytest.mark.parametrize(
-        ("dialect", "expected"),
-        [
-            pytest.param(
-                "sqlite",
-                {"digest": "VARCHAR(255)", "content": "VARCHAR", "mark": "VARCHAR"},
-                id="on-sqlite",
-            ),
-            pytest.param(
-                "postgresql",
-                {"digest": "VARCHAR(255)", "content": "VARCHAR", "mark": "VARCHAR"},
-                id="on-postgresql",
-            ),
-            pytest.param(
-                "mysql",
-                {"digest": "VARCHAR(255)", "content": "TEXT", "mark": "TEXT"},
-                id="on-mysql",
-            ),
-        ],
-    )
-    def test_a_custom_bytes_field_takes_a_text_column(
-        self, dialect, expected, attribute
-    ):
-        assert compiled_type(TextBlob, dialect, attribute) == expected[attribute]
-
-    def test_sql_server_takes_a_text_column(self):
-        table = table_for(TextBlob)
-
-        assert "digest VARCHAR(255)" in column_ddl(table, "digest")
-        assert column_ddl(table, "content") == "content VARCHAR(max) NULL"
-        assert column_ddl(table, "mark") == "mark VARCHAR(max) NULL"
 
 
 class TestCollectionColumns:

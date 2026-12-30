@@ -11,7 +11,6 @@ from enum import Enum
 from typing import Any
 
 from annotated_types import Ge, Gt, Le, Lt, MaxLen, MinLen
-from pydantic import Field as PydanticField
 from pydantic import TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 from pydantic_core import PydanticUndefined
@@ -842,29 +841,6 @@ def validation_error_from_pydantic(
     return ValidationError(errors, codes=codes, location=location)
 
 
-def custom_field_declaration(field_info: Any) -> tuple[Any, Any]:
-    """Return an ``(annotation, class attribute)`` pair to redeclare a custom field.
-
-    Fact events and projected value objects use it to rebuild a ``Custom`` field on
-    another element from the source field's ``FieldInfo``. The pair keeps the field's Pydantic metadata, its default or
-    default factory, and its ``field_kind="custom"`` marker. Identity,
-    uniqueness and Protean validators stay with the source field.
-    """
-    annotation = field_info.annotation
-    if field_info.metadata:
-        annotation = typing.Annotated[(annotation, *field_info.metadata)]
-
-    # ``serialize_custom_value`` reads this kind to decide whether a value needs
-    # ``as_dict`` before it reaches an adapter.
-    kwargs: dict[str, Any] = {"json_schema_extra": {"field_kind": "custom"}}
-    if field_info.default is not PydanticUndefined:
-        kwargs["default"] = field_info.default
-    elif field_info.default_factory is not None:
-        kwargs["default_factory"] = field_info.default_factory
-
-    return annotation, PydanticField(**kwargs)
-
-
 def enum_value_type(python_type: Any) -> type | None:
     """Return ``str`` or ``int`` for an Enum class whose values all have that type.
 
@@ -906,7 +882,6 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     The persistence path and query filters hand the adapter this form, so every
     adapter receives the same plain value.
 
-    * A ``Custom`` field gives the ``as_dict`` result of its value.
     * An identifier field gives ``value`` unchanged.
     * A class that has a serializer gives the serializer's output, alone, as a
       list or set item or as a dict value, converted further as below.
@@ -923,8 +898,6 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     field, ``field_obj.field_obj``, decides the form.
     """
     source = getattr(field_obj, "field_obj", field_obj)
-    if getattr(source, "field_kind", None) == "custom":
-        return source.as_dict(value)
     if not isinstance(source, ResolvedField) or source.identifier:
         return value
     if source._item_conversion is not None and isinstance(value, (set, frozenset)):
@@ -967,9 +940,6 @@ def whole_collection_value(field_obj: Any, value: Any) -> Any:
         return value
     if _is_set_field(field_obj):
         value = _distinct_set_items(field_obj, value)
-        if field_obj.field_kind == "custom":
-            items = _distinct([field_obj.as_dict(item) for item in value])
-            return sorted(items, key=canonical_json)
         return _stored_set(field_obj, value)
     if isinstance(value, tuple):
         value = list(value)

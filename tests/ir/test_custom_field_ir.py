@@ -1,8 +1,8 @@
-"""IR emission for a ``Custom`` field.
+"""IR emission for a field over a custom class.
 
-The builder writes a ``Custom`` field as kind ``standard``, with the IR type of
-the Python type it wraps. The IR schema discriminates fields on ``kind``, so an
-IR document with a custom field has to validate against the schema.
+The builder writes the field as kind ``standard``, with the IR type of the
+serializer's return annotation. The IR schema discriminates fields on ``kind``,
+so an IR document with a custom field has to validate against the schema.
 """
 
 import copy
@@ -13,12 +13,12 @@ from typing import Annotated, Any
 
 import pytest
 from jsonschema import ValidationError, validate
-from pydantic import PlainSerializer, PlainValidator, field_validator
+from pydantic import field_validator
 
 from protean import Aggregate
 from protean._deprecation import RemovedInProtean021Warning
 from protean.domain import Domain
-from protean.fields import Custom, String
+from protean.fields import String
 from protean.fields.spec import field
 from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
@@ -41,55 +41,31 @@ class Color:
     def __init__(self, value: str) -> None:
         self.hex = str(value).upper()
 
-    def to_dict(self) -> str:
-        return self.hex
-
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Color) and other.hex == self.hex
 
 
-def parse_color(value: object) -> Color:
-    if isinstance(value, Color):
-        return value
-    return Color(value)  # type: ignore[arg-type]
+def color_hex(color: Color) -> str:
+    return color.hex
 
 
 class Palette(Aggregate):
     name: String(required=True)
-    brand: Custom(
-        Color,
-        validators=[PlainValidator(parse_color)],
-        serializers=[PlainSerializer(lambda color: color.hex, return_type=str)],
-        required=True,
-    )
+    brand: Color = field(converter=Color, serializer=color_hex)
 
 
 class Theme(Aggregate):
     name: String(required=True)
-    brand: Custom(
-        Color,
-        validators=[PlainValidator(parse_color)],
-        serializers=[PlainSerializer(lambda color: color.hex, return_type=str)],
-        default=Color("#FFFFFF"),
+    brand: Color = field(
+        converter=Color, serializer=color_hex, default=Color("#FFFFFF")
     )
 
 
 class Backdrop(Aggregate, fact_events=True):
     name: String(required=True)
-    brand: Custom(
-        Color,
-        validators=[PlainValidator(parse_color)],
-        serializers=[PlainSerializer(lambda color: color.hex, return_type=str)],
-        default=Color("#000000"),
+    brand: Color = field(
+        converter=Color, serializer=color_hex, default=Color("#000000")
     )
-
-
-class Reading(Aggregate):
-    label: String(required=True)
-    count: Custom(int, validators=[PlainValidator(lambda v: int(v))])
-    ratio: Custom(float, validators=[PlainValidator(lambda v: float(v))])
-    code: Custom(str, validators=[PlainValidator(lambda v: str(v))])
-    brand: Custom(Color, validators=[PlainValidator(parse_color)])
 
 
 @pytest.fixture(scope="module")
@@ -203,53 +179,10 @@ class TestIRWithACustomFieldIsAValidDocument:
             )
 
 
-@pytest.fixture(scope="module")
-def custom_type_fields():
-    domain = Domain(name="Custom Field Type Names")
-    try:
-        domain.register(Reading)
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        cluster = next(
-            c for fqn, c in ir["clusters"].items() if fqn.endswith(".Reading")
-        )
-        return cluster["aggregate"]["fields"]
-    finally:
-        domain.close()
-
-
-@pytest.mark.no_test_domain
-class TestCustomFieldTypeName:
-    """The IR ``type`` names the shape the value is stored in.
-
-    The schema, Avro and Protobuf generators read this name, so a custom field
-    over a primitive has to report that primitive: ``Custom(int, ...)`` stores
-    an integer and must not be published as a string.
-    """
-
-    @pytest.mark.parametrize(
-        ("name", "ir_type"),
-        [
-            ("count", "Integer"),
-            ("ratio", "Float"),
-            ("code", "String"),
-            # An arbitrary class serializes through its own ``to_dict``, whose
-            # shape the builder cannot know, so it stays String.
-            ("brand", "String"),
-        ],
-    )
-    def test_custom_field_type_follows_the_python_type(
-        self, custom_type_fields, name, ir_type
-    ):
-        assert custom_type_fields[name]["kind"] == "standard"
-        assert custom_type_fields[name]["type"] == ir_type
-
-
 class Badge:
     """A custom type that happens to carry its own ``__metadata__``.
 
-    ``Custom`` accepts any class, and a plain class is free to use the name
+    A converter field accepts a plain class, and that class is free to use the name
     ``__metadata__`` for something of its own. The builder must not read that as
     a ``typing.Annotated`` wrapper.
     """
@@ -259,20 +192,17 @@ class Badge:
     def __init__(self, value: str) -> None:
         self.label = str(value)
 
-    def to_dict(self) -> str:
-        return self.label
-
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Badge) and other.label == self.label
 
 
+def badge_label(badge: Badge) -> str:
+    return badge.label
+
+
 class Member(Aggregate):
     name: String(required=True)
-    badge: Custom(
-        Badge,
-        validators=[PlainValidator(lambda v: Badge(v))],
-        serializers=[PlainSerializer(lambda b: b.label, return_type=str)],
-    )
+    badge: Badge | None = field(default=None, converter=Badge, serializer=badge_label)
 
 
 @pytest.mark.no_test_domain

@@ -12,23 +12,17 @@ _example = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_example)
 Color = _example.Color
 parse_color = _example.parse_color
+color_to_hex = _example.color_to_hex
 
 
 # --8<-- [start:test]
-from pydantic import PlainSerializer, PlainValidator
-
-from protean.fields import Custom
+from protean.fields import field
 
 
 def test_color_field_conformance():
-    field = Custom(
-        Color,
-        validators=[PlainValidator(parse_color)],
-        serializers=[PlainSerializer(lambda c: c.hex, return_type=str)],
-        required=True,
-    )
     run_custom_field_conformance(
-        field,
+        Color,
+        field(converter=parse_color, serializer=color_to_hex),
         valid_input="#3366ff",
         expected=Color("#3366FF"),
         invalid_input="not-a-color",

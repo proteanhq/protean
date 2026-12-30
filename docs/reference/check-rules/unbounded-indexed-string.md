@@ -22,13 +22,10 @@ Each declaration in this list gives a field that the rule flags:
   Protean generates its value as UUID text, which the IR records with
   `max_length: 36`
 - `Status` over an enum with string values
-- `Custom(str)`
 - `String(max_length=None)`
 - `payload: bytes`, which the SQLAlchemy adapter stores in a binary column with
   no length
 - `field(converter=..., serializer=...)` when the serializer returns `bytes`
-- `Custom(bytes)`, with or without a `max_length`, because the IR records it as
-  `Bytes` with no `max_length`
 
 On a concrete element, `Domain.init()` raises `IncorrectUsageError` for an index
 key field annotated `str` with no `max_length`, such as `name: str` or
@@ -94,8 +91,7 @@ out of every index:
 A `bytes` field takes no `max_length`, so remove it from the index. To keep the
 index, declare a sized column for the field in a
 [custom database model](../../guides/change-state/database-models.md), then
-suppress the rule. Declare `VARBINARY(n)` for a `payload: bytes` field. Declare
-`VARCHAR(n)` for a `Custom(bytes)` field, which stores base64 text.
+suppress the rule. Declare `VARBINARY(n)` for a `payload: bytes` field.
 
 ## Suppressing
 

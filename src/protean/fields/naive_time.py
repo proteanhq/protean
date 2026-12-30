@@ -124,16 +124,15 @@ def stored_update_value(field_obj: Any, name: str, value: Any) -> Any:
     A list or a tuple for a set field gives a sorted list that holds equal items
     once, the form an ``exact`` filter compares. The items must have the field's
     item type. Text for a ``time`` item and the value of an Enum member are
-    accepted too, and so is text for a ``uuid.UUID`` item, except in a ``Custom``
-    field. Text for any other item type is not converted.
+    accepted too, and so is text for a ``uuid.UUID`` item. Text
+    for any other item type is not converted.
 
     Raises:
         ValidationError: The field refuses an aware ``time``, and the value is
             or holds an aware ``time``, text with a UTC offset or a number. The
             error names ``name``.
-        ValueError: The value for a ``Custom`` set field holds NaN or infinity.
-        TypeError: The value for a ``Custom`` set field holds an item of a type
-            that JSON cannot hold.
+        IncorrectUsageError: The field's serializer returns a value that does
+            not fit its return annotation.
     """
     if _validator_of(field_obj) is None:
         return _stored_form_of_update(field_obj, value)

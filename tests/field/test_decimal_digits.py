@@ -7,7 +7,7 @@ import pytest
 
 from protean import Aggregate, Command, Domain, Entity, Event, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Custom, Decimal, FieldSpec, List, field
+from protean.fields import Decimal, FieldSpec, List, field
 from protean.ir.builder import IRBuilder
 from protean.utils.reflection import declared_fields
 
@@ -81,7 +81,6 @@ class TestOneArgument:
 
         _assert_names(exc, "Product", "price", missing)
 
-    @pytest.mark.parametrize("builder", [FieldSpec, Custom])
     @pytest.mark.parametrize(
         "python_type",
         [
@@ -94,11 +93,11 @@ class TestOneArgument:
         ids=["decimal", "or-none", "new-type", "annotated", "alias"],
     )
     @ONE_ARGUMENT
-    def test_a_builder_that_takes_the_type_raises(
-        self, builder, python_type, declared, missing
+    def test_a_field_spec_that_takes_the_type_raises(
+        self, python_type, declared, missing
     ):
         with pytest.raises(IncorrectUsageError) as exc:
-            _declare(Aggregate, price=builder(python_type, **declared))
+            _declare(Aggregate, price=FieldSpec(python_type, **declared))
 
         _assert_names(exc, "Product", "price", missing)
 
@@ -155,7 +154,6 @@ class TestOneArgument:
 class TestTypesThatTakeNeither:
     """A union of several types, or a collection, that holds ``Decimal``."""
 
-    @pytest.mark.parametrize("builder", [FieldSpec, Custom])
     @pytest.mark.parametrize(
         ("python_type", "shown"),
         [
@@ -178,11 +176,9 @@ class TestTypesThatTakeNeither:
         ],
         ids=["precision-only", "scale-only", "both"],
     )
-    def test_a_union_of_several_types_raises(
-        self, builder, python_type, shown, declared, named
-    ):
+    def test_a_union_of_several_types_raises(self, python_type, shown, declared, named):
         with pytest.raises(IncorrectUsageError) as exc:
-            _declare(Aggregate, price=builder(python_type, **declared))
+            _declare(Aggregate, price=FieldSpec(python_type, **declared))
 
         message = str(exc.value)
         assert message.startswith(
@@ -266,11 +262,10 @@ class TestAcceptedDeclarations:
         price = declared_fields(product)["price"]
         assert (price.precision, price.scale) == (19, 0)
 
-    @pytest.mark.parametrize("builder", [FieldSpec, Custom])
-    def test_a_type_that_accepts_none_keeps_both_numbers(self, builder):
+    def test_a_type_that_accepts_none_keeps_both_numbers(self):
         product = _declare(
             Aggregate,
-            price=builder(decimal.Decimal | None, precision=5, scale=2),
+            price=FieldSpec(decimal.Decimal | None, precision=5, scale=2),
         )
 
         price = declared_fields(product)["price"]
@@ -285,7 +280,9 @@ class TestAcceptedDeclarations:
         ids=["new-type", "annotated", "alias"],
     )
     def test_a_named_or_annotated_decimal_keeps_both_numbers(self, python_type):
-        product = _declare(Aggregate, price=Custom(python_type, precision=5, scale=2))
+        product = _declare(
+            Aggregate, price=FieldSpec(python_type, precision=5, scale=2)
+        )
 
         price = declared_fields(product)["price"]
         assert (price.precision, price.scale) == (5, 2)
@@ -297,7 +294,7 @@ class TestAcceptedDeclarations:
         "python_type", [int, list[int], Tree], ids=["int", "list", "recursive"]
     )
     def test_a_type_with_no_decimal_in_it_builds(self, python_type):
-        product = _declare(Aggregate, price=Custom(python_type, precision=5))
+        product = _declare(Aggregate, price=FieldSpec(python_type, precision=5))
 
         assert "price" in declared_fields(product)
 

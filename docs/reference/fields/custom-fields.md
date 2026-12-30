@@ -199,15 +199,15 @@ A field that sets a converter runs its checks in a fixed order:
 
 ## Prove your field with the conformance suite
 
-`run_custom_field_conformance` takes a `Custom` field, a raw value that should
-parse, the value it should parse to, and a raw value it should reject:
+`run_custom_field_conformance` takes the annotation and the `field()` call, in the
+order of a declaration. It also takes a raw value that should parse, the value it
+should parse to, and a raw value it should reject:
 
 ```python
 --8<-- "guides/domain-definition/fields/custom-fields/002/domain.py:conformance"
 ```
 
-The harness reads the stored form from the `to_dict()` method of the class. It
-declares a throwaway aggregate carrying the field, then asserts the whole
-contract: the validation order, the `ResolvedField` reflection, and a serialize,
-persist, reload, and event-replay round-trip. See
-[Conformance testing](../testing/conformance.md) for details.
+The harness declares a throwaway aggregate that carries the field. It checks the
+converter, the default and the round trip of the value through a save, a reload and
+an event replay. See
+[Conformance testing](../testing/conformance.md#custom-field-conformance) for details.

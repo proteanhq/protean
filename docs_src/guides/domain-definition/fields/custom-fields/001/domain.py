@@ -19,11 +19,6 @@ class Color:
             raise ValueError(f"{value!r} is not a '#RRGGBB' hex color")
         self.hex = normalized
 
-    def to_dict(self) -> str:
-        # ResolvedField.as_dict() calls this on the persistence and event path,
-        # so the stored form is a plain string that round-trips.
-        return self.hex
-
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Color) and other.hex == self.hex
 

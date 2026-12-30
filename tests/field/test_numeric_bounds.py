@@ -11,7 +11,7 @@ Pydantic constraint in a ``FieldInfo``, which never passes through
 import datetime
 import decimal
 import sys
-from typing import Annotated, Literal
+from typing import Annotated
 
 import pytest
 from annotated_types import Ge, Gt
@@ -20,7 +20,7 @@ from pydantic.fields import FieldInfo
 
 from protean import ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Custom, field
+from protean.fields import field
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import FieldSpec
 from protean.utils.reflection import declared_fields
@@ -79,7 +79,6 @@ class TestNonFiniteBound:
                 "max_value",
                 "-Infinity",
             ),
-            (lambda: Custom(float, max_value=INF), "max_value", "inf"),
         ],
     )
     def test_raises_keyed_on_the_argument(self, declare, key, shown):
@@ -218,48 +217,6 @@ class TestAcceptedBounds:
         assert getattr(spec, key) == value
 
 
-class TestOptionalPythonType:
-    # ``Custom`` accepts any type, such as ``int | None``. The IR writes a bound
-    # on it as it writes one on ``int``.
-    def test_an_integral_bound_is_checked_as_an_integer(self):
-        spec = Custom(int | None, max_value=decimal.Decimal("1E+400"))
-
-        assert spec.max_value == decimal.Decimal("1E+400")
-        assert _error(
-            lambda: Custom(int | None, max_value=decimal.Decimal("1E+10000"))
-        ) == ("max_value", TOO_LARGE)
-
-    def test_a_fractional_bound_is_checked_as_a_float(self):
-        bound = decimal.Decimal("1" + "0" * 400 + ".5")
-
-        assert _error(lambda: Custom(int | None, max_value=bound)) == (
-            "max_value",
-            "1.000000E+400 does not fit a float",
-        )
-
-    def test_a_decimal_bound_on_an_annotated_decimal_is_kept(self):
-        spec = Custom(
-            Annotated[decimal.Decimal, "meta"] | None,
-            max_value=decimal.Decimal("1E+10000"),
-        )
-
-        assert spec.max_value == decimal.Decimal("1E+10000")
-
-
-class TestLiteralPythonType:
-    @pytest.mark.parametrize("python_type", [Literal[1, 2], Literal[True, 2] | None])
-    def test_an_integral_bound_is_checked_as_an_integer(self, python_type):
-        spec = Custom(python_type, max_value=decimal.Decimal("1E+400"))
-
-        assert spec.max_value == decimal.Decimal("1E+400")
-
-    @pytest.mark.parametrize("python_type", [Literal[1, 0.5], Literal["a", 1]])
-    def test_any_other_literal_is_checked_as_a_float(self, python_type):
-        assert _error(
-            lambda: Custom(python_type, max_value=decimal.Decimal("1E+400"))
-        ) == ("max_value", "1E+400 does not fit a float")
-
-
 class TestChoices:
     def test_integer_choices_check_the_bound_as_an_integer(self):
         spec = FieldSpec(float, choices=[1, 2], max_value=decimal.Decimal("1E+400"))
@@ -272,16 +229,6 @@ class TestChoices:
                 decimal.Decimal, choices=[0.5, 1.5], max_value=decimal.Decimal("1E+400")
             )
         ) == ("max_value", "1E+400 does not fit a float")
-
-
-def test_a_bound_on_a_decimal_subclass_is_checked_as_a_float():
-    class Money(decimal.Decimal):
-        pass
-
-    assert _error(lambda: Custom(Money, max_value=decimal.Decimal("1E+10000"))) == (
-        "max_value",
-        "1E+10000 does not fit a float",
-    )
 
 
 def test_a_long_bound_is_shortened_in_the_message():

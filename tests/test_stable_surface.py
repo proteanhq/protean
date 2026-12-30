@@ -227,14 +227,6 @@ class TestIndexMatchesShippedExports:
         unknown = {tier for tier in index.values() if tier not in TIERS}
         assert not unknown, f"Unknown tier(s) in the export index: {sorted(unknown)}"
 
-    def test_custom_field_factory_is_stable(self, index):
-        # `Custom` is in `protean.fields`. test_top_level_exports_are_all_stable checks
-        # only the top-level `protean` module. test_every_tier_is_recognised asserts
-        # only a recognised tier. Without this test, a move to Provisional would pass.
-        assert index.get(("protean.fields", "Custom")) == "Stable", (
-            "`Custom` must be classified Stable in the export index."
-        )
-
     @pytest.mark.parametrize("module_name", PROVISIONAL_MODULES)
     def test_port_and_infra_exports_are_provisional(self, index, module_name):
         # test_every_tier_is_recognised asserts only a recognised tier. Without

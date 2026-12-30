@@ -286,69 +286,6 @@ def Status(  # pyright: ignore[reportRedeclaration]
     )
 
 
-def Custom(  # pyright: ignore[reportRedeclaration]
-    python_type: type,
-    *,
-    validators: Iterable[Any] = (),
-    serializers: Iterable[Any] = (),
-    **constraints: Any,
-) -> FieldSpec:
-    """Declare a field over a custom Python type.
-
-    Use it for a type with no built-in factory. It gives the field constraints,
-    ``required``, a default or an adapter mapping.
-
-    Args:
-        python_type: The field's Python type (any class).
-        validators: The Pydantic validators that parse a raw value into an
-            instance. Pydantic cannot parse a class that has no schema of its
-            own. Such a class needs at least a ``PlainValidator`` that builds the
-            instance. Without one, the class that declares the field fails at
-            creation. An ``AfterValidator`` runs after that cast and receives the
-            parsed instance.
-        serializers: The Pydantic serializers, such as ``PlainSerializer``, that
-            turn an instance into a plain value for ``model_dump``. Persistence and
-            event payloads use the value's ``to_dict()`` when it has one. Implement
-            ``to_dict()`` on the type so the value round-trips through save, reload
-            and event replay.
-        **constraints: Field options, as listed on ``FieldSpec``, except
-            ``choices``.
-
-    Raises:
-        IncorrectUsageError: ``choices`` is passed.
-
-    Example::
-
-        from pydantic import PlainValidator, PlainSerializer
-
-        brand: Custom(
-            Color,
-            validators=[PlainValidator(parse_color)],
-            serializers=[PlainSerializer(lambda c: c.hex, return_type=str)],
-            required=True,
-        )
-
-    A custom type that defines ``__get_pydantic_core_schema__`` needs no
-    ``validators``. Declare it as ``Custom(CustomType)``, and give it ``to_dict()``
-    for persistence as above.
-    """
-    if constraints.get("choices") is not None:
-        raise IncorrectUsageError(
-            "Custom() does not support choices: a choice set replaces the field's "
-            "type with a Literal of the choice values, which discards the custom "
-            "type and skips the parser. Use String(choices=...) or Status() for a "
-            "closed vocabulary of primitive values."
-        )
-
-    # FieldSpec reads type-specific constraints such as ``max_length`` off
-    # ``python_type``. An ``Annotated`` wrapper there would hide the base type and
-    # drop the constraint, so the metadata stays off ``python_type``.
-    # ``resolve_type`` attaches the metadata when it builds the annotation.
-    spec = FieldSpec(python_type, field_kind="custom", **constraints)
-    spec._custom_metadata = (*validators, *serializers)
-    return spec
-
-
 # Type checkers see each factory return the field's Python type, as the mypy plugin
 # does. Pylance's ``dataclass_transform`` then builds the right ``__init__``
 # parameters for domain elements.
@@ -455,14 +392,4 @@ if TYPE_CHECKING:
         **kwargs: Any,
     ) -> str:
         """Declare a field that holds an Enum's value, with optional transition rules."""
-        ...
-
-    def Custom[T](  # type: ignore[misc]
-        python_type: type[T],
-        *,
-        validators: Iterable[Any] = (),
-        serializers: Iterable[Any] = (),
-        **constraints: Any,
-    ) -> T:
-        """Declare a field over a custom Python type."""
         ...
