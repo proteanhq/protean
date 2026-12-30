@@ -280,11 +280,16 @@ Protean raises `IncorrectUsageError` in each of these cases:
 - The widths of the columns add up to more than 3072 bytes. The message names the
   value object field and its columns.
 
-The table above gives the widths. For a unique value object, a column that a custom
-database model declares with a `charset` or a `collation` counts the bytes per
-character of that charset. A `latin1` column counts one. A `VARBINARY(n)` column
-counts `n` bytes. For a `TypeDecorator` or a type with a `with_variant()` for the
-database, the check reads the type the database stores.
+The table above gives the widths. For a unique value object, the check also reads
+these types from a custom database model:
+
+- A string column with a `charset` or a `collation` counts four bytes per character
+  for `utf8mb4`, `utf16`, `utf16le` and `utf32`, three for `utf8` and `utf8mb3`, and
+  two for `ucs2`. Every other charset counts one byte. A key that goes over the
+  limit in another multi-byte charset, such as `gbk`, gets MySQL's own error.
+- A `VARBINARY(n)` column counts `n` bytes.
+- A `TypeDecorator`, or a type with a `with_variant()` for the database, counts as
+  the type the database stores.
 
 A key holds at most 16 columns on MySQL and 32 on MariaDB. Protean does not check
 this limit. When a unique value object has more fields that are not `@computed`,
