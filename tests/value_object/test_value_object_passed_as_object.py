@@ -207,24 +207,6 @@ class TestAttributeAccess:
         assert order.shipping_address == Address(city="Pune")
         assert not order._state.is_changed
 
-    def test_child_filter_on_a_flattened_name_raises(self):
-        order = Order(lines=[OrderLine(sku="A1", return_address=Address(city="B"))])
-
-        with pytest.raises(AttributeError):
-            order.filter_lines(return_address_city="B")
-
-    def test_child_filter_on_the_value_object_finds_the_child(self):
-        order = Order(
-            lines=[
-                OrderLine(sku="A1", return_address=Address(city="B")),
-                OrderLine(sku="A2", return_address=Address(city="C")),
-            ]
-        )
-
-        found = order.get_one_from_lines(return_address=Address(city="B"))
-
-        assert found.sku == "A1"
-
     def test_assigning_a_declared_field_with_a_value_object_prefix_works(self):
         order = Order(shipping_address=Address(city="Pune"))
 

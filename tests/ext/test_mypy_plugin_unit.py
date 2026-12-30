@@ -875,18 +875,12 @@ class TestParentInit:
 
 
 class TestInitSynthesisGuards:
-    """Class-body statements that ``__init__`` and HasMany synthesis pass over."""
+    """Class-body statements that ``__init__`` synthesis passes over."""
 
     _SOURCE = """
 class Order:
     left = right = String()
     first, second = String(), String()
-"""
-
-    _HAS_MANY_SOURCE = """
-class Order:
-    left = right = HasMany(Item)
-    first, second = HasMany(Item)
 """
 
     def _statements(self, source: str = _SOURCE) -> dict[str, object]:
@@ -901,22 +895,6 @@ class Order:
         from protean.ext.mypy_plugin import _factory_field
 
         assert _factory_field(MagicMock(), self._statements()["tuple"]) is None
-
-    def test_chained_assignment_is_not_a_has_many_field(self):
-        from protean.ext.mypy_plugin import _has_many_field_name
-
-        assert (
-            _has_many_field_name(self._statements(self._HAS_MANY_SOURCE)["left"])
-            is None
-        )
-
-    def test_tuple_assignment_is_not_a_has_many_field(self):
-        from protean.ext.mypy_plugin import _has_many_field_name
-
-        assert (
-            _has_many_field_name(self._statements(self._HAS_MANY_SOURCE)["tuple"])
-            is None
-        )
 
     def test_factory_whose_type_is_unavailable_is_not_a_field(self):
         from protean.ext.mypy_plugin import _factory_field

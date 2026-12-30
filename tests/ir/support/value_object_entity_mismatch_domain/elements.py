@@ -4,7 +4,8 @@
 """
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
-from protean.fields import ValueObjectFromEntity, field
+from protean.core.value_object import _value_object_from_entity
+from protean.fields import field
 
 
 class Order(Aggregate):
@@ -39,7 +40,7 @@ class PlaceOrder(Command, part_of=Order):
     items_by_sku: dict[str, OrderItemPayload]
     note: str
     notes: list[str]
-    generated = ValueObjectFromEntity(OrderItem)
+    generated: _value_object_from_entity(OrderItem)
 
 
 class OrderPlaced(Event, part_of=Order):

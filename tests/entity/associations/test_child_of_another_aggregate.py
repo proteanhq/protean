@@ -78,7 +78,6 @@ def _extend_in_place(order, item):
 
 
 HAS_MANY_CALLS = [
-    pytest.param(lambda order, item: order.add_items(item), id="add"),
     pytest.param(lambda order, item: setattr(order, "items", [item]), id="assign"),
     pytest.param(lambda order, item: order.items.append(item), id="append"),
     pytest.param(lambda order, item: order.items.extend([item]), id="extend"),
@@ -163,7 +162,7 @@ class TestAChildOfAnotherAggregate:
     @pytest.mark.parametrize("link", HAS_MANY_CALLS)
     def test_a_removed_child_is_refused(self, a, b, link):
         item = a.items[0]
-        a.remove_items(item)
+        a.items.remove(item)
 
         with pytest.raises(IncorrectUsageError, match="removed child still belongs"):
             link(b, item)
@@ -185,7 +184,7 @@ class TestAChildOfAnotherAggregate:
 
         with atomic_change(b):
             with pytest.raises(IncorrectUsageError):
-                b.add_items(item)
+                b.items.append(item)
             with pytest.raises(IncorrectUsageError):
                 b.items.append(item)
 
@@ -197,7 +196,8 @@ class TestAChildOfAnotherAggregate:
         [
             *HAS_MANY_CALLS,
             pytest.param(
-                lambda order, item: order.add_items(copy.copy(item)), id="shallow copy"
+                lambda order, item: order.items.append(copy.copy(item)),
+                id="shallow copy",
             ),
         ],
     )
@@ -210,7 +210,7 @@ class TestAChildOfAnotherAggregate:
             first.qty = 1
             first.parts[0].code = "new"
             second.qty = 9
-            b.add_items(Item(qty=11))
+            b.items.append(Item(qty=11))
 
         assert (first.qty, second.qty) == (1, 9)
         assert first.parts[0].code == "new"
@@ -223,7 +223,7 @@ class TestAChildOfAnotherAggregate:
             with pytest.raises(IncorrectUsageError):
                 b.note = note
             note.text = "edited"
-            b.add_items(Item(qty=11))
+            b.items.append(Item(qty=11))
 
         assert note.text == "edited"
         assert b.note is None
@@ -231,13 +231,16 @@ class TestAChildOfAnotherAggregate:
     @pytest.mark.parametrize(
         "give",
         [
-            pytest.param(lambda b, a: b.add_items([a.items[0], None]), id="add none"),
-            pytest.param(lambda b, a: b.add_items([a.items[0], {}]), id="add dict"),
-            pytest.param(lambda b, a: b.add_items(a.note), id="add wrong class"),
+            pytest.param(
+                lambda b, a: b.items.extend([a.items[0], None]), id="extend none"
+            ),
+            pytest.param(
+                lambda b, a: b.items.extend([a.items[0], {}]), id="extend dict"
+            ),
+            pytest.param(lambda b, a: b.items.append(a.note), id="append wrong class"),
             pytest.param(
                 lambda b, a: setattr(b, "items", [a.items[0], None]), id="assign"
             ),
-            pytest.param(lambda b, a: b.items.extend([a.items[0], None]), id="extend"),
             pytest.param(lambda b, a: setattr(b, "note", a.items[0]), id="has one"),
         ],
     )
@@ -249,7 +252,7 @@ class TestAChildOfAnotherAggregate:
                 give(b, a)
             a.items[0].sku = "new"
             a.note.text = "edited"
-            b.add_items(Item(qty=11))
+            b.items.append(Item(qty=11))
 
         assert a.items[0].sku == "new"
         assert a.note.text == "edited"
@@ -288,8 +291,8 @@ class TestAChildOfAnotherAggregate:
         repository.add(a)
         item = a.items[0]
 
-        a.remove_items(item)
-        b.add_items(
+        a.items.remove(item)
+        b.items.append(
             Item(
                 sku=item.sku,
                 qty=item.qty,
@@ -306,16 +309,14 @@ class TestAChildOfAnotherAggregate:
 
 @pytest.mark.parametrize("shallow_copy", SHALLOW_COPIES)
 class TestAShallowCopy:
-    # ``append``, ``extend`` and ``+=`` refuse any child that the list holds.
-    @pytest.mark.parametrize("link", HAS_MANY_CALLS[:2])
-    def test_a_copy_of_the_aggregate_refuses_a_shared_child(
-        self, a, shallow_copy, link
+    def test_a_copy_of_the_aggregate_refuses_an_assigned_shared_child(
+        self, a, shallow_copy
     ):
         item = a.items[0]
         copy_ = shallow_copy(a)
 
         with pytest.raises(IncorrectUsageError, match="This `Item` belongs to"):
-            link(copy_, item)
+            copy_.items = [item]
 
         assert (item._root, item._owner) == (a, a)
         assert copy_.items == a.items
@@ -351,7 +352,7 @@ class TestAShallowCopy:
         copy_ = shallow_copy(a.items[0])
 
         with pytest.raises(IncorrectUsageError, match="This `Part` belongs to"):
-            b.add_items(copy_)
+            b.items.append(copy_)
 
         assert part._root is a
         assert (copy_._root, copy_._owner) == (None, None)
@@ -364,7 +365,7 @@ class TestAShallowCopy:
         label = source.items[0].label
 
         with pytest.raises(IncorrectUsageError, match="This `Label` belongs to"):
-            b.add_items(shallow_copy(source.items[0]))
+            b.items.append(shallow_copy(source.items[0]))
 
         assert label._root is source
 
@@ -373,7 +374,7 @@ class TestAShallowCopy:
     ):
         copy_ = shallow_copy(a.items[1])
 
-        b.add_items(copy_)
+        b.items.append(copy_)
 
         assert copy_._root is b
         assert a.items[1]._root is a
@@ -384,7 +385,7 @@ class TestAHeldChildBelowAnUnattachedOne:
     def test_two_levels_down_is_refused(self, a, b, link):
         mark = Mark()
         unattached = Item(parts=[Part(marks=[mark])])
-        a.items[1].add_parts(Part(marks=[mark]))
+        a.items[1].parts.append(Part(marks=[mark]))
 
         with pytest.raises(IncorrectUsageError, match="This `Mark` belongs to"):
             link(b, unattached)
@@ -397,7 +398,7 @@ class TestAHeldChildBelowAnUnattachedOne:
         "link",
         [
             pytest.param(lambda part: Item(parts=[part]), id="constructor"),
-            pytest.param(lambda part: Item().add_parts(part), id="add"),
+            pytest.param(lambda part: Item().parts.append(part), id="append"),
         ],
     )
     def test_a_parent_with_no_aggregate_refuses_it(self, link):
@@ -446,7 +447,7 @@ class TestAConstructor:
         with pytest.raises(IncorrectUsageError, match="This `Part` belongs to"):
             Item(parts=[part])
         with pytest.raises(IncorrectUsageError, match="This `Part` belongs to"):
-            Item().add_parts(part)
+            Item().parts.append(part)
 
         assert (part._root, part._owner) == (a, a.items[0])
 
@@ -455,7 +456,6 @@ class TestAConstructor:
     "link",
     [
         pytest.param(lambda order, items: Order(items=items), id="constructor"),
-        pytest.param(lambda order, items: order.add_items(items), id="add"),
         pytest.param(lambda order, items: order.items.extend(items), id="extend"),
         pytest.param(lambda order, items: setattr(order, "items", items), id="assign"),
     ],
@@ -469,7 +469,7 @@ def test_a_refused_call_links_none_of_its_children(a, b, link):
     assert (new._root, new._owner) == (None, None)
     assert new.order is None
     assert [child.sku for child in b.items] == ["own"]
-    b.add_items(new)
+    b.items.append(new)
     assert new._root is b
 
 
@@ -485,8 +485,8 @@ class TestTheseCallsPass:
     def test_a_child_moved_between_two_fields(self, a):
         item = a.items[0]
 
-        a.remove_items(item)
-        a.add_gifts(item)
+        a.items.remove(item)
+        a.gifts.append(item)
 
         assert (a.gifts, item._root) == ([item], a)
 
@@ -494,8 +494,8 @@ class TestTheseCallsPass:
         first, second = a.items
         part = first.parts[0]
 
-        first.remove_parts(part)
-        second.add_parts(part)
+        first.parts.remove(part)
+        second.parts.append(part)
 
         assert (part._root, part._owner) == (a, second)
 
@@ -503,17 +503,17 @@ class TestTheseCallsPass:
         part = a.items[0].parts[0]
         new = Item(sku="new")
 
-        a.items[0].remove_parts(part)
-        a.add_items(new)
-        new.add_parts(part)
+        a.items[0].parts.remove(part)
+        a.items.append(new)
+        new.parts.append(part)
 
         assert (part._root, part._owner) == (a, new)
 
     def test_a_removed_child_added_back(self, a):
         item = a.items[0]
 
-        a.remove_items(item)
-        a.add_items(item)
+        a.items.remove(item)
+        a.items.append(item)
 
         assert item in a.items
         assert (item._root, item._owner) == (a, a)
@@ -521,9 +521,9 @@ class TestTheseCallsPass:
     def test_an_item_that_another_order_refused(self, a, b):
         item = Item(qty=9)
         with pytest.raises(ValidationError):
-            a.add_items(item)
+            a.items.append(item)
 
-        b.add_items(item)
+        b.items.append(item)
 
         assert item._root is b
 
@@ -549,6 +549,6 @@ class TestTheseCallsPass:
         current_domain.repository_for(Order).add(a)
         item = current_domain.repository_for(Item).get(a.items[0].id)
 
-        b.add_items(item)
+        b.items.append(item)
 
         assert (item._root, item.parts[0]._root) == (b, b)

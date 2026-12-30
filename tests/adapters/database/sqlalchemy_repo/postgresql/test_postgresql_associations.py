@@ -45,8 +45,9 @@ def test_updating_a_has_many_association(test_domain):
         assert refreshed_comment is not None
 
         refreshed_comment.content = "baz"
-        refreshed_post.add_comments(refreshed_comment)
         post_repo.add(refreshed_post)
+
+    assert post_repo.get(post.id).comments[0].content == "baz"
 
 
 @pytest.mark.postgresql

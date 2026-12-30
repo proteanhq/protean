@@ -26,7 +26,7 @@ from protean.adapters.database.sqlalchemy import (
     PostgresqlDatabase,
     SqliteDatabase,
 )
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Custom, Decimal, Reference, auto, computed, field
 from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
@@ -112,7 +112,7 @@ class RenamedPrice(Aggregate):
 
 
 # The copy keeps no ``precision`` and ``scale`` of its source.
-WholeAmountCopy = value_object_from_entity(WholeAmount, exclude={"id"})
+WholeAmountCopy = _value_object_from_entity(WholeAmount, exclude={"id"})
 
 
 class Shipment(Aggregate):
@@ -329,7 +329,7 @@ class TestRefusal:
 
         message = str(exc.value)
         assert (
-            "value_object_from_entity() built 'WholeAmountValueObject' and copies "
+            "Protean built 'WholeAmountValueObject' from an entity and copies "
             "neither number. Write that value object by hand, and declare both on "
             "its field 'amount' (e.g. precision=19, scale=4)." in message
         )

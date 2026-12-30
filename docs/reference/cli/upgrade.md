@@ -852,9 +852,10 @@ An aggregate can list the name of a removed field in
 [`reserved`](../domain-elements/element-bases.md#aggregate). The command rewrites `add_<name>`
 and `remove_<name>` on `self` for such a name too, on a state-stored aggregate as well as
 an event-sourced one. It leaves the call alone when the aggregate or a base class defines a
-method of that name. Replay of an event-sourced aggregate ignores the old call and the new
-one. Outside replay, both raise. The argument of `add_<name>` can therefore be any value,
-and several removals need no `atomic_change`.
+method of that name. Replay of an event-sourced aggregate ignores the new call and raises
+`AttributeError` for the old one. Outside replay, both raise. The command therefore accepts
+any value as the argument of `add_<name>`, and adds no `atomic_change` around several
+removals.
 
 Two behaviour findings accompany the rewrite. `CHILD_LOOKUP_RETURNS_FIRST` marks each
 rewritten `get_one_from_<field>`, which raised `TooManyObjectsError` when several children

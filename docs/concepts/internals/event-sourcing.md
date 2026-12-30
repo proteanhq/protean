@@ -145,15 +145,14 @@ def _apply(self, event):
 `_replaying` is the replay-only signal that lets an assignment to a
 [`reserved`](../../reference/domain-elements/element-bases.md) (removed)
 field name drop instead of raising. `Aggregate.__getattr__` reads the same
-flag: while it is set, a call to the `add_<name>` or `remove_<name>` helper of
-a reserved association does nothing, so the child entities that the call would
-have added are not rebuilt. The list calls `append`, `extend`, `+=`, `remove`,
-`pop`, `clear` and `del` on a reserved name do nothing either, and `pop` returns
-`None`. A handler that reads, compares or reorders the list, as `len()`,
-iteration and `sort()` do, gets an `AttributeError`. `get_one_from_<name>` and
-`filter_<name>` raise it too. The live `raise_()` path calls `_apply_handler()`
-directly and never sets the flag, so a live write, list call or helper call on
-a removed field still raises.
+flag: while it is set, the list calls `append`, `extend`, `+=`, `remove`, `pop`,
+`clear` and `del` on a reserved name do nothing, and `pop` returns `None`. The
+child entities that those calls would have added are not rebuilt. Reading,
+comparing or reordering the list, as `len()`, iteration, `==` and `sort()` do,
+raises an `AttributeError` that names the field. `is None` and `isinstance()` on
+the name return `False`. The live `raise_()` path calls
+`_apply_handler()` directly and never sets the flag, so a live write or list call
+on a removed field still raises.
 
 ## Aggregate Construction
 
@@ -179,8 +178,7 @@ method takes these steps:
     - A field with a `list`, `set` or `dict` factory holds a new empty collection
     - Every other field holds `None`
 6. Sets each shadow field that holds another element's identifier to `None`
-7. Sets up the methods of each `list[Child]` field (`add_*`, `remove_*`, etc.)
-8. Discovers invariants from the MRO
+7. Discovers invariants from the MRO
 
 `_create_for_reconstitution()` calls no other factory and generates no identity. A
 factory such as `datetime.date.today` returns another value on another day, so each
@@ -308,9 +306,8 @@ on an ES aggregate, the framework skips the database query. With no children, a
 `None`. `Association.__get__` makes this check.
 
 An `@apply` handler changes the child entities of an ES aggregate. It assigns a
-child entity field, calls the `add_<name>` or `remove_<name>` helper of
-a `list[Child]` field, or calls a method such as `append` on the field's list.
-On an aggregate that is already built, each of these raises
+child entity field, or calls a method such as `append` on the list of a
+`list[Child]` field. On an aggregate that is already built, each of these raises
 `IncorrectUsageError` outside an `@apply` handler.
 
 ## Event Upcasting

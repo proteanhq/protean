@@ -87,28 +87,28 @@ class TestHasMany:
         order = Order(order_number="ORD-002")
         assert order.items == []
 
-    def test_add_pseudo_method(self):
+    def test_append_adds_a_child(self):
         order = Order(order_number="ORD-003")
         item = OrderItem(product_name="Widget", quantity=3)
-        order.add_items(item)
+        order.items.append(item)
 
         assert len(order.items) == 1
         assert order.items[0].product_name == "Widget"
 
-    def test_add_multiple_via_pseudo_method(self):
+    def test_extend_adds_several_children(self):
         order = Order(order_number="ORD-004")
         item1 = OrderItem(product_name="Widget")
         item2 = OrderItem(product_name="Gadget")
-        order.add_items([item1, item2])
+        order.items.extend([item1, item2])
 
         assert len(order.items) == 2
 
-    def test_remove_pseudo_method(self):
+    def test_remove_drops_a_child(self):
         item1 = OrderItem(product_name="Widget")
         item2 = OrderItem(product_name="Gadget")
         order = Order(order_number="ORD-005", items=[item1, item2])
 
-        order.remove_items(item1)
+        order.items.remove(item1)
         assert len(order.items) == 1
         assert order.items[0].product_name == "Gadget"
 

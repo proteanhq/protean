@@ -138,11 +138,11 @@ class Account(Aggregate, event_sourced=True):
     def forget_nickname(self) -> None:
         del self.nickname
 
-    def record_entry(self, entry: Entry) -> None:
-        self.add_entries(entry)
+    def add_entries(self, *labels: str) -> int:
+        return len(labels)
 
-    def drop_entry(self, entry: Entry) -> None:
-        self.remove_entries(entry)
+    def record_entries(self) -> int:
+        return self.add_entries("rent", "food")
 
     def rename_twice(self, name: str) -> None:
         self.name = name
@@ -193,13 +193,6 @@ class Account(Aggregate, event_sourced=True):
 
     def rename_other(self, other: "Account", name: str) -> None:
         other.name = name
-
-    def record_for(self, other: "Account", entry: Entry) -> None:
-        other.add_entries(entry)
-
-    def record_as(self, other: "Account", entry: Entry) -> None:
-        self = other  # noqa: PLW0642
-        self.add_entries(entry)
 
     def rename_as(self, other: "Account", name: str) -> None:
         self = other  # noqa: PLW0642
@@ -255,7 +248,7 @@ class Account(Aggregate, event_sourced=True):
     def entry_added(self, event: EntryAdded) -> None:
         entry = Entry(id=event.entry_id, label=event.label)
         entry.tidy(event.label)
-        self.add_entries(entry)
+        self.entries.append(entry)
         self.entries[-1].close()
         self._archive(entry)
 

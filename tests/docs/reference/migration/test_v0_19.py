@@ -267,6 +267,46 @@ class TestFillStreamCategory:
         )
 
 
+class TestGeneratedChildMethodsAreRemoved:
+    @pytest.fixture
+    def example(self):
+        example = load_example("reference/migration/v0-19/003/domain.py")
+        with example.domain.domain_context():
+            yield example
+
+    def test_the_handler_builds_items_from_the_payload(self, example):
+        payload = [example.OrderItemData(sku="pen", quantity=2)]
+
+        order_id = example.domain.process(
+            example.PlaceOrder(items=payload), asynchronous=False
+        )
+
+        stored = example.domain.repository_for(example.Order).get(order_id)
+        assert [(item.sku, item.quantity) for item in stored.items] == [("pen", 2)]
+
+    def test_replace_and_large_items_use_the_list(self, example):
+        order = example.Order(items=[example.OrderItem(sku="pen", quantity=2)])
+
+        order.replace("pen", 10)
+
+        assert [(item.sku, item.quantity) for item in order.items] == [("pen", 10)]
+        assert order.large_items() == order.items
+
+    def test_the_page_states_the_errors_of_the_list_calls(self, example):
+        pen = example.OrderItem(sku="pen")
+        order = example.Order(items=[pen])
+
+        with pytest.raises(AttributeError, match="add_items"):
+            order.add_items(pen)
+        with pytest.raises(IncorrectUsageError):
+            order.items.append(pen)
+        with pytest.raises(IncorrectUsageError):
+            order.items.append(example.OrderItem(id=pen.id, sku="ink"))
+        with pytest.raises(ValueError, match="is not in"):
+            order.items.remove(example.OrderItem(sku="ink"))
+        assert order.items == [pen]
+
+
 class TestCarryTheFieldOnTheCreationEvent:
     def test_the_example_rebuilds_the_order_it_raised(self):
         example = load_example("reference/migration/v0-19/002/domain.py")

@@ -537,10 +537,9 @@ also writes the rename into the IR, so `protean ir diff` reports a safe
 event, a value object, or an event-sourced aggregate and its entities. That entry
 is for the element that declares the field. When you rename an entity field,
 except one declared with the `ValueObject` function, the command also reports a breaking
-`field_removed` on each aggregate, entity, value object, command, event and
-projection that holds an unregistered
+`field_removed` on each fact event that holds an unregistered
 [value object built from the entity](../compatibility/index.md#value-objects-built-from-an-entity).
-The aggregate's fact event is one example. On an
+On an
 aggregate that is not event-sourced and its entities, and on a projection, a
 field with a column is safe to rename only when the element has a database model
 and each of its database models keeps the [stored name](../compatibility/index.md#stored-names).

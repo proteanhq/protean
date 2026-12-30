@@ -13,7 +13,6 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from enum import Enum
-from functools import partial
 from itertools import count
 from typing import (
     TYPE_CHECKING,
@@ -960,15 +959,16 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     # block can undo the link when it fails.
     _atomic_snapshots: list[list["_EntitySnapshot"]] = PrivateAttr(default_factory=list)
     # One snapshot list per open write. A write is open while its ``pre`` invariants
-    # run. A ``HasOne`` assignment, an ``add_<name>`` call and a ``remove_<name>``
-    # call are open until they return. The lists stay apart from the blocks, because
-    # a block also reads its snapshots as the starting status of each entity.
+    # run. A ``HasOne`` assignment is open until it returns, and a change to a child
+    # list is open while its ``post`` invariants run too. The lists stay apart from
+    # the blocks, because a block also reads its snapshots as the starting status of
+    # each entity.
     _open_writes: list[list["_EntitySnapshot"]] = PrivateAttr(default_factory=list)
     # Set True only for the duration of an ``@apply`` handler during event
     # replay (by ``BaseAggregate._apply``). While set, ``__setattr__`` drops an
     # assignment to a reserved (removed) field name instead of raising, and
-    # ``BaseAggregate.__getattr__`` turns the ``add_``/``remove_`` helpers of a
-    # reserved name, and the list calls that add or remove a child, into no-ops.
+    # ``BaseAggregate.__getattr__`` turns the list calls that add or remove a child
+    # on a reserved name into no-ops.
     _replaying: bool = PrivateAttr(default=False)
 
     @override
@@ -1320,7 +1320,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         self._discover_invariants()
 
         _init_reference_shadows(self)
-        _attach_association_methods(self)
+        _load_associations(self)
         if _unchecked_cls.get() is not type(self):
             _raise_post_init_invariants(self, children)
 
@@ -1520,12 +1520,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
 
         That is this entity and the ``incoming`` children with their own
         children, because the association links each incoming child to this
-        entity. For a ``HasOne``, or when ``incoming`` holds no child, the current
-        children and their own children are included too, because a ``HasOne``
-        replacement and an ``add_<name>`` call with an empty list drop them. A
-        child list change passes the children it drops in ``incoming``. Other
-        children are left out, so repeated ``add_<field>()`` calls do not copy
-        the whole aggregate each time.
+        entity. For a ``HasOne``, the current child and its own children are
+        included too, because a replacement drops them. A child list change passes
+        the children it adds, moves or drops in ``incoming``. A new order of the
+        same children passes none, so all of them are included. Otherwise the
+        other children are left out, so repeated ``append`` calls do not copy the
+        whole aggregate each time.
 
         With invariant checks off and no ``atomic_change`` block open, as in
         event replay, nothing can use the snapshot, so none is taken.
@@ -1535,9 +1535,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         cache = self._state.fields_cache
         assert isinstance(cache, dict)
         items = incoming if isinstance(incoming, list) else [incoming]
-        if isinstance(descriptor, HasOne) or all(item is None for item in items):
-            current = cache.get(name)
-            items = [*items, *(current if isinstance(current, list) else [current])]
+        if isinstance(descriptor, HasOne):
+            items = [*items, cache.get(name)]
+        elif not items:
+            items = cache.get(name) or []
         return [_snapshot_entity(self), *_snapshot_entity_trees(items)]
 
     def _add_to_open_blocks(self, snapshots: list[_EntitySnapshot]) -> None:
@@ -1549,43 +1550,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         for block in self._atomic_snapshots:
             _add_missing_snapshots(block, snapshots)
         _add_to_open_writes(self, snapshots)
-
-    def _change_association(
-        self,
-        name: str,
-        operation: Callable[[Any, Any], None],
-        items: Any,
-        *,
-        links: bool = False,
-    ) -> None:
-        """Run an ``add_<name>`` or ``remove_<name>`` call, undoing it on failure.
-
-        ``links`` says that the call links ``items`` to this entity. An item of the
-        wrong type, or a child of another aggregate object, is then refused before
-        anything changes.
-
-        The association methods run the root's invariant checks themselves. A
-        shallow copy of an entity that has joined an aggregate runs its own
-        invariants. Any other entity that has never joined an aggregate runs its
-        child field checks. When one of them fails, the field's children and
-        pending changes go back to what they were before the call. So does
-        each entity of the same aggregate that a write inside those checks changed.
-        """
-        self._refuse_child_change(name)
-        field_obj = cast(Association, association_fields(self)[name])
-        if links:
-            # An open block restores each child it has a snapshot of, so a refused
-            # child must raise before the snapshots join the block.
-            # ``refuse_moving`` passes a list that holds an item of the wrong type.
-            check_assigned_type(field_obj, items)
-            field_obj.refuse_moving(self, items)
-        target = self._root if self._root is not None else self
-        undo = _WriteUndo(target)
-        snapshots = self._snapshot_association_change(target, name, field_obj, items)
-        target._add_to_open_blocks(snapshots)
-        undo.add(snapshots)
-        with undo.on_failure(), undo.collect_changes():
-            operation(self, items)
 
     def _refuse_child_change(self, name: str) -> None:
         """Raise when the child field ``name`` cannot change now."""
@@ -1630,7 +1594,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
                     self._snapshot_late_children(target, field_obj, children, undo)
             with _checks_off(target):
                 change()
-            check_after(target)
+            # A ``post`` invariant can change the aggregate too, and cannot save it.
+            with undo.collect_changes():
+                check_after(target)
 
     def _snapshot_late_children(
         self,
@@ -1660,8 +1626,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         # ``_replaying``, so a live write to a removed field still raises under
         # ``extra="forbid"``. A name that is neither a field nor reserved raises
         # too. A typo in a retained handler then stays an error.
-        # ``BaseAggregate.__getattr__`` drops calls to the ``add_`` and
-        # ``remove_`` helpers of a reserved name, and changes to it as a list.
+        # ``BaseAggregate.__getattr__`` drops the list calls that change a
+        # reserved name.
         if _drops_reserved_on_replay(self, name):
             return
 
@@ -1708,9 +1674,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
             # A child added below this one changes its own times only.
             if not isinstance(descriptor, Association):
                 _note_apply_assignment(self, name)
-        elif name.startswith(("add_", "remove_", "get_one_from_", "filter_")):
-            # ``model_post_init`` sets the association helper methods here.
-            object.__setattr__(self, name, value)
         elif _is_shadow_field_write(self, name):
             refuse_event_sourced_assignment(self, name)
             _refuse_clearing_required_link(self, name, value)
@@ -1755,10 +1718,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     def _stamp_added(self) -> None:
         """Set this entity's time roles when an ``@apply`` handler adds it to its parent.
 
-        ``HasMany.add``, a child list change and the ``HasOne`` assignment
-        call it. ``on="create"`` takes the event time while it holds no value,
-        and ``on="save"`` takes it unless the handler assigned it in this run. Outside an ``@apply``
-        handler of the entity's aggregate, nothing changes.
+        A child list change and the ``HasOne`` assignment call it. ``on="create"``
+        takes the event time while it holds no value, and ``on="save"`` takes it
+        unless the handler assigned it in this run. Outside an ``@apply`` handler of
+        the entity's aggregate, nothing changes.
         """
         run = _apply_run.get()
         if run is None or not _applying_to(self):
@@ -1838,9 +1801,16 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     def from_value_object(cls, vo: "BaseValueObject") -> Self:
         """Build an entity from a value object.
 
-        The method reverses ``value_object_from_entity()``. It turns a value
-        object payload, usually carried in a command or event, back into an
-        entity::
+        A command or an event carries the values of an entity as a value object
+        class that declares the same fields. The method turns such a value object
+        back into an entity::
+
+            class OrderItemData(BaseValueObject):
+                sku: str
+                quantity: int
+
+            class PlaceOrder(BaseCommand, part_of=Order):
+                items: list[OrderItemData]
 
             items = [OrderItem.from_value_object(item) for item in command.items]
 
@@ -1944,8 +1914,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         copied._temp_cache = AssociationCache(
             {name: changes.copy() for name, changes in self._temp_cache.items()}
         )
-        # The pseudo-methods in the copied ``__dict__`` are bound to this entity.
-        _bind_association_methods(copied)
         # A shallow copy shares the field's lists, dicts and sets, which belong to
         # this entity, so a change through the copy would assign this entity.
         bind_fields(copied)
@@ -2488,12 +2456,10 @@ def _init_reference_shadows(entity: BaseEntity) -> None:
                 entity.__dict__[shadow_name] = None  # pyright: ignore[reportIndexIssue]
 
 
-def _attach_association_methods(entity: BaseEntity) -> None:
-    """Load each association and set the ``HasMany`` pseudo-methods."""
+def _load_associations(entity: BaseEntity) -> None:
+    """Load each association of ``entity``."""
     for field_name in association_fields(entity):
         getattr(entity, field_name)  # Reading the attribute loads the association.
-
-    _bind_association_methods(entity)
 
 
 def _refuse_association_update(entity: BaseEntity, name: str) -> None:
@@ -2503,7 +2469,7 @@ def _refuse_association_update(entity: BaseEntity, name: str) -> None:
         return
     advice = f"assign `{name}`"
     if isinstance(association, HasMany):
-        advice += f" or call `add_{name}()`"
+        advice += f" or call `{name}.append(...)`"
     raise IncorrectUsageError(
         f"`{type(entity).__name__}.{name}` is a `{type(association).__name__}` "
         f"field, so `model_copy(update=...)` cannot change it. Remove `{name}` "
@@ -2515,32 +2481,6 @@ def _write_copy_update(copied: BaseEntity, update: Mapping[str, Any]) -> None:
     """Write ``update`` into ``copied`` without validation, as Pydantic's ``model_copy`` does."""
     copied.__dict__.update(update)
     copied.__pydantic_fields_set__.update(update)
-
-
-def _bind_association_methods(entity: BaseEntity) -> None:
-    """Set the ``HasMany`` pseudo-methods on ``entity`` without loading an association.
-
-    The pseudo-methods are ``add_*``, ``remove_*``, ``get_one_from_*`` and
-    ``filter_*``.
-    """
-    for field_name, assoc_obj in association_fields(entity).items():
-        if isinstance(assoc_obj, HasMany):
-            setattr(
-                entity,
-                f"add_{field_name}",
-                partial(
-                    entity._change_association, field_name, assoc_obj.add, links=True
-                ),
-            )
-            setattr(
-                entity,
-                f"remove_{field_name}",
-                partial(entity._change_association, field_name, assoc_obj.remove),
-            )
-            setattr(
-                entity, f"get_one_from_{field_name}", partial(assoc_obj.get, entity)
-            )
-            setattr(entity, f"filter_{field_name}", partial(assoc_obj.filter, entity))
 
 
 def _raise_child_rule_errors(entity: BaseEntity) -> None:

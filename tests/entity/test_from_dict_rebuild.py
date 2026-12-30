@@ -25,7 +25,7 @@ from protean import (
     invariant,
 )
 from protean._deprecation import RemovedInProtean021Warning
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import Auto, auto, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
@@ -1136,7 +1136,7 @@ class TestFromValueObject:
         id_calls.clear()
 
         item = LineItem.from_value_object(
-            value_object_from_entity(LineItem)(**source.to_dict())
+            _value_object_from_entity(LineItem)(**source.to_dict())
         )
 
         assert item.id == "i-1"

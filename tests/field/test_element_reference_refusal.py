@@ -36,7 +36,6 @@ from protean.fields import (
     HasOne,
     List,
     Reference,
-    ValueObjectFromEntity,
     auto,
     field,
 )
@@ -621,12 +620,6 @@ class TestLegalForms:
         assert [cls.element_type.value for cls in _classes_in(lines)[-1:]] == [
             "VALUE_OBJECT"
         ]
-
-    def test_value_object_from_entity_on_a_command(self):
-        class AddItem(Command):
-            item = ValueObjectFromEntity(Item)
-
-        assert "item" in declared_fields(AddItem)
 
 
 def _classes_in(annotation) -> list:

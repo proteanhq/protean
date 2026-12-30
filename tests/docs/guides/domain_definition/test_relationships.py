@@ -26,7 +26,7 @@ def test_adding_comments_links_each_to_the_post():
 
     with example.domain.domain_context():
         post = example.Post(title="New Post")
-        post.add_comments(example.Comment(content="Hello", author="alice"))
+        post.comments.append(example.Comment(content="Hello", author="alice"))
 
     assert len(post.comments) == 1
     assert post.comments[0].post_id == post.id
@@ -43,18 +43,18 @@ def test_helper_methods_filter_and_find_comments_by_author():
     assert example.bob_comment.content == "Second comment"
 
 
-def test_remove_comments_drops_the_comment_from_the_post():
+def test_removing_a_comment_drops_it_from_the_post():
     example = load_example("guides/domain-definition/relationships/002/domain.py")
 
     with example.domain.domain_context():
         post = example.Post(title="New Post")
-        post.add_comments(
+        post.comments.extend(
             [
                 example.Comment(content="Keep", author="alice"),
                 example.Comment(content="Drop", author="bob"),
             ]
         )
-        post.remove_comments(post.get_one_from_comments(author="bob"))
+        post.comments.remove(next(c for c in post.comments if c.author == "bob"))
 
     assert [c.content for c in post.comments] == ["Keep"]
 
@@ -90,7 +90,7 @@ def test_a_child_that_declares_no_link_holds_the_post_id():
 
     with example.domain.domain_context():
         post = example.Post(title="Hello")
-        post.add_comments(example.Comment(content="Nice", author="bob"))
+        post.comments.append(example.Comment(content="Nice", author="bob"))
 
     assert post.comments[0].post_id == post.id
 
@@ -100,7 +100,7 @@ def test_via_stores_the_product_sku_in_reviewed_sku():
 
     with example.domain.domain_context():
         product = example.Product(name="Lamp", sku="LAMP-01")
-        product.add_reviews(example.Review(content="Bright", rating=5))
+        product.reviews.append(example.Review(content="Bright", rating=5))
 
     review = product.reviews[0]
     assert review.reviewed_sku == "LAMP-01"
@@ -114,7 +114,7 @@ def test_via_replaces_the_default_foreign_key():
 
     with example.domain.domain_context():
         product = example.Product(name="Lamp", sku="LAMP-01")
-        product.add_reviews(example.Review(content="Bright", rating=5))
+        product.reviews.append(example.Review(content="Bright", rating=5))
         repo = example.domain.repository_for(example.Product)
         repo.add(product)
         stored = repo.get("LAMP-01")
@@ -140,7 +140,7 @@ def test_via_names_the_shadow_field_order_number():
 
     with example.domain.domain_context():
         order = example.Order()
-        order.add_items(example.OrderItem(product_name="Pen"))
+        order.items.append(example.OrderItem(product_name="Pen"))
 
     item = order.items[0]
     assert item.order_number == order.id
@@ -176,7 +176,7 @@ def test_the_annotation_and_the_invariant_check_the_order_items():
         with pytest.raises(ValidationError) as empty:
             example.Order(items=[])
         with pytest.raises(ValidationError) as repeated:
-            order.add_items(example.OrderItem(product_name="Pen"))
+            order.items.append(example.OrderItem(product_name="Pen"))
 
     assert empty.value.messages == {"items": ["is required"]}
     assert repeated.value.messages == {"items": ["Each product appears once"]}

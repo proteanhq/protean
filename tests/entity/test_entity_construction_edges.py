@@ -151,7 +151,7 @@ class TestSubclassMethodsDoNotReplaceHelpers:
         )
         order.name = "Second"
         order.address = Address(street="High")
-        order.add_lines(ShadowingLine(sku="B2"))
+        order.lines.append(ShadowingLine(sku="B2"))
 
         assert order.name == "Second"
         assert order.address == Address(street="High")

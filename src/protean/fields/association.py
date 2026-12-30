@@ -573,8 +573,8 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
     def _cast_to_type(self, value: Any) -> Any:
         """Return ``value`` without validation.
 
-        ``HasOne.__set__``, ``HasMany.__set__``, ``HasMany.add()`` and the child
-        list check the type against ``to_cls``.
+        ``HasOne.__set__``, ``HasMany.__set__`` and the child list check the type
+        against ``to_cls``.
         """
         return value
 
@@ -600,9 +600,8 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         try:
             reference_obj = self.get_cached_value(instance)
         except KeyError:
-            # Items added through ``__set__`` or ``add()`` wait in ``_temp_cache``.
-            # Reading them there saves a database round trip after ``add()`` clears
-            # the cache.
+            # Children that an assignment or a list call adds wait in ``_temp_cache``.
+            # Reading them there saves a database round trip.
             temp = instance._temp_cache.get(self.field_name)
             added = temp.added if isinstance(temp, HasManyChanges) else {}
             if added:
@@ -1020,146 +1019,6 @@ class HasMany(Association):
 
         _replace_children(self, instance, held, replaced, assigned=values)
 
-    def add(self, instance: Any, items: Any) -> None:
-        """Add one or more child entities to the parent.
-
-        Available on the parent as `add_<field name>`.
-
-        The parent's ``_temp_cache`` records an entity whose identity is not yet
-        linked as added, unless the add cancels a removal. It records an entity
-        that cancels a removal, and a linked entity that is persisted and changed,
-        as updated. When that linked entity is still recorded as added, the added
-        record takes the new object too. The repository reads this record to decide
-        what to persist.
-
-        A new parent can have the identity of a stored parent. When its constructor
-        did not set the field, the first read of the field loads the entities stored
-        under that identity. An entity given under the identity of a loaded one
-        takes its place, and the record holds it as updated when it is stored and as
-        added when it is new.
-
-        When the field holds no entity with the identity of a removed one, adding
-        the removed object back before the save cancels its removal. The entity then
-        keeps its row and the entities enclosed in it. A stored copy that no
-        aggregate holds, such as one read through the entity's own repository,
-        cancels the removal when the same entities are stored under both. Any other
-        entity with that identity replaces the removed one, and the removal stays
-        pending.
-        When one call gives the identity of a removed entity twice, the field holds
-        only the last entity given. A field declared with ``HasMany`` does the same
-        for a stored entity that it does not hold yet.
-
-        Each child's link field takes the parent's identity. An empty list removes
-        every current child. The aggregate checks its invariants before and after
-        the change. A shallow copy of an entity that has joined an aggregate checks
-        its own invariants at the same two points. Any other parent that has never
-        joined an aggregate checks only the rules of its child fields, after the
-        change. Inside an ``@apply`` method of an event-sourced aggregate, each
-        added child takes the event's time in its unset ``on="create"`` fields, and
-        in its ``on="save"`` fields unless the method assigned them in this run.
-
-        Args:
-            instance: The parent entity.
-            items: The child entity or entities to add.
-
-        Raises:
-            IncorrectUsageError: An item, or a child below it, belongs to an
-                aggregate object that does not hold the parent. No item is linked.
-            ValidationError: An item is not an instance of the target entity.
-        """
-        # A copy, because the caller can pass the list this call changes.
-        items = list(items) if isinstance(items, list) else [items]
-        _check_item_types(self, items)
-
-        super().__set__(instance, items)
-        _precheck_root(instance)
-
-        assert self.field_name is not None
-        data = getattr(instance, self.field_name)
-
-        instance_id_name = _id_field_name(instance)
-
-        current_keys = [child_key(value) for value in data]
-
-        if len(items) == 0 and len(current_keys) > 0:
-            self.remove(instance, data)
-
-        cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
-        cache.rekey()
-        given_once = cache.removed.keys() | _stored_keys(self, items)
-        for item in _last_of(items, given_once - set(current_keys)):
-            key = child_key(item)
-            if key not in current_keys:
-                if _cancels_removal(cache, item):
-                    _link_added(self, instance, item)
-                else:
-                    _record_added(self, instance, cache, item)
-                list.append(data, item)
-            elif instance.state_.is_new and key not in cache.added:
-                _record_over_loaded(self, instance, cache, item)
-                _replace_by_identity(data, item)
-            elif item.state_.is_persisted and item.state_.is_changed:
-                _link_has_many_child(self, instance, item, instance_id_name)
-                _record_updated(cache, item)
-                _replace_by_identity(data, item)
-
-        _postcheck_root(instance)
-
-    def remove(self, instance: Any, items: Any) -> None:
-        """Remove one or more child entities from the parent.
-
-        Available on the parent as ``remove_<field name>``. The parent's
-        ``_temp_cache`` records each removed child that was stored, and forgets an
-        added child that was never stored. The save that deletes a removed
-        child also deletes the entities stored under it. The aggregate checks its
-        invariants before and after the change. A shallow copy of an entity that has
-        joined an aggregate checks its own invariants at the same two points. Any
-        other parent that has never joined an aggregate checks only the rules of its
-        child fields, after the change.
-
-        Args:
-            instance: The parent entity.
-            items: The child entity or entities to remove.
-
-        Raises:
-            ValidationError: An item is not an instance of the target entity.
-        """
-        _precheck_root(instance)
-
-        assert self.field_name is not None
-        data = getattr(instance, self.field_name)
-        # A copy, because the caller can pass the list this call changes.
-        items = list(items) if isinstance(items, list) else [items]
-        _check_item_types(self, items)
-
-        # The caller can pass another object with the identity of a held child. The
-        # save needs the held one, which knows the entities stored under it.
-        current_keys = {child_key(value): value for value in data}
-        items = [current_keys.get(child_key(item), item) for item in items]
-
-        cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
-        cache.rekey()
-        removed_keys: set[Any] = set()
-        for item in items:
-            key = child_key(item)
-            # A child passed twice is still in ``current_keys`` the second
-            # time, so it would get a delete it may not need.
-            if key in removed_keys:
-                continue
-            if key in cache.added or (key in current_keys and key not in cache.removed):
-                _record_removed(cache, item)
-                removed_keys.add(key)
-
-        for item in items:
-            if child_key(item) in removed_keys:
-                _unlink_from_shared_child(self, instance, item)
-
-        if removed_keys:
-            children = [item for item in data if child_key(item) not in removed_keys]
-            list.__setitem__(data, slice(None), children)
-
-        _postcheck_root(instance)
-
     @override
     def _fetch_objects(self, instance: Any, key: str, value: Any) -> list[Any]:
         """Return the stored children with the pending ``_temp_cache`` changes applied."""
@@ -1191,74 +1050,9 @@ class HasMany(Association):
     def as_dict(self, value: Any) -> list[Any]:
         return [item.to_dict() for item in value]
 
-    def get(self, instance: Any, **kwargs: Any) -> Any:
-        """Return the one child whose attributes equal ``kwargs``.
-
-        Available on the parent as ``get_one_from_<field name>``.
-
-        Args:
-            instance: The parent entity.
-            **kwargs: The attribute values to match.
-
-        Raises:
-            ObjectNotFoundError: No child matches.
-            TooManyObjectsError: More than one child matches.
-        """
-        data = self.filter(instance, **kwargs)
-
-        if len(data) == 0:
-            raise exceptions.ObjectNotFoundError(
-                "No linked entities matching criteria found"
-            )
-
-        if len(data) > 1:
-            raise exceptions.TooManyObjectsError(
-                "Multiple linked entities matching criteria found"
-            )
-
-        return data[0]
-
-    def filter(self, instance: Any, **kwargs: Any) -> list[Any]:
-        """Return the children whose attributes equal ``kwargs``.
-
-        Available on the parent as ``filter_<field name>``. For a collection
-        field that converts its datetimes to UTC, each ``datetime`` in the value
-        to match is converted the same way.
-
-        Args:
-            instance: The parent entity.
-            **kwargs: The attribute values to match.
-
-        Raises:
-            ValidationError: A ``datetime`` in the value of such a field is out
-                of range in UTC.
-        """
-        # ``utc_datetime`` imports ``spec``, which imports this module.
-        from .utc_datetime import utc_collection_value  # noqa: PLC0415
-
-        assert self.field_name is not None
-        child_fields = fields(self._target_cls)
-        kwargs = {
-            key: utc_collection_value(child_fields.get(key), key, value)
-            for key, value in kwargs.items()
-        }
-        data = getattr(instance, self.field_name)
-        return [
-            item
-            for item in data
-            if all(getattr(item, key) == value for key, value in kwargs.items())
-        ]
-
 
 # A subclass could override a private name on an association field. The helpers
 # below are module functions for that reason.
-def _precheck_root(instance: Any) -> None:
-    from protean.core.entity import check_before  # noqa: PLC0415
-
-    if instance._initialized:
-        check_before(instance._root if instance._root is not None else instance)
-
-
 def _postcheck_root(instance: Any) -> None:
     from protean.core.entity import check_after  # noqa: PLC0415
 
@@ -1467,33 +1261,6 @@ def _record_added(
     # When one item is added twice, the cache keeps the last one.
     cache.added[child_key(item)] = item
     _link_added(field, instance, item)
-
-
-def _record_over_loaded(
-    field: HasMany, instance: Any, cache: HasManyChanges, item: Any
-) -> None:
-    # The new parent holds a child with this identity that it loaded, or that the
-    # caller gave before. The record tells the save that the caller gave ``item``.
-    key = child_key(item)
-    if has_row(item):
-        _link_has_many_child(field, instance, item, _id_field_name(instance))
-        cache.updated[key] = item
-    else:
-        cache.updated.pop(key, None)
-        _record_added(field, instance, cache, item)
-
-
-def _record_updated(cache: HasManyChanges, item: Any) -> None:
-    """Record a changed ``item`` as updated.
-
-    ``item`` also replaces the object with its identity in ``cache.added``, if there is one.
-    """
-    key = child_key(item)
-    cache.updated[key] = item
-    if key in cache.added:
-        # The save writes the object in ``added``, so it must be the one the field
-        # holds.
-        cache.added[key] = item
 
 
 def _record_loaded(cache: HasManyChanges, items: Iterable[Any]) -> None:
@@ -1718,11 +1485,3 @@ def _cache_link(reference: Reference, child: Any, parent: Any) -> None:
     assert reference.field_name is not None
     child.__dict__[reference.field_name] = parent
     reference.set_cached_value(child, parent)
-
-
-def _replace_by_identity(entities: list[Any], item: Any) -> None:
-    for i, existing in enumerate(entities):
-        if child_key(existing) == child_key(item):
-            # The child list refuses an assignment to an index.
-            list.__setitem__(entities, i, item)
-            break

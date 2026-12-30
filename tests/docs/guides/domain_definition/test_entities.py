@@ -112,8 +112,8 @@ def test_the_entity_invariant_rejects_a_non_positive_quantity():
     with example.domain.domain_context():
         order = example.Order(number="A-1")
         with pytest.raises(ValidationError) as exc:
-            order.add_items(example.OrderItem(product_name="Widget", quantity=0))
-        order.add_items(example.OrderItem(product_name="Widget", quantity=1))
+            order.items.append(example.OrderItem(product_name="Widget", quantity=0))
+        order.items.append(example.OrderItem(product_name="Widget", quantity=1))
 
     assert exc.value.messages == {"quantity": ["Quantity must be positive"]}
     assert [item.quantity for item in order.items] == [1]
@@ -210,7 +210,7 @@ def test_an_entity_gets_a_reference_to_its_aggregate():
     with example.domain.domain_context():
         order = example.Order(number="ORD-1")
         item = example.OrderItem(product_name="Widget", quantity=2)
-        order.add_items(item)
+        order.items.append(item)
 
     assert "order" in declared_fields(example.OrderItem)
     assert "order_id" in attributes(example.OrderItem)
@@ -224,7 +224,7 @@ def test_an_explicit_reference_renames_the_shadow_field():
     with example.domain.domain_context():
         order = example.Order(number="ORD-1")
         item = example.OrderItem(product_name="Widget", quantity=2)
-        order.add_items(item)
+        order.items.append(item)
 
     assert "parent_order_id" in attributes(example.OrderItem)
     assert "order_id" not in attributes(example.OrderItem)

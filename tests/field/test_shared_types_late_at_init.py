@@ -18,7 +18,7 @@ from protean import (
     Projection,
     ValueObject,
 )
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -507,9 +507,9 @@ def test_the_ir_of_the_late_field_equals_the_early_one(owner):
 @pytest.mark.parametrize("owner", AGGREGATES)
 def test_a_copy_of_the_aggregate_holds_no_shared_type(owner):
     late = declare(True, owner, {"x": ("Opens | None", None), "count": ("Count", 5)})
-    before = value_object_from_entity(late.Slot, name="Before")
+    before = _value_object_from_entity(late.Slot, name="Before")
     initialize(late)
-    after = value_object_from_entity(late.Slot, name="After")
+    after = _value_object_from_entity(late.Slot, name="After")
 
     assert_no_alias(after)
     assert after(id="1", x="09:00:00").x == time(9)

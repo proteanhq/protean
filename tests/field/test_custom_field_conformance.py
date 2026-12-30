@@ -16,7 +16,8 @@ from types import ModuleType
 import pytest
 from pydantic import AfterValidator, PlainSerializer, PlainValidator
 
-from protean import Aggregate, Entity, ValueObject, value_object_from_entity
+from protean import Aggregate, Entity, ValueObject
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Custom, HasOne, String
 from protean.fields import ValueObject as ValueObjectField
@@ -247,7 +248,7 @@ class Waypoint(Entity, part_of=Route):
     at: Point = _point_field(required=True)
 
 
-Place = value_object_from_entity(Marker)
+Place = _value_object_from_entity(Marker)
 
 
 class Trip(Aggregate):
@@ -541,7 +542,7 @@ class TestCustomWithoutMetadata:
 class TestCustomFieldProjectsToValueObject:
     """A custom field must survive projection into a value object.
 
-    ``value_object_from_entity`` mirrors an entity's fields into a generated
+    ``_value_object_from_entity`` mirrors an entity's fields into a generated
     value object, and fact-event generation projects a child entity through the
     same path. Both read the bare Pydantic annotation, which for a custom field
     is the raw class with no schema, so the projected VO field needs the field's
@@ -549,13 +550,13 @@ class TestCustomFieldProjectsToValueObject:
     """
 
     def test_value_object_from_entity_projects_a_custom_field(self, test_domain):
-        # ``value_object_from_entity`` is a Stable public API. On an aggregate
-        # with a custom field, it must build the VO and keep the field parseable.
+        # A fact event class goes through this function, so on an aggregate with a
+        # custom field it must build the VO and keep the field parseable.
         test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
-        VO = value_object_from_entity(Marker)
+        VO = _value_object_from_entity(Marker)
         projected = VO(at="3,4")
         assert projected.at == Point(3, 4)
 
@@ -586,7 +587,7 @@ class TestCustomFieldProjectsToValueObject:
 class TestProjectedCustomFieldKeepsItsKind:
     """A projected custom field must stay classified ``custom``.
 
-    ``value_object_from_entity`` and fact-event generation both rebuild a field
+    ``_value_object_from_entity`` and fact-event generation both rebuild a field
     from the source element's ``FieldInfo``. The ``field_kind`` marker lives in
     ``json_schema_extra``, not in the annotation metadata, so a rebuild that
     carries only the metadata leaves the field classified ``standard``.
@@ -599,7 +600,7 @@ class TestProjectedCustomFieldKeepsItsKind:
 
         test_domain.init(traverse=False)
 
-        VO = value_object_from_entity(Marker)
+        VO = _value_object_from_entity(Marker)
         assert fields(VO)["at"].field_kind == "custom"
 
     def test_projected_unique_field_is_still_custom(self, test_domain):
@@ -609,7 +610,7 @@ class TestProjectedCustomFieldKeepsItsKind:
 
         test_domain.init(traverse=False)
 
-        VO = value_object_from_entity(MarkerWithUniquePoint)
+        VO = _value_object_from_entity(MarkerWithUniquePoint)
         assert fields(VO)["at"].field_kind == "custom"
 
     def test_redeclaration_keeps_metadata_default_and_kind_only(self, test_domain):

@@ -1244,7 +1244,7 @@ class TestChildEntitiesOnAPlainMixin:
         assert [slot.name for slot in calendar.slots] == ["a"]
         assert "slots" not in owner.model_fields
         with pytest.raises(ValidationError) as exc:
-            calendar.add_slots(Slot(name="b"))
+            calendar.slots.append(Slot(name="b"))
         assert exc.value.messages == {"slots": ["should have at most 1 item"]}
 
     @pytest.mark.parametrize("mixin", [SlotsMixin, BareSlotsMixin])
@@ -1259,7 +1259,7 @@ class TestChildEntitiesOnAPlainMixin:
         test_domain.init(traverse=False)
 
         calendar = Calendar()
-        calendar.add_slots([Slot(name=name) for name in ("a", "b", "c")])
+        calendar.slots.extend([Slot(name=name) for name in ("a", "b", "c")])
 
         assert [slot.name for slot in calendar.slots] == ["a", "b", "c"]
         assert "slots" not in Calendar.model_fields

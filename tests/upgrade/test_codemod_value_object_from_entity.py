@@ -127,7 +127,8 @@ class TestOneModule:
         text = result.after["shop.py"]
         assert "from protean.fields import field\n" in text
         old = {name for name in vars(fields) if name[:1].isupper()}
-        assert {"ValueObjectFromEntity", "HasMany", "Identifier"} <= old
+        assert {"HasMany", "Identifier"} <= old
+        old.add("ValueObjectFromEntity")
         assert not old & set(re.findall(r"(\w+)\(", text))
 
     def test_the_class_goes_above_the_comment_of_the_class_that_uses_it(self, tmp_path):
@@ -451,22 +452,14 @@ class TestFields:
 
         assert set(_shop(tmp_path, entity=entity).at(FIELD)) == {CODE}
 
-    def test_the_class_refuses_the_reported_value_and_the_generated_one_did_not(
-        self, tmp_path
-    ):
+    def test_the_class_refuses_the_reported_value(self, tmp_path):
         entity = 'extra = String(max_length=9, default="USD")'
         result = _shop(tmp_path, entity=entity)
         assert "class OrderItemValueObject(" in result.after["shop.py"]
-        before = tmp_path / "before"
-        before.mkdir()
-        (before / "shop.py").write_text(_text(entity=entity))
 
-        values = [
-            json.loads(python("accepts_empty_text.py", tree))
-            for tree in (before, tmp_path / "project")
-        ]
+        accepted = json.loads(python("accepts_empty_text.py", tmp_path / "project"))
 
-        assert values == [True, False]
+        assert accepted is False
 
     @pytest.mark.parametrize(
         "field",
@@ -477,7 +470,7 @@ class TestFields:
         ],
         ids=["required", "optional", "annotated"],
     )
-    def test_a_field_made_optional_treats_an_empty_value_as_before(
+    def test_a_field_made_optional_keeps_its_rule_for_an_empty_value(
         self, tmp_path, field
     ):
         text = _text(entity=field).replace(
@@ -485,16 +478,10 @@ class TestFields:
         )
         assert SHARED_EXTRA in text
         run(tmp_path, {"shop.py": text}, STRING)
-        before = tmp_path / "before"
-        before.mkdir()
-        (before / "shop.py").write_text(text)
 
-        old, new = (
-            json.loads(python("accepts_empty_text.py", tree))
-            for tree in (before, tmp_path / "project")
-        )
+        accepted = json.loads(python("accepts_empty_text.py", tmp_path / "project"))
 
-        assert old is new is ("required" not in field and "Extra" not in field)
+        assert accepted is ("required" not in field and "Extra" not in field)
 
     @pytest.mark.parametrize(
         ("field", "written"),
@@ -634,17 +621,12 @@ class TestFields:
             "    HasMany,\n", "    Auto,\n    HasMany,\n"
         )
         run(tmp_path, {"shop.py": text}, STRING)
-        before = tmp_path / "before"
-        before.mkdir()
-        (before / "shop.py").write_text(text)
 
-        old, new = (
-            json.loads(python("convert_generated_code.py", tree))
-            for tree in (before, tmp_path / "project")
+        converted = json.loads(
+            python("convert_generated_code.py", tmp_path / "project")
         )
 
-        assert old == {"absent": "converted", "given": "converted"}
-        assert new == {"absent": ["code"], "given": "converted"}
+        assert converted == {"absent": ["code"], "given": "converted"}
 
     def test_a_generated_field_of_a_nested_class_is_named_with_it(self, tmp_path):
         found = _catalog(tmp_path).at("lines = List(", "commands.py")

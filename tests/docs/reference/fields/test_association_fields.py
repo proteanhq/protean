@@ -1,6 +1,5 @@
 import pytest
 
-from protean.exceptions import ObjectNotFoundError, TooManyObjectsError
 from protean.utils.reflection import attributes, declared_fields
 from tests.docs.support import load_example
 
@@ -35,7 +34,7 @@ def test_has_one_adds_a_book_reference_and_a_book_id_shadow_field():
     assert list(attributes(example.Author)) == ["name", "id", "book_id"]
 
 
-def test_has_many_add_comments_links_each_comment_to_the_post():
+def test_appending_a_comment_links_it_to_the_post():
     example = load_example(
         "guides/domain-definition/fields/association-fields/002/domain.py"
     )
@@ -45,13 +44,13 @@ def test_has_many_add_comments_links_each_comment_to_the_post():
             title="Foo",
             comments=[example.Comment(content="Bar"), example.Comment(content="Baz")],
         )
-        post.add_comments(example.Comment(content="Qux"))
+        post.comments.append(example.Comment(content="Qux"))
 
     assert [comment.content for comment in post.comments] == ["Bar", "Baz", "Qux"]
     assert all(comment.post_id == post.id for comment in post.comments)
 
 
-def test_has_many_remove_comments_drops_the_comment():
+def test_removing_a_comment_drops_it():
     example = load_example(
         "guides/domain-definition/fields/association-fields/002/domain.py"
     )
@@ -59,12 +58,12 @@ def test_has_many_remove_comments_drops_the_comment():
     with example.domain.domain_context():
         bar = example.Comment(content="Bar")
         post = example.Post(title="Foo", comments=[bar, example.Comment(content="Baz")])
-        post.remove_comments(bar)
+        post.comments.remove(bar)
 
     assert [comment.content for comment in post.comments] == ["Baz"]
 
 
-def test_filter_and_get_one_from_comments_find_matching_comments():
+def test_a_comprehension_finds_the_matching_comments():
     example = load_example(
         "guides/domain-definition/fields/association-fields/002/domain.py"
     )
@@ -78,12 +77,7 @@ def test_filter_and_get_one_from_comments_find_matching_comments():
                 example.Comment(content="Baz", rating=4),
             ],
         )
-        matches = post.filter_comments(content="Bar", rating=2.5)
-        one = post.get_one_from_comments(content="Bar")
-        with pytest.raises(ObjectNotFoundError):
-            post.get_one_from_comments(content="Missing")
-        with pytest.raises(TooManyObjectsError):
-            post.get_one_from_comments(content="Baz")
+        matches = [c for c in post.comments if c.content == "Bar" and c.rating == 2.5]
 
     assert len(matches) == 1
     assert matches[0].to_dict() == {
@@ -91,8 +85,6 @@ def test_filter_and_get_one_from_comments_find_matching_comments():
         "rating": 2.5,
         "id": matches[0].id,
     }
-    assert one.id == matches[0].id
-    assert post.filter_comments(content="Missing") == []
 
 
 def test_explicit_reference_holds_the_post_id():
@@ -102,7 +94,7 @@ def test_explicit_reference_holds_the_post_id():
 
     with example.domain.domain_context():
         post = example.Post(title="Foo")
-        post.add_comments(example.Comment(content="Bar"))
+        post.comments.append(example.Comment(content="Bar"))
 
     assert list(attributes(example.Comment)) == ["content", "id", "post_id"]
     assert len(post.comments) == 1
@@ -116,7 +108,7 @@ def test_referenced_as_and_via_store_the_order_id_in_order_number():
 
     with example.domain.domain_context():
         order = example.Order()
-        order.add_items(example.OrderItem(quantity=2))
+        order.items.append(example.OrderItem(quantity=2))
         repo = example.domain.repository_for(example.Order)
         repo.add(order)
         stored = repo.get(order.id)
@@ -134,7 +126,7 @@ def test_via_stores_the_product_id_in_product_sku():
 
     with example.domain.domain_context():
         product = example.Product(name="Lamp")
-        product.add_reviews(example.Review(content="Bright"))
+        product.reviews.append(example.Review(content="Bright"))
         repo = example.domain.repository_for(example.Product)
         repo.add(product)
         stored = repo.get(product.id)

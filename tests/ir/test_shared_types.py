@@ -19,7 +19,7 @@ from protean import (
     handle,
 )
 from protean._deprecation import RemovedInProtean021Warning
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.fields import auto, field
 from protean.ir import load_schema
 from protean.ir.generators.avro import generate_avro_schemas
@@ -483,7 +483,7 @@ class TestWholeIr:
         class Parcel(Entity):
             weight: int
 
-        type ParcelData = value_object_from_entity(Parcel)
+        type ParcelData = _value_object_from_entity(Parcel)
 
         ir = _process_manager_ir(ParcelData)
         (manager,) = ir["flows"]["process_managers"].values()

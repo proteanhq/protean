@@ -8,7 +8,8 @@ from typing import Any
 
 import pytest
 
-from protean import Aggregate, Command, Entity, Event, value_object_from_entity
+from protean import Aggregate, Command, Entity, Event
+from protean.core.value_object import _value_object_from_entity
 from protean.domain import Domain
 from protean.exceptions import ValidationError
 from protean.fields import HasMany, List, String, field
@@ -136,7 +137,7 @@ class TestACopyKeepsTheSourceFloor:
     def test_the_value_object_refuses_what_the_source_refuses(
         self, note_cls, change, message
     ):
-        NoteValue = value_object_from_entity(note_cls)
+        NoteValue = _value_object_from_entity(note_cls)
 
         with pytest.raises(ValidationError) as exc:
             NoteValue(**{**self._VALID, **change})
@@ -181,7 +182,7 @@ class TestACopyKeepsTheFloorOfAMixinField:
     def copy_cls(self, request, note_cls):
         if request.param == "fact_event":
             return note_cls._fact_event_cls
-        return value_object_from_entity(note_cls)
+        return _value_object_from_entity(note_cls)
 
     _VALID = {"body": "b", "slots": ["a"], "meta": {"a": 1}}
 
@@ -217,7 +218,7 @@ class TestACopyKeepsTheFloorOfAMixinField:
         )
 
 
-class TestValueObjectFromEntity:
+class TestEntityProjection:
     def test_the_value_object_accepts_the_empty_values_its_entity_accepts(
         self, test_domain
     ):
@@ -234,7 +235,7 @@ class TestValueObjectFromEntity:
         test_domain.register(Album)
         test_domain.register(Track)
         test_domain.init(traverse=False)
-        TrackValue = value_object_from_entity(Track)
+        TrackValue = _value_object_from_entity(Track)
 
         value = TrackValue(caption="", nick="", slots=[], title="", labels=["a", ""])
 

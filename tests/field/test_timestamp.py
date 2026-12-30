@@ -14,8 +14,8 @@ from protean import (
     Projection,
     Query,
     ValueObject,
-    value_object_from_entity,
 )
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import auto, field, timestamp
 from protean.utils.globals import current_domain
@@ -336,7 +336,7 @@ class TestFromValueObject:
             updated_at: datetime.datetime = timestamp(on="save")
 
         _register(test_domain, Order)
-        OrderData = value_object_from_entity(Order)
+        OrderData = _value_object_from_entity(Order)
 
         order = Order.from_value_object(OrderData(name="a"))
 

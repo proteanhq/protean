@@ -322,9 +322,7 @@ def _with_carried_targets(
             f"The schema of {own_fqn or element.get('name', '')} uses the name "
             f"{', '.join(clashes)} for value objects with different fields, so one "
             f"would replace the other. Protean names a value object it builds from "
-            f"an entity after that entity. Give two entities distinct names. Give two "
-            f"copies of one entity distinct names with the `name` argument of "
-            f"`value_object_from_entity`."
+            f"an entity after that entity. Give two entities distinct names."
         )
     if not carried:
         return flat, file_of

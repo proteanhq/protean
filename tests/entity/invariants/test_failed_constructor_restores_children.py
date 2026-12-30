@@ -171,8 +171,8 @@ class Shipment(Aggregate):
             values["pallets"][0].boxes[0].size = 99
         if source is not None:
             source.cap = 5
-            source.remove_pallets(values["pallets"][0])
-            source.add_pallets(Pallet(weight=7))
+            source.pallets.remove(values["pallets"][0])
+            source.pallets.append(Pallet(weight=7))
         if extra is not None:
             if weigh:
                 extra.weight = 99

@@ -1,4 +1,4 @@
-"""A handler that converts a payload built by ``value_object_from_entity()``."""
+"""A handler that converts a payload that Protean built from the entity."""
 
 from protean import (
     Aggregate,
@@ -6,8 +6,8 @@ from protean import (
     CommandHandler,
     Entity,
     handle,
-    value_object_from_entity,
 )
+from protean.core.value_object import _value_object_from_entity
 from protean.fields import field
 
 
@@ -19,7 +19,7 @@ class OrderItem(Entity, part_of=Order):
     sku: str = field(max_length=20)
 
 
-Payload = value_object_from_entity(OrderItem)
+Payload = _value_object_from_entity(OrderItem)
 
 
 class PlaceOrder(Command, part_of=Order):

@@ -16,7 +16,7 @@ from protean import (
     Query,
     ValueObject,
 )
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import Dict, HasMany, HasOne, List, ValueObjectList, auto
 from protean.fields import ValueObject as ValueObjectField
@@ -427,12 +427,11 @@ class TestChildEntities:
     @pytest.mark.parametrize(
         "add",
         [
-            lambda order, item: order.add_lines(item),
             lambda order, item: order.lines.append(item),
             lambda order, item: order.lines.extend([item]),
             lambda order, item: order.lines.__iadd__([item]),
         ],
-        ids=["add_lines", "append", "extend", "iadd"],
+        ids=["append", "extend", "iadd"],
     )
     def test_every_way_to_add_a_child_refuses_a_dict(self, add):
         first = Line(sku="a")
@@ -452,8 +451,8 @@ class TestChildEntities:
         assert order.lines[0].sku == "b"
 
     def test_a_value_object_from_an_entity_refuses_a_dict_for_a_child(self):
-        payload_cls = value_object_from_entity(Order)
-        line_cls = value_object_from_entity(Line)
+        payload_cls = _value_object_from_entity(Order)
+        line_cls = _value_object_from_entity(Line)
 
         messages = messages_of(lambda: payload_cls(lines=[{"sku": "a"}]))
 

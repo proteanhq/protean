@@ -254,7 +254,7 @@ class ElementResolver:
     def _project_resolved_value_objects(
         self, namespace: Mapping[str, type]
     ) -> set[type[BaseValueObject]]:
-        """Finish each class that ``value_object_from_entity()`` made before a name in it resolved.
+        """Finish each class that ``_value_object_from_entity()`` made before a name in it resolved.
 
         Such a class still holds the original value object. Returns every class
         that was rebuilt.

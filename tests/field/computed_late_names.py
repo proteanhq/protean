@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from protean import Aggregate, Entity, Event, ValueObject, value_object_from_entity
+from protean import Aggregate, Entity, Event, ValueObject
+from protean.core.value_object import _value_object_from_entity
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields import computed
 
@@ -22,7 +23,7 @@ class Line(Entity, part_of="Product"):
     address: Address | None = None
 
 
-LineValue = value_object_from_entity(Line)
+LineValue = _value_object_from_entity(Line)
 
 
 class LineAdded(Event, part_of="Product"):
@@ -37,7 +38,7 @@ class Parcel(Entity, part_of="Product"):
     address = ValueObjectField(Address)
 
 
-ParcelValue = value_object_from_entity(Parcel)
+ParcelValue = _value_object_from_entity(Parcel)
 
 
 class ParcelSent(Event, part_of="Product"):

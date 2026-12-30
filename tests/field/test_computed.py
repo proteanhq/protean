@@ -19,9 +19,9 @@ from protean import (
     apply,
     current_uow,
     invariant,
-    value_object_from_entity,
 )
 from protean.core._replay import unstored_factory_fields
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import InvalidOperationError, ValidationError
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields import auto, computed, field
@@ -121,10 +121,10 @@ class TestReads:
         assert order.total == Decimal(15)
 
         third = OrderItem(price=Decimal(7))
-        order.add_items(third)
+        order.items.append(third)
         assert order.total == Decimal(22)
 
-        order.remove_items(third)
+        order.items.remove(third)
         assert order.total == Decimal(15)
 
     def test_the_value_follows_an_assignment(self):
@@ -345,13 +345,13 @@ class TestValueObjects:
 
 class TestProjectedEntity:
     def test_the_projected_class_holds_a_plain_field(self):
-        projected = value_object_from_entity(OrderItem)
+        projected = _value_object_from_entity(OrderItem)
 
         assert fields(projected)["subtotal"].computed is False
         assert projected.model_fields["subtotal"].annotation is Decimal
 
     def test_from_value_object_computes_the_value_again(self):
-        projected = value_object_from_entity(OrderItem)
+        projected = _value_object_from_entity(OrderItem)
         item_vo = projected(price=Decimal(3), quantity=2, subtotal=Decimal(999))
 
         item = OrderItem.from_value_object(item_vo)
@@ -359,7 +359,7 @@ class TestProjectedEntity:
         assert item.subtotal == Decimal(6)
 
     def test_a_value_object_inside_is_projected_too(self):
-        projected = value_object_from_entity(Order)
+        projected = _value_object_from_entity(Order)
         money_cls = fields(projected)["shipping"]._python_type.__args__[0]
 
         assert money_cls is not Money
@@ -404,7 +404,7 @@ class TestProjectedEntity:
         test_domain.register(Fee)
         test_domain.init(traverse=False)
 
-        fee = value_object_from_entity(Fee)()
+        fee = _value_object_from_entity(Fee)()
 
         assert not isinstance(fee.price, Money)
         assert fee.price.with_tax == Decimal("6.0")
@@ -429,7 +429,7 @@ class TestProjectedEntity:
         test_domain.register(Note)
         test_domain.init(traverse=False)
 
-        note = value_object_from_entity(Note)(title="", words=[])
+        note = _value_object_from_entity(Note)(title="", words=[])
 
         assert (note.title, note.words) == ("", [])
 
@@ -449,7 +449,7 @@ class TestProjectedEntity:
         test_domain.register(Chapter)
         test_domain.init(traverse=False)
 
-        projected = value_object_from_entity(Chapter)
+        projected = _value_object_from_entity(Chapter)
         section_cls = projected.model_fields["body"].annotation
         body = section_cls(
             title="a", size=2, parts=[section_cls(title="b", size=1, parts=[])]
@@ -567,7 +567,7 @@ class TestReturnAnnotations:
 
         assert fields(Tag)["code"].min_length == 2
         with pytest.raises(ValidationError) as exc:
-            value_object_from_entity(Label)(text="a", code="A")
+            _value_object_from_entity(Label)(text="a", code="A")
         assert list(exc.value.messages) == ["code"]
 
     def test_a_string_naming_a_later_value_object_resolves_at_init(self, test_domain):

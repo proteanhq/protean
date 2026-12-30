@@ -24,7 +24,7 @@ import pytest
 
 from protean import dx
 from protean.domain import Domain
-from protean.exceptions import ObjectNotFoundError, ValidationError
+from protean.exceptions import ValidationError
 
 SKILLS_ROOT = Path(str(dx.pack_files())) / dx.SKILLS_DIR
 
@@ -158,24 +158,13 @@ def invoice_with_one_line() -> Iterator[tuple[Any, Any]]:
         line = names["InvoiceLineItem"](
             description="Mouse", quantity=2, unit_price="29.99"
         )
-        invoice.add_line_items(line)
+        invoice.line_items.append(line)
         yield invoice, line
-
-
-def test_invoice_finds_a_line_by_keyword_id() -> None:
-    with invoice_with_one_line() as (invoice, line):
-        assert invoice.get_one_from_line_items(id=line.id) is line
 
 
 def test_invoice_totals_its_lines() -> None:
     with invoice_with_one_line() as (invoice, _):
         assert invoice.total == Decimal("59.98")
-
-
-def test_invoice_lookup_of_an_unknown_line_raises() -> None:
-    with invoice_with_one_line() as (invoice, _):
-        with pytest.raises(ObjectNotFoundError):
-            invoice.get_one_from_line_items(id="missing")
 
 
 def test_invoice_refuses_to_remove_an_unknown_line() -> None:

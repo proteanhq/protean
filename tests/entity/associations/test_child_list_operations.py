@@ -286,9 +286,9 @@ class TestReading:
         assert a in items
         assert order.items is items
 
-        order.add_items(b)
+        order.items.append(b)
         assert items == [a, b]
-        order.remove_items(a)
+        order.items.remove(a)
         assert items == [b]
         order.items = [c]
         assert items == [c]
@@ -311,13 +311,13 @@ class TestReading:
 
 
 class TestRecordedCalls:
-    def test_the_generated_helpers_change_the_list_in_place(self):
+    def test_append_and_remove_change_the_list_in_place(self):
         order = stored_order("a", "b")
         items = order.items
         c = OrderItem(sku="c")
 
-        order.remove_items(items[0])
-        order.add_items(c)
+        order.items.remove(items[0])
+        order.items.append(c)
 
         assert order.items is items
         assert items[-1] is c
@@ -459,12 +459,10 @@ class TestRecordedCalls:
         assert skus(loaded) == ["new"]
         assert loaded.items[0].parts == []
 
-    def test_removing_a_changed_child_drops_its_pending_update(self):
+    def test_removing_a_changed_child_deletes_it(self):
         order = stored_order("a")
         item = order.items[0]
         item.sku = "b"
-        order.add_items(item)
-        assert changes(order) == ([], [item], [])
 
         order.items.remove(item)
 
@@ -518,23 +516,6 @@ class TestRecordedCalls:
         assert changes(order) == ([], [], [])
         assert checks == []
 
-    def test_generated_methods_and_list_calls_share_one_record(self):
-        order = Order()
-        a, b = OrderItem(sku="a"), OrderItem(sku="b")
-
-        order.add_items(a)
-        order.items.append(b)
-
-        assert changes(order) == ([a, b], [], [])
-
-    def test_the_generated_remove_accepts_the_live_list(self):
-        order = Order(items=[OrderItem(sku="a"), OrderItem(sku="b")])
-
-        order.remove_items(order.items)
-
-        assert order.items == []
-        assert changes(order) == ([], [], [])
-
     def test_a_nested_list_records_on_its_own_parent(self):
         order = stored_order("a")
         order.items[0].parts.append(Part(name="bolt"))
@@ -578,21 +559,11 @@ class TestChildrenWithNoIdentity:
             lambda queue, items: queue.tickets.extend(items),
             lambda queue, items: [queue.tickets.append(item) for item in items],
             lambda queue, items: setattr(queue, "tickets", items),
-            lambda queue, items: queue.add_tickets(items),
-            lambda queue, items: [queue.add_tickets(item) for item in items],
         ],
-        ids=["extend", "append", "assign", "add", "add-each"],
-    )
-    @pytest.mark.parametrize(
-        "remove",
-        [
-            lambda queue, item: queue.tickets.remove(item),
-            lambda queue, item: queue.remove_tickets(item),
-        ],
-        ids=["list", "helper"],
+        ids=["extend", "append", "assign"],
     )
     @pytest.mark.parametrize("numbered", [False, True])
-    def test_removing_one_keeps_the_other_pending(self, add, remove, numbered):
+    def test_removing_one_keeps_the_other_pending(self, add, numbered):
         queue = Queue()
         a, b = self.two_tickets()
 
@@ -602,7 +573,7 @@ class TestChildrenWithNoIdentity:
 
         if numbered:
             a.number, b.number = 1, 2
-        remove(queue, a)
+        queue.tickets.remove(a)
 
         assert [ticket.title for ticket in queue.tickets] == ["b"]
         added, updated, removed = changes(queue, "tickets")
@@ -992,11 +963,10 @@ class TestChildClassesWithTheirOwnMethods:
         "fill",
         [
             lambda cls, boxes: cls(boxes=boxes),
-            lambda cls, boxes: _filled(cls(), lambda s: s.add_boxes(boxes)),
             lambda cls, boxes: _filled(cls(), lambda s: s.boxes.extend(boxes)),
             lambda cls, boxes: _filled(cls(), lambda s: setattr(s, "boxes", boxes)),
         ],
-        ids=["constructor", "add", "extend", "assignment"],
+        ids=["constructor", "extend", "assignment"],
     )
     def test_every_child_with_a_length_of_zero_is_saved(self, shelf_cls, fill):
         box_cls = shelf_cls.__dict__["boxes"].to_cls
@@ -1095,22 +1065,6 @@ class TestTwoFieldsOfOneChildClass:
 
         firm.spare.append(firm.used.pop())
         firm.used.append(firm.spare.pop())
-
-        loaded = store(firm)
-        assert [found.name for found in loaded.used] == ["D"]
-        assert loaded.spare == []
-        assert [drawer.name for drawer in loaded.used[0].drawers] == ["top"]
-
-    def test_a_child_moved_out_and_back_by_the_field_methods_stays_stored(
-        self, firm_cls
-    ):
-        firm = store(firm_cls(used=[self.desk(firm_cls, "D")]))
-        [desk] = firm.used
-
-        firm.remove_used(desk)
-        firm.add_spare(desk)
-        firm.remove_spare(desk)
-        firm.add_used(desk)
 
         loaded = store(firm)
         assert [found.name for found in loaded.used] == ["D"]

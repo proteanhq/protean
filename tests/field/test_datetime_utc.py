@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 import pytest
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
-from protean import Aggregate, Entity, Event, ValueObject
+from protean import Aggregate, Event, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Date, DateTime, List, field
 from protean.fields import ValueObject as ValueObjectField
@@ -728,53 +728,3 @@ class TestFiltersAndUpdatesInMemory:
 
         assert self._ids(repo, picked=[NAIVE_NINE]) == [meeting.id]
         assert self._ids(repo, weeks=[[NAIVE_NINE]]) == [meeting.id]
-
-
-class Desk(Aggregate):
-    shifts: list["Shift"] = field(default_factory=list)
-
-
-class Shift(Entity):
-    ats: list[datetime] | None = None
-    aset: set[datetime] | None = None
-    by_key: dict[str, datetime] | None = None
-    free = List()
-
-
-class TestChildFilter:
-    @pytest.fixture
-    def desk(self, test_domain):
-        test_domain.register(Desk)
-        test_domain.register(Shift, part_of=Desk)
-        test_domain.init(traverse=False)
-        return Desk(
-            shifts=[
-                Shift(
-                    ats=[NAIVE_NINE],
-                    aset={NAIVE_NINE},
-                    by_key={"k": NAIVE_NINE},
-                    free=[NAIVE_NINE],
-                ),
-                Shift(),
-            ]
-        )
-
-    @pytest.mark.parametrize("value", [NAIVE_NINE, ELEVEN_PLUS_TWO])
-    @pytest.mark.parametrize(
-        ("name", "wrap"),
-        [
-            ("ats", lambda v: [v]),
-            ("aset", lambda v: {v}),
-            ("by_key", lambda v: {"k": v}),
-        ],
-    )
-    def test_a_child_filter_finds_the_instant(self, desk, name, wrap, value):
-        criteria = {name: wrap(value)}
-
-        assert desk.filter_shifts(**criteria) == [desk.shifts[0]]
-        assert desk.get_one_from_shifts(**criteria) == desk.shifts[0]
-        assert desk.filter_shifts(**{name: wrap(datetime(2026, 1, 1, 10))}) == []
-
-    def test_a_child_filter_keeps_a_naive_datetime_in_an_untyped_list(self, desk):
-        assert desk.filter_shifts(free=[NAIVE_NINE]) == [desk.shifts[0]]
-        assert desk.filter_shifts(free=[NINE_UTC]) == []

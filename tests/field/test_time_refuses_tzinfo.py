@@ -22,9 +22,9 @@ from protean import (
     Event,
     Projection,
     ValueObject,
-    value_object_from_entity,
 )
 from protean._deprecation import RemovedInProtean021Warning
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Date, Dict, List, String, field
 from protean.fields import ValueObject as ValueObjectField
@@ -365,7 +365,7 @@ class TestAnAnnotationThatResolvesAtInit:
             "aggregate": (LateSlot, {}),
             "subclass": (LateChildSlot, {}),
             "fact event": (LateSlot._fact_event_cls, {"id": "s-1"}),
-            "copy": (value_object_from_entity(LateSlot), {"id": "s-1"}),
+            "copy": (_value_object_from_entity(LateSlot), {"id": "s-1"}),
         }[kind]
 
         with pytest.raises(ValidationError) as exc:
@@ -1065,7 +1065,7 @@ class TestCopiedClasses:
     def copy_cls(self, request):
         if request.param == "fact event":
             return Shop._fact_event_cls
-        return value_object_from_entity(Shop)
+        return _value_object_from_entity(Shop)
 
     @pytest.mark.parametrize("aware", [*AWARE_TIMES, *AWARE_TEXTS])
     @pytest.mark.parametrize(

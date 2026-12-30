@@ -521,7 +521,7 @@ def is_unbounded_annotated_str(
     mixin of ``owner``. A ``str`` field with ``choices`` resolves to a
     ``Literal`` of strings and counts as a ``str``. ``String()``, ``Text()``,
     ``Identifier()``, ``Auto()``, the added ``id`` and a field of a class that
-    ``value_object_from_entity`` builds return ``False``.
+    ``_value_object_from_entity`` builds return ``False``.
     """
     if not isinstance(field, ResolvedField) or field.max_length is not None:
         return False
