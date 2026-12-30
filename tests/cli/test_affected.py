@@ -36,7 +36,7 @@ pytestmark = pytest.mark.no_test_domain
 
 SHOP = "src/protean/shop.py"
 TESTS = "tests/test_shop.py"
-READS = "tests/test_reads.py"
+READS = "tests/reads_test.py"
 
 TOTAL = f"{TESTS}::test_total"
 WEIGHT = f"{TESTS}::TestBasket::test_weight"
@@ -1207,7 +1207,7 @@ class TestCommand:
             TESTS,
             READS,
             "tests/test_market.py",
-            "tests/test_stages.py",
+            "tests/stages_test.py",
         }
 
     def test_list_prints_each_file_that_selects_no_test(self, project: Project):
@@ -1308,7 +1308,7 @@ class TestCommand:
         assert result.output == (
             "Full core suite: downloading the test maps failed: no network\n"
         )
-        assert "test_reads.py" in capfd.readouterr().out
+        assert "reads_test.py" in capfd.readouterr().out
 
     def test_the_selected_tests_run_on_several_workers(self, project: Project, capfd):
         project.edit_file(SHOP, "price - 1", "price - 1 + 0")
@@ -1343,7 +1343,7 @@ class TestCommand:
             result.output == f"Full core suite: module-level code changed in {SHOP}\n"
         )
         ran = capfd.readouterr().out
-        assert "test_reads.py" in ran
+        assert "reads_test.py" in ran
         assert "FAILED tests/test_shop.py::test_total" in ran
 
     @pytest.mark.parametrize(
