@@ -4903,11 +4903,6 @@ into a <code>Color</code>:</p>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2"> is not a '#RRGGBB' hex color"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">hex</span> <span class="o">=</span> <span class="n">normalized</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-        <span class="c1"># ResolvedField.as_dict() calls this on the persistence and event path,</span>
-        <span class="c1"># so the stored form is a plain string that round-trips.</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">hex</span>
-
     <span class="k">def</span><span class="w"> </span><span class="fm">__eq__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="k">return</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="n">Color</span><span class="p">)</span> <span class="ow">and</span> <span class="n">other</span><span class="o">.</span><span class="n">hex</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">hex</span>
 
@@ -4948,35 +4943,28 @@ into a <code>Color</code>:</p>
    <a href="../arguments/#validators"><code>validators</code></a> receive the instance.</li>
 </ol>
 <h2 id="prove-your-field-with-the-conformance-suite">Prove your field with the conformance suite</h2>
-<p><code>run_custom_field_conformance</code> takes a <code>Custom</code> field, a raw value that should
-parse, the value it should parse to, and a raw value it should reject:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">PlainSerializer</span><span class="p">,</span> <span class="n">PlainValidator</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Custom</span>
+<p><code>run_custom_field_conformance</code> takes the annotation and the <code>field()</code> call, in the
+order of a declaration. It also takes a raw value that should parse, the value it
+should parse to, and a raw value it should reject:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest.custom_field_conformance</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">run_custom_field_conformance</span><span class="p">,</span>
 <span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">test_color_field_conformance</span><span class="p">():</span>
-    <span class="n">field</span> <span class="o">=</span> <span class="n">Custom</span><span class="p">(</span>
-        <span class="n">Color</span><span class="p">,</span>
-        <span class="n">validators</span><span class="o">=</span><span class="p">[</span><span class="n">PlainValidator</span><span class="p">(</span><span class="n">parse_color</span><span class="p">)],</span>
-        <span class="n">serializers</span><span class="o">=</span><span class="p">[</span><span class="n">PlainSerializer</span><span class="p">(</span><span class="k">lambda</span> <span class="n">c</span><span class="p">:</span> <span class="n">c</span><span class="o">.</span><span class="n">hex</span><span class="p">,</span> <span class="n">return_type</span><span class="o">=</span><span class="nb">str</span><span class="p">)],</span>
-        <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="p">)</span>
     <span class="n">run_custom_field_conformance</span><span class="p">(</span>
-        <span class="n">field</span><span class="p">,</span>
+        <span class="n">Color</span><span class="p">,</span>
+        <span class="n">field</span><span class="p">(</span><span class="n">converter</span><span class="o">=</span><span class="n">parse_color</span><span class="p">,</span> <span class="n">serializer</span><span class="o">=</span><span class="n">color_to_hex</span><span class="p">),</span>
         <span class="n">valid_input</span><span class="o">=</span><span class="s2">"#3366ff"</span><span class="p">,</span>
         <span class="n">expected</span><span class="o">=</span><span class="n">Color</span><span class="p">(</span><span class="s2">"#3366FF"</span><span class="p">),</span>
         <span class="n">invalid_input</span><span class="o">=</span><span class="s2">"not-a-color"</span><span class="p">,</span>
     <span class="p">)</span>
 </code></pre></div>
-<p>The harness reads the stored form from the <code>to_dict()</code> method of the class. It
-declares a throwaway aggregate carrying the field, then asserts the whole
-contract: the validation order, the <code>ResolvedField</code> reflection, and a serialize,
-persist, reload, and event-replay round-trip. See
-<a href="../../testing/conformance/">Conformance testing</a> for details.</p>
+<p>The harness declares a throwaway aggregate that carries the field. It checks the
+converter, the default and the round trip of the value through a save, a reload and
+an event replay. See
+<a href="../../testing/conformance/#custom-field-conformance">Conformance testing</a> for details.</p>
 
 
 

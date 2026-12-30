@@ -139,8 +139,6 @@ A value object inside a list, a set, a dict or another value object is stored as
   1. Map the field to a numeric type, such as `Double()`, in a [custom model](#custom-elasticsearch-model). A `Double()` field stores, loads and compares about 16 significant digits.
   1. [Recreate the index and reindex](https://docs.proteanhq.com/dev/guides/migration/v0-19/#reindex-an-elasticsearch-index). Protean checks the model and never reads the mapping of the index. On an index that still maps the field to `keyword`, these queries raise no error and compare text.
 
-- A `Custom()` field over `Any`, `object` or `str | Decimal` raises no error for `gt`, `gte`, `lt`, `lte` or a sort. A `Decimal` in it compares as text. The first type of a union other than `None` decides, so `Custom(Decimal | str)` raises `IncorrectUsageError`, the same as a `Decimal` field.
-
 - A projection can name a `Decimal` field in its `order_by` option. Without the numeric mapping, `get()`, `find_by()` and the save of a new record then raise `IncorrectUsageError`. So does a query that loads records with no `order_by()` of its own. `count()` raises no error. A projector that saves a new record raises the error too. A rebuild of the projection deletes its records and skips each event whose projector raises. Before a rebuild, map the field to a numeric type or remove it from the option.
 
 - On a list or set of `Decimal`, `gt`, `gte`, `lt` and `lte` raise no error. With the default mapping, they compare text without its minus sign, so `gt=Decimal("0.5")` finds a stored `-3`. A sort raises `DatabaseError`. An index that maps the items to a numeric type compares numbers.

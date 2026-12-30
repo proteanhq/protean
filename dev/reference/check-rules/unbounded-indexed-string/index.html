@@ -4671,13 +4671,10 @@ Each declaration in this list gives a field that the rule flags:</p>
   Protean generates its value as UUID text, which the IR records with
   <code>max_length: 36</code></li>
 <li><code>Status</code> over an enum with string values</li>
-<li><code>Custom(str)</code></li>
 <li><code>String(max_length=None)</code></li>
 <li><code>payload: bytes</code>, which the SQLAlchemy adapter stores in a binary column with
   no length</li>
 <li><code>field(converter=..., serializer=...)</code> when the serializer returns <code>bytes</code></li>
-<li><code>Custom(bytes)</code>, with or without a <code>max_length</code>, because the IR records it as
-  <code>Bytes</code> with no <code>max_length</code></li>
 </ul>
 <p>On a concrete element, <code>Domain.init()</code> raises <code>IncorrectUsageError</code> for an index
 key field annotated <code>str</code> with no <code>max_length</code>, such as <code>name: str</code> or
@@ -4756,8 +4753,7 @@ out of every index:</p>
 <p>A <code>bytes</code> field takes no <code>max_length</code>, so remove it from the index. To keep the
 index, declare a sized column for the field in a
 <a href="../../../guides/change-state/database-models/">custom database model</a>, then
-suppress the rule. Declare <code>VARBINARY(n)</code> for a <code>payload: bytes</code> field. Declare
-<code>VARCHAR(n)</code> for a <code>Custom(bytes)</code> field, which stores base64 text.</p>
+suppress the rule. Declare <code>VARBINARY(n)</code> for a <code>payload: bytes</code> field.</p>
 <h2 id="suppressing">Suppressing</h2>
 <p>Suppress the rule for a single aggregate with <code>suppress_checks</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Note</span><span class="p">(</span>

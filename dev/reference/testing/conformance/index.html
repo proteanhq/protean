@@ -5906,51 +5906,48 @@ Protean, and it skips your adapter.</p>
 <h2 id="custom-field-conformance">Custom Field Conformance</h2>
 <p>The same idea applies to a field over a
 <a href="../../fields/custom-fields/">custom Python type</a>. Protean ships a reusable check that
-you run against a field declared with the <code>Custom</code> function, so you can prove your
-field before you depend on it.</p>
+you run against a field declared with <code>field(converter=..., serializer=...)</code>, so you
+can prove your field before you depend on it.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest.custom_field_conformance</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">run_custom_field_conformance</span><span class="p">,</span>
 <span class="p">)</span>
 </code></pre></div>
-<p><code>run_custom_field_conformance(field, *, valid_input, expected, invalid_input)</code>
-takes the <code>Custom(...)</code> field under test, a raw value that should parse, the value
-it should parse to, and a raw value it should reject. It builds its own in-memory
-domain, declares a throwaway aggregate carrying the field, and asserts the whole
-custom-field contract:</p>
+<p><code>run_custom_field_conformance(annotation, field, *, valid_input, expected, invalid_input)</code>
+takes these arguments:</p>
 <ul>
-<li><strong>The outcome of each validation stage.</strong> A required field rejects a missing
-  value; an optional one resolves it to its default, or to <code>None</code>; the cast parses
-  a raw value into the type and rejects one it cannot parse.</li>
-<li><strong>The <code>ResolvedField</code> reflection.</strong> The field surfaces as a <code>ResolvedField</code> with
-  the declared <code>required</code>, and its <code>as_dict</code> output is JSON-serializable.</li>
-<li><strong>A serialize, persist, reload, and event-replay round-trip.</strong> The value saves,
-  reloads equal, and replays equal from the aggregate's fact event.</li>
+<li><code>annotation</code>: The field's annotation, such as <code>Color</code> or <code>Color | None</code>.</li>
+<li><code>field</code>: The <code>field(...)</code> call.</li>
+<li><code>valid_input</code>: A raw value that should parse.</li>
+<li><code>expected</code>: The value that <code>valid_input</code> should parse to. The check compares with
+  <code>==</code>, so the custom type needs a meaningful <code>__eq__</code>.</li>
+<li><code>invalid_input</code>: A raw value that the field should reject.</li>
 </ul>
-<p><code>run_custom_field_conformance</code> raises <code>AssertionError</code> on any violation, so you
-can call it directly inside a test:</p>
+<p>The function builds its own in-memory domain and declares <code>sample: annotation = field</code>
+on a throwaway aggregate. It then asserts the custom-field contract:</p>
+<ul>
+<li><strong>Cast</strong>: The converter parses <code>valid_input</code> into <code>expected</code>, and the field rejects
+  <code>invalid_input</code> with a <code>ValidationError</code>.</li>
+<li><strong>Default</strong>: A field that is not required accepts its own default.</li>
+<li><strong>Round trip</strong>: The value equals <code>expected</code> after a save and a reload, and after a
+  replay of the aggregate's fact event.</li>
+</ul>
+<p>Call it inside a test:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">PlainSerializer</span><span class="p">,</span> <span class="n">PlainValidator</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Custom</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">test_color_field_conformance</span><span class="p">():</span>
-    <span class="n">field</span> <span class="o">=</span> <span class="n">Custom</span><span class="p">(</span>
-        <span class="n">Color</span><span class="p">,</span>
-        <span class="n">validators</span><span class="o">=</span><span class="p">[</span><span class="n">PlainValidator</span><span class="p">(</span><span class="n">parse_color</span><span class="p">)],</span>
-        <span class="n">serializers</span><span class="o">=</span><span class="p">[</span><span class="n">PlainSerializer</span><span class="p">(</span><span class="k">lambda</span> <span class="n">c</span><span class="p">:</span> <span class="n">c</span><span class="o">.</span><span class="n">hex</span><span class="p">,</span> <span class="n">return_type</span><span class="o">=</span><span class="nb">str</span><span class="p">)],</span>
-        <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="p">)</span>
     <span class="n">run_custom_field_conformance</span><span class="p">(</span>
-        <span class="n">field</span><span class="p">,</span>
+        <span class="n">Color</span><span class="p">,</span>
+        <span class="n">field</span><span class="p">(</span><span class="n">converter</span><span class="o">=</span><span class="n">parse_color</span><span class="p">,</span> <span class="n">serializer</span><span class="o">=</span><span class="n">color_to_hex</span><span class="p">),</span>
         <span class="n">valid_input</span><span class="o">=</span><span class="s2">"#3366ff"</span><span class="p">,</span>
         <span class="n">expected</span><span class="o">=</span><span class="n">Color</span><span class="p">(</span><span class="s2">"#3366FF"</span><span class="p">),</span>
         <span class="n">invalid_input</span><span class="o">=</span><span class="s2">"not-a-color"</span><span class="p">,</span>
     <span class="p">)</span>
 </code></pre></div>
 <details class="example">
-<summary>The <code>Color</code> type under test</summary>
+<summary>The <code>Color</code> type, its converter and its serializer</summary>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 
@@ -5965,11 +5962,6 @@ can call it directly inside a test:</p>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">r</span><span class="s2">"#[0-9A-F]</span><span class="si">{6}</span><span class="s2">"</span><span class="p">,</span> <span class="n">normalized</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2"> is not a '#RRGGBB' hex color"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">hex</span> <span class="o">=</span> <span class="n">normalized</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-        <span class="c1"># ResolvedField.as_dict() calls this on the persistence and event path,</span>
-        <span class="c1"># so the stored form is a plain string that round-trips.</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">hex</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__eq__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="k">return</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="n">Color</span><span class="p">)</span> <span class="ow">and</span> <span class="n">other</span><span class="o">.</span><span class="n">hex</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">hex</span>
@@ -5986,10 +5978,63 @@ can call it directly inside a test:</p>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">Color</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">value</span>
     <span class="k">return</span> <span class="n">Color</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">color_to_hex</span><span class="p">(</span><span class="n">color</span><span class="p">:</span> <span class="n">Color</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">color</span><span class="o">.</span><span class="n">hex</span>
 </code></pre></div>
 </details>
-<p>The custom type needs a meaningful <code>__eq__</code> (the harness compares with <code>==</code>) and a
-<code>to_dict()</code> that returns a value your parser accepts back, so the round-trip holds.</p>
+<p>For a <a href="../../fields/defining-fields/#shared-field-types">shared field type</a> that sets
+both options, pass the shared type and an empty <code>field()</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nb">type</span> <span class="n">Coupon</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span>
+    <span class="n">CouponCode</span><span class="p">,</span> <span class="n">field</span><span class="p">(</span><span class="n">converter</span><span class="o">=</span><span class="n">parse_coupon</span><span class="p">,</span> <span class="n">serializer</span><span class="o">=</span><span class="n">format_coupon</span><span class="p">)</span>
+<span class="p">]</span>
+
+<span class="n">run_custom_field_conformance</span><span class="p">(</span>
+    <span class="n">Coupon</span><span class="p">,</span>
+    <span class="n">field</span><span class="p">(),</span>
+    <span class="n">valid_input</span><span class="o">=</span><span class="s2">"SPRING-10"</span><span class="p">,</span>
+    <span class="n">expected</span><span class="o">=</span><span class="n">CouponCode</span><span class="p">(</span><span class="s2">"SPRING"</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span>
+    <span class="n">invalid_input</span><span class="o">=</span><span class="s2">"SPRING"</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+<p>The function raises these errors:</p>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>Cause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AssertionError</code></td>
+<td>The field breaks the contract. An example is a serializer whose output the converter turns into another value.</td>
+</tr>
+<tr>
+<td><code>TypeError</code></td>
+<td>The second argument is not a <code>field()</code> call, or the field sets no <code>converter</code> and <code>serializer</code>.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>Protean refuses the declaration, such as a custom class with no <code>converter</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>A converter refuses a value by raising <code>ValueError</code>, <code>AssertionError</code> or Protean's
+<code>ValidationError</code>. On a field with a bound, such as <code>min_value</code>, the serializer runs
+while the field validates the value. The same three errors from that serializer refuse
+the value too. The function raises <code>AssertionError</code> when the field refuses <code>valid_input</code>.</p>
+<p>Once the aggregate class is built, the function turns two more errors into an
+<code>AssertionError</code>:</p>
+<ul>
+<li>An <code>IncorrectUsageError</code> from the converter or the serializer.</li>
+<li>A <code>ValidationError</code> from the serializer of a field with no bound.</li>
+</ul>
+<p>Any other error from the converter or the serializer passes through unchanged. Examples
+are the <code>AttributeError</code> that <code>value.split(",")</code> raises for a number, and a <code>ValueError</code>
+from the serializer of a field with no bound.</p>
 <h2 id="related-pages">Related pages</h2>
 <ul>
 <li>Learn about <a href="../../adapters/database/#database-capabilities">database capabilities</a></li>

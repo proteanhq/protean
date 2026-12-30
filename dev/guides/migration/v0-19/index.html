@@ -5595,6 +5595,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#pass-the-annotation-to-run_custom_field_conformance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pass the annotation to run_custom_field_conformance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#finish-the-rewrite-by-hand" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7940,6 +7951,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#pass-the-annotation-to-run_custom_field_conformance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pass the annotation to run_custom_field_conformance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#finish-the-rewrite-by-hand" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8898,7 +8920,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-custom-set-field-refuses-a-list-item-that-json-cannot-hold">A set field refuses a converted item that JSON cannot hold</strong></td>
-<td><code>update_all()</code> and a save refuse a set item that JSON cannot hold. They raise <code>IncorrectUsageError</code> when the <code>serializer</code> of a set's item type returns a value that does not fit its return annotation. An example is a serializer declared <code>-&gt; dict[str, Any]</code> that returns a dict holding NaN or an object that JSON cannot hold. A list given for the set field and a <code>set</code> raise the same error. <code>update_all()</code> and <code>claim()</code> raise <code>ValueError</code> when a list or a tuple given for a <code>Custom</code> set field, such as <code>Custom(set[Any])</code>, holds NaN or infinity. They raise <code>TypeError</code> when an item is of a type that JSON cannot hold. A save and a <code>set</code> value raise the same two errors.</td>
+<td><code>update_all()</code> and a save refuse a set item that JSON cannot hold. They raise <code>IncorrectUsageError</code> when the <code>serializer</code> of a set's item type returns a value that does not fit its return annotation. An example is a serializer declared <code>-&gt; dict[str, Any]</code> that returns a dict holding NaN or an object that JSON cannot hold. A list given for the set field and a <code>set</code> raise the same error.</td>
 <td>Return a value that JSON can hold from the serializer, or remove the item before the call.</td>
 </tr>
 <tr>
@@ -12743,11 +12765,11 @@ on every database when Python creates the class.</p>
 stores its values as base64 text.</p>
 <p>MySQL, MariaDB and SQL Server cannot use the new column as a key. On these
 databases Protean raises <code>IncorrectUsageError</code> when it builds the model for an
-aggregate, entity or projection with a <code>Custom(bytes)</code> identifier, a unique <code>bytes</code> field or
-an <code>Index</code> over a <code>bytes</code> field. The error names the field and the class. Protean accepts all three when a
+aggregate, entity or projection with a unique <code>bytes</code> field or an <code>Index</code> over a
+<code>bytes</code> field. The error names the field and the class. Protean accepts both when a
 <a href="../../change-state/database-models/">custom database model</a>
 declares a sized column for the field, such as <code>VARBINARY(64)</code>. PostgreSQL and
-SQLite accept all three.</p>
+SQLite accept both.</p>
 <h3 id="who-is-affected_13">Who is affected</h3>
 <ul>
 <li><strong>A table with a <code>bytes</code> field on PostgreSQL, MySQL, MariaDB or SQL Server</strong>:
@@ -13709,7 +13731,8 @@ the plain dict, and the next handled event stores that dict again. Assign a new
 value object to the field in a handler to replace the dict.</p>
 <hr />
 <h2 id="custom-becomes-fieldconverter-serializer"><code>Custom</code> becomes <code>field(converter=..., serializer=...)</code></h2>
-<p><code>protean upgrade</code> rewrites a <code>Custom</code> field as an annotation with
+<p>Protean 0.19 removes <code>Custom</code>, so <code>from protean.fields import Custom</code> raises
+<code>ImportError</code>. <code>protean upgrade</code> rewrites a <code>Custom</code> field as an annotation with
 <a href="../../../reference/fields/custom-fields/#converter-and-serializer"><code>field(converter=..., serializer=...)</code></a>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Before</span>
@@ -13735,6 +13758,34 @@ old one.</p>
 <code>origin = Custom(Address)</code> in one column. On a SQL database, that column holds a
 pickled dictionary. The field now has one column for each field of <code>Address</code>, such as
 <code>origin_city</code>. Unpickle the stored values and write them to the new columns.</p>
+<h3 id="pass-the-annotation-to-run_custom_field_conformance">Pass the annotation to <code>run_custom_field_conformance</code></h3>
+<p><code>run_custom_field_conformance</code> takes the annotation and the <code>field()</code> call as two
+arguments. Change each call by hand:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="n">run_custom_field_conformance</span><span class="p">(</span>
+    <span class="n">Custom</span><span class="p">(</span>
+        <span class="n">Color</span><span class="p">,</span>
+        <span class="n">validators</span><span class="o">=</span><span class="p">[</span><span class="n">PlainValidator</span><span class="p">(</span><span class="n">parse_color</span><span class="p">)],</span>
+        <span class="n">serializers</span><span class="o">=</span><span class="p">[</span><span class="n">PlainSerializer</span><span class="p">(</span><span class="n">dump_color</span><span class="p">,</span> <span class="n">return_type</span><span class="o">=</span><span class="nb">str</span><span class="p">)],</span>
+        <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="n">valid_input</span><span class="o">=</span><span class="s2">"#3366ff"</span><span class="p">,</span>
+    <span class="n">expected</span><span class="o">=</span><span class="n">Color</span><span class="p">(</span><span class="s2">"#3366FF"</span><span class="p">),</span>
+    <span class="n">invalid_input</span><span class="o">=</span><span class="s2">"not-a-color"</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="c1"># After</span>
+<span class="n">run_custom_field_conformance</span><span class="p">(</span>
+    <span class="n">Color</span><span class="p">,</span>
+    <span class="n">field</span><span class="p">(</span><span class="n">converter</span><span class="o">=</span><span class="n">parse_color</span><span class="p">,</span> <span class="n">serializer</span><span class="o">=</span><span class="n">dump_color</span><span class="p">),</span>
+    <span class="n">valid_input</span><span class="o">=</span><span class="s2">"#3366ff"</span><span class="p">,</span>
+    <span class="n">expected</span><span class="o">=</span><span class="n">Color</span><span class="p">(</span><span class="s2">"#3366FF"</span><span class="p">),</span>
+    <span class="n">invalid_input</span><span class="o">=</span><span class="s2">"not-a-color"</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+<p>The <a href="../../../reference/testing/conformance/#custom-field-conformance">conformance reference</a>
+lists the arguments and the errors.</p>
 <h3 id="finish-the-rewrite-by-hand">Finish the rewrite by hand</h3>
 <p>The class of each of these rewritten fields raises <code>IncorrectUsageError</code> until you
 change the field. A finding at the field names the change:</p>

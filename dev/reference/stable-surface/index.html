@@ -4700,10 +4700,6 @@ disappears.</p>
 <li><strong><code>protean.fields</code></strong>: The functions that declare fields, such as <code>field()</code>,
   <code>auto()</code>, <code>timestamp()</code> and <code>computed</code>, and the <code>validators</code> module. Not every name in
   <code>protean.fields.__all__</code> is Stable: see the index.</li>
-<li><strong><code>Custom</code></strong>: The factory that builds a field over a custom Python type from
-  Pydantic validators and serializers. <code>field(converter=..., serializer=...)</code>
-  also declares a field over such a type, as the
-  <a href="../fields/custom-fields/">custom fields reference</a> shows.</li>
 <li><strong><code>protean.exceptions</code></strong>: Every exception and warning class.</li>
 <li><strong><code>protean.testing</code></strong>: The public testing DSL.</li>
 <li><strong><code>protean.integrations.*</code> public names</strong>, including the FastAPI helpers and
@@ -5031,11 +5027,6 @@ or <code>protean.integrations.*</code>; see their own reference pages for those.
 </tr>
 <tr>
 <td><code>Boolean</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>Custom</code></td>
 <td><code>protean.fields</code></td>
 <td>Stable</td>
 </tr>

@@ -5267,18 +5267,14 @@ a JSON object. A <code>Decimal</code> in that object keeps the text of <code>str
 </ol>
 </li>
 <li>
-<p>A <code>Custom()</code> field over <code>Any</code>, <code>object</code> or <code>str | Decimal</code> raises no error for
-  <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code> or a sort. A <code>Decimal</code> in it compares as text. The
-  first type of a union other than <code>None</code> decides, so <code>Custom(Decimal | str)</code>
-  raises <code>IncorrectUsageError</code>, the same as a <code>Decimal</code> field.</p>
-</li>
-<li>A projection can name a <code>Decimal</code> field in its <code>order_by</code> option. Without the
+<p>A projection can name a <code>Decimal</code> field in its <code>order_by</code> option. Without the
   numeric mapping, <code>get()</code>, <code>find_by()</code> and the save of a new record then raise
   <code>IncorrectUsageError</code>. So does a query that loads records with no <code>order_by()</code>
   of its own. <code>count()</code> raises no error. A projector that saves a new record
   raises the error too. A rebuild of the projection deletes its
   records and skips each event whose projector raises. Before a rebuild, map the
-  field to a numeric type or remove it from the option.</li>
+  field to a numeric type or remove it from the option.</p>
+</li>
 <li>On a list or set of <code>Decimal</code>, <code>gt</code>, <code>gte</code>, <code>lt</code> and <code>lte</code> raise no error.
   With the default mapping, they compare text without its minus sign, so
   <code>gt=Decimal("0.5")</code> finds a stored <code>-3</code>. A sort raises <code>DatabaseError</code>. An

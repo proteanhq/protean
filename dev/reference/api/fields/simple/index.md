@@ -272,27 +272,3 @@ def Status(  # type: ignore[misc]
     """Declare a field that holds an Enum's value, with optional transition rules."""
     ...
 ```
-
-______________________________________________________________________
-
-## Custom
-
-```
-Custom(python_type: type[T], *, validators: Iterable[Any] = (), serializers: Iterable[Any] = (), **constraints: Any) -> T
-```
-
-Declare a field over a custom Python type.
-
-Source code in `src/protean/fields/simple.py`
-
-```
-def Custom[T](  # type: ignore[misc]
-    python_type: type[T],
-    *,
-    validators: Iterable[Any] = (),
-    serializers: Iterable[Any] = (),
-    **constraints: Any,
-) -> T:
-    """Declare a field over a custom Python type."""
-    ...
-```

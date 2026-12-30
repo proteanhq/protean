@@ -431,7 +431,7 @@ Review which capabilities pass and which fail. Fix failures in your adapter impl
 
 ## Custom Field Conformance
 
-The same idea applies to a field over a [custom Python type](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md). Protean ships a reusable check that you run against a field declared with the `Custom` function, so you can prove your field before you depend on it.
+The same idea applies to a field over a [custom Python type](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md). Protean ships a reusable check that you run against a field declared with `field(converter=..., serializer=...)`, so you can prove your field before you depend on it.
 
 ```
 # fragment
@@ -440,37 +440,38 @@ from protean.integrations.pytest.custom_field_conformance import (
 )
 ```
 
-`run_custom_field_conformance(field, *, valid_input, expected, invalid_input)` takes the `Custom(...)` field under test, a raw value that should parse, the value it should parse to, and a raw value it should reject. It builds its own in-memory domain, declares a throwaway aggregate carrying the field, and asserts the whole custom-field contract:
+`run_custom_field_conformance(annotation, field, *, valid_input, expected, invalid_input)` takes these arguments:
 
-- **The outcome of each validation stage.** A required field rejects a missing value; an optional one resolves it to its default, or to `None`; the cast parses a raw value into the type and rejects one it cannot parse.
-- **The `ResolvedField` reflection.** The field surfaces as a `ResolvedField` with the declared `required`, and its `as_dict` output is JSON-serializable.
-- **A serialize, persist, reload, and event-replay round-trip.** The value saves, reloads equal, and replays equal from the aggregate's fact event.
+- `annotation`: The field's annotation, such as `Color` or `Color | None`.
+- `field`: The `field(...)` call.
+- `valid_input`: A raw value that should parse.
+- `expected`: The value that `valid_input` should parse to. The check compares with `==`, so the custom type needs a meaningful `__eq__`.
+- `invalid_input`: A raw value that the field should reject.
 
-`run_custom_field_conformance` raises `AssertionError` on any violation, so you can call it directly inside a test:
+The function builds its own in-memory domain and declares `sample: annotation = field` on a throwaway aggregate. It then asserts the custom-field contract:
+
+- **Cast**: The converter parses `valid_input` into `expected`, and the field rejects `invalid_input` with a `ValidationError`.
+- **Default**: A field that is not required accepts its own default.
+- **Round trip**: The value equals `expected` after a save and a reload, and after a replay of the aggregate's fact event.
+
+Call it inside a test:
 
 ```
 # fragment
-from pydantic import PlainSerializer, PlainValidator
-
-from protean.fields import Custom
+from protean.fields import field
 
 
 def test_color_field_conformance():
-    field = Custom(
-        Color,
-        validators=[PlainValidator(parse_color)],
-        serializers=[PlainSerializer(lambda c: c.hex, return_type=str)],
-        required=True,
-    )
     run_custom_field_conformance(
-        field,
+        Color,
+        field(converter=parse_color, serializer=color_to_hex),
         valid_input="#3366ff",
         expected=Color("#3366FF"),
         invalid_input="not-a-color",
     )
 ```
 
-The `Color` type under test
+The `Color` type, its converter and its serializer
 
 ```
 # fragment
@@ -488,11 +489,6 @@ class Color:
             raise ValueError(f"{value!r} is not a '#RRGGBB' hex color")
         self.hex = normalized
 
-    def to_dict(self) -> str:
-        # ResolvedField.as_dict() calls this on the persistence and event path,
-        # so the stored form is a plain string that round-trips.
-        return self.hex
-
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Color) and other.hex == self.hex
 
@@ -508,9 +504,45 @@ def parse_color(value: object) -> Color:
     if isinstance(value, Color):
         return value
     return Color(value)  # type: ignore[arg-type]
+
+
+def color_to_hex(color: Color) -> str:
+    return color.hex
 ```
 
-The custom type needs a meaningful `__eq__` (the harness compares with `==`) and a `to_dict()` that returns a value your parser accepts back, so the round-trip holds.
+For a [shared field type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) that sets both options, pass the shared type and an empty `field()`:
+
+```
+# fragment
+type Coupon = Annotated[
+    CouponCode, field(converter=parse_coupon, serializer=format_coupon)
+]
+
+run_custom_field_conformance(
+    Coupon,
+    field(),
+    valid_input="SPRING-10",
+    expected=CouponCode("SPRING", 10),
+    invalid_input="SPRING",
+)
+```
+
+The function raises these errors:
+
+| Error                 | Cause                                                                                                          |
+| --------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `AssertionError`      | The field breaks the contract. An example is a serializer whose output the converter turns into another value. |
+| `TypeError`           | The second argument is not a `field()` call, or the field sets no `converter` and `serializer`.                |
+| `IncorrectUsageError` | Protean refuses the declaration, such as a custom class with no `converter`.                                   |
+
+A converter refuses a value by raising `ValueError`, `AssertionError` or Protean's `ValidationError`. On a field with a bound, such as `min_value`, the serializer runs while the field validates the value. The same three errors from that serializer refuse the value too. The function raises `AssertionError` when the field refuses `valid_input`.
+
+Once the aggregate class is built, the function turns two more errors into an `AssertionError`:
+
+- An `IncorrectUsageError` from the converter or the serializer.
+- A `ValidationError` from the serializer of a field with no bound.
+
+Any other error from the converter or the serializer passes through unchanged. Examples are the `AttributeError` that `value.split(",")` raises for a number, and a `ValueError` from the serializer of a field with no bound.
 
 ## Related pages
 

@@ -201,10 +201,6 @@ def resolve_type(self) -> Any:
     if self.choices is not None:
         resolved = Literal[_choice_values(self.choices, self.python_type)]
 
-    # Pydantic needs a custom type's validators and serializers to parse it.
-    custom_metadata = getattr(self, "_custom_metadata", ())
-    if custom_metadata:
-        resolved = Annotated[(resolved, *custom_metadata)]
     # Inside ``| None``, so a field that accepts ``None`` keeps it.
     if self.conversion is not None:
         resolved = Annotated[resolved, self.conversion]

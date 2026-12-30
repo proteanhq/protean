@@ -152,11 +152,6 @@ class Color:
             raise ValueError(f"{value!r} is not a '#RRGGBB' hex color")
         self.hex = normalized
 
-    def to_dict(self) -> str:
-        # ResolvedField.as_dict() calls this on the persistence and event path,
-        # so the stored form is a plain string that round-trips.
-        return self.hex
-
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Color) and other.hex == self.hex
 
@@ -201,30 +196,23 @@ A field that sets a converter runs its checks in a fixed order:
 
 ## Prove your field with the conformance suite
 
-`run_custom_field_conformance` takes a `Custom` field, a raw value that should parse, the value it should parse to, and a raw value it should reject:
+`run_custom_field_conformance` takes the annotation and the `field()` call, in the order of a declaration. It also takes a raw value that should parse, the value it should parse to, and a raw value it should reject:
 
 ```
-from pydantic import PlainSerializer, PlainValidator
-
-from protean.fields import Custom
+from protean.fields import field
 from protean.integrations.pytest.custom_field_conformance import (
     run_custom_field_conformance,
 )
 
 
 def test_color_field_conformance():
-    field = Custom(
-        Color,
-        validators=[PlainValidator(parse_color)],
-        serializers=[PlainSerializer(lambda c: c.hex, return_type=str)],
-        required=True,
-    )
     run_custom_field_conformance(
-        field,
+        Color,
+        field(converter=parse_color, serializer=color_to_hex),
         valid_input="#3366ff",
         expected=Color("#3366FF"),
         invalid_input="not-a-color",
     )
 ```
 
-The harness reads the stored form from the `to_dict()` method of the class. It declares a throwaway aggregate carrying the field, then asserts the whole contract: the validation order, the `ResolvedField` reflection, and a serialize, persist, reload, and event-replay round-trip. See [Conformance testing](https://docs.proteanhq.com/dev/reference/testing/conformance/index.md) for details.
+The harness declares a throwaway aggregate that carries the field. It checks the converter, the default and the round trip of the value through a save, a reload and an event replay. See [Conformance testing](https://docs.proteanhq.com/dev/reference/testing/conformance/#custom-field-conformance) for details.
