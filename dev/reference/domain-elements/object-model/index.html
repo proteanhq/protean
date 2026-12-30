@@ -6450,6 +6450,9 @@ these forms:</p>
 aggregates, entities, projections and process managers also set
 <code>validate_assignment=True</code>. On the other kinds, a <code>validate_assignment</code> setting
 gives the warning.</p>
+<p>An element keeps the default model configuration when every <code>model_config</code>
+setting on the class, inherited settings included, has the value that its
+Protean base class sets.</p>
 <p>A subclass of a domain class warns for each <code>@field_validator</code> or <code>@validator</code>
 in its own body. It also warns for one from a mixin, including one that replaces
 a validator of the same name on the domain class. It gives no warning for one

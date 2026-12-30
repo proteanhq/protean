@@ -184,7 +184,7 @@ ValidationError: {'roles': ['item 0: Input should be a valid string', 'item 1: I
 
 ### Items with `choices`
 
-Unless the model sets `strict=True` in its `model_config`, an item with `choices` reads the same text as an item without them. The rule covers a list item, a set item and a dict value. The field compares the parsed value with each choice and holds the choice that is equal:
+On an element that keeps the [default model configuration](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#pydantic-validators-and-settings), an item with `choices` reads the same text as an item without them. The rule covers a list item, a set item and a dict value. The field compares the parsed value with each choice and holds the choice that is equal:
 
 ```
 # fragment
@@ -197,7 +197,7 @@ class Route(Aggregate):
     holidays = List(content_type=Date(choices=[date(2025, 1, 1)]))
 ```
 
-`Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])` holds `Decimal("2.00")`, `Decimal("1.50")` and `date(2025, 1, 1)`. Text that does not parse, and text of a value outside the choices, raises `ValidationError` keyed on the field. On a domain class, `strict=True` is [deprecated](https://docs.proteanhq.com/dev/reference/migration/v0-19/#pydantic-field-validators-and-other-model_config-settings-are-deprecated). For a model that sets it, see [`choices`](https://docs.proteanhq.com/dev/reference/fields/arguments/#choices).
+`Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])` holds `Decimal("2.00")`, `Decimal("1.50")` and `date(2025, 1, 1)`. Text that does not parse, and text of a value outside the choices, raises `ValidationError` keyed on the field. The exception for a large `int` in [`choices`](https://docs.proteanhq.com/dev/reference/fields/arguments/#choices) applies to items too.
 
 A `List()` of [`Status`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#status) items refuses the text of an Enum value that is no `str`. `List(content_type=Status(Priority))`, where `Priority` has the values 1 and 2, refuses `"1"`. Items over UTC-aware `datetime` values are the exception, and read the text of a value.
 
@@ -347,7 +347,7 @@ In the table below, the first set is the value of a `set[float | None]` field. T
 | `{None, 10.0, 9.0, 2.5}`                                              | `null`, `10`, `9`, `2.5`                                          | `[10.0, 2.5, 9.0, None]`                                                |
 | `{Money(amount=10, currency="USD"), Money(amount=9, currency="EUR")}` | `{"amount":10,"currency":"USD"}`, `{"amount":9,"currency":"EUR"}` | `[{"amount": 10, "currency": "USD"}, {"amount": 9, "currency": "EUR"}]` |
 
-An Enum member sorts by its value, a `UUID` by its text, and a value object by its `to_dict()` object. The constructor reads the list back as a set.
+An Enum member sorts by its value, a `UUID` by its text, and a value object by its `to_dict()` object. On an element that keeps the [default model configuration](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#pydantic-validators-and-settings), the constructor reads the list back as a set when the field reads the JSON form of every item. [JSON forms](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#json-forms) lists the values that a field does not read back. The constructor refuses the `to_dict()` object of a value object, and [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict) reads it.
 
 Canonical JSON text has no spelling for NaN or infinity. A `set[float]` field accepts both values, and `to_dict()` then raises `ValueError`. A `list[float]` field writes them unchanged.
 

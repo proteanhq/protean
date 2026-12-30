@@ -357,7 +357,7 @@ When Protean creates the class, it checks the type of each choice. It removes `|
 
 The check also runs on the field functions and on a field function passed as `content_type`, such as `List(content_type=String(choices=Priority))`. It skips [`Status`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#status), which takes the values of its Enum of any type.
 
-Unless the model sets `strict=True` in its `model_config`, a field with `choices` reads the same text as the field without them. The field compares the parsed value with each choice and holds the choice that is equal:
+On an element that keeps the [default model configuration](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#pydantic-validators-and-settings), a field with `choices` reads the same text as the field without them. The field compares the parsed value with each choice and holds the choice that is equal:
 
 ```
 # fragment
@@ -369,10 +369,7 @@ class Ticket(Aggregate):
 
 `Ticket(price="2.0")` holds `Decimal("2.00")`. Text that does not parse, and text of a value outside the choices, raises `ValidationError`. A number for a `time`, `date`, `datetime` or `timedelta` field with `choices` also raises `ValidationError`.
 
-On a domain class, `strict=True` is [deprecated](https://docs.proteanhq.com/dev/reference/migration/v0-19/#pydantic-field-validators-and-other-model_config-settings-are-deprecated). On a model that sets it, `choices` make these types read text that they refuse without `choices`:
-
-- **`UUID`:** the field reads the text of a choice.
-- **An Enum with `str` values:** the field reads the value of a choice.
+An `int` choice below `-2**63` or above `2**63 - 1` is an exception. When another choice of the field is within that range, the field refuses the large `int`, as a number and as text. `field(choices=[1, 10**30])` refuses `10**30`, and `field(choices=[10**30, 10**31])` accepts both choices.
 
 A list item, a set item and a dict value follow the same rules. See [Items with `choices`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#items-with-choices).
 

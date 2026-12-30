@@ -6348,10 +6348,11 @@ In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span 
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'roles'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'item 0: Input should be a valid string'</span>,<span class="w"> </span><span class="s1">'item 1: Input should be a valid string'</span><span class="o">]}</span>
 </span></code></pre></div>
 <h3 id="items-with-choices">Items with <code>choices</code></h3>
-<p>Unless the model sets <code>strict=True</code> in its <code>model_config</code>, an item with
-<code>choices</code> reads the same text as an item without them. The rule covers a list
-item, a set item and a dict value. The field compares the parsed value with each
-choice and holds the choice that is equal:</p>
+<p>On an element that keeps the
+<a href="../../domain-elements/object-model/#pydantic-validators-and-settings">default model configuration</a>,
+an item with <code>choices</code> reads the same text as an item without them. The rule
+covers a list item, a set item and a dict value. The field compares the parsed
+value with each choice and holds the choice that is equal:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="nb">type</span> <span class="n">Fare</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">Decimal</span><span class="p">,</span> <span class="n">field</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"1.50"</span><span class="p">),</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"2.00"</span><span class="p">)])]</span>
 
@@ -6364,10 +6365,8 @@ choice and holds the choice that is equal:</p>
 <p><code>Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])</code>
 holds <code>Decimal("2.00")</code>, <code>Decimal("1.50")</code> and <code>date(2025, 1, 1)</code>. Text that
 does not parse, and text of a value outside the choices, raises
-<code>ValidationError</code> keyed on the field. On a domain
-class, <code>strict=True</code> is
-<a href="../../migration/v0-19/#pydantic-field-validators-and-other-model_config-settings-are-deprecated">deprecated</a>.
-For a model that sets it, see <a href="../arguments/#choices"><code>choices</code></a>.</p>
+<code>ValidationError</code> keyed on the field. The exception for a large <code>int</code> in
+<a href="../arguments/#choices"><code>choices</code></a> applies to items too.</p>
 <p>A <code>List()</code> of <a href="../simple-fields/#status"><code>Status</code></a> items refuses the text of an
 Enum value that is no <code>str</code>. <code>List(content_type=Status(Priority))</code>, where
 <code>Priority</code> has the values 1 and 2, refuses <code>"1"</code>. Items over UTC-aware
@@ -6578,7 +6577,13 @@ has the fields <code>amount: int</code> and <code>currency: str</code>.</p>
 </tbody>
 </table>
 <p>An Enum member sorts by its value, a <code>UUID</code> by its text, and a value object by
-its <code>to_dict()</code> object. The constructor reads the list back as a set.</p>
+its <code>to_dict()</code> object. On an element that keeps the
+<a href="../../domain-elements/object-model/#pydantic-validators-and-settings">default model configuration</a>,
+the constructor reads the list back as a set when the field reads the JSON form
+of every item. <a href="../simple-fields/#json-forms">JSON forms</a> lists the values that
+a field does not read back. The constructor refuses the <code>to_dict()</code> object of a
+value object, and <a href="../../domain-elements/object-model/#from_dict"><code>from_dict</code></a>
+reads it.</p>
 <p>Canonical JSON text has no spelling for NaN or infinity. A <code>set[float]</code> field
 accepts both values, and <code>to_dict()</code> then raises <code>ValueError</code>. A <code>list[float]</code>
 field writes them unchanged.</p>

@@ -7248,17 +7248,41 @@ aggregates.</p>
 <p><code>to_dict()</code> writes each type in one JSON form. The form is the same for a field
 value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
-<code>dict[str, T]</code> field in the same form.
+<code>dict[str, T]</code> field in the same form.</p>
+<p>On an element that keeps the
+<a href="../../domain-elements/object-model/#pydantic-validators-and-settings">default model configuration</a>,
+the constructor reads the JSON form of each type in the table below. When each
+value object and entity that <code>Order</code> holds also keeps that configuration,
 <code>Order.from_dict(order.to_dict(), rebuild=True)</code> rebuilds equal field values,
-because the field checks read each form back. They refuse only the text of
-these values:</p>
+with the exceptions listed below.</p>
+<p>Three kinds of field follow their own declaration, on the element and on each
+value object and entity that it holds:</p>
 <ul>
-<li><strong>A <code>time</code> with a UTC offset in seconds, such as <code>+00:00:30</code>:</strong> a field that
-  <a href="#time-and-timedelta">skips the <code>time</code> checks</a> can hold it.</li>
+<li><strong>A <a href="../custom-fields/"><code>Custom()</code></a> field:</strong> it reads what its type or
+  converter accepts.</li>
+<li><strong>A field that the element takes from a Pydantic model that is not a Protean
+  element:</strong> it reads what that model's field accepts.</li>
+<li><strong>A field with a Pydantic <code>@field_validator</code> or <code>@validator</code>:</strong> the validator
+  runs again on a rebuild, and it can refuse or change the value.</li>
+</ul>
+<p>A field does not read back an equal value from the JSON form of these values:</p>
+<ul>
+<li><strong>A <code>time</code> or a <code>datetime</code> with a UTC offset in seconds, such as <code>+00:00:30</code>:</strong>
+  a field that skips the <a href="#time-and-timedelta"><code>time</code> checks</a> or the
+  <a href="#datetime"><code>datetime</code> rule</a> can hold it.</li>
 <li><strong>A <a href="#status"><code>Status</code></a> value that is no <code>str</code>, <code>int</code>, <code>float</code> or <code>bool</code>:</strong> an
   Enum whose values are dates gives such a field. A <code>List()</code> of <code>Status</code> items
   over UTC-aware <code>datetime</code> values reads the text.</li>
+<li><strong>An infinite <code>Decimal</code> in a field with <code>choices</code>:</strong> the field refuses the text
+  of its own choice.</li>
+<li><strong>An item of an untyped <a href="../container-fields/#list"><code>List()</code></a> that JSON has no
+  type for, such as a <code>date</code>:</strong> the field keeps the JSON form of the item, so a
+  <code>date</code> comes back as text.</li>
+<li><strong>A <code>bytes</code> value in a field that skips the base64 rule:</strong> see
+  <a href="#base64-text-for-bytes">Base64 text for <code>bytes</code></a>.</li>
 </ul>
+<p>A field with <code>choices</code> can also refuse
+<a href="../arguments/#choices">a large <code>int</code> choice</a>.</p>
 <table>
 <thead>
 <tr>
@@ -7367,6 +7391,20 @@ length.</p>
 </code></pre></div>
 <p>The error text after <code>Base64 decoding error:</code> is the reason Python's
 <code>base64.b64decode()</code> gives for the text.</p>
+<p>These fields skip the base64 rule:</p>
+<ul>
+<li>A field that a plain mixin annotates without <code>field()</code>.</li>
+<li>A field that the element takes from a Pydantic model that is not a Protean
+  element.</li>
+<li>A field declared without <code>field()</code> whose annotation holds a name that Python
+  cannot resolve while it creates the class, such as an alias of <code>bytes</code> defined
+  later in the module.</li>
+</ul>
+<p>When the element keeps the
+<a href="../../domain-elements/object-model/#pydantic-validators-and-settings">default model configuration</a>
+and the field has no constraint or validator, such a field encodes the text as
+UTF-8. It holds <code>b"AP9oaQ=="</code> for the text <code>"AP9oaQ=="</code>. To apply the rule,
+declare the field on the element class with <code>field()</code>.</p>
 <h3 id="column-type-of-a-bytes-field">Column type of a <code>bytes</code> field</h3>
 <p>A SQL database stores a <code>bytes</code> field in a binary column:</p>
 <table>

@@ -87773,6 +87773,8 @@ An aggregate, entity, value object, command, event, query, projection or process
 
 Every base class sets `extra="forbid"` and `validate_default=True`. The bases of aggregates, entities, projections and process managers also set `validate_assignment=True`. On the other kinds, a `validate_assignment` setting gives the warning.
 
+An element keeps the default model configuration when every `model_config` setting on the class, inherited settings included, has the value that its Protean base class sets.
+
 A subclass of a domain class warns for each `@field_validator` or `@validator` in its own body. It also warns for one from a mixin, including one that replaces a validator of the same name on the domain class. It gives no warning for one that it only inherits from another domain class. A subclass of a class with a deprecated setting warns again. From 0.21.0, the deprecated forms raise.
 
 A domain decorator or `register()` moves a class that has no Protean base onto one, and drops the bases the class had. The result then depends on the class:
@@ -88394,7 +88396,7 @@ When Protean creates the class, it checks the type of each choice. It removes `|
 
 The check also runs on the field functions and on a field function passed as `content_type`, such as `List(content_type=String(choices=Priority))`. It skips [`Status`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#status), which takes the values of its Enum of any type.
 
-Unless the model sets `strict=True` in its `model_config`, a field with `choices` reads the same text as the field without them. The field compares the parsed value with each choice and holds the choice that is equal:
+On an element that keeps the [default model configuration](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#pydantic-validators-and-settings), a field with `choices` reads the same text as the field without them. The field compares the parsed value with each choice and holds the choice that is equal:
 
 ```
 # fragment
@@ -88406,10 +88408,7 @@ class Ticket(Aggregate):
 
 `Ticket(price="2.0")` holds `Decimal("2.00")`. Text that does not parse, and text of a value outside the choices, raises `ValidationError`. A number for a `time`, `date`, `datetime` or `timedelta` field with `choices` also raises `ValidationError`.
 
-On a domain class, `strict=True` is [deprecated](https://docs.proteanhq.com/dev/reference/migration/v0-19/#pydantic-field-validators-and-other-model_config-settings-are-deprecated). On a model that sets it, `choices` make these types read text that they refuse without `choices`:
-
-- **`UUID`:** the field reads the text of a choice.
-- **An Enum with `str` values:** the field reads the value of a choice.
+An `int` choice below `-2**63` or above `2**63 - 1` is an exception. When another choice of the field is within that range, the field refuses the large `int`, as a number and as text. `field(choices=[1, 10**30])` refuses `10**30`, and `field(choices=[10**30, 10**31])` accepts both choices.
 
 A list item, a set item and a dict value follow the same rules. See [Items with `choices`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#items-with-choices).
 
@@ -89236,7 +89235,7 @@ ValidationError: {'roles': ['item 0: Input should be a valid string', 'item 1: I
 
 ### Items with `choices`
 
-Unless the model sets `strict=True` in its `model_config`, an item with `choices` reads the same text as an item without them. The rule covers a list item, a set item and a dict value. The field compares the parsed value with each choice and holds the choice that is equal:
+On an element that keeps the [default model configuration](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#pydantic-validators-and-settings), an item with `choices` reads the same text as an item without them. The rule covers a list item, a set item and a dict value. The field compares the parsed value with each choice and holds the choice that is equal:
 
 ```
 # fragment
@@ -89249,7 +89248,7 @@ class Route(Aggregate):
     holidays = List(content_type=Date(choices=[date(2025, 1, 1)]))
 ```
 
-`Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])` holds `Decimal("2.00")`, `Decimal("1.50")` and `date(2025, 1, 1)`. Text that does not parse, and text of a value outside the choices, raises `ValidationError` keyed on the field. On a domain class, `strict=True` is [deprecated](https://docs.proteanhq.com/dev/reference/migration/v0-19/#pydantic-field-validators-and-other-model_config-settings-are-deprecated). For a model that sets it, see [`choices`](https://docs.proteanhq.com/dev/reference/fields/arguments/#choices).
+`Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])` holds `Decimal("2.00")`, `Decimal("1.50")` and `date(2025, 1, 1)`. Text that does not parse, and text of a value outside the choices, raises `ValidationError` keyed on the field. The exception for a large `int` in [`choices`](https://docs.proteanhq.com/dev/reference/fields/arguments/#choices) applies to items too.
 
 A `List()` of [`Status`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#status) items refuses the text of an Enum value that is no `str`. `List(content_type=Status(Priority))`, where `Priority` has the values 1 and 2, refuses `"1"`. Items over UTC-aware `datetime` values are the exception, and read the text of a value.
 
@@ -89399,7 +89398,7 @@ In the table below, the first set is the value of a `set[float | None]` field. T
 | `{None, 10.0, 9.0, 2.5}`                                              | `null`, `10`, `9`, `2.5`                                          | `[10.0, 2.5, 9.0, None]`                                                |
 | `{Money(amount=10, currency="USD"), Money(amount=9, currency="EUR")}` | `{"amount":10,"currency":"USD"}`, `{"amount":9,"currency":"EUR"}` | `[{"amount": 10, "currency": "USD"}, {"amount": 9, "currency": "EUR"}]` |
 
-An Enum member sorts by its value, a `UUID` by its text, and a value object by its `to_dict()` object. The constructor reads the list back as a set.
+An Enum member sorts by its value, a `UUID` by its text, and a value object by its `to_dict()` object. On an element that keeps the [default model configuration](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#pydantic-validators-and-settings), the constructor reads the list back as a set when the field reads the JSON form of every item. [JSON forms](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#json-forms) lists the values that a field does not read back. The constructor refuses the `to_dict()` object of a value object, and [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict) reads it.
 
 Canonical JSON text has no spelling for NaN or infinity. A `set[float]` field accepts both values, and `to_dict()` then raises `ValueError`. A `list[float]` field writes them unchanged.
 
@@ -91010,10 +91009,25 @@ Refer to the [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-b
 
 ## JSON forms
 
-`to_dict()` writes each type in one JSON form. The form is the same for a field value, a list item, a set item, a dict value and a value object's field. Event and command payloads carry the same forms. A SQL database stores each value of a `dict[str, T]` field in the same form. `Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values, because the field checks read each form back. They refuse only the text of these values:
+`to_dict()` writes each type in one JSON form. The form is the same for a field value, a list item, a set item, a dict value and a value object's field. Event and command payloads carry the same forms. A SQL database stores each value of a `dict[str, T]` field in the same form.
 
-- **A `time` with a UTC offset in seconds, such as `+00:00:30`:** a field that [skips the `time` checks](#time-and-timedelta) can hold it.
+On an element that keeps the [default model configuration](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#pydantic-validators-and-settings), the constructor reads the JSON form of each type in the table below. When each value object and entity that `Order` holds also keeps that configuration, `Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values, with the exceptions listed below.
+
+Three kinds of field follow their own declaration, on the element and on each value object and entity that it holds:
+
+- **A [`Custom()`](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md) field:** it reads what its type or converter accepts.
+- **A field that the element takes from a Pydantic model that is not a Protean element:** it reads what that model's field accepts.
+- **A field with a Pydantic `@field_validator` or `@validator`:** the validator runs again on a rebuild, and it can refuse or change the value.
+
+A field does not read back an equal value from the JSON form of these values:
+
+- **A `time` or a `datetime` with a UTC offset in seconds, such as `+00:00:30`:** a field that skips the [`time` checks](#time-and-timedelta) or the [`datetime` rule](#datetime) can hold it.
 - **A [`Status`](#status) value that is no `str`, `int`, `float` or `bool`:** an Enum whose values are dates gives such a field. A `List()` of `Status` items over UTC-aware `datetime` values reads the text.
+- **An infinite `Decimal` in a field with `choices`:** the field refuses the text of its own choice.
+- **An item of an untyped [`List()`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#list) that JSON has no type for, such as a `date`:** the field keeps the JSON form of the item, so a `date` comes back as text.
+- **A `bytes` value in a field that skips the base64 rule:** see [Base64 text for `bytes`](#base64-text-for-bytes).
+
+A field with `choices` can also refuse [a large `int` choice](https://docs.proteanhq.com/dev/reference/fields/arguments/#choices).
 
 | Python type                   | JSON form                                                                       | Example                                  |
 | ----------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------- |
@@ -91055,6 +91069,14 @@ Attachment(content="AP9o*Q==")
 ```
 
 The error text after `Base64 decoding error:` is the reason Python's `base64.b64decode()` gives for the text.
+
+These fields skip the base64 rule:
+
+- A field that a plain mixin annotates without `field()`.
+- A field that the element takes from a Pydantic model that is not a Protean element.
+- A field declared without `field()` whose annotation holds a name that Python cannot resolve while it creates the class, such as an alias of `bytes` defined later in the module.
+
+When the element keeps the [default model configuration](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#pydantic-validators-and-settings) and the field has no constraint or validator, such a field encodes the text as UTF-8. It holds `b"AP9oaQ=="` for the text `"AP9oaQ=="`. To apply the rule, declare the field on the element class with `field()`.
 
 ### Column type of a `bytes` field
 

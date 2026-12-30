@@ -62,6 +62,8 @@ An aggregate, entity, value object, command, event, query, projection or process
 
 Every base class sets `extra="forbid"` and `validate_default=True`. The bases of aggregates, entities, projections and process managers also set `validate_assignment=True`. On the other kinds, a `validate_assignment` setting gives the warning.
 
+An element keeps the default model configuration when every `model_config` setting on the class, inherited settings included, has the value that its Protean base class sets.
+
 A subclass of a domain class warns for each `@field_validator` or `@validator` in its own body. It also warns for one from a mixin, including one that replaces a validator of the same name on the domain class. It gives no warning for one that it only inherits from another domain class. A subclass of a class with a deprecated setting warns again. From 0.21.0, the deprecated forms raise.
 
 A domain decorator or `register()` moves a class that has no Protean base onto one, and drops the bases the class had. The result then depends on the class:
