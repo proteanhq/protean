@@ -2539,10 +2539,11 @@ _unchecked_cls: ContextVar[type[Any] | None] = ContextVar(
 def _post_invariants_off(element_cls: type[Any]) -> Iterator[None]:
     """Construct instances of ``element_cls`` in the block without the checks that follow construction.
 
-    The skipped checks are the ``post`` invariants of the instance and of its
-    children. The children are not marked as joined either. The caller runs the
-    invariants later. A subclass of ``element_cls`` still runs these checks, and
-    a nested value object still runs its invariants.
+    For an aggregate, the skipped checks are the ``post`` invariants of the
+    instance and of its children, and the children are not marked as joined. For
+    a child entity, they are its child field checks. The caller runs the skipped
+    checks later. A subclass of ``element_cls`` still runs its checks, and a
+    nested value object still runs its invariants.
     """
     token = _unchecked_cls.set(element_cls)
     try:
@@ -2552,10 +2553,11 @@ def _post_invariants_off(element_cls: type[Any]) -> Iterator[None]:
 
 
 def rebuild_without_invariants[T](element_cls: type[T], values: Mapping[str, Any]) -> T:
-    """Build an instance as ``from_dict`` does in rebuild mode, and skip its own ``post`` invariants.
+    """Build an instance as ``from_dict`` does in rebuild mode, without the checks that follow construction.
 
     The field checks of rebuild mode and the invariants of nested value objects
-    still run. The caller runs the invariants on the entity that takes the values.
+    still run. The caller runs the skipped checks on the entity that takes the
+    values.
     """
     with _post_invariants_off(element_cls):
         return build_from_dict(element_cls, dict(values), rebuild=True)
