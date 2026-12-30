@@ -405,6 +405,22 @@ class TestRetryAfterRollback:
         assert current_domain.repository_for(Order).get(order.id).name == "changed"
         assert _stored_names(Line) == {"b"}
 
+    def test_stored_line_removed_and_added_back_stays_recorded_as_updated(self):
+        order = _stored_order()
+        line_b = _line(order, "b")
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            line_b.name = "b2"
+            _add(order)
+            order.lines.remove(line_b)
+            order.lines.append(line_b)
+            assert line_b.id in order._temp_cache["lines"].updated
+            raise RuntimeError("abort")
+
+        assert line_b.id in order._temp_cache["lines"].updated
+        _add(order)
+        assert sorted(line.name for line in _stored(Line)) == ["a", "b2"]
+
     def test_added_line_updated_after_the_save_is_stored_once(self):
         order = _stored_order()
         line_c = Line(name="c")

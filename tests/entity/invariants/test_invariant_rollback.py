@@ -1210,6 +1210,30 @@ class TestPreCheckChangeRollsBack:
         assert pending_after == []
         assert _state_of(machine) == before
 
+    @pytest.mark.parametrize("write", ["replace_plate", "reorder_units"])
+    def test_failed_association_change_restores_the_state_of_a_current_child(
+        self, machine, write
+    ):
+        machine.units.append(_good_unit())
+        child = machine.plate if write == "replace_plate" else machine.units[0]
+        before = _state_of(machine)
+
+        def mark_and_fail(machine):
+            child.state_.mark_destroyed()
+            raise ValidationError({"_entity": ["Refused"]})
+
+        pending_after.append(mark_and_fail)
+
+        with pytest.raises(ValidationError, match="Refused"):
+            if write == "replace_plate":
+                machine.plate = Plate(name="new")
+            else:
+                machine.units = list(reversed(machine.units))
+
+        assert pending_after == []
+        assert child.state_.is_destroyed is False
+        assert _state_of(machine) == before
+
     def test_post_check_of_an_add_cannot_save_its_own_aggregate(
         self, machine, test_domain
     ):

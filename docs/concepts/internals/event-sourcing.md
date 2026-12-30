@@ -147,9 +147,10 @@ def _apply(self, event):
 field name drop instead of raising. `Aggregate.__getattr__` reads the same
 flag: while it is set, the list calls `append`, `extend`, `+=`, `remove`, `pop`,
 `clear` and `del` on a reserved name do nothing, and `pop` returns `None`. The
-child entities that those calls would have added are not rebuilt. Any other use
-of the name, such as `len()`, iteration, `sort()` or a comparison, raises an
-`AttributeError` that names the field. The live `raise_()` path calls
+child entities that those calls would have added are not rebuilt. Reading,
+comparing or reordering the list, as `len()`, iteration, `==` and `sort()` do,
+raises an `AttributeError` that names the field. `is None` and `isinstance()` on
+the name return `False`. The live `raise_()` path calls
 `_apply_handler()` directly and never sets the flag, so a live write or list call
 on a removed field still raises.
 

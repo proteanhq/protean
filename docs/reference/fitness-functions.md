@@ -134,7 +134,7 @@ writes in the method's own body. It does not report these writes:
 - A write in an inherited method.
 - A write in a property setter. The rule reads only the first method of each
   name, which for a property is its getter.
-- An assignment, an augmented assignment, a delete or a helper call in a
+- An assignment, an augmented assignment or a delete in a
   method whose expressions nest deeper than Python's recursion limit. The rule
   reads no facts for such a method and reports only its in-place changes.
 - A write in a command handler, an event handler or an application service.

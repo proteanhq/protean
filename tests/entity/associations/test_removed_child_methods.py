@@ -1,14 +1,15 @@
 """A child list changes through list calls, and its owner gains no generated method."""
 
+import copy
 import re
 import subprocess
 import sys
 
 import pytest
 
-from protean import Aggregate, Entity, atomic_change, invariant
+from protean import Aggregate, Entity, Event, apply, atomic_change, invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, field
+from protean.fields import HasMany, Identifier, field
 
 
 class Part(Entity, part_of="OrderItem"):
@@ -56,9 +57,43 @@ class Book(Entity, part_of=Shelf):
     title: str
 
 
+class EntryRecorded(Event, part_of="Ledger"):
+    ledger_id: Identifier(required=True)
+    label: str
+
+
+class Ledger(Aggregate, event_sourced=True):
+    ledger_id: Identifier(identifier=True)
+    entries: list["Entry"] = field(default_factory=list)
+    lines: list["Entry"] = field(default_factory=list, via="listed_in")
+
+    def add_entries(self, *labels: str) -> int:
+        return len(labels)
+
+    @apply
+    def on_recorded(self, event: EntryRecorded):
+        self.ledger_id = event.ledger_id
+        self.entries.append(Entry(label=event.label))
+
+
+class Entry(Entity, part_of=Ledger):
+    label: str
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    for element in (Order, OrderItem, Part, Catalog, CatalogItem, Shelf, Book):
+    for element in (
+        Order,
+        OrderItem,
+        Part,
+        Catalog,
+        CatalogItem,
+        Shelf,
+        Book,
+        Ledger,
+        Entry,
+        EntryRecorded,
+    ):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -69,6 +104,21 @@ def _order(*skus):
 
 def _skus(order):
     return [item.sku for item in order.items]
+
+
+def _replayed_ledger():
+    return Ledger.from_events([EntryRecorded(ledger_id="l-1", label="rent")])
+
+
+COPIES = {
+    "shallow": lambda source: source.model_copy(),
+    "copy": copy.copy,
+    "deep": copy.deepcopy,
+    "updated": lambda source: source.model_copy(update={"number": "B-2"}),
+    "updated-deep": lambda source: source.model_copy(
+        update={"number": "B-2"}, deep=True
+    ),
+}
 
 
 REMOVED = ["add_{}", "remove_{}", "get_one_from_{}", "filter_{}"]
@@ -98,6 +148,37 @@ class TestTheGeneratedMethodsAreGone:
             AttributeError, match=f"no attribute '{name.format('parts')}'"
         ):
             getattr(item, name.format("parts"))
+
+    @pytest.mark.parametrize("name", REMOVED)
+    def test_a_generated_name_raises_on_a_replayed_aggregate(self, name):
+        ledger = _replayed_ledger()
+        assert [entry.label for entry in ledger.entries] == ["rent"]
+
+        with pytest.raises(
+            AttributeError, match=f"no attribute '{name.format('lines')}'"
+        ):
+            getattr(ledger, name.format("lines"))
+
+    @pytest.mark.parametrize("make_copy", COPIES.values(), ids=COPIES)
+    @pytest.mark.parametrize("name", REMOVED)
+    def test_a_generated_name_raises_on_a_copied_aggregate(self, name, make_copy):
+        copied = make_copy(_order("pen"))
+        assert _skus(copied) == ["pen"]
+
+        with pytest.raises(
+            AttributeError, match=f"no attribute '{name.format('items')}'"
+        ):
+            getattr(copied, name.format("items"))
+
+    @pytest.mark.parametrize("name", REMOVED)
+    def test_a_generated_name_raises_on_a_copied_entity(self, name):
+        copied = copy.copy(OrderItem(sku="pen", parts=[Part(code="cap")]))
+        assert [part.code for part in copied.parts] == ["cap"]
+
+        with pytest.raises(
+            AttributeError, match=f"no attribute '{name.format('parts')}'"
+        ):
+            getattr(copied, name.format("parts"))
 
     @pytest.mark.parametrize("name", REMOVED)
     def test_assigning_a_generated_name_fails_as_an_undeclared_name_does(self, name):
@@ -159,6 +240,27 @@ class TestAnAuthorDefinedMethodRuns:
 
         assert loaded.add_items("ink") == 2
         assert "add_items" not in vars(loaded)
+
+    def test_it_runs_on_a_replayed_aggregate(self):
+        ledger = _replayed_ledger()
+
+        assert ledger.add_entries("food", "fuel") == 2
+        assert "add_entries" not in vars(ledger)
+
+    @pytest.mark.parametrize(
+        "make_copy",
+        [
+            copy.copy,
+            lambda source: source.model_copy(update={"id": "c-2"}, deep=True),
+        ],
+        ids=["copy", "updated-deep"],
+    )
+    def test_it_runs_on_a_copied_aggregate(self, make_copy):
+        copied = make_copy(Catalog(items=[CatalogItem(sku="pen")]))
+
+        assert copied.add_items("ink") == 2
+        assert _skus(copied) == ["pen", "ink"]
+        assert "add_items" not in vars(copied)
 
 
 class TestAListCallRunsTheInvariants:

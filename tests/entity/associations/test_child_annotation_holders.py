@@ -9,6 +9,7 @@ from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Auto, HasMany, Reference, auto, field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
+from protean.utils.inflection import underscore
 from protean.utils.query import Q
 from protean.utils.reflection import fields
 
@@ -337,7 +338,7 @@ class TestQuotedOptionalChild:
 
 
 class TestViaNames:
-    @pytest.mark.parametrize("via", ["id", "sku", "state_", "meta_", "add_notes"])
+    @pytest.mark.parametrize("via", ["id", "sku", "state_", "meta_"])
     def test_via_naming_an_attribute_of_the_child_raises(self, test_domain, via):
         class Basket(Aggregate):
             lines: list["Line"] = field(default_factory=list, via=via)
@@ -362,6 +363,58 @@ class TestViaNames:
             f"Field `lines` of `Basket` names its link `{via}` with `via`, and "
             f"`Line.{via}` already exists. Name another link with `via`."
         )
+
+    @pytest.mark.parametrize("prefix", ["add", "remove", "get_one_from", "filter"])
+    def test_a_name_of_a_removed_child_method_can_be_the_link(
+        self, test_domain, prefix
+    ):
+        via = f"{prefix}_notes"
+
+        class Basket(Aggregate):
+            lines: list["Line"] = field(default_factory=list, via=via)
+
+        class Line(Entity, part_of=Basket):
+            sku: str
+            notes: list["Note"] = field(default_factory=list)
+
+        class Note(Entity, part_of=Line):
+            text: str
+
+        for element in (Basket, Line, Note):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+        basket = Basket(lines=[Line(sku="pen", notes=[Note(text="blue")])])
+
+        assert getattr(basket.lines[0], via) == basket.id
+
+    @pytest.mark.parametrize(
+        "parent", ["AddNotes", "RemoveNotes", "GetOneFromNotes", "FilterNotes"]
+    )
+    def test_a_name_of_a_removed_child_method_can_be_the_parent(
+        self, test_domain, parent
+    ):
+        namespace = {
+            "__annotations__": {"lines": list[ForwardRef("Line")]},
+            "lines": field(default_factory=list),
+            "__module__": __name__,
+        }
+        parent_cls = type(parent, (Aggregate,), namespace)
+
+        class Line(Entity, part_of=parent_cls):
+            sku: str
+            notes: list["Note"] = field(default_factory=list)
+
+        class Note(Entity, part_of=Line):
+            text: str
+
+        for element in (parent_cls, Line, Note):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+        holder = parent_cls(lines=[Line(sku="pen", notes=[Note(text="blue")])])
+
+        assert getattr(holder.lines[0], underscore(parent)) is holder
 
     def test_via_naming_a_stored_link_of_the_child_raises(self, test_domain):
         class Warehouse(Aggregate):

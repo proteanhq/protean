@@ -485,11 +485,6 @@ method. Protean names both copies `abc.MoneyValueObject`. When their fields are 
 same, the file defines the type once, and both fields refer to that definition.
 When their fields differ, the generator raises `ValueError`.
 
-The same rule covers a value object that Protean built and a registered one with
-its name, such as a class `ItemValueObject` in the module of the entity `Item`. When
-one file holds both, it defines the type and does not refer to the registered
-value object's own file.
-
 ##### Cycles
 
 Value objects or entities that refer to each other form a cycle, such as two

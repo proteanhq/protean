@@ -373,10 +373,11 @@ applies these rules:
   [refuses an empty value](../../guides/migration/v0-19.md#a-str-or-collection-field-refuses-an-empty-value),
   so correct stored empty values first. Then regenerate the baseline to clear
   these entries.
-- An older IR records the `id` of a value object that 0.18 built from an entity as
-  a `String` on every domain. When the class that replaces the value object
-  annotates `id` as an `int` or a `uuid.UUID`, the newer IR records an `Integer` or
-  a `UUID`. The field then reports a breaking `field_type_changed`.
+- When the domain registered a value object that 0.18 built from an entity, the
+  older IR records the `id` of that value object as a `String`. When the class that
+  replaces the value object annotates `id` as an `int` or a `uuid.UUID`, the newer IR
+  records an `Integer` or a `UUID`. The field then reports a breaking
+  `field_type_changed`.
 - An older IR records a field annotated with an `Enum` of `int` values as a
   `String`, and the newer IR records it as an `Integer`. So the unchanged field
   reports a breaking `field_type_changed` and no `field_check_tightened`.
@@ -573,8 +574,10 @@ The checker understands three evolution mechanisms:
   `@apply` handler for a retired event) instead of raising, so the aggregate
   still rebuilds. Protean also drops a list call that adds or removes a child:
   `append`, `extend`, `+=`, `remove`, `pop`, `clear` or `del`. The child
-  entities those calls would have added are not rebuilt. Any other use of the
-  name raises an `AttributeError` that names the field. The safe rating
+  entities those calls would have added are not rebuilt. Reading, comparing or
+  reordering the list, as `len()`, iteration, indexing, `==` and `sort()` do,
+  raises an `AttributeError` that names the field. `self.items is None` and
+  `isinstance(self.items, list)` return `False`. The safe rating
   assumes the retained handlers only write the removed name: a handler that reads the removed collection
   still breaks replay, and a handler that builds a child entity needs that
   entity class to stay in the domain. The checker rates only the aggregate's

@@ -775,8 +775,8 @@ def _declared_reference_error(
 def _child_names(child: type, parent_object: str) -> set[str]:
     """Return the names ``child`` uses, other than its generated parent ``Reference`` and that ``Reference``'s links.
 
-    The names are the fields, the stored attributes, the class attributes
-    and methods, and the methods each child ``HasMany`` field adds.
+    The names are the fields, the stored attributes, and the class attributes
+    and methods.
     """
     child_fields = getattr(child, _FIELDS, {})
     names = set(attributes(child)) | set(dir(child))
@@ -787,14 +787,7 @@ def _child_names(child: type, parent_object: str) -> set[str]:
         child_fields = {k: v for k, v in child_fields.items() if v is not generated}
         names.discard(parent_object)
         names -= {link for link, _ in generated.link_fields()}
-    names |= set(child_fields)
-    for fname, field_obj in child_fields.items():
-        if isinstance(field_obj, HasMany):
-            names |= {
-                f"{prefix}_{fname}"
-                for prefix in ("add", "remove", "get_one_from", "filter")
-            }
-    return names
+    return names | set(child_fields)
 
 
 def wire_child_links(domain: Domain) -> None:

@@ -550,8 +550,8 @@ class TestCustomFieldProjectsToValueObject:
     """
 
     def test_value_object_from_entity_projects_a_custom_field(self, test_domain):
-        # ``_value_object_from_entity`` is a Stable public API. On an aggregate
-        # with a custom field, it must build the VO and keep the field parseable.
+        # A fact event class goes through this function, so on an aggregate with a
+        # custom field it must build the VO and keep the field parseable.
         test_domain.register(Marker)
 
         test_domain.init(traverse=False)

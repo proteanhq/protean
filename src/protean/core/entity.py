@@ -1522,8 +1522,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         children, because the association links each incoming child to this
         entity. For a ``HasOne``, the current child and its own children are
         included too, because a replacement drops them. A child list change passes
-        the children it drops in ``incoming``. Other children are left out, so
-        repeated ``append`` calls do not copy the whole aggregate each time.
+        the children it adds, moves or drops in ``incoming``. A new order of the
+        same children passes none, so all of them are included. Otherwise the
+        other children are left out, so repeated ``append`` calls do not copy the
+        whole aggregate each time.
 
         With invariant checks off and no ``atomic_change`` block open, as in
         event replay, nothing can use the snapshot, so none is taken.
@@ -1535,6 +1537,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         items = incoming if isinstance(incoming, list) else [incoming]
         if isinstance(descriptor, HasOne):
             items = [*items, cache.get(name)]
+        elif not items:
+            items = cache.get(name) or []
         return [_snapshot_entity(self), *_snapshot_entity_trees(items)]
 
     def _add_to_open_blocks(self, snapshots: list[_EntitySnapshot]) -> None:
@@ -1805,7 +1809,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
                 sku: str
                 quantity: int
 
-            class PlaceOrder(BaseCommand):
+            class PlaceOrder(BaseCommand, part_of=Order):
                 items: list[OrderItemData]
 
             items = [OrderItem.from_value_object(item) for item in command.items]
