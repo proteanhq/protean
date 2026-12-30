@@ -749,14 +749,17 @@ and command payloads carry the same forms. A SQL database stores each value of a
 
 On an element that keeps the
 [default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings),
-the constructor reads the JSON form of each type in the table below.
-`Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values when
-each value object and entity that `Order` holds also keeps that configuration. A
-[`Custom()`](./custom-fields.md) field reads what its type or converter accepts.
-An untyped [`List()`](./container-fields.md#list) field is an exception. It keeps
-the JSON form of each item, so a `date` item comes back as text.
+the constructor reads the JSON form of each type in the table below. When each
+value object and entity that `Order` holds also keeps that configuration,
+`Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values,
+with the exceptions listed below.
 
-On these elements, a field does not read back the text of these values:
+Two kinds of field follow their own declaration. A
+[`Custom()`](./custom-fields.md) field reads what its type or converter accepts.
+A field that the element takes from a Pydantic model that is not a Protean
+element reads what that model's field accepts.
+
+A field does not read back an equal value from the JSON form of these values:
 
 - **A `time` or a `datetime` with a UTC offset in seconds, such as `+00:00:30`:**
   a field that skips the [`time` checks](#time-and-timedelta) or the
@@ -764,7 +767,11 @@ On these elements, a field does not read back the text of these values:
 - **A [`Status`](#status) value that is no `str`, `int`, `float` or `bool`:** an
   Enum whose values are dates gives such a field. A `List()` of `Status` items
   over UTC-aware `datetime` values reads the text.
-- **An infinite `Decimal`:** a field can hold it only as one of its `choices`.
+- **An infinite `Decimal` in a field with `choices`:** the field refuses the text
+  of its own choice.
+- **An item of an untyped [`List()`](./container-fields.md#list) that JSON has no
+  type for, such as a `date`:** the field keeps the JSON form of the item, so a
+  `date` comes back as text.
 - **A `bytes` value in a field that skips the base64 rule:** see
   [Base64 text for `bytes`](#base64-text-for-bytes).
 

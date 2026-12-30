@@ -412,9 +412,11 @@ has the fields `amount: int` and `currency: str`.
 An Enum member sorts by its value, a `UUID` by its text, and a value object by
 its `to_dict()` object. On an element that keeps the
 [default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings),
-the constructor reads the list back as a set, unless an item is a value object.
-The constructor refuses the `to_dict()` object of a value object, and
-[`from_dict`](../domain-elements/object-model.md#from_dict) reads it.
+the constructor reads the list back as a set when the field reads the JSON form
+of every item. [JSON forms](./simple-fields.md#json-forms) lists the values that
+a field does not read back. The constructor refuses the `to_dict()` object of a
+value object, and [`from_dict`](../domain-elements/object-model.md#from_dict)
+reads it.
 
 Canonical JSON text has no spelling for NaN or infinity. A `set[float]` field
 accepts both values, and `to_dict()` then raises `ValueError`. A `list[float]`
