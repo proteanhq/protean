@@ -183,7 +183,7 @@ a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
     1. Map the field to a numeric type, such as `Double()`, in a
        [custom model](#custom-elasticsearch-model). A `Double()` field stores,
        loads and compares about 16 significant digits.
-    2. [Recreate the index and reindex](../../migration/v0-19.md#reindex-an-elasticsearch-index).
+    2. [Recreate the index and reindex](../../../guides/migration/v0-19.md#reindex-an-elasticsearch-index).
        Protean checks the model and never reads the mapping of the index. On an
        index that still maps the field to `keyword`, these queries raise no error
        and compare text.
