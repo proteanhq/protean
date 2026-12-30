@@ -987,9 +987,12 @@ class HasMany(Association):
 
         # The rules of an annotated field report a child given twice to the
         # constructor, with the parent's other errors. A field declared with
-        # ``HasMany`` has no rules, and its constructor accepts the child twice.
+        # ``HasMany`` has no rules. Its constructor accepts an unsaved child twice,
+        # and keeps the last object given for a stored one.
         if instance._initialized:
             _refuse_duplicates(self, instance, values)
+        else:
+            values = _last_of(values, _stored_keys(self, values))
 
         def replaced(children: list[Any]) -> list[Any]:
             _refuse_held_identities(self, instance, children, values)
@@ -1021,7 +1024,8 @@ class HasMany(Association):
         the removal when the same entities are stored under both. Any other entity
         with that identity replaces the removed one, and the removal stays pending.
         When one call gives the identity of a removed entity twice, the field holds
-        only the last entity given.
+        only the last entity given. A field declared with ``HasMany`` does the same
+        for a stored entity that it does not hold yet.
 
         Each child's link field takes the parent's identity. An empty list removes
         every current child. The aggregate checks its invariants before and after
@@ -1058,7 +1062,8 @@ class HasMany(Association):
 
         cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
         cache.rekey()
-        for item in _last_of_removed(items, cache.removed.keys() - current_keys):
+        given_once = cache.removed.keys() | _stored_keys(self, items)
+        for item in _last_of(items, given_once - set(current_keys)):
             key = child_key(item)
             if key not in current_keys:
                 if _cancels_removal(cache, item):
@@ -1379,13 +1384,24 @@ def _replace_children(
     instance._change_children(field, plan)
 
 
-def _last_of_removed(items: list[Any], removed_keys: set[Any]) -> list[Any]:
-    """Return ``items`` with only the last one for each identity in ``removed_keys``."""
+def _stored_keys(field: HasMany, items: list[Any]) -> set[Any]:
+    """Return the key of each stored item, or no key when ``field`` has child rules."""
+    from protean.fields.child import child_rules  # noqa: PLC0415
+
+    # The rules of an annotated field report a child given twice, so it must stay
+    # in the list for them to find.
+    if child_rules(field) is not None:
+        return set()
+    return {child_key(item) for item in items if item.state_.is_persisted}
+
+
+def _last_of(items: list[Any], keys: set[Any]) -> list[Any]:
+    """Return ``items`` with only the last one for each identity in ``keys``."""
     last = {child_key(item): index for index, item in enumerate(items)}
     return [
         item
         for index, item in enumerate(items)
-        if (key := child_key(item)) not in removed_keys or last[key] == index
+        if (key := child_key(item)) not in keys or last[key] == index
     ]
 
 

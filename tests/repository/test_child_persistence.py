@@ -316,7 +316,7 @@ class TestHasManyWriteCount:
     def test_the_last_of_two_objects_of_a_moved_child_stays_stored(
         self, test_domain, monkeypatch
     ):
-        """A second save writes no child after a removed child and its edited copy are added to another field (#3062)."""
+        """The field holds the last object given, and the save writes that one once (#3062)."""
         wagon_repo = test_domain.repository_for(Wagon)
         wagon = Wagon(fitted=[Wheel(name="original")])
         wagon_repo.add(wagon)
@@ -328,7 +328,8 @@ class TestHasManyWriteCount:
         wheel.name = "first"
         copy.name = "last"
         wagon.add_spare([wheel, copy])
-        wagon_repo.add(wagon)
+        assert [held is copy for held in wagon.spare] == [True]
+        assert _writes_of_save(monkeypatch, wagon_repo, wagon) == {wheel.id: 1}
 
         reloaded = wagon_repo.get(wagon.id)
         assert reloaded.fitted == []
@@ -337,6 +338,18 @@ class TestHasManyWriteCount:
         assert _writes_of_save(monkeypatch, wagon_repo, wagon) == {}
         reloaded = wagon_repo.get(wagon.id)
         assert [(w.id, w.name) for w in reloaded.spare] == [(wheel.id, "last")]
+
+    def test_a_new_parent_holds_the_last_of_two_objects_of_a_stored_child(
+        self, test_domain
+    ):
+        wagon_repo = test_domain.repository_for(Wagon)
+        stored = Wagon(fitted=[Wheel(name="original")])
+        wagon_repo.add(stored)
+        first, last = (wagon_repo.get(stored.id).fitted[0] for _ in range(2))
+
+        wagon = Wagon(spare=[first, last])
+
+        assert [held is last for held in wagon.spare] == [True]
 
     def test_two_added_children_given_one_identity_are_refused(self, test_domain):
         """The save raises, and drops neither child in silence."""
