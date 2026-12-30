@@ -51,8 +51,10 @@ Or query the Observatory's REST API:
 curl http://localhost:9000/api/subscriptions
 ```
 
-A stream subscription can read `unknown` before the server has created its
-consumer group. Start the server once before you treat `unknown` as a fault.
+When the `default` broker is Redis, a stream subscription can read `unknown`
+before the server has created its consumer group. Start the server once before
+you treat `unknown` as a fault. With any other `default` broker, a stream
+subscription always reads `unknown`.
 
 For Prometheus alerting, use `protean_subscription_consumer_lag` to detect handlers
 that are falling behind:
@@ -84,7 +86,7 @@ groups:
   - name: protean
     rules:
       - alert: DeadLetterQueueNotEmpty
-        expr: protean_subscription_dlq_depth > 0
+        expr: protean_subscription_dlq_depth{type!="outbox"} > 0
         for: 5m
         labels:
           severity: warning
@@ -92,10 +94,21 @@ groups:
           summary: "Stream {{ $labels.stream }} has dead-lettered messages"
 ```
 
+The expression leaves out the `OutboxProcessor` rows. Their count is the number
+of outbox messages with the status `failed` or `abandoned`, which are in no
+dead-letter queue.
+
 For a stream subscription, Protean counts the messages per stream. Every
 handler on the stream shows the same count, so one failed message can raise
-several alerts. To find the handler that failed, read the consumer group in
-[`protean dlq list`](./dead-letter-queues.md#discover-failed-messages).
+several alerts. To find the handler that failed, pass the DLQ ID to
+[`protean dlq inspect`](./dead-letter-queues.md#inspect-a-failure) and read the
+`Consumer Group` line. It names the handler class. All command handlers of a
+stream category share one group, `protean.server.engine.Commands:<category>`.
+For a failed command, read the command type in the payload.
+
+For an event-store subscription, the count is the number of positions that used
+up their retries. List them with
+[`protean eventstore dlq list`](./dead-letter-queues.md#fix-and-replay-an-event-store-position).
 
 ## Monitoring projection staleness
 

@@ -33,19 +33,28 @@ The command handlers run in the calling process (`command_processing =
 the commands too.
 
 The outbox needs a database that outlives the script. The script writes each
-message and its priority to the outbox, and the Engine publishes the message
-from another process. An in-memory database loses the outbox when the script
-exits:
+event and its priority to the outbox, and the Engine publishes the event from
+another process. An asynchronous command also goes through the outbox when its
+stream category uses a stream subscription. An in-memory database loses the
+outbox when the script exits:
 
-- **State-based aggregate**: The Engine never publishes its events.
-- **Asynchronous command**: The Engine never receives the command.
-- **Event-sourced aggregate**: At startup, the Engine
+- **Events of a state-based aggregate**: The Engine never publishes them.
+- **Asynchronous commands in the outbox**: The Engine never receives them.
+- **Events of an event-sourced aggregate**: The Engine
   [rebuilds the missing outbox rows](./outbox.md#recover-from-a-crash-reconciliation)
-  of recent events, when the event store outlives the script. The rebuilt rows
-  have the default priority, so the events go to the primary stream.
+  once, at startup, when the event store outlives the script. A rebuilt row has
+  priority `0`, so with `threshold = 0` the event goes to the primary stream.
+  An event that was already published can be published again.
 
-[Create the outbox table](./outbox.md#create-the-outbox-table) in that database
-before you run a batch.
+The startup scan reads the newest 1,000 messages of the event store, and stored
+commands count toward that limit. It covers only aggregates on the `default`
+provider. For a larger batch or another provider, move the outbox to a durable
+database. Then run
+[`protean outbox reconcile`](../../reference/cli/data/outbox.md#protean-outbox-reconcile)
+with a `--limit` that covers the batch. Name another provider with `--provider`.
+
+[Create the outbox table](./outbox.md#create-the-outbox-table) in the durable
+database before you run a batch.
 
 If you use environment overlays, you can enable lanes only in production:
 
@@ -177,8 +186,10 @@ Batch events should have a negative priority value (e.g., `-50` for
 3. Verify the script wraps calls in
    `with processing_priority(Priority.LOW):`.
 4. Verify that the outbox is in a database that outlives the script. After an
-   in-memory outbox is lost, the events of an event-sourced aggregate go to the
-   primary stream.
+   in-memory outbox is lost, an event that the Engine rebuilds for an
+   event-sourced aggregate goes to the primary stream.
+   [Enable Priority Lanes](#enable-priority-lanes) lists which events it
+   rebuilds.
 
 ### Events reach neither stream
 
@@ -186,6 +197,11 @@ Batch events should have a negative priority value (e.g., `-50` for
 2. Verify that the outbox is in a database that outlives the script. After an
    in-memory outbox is lost, the events of a state-based aggregate are never
    published.
+3. For an event-sourced aggregate, move the outbox to a durable database and
+   restart the Engine. The Engine looks for missing outbox rows only at startup.
+4. If events are still missing, run `protean outbox reconcile` with a higher
+   `--limit`. The command reads the event store, so it cannot recover events
+   from an event store that was lost too.
 
 ### Backfill stream grows but never drains
 

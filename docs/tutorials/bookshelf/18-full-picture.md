@@ -82,11 +82,11 @@ Each step changes one aggregate.
 
 | Command | Purpose | Where |
 |---------|---------|-------|
-| `protean shell` | Interactive exploration | 1 |
-| `protean db setup` | Create database tables | 8 |
-| `protean db drop` | Drop database tables | 8 |
-| `protean db truncate` | Clear all data | 8 |
-| `protean server` | Start async processing engine | 12 |
+| `protean shell` | Interactive exploration | Chapter 1 |
+| `protean db setup` | Create database tables | Chapter 8 |
+| `protean db drop` | Drop database tables | Chapter 8 |
+| `protean db truncate` | Clear all data | Chapter 8 |
+| `protean server` | Start async processing engine | Chapter 12 |
 | `protean events trace` | Trace message causation chains | [Message tracing guide](../../guides/observability/correlation-and-causation.md) |
 | `protean dlq list` | List dead-letter queue entries | [Dead-letter queues guide](../../guides/server/dead-letter-queues.md) |
 | `protean dlq inspect` | Inspect a failed message | [Dead-letter queues guide](../../guides/server/dead-letter-queues.md) |

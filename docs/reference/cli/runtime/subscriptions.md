@@ -7,7 +7,7 @@ Monitor subscription lag and health for all handlers in a Protean domain.
 ### `protean subscriptions status`
 
 Display a table showing each subscription's lag in messages, lag in seconds,
-pending count, DLQ depth, active consumer count, and overall health status.
+pending count, DLQ depth, consumer count, and overall health status.
 
 ```bash
 protean subscriptions status --domain=my_app
@@ -31,6 +31,11 @@ protean subscriptions status --domain=my_app
 when caught up, the time since the last processed position when lagging. Only
 event-store subscriptions track it today, so every other type shows `-`. A `-`
 means the seconds are unavailable, which is not the same as `0.0` (caught up).
+
+`Consumers` is the number of consumers in the handler's consumer group. Redis
+keeps a consumer from an earlier server run, so the count can grow when the
+server restarts. At startup, the server removes an earlier consumer that has its
+own hostname and process ID and no pending messages.
 
 ### Options
 

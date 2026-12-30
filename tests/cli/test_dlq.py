@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 from protean import Aggregate, Domain, Event, EventHandler, Subscriber
 from protean.cli import app
 from protean.cli.dlq import _format_time
+from protean.cli.result import EXIT_USAGE
 from protean.exceptions import NoDomainException
 from protean.port.broker import BrokerCapabilities, DLQEntry
 from protean.utils.mixins import handle
@@ -947,6 +948,17 @@ class TestEachDLQStreamIsReachedOnItsBroker:
             in result.output
         )
         assert "Skipped" not in result.output
+
+    @pytest.mark.parametrize("command", ["replay-all", "purge"])
+    def test_a_bulk_command_needs_a_subscription(self, domain, dlq, command):
+        broker = domain.brokers["default"]
+        _fail(broker, "dlqcli::order:dlq")
+
+        result = dlq(command, "--yes")
+
+        assert result.exit_code == EXIT_USAGE
+        assert "Missing option" in result.output
+        assert len(_messages(broker, "dlqcli::order:dlq")) == 1
 
     def test_list_aborts_when_the_only_broker_has_no_dlqs(self, monkeypatch):
         domain = Domain(name="DLQCli")

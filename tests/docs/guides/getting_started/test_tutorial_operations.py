@@ -11,7 +11,6 @@ import runpy
 import shutil
 import sys
 import tomllib
-from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -128,23 +127,6 @@ def project(tmp_path, monkeypatch):
 
 def _invoke(*args: str):
     return runner.invoke(app, [*args, "--domain", "bookshelf"], catch_exceptions=False)
-
-
-def _keep_domain_state(monkeypatch) -> None:
-    """Make the commands use the domain the test initialised, with its in-memory data.
-
-    Each command calls ``domain.init()``, which builds the in-memory adapters
-    again and empties them.
-    """
-    import bookshelf
-
-    bookshelf.domain.init()
-    monkeypatch.setattr(bookshelf.domain, "init", lambda *args, **kwargs: None)
-
-
-def _run_script(path: Path, *args: str, monkeypatch) -> None:
-    monkeypatch.setattr(sys, "argv", [str(path), *args])
-    runpy.run_path(str(path), run_name="__main__")
 
 
 class TestGoingAsync:

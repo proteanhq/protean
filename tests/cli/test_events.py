@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 from datetime import UTC, datetime
@@ -10,7 +11,14 @@ from unittest.mock import MagicMock, patch
 import pytest
 from typer.testing import CliRunner
 
-from protean import Aggregate, Event
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    current_domain,
+    handle,
+)
 from protean.cli import app
 from protean.cli.events import (
     _data_keys_summary,
@@ -23,7 +31,7 @@ from protean.cli.events import (
 from protean.cli.result import EXIT_USAGE
 from protean.core.aggregate import apply
 from protean.exceptions import NoDomainException
-from protean.fields import field
+from protean.fields import Identifier, field
 from tests.cli._envelope import assert_envelope
 from tests.shared import change_working_directory_to
 
@@ -1094,6 +1102,49 @@ class TestEventsAgainstARealStore:
         output = self._invoke(test_domain, "trace", correlation_id, "--flat")
 
         assert f"Found {expected} event(s) for correlation ID" in output
+
+
+class Invoice(Aggregate):
+    number: Identifier(identifier=True)
+
+
+class InvoiceIssued(Event, part_of=Invoice):
+    number: Identifier(required=True)
+
+
+class IssueInvoice(Command, part_of=Invoice):
+    number: Identifier(identifier=True)
+
+
+class InvoiceCommandHandler(CommandHandler, part_of=Invoice):
+    @handle(IssueInvoice)
+    def issue(self, command: IssueInvoice) -> None:
+        invoice = Invoice(number=command.number)
+        invoice.raise_(InvoiceIssued(number=command.number))
+        current_domain.repository_for(Invoice).add(invoice)
+
+
+@pytest.mark.eventstore
+def test_the_trace_tree_shows_a_fact_event_beside_the_domain_event(test_domain):
+    test_domain.register(Invoice, fact_events=True)
+    for element in (InvoiceIssued, IssueInvoice, InvoiceCommandHandler):
+        test_domain.register(element)
+    test_domain.init(traverse=False)
+    test_domain.process(
+        IssueInvoice(number="inv-1"), asynchronous=False, correlation_id="corr-1"
+    )
+
+    with patch("protean.cli.events.load_domain", return_value=test_domain):
+        result = runner.invoke(app, ["events", "trace", "corr-1"])
+
+    assert result.exit_code == 0, result.output
+    nodes = re.findall(r"^(\W*)(CMD|EVT) \w+\.(\w+)\.v1", result.output, re.MULTILINE)
+    assert [(bool(branch), kind, name) for branch, kind, name in nodes] == [
+        (False, "CMD", "IssueInvoice"),
+        (True, "EVT", "InvoiceIssued"),
+        (True, "EVT", "InvoiceFactEvent"),
+    ]
+    assert "Causation tree: 3 message(s) for correlation ID 'corr-1'" in result.output
 
 
 class TestEventsHistoryTrace:

@@ -227,6 +227,26 @@ def test_a_moved_folder_redirects_each_page_to_its_final_path(old_folder, new_fo
     }
 
 
+@pytest.mark.parametrize(
+    "old_folder",
+    [
+        "guides/getting-started/es-tutorial/",
+        "guides/getting-started/tutorial/",
+    ],
+)
+def test_every_chapter_of_a_moved_tutorial_has_a_redirect(old_folder):
+    """Each tutorial had chapters 1 to 22 and an index when its folder moved."""
+    redirects = _plugin_config("redirects")["redirect_maps"]
+    pages = [
+        old.removeprefix(old_folder) for old in redirects if old.startswith(old_folder)
+    ]
+
+    assert "index.md" in pages
+    assert sorted(int(page[:2]) for page in pages if page != "index.md") == list(
+        range(1, 23)
+    )
+
+
 def test_llms_txt_lists_each_nav_page_under_its_tab():
     sections = _plugin_config("llmstxt")["sections"]
 
