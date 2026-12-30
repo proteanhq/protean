@@ -396,25 +396,29 @@ class Links:
             return association.via
         if association.call is None:
             return f"{underscore(owner.name)}_id"
-        identifier = self.classes.identifier(owner)
-        if identifier is None:
-            return None
-        return f"{underscore(owner.name)}_{identifier.attribute}"
+        return self._identifier_link(owner)
 
     def via(self, association: Association) -> str | None:
         """Return the ``via`` that keeps the link of an association, or ``None`` when it needs none."""
+        if self._takes_default_link(association):
+            return None
+        return association.links[association.parent]
+
+    @staticmethod
+    def _takes_default_link(association: Association) -> bool:
+        """Return whether the new form of an association states no ``via``."""
+        if association.call is None:
+            return association.via == ""
         link = association.links[association.parent]
         default = f"{underscore(association.parent.name)}_id"
-        if link == default and not (association.via and len(association.links) > 1):
-            return None
-        return link
+        return link == default and not (association.via and len(association.links) > 1)
 
     def child_names(self) -> set[str]:
         """Return each name that a parent's field can give its link on a child."""
         found = set()
         for association in self._associations.values():
             for owner, link in association.links.items():
-                found.update({link, self._query_name(owner)})
+                found.update({link, self._query_name(association, owner)})
         return {name for name in found if name}
 
     # --- settling a group ---------------------------------------------------
@@ -607,7 +611,7 @@ class Links:
         deleted = {d.statement for d in group.declarations}
         identifier = self.classes.identifier(child)
         for owner, link in association.links.items():
-            query = self._query_name(owner)
+            query = self._query_name(association, owner)
             names = _new_names(owner, link, query)
             if identifier is not None and identifier.name in names:
                 return _clash(child, identifier.name, names)
@@ -671,12 +675,35 @@ class Links:
             return None if name.startswith(f"{field_name}_") else False
         return name == f"{field_name}_{identifier.attribute}"
 
-    def _query_name(self, owner: ClassRef) -> str | None:
-        """Return the name that a query on a child gives its link to ``owner``, whatever ``via`` says."""
+    def _query_name(self, association: Association, owner: ClassRef) -> str | None:
+        """Return the name that a query gives the link to ``owner`` in the new form.
+
+        That is the link's own name when the field states no ``via``, or when
+        another listed field of ``owner`` holds the same child. It is
+        ``<parent>_<identifier>`` otherwise. The name is ``None`` when the source
+        does not settle it.
+        """
+        if self._takes_default_link(association) or self._shares_child(
+            association, owner
+        ):
+            return association.links[owner]
+        return self._identifier_link(owner)
+
+    def _identifier_link(self, owner: ClassRef) -> str | None:
+        """Return ``<parent>_<identifier>``, or ``None`` when the source does not settle the identifier."""
         identifier = self.classes.identifier(owner)
         if identifier is None:
             return None
         return f"{underscore(owner.name)}_{identifier.attribute}"
+
+    def _shares_child(self, association: Association, owner: ClassRef) -> bool:
+        """Return whether another listed field of ``owner`` holds the child of ``association``."""
+        return any(
+            other is not association
+            and other.child == association.child
+            and owner in other.links
+            for other in self._associations.values()
+        )
 
     def _stray_reference(
         self, child: ClassRef, owner: ClassRef, deleted: set[ast.stmt]
@@ -769,14 +796,42 @@ class Links:
     def _index_reason(self, declaration: Declaration) -> str | None:
         """Return why an index of the child stops the rewrite from deleting its link field."""
         name, owner = declaration.name, declaration.owner
-        query = self._query_name(owner)
-        if (
-            name == query
-            or indexed(self.classes, declaration.child, name, keys_only=False) is False
-        ):
+        query = self._query_name(declaration.association, owner)
+        if name == query:
+            extending = self._indexed_below(declaration)
+            if extending is None:
+                return None
+            query = self._query_names_on(extending, owner)[0]
+        elif indexed(self.classes, declaration.child, name, keys_only=False) is False:
             return None
         new = query or f"{underscore(owner.name)}_<identifier>"
         return f"Left unchanged: an index names `{name}` or the pass cannot read `indexes`, and an index names the new link `{new}`. Name `{new}` in the index, then run the command again."
+
+    def _indexed_below(self, declaration: Declaration) -> ClassRef | None:
+        """Return a class that extends the child, when its index names a link that it does not get.
+
+        Its link to the same parent can have another name than the child's link.
+        """
+        name, owner = declaration.name, declaration.owner
+        for each in self.classes.descendants(declaration.child):
+            if (
+                name not in self._query_names_on(each, owner)
+                and indexed(self.classes, each, name, keys_only=False) is not False
+            ):
+                return each
+        return None
+
+    def _query_names_on(self, child: ClassRef, owner: ClassRef) -> list[str | None]:
+        """Return the query name of each link to ``owner`` that ``child`` gets.
+
+        A child that no listed field of ``owner`` holds gets ``<parent>_<identifier>``.
+        """
+        names = [
+            self._query_name(association, owner)
+            for association in self._associations.values()
+            if association.child == child and owner in association.links
+        ]
+        return names or [self._identifier_link(owner)]
 
     @staticmethod
     def _plain_reason(declaration: Declaration) -> str | None:

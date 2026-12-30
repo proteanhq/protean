@@ -198,6 +198,9 @@ class Reference(FieldCacheMixin, Field):
         #: The links the child class declares as fields of its own. Each keeps
         #: its declared field, with its type, checks and column.
         self._declared_links: set[str] = set()
+        #: The link that an annotated field of the parent with no ``via`` reads.
+        #: A database model and a query name it by this name.
+        self._annotation_link: str | None = None
 
     @property
     def to_cls(self) -> "str | type":
@@ -221,6 +224,16 @@ class Reference(FieldCacheMixin, Field):
         if self.attribute_name is not None:
             links.insert(0, (self.attribute_name, self.relation))
         return links
+
+    def link_key(self, link: str) -> str:
+        """Return the domain name of the attribute ``link``, which a query and a database model use."""
+        # With two links, the order of the parent's fields decides which one is
+        # the reference's own, so each goes by its own name. The link of an
+        # annotated field with no ``via`` is ``<parent>_id`` for any identifier,
+        # so it does too.
+        if self.extra_links or self._annotation_link or link in self._declared_links:
+            return link
+        return f"{self.field_name}_{self.linked_attribute}"
 
     def add_extra_link(self, owner_cls: type, name: str) -> None:
         """Add attribute ``name`` to ``owner_cls`` as a further link to the reference's target."""

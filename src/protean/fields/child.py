@@ -919,6 +919,8 @@ def _wire_annotation_link(
 
     first = not any(key[0] == id(reference) for key in claims)
     _claim_link(claims, reference, link, owner, name, child)
+    if not descriptor.via:
+        reference._annotation_link = link
     if reference.attribute_name == link or link in reference.extra_links:
         return
     if first:

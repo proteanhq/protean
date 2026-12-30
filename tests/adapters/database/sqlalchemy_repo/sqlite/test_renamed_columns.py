@@ -487,10 +487,11 @@ class TestWhenATypedColumnForALinkIsChecked:
         test_domain.register(Part)
         test_domain.register(Gadget)
         test_domain.register(_part_model(Part, product_sku=sa.Column(sa.String(40))))
-        columns = _columns(_create_tables(test_domain, Product, Part), "typed_parts")
 
-        assert "product_id" in columns
-        assert "product_sku" in columns
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "has field(s) {'product_sku'} not declared in `Part`" in str(exc.value)
 
     def test_a_rename_registered_after_init_keeps_its_message(self, test_domain):
         Person, Worker = _person_and_worker()
@@ -645,6 +646,63 @@ class TestWhenATypedColumnForALinkIsChecked:
                 assert "chief_id" in table.c
             finally:
                 domain.close()
+
+
+@pytest.mark.sqlite
+@pytest.mark.parametrize("parent_by_name", [False, True], ids=["class", "string"])
+class TestALinkToAParentWithAnotherIdentifier:
+    """The parent's identifier is ``sku``, and the link of its child is ``product_id``."""
+
+    @staticmethod
+    def _create(domain, parent_by_name, **declared):
+        class Part(Entity, **({"part_of": "Product"} if parent_by_name else {})):
+            name: str
+
+        class Product(Aggregate):
+            sku: str = field(identifier=True, max_length=20)
+            parts: list[Part] = field(default_factory=list)
+
+        PartModel = type(
+            "PartModel",
+            (DatabaseModel,),
+            declared,
+            part_of=Part,
+            database_type="sqlite",
+            schema_name="linked_parts",
+        )
+        domain.register(Product)
+        if parent_by_name:
+            domain.register(Part)
+        else:
+            domain.register(Part, part_of=Product)
+        domain.register(PartModel)
+        inspector = _create_tables(domain, Product, Part)
+        return Product, Part, _columns(inspector, "linked_parts")
+
+    @staticmethod
+    def _save_and_load(domain, product_cls, part_cls):
+        repo = domain.repository_for(product_cls)
+        repo.add(product_cls(sku="A1", parts=[part_cls(name="bolt")]))
+        return repo.get("A1")
+
+    def test_a_renamed_link_is_saved_and_loaded(self, test_domain, parent_by_name):
+        Product, Part, columns = self._create(
+            test_domain, parent_by_name, product_id=sa.Column("ref")
+        )
+
+        assert set(columns) == {"id", "name", "ref"}
+        loaded = self._save_and_load(test_domain, Product, Part)
+        assert [(p.name, p.product_id) for p in loaded.parts] == [("bolt", "A1")]
+
+    def test_a_typed_link_column_is_the_only_link(self, test_domain, parent_by_name):
+        Product, Part, columns = self._create(
+            test_domain, parent_by_name, product_id=sa.Column(sa.String(40))
+        )
+
+        assert set(columns) == {"id", "name", "product_id"}
+        assert str(columns["product_id"]["type"]) == "VARCHAR(40)"
+        loaded = self._save_and_load(test_domain, Product, Part)
+        assert [(p.name, p.product_id) for p in loaded.parts] == [("bolt", "A1")]
 
 
 @pytest.mark.sqlite

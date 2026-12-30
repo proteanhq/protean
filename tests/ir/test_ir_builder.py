@@ -668,5 +668,5 @@ class TestSharedTypesSection:
         assert "shared_types" not in ir
         # A new key on an entry with no shared type would change this value.
         assert ir["checksum"] == (
-            "sha256:6676826267c49b2e546f9bdefd0248bfaa1ce41e3ed19a0961456b0a16db05a9"
+            "sha256:6fe316b226c0034a2c4c07a4a0ccb476cac59454eab2dd89ff87e89384e20f3f"
         )

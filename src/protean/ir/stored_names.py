@@ -114,14 +114,18 @@ class StoredNameDiff:
 @dataclass(frozen=True)
 class _Column:
     key: str  # The key in a database model's ``stored_names``.
-    default: str  # The stored name when ``stored_names`` has no such key.
+    default: str  # The stored name when ``stored_names`` does not have the key.
     path: str  # The name a report gives the field.
     entry: Mapping[str, Any]
+    # The stored name on a side without the model that the other side has.
+    unmodelled: str | None = None
+    # Whether the column is a link that the element declares as a field.
+    declared_link: bool = False
 
 
 @dataclass(frozen=True)
 class _StoredField:
-    """A field with its columns, keyed by value object attribute.
+    """A field with its columns, keyed by value object attribute or by link.
 
     The one column of any other field is under ``None``. A child association has
     no column.
@@ -129,6 +133,15 @@ class _StoredField:
 
     entry: Mapping[str, Any]
     columns: dict[str | None, _Column]
+
+    @property
+    def is_reference(self) -> bool:
+        return self.entry.get("kind") == "reference"
+
+    @property
+    def is_embedded(self) -> bool:
+        """Return whether the columns are those of a value object's attributes."""
+        return None not in self.columns and not self.is_reference
 
 
 @dataclass(frozen=True)
@@ -140,16 +153,22 @@ class _ModelPair:
     right: Mapping[str, Any]
 
     def old_name(self, column: _Column) -> str:
-        return _stored_name(self.left, column.key, column.default)
+        return self._stored_name(self.left, column)
 
     def new_name(self, column: _Column) -> str:
-        return _stored_name(self.right, column.key, column.default)
+        return self._stored_name(self.right, column)
 
-    def records(self, old: _Column, new: _Column) -> bool:
-        """Return whether the IRs show the stored names of the two columns.
+    def _stored_name(self, side: Mapping[str, Any], column: _Column) -> str:
+        if self.model is not None and not side and column.unmodelled:
+            return column.unmodelled
+        names: Mapping[str, str] = side.get("stored_names") or {}
+        return names.get(column.key, column.default)
 
-        The parent's child field names the link of a generated reference, and only
-        a database model of the child records that name.
+    def covers(self, old: _Column, new: _Column) -> bool:
+        """Return whether the comparison covers the two columns.
+
+        It covers the link of a generated reference only through a database model
+        of the child.
         """
         generated = old.entry.get("auto_generated") or new.entry.get("auto_generated")
         return self.model is not None or not generated
@@ -169,8 +188,8 @@ def compare_stored_names(left: StoredElement, right: StoredElement) -> StoredNam
     """
     diff = StoredNameDiff()
     models = _pair_models(left, right)
-    old_fields = {name: _stored_field(name, left) for name in left.fields}
-    new_fields = {name: _stored_field(name, right) for name in right.fields}
+    old_fields = {name: _stored_field(name, left, right) for name in left.fields}
+    new_fields = {name: _stored_field(name, right, left) for name in right.fields}
 
     renames = _pair_renames(
         {n: f for n, f in old_fields.items() if n not in new_fields},
@@ -204,11 +223,6 @@ def compare_stored_names(left: StoredElement, right: StoredElement) -> StoredNam
     return diff
 
 
-def _stored_name(model: Mapping[str, Any], key: str, default: str) -> str:
-    stored: str = (model.get("stored_names") or {}).get(key, default)
-    return stored
-
-
 def _pair_models(left: StoredElement, right: StoredElement) -> list[_ModelPair]:
     """Pair the database models by FQN, or give one empty pair when neither side has any."""
     names = sorted(left.models.keys() | right.models.keys())
@@ -220,12 +234,13 @@ def _pair_models(left: StoredElement, right: StoredElement) -> list[_ModelPair]:
     ]
 
 
-def _stored_field(name: str, element: StoredElement) -> _StoredField:
+def _stored_field(
+    name: str, element: StoredElement, other: StoredElement
+) -> _StoredField:
     """Return the columns of a field, each with the key to look up in a model's ``stored_names``.
 
-    A reference gets one column, keyed ``<field>_<linked attribute>``. A model's
-    ``stored_names`` can have other keys when the link is a declared field, or
-    when the reference holds more than one link.
+    A reference gets one column for each link. *other* is the same element in the
+    other IR, which ``_links`` reads when *element* does not record its links.
 
     The default names ignore ``referenced_as``, which the IR records only in a
     database model's ``stored_names``.
@@ -240,11 +255,42 @@ def _stored_field(name: str, element: StoredElement) -> _StoredField:
                 key, f"{name}_{attribute}", key, attribute_entry
             )
     elif kind == "reference":
-        link = f"{name}_{entry.get('linked_attribute') or 'id'}"
-        columns[None] = _Column(link, link, name, entry)
+        for key, link in _links(name, entry, other.fields.get(name, {})).items():
+            columns[link] = _Column(
+                key,
+                key,
+                name,
+                entry,
+                unmodelled=link,
+                declared_link=link in element.fields,
+            )
     elif kind not in _CHILD_KINDS:
         columns[None] = _Column(name, name, name, entry)
     return _StoredField(entry, columns)
+
+
+def _default_link(name: str, entry: Mapping[str, Any]) -> str:
+    return f"{name}_{entry.get('linked_attribute') or 'id'}"
+
+
+def _links(
+    name: str, entry: Mapping[str, Any], other: Mapping[str, Any]
+) -> Mapping[str, str]:
+    """Return the attribute that holds each link of a reference, keyed by domain name.
+
+    A reference with no recorded ``links`` gets one link, ``<field>_<linked
+    attribute>``, even when the entity declares it with a ``referenced_as``. When
+    *other*, its entry in the other IR, records several links, a generated
+    reference also gets those, because nothing shows that they are new.
+    """
+    links: Mapping[str, str] | None = entry.get("links")
+    if links:
+        return links
+    default = _default_link(name, entry)
+    known: Mapping[str, str] = other.get("links") or {}
+    if entry.get("auto_generated") and len(known) > 1:
+        return {**known, default: default}
+    return {default: default}
 
 
 def _pair_renames(
@@ -336,7 +382,7 @@ def _share_stored_name(
 ) -> bool:
     # A value object and a plain field can share a column name, as when
     # ``address`` gives way to ``address_city``. That is no rename.
-    if (None in old.columns) != (None in new.columns):
+    if old.is_embedded != new.is_embedded:
         return False
     return any(
         {pair.old_name(column) for column in old.columns.values()}
@@ -348,7 +394,12 @@ def _share_stored_name(
 def _pair_columns(
     old: _StoredField, new: _StoredField, models: list[_ModelPair]
 ) -> tuple[list[_ColumnPair], list[_ColumnPair]]:
-    """Pair the columns of one field, as those with the same attribute name and those renamed."""
+    """Pair the columns of one field, and list the renamed value object attributes apart.
+
+    The first list holds every other pair, which includes each pair of links.
+    """
+    if not old.is_embedded and not new.is_embedded:
+        return _pair_links(old, new, models), []
     same = [
         (column, new.columns[attribute])
         for attribute, column in old.columns.items()
@@ -358,6 +409,33 @@ def _pair_columns(
         _only_in(old.columns, new.columns), _only_in(new.columns, old.columns), models
     )
     return same, [(old.columns[o], new.columns[n]) for o, n in renames.items()]
+
+
+def _pair_links(
+    old: _StoredField, new: _StoredField, models: list[_ModelPair]
+) -> list[_ColumnPair]:
+    """Pair the links of a reference by attribute, then by stored name, then in order.
+
+    The ``<parent>_<identifier>`` links come first in that order, because a renamed
+    identifier renames them. The one column of a field that is no reference counts
+    as a link.
+    """
+    kept = old.columns.keys() & new.columns.keys()
+    pairs = [(column, new.columns[k]) for k, column in old.columns.items() if k in kept]
+    lost, added = (
+        sorted(
+            (column for link, column in side.columns.items() if link not in kept),
+            key=lambda column: column.key != _default_link(column.path, column.entry),
+        )
+        for side in (old, new)
+    )
+    for column in list(lost):
+        match = next((c for c in added if _kept_by_any([(column, c)], models)), None)
+        if match is not None:
+            pairs.append((column, match))
+            lost.remove(column)
+            added.remove(match)
+    return [*pairs, *zip(lost, added, strict=False)]
 
 
 def _only_in(
@@ -475,9 +553,12 @@ def _record_column_changes(
     pairs: list[_ColumnPair], models: list[_ModelPair], diff: StoredNameDiff
 ) -> None:
     for old, new in pairs:
+        # The comparison of the declared fields covers the pair.
+        if old.declared_link and new.declared_link:
+            continue
         for model in models:
             stored, renamed = model.old_name(old), model.new_name(new)
-            if stored == renamed or not model.records(old, new):
+            if stored == renamed or not model.covers(old, new):
                 continue
             subject = f"Field '{old.path}'"
             if old.path != new.path:
@@ -497,7 +578,7 @@ def _compare_unmatched_keys(
     models: list[_ModelPair],
     diff: StoredNameDiff,
 ) -> None:
-    """Compare each ``stored_names`` key that no field gives, such as a second link to one parent.
+    """Compare each ``stored_names`` key that no field gives, such as a second link in an IR with no ``links``.
 
     Its default stored name is the key itself.
     """
