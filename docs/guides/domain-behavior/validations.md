@@ -45,9 +45,8 @@ In [2]: account.account_type = "CHECKING"
 ValidationError: {'account_type': ["Input should be 'SAVINGS' or 'CURRENT'"]}
 ```
 
-Every Protean field also has options that help constrain the field value.
-For example, we can specify that the field is mandatory with the `required`
-option and stores a unique value with the `unique` option.
+`field()` also takes options that constrain the field value. For example,
+`unique=True` declares that no two stored elements hold the same value.
 
 [Field arguments](../../reference/fields/arguments.md) defines these options,
 along with `identifier` and `choices`.

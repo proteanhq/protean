@@ -271,6 +271,9 @@ The annotated form states the same two roles with [`timestamp()`](#timestamp):
 --8<-- "guides/domain-definition/fields/simple-fields/010/domain.py:auto_now"
 ```
 
+Outside event sourcing, the constructor fills both `timestamp()` fields, and the
+values are equal until the first save.
+
 The two flags are mutually exclusive, are only valid on `DateTime`/`Date`
 fields, and cannot be combined with `required=True` (the value is filled at
 save time, so the field must be optional). Unlike a construction-time

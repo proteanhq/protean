@@ -46,8 +46,8 @@ Here is the `Post`:
 ```
 
 Each annotated name, such as `title: str`, is a field. Fields declare the
-aggregate's data, and `field()` adds rules such as `max_length`. An annotated
-field with no default, such as `body`, is required. The `publish()` method
+aggregate's data, and `field()` adds rules such as `max_length`. `body`
+has no default, so it is required. The `publish()` method
 changes the post's status and raises an event to record what happened.
 
 ## Define an event

@@ -141,10 +141,10 @@ The `via` parameter allows you to specify which field in the child entity should
 --8<-- "guides/domain-definition/relationships/004/domain.py:aggregate"
 ```
 
-Without `via`, the foreign key would be `product_sku`: the aggregate name joined
-to its identifier field, `sku`. With `via="reviewed_sku"`, Protean stores the
+Without `via`, the foreign key would be `product_id`: the aggregate name followed
+by `_id`. With `via="reviewed_sku"`, Protean stores the
 product's `sku` in `reviewed_sku` and loads a product's reviews by that field.
-Protean adds `reviewed_sku` to `Review`, which gets no `product_sku` field. The
+Protean adds `reviewed_sku` to `Review`, which gets no `product_id` field. The
 `review.product` reference reads `reviewed_sku`, so a new value in it links the
 review to another product.
 
@@ -179,6 +179,9 @@ are created:
 
 The method names are derived from the field name: `add_<field>`,
 `remove_<field>`, `get_one_from_<field>`, `filter_<field>`.
+
+You can also change and search the list itself. This example calls `append()`,
+`extend()` and `remove()` on `post.comments`, and filters it with plain Python:
 
 ```python
 --8<-- "guides/domain-definition/relationships/002/domain.py:helpers"

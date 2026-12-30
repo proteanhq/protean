@@ -71,7 +71,8 @@ entity annotation keeps `order_id`, the `<parent>_id` name.
 | ValueObject | `{field_name}_{embedded_field_name}` | `billing_address_street` |
 | Reference | `{field_name}_{target_id_field}` | `order_id` |
 
-You can override both shadow field names with `referenced_as`.
+The `ValueObject` and `Reference` field functions take another shadow field name in
+`referenced_as`. An annotated field has no such option.
 
 ### Renaming the stored column
 

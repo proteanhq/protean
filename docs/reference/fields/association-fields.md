@@ -306,7 +306,7 @@ The `via` option on the parent's field names the shadow field. A `HasOne` or `Ha
 
 ## Customizing Foreign Keys with `via`
 
-By default, association fields name the foreign key `<aggregate_name>_<identifier_name>`, such as `product_id` for a `Product` whose identifier is `id`. The `via` parameter allows you to specify a custom field name for the foreign key relationship:
+By default, a `HasMany` or `HasOne` field names the foreign key `<aggregate_name>_<identifier_name>`, such as `customer_email` for a `Customer` whose identifier is `email`. A child entity annotation names it `<aggregate_name>_id`, whatever the identifier is called. The `via` parameter allows you to specify a custom field name for the foreign key relationship:
 
 ```python hl_lines="3"
 --8<-- "guides/domain-definition/fields/association-fields/005/domain.py:via"

@@ -68,8 +68,10 @@ Transitions](../domain-behavior/status-transitions.md) guide for patterns like
 
 ## Making a field required
 
-A field annotated with a type and no default is required. Protean rejects
-construction when the value is missing or blank:
+A field annotated with a type and no default is required, with two exceptions.
+Protean generates the value of an `auto()` field and sets the value of a
+`timestamp()` field from the clock. Protean rejects construction when a required
+value is missing or blank:
 
 ```python
 --8<-- "guides/domain-definition/fields/003/domain.py:aggregate"

@@ -136,7 +136,7 @@ identifier with the longest length your function returns:
 ### Per aggregate
 
 To override the default for one aggregate (for example, to create a prefixed
-key), set the strategy and function directly on the field:
+key), pass the function as the `default_factory` of the identifier field:
 
 ```python
 --8<-- "guides/domain-definition/identity/005/domain.py:aggregate"
@@ -147,9 +147,9 @@ In [1]: Invoice(customer_name="Acme Corp").to_dict()
 Out[1]: {'invoice_number': 'INV-A3F2B9C81D4E', 'customer_name': 'Acme Corp', '_version': -1}
 ```
 
-Field-level settings take precedence over domain configuration, so this
-`Invoice` generates prefixed IDs while every other aggregate in the
-domain keeps the default UUID strategy.
+Protean calls the factory of the field in place of the domain's strategy. `Invoice`
+gets prefixed IDs, and every other aggregate in the domain keeps the default UUID
+strategy.
 
 ---
 

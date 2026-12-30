@@ -192,8 +192,8 @@ For one field with its own needs:
 ### Identities on commands
 
 Commands carry aggregate identities in fields annotated with the identity's
-type. A plain field such as `customer_id` generates nothing, so the caller
-supplies the value. A field declared with `auto(identifier=True)`, such as
+type. A plain field such as `customer_id` generates nothing, and holds `None` when the
+caller leaves it out. A field declared with `auto(identifier=True)`, such as
 `order_id`, falls back to the domain's configured identity generator when the
 caller leaves it out, a UUID by default. So pass the caller's identity
 in whenever it has to be preserved:
