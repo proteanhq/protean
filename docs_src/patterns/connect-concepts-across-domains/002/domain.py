@@ -13,8 +13,11 @@ class CustomerSegment(Enum):
     PREMIUM = "PREMIUM"
 
 
+type CustomerId = str
+
+
 class Customer(Aggregate):
-    customer_id: str = auto(identifier=True)
+    customer_id: CustomerId = auto(identifier=True)
     name: str = field(max_length=100)
     email: str
     segment: CustomerSegment = CustomerSegment.STANDARD
@@ -25,25 +28,25 @@ class Customer(Aggregate):
 
 # --8<-- [start:sales-events]
 class CustomerRegistered(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     name: str
     email: str
 
 
 class CustomerEmailUpdated(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     new_email: str
 
 
 class CustomerAddressUpdated(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     street: str
     city: str
     zip_code: str
 
 
 class CustomerDeactivated(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     reason: str | None = None
 
 

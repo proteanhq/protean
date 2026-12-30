@@ -9,8 +9,11 @@ domain = Domain(name="DeprecatedEvent")
 # --8<-- [end:domain]
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
 
     def place(self, items, total):
@@ -25,7 +28,7 @@ class Order(Aggregate):
 
 
 class OrderPlacedV2(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     line_items: list[Any]
     subtotal: float
@@ -41,7 +44,7 @@ class OrderPlaced(
     deprecated={"since": "0.16", "removal": "0.19"},
     superseded_by=OrderPlacedV2,
 ):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
     total: float

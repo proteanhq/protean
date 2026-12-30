@@ -4,8 +4,11 @@ from protean.fields import auto
 domain = Domain(name="CorrectingEvents")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
 
 
 # --8<-- [start:correcting_event]
@@ -15,7 +18,7 @@ class Order(Aggregate):
 
 # Instead, raise a correcting event:
 class OrderTotalCorrected(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     old_total: float
     new_total: float
     correction_reason: str

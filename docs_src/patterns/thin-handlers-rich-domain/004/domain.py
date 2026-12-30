@@ -9,14 +9,17 @@ from protean.fields import auto, field
 domain = Domain(name="warehouse")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     status: str = "draft"
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     items: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -24,7 +27,7 @@ class Inventory(Aggregate):
     product_id: str = auto(identifier=True)
     available: int = 0
     reserved: int = 0
-    reserved_for: list[str] = field(default_factory=list)
+    reserved_for: list[OrderId] = field(default_factory=list)
 
     def reserve(self, order_id: str, quantities: list[int]) -> None:
         """Reserve stock for an order's lines, once per order."""

@@ -24,7 +24,9 @@ def _place_order(example, *, items=("book", "pen")):
     domain = example.domain
     customer = example.Customer(name="Ada", email="ada@example.com")
     domain.repository_for(example.Customer).add(customer)
-    order = example.Order(customer_id=customer.id, warehouse_id="east-1", total=30.0)
+    order = example.Order(
+        customer_id=customer.customer_id, warehouse_id="east-1", total=30.0
+    )
     order.place(customer, list(items))
     domain.repository_for(example.Order).add(order)
     return customer, order
@@ -41,8 +43,8 @@ def test_order_summary_combines_order_and_customer_data(example):
     customer, order = _place_order(example)
     _drain(example)
 
-    summary = example.domain.view_for(example.OrderSummary).get(order.id)
-    assert summary.customer_id == customer.id
+    summary = example.domain.view_for(example.OrderSummary).get(order.order_id)
+    assert summary.customer_id == customer.customer_id
     assert summary.customer_name == "Ada"
     assert summary.customer_email == "ada@example.com"
     assert summary.status == "placed"
@@ -54,11 +56,13 @@ def test_order_summary_combines_order_and_customer_data(example):
 def test_order_summary_follows_events_from_both_aggregates(example):
     customer, order = _place_order(example)
     _drain(example)
-    _update(example, example.Order, order.id, lambda o: o.ship("TRK-1"))
-    _update(example, example.Customer, customer.id, lambda c: c.rename("Ada L"))
+    _update(example, example.Order, order.order_id, lambda o: o.ship("TRK-1"))
+    _update(
+        example, example.Customer, customer.customer_id, lambda c: c.rename("Ada L")
+    )
     _drain(example)
 
-    summary = example.domain.view_for(example.OrderSummary).get(order.id)
+    summary = example.domain.view_for(example.OrderSummary).get(order.order_id)
     assert summary.status == "shipped"
     assert summary.tracking_number == "TRK-1"
     assert summary.shipped_at is not None
@@ -75,12 +79,12 @@ def test_dashboard_counts_move_with_each_status_change(example):
         0,
     )
 
-    _update(example, example.Order, order.id, lambda o: o.ship("TRK-1"))
+    _update(example, example.Order, order.order_id, lambda o: o.ship("TRK-1"))
     _drain(example)
     shipped = example.warehouse_dashboard("east-1")
     assert (shipped.pending_count, shipped.shipped_count) == (0, 1)
 
-    _update(example, example.Order, order.id, lambda o: o.deliver())
+    _update(example, example.Order, order.order_id, lambda o: o.deliver())
     _drain(example)
     delivered = example.warehouse_dashboard("east-1")
     assert (delivered.shipped_count, delivered.delivered_count) == (0, 1)

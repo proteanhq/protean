@@ -79,7 +79,7 @@ def test_the_consumer_reads_the_payload_the_publisher_raises():
     with _context(consumer):
         event = consumer.external_order_placed(payload)
 
-    assert event.order_id == str(order.id)
+    assert event.order_id == str(order.order_id)
     assert event.customer_id == "cust-123"
     assert event.items == [{"product_id": "prod-1", "quantity": 2}]
 

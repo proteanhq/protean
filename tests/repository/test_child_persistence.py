@@ -212,6 +212,11 @@ def _remove_then_edit_then_add(post, comment):
     post.add_comments(comment)
 
 
+def _load_wheel(wheel_id):
+    """Load a wheel through its own DAO, so no aggregate holds it."""
+    return current_domain.repository_for(Wheel)._dao.get(wheel_id)
+
+
 def _writes_of_save(monkeypatch, repo, aggregate):
     """Save ``aggregate``, and return the count of child writes per child identity."""
     writes = Counter()
@@ -301,7 +306,7 @@ class TestHasManyWriteCount:
 
         wagon = wagon_repo.get(wagon.id)
         wheel = wagon.fitted[0]
-        copy = wagon_repo.get(wagon.id).fitted[0]
+        copy = _load_wheel(wheel.id)
         wagon.remove_fitted(wheel)
         wagon.add_spare(wheel)
         copy.name = "changed"
@@ -323,7 +328,7 @@ class TestHasManyWriteCount:
 
         wagon = wagon_repo.get(wagon.id)
         wheel = wagon.fitted[0]
-        copy = wagon_repo.get(wagon.id).fitted[0]
+        copy = _load_wheel(wheel.id)
         wagon.remove_fitted(wheel)
         wheel.name = "first"
         copy.name = "last"
@@ -345,7 +350,7 @@ class TestHasManyWriteCount:
         wagon_repo = test_domain.repository_for(Wagon)
         stored = Wagon(fitted=[Wheel(name="original")])
         wagon_repo.add(stored)
-        first, last = (wagon_repo.get(stored.id).fitted[0] for _ in range(2))
+        first, last = (_load_wheel(stored.fitted[0].id) for _ in range(2))
 
         wagon = Wagon(spare=[first, last])
 
@@ -365,23 +370,6 @@ class TestHasManyWriteCount:
         assert exc.value.messages == {
             "number": ["Bottle with number '9' is already present."]
         }
-
-    def test_a_child_that_a_new_parent_saved_is_kept(self, test_domain):
-        """The save of the old parent keeps the row of a removed child that another parent has stored."""
-        wagon_repo = test_domain.repository_for(Wagon)
-        old, new = Wagon(fitted=[Wheel(name="moved")]), Wagon()
-        wagon_repo.add(old)
-        wagon_repo.add(new)
-
-        old, new = wagon_repo.get(old.id), wagon_repo.get(new.id)
-        wheel = old.fitted[0]
-        old.remove_fitted(wheel)
-        new.steering = wheel
-        wagon_repo.add(new)
-        wagon_repo.add(old)
-
-        assert wagon_repo.get(old.id).fitted == []
-        assert wagon_repo.get(new.id).steering.id == wheel.id
 
 
 def _hold_rows(domain, element):

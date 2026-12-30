@@ -6,13 +6,16 @@ domain = Domain(name="Catalogue")
 domain.config["message_processing"] = "sync"
 
 
+type ProductId = str
+
+
 class Product(Aggregate):
-    product_id: str = auto(identifier=True)
+    product_id: ProductId = auto(identifier=True)
     name: str | None = None
 
 
 class ProductBecameUnavailable(Event, part_of=Product):
-    product_id: str
+    product_id: ProductId
     reason: str
 
 

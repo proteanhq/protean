@@ -10,23 +10,25 @@ from protean import current_domain, handle
 from protean.exceptions import ValidationError
 from protean.fields import auto, field
 
+type AccountId = str
+
 
 class MoneyDebited(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     transfer_id: str
-    target_account_id: str
+    target_account_id: AccountId
 
 
 class TransferMoney(Command, part_of="Account"):
     transfer_id: str
-    from_account_id: str
-    to_account_id: str
+    from_account_id: AccountId
+    to_account_id: AccountId
     amount: float
 
 
 class Account(Aggregate):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
     overdraft_limit: float = 0.0
     applied_transfer_ids: list[str] = field(default_factory=list)

@@ -4,14 +4,17 @@ from protean.fields import auto
 domain = Domain(name="RenameBefore")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
 
 
 # --8<-- [start:before]
 # Before
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     name: str
 
 

@@ -4,7 +4,7 @@ import datetime
 from enum import Enum
 
 from protean import Aggregate, Domain, ValueObject
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -46,7 +46,11 @@ class Address(ValueObject):
 
 
 # --8<-- [start:aggregate]
+type BookId = str
+
+
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -132,7 +136,7 @@ if __name__ == "__main__":
         print(f"Country (default): {shipping.country}")
 
         # Retrieve and verify persistence
-        saved = repo.get(gatsby.id)
+        saved = repo.get(gatsby.book_id)
         print(
             f"\nRetrieved: {saved.title}, ${saved.price.amount} {saved.price.currency}"
         )

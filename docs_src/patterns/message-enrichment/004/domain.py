@@ -43,8 +43,11 @@ def enrich_with_tracing(event, aggregate):
 # --8<-- [end:tracing]
 
 
+type InvoiceId = str
+
+
 class Invoice(Aggregate):
-    invoice_id: str = auto(identifier=True)
+    invoice_id: InvoiceId = auto(identifier=True)
     amount: float
 
     def generate(self):
@@ -55,12 +58,12 @@ class Invoice(Aggregate):
 
 
 class InvoiceGenerated(Event, part_of=Invoice):
-    invoice_id: str
+    invoice_id: InvoiceId
     amount: float
 
 
 class InvoiceReminderSent(Event, part_of=Invoice):
-    invoice_id: str
+    invoice_id: InvoiceId
 
 
 domain.init()

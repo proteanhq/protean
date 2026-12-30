@@ -66,8 +66,11 @@ class OrderItem(Entity, part_of="Order"):
     unit_price: float = field(min_value=0.0)
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     status: str = "draft"
@@ -132,7 +135,7 @@ from protean import current_domain, handle
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
     cancelled_by: str
     cancelled_by_role: str
     reason: str | None = None
@@ -201,7 +204,7 @@ class TransferValidationService(DomainService, part_of=[Account, CreditPolicy]):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = field(identifier=True)
+    order_id: OrderId = field(identifier=True)
     customer_id: str
     items: list[Any]
     total: float = field(min_value=0.0)

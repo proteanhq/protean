@@ -26,13 +26,16 @@ class PaymentWebhookSubscriber(Subscriber, stream="payment-webhooks"):
 # --8<-- [end:webhook]
 
 
+type PaymentId = str
+
+
 class Payment(Aggregate):
-    payment_id: str = auto(identifier=True)
+    payment_id: PaymentId = auto(identifier=True)
     amount: float
 
 
 class ConfirmPayment(Command, part_of=Payment):
-    payment_id: str
+    payment_id: PaymentId
     amount: float
 
 

@@ -7,14 +7,17 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Orders")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     items: list[str] = field(default_factory=list)
     total: float | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = field(identifier=True)
+    order_id: OrderId = field(identifier=True)
     items: list[str] = field(default_factory=list)
     total: float | None = None
 

@@ -25,8 +25,11 @@ domain = Domain(name="Storefront")
 
 
 # --8<-- [start:model]
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_name: str
     items: list[dict[str, Any]] = field(default_factory=list)
@@ -34,11 +37,12 @@ class OrderPlaced(Event, part_of="Order"):
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     shipped_at: datetime.datetime
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     customer_name: str
     items: list[dict[str, Any]] = field(default_factory=list)
@@ -47,7 +51,7 @@ class Order(Aggregate):
 
 
 class OrderDashboard(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_name: str | None = None
     status: str
     total: float | None = None
@@ -65,7 +69,7 @@ class Inventory(Aggregate):
 
 
 class Shipment(Aggregate):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[dict[str, Any]] = field(default_factory=list)
     status: str = "pending"

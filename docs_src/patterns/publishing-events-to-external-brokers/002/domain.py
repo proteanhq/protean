@@ -10,8 +10,11 @@ domain.config["brokers"]["analytics_broker"] = {"provider": "inline"}
 domain.config["outbox"]["external_brokers"] = ["fulfillment_broker", "analytics_broker"]
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     status: str = "PLACED"
 
     def ship(self, tracking_number: str):
@@ -30,7 +33,7 @@ class Order(Aggregate):
 
 # --8<-- [start:events]
 class OrderShipped(Event, part_of=Order, published=True):
-    order_id: str
+    order_id: OrderId
     shipped_at: datetime.datetime
     tracking_number: str | None = field(max_length=50, default=None)
 
@@ -38,7 +41,7 @@ class OrderShipped(Event, part_of=Order, published=True):
 class OrderNoteAdded(Event, part_of=Order):
     """Internal-only event — not published."""
 
-    order_id: str
+    order_id: OrderId
     note: str | None = None
 
 

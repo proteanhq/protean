@@ -68,6 +68,7 @@ import bookshelf
 import bookshelf.commands
 import bookshelf.events
 import bookshelf.handlers
+import bookshelf.identities
 import bookshelf.models
 import bookshelf.projections
 
@@ -174,7 +175,7 @@ class TestTutorialCh01(_TutorialBase):
             repo = domain.repository_for(ch01.Book)
             repo.add(book)
 
-            saved = repo.get(book.id)
+            saved = repo.get(book.book_id)
             assert saved.title == "The Great Gatsby"
             assert saved.author == "F. Scott Fitzgerald"
             assert saved.price == 12.99
@@ -220,7 +221,7 @@ class TestTutorialCh02(_TutorialBase):
             repo = domain.repository_for(ch02.Book)
             repo.add(gatsby)
 
-            saved = repo.get(gatsby.id)
+            saved = repo.get(gatsby.book_id)
             assert saved.price.amount == 12.99
             assert saved.price.currency == "USD"
 
@@ -284,7 +285,7 @@ class TestTutorialCh03(_TutorialBase):
             repo = domain.repository_for(ch03.Order)
             repo.add(order)
 
-            saved = repo.get(order.id)
+            saved = repo.get(order.order_id)
             assert saved.customer_name == "Alice Johnson"
             assert len(saved.items) == 2
             assert saved.shipping_address.city == "Portland"
@@ -298,7 +299,7 @@ class TestTutorialCh03(_TutorialBase):
             )
             repo.add(saved)
 
-            updated = repo.get(order.id)
+            updated = repo.get(order.order_id)
             assert len(updated.items) == 3
 
 
@@ -440,7 +441,7 @@ class TestTutorialCh07(_TutorialBase):
             gatsby.update_price(15.99)
             book_repo.add(gatsby)
 
-            updated = catalog_repo.get(gatsby.id)
+            updated = catalog_repo.get(gatsby.book_id)
             assert updated.price == 15.99
             assert updated.title == "The Great Gatsby"
 
@@ -572,6 +573,15 @@ class TestTutorialCh09(_TutorialBase):
             entry = domain.view_for(bookshelf.projections.BookCatalog).get(book_id)
             assert entry.title == "Dune"
             assert entry.price == 9.99
+
+    def test_updating_a_price_raises_an_event_with_the_book_id(self):
+        with bookshelf.domain.domain_context():
+            book = bookshelf.models.Book(title="Dune", author="Frank Herbert")
+            book.update_price(12.5)
+
+            (event,) = book._events
+            assert isinstance(event, bookshelf.events.BookPriceUpdated)
+            assert (event.book_id, event.new_price) == (book.book_id, 12.5)
 
 
 _DUNE = {"title": "Dune", "author": "Frank Herbert", "price_amount": 9.99}
@@ -893,16 +903,16 @@ class TestTutorialCh13(_TutorialBase):
             )
             order_repo.add(order)
 
-            domain.process(ch13.ConfirmOrder(order_id=order.id))
+            domain.process(ch13.ConfirmOrder(order_id=order.order_id))
 
-            confirmed = order_repo.get(order.id)
+            confirmed = order_repo.get(order.order_id)
             assert confirmed.status == "CONFIRMED"
 
             # OrderEventHandler issues ReserveInventory on OrderConfirmed.
             # InventoryCommandHandler then reserves the stock.
-            updated_inv = inv_repo.get(inv.id)
+            updated_inv = inv_repo.get(inv.inventory_id)
             assert updated_inv.quantity == 7  # 10 - 3
-            assert updated_inv.reserved_order_ids == [order.id]
+            assert updated_inv.reserved_order_ids == [order.order_id]
 
             confirmations = [
                 event
@@ -913,7 +923,7 @@ class TestTutorialCh13(_TutorialBase):
                 if isinstance(event, ch13.OrderConfirmed)
             ]
             assert [(e.order_id, e.items) for e in confirmations] == [
-                (order.id, [{"book_title": "Dune", "quantity": 3}])
+                (order.order_id, [{"book_title": "Dune", "quantity": 3}])
             ]
             category = f"{ch13.Inventory.meta_.stream_category}:command"
             reservations = [
@@ -921,7 +931,7 @@ class TestTutorialCh13(_TutorialBase):
                 for message in domain.event_store.read(category)
             ]
             assert [(c.order_id, c.book_title, c.quantity) for c in reservations] == [
-                (order.id, "Dune", 3)
+                (order.order_id, "Dune", 3)
             ]
 
     def test_page_tests_pass(self):
@@ -947,7 +957,7 @@ class TestTutorialCh13(_TutorialBase):
             domain.repository_for(ch13.Order).add(order)
 
             for _ in range(2):
-                domain.process(ch13.ConfirmOrder(order_id=order.id))
+                domain.process(ch13.ConfirmOrder(order_id=order.order_id))
 
             confirmations = [
                 event
@@ -955,10 +965,11 @@ class TestTutorialCh13(_TutorialBase):
                     message.to_domain_object()
                     for message in domain.event_store.read("$all")
                 )
-                if isinstance(event, ch13.OrderConfirmed) and event.order_id == order.id
+                if isinstance(event, ch13.OrderConfirmed)
+                and event.order_id == order.order_id
             ]
             assert len(confirmations) == 1
-            assert inv_repo.get(inv.id).quantity == 7
+            assert inv_repo.get(inv.inventory_id).quantity == 7
 
     def test_confirm_order_handler_persists_only_the_order(self, monkeypatch):
         sdk_trace = pytest.importorskip("opentelemetry.sdk.trace")
@@ -994,10 +1005,10 @@ class TestTutorialCh13(_TutorialBase):
                 domain, "_otel_tracer_provider", provider, raising=False
             )
             monkeypatch.setattr(domain, "_otel_init_attempted", True)
-            domain.process(ch13.ConfirmOrder(order_id=order.id))
+            domain.process(ch13.ConfirmOrder(order_id=order.order_id))
 
-            assert order_repo.get(order.id).status == "CONFIRMED"
-            assert inv_repo.get(inv.id).quantity == 10
+            assert order_repo.get(order.order_id).status == "CONFIRMED"
+            assert inv_repo.get(inv.inventory_id).quantity == 10
             # A save of an unchanged Inventory writes nothing, so count the
             # repository.add calls to catch a handler that saves one anyway.
             saved = [
@@ -1020,7 +1031,7 @@ class TestTutorialCh13(_TutorialBase):
             domain.process(command)
             domain.process(command)
 
-            updated = inv_repo.get(inv.id)
+            updated = inv_repo.get(inv.inventory_id)
             assert updated.quantity == 7
             assert updated.reserved_order_ids == ["order-1"]
 
@@ -1047,18 +1058,18 @@ class TestTutorialCh13(_TutorialBase):
             order = self._order_with_two_dune_lines()
             order_repo.add(order)
 
-            domain.process(ch13.ConfirmOrder(order_id=order.id))
+            domain.process(ch13.ConfirmOrder(order_id=order.order_id))
 
-            updated = inv_repo.get(inv.id)
+            updated = inv_repo.get(inv.inventory_id)
             assert updated.quantity == 5  # 10 - 2 - 3
-            assert updated.reserved_order_ids == [order.id]
+            assert updated.reserved_order_ids == [order.order_id]
             category = f"{ch13.Inventory.meta_.stream_category}:command"
             reservations = [
                 message.to_domain_object()
                 for message in domain.event_store.read(category)
             ]
             assert [(c.order_id, c.book_title, c.quantity) for c in reservations] == [
-                (order.id, "Dune", 5)
+                (order.order_id, "Dune", 5)
             ]
 
     def test_service_checks_lines_for_the_same_book_together(self):
@@ -1100,31 +1111,31 @@ class TestTutorialCh13(_TutorialBase):
             # Hold back the reservations so both orders see 10 in stock.
             monkeypatch.setitem(domain.config, "event_processing", "async")
             for order in orders:
-                domain.process(ch13.ConfirmOrder(order_id=order.id))
+                domain.process(ch13.ConfirmOrder(order_id=order.order_id))
             monkeypatch.setitem(domain.config, "event_processing", "sync")
 
             domain.process(
                 ch13.ReserveInventory(
-                    order_id=orders[0].id, book_title="Dune", quantity=8
+                    order_id=orders[0].order_id, book_title="Dune", quantity=8
                 )
             )
             with pytest.raises(ValidationError) as exc_info:
                 domain.process(
                     ch13.ReserveInventory(
-                        order_id=orders[1].id, book_title="Dune", quantity=5
+                        order_id=orders[1].order_id, book_title="Dune", quantity=5
                     )
                 )
             assert exc_info.value.messages == {
                 "quantity": ["Insufficient stock: 2 available, 5 requested"]
             }
 
-            assert [order_repo.get(o.id).status for o in orders] == [
+            assert [order_repo.get(o.order_id).status for o in orders] == [
                 "CONFIRMED",
                 "CONFIRMED",
             ]
-            updated = inv_repo.get(inv.id)
+            updated = inv_repo.get(inv.inventory_id)
             assert updated.quantity == 2
-            assert updated.reserved_order_ids == [orders[0].id]
+            assert updated.reserved_order_ids == [orders[0].order_id]
 
     def test_out_of_stock_command_leaves_both_unchanged(self):
         domain = ch13.domain
@@ -1147,11 +1158,11 @@ class TestTutorialCh13(_TutorialBase):
 
             # The pre-invariant rejects the command before anything changes.
             with pytest.raises(ValidationError) as exc_info:
-                domain.process(ch13.ConfirmOrder(order_id=order.id))
+                domain.process(ch13.ConfirmOrder(order_id=order.order_id))
             assert "Insufficient stock" in str(exc_info.value.messages)
 
-            assert order_repo.get(order.id).status == "PENDING"
-            assert inv_repo.get(inv.id).quantity == 1
+            assert order_repo.get(order.order_id).status == "PENDING"
+            assert inv_repo.get(inv.inventory_id).quantity == 1
 
 
 @pytest.mark.no_test_domain
@@ -1191,7 +1202,7 @@ class TestTutorialCh14(_TutorialBase):
                 }
             )
 
-            assert inv_repo.get(inv.id).quantity == 25
+            assert inv_repo.get(inv.inventory_id).quantity == 25
 
     def test_page_test_passes(self):
         with ch14.domain.domain_context():
@@ -1222,7 +1233,7 @@ class TestTutorialCh15(_TutorialBase):
             gatsby.update_price(15.99)
             book_repo.add(gatsby)
 
-            fact_stream = f"{ch15.Book.meta_.stream_category}-fact-{gatsby.id}"
+            fact_stream = f"{ch15.Book.meta_.stream_category}-fact-{gatsby.book_id}"
             fact_messages = domain.event_store.read(fact_stream)
             assert len(fact_messages) == 2  # One per state change
 
@@ -1238,7 +1249,7 @@ class TestTutorialCh15(_TutorialBase):
             )
             domain.repository_for(ch15.Book).add(book)
 
-            report = domain.repository_for(ch15.BookReport).get(book.id)
+            report = domain.repository_for(ch15.BookReport).get(book.book_id)
             assert report.title == "Dune"
             assert report.price == 9.99
             assert report.isbn == ""
@@ -1248,7 +1259,7 @@ class TestTutorialCh15(_TutorialBase):
         with domain.domain_context():
             book = ch15.Book(title="Dune", author="Frank Herbert")
             domain.repository_for(ch15.Book).add(book)
-            fact = latest_fact_event(domain, ch15.Book, book.id)
+            fact = latest_fact_event(domain, ch15.Book, book.book_id)
             fail_repository_loads(monkeypatch, domain.repository_for(ch15.BookReport))
 
             with pytest.raises(ConnectionError, match="database unavailable"):
@@ -1260,7 +1271,7 @@ class TestTutorialCh15(_TutorialBase):
             book = ch15.Book(title="Dune", author="Frank Herbert")
             domain.repository_for(ch15.Book).add(book)
 
-            report = domain.repository_for(ch15.BookReport).get(book.id)
+            report = domain.repository_for(ch15.BookReport).get(book.book_id)
             assert report.price is None
 
     def test_report_keeps_a_price_of_zero(self):
@@ -1273,7 +1284,7 @@ class TestTutorialCh15(_TutorialBase):
             )
             domain.repository_for(ch15.Book).add(book)
 
-            report = domain.repository_for(ch15.BookReport).get(book.id)
+            report = domain.repository_for(ch15.BookReport).get(book.book_id)
             assert report.price == 0
 
 
@@ -1464,7 +1475,7 @@ class TestTutorialCh19(_TutorialBase):
             repo = domain.repository_for(ch19.Book)
             repo.add(book)
 
-            saved = repo.get(book.id)
+            saved = repo.get(book.book_id)
             assert saved.title == "Normal Book"
 
             # The test checks only that a save inside the block works, and asserts no priority.
@@ -1476,7 +1487,7 @@ class TestTutorialCh19(_TutorialBase):
                 )
                 repo.add(bulk_book)
 
-            saved_bulk = repo.get(bulk_book.id)
+            saved_bulk = repo.get(bulk_book.book_id)
             assert saved_bulk.title == "Bulk Imported Book"
 
     @staticmethod
@@ -1583,7 +1594,7 @@ class TestTutorialCh20(_TutorialBase):
             assert inv._events[0].order_id == "order-1"
             assert inv._events[0].book_title == "Dune"
 
-            shipment = ch20.Shipment(order_id=order.id)
+            shipment = ch20.Shipment(order_id=order.order_id)
             shipment.create_shipment("123 Main St")
             assert shipment.status == "CREATED"
             assert shipment.tracking_number is not None
@@ -1620,7 +1631,7 @@ class TestTutorialCh20(_TutorialBase):
         order_repo.add(order)
         order.confirm()
         order_repo.add(order)
-        return order_repo.get(order.id)
+        return order_repo.get(order.order_id)
 
     def test_process_manager_reserves_every_title_before_shipping(self):
         domain = ch20.domain
@@ -1634,11 +1645,11 @@ class TestTutorialCh20(_TutorialBase):
             order = self._confirm("123 Main St")
 
             assert order.status == "COMPLETED"
-            assert inv_repo.get(dune.id).quantity == 5
-            assert inv_repo.get(emma.id).quantity == 9
+            assert inv_repo.get(dune.inventory_id).quantity == 5
+            assert inv_repo.get(emma.inventory_id).quantity == 9
             shipments = (
                 domain.repository_for(ch20.Shipment)
-                .query.filter(order_id=order.id)
+                .query.filter(order_id=order.order_id)
                 .all()
                 .items
             )
@@ -1656,9 +1667,9 @@ class TestTutorialCh20(_TutorialBase):
             order = self._confirm("")
 
             assert order.status == "CANCELLED"
-            assert inv_repo.get(dune.id).quantity == 10
-            assert inv_repo.get(emma.id).quantity == 10
-            assert inv_repo.get(dune.id).reserved_quantities == {}
+            assert inv_repo.get(dune.inventory_id).quantity == 10
+            assert inv_repo.get(emma.inventory_id).quantity == 10
+            assert inv_repo.get(dune.inventory_id).reserved_quantities == {}
 
     def test_second_release_changes_nothing(self):
         domain = ch20.domain
@@ -1674,7 +1685,7 @@ class TestTutorialCh20(_TutorialBase):
             domain.process(release)
             domain.process(release)
 
-            assert inv_repo.get(inv.id).quantity == 10
+            assert inv_repo.get(inv.inventory_id).quantity == 10
 
     def test_reservation_after_release_changes_nothing(self):
         domain = ch20.domain
@@ -1696,8 +1707,8 @@ class TestTutorialCh20(_TutorialBase):
                 ch20.ReserveInventory(order_id="order-2", book_title="Dune", quantity=4)
             )
 
-            assert inv_repo.get(inv.id).quantity == 10
-            assert inv_repo.get(inv.id).reserved_quantities == {}
+            assert inv_repo.get(inv.inventory_id).quantity == 10
+            assert inv_repo.get(inv.inventory_id).reserved_quantities == {}
 
     def test_release_returns_the_quantity_reserved(self):
         domain = ch20.domain
@@ -1714,8 +1725,8 @@ class TestTutorialCh20(_TutorialBase):
 
             domain.process(ch20.ReleaseInventory(order_id="order-1", book_title="Dune"))
 
-            assert inv_repo.get(inv.id).quantity == 8
-            assert inv_repo.get(inv.id).reserved_quantities == {"order-2": 2}
+            assert inv_repo.get(inv.inventory_id).quantity == 8
+            assert inv_repo.get(inv.inventory_id).reserved_quantities == {"order-2": 2}
 
     def test_repeated_reservation_event_creates_no_second_shipment(self):
         domain = ch20.domain
@@ -1726,17 +1737,19 @@ class TestTutorialCh20(_TutorialBase):
             # Every title is already counted and the CreateShipment is in flight,
             # so a repeat of the last InventoryReserved must not send another.
             manager = ch20.OrderFulfillmentPM(
-                order_id=order.id,
+                order_id=order.order_id,
                 items=[{"book_title": "Dune", "quantity": 2}],
                 awaiting_titles=[],
             )
             manager.on_inventory_reserved(
-                ch20.InventoryReserved(order_id=order.id, book_title="Dune", quantity=2)
+                ch20.InventoryReserved(
+                    order_id=order.order_id, book_title="Dune", quantity=2
+                )
             )
 
             shipments = (
                 domain.repository_for(ch20.Shipment)
-                .query.filter(order_id=order.id)
+                .query.filter(order_id=order.order_id)
                 .all()
                 .items
             )
@@ -1774,7 +1787,7 @@ class TestTutorialCh21(_TutorialBase):
             )
             book.raise_(
                 ch21.BookAdded(
-                    book_id=book.id,
+                    book_id=book.book_id,
                     title=book.title,
                     author=book.author,
                     price=book.price,
@@ -1783,7 +1796,7 @@ class TestTutorialCh21(_TutorialBase):
             domain.repository_for(ch21.Book).add(book)
 
             storefront_repo = domain.repository_for(ch21.StorefrontView)
-            entry = storefront_repo.get(book.id)
+            entry = storefront_repo.get(book.book_id)
             assert entry.title == "The Great Gatsby"
             assert entry.price == 12.99
             assert entry.in_stock is False
@@ -1791,20 +1804,20 @@ class TestTutorialCh21(_TutorialBase):
 
             # The projector updates the entry from the InventoryStocked event.
             inv = ch21.Inventory(
-                book_id=book.id,
+                book_id=book.book_id,
                 title="The Great Gatsby",
                 quantity=25,
             )
             inv.raise_(
                 ch21.InventoryStocked(
-                    book_id=book.id,
+                    book_id=book.book_id,
                     title="The Great Gatsby",
                     quantity=25,
                 )
             )
             domain.repository_for(ch21.Inventory).add(inv)
 
-            updated = storefront_repo.get(book.id)
+            updated = storefront_repo.get(book.book_id)
             assert updated.quantity == 25
             assert updated.in_stock is True
 
@@ -1848,7 +1861,7 @@ class TestTutorialCh21(_TutorialBase):
                 book = ch21.Book(title=title, author=author, price=price)
                 book.raise_(
                     ch21.BookAdded(
-                        book_id=book.id,
+                        book_id=book.book_id,
                         title=title,
                         author=author,
                         price=price,
@@ -1863,7 +1876,9 @@ class TestTutorialCh21(_TutorialBase):
         for title, author, price in books:
             book = ch21.Book(title=title, author=author, price=price)
             book.raise_(
-                ch21.BookAdded(book_id=book.id, title=title, author=author, price=price)
+                ch21.BookAdded(
+                    book_id=book.book_id, title=title, author=author, price=price
+                )
             )
             ch21.domain.repository_for(ch21.Book).add(book)
 

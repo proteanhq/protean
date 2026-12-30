@@ -19,8 +19,11 @@ domain.config["command_processing"] = "sync"
 
 
 # --8<-- [start:aggregates]
+type ProjectId = str
+
+
 class Project(Aggregate):
-    project_id: str = auto(identifier=True)
+    project_id: ProjectId = auto(identifier=True)
     name: str
     description: str | None = None
     status: str = "active"
@@ -33,7 +36,7 @@ class Project(Aggregate):
 
 class Team(Aggregate):
     team_id: str = auto(identifier=True)
-    project_id: str  # References Project
+    project_id: ProjectId  # References Project
     members: list["TeamMember"] = field(via="team_team_id", default_factory=list)
 
 
@@ -42,9 +45,12 @@ class TeamMember(Entity, part_of=Team):
     role: str = "member"
 
 
+type TaskId = str
+
+
 class Task(Aggregate):
-    task_id: str = auto(identifier=True)
-    project_id: str  # References Project
+    task_id: TaskId = auto(identifier=True)
+    project_id: ProjectId  # References Project
     assignee_id: str | None = None  # References a User
     title: str
     status: str = "open"
@@ -63,8 +69,8 @@ class Task(Aggregate):
 
 
 class TaskCompleted(Event, part_of=Task):
-    task_id: str
-    project_id: str
+    task_id: TaskId
+    project_id: ProjectId
 
 
 class Comment(Entity, part_of=Task):
@@ -75,7 +81,7 @@ class Comment(Entity, part_of=Task):
 
 class TimeEntry(Aggregate):
     entry_id: str = auto(identifier=True)
-    task_id: str  # References Task
+    task_id: TaskId  # References Task
     user_id: str  # References User
     hours: float
     description: str | None = None
@@ -86,7 +92,7 @@ class TimeEntry(Aggregate):
 
 # --8<-- [start:progress_handler]
 class RecalculateProgress(Command, part_of=Project):
-    project_id: str
+    project_id: ProjectId
 
 
 class TaskEventHandler(EventHandler, part_of=Task):

@@ -1,15 +1,18 @@
 # --8<-- [start:full]
 # --8<-- [start:domain]
 from protean import Aggregate, Domain, Event, apply
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="fidelis")
 # --8<-- [end:domain]
 
 
 # --8<-- [start:event]
+type AccountId = str
+
+
 class AccountOpened(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     account_number: str
     holder_name: str
     opening_deposit: float
@@ -18,6 +21,7 @@ class AccountOpened(Event, part_of="Account"):
 # --8<-- [end:event]
 # --8<-- [start:aggregate]
 class Account(Aggregate, event_sourced=True):
+    account_id: AccountId = auto(identifier=True)
     account_number: str = field(max_length=20)
     holder_name: str = field(max_length=100)
     balance: float = 0.0
@@ -28,7 +32,7 @@ class Account(Aggregate, event_sourced=True):
         account = cls._create_new()
         account.raise_(
             AccountOpened(
-                account_id=str(account.id),
+                account_id=str(account.account_id),
                 account_number=account_number,
                 holder_name=holder_name,
                 opening_deposit=opening_deposit,
@@ -38,7 +42,7 @@ class Account(Aggregate, event_sourced=True):
 
     @apply
     def on_account_opened(self, event: AccountOpened):
-        self.id = event.account_id
+        self.account_id = event.account_id
         self.account_number = event.account_number
         self.holder_name = event.holder_name
         self.balance = event.opening_deposit
@@ -59,7 +63,7 @@ if __name__ == "__main__":
             opening_deposit=1000.00,
         )
         print(f"Created: {account.holder_name} ({account.account_number})")
-        print(f"ID: {account.id}")
+        print(f"ID: {account.account_id}")
         print(f"Balance: ${account.balance:.2f}")
 
         # Persist it — this writes the AccountOpened event to the event store
@@ -67,7 +71,7 @@ if __name__ == "__main__":
         repo.add(account)
 
         # Retrieve it — this replays events from the event store
-        loaded = repo.get(account.id)
+        loaded = repo.get(account.account_id)
         print(f"\nRetrieved: {loaded.holder_name}")
         print(f"Balance: ${loaded.balance:.2f}")
         print(f"Version: {loaded._version}")

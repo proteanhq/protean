@@ -53,8 +53,13 @@ Notice that:
 - `title` and `author` have no default, so they must be present when creating a
   `Book`. `isbn` and `price` default to `None`. `max_length` constrains the
   string length.
-- Every aggregate automatically gets an `id` field, a unique identifier
-  generated for you.
+- `type BookId = str` names the type of a book's identity. A `BookId` is a
+  string.
+- `auto(identifier=True)` makes `book_id` the identifier of a `Book`. Protean
+  generates a UUID for it when you create a `Book`. Later chapters that declare a
+  `Book` annotate each field that holds its identity with `BookId`. See
+  [Identity](../../guides/domain-definition/identity.md) for the other ways to declare
+  an identifier.
 
 ## Creating a Book
 
@@ -104,7 +109,7 @@ persisted yet. To save and retrieve books, use a **repository**. Replace the
 - **`repo.add(book)`** persists the book. In the default in-memory
   adapter, this stores the object in a dictionary. With a real database,
   this would insert a row.
-- **`repo.get(book.id)`** retrieves the book by its identifier.
+- **`repo.get(book.book_id)`** retrieves the book by its identifier.
 
 Run it again:
 
@@ -135,7 +140,7 @@ can create books, persist them, and query, all interactively:
 >>> book = Book(title="1984", author="George Orwell", price=9.99)
 >>> repo = domain.repository_for(Book)
 >>> repo.add(book)
->>> retrieved = repo.get(book.id)
+>>> retrieved = repo.get(book.book_id)
 >>> retrieved.title
 '1984'
 ```

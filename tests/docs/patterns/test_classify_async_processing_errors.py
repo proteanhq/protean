@@ -232,7 +232,9 @@ def test_engine_does_not_page_when_the_handler_succeeds(with_mixin):
     assert with_mixin.pagerduty.incidents == []
     inventory = with_mixin.domain.repository_for(with_mixin.Inventory).get("p1")
     assert (inventory.on_hand, inventory.reserved) == (3, 2)
-    dashboard = with_mixin.domain.view_for(with_mixin.OrderDashboard).get(order.id)
+    dashboard = with_mixin.domain.view_for(with_mixin.OrderDashboard).get(
+        order.order_id
+    )
     assert dashboard.status == "placed"
 
 

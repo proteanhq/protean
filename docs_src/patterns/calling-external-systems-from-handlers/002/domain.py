@@ -15,17 +15,20 @@ def post_to_partner(payload: dict) -> None:
     httpx.post(PARTNER_URL, json=payload).raise_for_status()
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     confirmed_at: datetime
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     status: str = "PLACED"
     fulfilment_status: str = "PENDING"
     confirmed_at: datetime | None = None

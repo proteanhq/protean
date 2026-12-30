@@ -14,8 +14,11 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Transfers")
 
 
+type AccountId = str
+
+
 class Account(Aggregate):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
     debited_transfers: list[str] = field(default_factory=list)
     credited_transfers: list[str] = field(default_factory=list)
@@ -47,15 +50,15 @@ class Account(Aggregate):
 
 class MoneyDebited(Event, part_of=Account):
     transfer_id: str
-    from_account: str
-    to_account: str
+    from_account: AccountId
+    to_account: AccountId
     amount: float
 
 
 class TransferMoney(Command, part_of=Account):
     transfer_id: str = field(identifier=True)
-    from_account: str
-    to_account: str
+    from_account: AccountId
+    to_account: AccountId
     amount: float
 
 

@@ -23,40 +23,43 @@ class OrderItem(Entity, part_of="Order"):
     unit_price: float | None = None
 
 
+type OrderId = str
+
+
 class OrderShipped(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     tracking_number: str
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     reason: str | None = None
 
 
 class OrderPaid(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     total: float | None = None
 
 
 class ShipOrder(Command, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     tracking_number: str
 
 
 class CancelOrder(Command, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     reason: str | None = None
 
 
 class PayOrder(Command, part_of="Order"):
-    order_id: str
+    order_id: OrderId
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     status: str = "draft"

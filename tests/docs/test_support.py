@@ -40,8 +40,8 @@ def test_loads_an_example_and_registers_it():
         task = module.Task(title="Buy groceries")
         repo = module.domain.repository_for(module.Task)
         repo.add(task)
-        assert repo.get(task.id).title == "Buy groceries"
-        assert repo.get(task.id).done is False
+        assert repo.get(task.task_id).title == "Buy groceries"
+        assert repo.get(task.task_id).done is False
 
 
 def test_a_missing_example_raises():

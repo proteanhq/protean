@@ -58,6 +58,7 @@ itself:
 
 ```python
 # fragment
+--8<-- "guides/getting-started/es-tutorial/ch09/domain.py:transfer_identity"
 --8<-- "guides/getting-started/es-tutorial/ch09/domain.py:transfer_events"
 ```
 

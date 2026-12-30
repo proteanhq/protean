@@ -19,13 +19,16 @@ domain.config["command_processing"] = "sync"
 domain.config["event_processing"] = "sync"
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     items: list[Any]  # Each item: product_id, quantity
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
     status: str = "draft"
 
@@ -53,7 +56,7 @@ class OrderItem(Entity, part_of=Order):
 # --8<-- [start:split]
 # Pattern: one aggregate per handler, an event and a command for the rest
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = field(identifier=True)
+    order_id: OrderId = field(identifier=True)
     items: list[Any]
 
 
@@ -70,7 +73,7 @@ class Inventory(Aggregate):
     product_id: str = auto(identifier=True)
     available: int = 0
     reserved: int = 0
-    applied_order_ids: list[str] = field(default_factory=list)
+    applied_order_ids: list[OrderId] = field(default_factory=list)
 
     def reserve(self, order_id, quantity):
         self.available -= quantity
@@ -79,7 +82,7 @@ class Inventory(Aggregate):
 
 
 class ReserveStock(Command, part_of=Inventory):
-    order_id: str
+    order_id: OrderId
     product_id: str
     quantity: int
 

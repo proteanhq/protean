@@ -135,9 +135,18 @@ capability file sits next to the `Customer` aggregate it changes:
 ```
 src/identity/
 ├── __init__.py        # The domain
+├── identities.py      # The identity types
 └── customer/
     ├── customer.py    # The aggregate
     └── addresses.py   # A capability
+```
+
+`identities.py` holds the type of the customer's identity, which the aggregate
+and the commands both use:
+
+```python
+# fragment
+--8<-- "patterns/organize-by-domain-concept/identity/identities.py:identities"
 ```
 
 `customer/customer.py` holds the aggregate:

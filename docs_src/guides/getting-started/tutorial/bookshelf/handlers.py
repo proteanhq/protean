@@ -11,7 +11,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
     @handle(AddBook)
     def add_book(self, command: AddBook) -> str:
         book = Book(
-            id=command.book_id,
+            book_id=command.book_id,
             title=command.title,
             author=command.author,
             isbn=command.isbn,
@@ -20,7 +20,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
         )
         book.add_to_catalog()
         current_domain.repository_for(Book).add(book)
-        return book.id
+        return book.book_id
 
 
 domain.register(BookCommandHandler)
@@ -30,7 +30,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> str:
         order = Order(
-            id=command.order_id,
+            order_id=command.order_id,
             customer_name=command.customer_name,
             items=[
                 OrderItem(
@@ -41,7 +41,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
             ],
         )
         current_domain.repository_for(Order).add(order)
-        return order.id
+        return order.order_id
 
     @handle(ConfirmOrder)
     def confirm_order(self, command: ConfirmOrder) -> None:

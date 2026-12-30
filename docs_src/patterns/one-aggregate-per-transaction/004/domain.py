@@ -16,12 +16,27 @@ domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
 
 
+# --8<-- [start:credit_policy]
+type CreditPolicyId = str
+
+
+class CreditPolicy(Aggregate):
+    policy_id: CreditPolicyId = auto(identifier=True)
+    max_transfer_amount: float
+
+
+# --8<-- [end:credit_policy]
+
+
+type AccountId = str
+
+
 class Account(Aggregate):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
     overdraft_limit: float = 0.0
     is_frozen: bool = False
-    credit_policy_id: str
+    credit_policy_id: CreditPolicyId
 
     def debit(self, amount, transfer_id, target_account_id):
         self.balance -= amount
@@ -36,25 +51,20 @@ class Account(Aggregate):
 
 
 class MoneyDebited(Event, part_of=Account):
-    account_id: str
+    account_id: AccountId
     amount: float
     transfer_id: str
-    target_account_id: str
+    target_account_id: AccountId
 
 
 class TransferMoney(Command, part_of=Account):
     transfer_id: str
-    from_account_id: str
-    to_account_id: str
+    from_account_id: AccountId
+    to_account_id: AccountId
     amount: float
 
 
 # --8<-- [start:domain_service]
-class CreditPolicy(Aggregate):
-    policy_id: str = auto(identifier=True)
-    max_transfer_amount: float
-
-
 class TransferEligibilityService(DomainService, part_of=[Account, CreditPolicy]):
     """Validates whether a transfer is allowed based on account state
     and credit policies. Does NOT modify any aggregates."""

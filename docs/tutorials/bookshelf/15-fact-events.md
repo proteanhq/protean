@@ -23,7 +23,7 @@ state* of the aggregate after each change:
 
 | Event | Content |
 |-------|---------|
-| `BookFactEvent` | `id`, `title`, `author`, `isbn`, `price`, `description` |
+| `BookFactEvent` | `book_id`, `title`, `author`, `isbn`, `price`, `description` |
 
 Every time a Book is persisted, Protean automatically generates a fact
 event with the full state.
@@ -43,9 +43,11 @@ Protean now generates a `BookFactEvent` whenever a Book is persisted.
 ## Building a Report Projection
 
 The marketing dashboard needs a `BookReport` projection populated from
-fact events. Add it to `bookshelf/projections.py`:
+fact events. Add it to `bookshelf/projections.py`, which already imports
+`BookId`:
 
 ```python
+# fragment
 --8<-- "guides/getting-started/tutorial/ch15/domain.py:projection"
 ```
 

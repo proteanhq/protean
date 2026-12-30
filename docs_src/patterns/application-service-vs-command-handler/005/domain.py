@@ -14,8 +14,11 @@ from protean.fields import auto
 domain = Domain(name="EventHandlerProcessesCommand")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
 
     def place(self, product_id: str, quantity: int) -> None:
         self.raise_(
@@ -28,7 +31,7 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     product_id: str
     quantity: int
 
@@ -53,7 +56,7 @@ class Inventory(Aggregate):
 class ReserveInventory(Command, part_of=Inventory):
     product_id: str
     quantity: int
-    order_id: str
+    order_id: OrderId
 
 
 class InventoryCommandHandler(CommandHandler, part_of=Inventory):

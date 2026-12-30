@@ -150,7 +150,7 @@ class TestESTutorialCh01(_ESTutorialBase):
             repo = domain.repository_for(ch01.Account)
             repo.add(account)
 
-            loaded = repo.get(account.id)
+            loaded = repo.get(account.account_id)
             assert loaded.holder_name == "Alice Johnson"
             assert loaded.balance == 1000.00
             assert loaded.status == "ACTIVE"
@@ -171,7 +171,7 @@ class TestESTutorialCh02(_ESTutorialBase):
             repo = domain.repository_for(ch02.Account)
             repo.add(account)
 
-            loaded = repo.get(account.id)
+            loaded = repo.get(account.account_id)
             assert loaded.balance == 1550.00
             assert loaded._version == 3
 
@@ -600,8 +600,12 @@ class TestESTutorialCh09(_ESTutorialBase):
                 if message["type"] != "Fidelis.AccountOpened.v1"
             ]
             assert alice_events == [
-                ("Fidelis.WithdrawalMade.v1", 500.00, f"transfer:{transfer.id}"),
-                ("Fidelis.DepositMade.v1", 500.00, f"reversal:{transfer.id}"),
+                (
+                    "Fidelis.WithdrawalMade.v1",
+                    500.00,
+                    f"transfer:{transfer.transfer_id}",
+                ),
+                ("Fidelis.DepositMade.v1", 500.00, f"reversal:{transfer.transfer_id}"),
             ]
 
     def test_declined_withdrawal_fails_the_transfer(self):
@@ -788,7 +792,7 @@ class TestESTutorialCh11ChainedUpcasters(_ESTutorialBase):
     def _open_account(self, domain) -> str:
         account = ch11_v3.Account.open(holder_name="Alice", opening_deposit=1000.00)
         domain.repository_for(ch11_v3.Account).add(account)
-        return str(account.id)
+        return str(account.account_id)
 
     def test_v1_deposit_passes_through_both_upcasters(self):
         domain = ch11_v3.domain
@@ -838,7 +842,7 @@ class TestESTutorialCh11ChainedUpcasters(_ESTutorialBase):
             account.deposit(5.00, source_type="cash", currency="EUR")
             repo.add(account)
 
-            account = repo.get(account.id)
+            account = repo.get(account.account_id)
             assert account.balance == 15.00
             assert account.currency == "EUR"
             assert account.last_source_type == "cash"

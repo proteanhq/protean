@@ -16,14 +16,17 @@ domain.config["command_processing"] = "sync"
 
 
 # --8<-- [start:same-domain-events]
+type CustomerId = str
+
+
 class CustomerRegistered(Event, part_of="Customer"):
-    customer_id: str
+    customer_id: CustomerId
     name: str
     email: str
 
 
 class CustomerDeactivated(Event, part_of="Customer"):
-    customer_id: str
+    customer_id: CustomerId
     reason: str | None = None
 
 
@@ -34,7 +37,7 @@ class CustomerDeactivated(Event, part_of="Customer"):
 class Customer(Aggregate):
     """Authority for customer lifecycle."""
 
-    customer_id: str = auto(identifier=True)
+    customer_id: CustomerId = auto(identifier=True)
     name: str
     email: str
 
@@ -43,7 +46,7 @@ class BillingAccount(Aggregate):
     """Billing context's local model of a customer."""
 
     account_id: str = auto(identifier=True)
-    customer_id: str  # Correlation ID
+    customer_id: CustomerId  # Correlation ID
     email: str
     account_status: str = "ACTIVE"
 
@@ -52,12 +55,12 @@ class BillingAccount(Aggregate):
 
 
 class OpenBillingAccount(Command, part_of=BillingAccount):
-    customer_id: str
+    customer_id: CustomerId
     email: str
 
 
 class SuspendBillingAccount(Command, part_of=BillingAccount):
-    customer_id: str
+    customer_id: CustomerId
 
 
 class CustomerLifecycleHandler(EventHandler, part_of=Customer):
