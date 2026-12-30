@@ -86,6 +86,7 @@ from protean.fields.resolved import (
     json_form,
     literal_value_type,
 )
+from protean.fields.spec import _bare_type
 from protean.infra.database import owns
 from protean.infra.name_translation import QueryName, query_names
 from protean.infra.registry import databases
@@ -122,8 +123,8 @@ _PYTHON_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
     str: Keyword,
     int: ESInteger,
     float: ESFloat,
-    # A decimal is stored as text, which keeps every digit. A custom model can
-    # map the field to a numeric type for range queries.
+    # A decimal is stored as text, which keeps every digit. A range filter or a
+    # sort needs a custom model that maps the field to a numeric type.
     decimal.Decimal: Keyword,
     bool: ESBoolean,
     # Elasticsearch has no time or duration type. A time is stored as its ISO
@@ -131,6 +132,21 @@ _PYTHON_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
     _time: Keyword,
     _timedelta: ESLong,
 }
+
+# The mapping types Elasticsearch compares and sorts as numbers.
+_NUMERIC_ES_TYPES = frozenset(
+    {
+        "byte",
+        "double",
+        "float",
+        "half_float",
+        "integer",
+        "long",
+        "scaled_float",
+        "short",
+        "unsigned_long",
+    }
+)
 
 _ONE_MICROSECOND = _timedelta(microseconds=1)
 
@@ -246,13 +262,38 @@ def _held_value_type(field_obj: _Any) -> _Any:
     return held
 
 
-def _held_annotation(field_obj: _Any) -> _Any:
-    """Return the annotation of the values ``field_obj`` holds, such as a ``Literal``, or ``None``."""
+def _holds_one_decimal(field_obj: _Any) -> bool:
+    """Return whether ``field_obj`` holds one ``Decimal``, optional or not.
+
+    A ``type`` statement or a ``NewType`` over ``Decimal`` counts too. A list,
+    set or dict of ``Decimal`` returns ``False``.
+    """
+    value_field = _value_field(field_obj)
+    if value_field is None:
+        return False
+    held = _bare_type(_core_annotation(value_field))
+    if typing.get_origin(held) is typing.Literal:
+        held = literal_value_type(held)
+    return held is decimal.Decimal
+
+
+def _value_field(field_obj: _Any) -> ResolvedField | None:
+    """Return the field that declares the value ``field_obj`` holds, or ``None``.
+
+    A shadow field gives the field it stands for, and a link the identifier it
+    holds.
+    """
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
     if isinstance(field_obj, _ReferenceField):
         field_obj = _linked_identifier(field_obj)
-    if not isinstance(field_obj, ResolvedField):
+    return field_obj if isinstance(field_obj, ResolvedField) else None
+
+
+def _held_annotation(field_obj: _Any) -> _Any:
+    """Return the annotation of the values ``field_obj`` holds, such as a ``Literal``, or ``None``."""
+    field_obj = _value_field(field_obj)
+    if field_obj is None:
         return None
     python_type = _resolve_python_type(field_obj)
     if python_type in (list, set, dict):
@@ -909,9 +950,15 @@ def _search(
 
 
 def _sort_key(model_cls: _Any, key: str) -> str:
-    """Return the ``order_by`` key that sorts on the ``.keyword`` sub-field of a text field."""
+    """Return the ``order_by`` key that sorts on the ``.keyword`` sub-field of a text field.
+
+    Raises:
+        IncorrectUsageError: The field holds a ``Decimal`` that the model maps
+            to no numeric type.
+    """
     prefix = "-" if key.startswith("-") else ""
     field_name = key[len(prefix) :]
+    _refuse_decimal_text_order(model_cls, field_name)
     if field_name in getattr(model_cls, "_keyword_fields", ()):
         return f"{prefix}{field_name}.keyword"
     return key
@@ -959,6 +1006,26 @@ def _stored_field(model_cls: _Any, stored_name: str) -> _Any:
     if found is None:
         return None
     return getattr(found.field, "field_obj", found.field)
+
+
+def _refuse_decimal_text_order(model_cls: _Any, stored_name: str) -> None:
+    """Raise ``IncorrectUsageError`` when ``stored_name`` holds a ``Decimal`` that the model maps to no numeric type.
+
+    Text order differs from number order: ``10`` comes before ``9.5``.
+    """
+    stored_name = stored_name.removesuffix(".keyword")
+    if not _holds_one_decimal(_stored_field(model_cls, stored_name)):
+        return
+    mapped = model_cls._index.resolve_field(stored_name)
+    if mapped is not None and mapped.name in _NUMERIC_ES_TYPES:
+        return
+    name = _shown_name(model_cls, stored_name)
+    raise IncorrectUsageError(
+        f"Elasticsearch compares the `Decimal` field `{name}` as text, so it cannot "
+        f"filter `{name}` by a range or sort by it. Map `{stored_name}` to a numeric "
+        f"type, such as `Double()`, in a custom model. Then recreate the index and "
+        f"reindex."
+    )
 
 
 def _holds_value_objects(field_obj: _Any) -> bool:
@@ -2050,48 +2117,50 @@ class Overlap(Any):
     lookup_name = "overlap"
 
 
+class _RangeLookup(DefaultLookup):
+    """Base class for the lookups whose name is an operator of the ``range`` query."""
+
+    @override
+    def as_expression(self) -> _Any:
+        """Return the ``range`` query for the target.
+
+        Raises:
+            IncorrectUsageError: The field holds a ``Decimal`` that the model
+                maps to no numeric type.
+        """
+        _refuse_decimal_text_order(self.database_model_cls, self.process_source())
+        return query.Q(
+            "range",
+            **{self._query_field(): {self.lookup_name: self.process_target()}},
+        )
+
+
 @ESDatabase.register_lookup
-class GreaterThan(DefaultLookup):
+class GreaterThan(_RangeLookup):
     """A ``range`` query for values above the target."""
 
     lookup_name = "gt"
 
-    @override
-    def as_expression(self) -> _Any:
-        return query.Q("range", **{self._query_field(): {"gt": self.process_target()}})
-
 
 @ESDatabase.register_lookup
-class GreaterThanOrEqual(DefaultLookup):
+class GreaterThanOrEqual(_RangeLookup):
     """A ``range`` query for values at or above the target."""
 
     lookup_name = "gte"
 
-    @override
-    def as_expression(self) -> _Any:
-        return query.Q("range", **{self._query_field(): {"gte": self.process_target()}})
-
 
 @ESDatabase.register_lookup
-class LessThan(DefaultLookup):
+class LessThan(_RangeLookup):
     """A ``range`` query for values below the target."""
 
     lookup_name = "lt"
 
-    @override
-    def as_expression(self) -> _Any:
-        return query.Q("range", **{self._query_field(): {"lt": self.process_target()}})
-
 
 @ESDatabase.register_lookup
-class LessThanOrEqual(DefaultLookup):
+class LessThanOrEqual(_RangeLookup):
     """A ``range`` query for values at or below the target."""
 
     lookup_name = "lte"
-
-    @override
-    def as_expression(self) -> _Any:
-        return query.Q("range", **{self._query_field(): {"lte": self.process_target()}})
 
 
 @ESDatabase.register_lookup

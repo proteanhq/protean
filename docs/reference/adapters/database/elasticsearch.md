@@ -120,7 +120,7 @@ aggregate. Each Protean field type is mapped to an appropriate
 | `uuid.UUID` | `keyword` | Holds the lowercase hyphenated text |
 | `int` | `integer` | |
 | `float` | `float` | |
-| `Decimal` | `keyword` | Holds the exact value as text, with no trailing zeros after the point and no exponent, such as `1.1` for `1.10` |
+| `Decimal` | `keyword` | Holds the exact value as text, with no trailing zeros after the point and no exponent, such as `1.1` for `1.10`. A range filter or a sort raises `IncorrectUsageError` unless a custom model maps the field to a numeric type |
 | `bool` | `boolean` | |
 | `datetime.datetime` | `date` | |
 | `datetime.date` | `date` | |
@@ -176,10 +176,33 @@ a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
 
 - Filters and `update_all()` use a `str` as you wrote it, so
   `filter(amount="1.50")` misses the stored `1.5`. Pass a `Decimal`.
-- `gt`, `gte`, `lt`, `lte` and `order_by` compare the text, so `10` sorts before
-  `9`. To compare numbers, map the field to `Double` in a
-  [custom model](#custom-elasticsearch-model). A `Double` field stores, loads
-  and compares about 16 significant digits.
+- `gt`, `gte`, `lt`, `lte` and a sort raise `IncorrectUsageError` on a `Decimal`
+  field, because Elasticsearch compares the stored text and puts `10` before
+  `9`. The sort can come from `order_by()` or `delete_top()`. To compare numbers:
+
+    1. Map the field to a numeric type, such as `Double()`, in a
+       [custom model](#custom-elasticsearch-model). A `Double()` field stores,
+       loads and compares about 16 significant digits.
+    2. [Recreate the index and reindex](../../../guides/migration/v0-19.md#reindex-an-elasticsearch-index).
+       Protean checks the model and never reads the mapping of the index. On an
+       index that still maps the field to `keyword`, these queries raise no error
+       and compare text.
+
+- A `Custom()` field over `Any`, `object` or `str | Decimal` raises no error for
+  `gt`, `gte`, `lt`, `lte` or a sort. A `Decimal` in it compares as text. The
+  first type of a union other than `None` decides, so `Custom(Decimal | str)`
+  raises `IncorrectUsageError`, the same as a `Decimal` field.
+- A projection can name a `Decimal` field in its `order_by` option. Without the
+  numeric mapping, `get()`, `find_by()` and the save of a new record then raise
+  `IncorrectUsageError`. So does a query that loads records with no `order_by()`
+  of its own. `count()` raises no error. A projector that saves a new record
+  raises the error too. A rebuild of the projection deletes its
+  records and skips each event whose projector raises. Before a rebuild, map the
+  field to a numeric type or remove it from the option.
+- On a list or set of `Decimal`, `gt`, `gte`, `lt` and `lte` raise no error.
+  With the default mapping, they compare text without its minus sign, so
+  `gt=Decimal("0.5")` finds a stored `-3`. A sort raises `DatabaseError`. An
+  index that maps the items to a numeric type compares numbers.
 - `startswith` and the other text lookups read the stored text, so
   `startswith=Decimal("1.0")` finds every text that starts with `1`.
 - By default, Elasticsearch gives the items of a list or set of `Decimal` a
@@ -247,13 +270,21 @@ The index is named `articles`, from the database model's `schema_name` option.
 !!! note
     When a custom model written as a plain class defines a `Text` field,
     every lookup on it reads its `.keyword` sub-field, and so does an
-    `order_by` on it. Two exceptions apply: `isnull`, and `any`, `overlap` and
-    `contains` on a list or set of `Decimal`. Give each such field a `keyword`
-    sub-field, as `fields={"keyword": Keyword()}` does. On a `Text` field
-    without one, the lookups that need the sub-field match nothing. A `filter`
-    drops the sort, and `delete_top` raises `DatabaseError`. A custom model
-    that subclasses `ElasticsearchModel` reads each field itself, with the
-    same `Decimal` exception.
+    `order_by` on it. Three exceptions apply:
+
+    - `isnull` reads the field itself.
+    - `any`, `overlap` and `contains` on a list or set of `Decimal` follow the
+      rule at the end of this note.
+    - `gt`, `gte`, `lt`, `lte` and a sort on a `Decimal` field raise
+      `IncorrectUsageError`, with or without the sub-field. Map the field to a
+      numeric type instead of `Text`.
+
+    Give each `Text` field a `keyword` sub-field, as
+    `fields={"keyword": Keyword()}` does. On a `Text` field without one, the
+    lookups that need the sub-field match nothing. A `filter` drops the sort,
+    and `delete_top` raises `DatabaseError`. A custom model that subclasses
+    `ElasticsearchModel` reads each field itself, with the same two `Decimal`
+    exceptions.
 
     On a list or set of `Decimal`, `any`, `overlap` and `contains` read the
     `.keyword` sub-field in both kinds of model. On a `Text`, `MatchOnlyText` or
