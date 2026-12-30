@@ -542,11 +542,12 @@ Call it inside a test:
 --8<-- "reference/testing/conformance/002/domain.py:test"
 ```
 
-??? example "The `Color` type under test"
+??? example "The `Color` type, its converter and its serializer"
 
     ```python
     # fragment
     --8<-- "guides/domain-definition/fields/custom-fields/001/domain.py:type"
+    --8<-- "guides/domain-definition/fields/custom-fields/001/domain.py:serializer"
     ```
 
 For a [shared field type](../fields/defining-fields.md#shared-field-types) that sets

@@ -43,10 +43,12 @@ def parse_color(value: object) -> Color:
 from protean.fields import field
 
 
+# --8<-- [start:serializer]
 def color_to_hex(color: Color) -> str:
     return color.hex
 
 
+# --8<-- [end:serializer]
 class Palette(Aggregate, fact_events=True):
     name: str
     brand: Color = field(converter=parse_color, serializer=color_to_hex)
