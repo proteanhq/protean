@@ -335,7 +335,14 @@ def test_an_aggregate_with_a_late_child_type_builds_an_instance(
 
 @pytest.mark.parametrize("owner", AGGREGATES)
 @pytest.mark.parametrize(
-    "x", [("list[Piece] | None", None), ("Pieces",), ("Piece | None", lambda: field())]
+    "x",
+    [
+        ("list[Piece] | None", None),
+        ("Pieces",),
+        ("Pieces", lambda: field(default_factory=list)),
+        ("list[Piece]", lambda: field(default_factory=list)),
+        ("Piece | None", lambda: field()),
+    ],
 )
 def test_a_late_child_entity_type_in_another_form_raises(owner, x):
     assert init_error(True, owner, *x) == init_error(False, owner, *x)

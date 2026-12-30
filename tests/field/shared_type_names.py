@@ -29,6 +29,8 @@ class Tab(Entity):
     slot_id: str
 
 
+LateInt = int
+
 type Opens = PlainTime
 type Price = Decimal
 type Moment = datetime
