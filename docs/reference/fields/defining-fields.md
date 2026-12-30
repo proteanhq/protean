@@ -290,10 +290,13 @@ A field can use a shared type in these positions:
 A shared type in any other position, such as `list[Email | None]`, raises
 `IncorrectUsageError`.
 
-Declare each shared type before the class that uses it. Under
-`from __future__ import annotations`, a shared type declared after the class
-skips the field reader. Protean then raises `IncorrectUsageError` when
-Pydantic first builds the class, such as at the first instance.
+Declare a shared type that has a `field()` before each class that uses it.
+Under `from __future__ import annotations`, Python also accepts one declared
+after the class. Protean then raises `IncorrectUsageError` at the first instance
+or at `domain.init()`, whichever comes first. A shared type with no `field()`,
+such as `type CustomerId = str`, can come after the class. `domain.init()`
+replaces it with its value and builds the same `FieldSpec` as for one declared
+before the class.
 
 A collection item takes the options of its shared type. The collection field
 takes the options of its own `field()`, so `field(default_factory=list)` on

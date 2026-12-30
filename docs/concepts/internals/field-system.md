@@ -268,8 +268,10 @@ when the class is built. A name local to the function that declares the class
 does not evaluate either, because the class's module does not hold it.
 Protean leaves a bare annotation with such a name to Pydantic, and holds a
 `field()` call with one until `domain.init()`. `domain.init()` resolves each
-name, builds each held `field()` call and rebuilds the class. It raises
-`ConfigurationError` when no class has the name.
+name, builds each held `field()` call and rebuilds the class. When the name
+belongs to a `type` statement with no `field()`, `domain.init()` replaces the
+name with the statement's value and builds the field's `FieldSpec`. It raises
+`ConfigurationError` when nothing defines the name.
 
 ### IDE type checkers and `FieldSpec`
 
