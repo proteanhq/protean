@@ -1,10 +1,9 @@
 # --8<-- [start:full]
 """Chapter 18: The Full Picture
 
-Brings together every concept from the Fidelis ES tutorial into a single,
-complete domain: event-sourced aggregates, fact events, projections,
-projectors, command handlers, event handlers, process managers, and a
-production-ready configuration.
+Combines event-sourced aggregates, fact events, command handlers, event
+handlers, projections, projectors and a process manager in one domain. The
+activity feed projection reads events from both aggregates.
 """
 
 import datetime

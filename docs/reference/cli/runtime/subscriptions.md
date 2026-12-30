@@ -32,10 +32,9 @@ when caught up, the time since the last processed position when lagging. Only
 event-store subscriptions track it today, so every other type shows `-`. A `-`
 means the seconds are unavailable, which is not the same as `0.0` (caught up).
 
-`Consumers` is the number of consumers in the handler's consumer group. Redis
-keeps a consumer from an earlier server run, so the count can grow when the
-server restarts. At startup, the server removes an earlier consumer that has its
-own hostname and process ID and no pending messages.
+`Consumers` is the number of consumers in the handler's consumer group. Redis can
+keep a consumer from an earlier server run, so the count can grow when the
+server restarts.
 
 ### Options
 
