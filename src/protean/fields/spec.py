@@ -2881,8 +2881,8 @@ _BUILT_AT_INIT = "__protean_built_at_init__"
 # the class was created, as a ``(mixin, name)`` pair.
 _LATE_MIXIN_FIELDS = "__protean_late_mixin_fields__"
 
-# The class attribute that maps each ``field()`` taken from a plain mixin, whose
-# annotation did not resolve, to that mixin.
+# The class attribute that maps the name of each ``field()`` taken from a plain mixin to
+# that mixin, when the annotation holds a name that did not resolve.
 _ADOPTED_FROM = "__protean_adopted_from__"
 
 # Class attribute that maps each inherited field that takes only another default on
@@ -4100,7 +4100,7 @@ def _name_shared_type(spec: FieldSpec, use: _SharedUse, value: Any) -> None:
 
 
 class _LateDeclaration(NamedTuple):
-    """What a class body declares for a field whose annotation did not resolve.
+    """What a class body declares for a field whose annotation holds a name that did not resolve.
 
     ``value`` is the class attribute, or ``_UNSET``. ``module_owner`` is the class
     whose module holds the names in ``annotation``: the class itself, or the plain

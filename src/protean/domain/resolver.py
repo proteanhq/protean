@@ -192,8 +192,8 @@ class ElementResolver:
         class. Any other name resolves here, from the defining function, then
         the registered value objects, then the defining module. A name that
         two registered value objects share stays out of the registered set.
-        A field whose shared type is declared after the class gets the spec it
-        gets when the shared type is declared first.
+        A field gets the same spec whether its class comes before or after its
+        shared type, when the shared type holds no ``field()``.
 
         A name that stays unresolved is recorded in
         ``_pending_class_resolutions`` for each field that holds it, and
@@ -367,8 +367,9 @@ class ElementResolver:
         resolves from the defining function, then the registered value
         objects, then the defining module, then the other registered
         elements. A deferred ``field()`` declaration then builds its spec,
-        and the element rebuilds. A field whose shared type is declared after
-        the class gets the spec it gets when the shared type is declared first.
+        and the element rebuilds. A field gets the same spec whether its class
+        comes before or after its shared type, when the shared type holds no
+        ``field()``.
 
         On an aggregate or entity, an annotation that names a child entity
         becomes a ``HasMany`` or ``HasOne`` field, also when Pydantic

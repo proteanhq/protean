@@ -297,12 +297,19 @@ A plain mixin that uses a shared type gives the field its own `field()`. With no
 Declare a shared type that has a `field()` before each class that uses it.
 Under `from __future__ import annotations`, Python also accepts one declared
 after the class. Protean then raises `IncorrectUsageError` at the first instance
-or at `domain.init()`, whichever comes first. A shared type with no `field()`,
-such as `type CustomerId = str`, can come after the class. `domain.init()`
-replaces it with its value and builds the same `FieldSpec` as for one declared
-before the class. Create instances after `domain.init()`. An instance created
-earlier skips the field's checks: a `type Quantity = int` field accepts `True`,
-and a `type Opens = time` field accepts a value with a UTC offset.
+or at `domain.init()`, whichever comes first.
+
+A module can declare a shared type with no `field()`, such as
+`type CustomerId = str`, after an element class that annotates a field with it.
+`domain.init()` replaces the shared type with its value and builds the same
+`FieldSpec` as for one declared before the class. Create instances after
+`domain.init()`. An instance created earlier skips the field's checks: a
+`type Quantity = int` field accepts `True`, and a `type Opens = time` field
+accepts a value with a UTC offset.
+
+An element class can inherit a field from a Pydantic model that is not a Protean
+element. Declare the field's shared type before that model. When the shared type
+comes after the model, `domain.init()` raises `IncorrectUsageError`.
 
 A collection item takes the options of its shared type. The collection field
 takes the options of its own `field()`, so `field(default_factory=list)` on
