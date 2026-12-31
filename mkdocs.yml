@@ -86,7 +86,10 @@ exclude_docs: |
 plugins:
   # Reads docs/adr/.meta.yml, which keeps the ADRs out of the search index.
   - meta
-  - privacy
+  # The theme's script names mermaid.min.js, but every diagram is an SVG.
+  - privacy:
+      assets_exclude:
+        - unpkg.com/mermaid@*
   - search
   - redirects:
       redirect_maps:

@@ -7,7 +7,7 @@ matches the scheme. The build then needs no diagram JavaScript at all.
 
 A diagram is named by the SHA-256 of its source, so an unchanged diagram is
 never redrawn and the rendered files can be committed. Run this after editing
-any ```mermaid block:
+any ```mermaid block in docs/ or docs_src/diagrams/:
 
     python3 tools/diagrams.py            # render what is missing
     python3 tools/diagrams.py --force    # redraw everything
@@ -31,6 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
+SHARED = ROOT / "docs_src" / "diagrams"
 OUT = DOCS / "assets" / "diagrams"
 MMDC = "@mermaid-js/mermaid-cli@11.4.2"
 
@@ -109,9 +110,9 @@ def digest(source: str) -> str:
 
 
 def sources() -> dict[str, str]:
-    """Every distinct diagram in the docs, by its digest."""
+    """Every distinct diagram in the docs and the shared diagrams, by its digest."""
     found: dict[str, str] = {}
-    for md in sorted(DOCS.rglob("*.md")):
+    for md in sorted([*DOCS.rglob("*.md"), *SHARED.rglob("*.md")]):
         for m in FENCE.finditer(md.read_text(encoding="utf-8")):
             indent = m.group("indent")
             body = m.group("body")
@@ -190,7 +191,7 @@ def main() -> int:
     args = ap.parse_args()
 
     found = sources()
-    print(f"{len(found)} distinct diagrams in {DOCS.relative_to(ROOT)}")
+    print(f"{len(found)} distinct diagrams in the docs")
 
     todo = [
         (key, theme)
