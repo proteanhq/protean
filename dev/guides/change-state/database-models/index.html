@@ -5152,19 +5152,26 @@ and <code>CustomerWriteModel</code> on PostgreSQL. The aggregate is not written 
   field of <code>Author</code> names the link <code>author_id</code>, or the name that <code>via</code> sets,
   such as <code>field(via="writer_uuid")</code>.</li>
 <li>A rename of <code>author_id</code> raises <code>IncorrectUsageError</code> when <code>via</code> names the
-  link <code>writer_uuid</code>, unless another field of <code>Author</code> links the child through
-  <code>author_id</code>. When the identifier of <code>Author</code> is <code>code</code>, an annotated field
-  with no <code>via</code> still names the link <code>author_id</code>. A model that uses
-  <code>author_code</code> for that link, in a rename or a typed column, raises
+  link <code>writer_uuid</code>, with two exceptions. When the child declares its own
+  field <code>author_id</code> and stores it under that name, the rename applies to the
+  field. When another field of <code>Author</code> links the child through <code>author_id</code>, the
+  rename applies to that link. When the identifier of <code>Author</code> is <code>code</code>, an
+  annotated field with no <code>via</code> still names the link <code>author_id</code>. A model that
+  uses <code>author_code</code> for that link, in a rename or a typed column, raises
   <code>IncorrectUsageError</code>.</li>
 <li>A model sets the column type of a link under the same name as a rename. When
   an annotated field of <code>Author</code> sets <code>via="writer_uuid"</code>, declare
   <code>writer_uuid = sa.Column(sa.String(40))</code>. A type declared for <code>author_id</code>
-  raises <code>IncorrectUsageError</code>, unless another field of <code>Author</code> links the child
-  through <code>author_id</code>. When the identifier of <code>Author</code> is <code>code</code>, the same rule
-  covers a type declared for <code>author_code</code>. <code>domain.init()</code> and <code>domain.check()</code> raise the error. For
-  a model registered after either one, registration raises it when <code>part_of</code> is
-  a class.</li>
+  raises <code>IncorrectUsageError</code> when the child has no other field or attribute
+  named <code>author_id</code>. When the child stores its own field <code>author_id</code> under that
+  name, or another field of <code>Author</code> links the child through <code>author_id</code>, the
+  type applies to that attribute. When the identifier of <code>Author</code> is <code>code</code>, the
+  same rule covers a type declared for <code>author_code</code>. <code>domain.init()</code> and
+  <code>domain.check()</code> raise the error. For a model registered after either one,
+  registration raises it when <code>part_of</code> is a class.</li>
+<li>When the field <code>author_id</code> of a child is a value object, a type declared for
+  <code>author_id</code> raises no error. The table gets an <code>author_id</code> column that Protean never fills. Declare
+  the type under the name the field stores, such as <code>author_id_city</code>.</li>
 <li>Protean raises <code>IncorrectUsageError</code> when a model renames a field that
   stores no attribute of its own name: a child entity field, the parent object
   of a child entity, or a value object field. Rename the attribute the field stores, such

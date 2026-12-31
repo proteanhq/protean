@@ -4010,7 +4010,10 @@ the other adapters.</p>
 <p>The link to a parent is <code>&lt;parent&gt;_id</code> for any identifier when an annotated
 field of the parent with no <code>via</code> holds the child. When two fields of a parent
 reach one child class through separate links, the domain name of each link is
-its own name, such as <code>lead_id</code> and <code>backup_id</code>.</p>
+its own name, such as <code>lead_id</code> and <code>backup_id</code>. A link that <code>via</code> adds has
+the default domain name <code>&lt;parent&gt;_&lt;identifier&gt;</code>, such as <code>person_id</code>. When the
+child has another field or attribute of that name, the domain name of the link
+is its own name, such as <code>chief_id</code> for <code>via="chief_id"</code>.</p>
 <p>The query layer reads a filter key in three steps:</p>
 <ol>
 <li>When the whole key is a domain name, the lookup is <code>exact</code>.</li>

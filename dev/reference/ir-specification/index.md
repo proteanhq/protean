@@ -276,7 +276,7 @@ The key and the default name of the link to a parent depend on the parent's fiel
 | `items: list[Item]`                           | `order_id`         | `order_id`         |
 | `items: list[Item] = field(via="parent_ref")` | `order_order_code` | `order_order_code` |
 
-The second field stores the link as `parent_ref`, so the model of `Item` records `{"order_order_code": "parent_ref"}`. When several fields hold one child through separate links, the key and the default name of each link are its own name.
+The second field stores the link as `parent_ref`, so the model of `Item` records `{"order_order_code": "parent_ref"}`. When several fields hold one child through separate links, the key and the default name of each link are its own name. The same holds for a `via` link when the child has another field or attribute named `<parent>_<identifier>`, such as its own field `order_order_code`.
 
 ### Method Edges
 

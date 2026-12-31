@@ -1174,7 +1174,7 @@ stored_names() -> dict[str, str]
 
 Return the stored name of each attribute the model stores, keyed by domain name.
 
-A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `via` on the parent's field names it otherwise. The link of a parent's annotated field with no `via` is keyed `<parent>_id`, whatever the parent's identifier is called. A `Reference` that holds more than one link keys each by the link's own name. A `via` link that the child declares as a field is keyed by that field's name. `_version` has no entry.
+A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `via` on the parent's field names it otherwise. The link of a parent's annotated field with no `via` is keyed `<parent>_id`, whatever the parent's identifier is called. A `Reference` that holds more than one link keys each by the link's own name. A `via` link that Protean adds to the child is keyed by its own name when the child has another field, or stores another attribute, under the default name. A `via` link that the child declares as a field is keyed by that field's name. `_version` has no entry.
 
 Source code in `src/protean/port/database.py`
 
@@ -1190,8 +1190,11 @@ def stored_names(cls) -> dict[str, str]:
     the parent's field names it otherwise. The link of a parent's annotated
     field with no `via` is keyed `<parent>_id`, whatever the parent's
     identifier is called. A `Reference` that holds more than one link keys
-    each by the link's own name. A `via` link that the child declares as a
-    field is keyed by that field's name. `_version` has no entry.
+    each by the link's own name. A `via` link that Protean adds to the child
+    is keyed by its own name when the child has another field, or stores
+    another attribute, under the default name. A `via` link that the child
+    declares as a field is keyed by that field's name. `_version` has no
+    entry.
     """
 ```
 

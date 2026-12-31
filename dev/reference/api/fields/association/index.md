@@ -208,7 +208,14 @@ def link_key(self, link: str) -> str:
     # so it does too.
     if self.extra_links or self._annotation_link or link in self._declared_links:
         return link
-    return f"{self.field_name}_{self.linked_attribute}"
+    default = f"{self.field_name}_{self.linked_attribute}"
+    if (
+        self._auto_generated
+        and default != link
+        and self._child_has_attribute(default)
+    ):
+        return link
+    return default
 ```
 
 ### add_extra_link

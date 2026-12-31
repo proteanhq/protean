@@ -6454,7 +6454,9 @@ map, which lists each key with the attribute that holds the link
 </table>
 <p>The second field stores the link as <code>parent_ref</code>, so the model of <code>Item</code> records
 <code>{"order_order_code": "parent_ref"}</code>. When several fields hold one child through
-separate links, the key and the default name of each link are its own name.</p>
+separate links, the key and the default name of each link are its own name. The
+same holds for a <code>via</code> link when the child has another field or attribute named
+<code>&lt;parent&gt;_&lt;identifier&gt;</code>, such as its own field <code>order_order_code</code>.</p>
 <h3 id="method-edges">Method Edges</h3>
 <p>Elements that own methods can carry a <code>method_edges</code> map (added in v0.2.0),
 keyed by method name. It records two behavioral edges the builder derives by

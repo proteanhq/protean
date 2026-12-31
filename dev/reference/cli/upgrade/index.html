@@ -6230,13 +6230,21 @@ same run leaves the field out.</p>
   command cannot read <code>indexes</code>. The indexes of each project class that extends the
   child count too. This rule excludes a link field with the name that a
   query gives the link. That is the link's own name when the new field has no
-  <code>via=</code>, or when another field of the parent holds the same child. Otherwise it is
+  <code>via=</code>, when another field of the parent holds the same child, or when the child
+  has another field or attribute named <code>&lt;parent&gt;_&lt;identifier&gt;</code>. Otherwise it is
   the parent's class name in snake case, followed by the parent's identifier, such
   as <code>book_isbn</code>. An index of a class that extends the child still counts when a
   query gives each link of that class to the parent another name. When no field of
   the parent holds that class, its link has the name with the identifier. This rule
   does not count a field of the parent that stands in an <code>if</code> block, takes its value
-  from another name or names a class that the command cannot find.</li>
+  from another name or names a class that the command cannot find. It also does not
+  count the attributes of a value object whose class the command cannot find.
+  A field of the child counts only when it stands directly in the class body, outside
+  a block such as <code>if</code>. When a class declares a name that it also inherits, only its own
+  declaration counts. A name in <code>referenced_as</code> counts only when it is a string
+  literal on a <code>Reference</code>. The command moves the <code>referenced_as</code> of a field function to
+  a database model, so that name is no attribute of the child. The attributes of a value
+  object count only when a <code>ValueObject</code> field or an annotation names its class.</li>
 <li>A statement that the rewrite keeps, such as a method, has the name of the link, the
   name of the parent object or the name that a query gives the link. The command
   checks the body of the child and of each project class that the child extends.</li>
@@ -6245,7 +6253,8 @@ same run leaves the field out.</p>
   does not settle whether it does.</li>
 <li>The source does not settle the parent's identifier, and a name in one of these class
   bodies starts with the parent's class name in snake case, followed by <code>_</code>. The name
-  of the link itself does not count.</li>
+  of the link itself does not count. The name of a field does not count when the field
+  stands directly in the class body. The name of a field in a block such as <code>if</code> counts.</li>
 <li>Another statement of the class body reads the name of the <code>Reference</code>, as
   <code>alias = buyer</code> does.</li>
 <li>The target's identifier is a <code>field()</code> or an <code>auto()</code> with an annotation other than

@@ -3402,7 +3402,9 @@ per link name. A field with no <code>via</code> keeps the default link, such as
 <code>order_id</code>, and each other field names its link with <code>via</code>. Two fields that use
 the same link raise <code>IncorrectUsageError</code>. When a child holds more than one
 link, a query names each link by its own name, such as <code>lead_id</code> and
-<code>backup_id</code>.</p>
+<code>backup_id</code>. A query names any other link that <code>via</code> adds
+<code>&lt;parent&gt;_&lt;identifier&gt;</code>, such as <code>order_id</code>. When the child has another field or
+attribute of that name, a query names the link by its own name.</p>
 <p>With <code>posts: list[Post] = field(default_factory=list, via="writer_uuid")</code>,
 Protean adds <code>writer_uuid</code> to <code>Post</code>. If <code>Post</code> declares it too, Protean raises
 <code>IncorrectUsageError</code>.</p>
