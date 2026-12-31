@@ -989,6 +989,7 @@ class TestATypeStatementBesideAFieldFunction:
             InCall,
             Box[QuotedItems],
             QuotedItems | Unknowns,
+            Box[Broken] | QuotedItems,
             "QuotedTree",
             QuotedTree,
         ],
@@ -1005,6 +1006,7 @@ class TestATypeStatementBesideAFieldFunction:
             "callable-argument",
             "generic-argument",
             "beside-an-unknown-name",
+            "beside-a-value-that-raises",
             "quoted-cycle",
             "cycle",
         ],
@@ -1081,6 +1083,18 @@ class TestATypeStatementBesideAFieldFunction:
     @pytest.mark.parametrize("kind", CHECKED_KINDS)
     def test_statement_that_passes(self, kind, in_mixin, annotation):
         holder = _declare_beside(kind, annotation, in_mixin=in_mixin)
+
+        assert holder.__name__ == "Holder"
+
+    # A plain mixin has no passing case: Pydantic raises on both annotations there.
+    @pytest.mark.parametrize(
+        "annotation",
+        [Box[Broken], list[ClassVar[QuotedItems]]],
+        ids=["value-that-raises", "inside-a-class-variable"],
+    )
+    @pytest.mark.parametrize("kind", CHECKED_KINDS)
+    def test_statement_that_passes_on_the_element(self, kind, annotation):
+        holder = _declare_beside(kind, annotation, in_mixin=False)
 
         assert holder.__name__ == "Holder"
 
