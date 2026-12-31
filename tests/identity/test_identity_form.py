@@ -809,6 +809,26 @@ class TestLookupsByTheIdOnAnIntegerDomain:
                 read("legacy-1")
             assert set(exc.value.messages) == {"id"}
 
+    def test_a_cached_view_misses_an_entry_stored_under_leading_zeros(self, domain):
+        cache = domain.cache_for(CachedView)
+        key = cache.key_for(CachedView, "007")
+        cache._adapter.put(key, {"id": "007", "label": "A"}, None)
+        view = domain.view_for(CachedView)
+
+        assert cache.get(key).id == 7
+        assert view.exists("007") is False
+        with pytest.raises(ObjectNotFoundError):
+            view.get("007")
+
+    def test_a_cached_entry_with_a_text_id_raises_on_load(self, domain):
+        cache = domain.cache_for(CachedView)
+        key = cache.key_for(CachedView, "legacy-1")
+        cache._adapter.put(key, {"id": "legacy-1", "label": "A"}, None)
+
+        with pytest.raises(ValidationError) as exc:
+            cache.get(key)
+        assert set(exc.value.messages) == {"id"}
+
     @pytest.mark.parametrize("link", ["42", 42])
     def test_a_link_finds_its_target(self, domain, query, link):
         repo = domain.repository_for(Delivery)
