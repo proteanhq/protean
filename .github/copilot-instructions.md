@@ -37,7 +37,8 @@ config or examples live in `.github/instructions/`.
   same release as its deprecation. Before 1.0, a break with a migration-guide
   entry needs no deprecation path where ADR-0004 Section 6 allows it.
 - Flag a `.changed` or `.removed` changelog fragment, or one marked breaking, with
-  no matching entry in the migration guide.
+  no matching entry in the migration guide. From 0.19 on, each entry is a file in
+  `changes/migration/v0-NN/`, and the page holds only markers for them.
 
 ## What not to flag
 

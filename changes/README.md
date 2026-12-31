@@ -49,35 +49,80 @@ as a heading or as a row id.
 
 ### The migration guide entry
 
-A break gets one row in the change table of that release's migration guide.
-The row has three cells:
+From 0.19 on, each entry of a migration guide is a file of its own in
+`changes/migration/v0-NN/`. The docs build puts the entries on the page
+`docs/guides/migration/v0-NN.md`. Add a file, and leave the page as it is, so
+two pull requests that add entries do not conflict. The files stay in the repo
+after the release.
 
-- What changed, in bold, with the row anchor as an attribute-list id.
+The file name is the anchor that the entry publishes, and the anchor is the
+fragment's `**Migration:**` link target.
+
+A break gets one row in a change table. A row in a file named
+`a-choice-of-another-type-raises.md` looks like this:
+
+```markdown
+---
+table: fields
+---
+**A choice of another type raises**
+
+A choice of another type raises `IncorrectUsageError` when Protean creates the class.
+
+---fix---
+
+Give each choice the field's type.
+The [`choices` reference](../../reference/fields/arguments.md#choices) explains the type check.
+```
+
+The row has three parts:
+
+- What changed, in bold.
 - The error or symptom a user sees after upgrading, and nothing else.
 - The fix, with a link to the reference page for current behaviour.
 
+Put an empty line after the bold text, and the line `---fix---` before the fix.
+Each part is one paragraph. Write one sentence per line. The build joins the
+lines of each part into one table cell. Write a `|` as `&#124;`, inside a `<code>` tag when it is code.
+
+A break gets a `##` section instead of a row only when the user runs steps
+against existing state, such as converting a column or backfilling data. The
+section states the change and the steps. A section in a file named
+`convert-the-price-column.md` looks like this:
+
 ```markdown
-| **Choices must match the field's type**{#choices-must-match-the-fields-type} | A choice of another type raises `IncorrectUsageError` when Protean creates the class. | Give each choice the field's type. The [`choices` reference](../../reference/fields/arguments.md#choices) explains the type check. |
+---
+section: true
+checklist: migrate-data
+---
+## Convert the price column
+
+A `Decimal` field gets a `NUMERIC` column. Run these statements before you deploy.
 ```
 
-In an anchor that holds `__`, write each underscore as `\_`, as in
-`{#the-port-modules-and-proteaninfra-declare-\_\_all\_\_}`. python-markdown
-otherwise reads `__` as bold markup and drops the id.
+The file name of a section is the anchor of its heading. A heading that holds
+HTML declares its anchor, as in `## Heading {#anchor}`.
 
-The row anchor is the fragment's `**Migration:**` link target. A break gets a
-`##` section instead of a row only when the user runs steps against existing
-state, such as converting a column or backfilling data. In that case, link the
-section's heading anchor. The section states the change and the steps.
+| Field | Value |
+| --- | --- |
+| `table` | The table of a row: `persistence`, `ir-and-schemas`, `cli`, `domain-model`, `fields`, `server`, `testing` or `adapter-authors`. |
+| `section` | `true` for a section. |
+| `checklist` | The step of the upgrade checklist that links the entry. The 0.19 guide has `migrate-data`. |
+| `checklist_text` | The text of the checklist link, when it differs from the title of the entry. |
+| `order` | A number that places the entry on the page. Leave it out of a new entry. An entry with no `order` follows the ordered ones. |
+
+Write links relative to `docs/guides/migration/`. To read the built page, run
+`uv run python hooks/migration_guide.py docs/guides/migration/v0-19.md`. A test
+failure in the guide names a line of that output.
 
 Current behaviour, such as an edge case or an interaction with another feature,
 goes on the reference page that owns the topic. When the page does not state it
 yet, add it in the same PR. The fix cell or the section links that page. A change
 that leaves no current behaviour to document, such as a removal, needs no link.
 
-These rules cover every new row and section in the 0.19 guide and in every later
-guide.
+These rules cover every new entry in the 0.19 guide and in every later guide.
 
-The 0.18 guide has no change table. A break in a later 0.18.x release gets a
+The 0.18 guide has no change table and no entry files. A break in a later 0.18.x release gets a
 `###` section in `v0-18.md`, under that release's `## Changes in 0.18.x` heading,
 even when the user runs no steps against existing state. The section states the
 change and the steps, and links the reference page for current behaviour.

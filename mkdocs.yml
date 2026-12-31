@@ -82,6 +82,9 @@ hooks:
   - hooks/diagrams.py
   - hooks/docstring_params.py
 
+watch:
+  - changes/migration
+
 exclude_docs: |
   adr/TEMPLATE.md
 

@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from hooks.migration_guide import (
+    ENTRIES,
     GUIDES,
     MigrationEntryError,
     assemble,
+    on_page_markdown,
+    unfenced_lines,
 )
 from tests.docs.support import load_mkdocs_config
 from tests.support.anchors import anchors
@@ -61,6 +66,9 @@ checklist: migrate-data
 
 Run the steps.
 """
+
+# The `##` headings each guide keeps on its page.
+HAND_WRITTEN = {"## Upgrade checklist", "## Changes", "## For adapter authors"}
 
 
 @pytest.fixture
@@ -236,3 +244,56 @@ class TestRefusedEntries:
 class TestTheDocsBuild:
     def test_the_hook_runs_before_the_other_hooks(self):
         assert load_mkdocs_config()["hooks"][0] == "hooks/migration_guide.py"
+
+    def test_the_hook_fills_a_migration_guide_only(self):
+        guide = GUIDES / "v0-19.md"
+        source = guide.read_text(encoding="utf-8")
+
+        def built(path: Path) -> str:
+            page = SimpleNamespace(file=SimpleNamespace(abs_src_path=str(path)))
+            return on_page_markdown(source, page, None, None)
+
+        assert built(guide) == assemble(guide) != source
+        assert built(GUIDES.parent / "v0-19.md") == source
+
+    def test_the_hook_fills_a_guide_reached_through_a_symlink(self, tmp_path):
+        guide = GUIDES / "v0-19.md"
+        (tmp_path / "docs").symlink_to(GUIDES.parents[1])
+        path = tmp_path / "docs" / "guides" / "migration" / "v0-19.md"
+        page = SimpleNamespace(file=SimpleNamespace(abs_src_path=str(path)))
+
+        built = on_page_markdown(guide.read_text(encoding="utf-8"), page, None, None)
+
+        assert built == assemble(guide)
+
+
+def _guides_with_entries() -> list[str]:
+    return sorted(folder.name for folder in ENTRIES.iterdir() if folder.is_dir())
+
+
+class TestTheGuidesUseEntryFiles:
+    def test_the_0_19_guide_has_entries(self):
+        assert "v0-19" in _guides_with_entries()
+
+    @pytest.mark.parametrize("guide", _guides_with_entries())
+    def test_the_page_holds_no_entry(self, guide):
+        """A row or a section written on the page conflicts with other pull requests."""
+        lines = unfenced_lines((GUIDES / f"{guide}.md").read_text(encoding="utf-8"))
+
+        rows = [line for line in lines if re.match(r"\|.*\{\s*#", line)]
+        sections = {line for line in lines if line.startswith("## ")} - HAND_WRITTEN
+        assert not rows, "move each row to a file in changes/migration/"
+        assert not sections, "move each section to a file in changes/migration/"
+
+    @pytest.mark.parametrize("guide", _guides_with_entries())
+    def test_each_table_on_the_page_holds_only_its_marker(self, guide):
+        page = (GUIDES / f"{guide}.md").read_text(encoding="utf-8")
+
+        markers = re.findall(r"<!-- migration-table: .+ -->", page)
+        alone = re.findall(
+            r"^\| --- \| --- \| --- \|\n(<!-- migration-table: .+ -->)(?=\n\n|\n?\Z)",
+            page,
+            re.MULTILINE,
+        )
+        assert markers
+        assert alone == markers
