@@ -147,9 +147,10 @@ class BaseDatabaseModel(Element, OptionsMixin):
         annotated field with no ``via`` is keyed ``<parent>_id``, whatever the
         parent's identifier is called. A ``Reference`` that holds more than one
         link keys each by the link's own name. A ``via`` link that Protean adds
-        to the child is keyed by its own name when another attribute of the
-        child has the default name. A ``via`` link that the child declares as a
-        field is keyed by that field's name. ``_version`` has no entry.
+        to the child is keyed by its own name when the child has another field,
+        or stores another attribute, under the default name. A ``via`` link that
+        the child declares as a field is keyed by that field's name.
+        ``_version`` has no entry.
         Each value is the rename the model declares in its adapter's form,
         else the attribute name. The method opens no connection.
 
@@ -859,8 +860,9 @@ def _refuse_replaced_link_renames(
     """Refuse a rename of a link that ``domain.init()`` gave another domain name.
 
     A ``Reference`` that holds more than one link gives each its own name as
-    the domain name. So does one whose link has a ``via`` name, when another
-    attribute of the child has the default name of the link.
+    the domain name. So does one whose link has a ``via`` name, when the child
+    has another field, or stores another attribute, under the default name of
+    the link.
 
     Raises:
         IncorrectUsageError: A key of ``renames`` is no domain name any more.

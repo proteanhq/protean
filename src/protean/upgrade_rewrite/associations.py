@@ -701,9 +701,9 @@ class Links:
 
         That is the link's own name when the field states no ``via``, when
         another listed field of ``owner`` holds the same child, or when the child
-        has another attribute named ``<parent>_<identifier>``. It is
-        ``<parent>_<identifier>`` otherwise. The name is ``None`` when the source
-        does not settle it.
+        has another field, or stores another attribute, named
+        ``<parent>_<identifier>``. It is ``<parent>_<identifier>`` otherwise. The
+        name is ``None`` when the source does not settle it.
         """
         if self._takes_default_link(association) or self._shares_child(
             association, owner
@@ -717,7 +717,7 @@ class Links:
     def _child_has(self, association: Association, owner: ClassRef, name: str) -> bool:
         """Return whether the child has a field, or stores an attribute, named ``name``.
 
-        Two declarations do not count, because the new form replaces them: a
+        These declarations do not count, because the new form replaces them: a
         ``Reference`` to ``owner``, and a link that a base class declares. A class
         does not inherit the link that Protean adds to its base class.
         """

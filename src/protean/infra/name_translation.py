@@ -5,9 +5,10 @@ such as ``order_id``, and a value object's attribute by a path, such as
 ``ship__city``. The link of a parent's annotated field with no ``via`` goes by
 ``<parent>_id``, whatever the parent's identifier is called. When a
 ``Reference`` holds more than one link, each goes by its own name. A ``via``
-link that Protean adds goes by its own name when another attribute of the child
-has the default name. A ``via`` link that the child declares as a field goes by
-that field's name. A DAO class receives stored names only.
+link that Protean adds goes by its own name when the child has another field, or
+stores another attribute, under the default name. A ``via`` link that the child
+declares as a field goes by that field's name. A DAO class receives stored names
+only.
 """
 
 from __future__ import annotations
