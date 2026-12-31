@@ -628,7 +628,7 @@ def _field_parts(cls: type, *, inherited: bool) -> list[Any]:
     """Return each object that holds the state of a field of *cls*.
 
     Resolution changes the field object, the ``FieldSpec`` behind it, and the
-    descriptor of a ``List``, ``Dict`` or ``ValueObjectList`` value. With
+    field that its ``content_type`` holds. With
     ``inherited`` off, only the containers in the namespace of *cls* count.
     """
     parts: list[Any] = []

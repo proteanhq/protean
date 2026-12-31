@@ -281,8 +281,89 @@ class TestValueObjects:
     def test_a_use_that_is_no_call_takes_the_alias(self, tmp_path):
         result = _shop(tmp_path, "value_object_unused.py", use="KIND = ValueObject")
 
+        reason = result.left("KIND = ValueObject")
+        assert "reads the removed `ValueObject` field without calling it" in reason
+        assert result.exit_code == 1
         assert result.has("KIND = ValueObjectField")
         assert result.has("from protean.fields import ValueObject as ValueObjectField")
+
+    @pytest.mark.parametrize(
+        ("imported", "use"),
+        [
+            ("from protean import fields", "KIND = fields.ValueObject"),
+            ("from protean.fields import ValueObject as VO", "KIND = {'a': VO}"),
+        ],
+    )
+    def test_a_use_that_is_no_call_is_listed_with_no_value_object_class(
+        self, tmp_path, imported, use
+    ):
+        text = f"{imported}\n\n{use}\n"
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert set(result.at(use)) == {"OLD_FIELD_FUNCTION"}
+        assert result.exit_code == 1
+        assert result.after["shop.py"] == text
+
+    def test_the_base_named_without_a_call_is_not_listed(self, tmp_path):
+        text = "from protean import ValueObject\n\nKIND = ValueObject\n"
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.findings == []
+        assert result.exit_code == 0
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "from protean import *\nfrom protean.fields import *\n\nKIND = ValueObject\n",
+            "from protean.fields import *\nfrom protean import *\n\nKIND = ValueObject\n",
+            "from protean.fields import *\n\n\nclass Money(ValueObject):\n    pass\n",
+        ],
+    )
+    def test_a_name_that_can_be_the_base_is_not_listed(self, tmp_path, text):
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.findings == []
+        assert result.exit_code == 0
+
+    def test_a_field_star_import_alone_is_listed(self, tmp_path):
+        text = "from protean.fields import *\n\nKIND = ValueObject\n"
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert "OLD_FIELD_FUNCTION" in result.at("KIND = ValueObject")
+        assert result.exit_code == 1
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            "ValueObjectList(content_type=ValueObject(Address))",
+            "ValueObjectList(ValueObject(value_object_cls=Address), required=True)",
+        ],
+    )
+    def test_a_value_object_list_is_listed_as_left(self, tmp_path, call):
+        text = _case("value_object_import.py", imported="", home=f"a = {call}")
+        imports = "from protean.fields import ValueObject, ValueObjectList\n"
+
+        result = _run(tmp_path, {"shop.py": imports + text}, STRING)
+
+        reason = result.at(f"a = {call}")["OLD_FIELD_FUNCTION"]
+        assert reason.startswith("Left unchanged: `ValueObjectList` no longer holds")
+        assert "`list[Address] = field(default_factory=list)`" in reason
+        assert result.exit_code == 1
+
+    def test_a_value_object_list_of_plain_values_is_not_listed(self, tmp_path):
+        text = _case(
+            "value_object_import.py",
+            imported="from protean.fields import ValueObjectList",
+            home="a = ValueObjectList(content_type=str)",
+        )
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.exit_code == 0
+        assert result.has("a = ValueObjectList(content_type=str)")
 
     @pytest.mark.parametrize(
         ("imported", "call"),

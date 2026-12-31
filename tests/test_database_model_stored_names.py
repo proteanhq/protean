@@ -1,6 +1,7 @@
 """`stored_names()` on a database model, and the checks registration runs on its renames."""
 
 from collections.abc import Iterator
+from typing import Optional
 
 import pytest
 import sqlalchemy as sa
@@ -86,6 +87,7 @@ class TestTheDefaultMap:
 
         _register_order(test_domain)
         test_domain.register(OrderModel)
+        test_domain.init(traverse=False)
 
         names = OrderModel.stored_names()
         assert names["shipping_address__city"] == "shipping_address_city"
@@ -248,6 +250,7 @@ class TestRenameForms:
         _register_order(test_domain)
         test_domain.register(OrderModel)
         test_domain.register(OrderItemModel)
+        test_domain.init(traverse=False)
 
         assert OrderModel.stored_names()["shipping_address__city"] == "town"
         assert OrderItemModel.stored_names()["order_id"] == "order_ref"
@@ -262,6 +265,7 @@ class TestRenameForms:
         _register_order(test_domain)
         test_domain.register(OrderModel)
         test_domain.register(OrderItemModel)
+        test_domain.init(traverse=False)
 
         assert OrderModel.stored_names()["shipping_address__city"] == "town"
         assert OrderItemModel.stored_names()["order_id"] == "order_ref"
@@ -360,19 +364,108 @@ class TestBeforeInit:
             CourierModel.stored_names()
         message = str(exc.value)
         assert "`CourierModel`" in message
-        assert "`drop_address_city`" in message
+        assert "`Courier.drop_address`" in message
         assert "Call `stored_names()` after `domain.init()`" in message
 
-    def test_a_name_no_later_value_object_can_add_is_refused_at_registration(
-        self, fresh_domain
+    @pytest.mark.parametrize(
+        "annotation",
+        ["DropAddress | None", Optional["DropAddress"], "list[DropAddress]"],
+        ids=["quoted", "typing-optional", "quoted-list"],
+    )
+    @pytest.mark.parametrize("options", [{}, {"database_type": "memory"}])
+    def test_the_map_with_no_rename_raises_until_init(
+        self, fresh_domain, annotation, options
     ):
+        Van = type(
+            "Van",
+            (Aggregate,),
+            {"__annotations__": {"drop": annotation}, "__module__": "vans"},
+        )
+
+        class VanModel(DatabaseModel, part_of=Van, **options):
+            pass
+
+        for element in (Van, DropAddress, VanModel):
+            fresh_domain.register(element)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            VanModel.stored_names()
+        assert str(exc.value) == (
+            "Database Model `VanModel` stores `Van.drop`, whose annotation names a "
+            "class that `domain.init()` resolves. Call `stored_names()` after "
+            "`domain.init()`."
+        )
+
+        fresh_domain.init(traverse=False)
+        expected = (
+            {"id": "id", "drop": "drop"}
+            if annotation == "list[DropAddress]"
+            else {"id": "id", "drop__city": "drop_city"}
+        )
+        assert VanModel.stored_names() == expected
+
+    def test_an_unknown_name_waits_for_init_and_is_refused_there(self, fresh_domain):
         class CourierModel(DatabaseModel, part_of=Courier, database_type="memory"):
             nickname = "nick"
 
         fresh_domain.register(Courier)
+        fresh_domain.register(DropAddress)
+        fresh_domain.register(CourierModel)
 
         with pytest.raises(IncorrectUsageError, match="nickname"):
-            fresh_domain.register(CourierModel)
+            fresh_domain.init(traverse=False)
+
+    def test_an_unknown_name_beside_a_known_value_object_is_refused_at_registration(
+        self, fresh_domain
+    ):
+        class ShopModel(DatabaseModel, part_of=Shop, database_type="memory"):
+            nickname = "nick"
+
+        fresh_domain.register(Shop)
+
+        with pytest.raises(IncorrectUsageError, match="nickname"):
+            fresh_domain.register(ShopModel)
+
+    def test_a_rename_under_typing_optional_is_read_at_init(self, fresh_domain):
+        # Python resolves the name at once in a class body of this module.
+        Van = type(
+            "Van",
+            (Aggregate,),
+            {
+                "__annotations__": {"drop": Optional["DropAddress"]},
+                "__module__": "vans",
+                "drop": None,
+            },
+        )
+
+        class VanModel(DatabaseModel, part_of=Van, database_type="memory"):
+            drop_city = "town"
+
+        fresh_domain.register(Van)
+        fresh_domain.register(VanModel)
+        fresh_domain.register(DropAddress)
+        fresh_domain.init(traverse=False)
+
+        assert VanModel.stored_names() == {"id": "id", "drop__city": "town"}
+
+    def test_a_referenced_as_name_of_a_later_value_object_waits_for_init(
+        self, fresh_domain
+    ):
+        class Van(Aggregate):
+            drop: "Depot | None" = None
+
+        class Depot(ValueObject):
+            zip = String(max_length=10, referenced_as="postal")
+
+        class VanModel(DatabaseModel, part_of=Van, database_type="sqlite"):
+            postal = sa.Column(sa.String(10))
+
+        fresh_domain.register(Van)
+        fresh_domain.register(VanModel)
+        fresh_domain.register(Depot)
+        fresh_domain.init(traverse=False)
+
+        assert VanModel.stored_names() == {"id": "id", "drop__zip": "postal"}
 
     def test_a_name_the_value_object_does_not_have_is_refused_at_init(
         self, fresh_domain
@@ -1059,8 +1152,7 @@ class TestALinkThatInitAdds:
             model.stored_names()
         assert str(exc.value) == (
             "Database Model `WorkerModel` renames `lead_id`, which `Worker` does "
-            "not have. `domain.init()` adds the links of a child entity and the "
-            "attributes of a value object named by a string. Call "
+            "not have. `domain.init()` adds the links of a child entity. Call "
             "`stored_names()` after `domain.init()`."
         )
 

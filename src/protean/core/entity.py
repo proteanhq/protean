@@ -1146,7 +1146,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         # Pydantic's ``__init__`` rejects ``Reference`` link fields
         # (``order_id``) under ``extra="forbid"``. ``_write_shadow_values`` sets them.
         # ``_split_init_values`` takes them out of ``kwargs`` before Pydantic
-        # init, with the association and value object descriptor values.
+        # init, with the association values.
         values = _split_init_values(
             kwargs,
             _shadow_field_names(entity_cls),

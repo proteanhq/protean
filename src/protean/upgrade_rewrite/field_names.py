@@ -89,7 +89,8 @@ class FieldCall:
 def field_calls(module: ModuleContext) -> list[FieldCall]:
     """Return each call of a ``SUPPORTED`` field in ``module`` that is no argument of a field call.
 
-    A ``ValueObjectFromEntity`` inside a field that is not ``SUPPORTED`` counts too.
+    A ``ValueObjectFromEntity`` or a ``ValueObject`` inside a field that is not
+    ``SUPPORTED`` counts too.
     """
     found: list[FieldCall] = []
 
@@ -101,8 +102,9 @@ def field_calls(module: ModuleContext) -> list[FieldCall]:
                     found.append(_field_call(module, node, kind))
                 else:
                     found.extend(
-                        _field_call(module, inner, "ValueObjectFromEntity")
-                        for inner in entity_projections(module, node)
+                        _field_call(module, inner, held)
+                        for held in ("ValueObjectFromEntity", "ValueObject")
+                        for inner in _calls_of(module, node, held)
                     )
                 return
         for child in ast.iter_child_nodes(node):
@@ -119,12 +121,58 @@ def field_calls(module: ModuleContext) -> list[FieldCall]:
 
 def entity_projections(module: ModuleContext, node: ast.AST) -> list[ast.Call]:
     """Return each ``ValueObjectFromEntity`` call in ``node``."""
+    return _calls_of(module, node, "ValueObjectFromEntity")
+
+
+def _calls_of(module: ModuleContext, node: ast.AST, kind: str) -> list[ast.Call]:
     return [
         inner
         for inner in ast.walk(node)
-        if isinstance(inner, ast.Call)
-        and resolve_field(module, inner.func) == "ValueObjectFromEntity"
+        if isinstance(inner, ast.Call) and resolve_field(module, inner.func) == kind
     ]
+
+
+def value_object_reads(module: ModuleContext) -> list[ast.expr]:
+    """Return each read of the ``ValueObject`` field in ``module`` that ``field_calls`` does not cover.
+
+    A class base is left out, and so is a name that a star import of ``protean``
+    can also give.
+    """
+    found: list[ast.expr] = []
+
+    def visit(node: ast.AST) -> None:
+        if isinstance(node, ast.Call):
+            kind = resolve_field(module, node.func)
+            if kind in SUPPORTED:
+                return
+        if (
+            isinstance(node, (ast.Name, ast.Attribute))
+            and isinstance(node.ctx, ast.Load)
+            and resolve_field(module, node) == "ValueObject"
+        ):
+            if not _may_be_the_base(module, node):
+                found.append(node)
+            return
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    visit(module.source.tree)
+    return found
+
+
+def _may_be_the_base(module: ModuleContext, node: ast.Name | ast.Attribute) -> bool:
+    """Return whether ``node``, which resolves to the ``ValueObject`` field, can be the value object base class."""
+    parent = module.source.parents.get(node)
+    if isinstance(parent, ast.ClassDef) and node in parent.bases:
+        return True
+    return (
+        isinstance(node, ast.Name)
+        and node.id not in module.scope.imported
+        and any(
+            imported_module == "protean" and not level
+            for imported_module, level, _conditional in module.scope.star_imports
+        )
+    )
 
 
 def _field_call(module: ModuleContext, call: ast.Call, kind: str) -> FieldCall:

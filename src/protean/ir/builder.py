@@ -1989,7 +1989,7 @@ class IRBuilder:
     def _collection_origin(self, python_type: Any) -> type | None:
         """Return ``list``, ``set`` or ``dict`` for a field of that collection, else ``None``.
 
-        Bare ``dict``, ``dict[K, V]`` (from ``Dict(value_type=...)``) and
+        Bare ``dict``, ``dict[K, V]`` and
         ``dict | list`` (from an untyped ``Dict()`` field) count as a dict.
         """
         base = self._unwrap_type(python_type)

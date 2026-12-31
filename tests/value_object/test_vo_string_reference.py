@@ -411,6 +411,32 @@ def test_value_object_rebuilds_after_the_value_object_it_embeds(
     assert outer.address.geo == Geo(lng="2")
 
 
+def test_complete_value_object_rebuilds_after_the_value_object_it_embeds(
+    test_domain,
+):
+    class Address(ValueObject):
+        geo: "Geo | None" = None
+
+    class Geo(ValueObject):
+        lat: str | None = None
+
+    class Outer(ValueObject):
+        address: Address | None = None
+
+    assert Outer.__pydantic_complete__
+
+    class Geo(ValueObject):  # noqa: F811
+        lng: str | None = None
+
+    test_domain.register(Geo)
+    test_domain.register(Outer)
+    test_domain.init(traverse=False)
+
+    assert "lng" in str(Outer.model_json_schema())
+    outer = Outer(address=Address(geo=Geo(lng="2")))
+    assert outer.address.geo == Geo(lng="2")
+
+
 def test_value_object_naming_a_rebuilt_value_object_rebuilds_after_it(test_domain):
     class Outer(ValueObject):
         address: "Address | None" = None

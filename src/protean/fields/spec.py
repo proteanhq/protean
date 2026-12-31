@@ -205,7 +205,7 @@ class FieldSpec:
             ``scale``.
         scale: The number of digits after the decimal point of a ``Decimal``.
             It needs a ``precision``.
-        content_type: The item type of a ``List``, or the value type of a ``Dict``.
+        content_type: The item type of a ``List``.
         sanitize: For a string or text field, as on
             [`String`][protean.fields.simple.String].
         auto_now_add: For a date or datetime field: set the value to the current

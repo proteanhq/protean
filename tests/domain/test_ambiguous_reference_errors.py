@@ -150,6 +150,8 @@ def test_value_object_name_on_a_value_object_raises_the_ambiguous_code(test_doma
     message = str(exc.value)
     assert "`Address.geo` has a type annotation that names undefined `Geo`" in message
     assert "`geo.north.Geo`, `geo.south.Geo`" in message
+    assert "Import the class that the annotation names, or rename one class." in message
+    assert "fully qualified name" not in message
 
 
 def test_check_then_init_lists_an_ambiguous_value_object_name_once(test_domain):
@@ -221,9 +223,9 @@ def test_value_object_field_on_an_aggregate_raises_the_ambiguous_code(test_domai
         test_domain.init(traverse=False)
 
     assert exc.value.code == AMBIGUOUS
-    assert "`Store.geo` has a type annotation that names undefined `Geo`" in str(
-        exc.value
-    )
+    message = str(exc.value)
+    assert "`Store.geo` has a type annotation that names undefined `Geo`" in message
+    assert "Import the class that the annotation names, or rename one class." in message
 
 
 def test_value_object_list_on_an_aggregate_raises_the_ambiguous_code(test_domain):

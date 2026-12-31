@@ -552,7 +552,7 @@ class ElementResolver:
         reported. A reference whose name matches more than one registered
         element is also recorded in ``_ambiguous_class_resolutions``.
         """
-        # ``resolve_value_objects`` and ``resolve_element_annotations`` record
+        # ``rebuild_value_objects`` and ``resolve_element_annotations`` record
         # the ambiguous names in annotations.
         self._forget_ambiguities(
             lambda entry: entry[0] not in ("ElementAnnotation", "ValueObjectAnnotation")
@@ -765,10 +765,7 @@ class _NameLookup:
             for records in (domain.registry.aggregates, domain.registry.entities)
             for record in records.values()
         ]
-        # Entities come last in ``associated``, so an entity wins a name that it
-        # shares with an aggregate. An element that refuses the entity refuses
-        # the aggregate too.
-        self.associated = {cls.__name__: cls for cls in associated}
+        self.associated_names = {cls.__name__ for cls in associated}
         self.associated_classes = set(associated)
         self.associated_by_name = _unique_names(associated)
         self.other = _unique_names(
@@ -796,7 +793,7 @@ class _NameLookup:
             return module[name] in self.associated_classes
         if hasattr(builtins, name) or name in self.other:
             return False
-        return name in self.associated
+        return name in self.associated_names
 
     def knows(self, cls: Any, name: str) -> bool:
         """Return whether ``name`` resolves to exactly one object for ``cls``."""

@@ -571,11 +571,6 @@ Protean 0.18 ignored both. It keeps `min_length` and `max_length` on `HasMany`,
 and `validators`, `frozen` and `init` on both. Protean 0.18 ignored these options
 too, and the new field applies them.
 
-`from_dict` names a failure inside the value object by the inner key alone once the
-pass has rewritten a `ValueObject` field. A missing `city` in `address` has the
-key `city`. The old field gives it the key `address.city`. Change each test and each
-caller that reads the old key.
-
 The pass keeps the `default` of a `ValueObject`, and the new field applies it at a
 different time. Protean 0.18 used the default when the code passed or assigned
 `None`, and left an optional field empty when the code omitted the argument. With
@@ -673,6 +668,10 @@ same run leaves the field out.
 - The command cannot [resolve the class name](#value-objects-children-and-references), or
   a quoted name with no import matches more than one class in the domain's folder.
 - A quoted `HasMany`, `HasOne` or `ValueObject` name is a dotted path.
+- A `ValueObjectList` call holds the `ValueObject` call. Write a list annotation, such as
+  `list[Address] = field(default_factory=list)`, by hand.
+- A line reads the `ValueObject` field without calling it, as in `KIND = ValueObject`.
+  Use the value object class in its place.
 - A quoted name is an import alias of a class with another name. Protean looks a
   quoted name up among the class names.
 - `HasMany` or `HasOne` names a class that the source does not declare as an

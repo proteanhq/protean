@@ -13,6 +13,7 @@ def convert_depots(connection: sqlite3.Connection) -> None:
             'UPDATE "order" SET depots = ? WHERE id = ?',
             (json.dumps(pickle.loads(value), default=str), order_id),
         )
+    connection.execute("UPDATE \"order\" SET depots = '[]' WHERE depots IS NULL")
     connection.commit()
 
 

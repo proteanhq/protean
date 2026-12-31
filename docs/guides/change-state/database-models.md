@@ -98,7 +98,7 @@ as `order_id`, when the field of the parent that holds the child has no `via`. A
 child entity field and `_version` have no entry. Call `stored_names()` after
 `domain.init()` for a model of a child entity, because `domain.init()` adds and
 names the links of the child. Call it after `domain.init()` also when `part_of`,
-or a value object field of the target, names its class by a string.
+or a field of the target, names its class by a string.
 
 ---
 

@@ -4,12 +4,10 @@ An aggregate and an entity hold a child entity and no aggregate. A command,
 an event, a value object, a projection, a query and a process manager hold
 neither. A class named directly raises when Python creates the element. A
 quoted name in a field's own type raises once it resolves, when Python creates
-the element or at ``Domain.init()``. A quoted annotation beside a
-``ValueObject(...)`` field is checked when Python creates the element, if the
-whole annotation resolves there. When any part does not resolve,
-``Domain.init()`` checks the annotation, and refuses only a class that is
-registered. On a process manager, ``Domain.init()`` also refuses a class that
-is not registered.
+the element or at ``Domain.init()``. A quoted annotation beside a field function
+is checked when Python creates the element, if the whole annotation resolves
+there. On a process manager, ``Domain.init()`` also refuses a class that is not
+registered.
 """
 
 import sys
@@ -29,7 +27,7 @@ from protean import (
     Query,
     ValueObject,
 )
-from protean.exceptions import IncorrectUsageError
+from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import (
     HasMany,
     HasOne,
@@ -1030,6 +1028,29 @@ class TestQuotedNamesOfLaterClassesAtInit:
 
         assert "Field `first` of `Holder` names the aggregate `Buyer`" in str(exc.value)
 
+    @pytest.mark.parametrize("kind", [*DATA_BASES, "aggregate", "entity"])
+    def test_name_that_two_aggregates_share(self, test_domain, kind):
+        holder = _declare_any(kind, "Buyer | None")
+        _register(test_domain, kind, holder)
+        for module in ("retail", "wholesale"):
+            test_domain.register(_buyer(Aggregate, module))
+
+        _assert_the_shared_name_is_refused(test_domain, kind)
+
+    @pytest.mark.parametrize("kind", list(DATA_BASES))
+    def test_name_that_an_entity_and_an_aggregate_share(self, test_domain, kind):
+        holder = _declare_any(kind, "Buyer | None")
+        _register(test_domain, kind, holder)
+
+        class Store(Aggregate):
+            name: str | None = None
+
+        test_domain.register(Store)
+        test_domain.register(_buyer(Entity, "retail"), part_of=Store)
+        test_domain.register(_buyer(Aggregate, "wholesale"))
+
+        _assert_the_shared_name_is_refused(test_domain, kind)
+
     def test_process_manager_names_an_aggregate_declared_later(self, test_domain):
         class Fulfillment(ProcessManager, stream_categories=["fulfillment"]):
             buyer: "Buyer | None" = None
@@ -1193,6 +1214,35 @@ def _declare_any(kind: str, annotation) -> type:
             "item": None,
         },
     )
+
+
+def _buyer(base: type, module: str) -> type:
+    """Create a class ``Buyer`` in ``module`` with one optional text field."""
+    return type(
+        "Buyer",
+        (base,),
+        {
+            "__module__": module,
+            "__annotations__": {"label": str | None},
+            "label": None,
+        },
+    )
+
+
+def _assert_the_shared_name_is_refused(domain, kind: str) -> None:
+    """Assert that ``init()`` refuses ``Holder.item``, whose name matches two classes."""
+    error, message = (
+        (ConfigurationError, "`Holder.item` has a type annotation that names undefined")
+        if kind == "value object"
+        else (
+            IncorrectUsageError,
+            "Field `item` of `Holder` is annotated `Buyer | None`",
+        )
+    )
+    with pytest.raises(error) as exc:
+        domain.init(traverse=False)
+
+    assert message in str(exc.value)
 
 
 def _register(domain, kind: str, holder: type) -> None:
