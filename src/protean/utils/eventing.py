@@ -253,10 +253,13 @@ class DomainMeta(BaseValueObject):
             of a stored message by the ``type`` header instead.
         kind: ``"EVENT"`` or ``"COMMAND"``. While a subscriber handles a message from
             a broker, the message in context has ``"BROKER_MESSAGE"``.
+            A record of a subscription's read position, failed messages or recovery
+            checkpoint has ``"READ_POSITION"``.
         origin_stream: The stream of the event whose handler issued the command. An
             event raised while that command is handled carries the same value.
-            Otherwise it is ``None``. Use it to find the aggregate whose event led
-            to this message.
+            On a ``"READ_POSITION"`` record, it is the stream category of the
+            subscription. Otherwise it is ``None``. Use it to find the aggregate
+            whose event led to this message.
         stream_category: The stream category of the message, with the domain name,
             such as ``auth::user``.
         version: The version of the message class. A class sets its own version

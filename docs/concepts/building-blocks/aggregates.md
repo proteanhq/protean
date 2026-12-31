@@ -126,6 +126,13 @@ the row of the aggregate, and leaves the rows of its entities. To delete those r
 too, first remove the entities from the aggregate and save it. Then call
 `_dao.delete()`.
 
+These steps delete every row only when the aggregate can lose all its entities and
+has loaded all of them. A rule on the child field, such as required, `min_length` or
+`frozen`, or an invariant that needs a child, rejects the removal. A child list with more rows than its
+[`limit`](#aggregates-have-configurable-entity-limits), at any depth, leaves the
+rows it did not load. In both cases, delete the entity rows directly in the
+database, and then delete the row of the aggregate.
+
 #### Removed entities
 
 Removing a stored entity from a child list marks it for deletion
