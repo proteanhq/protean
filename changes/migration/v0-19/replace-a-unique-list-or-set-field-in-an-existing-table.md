@@ -126,4 +126,14 @@ with the `Membership` aggregate that
 
     On PostgreSQL, write `sa.column("members", sa.ARRAY(sa.String()))` in place of
     `sa.JSON`.
+
+    The block generates the `id` for the default `identity_type`, `string`. With
+    `identity_type = "uuid"`, both `id` columns are UUID columns. Make these changes,
+    so that each `id` is stored in the form the repository looks up:
+
+    - In both tables, write
+      `sa.column("id", protean.adapters.database.sqlalchemy.GUID())` in place of
+      `sa.column("id")`. The generated revision already imports the module.
+    - Write `id=uuid4()` in place of `id=str(uuid4())`.
+    - Write `team_id=str(row.id)` in place of `team_id=row.id`.
 3. Run `protean db upgrade`.

@@ -2395,8 +2395,10 @@ class TestReplaceAUniqueListOrSet(ReplaceSection):
     def _memberships(project) -> list[tuple[str, str, int]]:
         with project.domain() as domain:
             membership_cls = domain.registry.aggregates["domain.Membership"].cls
-            records = domain.repository_for(membership_cls).query.all().items
+            repo = domain.repository_for(membership_cls)
+            records = repo.query.all().items
             assert len({record.id for record in records}) == len(records)
+            assert [repo.get(record.id) for record in records] == records
             stored = sorted(
                 (record.team_id, record.user_id, record._version) for record in records
             )
@@ -2430,6 +2432,45 @@ class TestReplaceAUniqueListOrSet(ReplaceSection):
             ("1", "ana", 0),
             ("1", "ben", 0),
             ("2", "ana", 0),
+        ]
+
+    @pytest.mark.sqlite
+    def test_the_steps_copy_each_member_on_a_uuid_domain(self, tmp_path, monkeypatch):
+        url = f"sqlite:///{tmp_path / 'clubs.db'}"
+        project = make_project(
+            tmp_path,
+            monkeypatch,
+            {"default": {"provider": "sqlite", "database_uri": url}},
+            identity_type="uuid",
+        )
+        project.copy_model(MIGRATION_MODELS / "team_with_memberships.py")
+        team_id = uuid4()
+        execute(
+            url,
+            "CREATE TABLE team (id CHAR(32) NOT NULL PRIMARY KEY, "
+            "name VARCHAR(50) NOT NULL, members JSON UNIQUE, _version INTEGER)",
+            f"""INSERT INTO team VALUES ('{team_id.hex}', 'Red', '["ana", "ben"]', 0)""",
+        )
+        project.run_ok("init")
+        project.run_ok(*self._migrate_command("one record per member"))
+        self._copy_members(project)
+        (revision,) = project.versions()
+        code = revision.read_text(encoding="utf-8")
+        changes = re.findall(
+            r"[Ww]rite\s+`([^`]+)`\s+in\s+place\s+of\s+`((?:sa\.column\(\"id\"|id=|team_id=)[^`]*)`",
+            self._section(),
+        )
+        assert len(changes) == 3
+        for new, old in changes:
+            code, count = re.subn(rf"(?<!\w){re.escape(old)}", new, code)
+            assert count == (2 if old.startswith("sa.column") else 1)
+        revision.write_text(code, encoding="utf-8")
+        project.run_ok("upgrade")
+
+        project.run_ok("check")
+        assert self._memberships(project) == [
+            (str(team_id), "ana", 0),
+            (str(team_id), "ben", 0),
         ]
 
     @pytest.mark.postgresql
