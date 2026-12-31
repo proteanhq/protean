@@ -121,6 +121,7 @@ jobs:
               -e 'support\.snippets|support import snippets' \
               -e 'protean\.dx|dx/pack|"dx" / "pack"' \
               -e '__doc__|"src"|src/protean' \
+              -e 'getsource|getdoc|getcomments' \
               tests | grep -vE '^tests/(docs/|dx/|adapters/)'
             for path in $CHANGED_TESTS; do echo "$path"; done
           } | sort -u > "$RUNNER_TEMP/docs-tests.txt"
