@@ -5,7 +5,7 @@ import inspect
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Mapping
-from functools import reduce
+from functools import partial, reduce
 from operator import or_
 from types import UnionType
 from typing import (
@@ -916,12 +916,9 @@ def _project_resolved_field(
     elif finfo.default is not PydanticUndefined:
         namespace[key] = finfo.default
     elif finfo.default_factory is not None:
-        marker = _copied_marker(value)
         namespace[key] = PydanticField(
             default_factory=finfo.default_factory,
-            # An identity function can return a value of any type.
-            validate_default=True if marker else None,
-            json_schema_extra=marker,
+            json_schema_extra=_copied_marker(value),
         )
 
 
@@ -942,7 +939,7 @@ def _copied_metadata(
     # field carry the converter in the annotation.
     metadata.extend(item for item in finfo.metadata if isinstance(item, Conversion))
     if _copied_marker(value):
-        metadata.append(BeforeValidator(_to_copied_identity_form))
+        metadata.append(BeforeValidator(partial(_to_copied_identity_form, entity_cls)))
     return metadata
 
 

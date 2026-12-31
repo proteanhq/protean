@@ -2667,7 +2667,7 @@ def _drops_reserved_on_replay(entity: BaseEntity, name: str) -> bool:
     )
 
 
-def _as_identity(entity: BaseEntity, name: str, value: Any) -> Any:
+def _as_identity(entity: Element, name: str, value: Any) -> Any:
     """Return *value* in the form the identifier field *name* holds.
 
     A value the field cannot hold returns unchanged.

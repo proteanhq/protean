@@ -103,11 +103,17 @@ Digit text holds the digits 0 to 9, with an optional minus sign in front. `"42"`
 becomes `42`, and `"007"` becomes `7`. Text with a space, a plus sign or an
 underscore raises `ValidationError`.
 
-Under `integer`, the copy of `id` in a fact event follows the same rule.
+Under `integer`, the copy of `id` in a fact event of the domain follows the same
+rule. A fact event that another domain owns keeps the value it is given.
 
 A repository's `get()` converts its argument as the constructor does. Under
 `uuid`, it accepts the object or its text. Under `integer`, it accepts the `int`
-or its digit text. Any other value raises `ValidationError` under both types.
+or its digit text. Any other value except `None` raises `ValidationError` under
+both types.
+
+Under `integer`, an exact, `in` or comparison filter on `id` matches digit text
+and the `int` alike. So does a filter on the link that a `Reference` adds for
+that `id`.
 
 Under `uuid`, compare the identity with a `uuid.UUID`, or compare `str(obj.id)`
 with text. Under `integer`, compare it with an `int`.

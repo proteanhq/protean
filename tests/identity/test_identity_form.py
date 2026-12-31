@@ -1,16 +1,25 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 
 from protean import Aggregate, Entity, Event, Projection, UnitOfWork, apply
+from protean._deprecation import RemovedInProtean020Warning
 from protean.core.value_object import _value_object_from_entity
 from protean.domain import Domain
-from protean.exceptions import InvalidOperationError, ValidationError
-from protean.fields import Auto, String, auto, field
+from protean.exceptions import (
+    DeserializationError,
+    InvalidOperationError,
+    ObjectNotFoundError,
+    ValidationError,
+)
+from protean.fields import Auto, Reference, String, auto, field
 from protean.fields.resolved import identity_value
 from protean.utils import _to_identity_form
+from protean.utils.eventing import Message, MessageEnvelope
+from protean.utils.globals import current_domain
 from protean.utils.reflection import id_field
 
 from .elements import Person
@@ -142,6 +151,19 @@ class ConsignmentView(Projection):
     label: str | None = None
 
 
+class CachedView(Projection, cache="default"):
+    label: str | None = None
+
+
+class Depot(Aggregate, fact_events=True):
+    code: str = field(identifier=True, max_length=50)
+
+
+class Delivery(Aggregate):
+    consignment = Reference(Consignment)
+    depot = Reference(Depot)
+
+
 @contextmanager
 def _domain(identity_type: str, **config: str) -> Iterator[Domain]:
     """Yield an active domain, and close it after so its classes can register again."""
@@ -169,6 +191,12 @@ class TestAddedIdOnAUUIDDomain:
         uuid_domain.register(TextKeyed)
         uuid_domain.register(OldForm)
         uuid_domain.init(traverse=False)
+
+    def test_text_with_a_lone_surrogate_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Person(first_name="J", last_name="D", id="\ud800")
+
+        assert exc.value.messages == {"id": ["'\\ud800' is not a valid UUID"]}
 
     def test_upper_case_uuid_text_gives_the_same_uuid(self):
         provided = uuid4()
@@ -515,6 +543,17 @@ class TestUUIDIdentifierWithChoices:
         test_domain.init(traverse=False)
         return Badge(code=UUID(int=1))
 
+    def test_a_projection_accepts_the_text_of_its_own_id(self, uuid_domain):
+        uuid_domain.register(ConsignmentView)
+        view = ConsignmentView(id=UUID(int=1))
+
+        view.id = str(UUID(int=1))
+
+        assert view.id == UUID(int=1)
+        assert type(view.id) is UUID
+        with pytest.raises(InvalidOperationError):
+            view.id = str(UUID(int=2))
+
     def test_assigning_the_text_of_the_held_value_keeps_the_uuid(self, badge):
         badge.code = str(UUID(int=1))
 
@@ -605,6 +644,13 @@ class TestIdOnAnIntegerDomain:
         assert exc.value.messages == {"id": [message]}
 
     @pytest.mark.parametrize("kind", ORIGINALS + COPIES)
+    def test_text_with_a_lone_surrogate_raises(self, kind):
+        with pytest.raises(ValidationError) as exc:
+            _with_an_id(kind)(id="\ud800")
+
+        assert exc.value.messages == {"id": ["'\\ud800' is not a valid integer"]}
+
+    @pytest.mark.parametrize("kind", ORIGINALS + COPIES)
     def test_text_over_the_digit_limit_of_python_raises(self, kind):
         with pytest.raises(ValidationError) as exc:
             _with_an_id(kind)(id="9" * 5000)
@@ -686,7 +732,171 @@ class TestFunctionStrategyOnAnIntegerDomain:
 
 
 @pytest.mark.no_test_domain
+class TestLookupsByTheIdOnAnIntegerDomain:
+    @pytest.fixture(autouse=True)
+    def domain(self):
+        with _domain("integer") as domain:
+            for cls in (
+                Consignment,
+                Parcel,
+                ConsignmentView,
+                CachedView,
+                Depot,
+                Delivery,
+            ):
+                domain.register(cls)
+            domain.init(traverse=False)
+            yield domain
+
+    @pytest.fixture
+    def query(self, domain):
+        repo = domain.repository_for(Consignment)
+        for number in (7, 42):
+            repo.add(Consignment(id=number, label=f"C{number}"))
+        return repo.query
+
+    @pytest.mark.parametrize(
+        ("criteria", "ids"),
+        [
+            ({"id": "42"}, [42]),
+            ({"id": "007"}, [7]),
+            ({"id": 42}, [42]),
+            ({"id__in": ["42", 7]}, [7, 42]),
+            ({"id__in": ("42",)}, [42]),
+            ({"id__gt": "7"}, [42]),
+            ({"id__gte": "7"}, [7, 42]),
+            ({"id__lt": "42"}, [7]),
+            ({"id__lte": "42"}, [7, 42]),
+            ({"id": "legacy-1"}, []),
+            ({"id__in": ["legacy-1", "42"]}, [42]),
+        ],
+    )
+    def test_filter_reads_digit_text_as_the_int(self, query, criteria, ids):
+        found = query.filter(**criteria).order_by("id").all().items
+
+        assert [consignment.id for consignment in found] == ids
+
+    def test_exclude_reads_digit_text_as_the_int(self, query):
+        assert [c.id for c in query.exclude(id="42").all().items] == [7]
+
+    def test_find_by_reads_digit_text_as_the_int(self, domain, query):
+        assert domain.repository_for(Consignment).find_by(id="42").label == "C42"
+
+    def test_a_filtered_delete_reads_digit_text_as_the_int(self, query):
+        assert query.filter(id="42").delete() == 1
+        assert [c.id for c in query.all().items] == [7]
+
+    def test_a_view_finds_a_record_by_digit_text(self, domain):
+        domain.repository_for(ConsignmentView).add(ConsignmentView(id=42, label="A"))
+
+        assert domain.view_for(ConsignmentView).find_by(id="42").label == "A"
+
+    def test_a_cached_view_gets_a_record_by_digit_text(self, domain):
+        domain.cache_for(CachedView).add(CachedView(id=7, label="A"))
+        view = domain.view_for(CachedView)
+
+        for identifier in (7, "7", "007"):
+            assert view.get(identifier).label == "A"
+            assert view.exists(identifier) is True
+        with pytest.raises(ObjectNotFoundError):
+            view.get("8")
+
+    def test_a_cached_view_refuses_text_that_is_no_integer(self, domain):
+        view = domain.view_for(CachedView)
+
+        for read in (view.get, view.exists):
+            with pytest.raises(ValidationError) as exc:
+                read("legacy-1")
+            assert set(exc.value.messages) == {"id"}
+
+    @pytest.mark.parametrize("link", ["42", 42])
+    def test_a_link_finds_its_target(self, domain, query, link):
+        repo = domain.repository_for(Delivery)
+        repo.add(Delivery(id=1, consignment_id=link))
+
+        assert Delivery(id=2, consignment_id=link).consignment.label == "C42"
+        assert repo.get(1).consignment.label == "C42"
+        for value in ("42", 42):
+            [found] = repo.query.filter(consignment_id=value).all().items
+            assert found.id == 1
+
+    def test_an_update_stores_a_text_link_as_the_int(self, domain):
+        repo = domain.repository_for(Delivery)
+        repo.add(Delivery(id=1, consignment_id=7))
+
+        with pytest.warns(RemovedInProtean020Warning):
+            repo.query.filter(id="1").update(consignment_id="42")
+
+        [found] = repo.query.filter(consignment_id=42).all().items
+        assert found.id == 1
+        assert found.consignment_id == 42
+
+    def test_a_link_to_a_declared_text_identifier_keeps_digit_text(self, domain):
+        domain.repository_for(Depot).add(Depot(code="007"))
+        repo = domain.repository_for(Delivery)
+        repo.add(Delivery(id=1, depot_code="007"))
+
+        [found] = repo.query.filter(depot_code="007").all().items
+        assert found.depot_code == "007"
+        assert found.depot.code == "007"
+
+    def test_a_declared_text_identifier_keeps_its_value_in_a_fact_event(self, domain):
+        domain.repository_for(Depot).add(Depot(code="abc"))
+
+        [message] = domain.event_store.read("test::depot-fact-abc")
+        assert message.to_domain_object().code == "abc"
+
+    def test_a_projection_accepts_the_text_of_its_own_id(self):
+        view = ConsignmentView(id=42)
+
+        view.id = "42"
+
+        assert type(view.id) is int
+        assert view.id == 42
+        for other in ("43", "legacy-1"):
+            with pytest.raises(InvalidOperationError):
+                view.id = other
+
+
+@pytest.mark.no_test_domain
 class TestCopiesOfTheIdOnOtherDomains:
+    def _stored_text_fact(self, writer: Domain) -> dict[str, Any]:
+        """Return the stored form of a fact event whose ids are text."""
+        writer.repository_for(Consignment).add(
+            Consignment(id="legacy-1", parcels=[Parcel(id="legacy-2")])
+        )
+        [message] = writer.event_store.read("test::consignment-fact-legacy-1")
+        return message.to_dict()
+
+    def test_an_integer_domain_reads_the_fact_event_of_a_string_domain(self):
+        with _consignments("string") as writer:
+            stored = self._stored_text_fact(writer)
+            fact_cls = Consignment._fact_event_cls
+            with _domain("integer") as reader:
+                reader.register_external_event(fact_cls, fact_cls.__type__)
+                reader.init(traverse=False)
+                built = fact_cls(id="legacy-1")
+                read = Message.deserialize(stored).to_domain_object()
+
+        assert built.id == "legacy-1"
+        assert read.id == "legacy-1"
+        assert [parcel.id for parcel in read.parcels] == ["legacy-2"]
+
+    def test_an_integer_domain_refuses_its_own_stored_text_id(self):
+        with _consignments("string") as writer:
+            stored = self._stored_text_fact(writer)
+
+        with _consignments("integer"):
+            with pytest.raises(DeserializationError, match="legacy-1"):
+                Message.deserialize(stored).to_domain_object()
+
+    def test_an_entity_copy_keeps_the_value_outside_a_domain_context(self):
+        with _consignments("integer"):
+            copy_cls = _value_object_from_entity(Parcel)
+
+        assert copy_cls(id="legacy-1").id == "legacy-1"
+        assert copy_cls(id="42").id == "42"
+
     @pytest.mark.parametrize("identity_type", ["string", "uuid"])
     @pytest.mark.parametrize("kind", COPIES)
     @pytest.mark.parametrize("value", ["42", "legacy-1", 7, UUID(int=5)])
@@ -734,5 +944,23 @@ class TestEventSourcedAggregateOnAnIntegerDomain:
     def test_get_with_text_that_is_no_integer_raises(self, repo):
         with pytest.raises(ValidationError) as exc:
             repo.get("legacy-1")
+
+        assert exc.value.messages == {"id": ["'legacy-1' is not a valid integer"]}
+
+    def test_loading_a_stream_whose_event_sets_a_text_id_raises(self, repo):
+        account = Account._create_new(id="42")
+        account.raise_(Opened(account_id="42", name="Ann"))
+        repo.add(account)
+        store = current_domain.event_store
+        [stored] = store.read("test::account-42")
+        payload = {"account_id": "legacy-1", "name": "Ann"}
+        metadata = stored.metadata.to_dict()
+        metadata["envelope"]["checksum"] = MessageEnvelope.compute_checksum(payload)
+        store._write_message(
+            "test::account-43", stored.metadata.headers.type, payload, metadata
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            repo.get(43)
 
         assert exc.value.messages == {"id": ["'legacy-1' is not a valid integer"]}

@@ -23,7 +23,12 @@ from protean.exceptions import (
 )
 from protean.fields.association import Association, Reference, _ReferenceField
 from protean.fields.embedded import stored_columns
-from protean.fields.resolved import _sole_member, identity_value, serialize_custom_value
+from protean.fields.resolved import (
+    _sole_member,
+    identity_value,
+    serialize_custom_value,
+    stored_identity,
+)
 from protean.fields.spec import holds_forward_reference
 from protean.utils import (
     DomainObjects,
@@ -312,9 +317,11 @@ def _entity_to_dict(
         # Every adapter's ``from_entity`` calls this function. Converting the
         # value here hands every adapter the same plain value. ``to_entity``
         # hands that value back to the field, which converts it. An identifier keeps the
-        # object the entity holds.
-        item_dict[name.stored] = serialize_custom_value(
-            name.field, _field_value(entity, name.python_name)
+        # object the entity holds. A link set to digit text takes the form of the
+        # integer ``id`` it points to, so a filter by that ``id`` finds it.
+        item_dict[name.stored] = stored_identity(
+            name.field,
+            serialize_custom_value(name.field, _field_value(entity, name.python_name)),
         )
     for field_name, field_obj in value_object_fields(model_cls.meta_.part_of).items():
         columns = value_object_to_columns(field_obj, _field_value(entity, field_name))

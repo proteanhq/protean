@@ -23,6 +23,7 @@ from protean.fields.resolved import (
     is_list_or_set_field,
     is_whole_collection,
     serializer_output,
+    stored_identity,
     whole_collection_value,
 )
 from protean.fields.utc_datetime import utc_collection_value
@@ -56,6 +57,11 @@ _ITEM_COLLECTIONS = (list, tuple, set, frozenset)
 
 # On a list or set field, these lookups compare the whole collection.
 _WHOLE_COLLECTION_LOOKUPS = frozenset({"exact", "in"})
+
+
+# These lookups compare the stored value itself, so an identity takes its stored
+# form. The other lookups match text or take a flag.
+_IDENTITY_LOOKUPS = frozenset({"exact", "in", "gt", "gte", "lt", "lte"})
 
 
 def _refuse_element_lookup(
@@ -210,7 +216,12 @@ def _filter_value(field_obj: Any, name: str, lookup_name: str, value: Any) -> An
             stored = whole_collection_value(source, value)
         refuse_aware_time(source, name, stored)
         return stored
-    return stored_filter_value(field_obj, name, value)
+    stored = stored_filter_value(field_obj, name, value)
+    if lookup_name not in _IDENTITY_LOOKUPS:
+        return stored
+    if lookup_name == "in" and isinstance(stored, (list, tuple)):
+        return [stored_identity(field_obj, member) for member in stored]
+    return stored_identity(field_obj, stored)
 
 
 def _copy_bind_values(data: Mapping[Any, Any]) -> dict[Any, Any]:
@@ -509,8 +520,11 @@ class QuerySet:
         stored: dict[str, Any] = {}
         for key, value in values.items():
             field_obj = self._names.resolve(key).field
-            stored[key] = stored_update_value(
-                field_obj, key, utc_collection_value(field_obj, key, value)
+            stored[key] = stored_identity(
+                field_obj,
+                stored_update_value(
+                    field_obj, key, utc_collection_value(field_obj, key, value)
+                ),
             )
         return stored
 

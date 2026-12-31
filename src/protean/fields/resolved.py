@@ -30,9 +30,15 @@ from protean.fields.conversion import (
     stored_annotation,
 )
 from protean.fields.mixins import REMOVED_REFERENCED_AS, refuse_referenced_as
-from protean.utils import IdentityStrategy, IdentityType, _to_identity_form
+from protean.utils import (
+    IdentityStrategy,
+    IdentityType,
+    _to_identity_form,
+    _to_integer_identity,
+)
 from protean.utils.class_form import FRAMEWORK_BUILT, HELD_BY
-from protean.utils.reflection import _FIELDS
+from protean.utils.globals import current_domain
+from protean.utils.reflection import _FIELDS, id_field
 
 # The text form of a UUID, ``8-4-4-4-12`` hexadecimal digits, has 36 characters.
 GENERATED_UUID_TEXT_LENGTH = 36
@@ -1035,6 +1041,30 @@ def identity_value(id_field_obj: Any, value: Any) -> Any:
     ):
         return str(value)
     return value
+
+
+def stored_identity(field_obj: Any, value: Any) -> Any:
+    """Return *value* in the form a data store holds the added ``id``, or a link to one.
+
+    On an ``integer`` domain, digit text becomes an ``int``. Any other value, and
+    the value of any other field, is unchanged.
+    """
+    if not isinstance(value, str) or not current_domain:
+        return value
+    if current_domain.config["identity_type"] != IdentityType.INTEGER.value:
+        return value
+    reference = getattr(field_obj, "reference", None)
+    if reference is not None:
+        # ``to_cls`` is a class name until the domain resolves it.
+        if isinstance(reference.to_cls, str):
+            return value
+        field_obj = id_field(reference.to_cls)
+    if not getattr(field_obj, "_auto_generated", False):
+        return value
+    try:
+        return _to_integer_identity(value)
+    except ValueError:
+        return value
 
 
 def _is_uuid_literal(python_type: Any) -> bool:
