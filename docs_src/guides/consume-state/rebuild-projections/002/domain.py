@@ -1,5 +1,4 @@
 from protean import Aggregate, Domain, Event, Projection, Projector, handle
-from protean.exceptions import ObjectNotFoundError
 from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
@@ -53,6 +52,9 @@ class OrderSummary(Projection):
 
 
 # --8<-- [start:projector]
+from protean.exceptions import ObjectNotFoundError
+
+
 class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):

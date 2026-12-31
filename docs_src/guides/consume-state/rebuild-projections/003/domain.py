@@ -1,13 +1,4 @@
-from protean import (
-    Aggregate,
-    DatabaseModel,
-    Domain,
-    Event,
-    Projection,
-    Projector,
-    handle,
-)
-from protean.exceptions import ObjectNotFoundError
+from protean import Aggregate, Domain, Event, Projection, Projector, handle
 from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
@@ -55,6 +46,9 @@ class OrderShipped(Event, part_of=Order):
 
 
 # --8<-- [start:blue_green]
+from protean import DatabaseModel
+
+
 # The existing projection -- still serving traffic
 class OrderSummary(Projection):
     order_id: OrderId = auto(identifier=True)
@@ -105,6 +99,9 @@ class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[O
 
 
 # --8<-- [start:v2_projector]
+from protean.exceptions import ObjectNotFoundError
+
+
 class OrderSummaryV2Projector(
     Projector,
     projector_for=OrderSummaryV2,

@@ -14,11 +14,13 @@ from protean.exceptions import ConfigurationError, DeserializationError
 from protean.utils import fqn
 from protean.utils.dlq import failed_positions_stream
 from tests.docs.support import (
+    DOCS,
     DOCS_SRC,
     imported_project,
     load_example,
     run_shell_section,
 )
+from tests.support.snippets import extract_blocks, read_include
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -52,6 +54,19 @@ def blue_green():
     yield from _in_context(
         load_example("guides/consume-state/rebuild-projections/003/domain.py")
     )
+
+
+def _load_displayed(folder, *sections):
+    """Load one module made of only the given sections, as the page shows them."""
+    page = (DOCS / "guides/consume-state/rebuild-projections.md").read_text()
+    shown = [block.source for block in extract_blocks(page)]
+    source = ""
+    for section in sections:
+        spec = f"guides/consume-state/rebuild-projections/{section}"
+        assert any(f'"{spec}"' in block for block in shown), spec
+        source += read_include(spec, [DOCS_SRC]) + "\n\n"
+    (folder / "displayed.py").write_text(source + "domain.init()\n")
+    return load_example("displayed.py", root=folder)
 
 
 def _place_orders(example):
@@ -127,6 +142,43 @@ def test_rebuild_twice_gives_the_same_rows(after):
     after.rebuild_order_summary()
 
     assert _rows(after, after.OrderSummary) == first
+
+
+def test_the_displayed_sections_rebuild_the_projection(tmp_path):
+    shown = _load_displayed(
+        tmp_path,
+        "001/domain.py:model",
+        "002/domain.py:after",
+        "002/domain.py:projector",
+        "002/domain.py:rebuild",
+    )
+    with shown.domain.domain_context():
+        _place_orders(shown)
+
+        result = shown.rebuild_order_summary()
+
+        assert (result.events_dispatched, result.events_skipped) == (2, 0)
+        assert [r["total"] for r in _rows(shown, shown.OrderSummary)] == [113.0, 43.2]
+
+
+def test_the_displayed_sections_build_v2(tmp_path):
+    shown = _load_displayed(
+        tmp_path,
+        "001/domain.py:model",
+        "003/domain.py:blue_green",
+        "003/domain.py:v2_projector",
+        "003/domain.py:rebuild_v2",
+        "003/domain.py:api_before",
+        "003/domain.py:api_after",
+        "003/domain.py:monitor",
+    )
+    with shown.domain.domain_context():
+        _place_orders(shown)
+
+        result = shown.rebuild_v2()
+
+        assert (result.events_dispatched, result.events_skipped) == (2, 0)
+        assert [r["total"] for r in _rows(shown, shown.OrderSummaryV2)] == [113.0, 43.2]
 
 
 def test_engine_after_a_rebuild_redelivers_a_waiting_event_without_failing(after):

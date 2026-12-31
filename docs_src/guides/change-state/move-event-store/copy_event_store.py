@@ -8,7 +8,8 @@ from protean import Domain
 # position streams in the target and leaves the others behind.
 SUBSCRIPTION_STREAM_PREFIXES = ("position-", "failed-", "recovery-")
 
-# The ``source_stream`` of each handler that sets one, by position stream.
+# The registered ``meta_.source_stream`` of each handler that sets one, by
+# position stream.
 SOURCE_STREAMS: dict[str, str] = {}
 
 
@@ -21,7 +22,16 @@ def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
     Raises:
         RuntimeError: A subscription reads a single stream, or its stored
             position is before the last message it has to process.
+        ValueError: A value in ``SOURCE_STREAMS`` has no domain prefix.
     """
+    for stream, source_stream in SOURCE_STREAMS.items():
+        # No message matches a value without the prefix, so a lag would pass.
+        if "::" not in source_stream:
+            raise ValueError(
+                f"SOURCE_STREAMS holds {source_stream!r} for {stream}, without "
+                "the domain prefix. Use the handler's meta_.source_stream"
+            )
+
     positions: dict[str, dict[str, Any]] = {}
     # The global position of the last event or command, by category and for $all.
     # The second part of the key is the source category, or None for any source.

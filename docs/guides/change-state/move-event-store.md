@@ -105,12 +105,16 @@ the application's elements registered.
 It raises `RuntimeError` when a subscription's position is before the last
 message in the stream it reads, and the move then writes nothing.
 
-When a handler sets `source_stream`, add its position stream and that value to
-`SOURCE_STREAMS`. The name of a position stream is `position-`, the handler's
-full name, `-` and the stream category. `read_positions` then compares the
-position with the last message from that source.
+When a handler sets `source_stream`, add its position stream and its registered
+source stream to `SOURCE_STREAMS`. The name of a position stream is `position-`,
+the handler's full name, `-` and the stream category. Read the source stream
+from the handler's `meta_.source_stream` after `domain.init()`, because
+registration adds the domain's prefix. In a domain named `shop`,
+`source_stream="cart"` becomes `shop::cart`. `read_positions` then compares the
+position with the last message from that source. It raises `ValueError` for a
+value without a prefix.
 
-It also raises `RuntimeError` for a subscription to a single stream, such as
+`read_positions` also raises `RuntimeError` for a subscription to a single stream, such as
 `bank::account-acc-1`. That subscription saves the global position of each
 message it handles, but it reads its stream from that value as a stream
 position. No rewritten global position keeps its place in the new store.

@@ -414,7 +414,7 @@ def filtered(tmp_path):
 
     seen: list[str] = []
 
-    class Notify(EventHandler, part_of="Order", source_stream="shop::cart"):
+    class Notify(EventHandler, part_of="Order", source_stream="cart"):
         @handle(Placed)
         def notify(self, event: Placed) -> None:
             seen.append(event.order_id)
@@ -466,6 +466,14 @@ def test_a_lag_on_the_named_source_stream_stops_the_move(script, filtered):
         )
 
     with pytest.raises(RuntimeError, match=re.escape(stream)):
+        script.read_positions(domain)
+
+
+def test_a_source_stream_without_the_domain_prefix_stops_the_move(script, filtered):
+    domain, stream = filtered
+    script.SOURCE_STREAMS[stream] = "cart"
+
+    with pytest.raises(ValueError, match=re.escape(stream)):
         script.read_positions(domain)
 
 
