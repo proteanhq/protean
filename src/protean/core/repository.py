@@ -17,6 +17,7 @@ from protean.exceptions import (
     ObjectNotFoundError,
 )
 from protean.fields import HasMany, HasOne
+from protean.fields.spec import time_role_fields
 from protean.fields.tempdata import (
     HasManyChanges,
     HasOneChanges,
@@ -309,7 +310,11 @@ class BaseRepository(Element, OptionsMixin):
         return item
 
     def _persist_child(self, child_cls: type[Any], item: Any) -> None:
-        self._domain.repository_for(child_cls)._dao.save(item)
+        dao = self._domain.repository_for(child_cls)._dao
+        if item.state_.changed_links:
+            _write_links(dao, item)
+        else:
+            dao.save(item)
 
     def _remove_child(self, child_cls: type[Any], item: Any) -> None:
         self._domain.repository_for(child_cls)._dao.delete(item)
@@ -629,6 +634,26 @@ def _sync_has_many(
             repo._persist_child(child_cls, item)
 
 
+def _write_links(dao: DAO, item: Any) -> None:
+    """Write the changed links of ``item`` to its row, and leave the other columns as stored.
+
+    Raises:
+        ObjectNotFoundError: ``item`` has no row.
+    """
+    state = item.state_
+    current_uow._state_undo.record_flags(dao.provider.name, item)
+    row = dao.get(_identity_of(item))
+    for link in state.changed_links:
+        row.__dict__[link] = getattr(item, link)
+    row.state_.mark_changed()
+    dao.save(row)
+    # The save of the row set these fields.
+    for name in time_role_fields(type(item), "save"):
+        item.__dict__[name] = getattr(row, name)
+    state.mark_saved()
+    state.number_save()
+
+
 def _write_added(
     repo: BaseRepository,
     child_cls: type[Any],
@@ -639,7 +664,8 @@ def _write_added(
     """Update the row of an added ``item`` in ``moved``, and insert any other ``item``."""
     key = (child_cls, _identity_of(item))
     if key in moved:
-        item.state_.mark_changed()
+        if not item.state_.is_changed:
+            item.state_.mark_changed()
     else:
         _mark_for_insert(repo, item)
         if key in rows.deleted:
@@ -818,7 +844,8 @@ def _sync_has_one_change(
         else:
             # A prior save can clear the entity's ``is_changed`` flag after
             # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
-            item.state_.mark_changed()
+            if not item.state_.is_changed:
+                item.state_.mark_changed()
             repo._persist_child(child_cls, item)
     elif replaced is not None:  # "DELETED"
         _remove_with_descendants(repo, child_cls, replaced, rows)

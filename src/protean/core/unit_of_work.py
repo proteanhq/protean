@@ -88,6 +88,16 @@ def run_after_commit(callback: Callable[[], None]) -> None:
 logger = logging.getLogger(__name__)
 
 
+class _Flags(NamedTuple):
+    """The flags of one entity, as ``_EntityState`` holds them."""
+
+    new: bool
+    changed: bool
+    destroyed: bool
+    fact_event_due: bool
+    changed_links: frozenset[str]
+
+
 class _StateUndo:
     """The state that the saves and claims in one transaction changed on the objects they wrote.
 
@@ -98,7 +108,7 @@ class _StateUndo:
 
     def __init__(self) -> None:
         # Holding each object keeps it alive, so its ``id()`` is not reused.
-        self._flags: dict[int, tuple[str, Any, tuple[bool, bool, bool, bool]]] = {}
+        self._flags: dict[int, tuple[str, Any, _Flags]] = {}
         self._last_saves: dict[int, tuple[str, Any, int]] = {}
         self._versions: dict[int, tuple[str, Any, int]] = {}
         self._trackers: dict[
@@ -112,26 +122,22 @@ class _StateUndo:
 
         The changed flag is kept true when ``entity`` was changed before any
         save, because the rollback undoes the write of that change. It is also
-        kept true when a save in this transaction deleted ``entity`` before.
+        kept true when a save in this transaction deleted ``entity`` before. The
+        links that were the only change are kept with the flag.
         """
         state = entity.state_
         self._last_saves.setdefault(
             id(entity), (provider_name, entity, state.last_save)
         )
-        _, _, (new, changed, destroyed, due) = self._flags.setdefault(
-            id(entity),
-            (
-                provider_name,
-                entity,
-                (state._new, state._changed, state._destroyed, state.fact_event_due),
-            ),
+        now = _Flags(
+            state._new,
+            state._changed,
+            state._destroyed,
+            state.fact_event_due,
+            state.changed_links,
         )
-        if _can_hold_edits(state, destroyed) and not changed:
-            self._flags[id(entity)] = (
-                provider_name,
-                entity,
-                (new, True, destroyed, due),
-            )
+        _, _, kept = self._flags.setdefault(id(entity), (provider_name, entity, now))
+        self._flags[id(entity)] = (provider_name, entity, _with_edits(kept, state))
 
     def record_version(self, provider_name: str, aggregate: Any, version: int) -> None:
         """Keep the ``version`` that ``aggregate`` had before this transaction.
@@ -202,13 +208,12 @@ class _StateUndo:
         for provider_name, entity, flags in self._flags.values():
             if undone(provider_name):
                 state = entity.state_
-                new, changed, destroyed, due = flags
                 # A change made after the last save is still to be written.
-                state._changed = (
-                    changed or _can_hold_edits(state, destroyed)
-                ) and not new
-                state._new, state._destroyed = new, destroyed
-                state.fact_event_due = due
+                merged = _with_edits(flags, state)
+                state._changed = merged.changed and not merged.new
+                state.changed_links = merged.changed_links
+                state._new, state._destroyed = merged.new, merged.destroyed
+                state.fact_event_due = merged.fact_event_due
         for provider_name, entity, last_save in self._last_saves.values():
             if undone(provider_name):
                 entity.state_.last_save = last_save
@@ -233,6 +238,20 @@ def _without_provider[K, R: tuple[Any, ...]](
     return {
         key: record for key, record in records.items() if record[0] != provider_name
     }
+
+
+def _with_edits(flags: _Flags, state: Any) -> _Flags:
+    """Return ``flags`` with the edits that ``state`` can hold added.
+
+    ``changed_links`` stays set only while both sides changed nothing but links.
+    """
+    if not _can_hold_edits(state, flags.destroyed):
+        return flags
+    links: frozenset[str] = state.changed_links
+    if flags.changed:
+        only_links = bool(flags.changed_links) and bool(links)
+        links = flags.changed_links | links if only_links else frozenset()
+    return flags._replace(changed=True, changed_links=links)
 
 
 def _can_hold_edits(state: Any, was_destroyed: bool) -> bool:

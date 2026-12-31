@@ -316,7 +316,7 @@ class _EntitySnapshot(NamedTuple):
     owner: Any
     has_joined: bool
     flags: tuple[bool, bool, bool]
-    cleared_links: frozenset[str]
+    changed_links: frozenset[str]
     cache: dict[str, Any]
     cache_items: dict[str, list[Any]]
     changes: dict[str, HasManyChanges | HasOneChanges]
@@ -383,7 +383,7 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
         owner=entity._owner,
         has_joined=entity._has_joined,
         flags=(state._new, state._changed, state._destroyed),
-        cleared_links=state.cleared_links,
+        changed_links=state.changed_links,
         cache=dict(cache),
         cache_items={
             name: list(value)
@@ -448,7 +448,7 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
 
         state = entity._state
         state._new, state._changed, state._destroyed = snapshot.flags
-        state.cleared_links = snapshot.cleared_links
+        state.changed_links = snapshot.changed_links
 
         cache = state.fields_cache
         cache.clear()
@@ -765,9 +765,11 @@ class _EntityState:
         # repeat save in one Unit of Work leaves the version of an aggregate as it
         # is, so the version cannot show such a save.
         self.last_save = 0
-        # The links to a parent that a removal cleared on this object, while nothing
-        # else changed it since the last save. Empty after any other change.
-        self.cleared_links: frozenset[str] = frozenset()
+        # The links to a parent that a child list or a ``HasOne`` wrote on this object,
+        # while nothing else changed it since the last save. Empty after any other
+        # change. The save then writes these links alone, because the row can hold
+        # newer values of the other fields, saved from another object of the child.
+        self.changed_links: frozenset[str] = frozenset()
 
     @property
     def is_new(self) -> bool:
@@ -790,6 +792,7 @@ class _EntityState:
         # to another parent, must accept later edits and deletes.
         self._new = True
         self._destroyed = False
+        self.changed_links = frozenset()
 
     def number_save(self) -> None:
         """Give the save that wrote the row a number higher than every earlier save."""
@@ -798,7 +801,7 @@ class _EntityState:
     def mark_saved(self) -> None:
         self._new = False
         self._changed = False
-        self.cleared_links = frozenset()
+        self.changed_links = frozenset()
 
     mark_retrieved = (
         mark_saved  # A separate name lets retrieval diverge from saving later.
@@ -807,12 +810,12 @@ class _EntityState:
     def mark_changed(self) -> None:
         if not (self._new or self._destroyed):
             self._changed = True
-        self.cleared_links = frozenset()
+        self.changed_links = frozenset()
 
     def mark_destroyed(self) -> None:
         self._destroyed = True
         self._changed = False
-        self.cleared_links = frozenset()
+        self.changed_links = frozenset()
         self.fact_event_due = False
 
     def copy(self) -> "_EntityState":
@@ -826,7 +829,7 @@ class _EntityState:
         other._destroyed = self._destroyed
         other.fact_event_due = self.fact_event_due
         other.last_save = self.last_save
-        other.cleared_links = self.cleared_links
+        other.changed_links = self.changed_links
         cache = self.fields_cache
         assert isinstance(cache, dict)
         # ``_restore_entities`` writes into a cached list in place, so the copy
@@ -1537,7 +1540,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         children, because the association links each incoming child to this
         entity. For a ``HasOne``, the current child and its own children are
         included too, because a replacement drops them. So is each other loaded
-        object of the current and the incoming child, because the change writes the
+        object of the current and the incoming child, because the change can write the
         link on it. A child list change passes the children it adds, moves or drops,
         and their other loaded objects, in ``incoming``. A new order of the same
         children passes none, so all of them are included. Otherwise the other
