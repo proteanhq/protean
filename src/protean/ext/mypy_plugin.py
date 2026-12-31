@@ -65,7 +65,7 @@ from mypy.types import (
 )
 from mypy.types import Type as MypyType
 
-# The type of a ``Custom`` field is its first positional argument.
+# TODO(#2583): remove the ``Custom`` path. ``protean.fields`` exports no ``Custom``.
 _CUSTOM_FIELD_NAMES: set[str] = {"protean.fields.simple.Custom"}
 
 # Maps the ``protean.fields`` path of each name in ``_CUSTOM_FIELD_NAMES`` to that name.
@@ -75,8 +75,7 @@ _REEXPORT_MAP: dict[str, str] = {}
 def _build_reexport_map() -> None:
     """Fill ``_REEXPORT_MAP``.
 
-    Mypy resolves a field factory to either import path, depending on how the
-    user imports it.
+    Mypy resolves a name to either import path, depending on how the user imports it.
     """
     for canonical in _CUSTOM_FIELD_NAMES:
         parts = canonical.split(".")
@@ -89,7 +88,7 @@ _build_reexport_map()
 
 
 def _resolve_custom_fullname(fullname: str) -> str | None:
-    """Match a fullname to the ``Custom`` factory, via the re-export map."""
+    """Return the entry of ``_CUSTOM_FIELD_NAMES`` that ``fullname`` names, else ``None``."""
     if fullname in _CUSTOM_FIELD_NAMES:
         return fullname
     canonical = _REEXPORT_MAP.get(fullname)
@@ -478,8 +477,8 @@ _INIT_FALSE_NAMES = "init_false_names"
 # Metadata flag for an ``__init__`` whose ``id`` keyword this plugin added.
 _ID_ADDED = "id_added"
 
-# ``NameExpr.fullname`` is not resolved at MRO time, so a field factory is
-# matched on its short name, such as ``Custom``.
+# ``NameExpr.fullname`` is not resolved at MRO time, so a name in
+# ``_CUSTOM_FIELD_NAMES`` is matched on its last part.
 _SHORT_NAME_TO_CANONICAL: dict[str, str] = {}
 
 
@@ -501,11 +500,11 @@ _KEYWORD_CALL_ANNOTATION_NOTE = "Cannot use a function call in a type annotation
 
 
 def _is_rejected_field_annotation(stmt: object) -> bool:
-    """Tell whether ``stmt`` is an annotation-only field such as ``price: Custom(Money)``.
+    """Tell whether ``stmt`` is an annotation-only call such as ``name: FieldSpec(str, max_length=50)``.
 
     mypy's parser turns a call in an annotation into a ``RawExpressionType``
     with no literal value and a note. A call without keyword arguments is
-    accepted only when the note names a Protean field factory, so
+    accepted only when the note names a key of ``_SHORT_NAME_TO_CANONICAL``, so
     ``x: str()`` keeps its ``valid-type`` error. A call with keyword
     arguments gets a note that names no callee, so any such call counts:
     in a Protean element a field call is the expected use of that syntax.
@@ -547,9 +546,9 @@ def _strip_rejected_field_annotations(ctx: ClassDefContext) -> None:
 
 
 def _extract_field_factory_from_annotation(stmt: object) -> str | None:
-    """Return the canonical factory name in a field such as ``price: Custom()``.
+    """Return the ``_SHORT_NAME_TO_CANONICAL`` value for the call in an annotation.
 
-    Returns ``None`` when the annotation names no known factory. The name comes
+    Returns ``None`` when the annotation calls no name in that map. The name comes
     from the note mypy's parser attaches to the annotation.
     """
     if not isinstance(stmt, AssignmentStmt):
@@ -1142,10 +1141,10 @@ def _is_none_expr(expr: object) -> bool:
 
 
 def _extract_first_arg_type(ctx: FunctionContext) -> MypyType | None:
-    """Return the class named by a factory's first positional argument.
+    """Return the class that the first positional argument of the call names.
 
-    ``Custom(Color)`` takes the class there. Returns ``None`` when the argument
-    is missing or unresolvable (a forward-reference string, for instance).
+    Returns ``None`` when the argument is missing or unresolvable (a
+    forward-reference string, for instance).
     """
     if not ctx.args or not ctx.args[0]:
         return None
@@ -1174,10 +1173,11 @@ def _extract_first_arg_type(ctx: FunctionContext) -> MypyType | None:
 
 
 def _custom_field_hook(ctx: FunctionContext) -> Type:
-    """Override the return type of the ``Custom`` field factory.
+    """Return the type of a call to a name in ``_CUSTOM_FIELD_NAMES``.
 
-    ``Custom(Color)`` is ``Color | None`` and ``Custom(Color, required=True)`` is
-    ``Color``, matching what the field resolves to at runtime.
+    The type is the class in the first argument, or the default return type when that
+    argument names no class. The class comes with ``| None`` unless the call sets
+    ``required=True``, ``identifier=True`` or a ``default`` other than ``None``.
     """
     target_type = _extract_first_arg_type(ctx)
     if target_type is None:

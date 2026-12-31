@@ -203,9 +203,11 @@ and is inefficient on PostgreSQL. Size the length to the field's domain.
 - **`UNINDEXED_FILTER_PATH`**: a repository filter on a field with no covering index. Add
   an index led by that field (`indexes=[Index("field")]`), or leave it alone when the table
   stays small or the query is a one-off.
-- **`UNBOUNDED_INDEXED_STRING`**: an indexed `bytes` field, or an indexed enum field with
-  string values. Neither gets a column length. Remove the field from the index, or declare a
-  sized column for it in a custom database model.
+- **`UNBOUNDED_INDEXED_STRING`**: an indexed field that Protean stores as a string or as
+  `bytes`, with no `max_length`. Examples are an enum field with string values, a `bytes`
+  field, and a field whose serializer returns `bytes`. These three take no `max_length`, so
+  remove the field from the index, or declare a sized column for it in a custom database
+  model. The rule skips an `auto()` field.
 
 ## Changing a list of child entities
 

@@ -999,8 +999,8 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     elif spec._accepts_none is not None and (
         json_check := _free_form_json_validator(spec.python_type)
     ):
-        # Only a spec built from an annotation sets ``_accepts_none``. A list field
-        # also resolves to ``list[Any]`` and keeps its unchecked content.
+        # Only a spec built from an annotation sets ``_accepts_none``. A declared
+        # ``FieldSpec(list[Any])`` leaves it unset and keeps its unchecked content.
         validators.append(json_check)
 
     return validators

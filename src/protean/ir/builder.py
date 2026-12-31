@@ -1985,8 +1985,8 @@ class IRBuilder:
     def _collection_origin(self, python_type: Any) -> type | None:
         """Return ``list``, ``set`` or ``dict`` for a field of that collection, else ``None``.
 
-        Bare ``dict``, ``dict[K, V]`` and
-        ``dict | list`` (from an untyped ``dict`` field) count as a dict.
+        Bare ``dict``, ``dict[K, V]`` and a union with a bare ``dict`` member, such as
+        ``dict | list`` from ``FieldSpec(dict | list)``, count as a dict.
         """
         base = self._unwrap_type(python_type)
         if base is dict or typing.get_origin(base) is dict:

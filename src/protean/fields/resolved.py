@@ -418,8 +418,8 @@ def is_free_form_list(field: Any) -> bool:
 
     A free-form list is ``list``, ``list[Any]``, ``list[object]`` or
     ``list[dict[str, Any]]``, with or without ``| None`` on the list or on its
-    item. A list field with no item type declares ``list[Any]``. A union of a list with another type,
-    such as ``list[Any] | dict[str, Any]``, is not a list. A field that is not a
+    item. A union of a list with another type, such as
+    ``list[Any] | dict[str, Any]``, is not a list. A field that is not a
     ``ResolvedField``, such as a value object or an association, returns ``False``.
     """
     if not isinstance(field, ResolvedField):

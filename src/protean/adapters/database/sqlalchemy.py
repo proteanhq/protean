@@ -752,8 +752,8 @@ def _refuse_unstorable_identity(
 ) -> None:
     """Refuse an identity this SQL provider cannot store.
 
-    Applies to an identifier that ``_generate_identity`` fills in: a field of
-    kind ``auto``, one of kind ``identifier`` with no default, or the implicit ``id``.
+    Applies to the implicit ``id``, and to an identifier of kind ``auto`` or
+    ``identifier`` that has neither a ``default`` nor a ``default_factory``.
     The domain configuration gives its ``identity_type`` and
     ``identity_strategy``. An integer identity under the
     ``uuid`` strategy is refused, because it makes a 128-bit number no SQL

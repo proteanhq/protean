@@ -32,11 +32,17 @@ _Key = tuple[str, str, bool]
 def leftover_uses(
     module: ModuleContext, rewritten: str | None, forms: list[OldForm]
 ) -> list[OldForm]:
-    """Return a finding for each import and each use of a removed name that stays in ``module``.
+    """Return the findings for the removed names that stay in ``module``, sorted by line.
+
+    An import statement gets one finding that names every removed name it imports. Each
+    read through a module imported at the top level, such as ``fields.HasMany``, gets its
+    own finding, so one line can have several. A read through a star import gets one too,
+    when every star import in ``module`` is from a ``protean.fields`` module. A read of
+    an imported name gets none, because the finding of its import covers it.
 
     ``rewritten`` is the new text of the module, or ``None`` when it keeps its old text.
-    ``forms`` holds the findings of the module. An import whose uses all have a finding
-    is left out.
+    ``forms`` holds the findings of the module. A read that one of them covers gets no
+    finding, and neither does an import whose every read has one.
     """
     return _Leftovers(module, rewritten, forms).run()
 

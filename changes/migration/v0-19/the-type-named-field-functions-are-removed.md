@@ -61,7 +61,9 @@ Change these uses by hand:
   writes `timestamp(on="save")`, which raises `IncorrectUsageError` there, because the
   object is never saved again. Write `timestamp(on="create")`.
 - **A subclass of `Field`, and each use of `FieldBase`**: Write the form in the table.
-  The command lists the import of the name as `OLD_FIELD_IMPORT`.
+  The command lists the import as `OLD_FIELD_IMPORT`, from `protean.fields` or from
+  `protean.fields.base`. It lists the use when the use reads the name through the
+  module, as in `fields.Field`.
 - **Any other use of a removed name, such as `isinstance(value, HasMany)`**: Remove the
   use and the import. The command lists the import, or the use when it reads the name
   through the module, as in `fields.HasMany`.
