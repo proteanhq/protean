@@ -927,6 +927,30 @@ class TestNestedAtomicChange:
         assert account.balance == 10.0
         assert account._disable_invariant_checks is False
 
+    def test_inner_block_runs_the_post_invariants_at_its_own_exit(self, account):
+        reached = []
+
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(account):
+                with atomic_change(account):
+                    account.balance = -1.0
+                reached.append("after the inner block")
+                account.balance = 5.0
+
+        assert exc.value.messages == {"balance": ["Balance cannot be negative"]}
+        assert reached == []
+        assert account.balance == 10.0
+
+    def test_inner_block_skips_the_pre_invariants(self, account):
+        with atomic_change(account):
+            account.name = "frozen"
+            with atomic_change(account):
+                account.balance = 4.0
+
+        assert account.balance == 4.0
+        with pytest.raises(ValidationError, match="Account is frozen"):
+            account.balance = 5.0
+
 
 @pytest.fixture(autouse=True)
 def no_pending_change():
@@ -1335,6 +1359,33 @@ class TestPreCheckChangeRollsBack:
 
         assert pending == []
         assert maker.name == "Apex"
+
+    @pytest.mark.parametrize(
+        "write",
+        [
+            lambda machine: setattr(machine, "speed", 2),
+            lambda machine: setattr(machine, "size", Size(width=5)),
+            lambda machine: setattr(machine, "maker", Maker(id="maker-2", name="Apex")),
+            lambda machine: machine.tags.append("new"),
+        ],
+        ids=["simple", "value_object", "reference", "list_append"],
+    )
+    def test_change_of_the_post_check_to_another_entity_stays(self, machine, write):
+        def note_and_fail(machine):
+            machine.units[0].note = "kept"
+            raise ValidationError({"_entity": ["Refused"]})
+
+        pending_after.append(note_and_fail)
+
+        with pytest.raises(ValidationError, match="Refused"):
+            write(machine)
+
+        assert pending_after == []
+        assert machine.units[0].note == "kept"
+        assert machine.speed == 1
+        assert machine.size == Size(width=1)
+        assert machine.maker_id == "maker-1"
+        assert machine.tags == ["steel"]
 
     def test_change_at_the_start_of_a_block_stays(self, machine):
         events = len(machine._events)

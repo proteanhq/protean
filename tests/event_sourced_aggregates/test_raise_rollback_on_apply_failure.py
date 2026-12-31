@@ -2,7 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Event
+from protean import Aggregate, Event, atomic_change
 from protean.core.aggregate import apply
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -347,6 +347,21 @@ class TestRejectedEventUndoesFieldChanges:
         assert exc.value.messages == {"label": ["Label is forbidden"]}
         assert wallet.label == "old"
         assert _state(wallet) == (events, version, position)
+
+    def test_an_event_in_an_open_block_runs_the_post_invariants(self):
+        wallet = Wallet.open(wallet_id=str(uuid4()))
+        reached = []
+
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(wallet):
+                wallet.raise_(
+                    LabelChanged(wallet_id=wallet.wallet_id, label="forbidden")
+                )
+                reached.append("after the event")
+
+        assert exc.value.messages == {"label": ["Label is forbidden"]}
+        assert reached == []
+        assert wallet.label is None
 
     def test_post_invariant_failure_after_a_chained_event_undoes_both(self):
         wallet = Wallet.open(wallet_id=str(uuid4()))

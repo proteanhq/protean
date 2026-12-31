@@ -77,7 +77,7 @@ error's `location` is `"Order"`, and its message keeps the key `quantity`.
 
 Wrap changes that are valid only together in an `atomic_change` block. Protean runs
 the `pre` invariants when the block starts, and a failure raises before any change.
-It runs the `post` invariants once, at the end of the block:
+It runs the `post` invariants at the end of the block:
 
 ```python
 --8<-- "guides/domain-behavior/001/domain.py:atomic_change"
@@ -107,6 +107,9 @@ Out[4]: (120.0, 3)
 
 Without the block, the assignment `order.total_amount = 120.0` raises
 `ValidationError`, because the third item is not in the order yet.
+
+On an event-sourced aggregate, each `raise_()` call inside the block runs the `post`
+invariants too. Put changes that are valid only together in one event.
 
 Save the aggregate after the block. Inside it, `repository.add()` raises
 `IncorrectUsageError` and stores nothing. The

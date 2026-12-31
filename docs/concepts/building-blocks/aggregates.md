@@ -114,9 +114,10 @@ state:
 - **A final state.** The map has no entry for the state, so every move out of it is
   refused. An assignment of the same state is refused too.
 
-Inside an `atomic_change` block, Protean checks one move, from the state at the start
+When an `atomic_change` block ends, Protean checks the move from the state at the start
 of the block to the state at its end. A status that is the same at both ends passes,
-even in a final state. An `@apply` method that `raise_()` calls runs in such a block.
+even in a final state. An `@apply` method that `raise_()` calls runs in its own block,
+so Protean checks the move of each event, also inside an outer block.
 
 [Status Transitions](../../guides/domain-behavior/status-transitions.md) shows the
 code. [Model Aggregate Lifecycle as a State Machine](../../patterns/aggregate-state-machines.md)

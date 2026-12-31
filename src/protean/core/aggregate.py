@@ -1324,13 +1324,18 @@ class atomic_change:
     """Context manager that checks an aggregate's invariants once around several changes.
 
     Entering the block runs the ``pre`` invariants, and a failure raises before
-    the body runs. Changes inside the block run no invariant. Leaving the block
-    runs the ``post`` invariants.
+    the body runs. An assignment or a list call inside the block runs no
+    invariant. Leaving the block runs the ``post`` invariants.
 
     On exit, the block also checks each status field of the aggregate and of its
     child entities, from the field's value at entry to its value at exit.
     Batched changes, and the ``@apply`` handlers of an event-sourced
     aggregate, then count as one transition.
+
+    A block nested in another one on the same aggregate skips the ``pre``
+    invariants, and runs its own ``post`` invariants and status checks when it
+    exits. On an event-sourced aggregate, ``raise_()`` opens such a block for
+    each event that is not a fact event.
 
     When the checks on exit fail, the aggregate, its child entities, and the
     children linked inside the block go back to their state from block entry.

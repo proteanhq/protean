@@ -85,6 +85,10 @@ A block that ends in the state it started with passes, even when the state is fi
 To refuse a repeat, call [`can_transition_to()`](#check-a-move-before-you-make-it)
 before the block.
 
+On an event-sourced aggregate, Protean also checks the move of each `raise_()` call
+inside the block. An illegal move fails at its own `raise_()` call. Two legal moves can
+still add up to a refused move for the whole block.
+
 ## Change the status of an event-sourced aggregate
 
 Assign the state in the event's `@apply` method. `raise_()` checks the move after

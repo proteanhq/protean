@@ -13,7 +13,7 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean._deprecation import RemovedInProtean020Warning
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Reference, auto, field
+from protean.fields import HasMany, HasOne, Reference, auto, field
 
 
 def _contains_x(value: Any) -> bool:
@@ -550,3 +550,30 @@ def test_a_child_entity_field_accepts_the_value_on_an_empty_error(build_parcel, 
 
     held = parcel.items[0] if isinstance(parcel.items, list) else parcel.items
     assert held.code == "b"
+
+
+class Lid(Entity, part_of="Crate"):
+    code: str | None = None
+
+
+class Bottle(Entity, part_of="Crate"):
+    code: str | None = None
+
+
+class Crate(Aggregate):
+    lid = HasOne(Lid, validators=[_raise(ValidationError("refused"))])
+    bottles = HasMany(Bottle, validators=[_raise(ValidationError("refused"))])
+
+
+def test_a_has_one_or_has_many_field_runs_no_validator(test_domain):
+    test_domain.register(Crate)
+    test_domain.register(Lid)
+    test_domain.register(Bottle)
+    test_domain.init(traverse=False)
+
+    crate = Crate(lid=Lid(code="a"), bottles=[Bottle(code="b")])
+    crate.lid = Lid(code="c")
+    crate.bottles.append(Bottle(code="d"))
+
+    assert crate.lid.code == "c"
+    assert [bottle.code for bottle in crate.bottles] == ["b", "d"]

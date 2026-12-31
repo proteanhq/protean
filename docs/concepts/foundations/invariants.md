@@ -85,8 +85,13 @@ second assignment fails, the first one stays. An `atomic_change` block makes the
 one change.
 
 An invariant can itself change the aggregate, and Protean undoes those changes
-with the failed one. Two kinds of change stay: a change to another aggregate, and a
-change that a `pre` invariant made as an `atomic_change` block started.
+with the failed one. Three kinds of change stay:
+
+- A change to another aggregate.
+- A change that a `pre` invariant made as an `atomic_change` block started.
+- A change that a `post` invariant made to a second entity of the same aggregate. It
+  stays when it passed its own checks and the failed change was to a simple, value
+  object or `Reference` field.
 
 When a constructor raises, Protean restores the child entities passed to it. A
 child that another aggregate holds stays with that aggregate and keeps its values.

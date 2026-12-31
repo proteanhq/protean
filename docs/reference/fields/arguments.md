@@ -486,6 +486,8 @@ Protean runs the validators of a field in the order of the list. On a simple fie
 such as `str` or `int`, and on a value object field, the first failure stops the run.
 A field built with `Reference(...)` and a child entity field run every validator and
 report each failure.
+The child entity field is one declared by annotation, such as `items: list[OrderItem]`.
+A field declared with `HasOne(...)` or `HasMany(...)` runs no validator.
 
 `protean.fields.validators` holds ready-made validators: `MinLengthValidator`,
 `MaxLengthValidator`, `MinValueValidator`, `MaxValueValidator`,
@@ -494,8 +496,8 @@ report each failure.
 ### Error shape {#error-shape}
 
 `e.messages` on the raised `ValidationError` is a plain `dict` that maps a key
-to a list of message strings, on every field kind. A validator that raises a
-string or a list of strings puts them under the field name.
+to a list of message strings, on every field that runs validators. A validator
+that raises a string or a list of strings puts them under the field name.
 
 On a simple field, a value object field and a `Reference` field, a validator that
 raises a dict has each of its keys joined to the field name with a dot. A dict
@@ -514,9 +516,9 @@ A code the validator passes, as in `ValidationError("has x", code="PRT-X")`,
 appears in `e.codes`. Each code appears once, however many validators raise
 it.
 
-A field that holds one child entity, or a list of them, drops the dict keys and the
-codes. `e.codes` is empty when one of its validators fails. For a field named
-`items`:
+A child entity field declared by annotation, single or a list, drops the dict keys and
+the codes. `e.codes` is empty when one of its validators fails. For a field declared as
+`items: list[OrderItem]`:
 
 | The validator raises | Result |
 |---|---|

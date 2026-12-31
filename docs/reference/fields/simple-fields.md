@@ -679,7 +679,7 @@ A refused move raises `ValidationError` with one of three messages, unless
 A state with an empty target list, such as `APPROVED: []`, refuses every move too. It
 gives the first message, with nothing after `Allowed transitions:`, or the third.
 
-Three paths differ from a single assignment:
+These paths differ from a single assignment:
 
 - **First value.** A move from `None` is always allowed.
 - **`atomic_change` block.** Protean checks one move for each status field when the
@@ -697,8 +697,11 @@ removed inside the block. For a child added inside the block, the check starts f
 its state when it was added. An illegal move raises `ValidationError` and restores the
 aggregate and its children to their state at entry.
 
-A field with the same value at both ends passes. An `@apply` method that `raise_()`
-calls runs in such a block.
+A field with the same value at both ends passes.
+
+A block inside another block checks its own moves when it ends, and the outer block
+then checks the whole move. An `@apply` method that `raise_()` calls runs in its own
+block, so Protean checks the move of each event.
 
 ### Programmatic checking
 
