@@ -8,16 +8,17 @@
 
 ## What it flags
 
-An aggregate field that is **both** included in a declared index **and** stored
-in a string or binary column with no length. `protean check` reports one finding per
-flagged field per index occurrence.
+A string or bytes field of an aggregate that is **both** included in a declared index
+**and** has no `max_length`. `protean check` reports one finding per flagged field per
+index occurrence.
 
 The rule flags a field whose IR type is `String` or `Bytes` and that carries no
 `max_length`. It skips every field that `auto()` declares.
 Each declaration in this list gives a field that the rule flags:
 
 - a field annotated with an enum that has string values
-- `FieldSpec(str)` with no `max_length`
+- `FieldSpec(str)` with no `max_length`, including `FieldSpec(str, identifier=True)`,
+  which the SQLAlchemy adapter stores in a column of length 255
 - `payload: bytes`, which the SQLAlchemy adapter stores in a binary column with
   no length
 - `field(converter=..., serializer=...)` when the serializer returns `bytes`

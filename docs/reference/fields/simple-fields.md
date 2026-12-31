@@ -558,8 +558,8 @@ Protean generates a value when the caller omits it. Pydantic validates generated
 and caller-supplied values against the annotation. A `str` field therefore
 refuses an integer, while a `uuid.UUID` field parses UUID text into a `UUID`.
 
-`auto()` accepts the options of `field()`, apart from `default` and
-`default_factory`. Use `field(default_factory=...)` for a custom default.
+`auto()` takes the options of `field()`, apart from `default` and
+`default_factory`, and each option must fit the annotated type. Use `field(default_factory=...)` for a custom default.
 `auto()` takes no per-field identity settings.
 
 An off-identifier `auto()` field adds no uniqueness. Pass `unique=True` when the

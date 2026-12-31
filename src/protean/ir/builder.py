@@ -4243,11 +4243,13 @@ class IRBuilder:
         """Report UNBOUNDED_INDEXED_STRING for each indexed string or bytes field with no bound.
 
         The rule checks the aggregate fields a declared index includes. A
-        ``"String"`` or ``"Bytes"`` field with no ``max_length`` key is
+        ``"String"`` or ``"Bytes"`` field with no ``max_length`` key counts as
         unbounded: an Enum field with string values, a ``FieldSpec(str)`` field, a
-        ``bytes`` field, or a field whose serializer returns ``bytes``. The rule skips a field of kind ``auto``. An index on an
-        unbounded field produces DDL that fails on SQL Server, needs a prefix
-        length on MySQL, and is inefficient on PostgreSQL.
+        ``bytes`` field, or a field whose serializer returns ``bytes``. The rule
+        skips a field of kind ``auto``. An index over a column with no length
+        produces DDL that fails on SQL Server, needs a prefix length on MySQL, and
+        is inefficient on PostgreSQL. A ``FieldSpec(str, identifier=True)`` field
+        counts too, although its column has length 255.
 
         The rule emits one finding per flagged field per index. A field in two
         indexes yields two findings. A composite index over one bounded and one

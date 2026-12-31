@@ -256,8 +256,9 @@ def _checked_readiness(
     """Return the name of the domain and its findings.
 
     A domain that fails to load exits with code 2 when the tree holds no
-    finding. With findings, the failure is a note on stderr, because an old
-    form or a file Python cannot parse or read can be why the domain fails. The
+    finding, or only behaviour findings. With any other finding, the failure is
+    a note on stderr, because an old form or a file Python cannot parse or read
+    can be why the domain fails. The
     opportunity checks then read the files under ``path``, and the name is
     ``domain`` when they report a finding and ``None`` when they report none.
     """

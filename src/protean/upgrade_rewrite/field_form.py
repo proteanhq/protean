@@ -622,7 +622,7 @@ class _Rewriter:
         self._remove_module_imports(remaining)
 
     def _remove_module_imports(self, remaining: set[str]) -> None:
-        """Remove each ``import`` of a module that is gone and that no name in ``remaining`` reads."""
+        """Remove each top-level ``import`` of a module that is gone and that no name in ``remaining`` reads."""
         for statement in self.source.tree.body:
             if not isinstance(statement, ast.Import):
                 continue

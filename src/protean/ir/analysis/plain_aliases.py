@@ -520,7 +520,7 @@ def _value_in(node: ast.ClassDef, field_name: str) -> ast.expr | None:
 
 
 def _sets_field_function(klass: type, field_name: str) -> bool:
-    """Return whether the class assigns a ``FieldSpec`` to the name.
+    """Return whether the class holds a field descriptor or its own assigned ``FieldSpec`` under the name.
 
     A class for which ``replaces_only_default`` is true can also give ``True``,
     because it holds its own copy of the inherited spec.

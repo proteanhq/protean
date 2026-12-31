@@ -1953,8 +1953,9 @@ else:
     def auto(**kwargs: Any) -> Any:
         """Declare a field whose value comes from the domain's identity settings.
 
-        The annotation states the field's type. ``auto`` accepts the options of
-        ``field()``, apart from ``default``, ``default_factory`` and ``via``.
+        The annotation states the field's type. ``auto`` takes the options of
+        ``field()``, and each option must fit that type. ``default`` and
+        ``default_factory`` raise ``TypeError``.
         """
         if "default" in kwargs or "default_factory" in kwargs:
             raise TypeError(
@@ -3109,7 +3110,7 @@ def _spec_from_annotation(
     python_type, accepts_none = _split_optional(annotation)
     none_default = default is None and accepts_none
     if none_default:
-        # ``T | None = None`` is an optional field, the same spec as ``FieldSpec(str)``.
+        # ``T | None = None`` declares an optional field, so the spec holds no default.
         default = _UNSET
         required = False
     elif accepts_none and options and options.get("init") is False:
@@ -5183,10 +5184,7 @@ def _metadata_with_default(info: FieldInfo, value: Any) -> list[Any]:
 def _with_status_value(
     inherited: _InheritedValue, spec: FieldSpec | None
 ) -> _InheritedValue:
-    """Return ``inherited`` with an Enum member over a field of kind ``status`` as the member's value.
-
-    A field of kind ``status`` stores the member's value for its own default too.
-    """
+    """Return ``inherited`` with an Enum member over a field of kind ``status`` as the member's value."""
     is_status = spec is not None and spec.field_kind == "status"
     if is_status and isinstance(inherited.value, Enum):
         return inherited._replace(value=inherited.value.value)
@@ -6980,8 +6978,9 @@ def _stored_choice_validators(spec: FieldSpec) -> list[Any]:
 def _item_choice_validators(spec: FieldSpec) -> list[Any]:
     """Return the before-validators that read the items of a list field whose ``content_type`` has ``choices``.
 
-    The ``content_type`` of an inner ``FieldSpec(list[...])`` counts too. A list of
-    ``status`` or datetime items gets no reader here.
+    The ``content_type`` of an inner ``FieldSpec(list[...])`` counts too. Returns an
+    empty list for ``status`` or datetime items, and when ``_literal_reader`` has no
+    reader for the type of the list, such as ``list[date]``.
     """
     content = _innermost_content(spec)
     if (
@@ -7436,9 +7435,9 @@ def _reject_bool_each(v: Any, depth: int = 1) -> Any:
 
 
 def _untyped_dict_list_depth(spec: FieldSpec) -> int:
-    """Return how many list specs deep ``spec`` nests before an untyped dict.
+    """Return how many ``list[...]`` specs deep ``spec`` nests before a ``FieldSpec(dict | list)``.
 
-    Returns 0 when ``spec`` is not a list of untyped dicts.
+    Returns 0 when the innermost ``content_type`` is any other type.
     """
     content = spec.content_type
     if get_origin(spec.python_type) is not list or not isinstance(content, FieldSpec):
