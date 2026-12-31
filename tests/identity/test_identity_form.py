@@ -239,7 +239,7 @@ class TestAddedIdOnAUUIDDomain:
         assert type(old.code) is str
 
 
-class TestDecoratorRegisteredAggregateOnAUUIDDomain:
+class TestRegisteredAggregateOnAUUIDDomain:
     @pytest.fixture
     def widget_cls(self, uuid_domain):
         class Widget(Aggregate):

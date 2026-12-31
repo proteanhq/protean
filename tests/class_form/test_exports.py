@@ -6,6 +6,7 @@ import pytest
 
 import protean
 from protean.core.projector import on as projector_on
+from protean.exceptions import NotSupportedError
 
 MODULES = {
     "Aggregate": "aggregate",
@@ -48,6 +49,14 @@ def test_the_name_with_the_base_prefix_is_gone(name):
         exec(f"from protean.core.{MODULES[name]} import {old_name}", {})
     with pytest.raises(ImportError, match=old_name):
         exec(f"from protean import {old_name}", {})
+
+
+@pytest.mark.parametrize("name", MODULES)
+def test_an_element_base_cannot_be_instantiated(name):
+    with pytest.raises(NotSupportedError) as exc:
+        getattr(protean, name)()
+
+    assert str(exc.value) == f"{name} cannot be instantiated"
 
 
 def test_the_projector_on_decorator_is_exported():

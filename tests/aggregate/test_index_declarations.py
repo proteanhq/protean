@@ -223,7 +223,7 @@ class Job(Aggregate):
     status: str | None = field(max_length=32, default=None)
 
 
-class TestIndexDecoratorOption:
+class TestIndexesOption:
     def test_indexes_stored_on_meta(self, test_domain):
         test_domain.register(JobWithIndexes)
 

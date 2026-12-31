@@ -100,14 +100,6 @@ class TestAggregateIdentity:
         assert "email" in declared_fields(User)
 
 
-class TestAggregateMeta:
-    class TestAggregateMetaInClassDefinition:
-        pass
-
-    class TestAggregateMetaSuppliedInDecorator:
-        pass
-
-
 class TestAggregateAssociations:
     def test_has_many(self, test_domain):
         test_domain.register(Post)

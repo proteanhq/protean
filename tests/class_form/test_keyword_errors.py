@@ -7,8 +7,12 @@ from protean import (
     Aggregate,
     Command,
     CommandHandler,
+    DatabaseModel,
     Entity,
     Event,
+    Projection,
+    Repository,
+    Subscriber,
     ValueObject,
 )
 from protean.exceptions import ConfigurationError
@@ -57,6 +61,22 @@ def test_a_renamed_keyword_names_its_new_name():
 
         class Order(Aggregate, provider="default"):
             name: str | None = None
+
+
+@pytest.mark.parametrize("base", [Projection, Subscriber])
+def test_provider_names_database(base):
+    with pytest.raises(ConfigurationError, match="`provider` is now `database`"):
+
+        class Invoice(base, provider="default"):
+            pass
+
+
+@pytest.mark.parametrize("base", [Repository, DatabaseModel])
+def test_database_names_database_type(base):
+    with pytest.raises(ConfigurationError, match="`database` is now `database_type`"):
+
+        class OrderStore(base, part_of=HandledOrder, database="postgresql"):
+            pass
 
 
 def test_a_domain_name_in_place_of_a_domain_raises():

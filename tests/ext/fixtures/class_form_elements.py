@@ -9,7 +9,7 @@ from protean import (
     Query,
     ValueObject,
 )
-from protean.fields import auto, field
+from protean.fields import String, auto, field
 
 
 class Customer(Aggregate):
@@ -108,3 +108,32 @@ class FindOrder(Query, part_of=Summary):
 
 
 FindOrder(nte="a")
+
+
+# mypy sees ``sku = String(...)`` as a constructor argument only through the plugin.
+class Line(Entity, part_of=Customer):
+    sku = String(required=True)
+
+
+Line(sku="A1")
+
+
+class LineAdded(Event, part_of=Customer):
+    sku = String(required=True)
+
+
+LineAdded(sku="A1")
+
+
+class LineSummary(Projection):
+    sku = String(required=True)
+
+
+LineSummary(sku="A1")
+
+
+class FindLine(Query, part_of=LineSummary):
+    sku = String(required=True)
+
+
+FindLine(sku="A1")

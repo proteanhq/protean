@@ -38,7 +38,7 @@ def test_a_subclass_path_element_gets_no_added_id(test_domain, element):
     assert id_field(element).field_name == "code"
 
 
-def test_a_decorated_projection_gets_no_added_id(test_domain):
+def test_an_identifier_deferred_until_init_stops_the_added_id(test_domain):
     class Summary(Projection):
         # ``SummaryCode`` is bound only during ``init()``, so the field is deferred.
         code: "SummaryCode" = field(identifier=True, max_length=20)  # noqa: F821

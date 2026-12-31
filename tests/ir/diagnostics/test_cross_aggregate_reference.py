@@ -60,10 +60,12 @@ class Wishlist(Aggregate):
 
 
 class BaseCustomer(Aggregate, abstract=True):
-    """Registered ``abstract`` by the test that reads it."""
-
     name = String()
     order = Reference(Order)
+
+
+class RetailCustomer(BaseCustomer):
+    pass
 
 
 class CustomerWithSuppressChecks(
@@ -183,17 +185,22 @@ class TestCrossAggregateReference:
         finally:
             domain.close()
 
-    def test_abstract_aggregate_not_flagged(self):
-        # Nothing instantiates an abstract aggregate, so the rule skips it.
+    def test_a_reference_from_an_abstract_base_is_flagged_on_its_subclass(self):
         domain = Domain(name="CrossRefAbstract", root_path=".")
         try:
             domain.register(Order)
 
+            domain.register(RetailCustomer)
+
             domain.init(traverse=False)
             ir = IRBuilder(domain).build()
 
-            codes = [d["code"] for d in ir["diagnostics"]]
-            assert "CROSS_AGGREGATE_REFERENCE" not in codes
+            flagged = [
+                (d["element"], d["field"])
+                for d in ir["diagnostics"]
+                if d["code"] == "CROSS_AGGREGATE_REFERENCE"
+            ]
+            assert flagged == [(fqn(RetailCustomer), "order")]
         finally:
             domain.close()
 

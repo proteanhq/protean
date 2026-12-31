@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from protean import Aggregate, Domain
+from protean.fields import auto
 from protean.ir.analysis import ElementIndex, MethodRole, SourceProvider
 from protean.ir.builder import IRBuilder
 from tests.ir.support import behavioral_domain
@@ -37,12 +38,7 @@ class Duplicate:
 
 
 class Rebuilt:
-    """A module-level decoy for the rebuilt element test.
-
-    ``derive_element_class`` flattens a rebuilt element's ``__qualname__`` to the bare
-    class name, so a function-local ``Rebuilt`` registered through a decorator carries
-    this class's qualname.
-    """
+    """A module-level decoy with the qualname of a ``Rebuilt`` that ``type()`` builds."""
 
     def decoy(self) -> None:
         pass
@@ -385,6 +381,94 @@ class TestQualnameBinding:
     def test_class_with_an_unusable_qualname_is_skipped(self, index, cls):
         assert index.element_class_entry(cls) is None
         assert index.element_methods(cls) == ()
+
+
+def _built_with_type(written: type) -> type[Aggregate]:
+    """Return an aggregate that ``type()`` builds from the body of ``written``.
+
+    ``type()`` sets ``__qualname__`` to the bare class name.
+    """
+    dropped = {"__dict__", "__weakref__", "__qualname__"}
+    namespace = {
+        key: value for key, value in vars(written).items() if key not in dropped
+    }
+    return type(Aggregate)(written.__name__, (Aggregate,), namespace)
+
+
+class TestElementsBuiltWithType:
+    @pytest.fixture
+    def domain(self):
+        domain = Domain(name="Rebuilt", root_path=PACKAGE_ROOT)
+        yield domain
+        domain.close()
+
+    def test_an_element_does_not_bind_to_its_module_level_twin(self, domain):
+        class Rebuilt:
+            rebuilt_id: str = auto(identifier=True)
+
+            def real_behavior(self) -> None:
+                pass
+
+        element = domain.register(_built_with_type(Rebuilt))
+        domain.init(traverse=False)
+        index = ElementIndex(domain)
+        entry = index.element_class_entry(element)
+
+        assert element.__qualname__ == "Rebuilt"
+        assert element.__module__ == TEST_MODULE
+        assert entry is not None
+        assert entry.qualname.endswith(".<locals>.Rebuilt")
+        assert [m.name for m in entry.methods] == ["real_behavior"]
+        assert index.roles(element) == {"real_behavior": MethodRole.AGGREGATE_BEHAVIOR}
+
+    def test_an_element_written_inside_a_class_body_resolves(self, domain):
+        class Enclosing:
+            class Ledger:
+                ledger_id: str = auto(identifier=True)
+
+                def post_entry(self) -> None:
+                    pass
+
+        element = domain.register(_built_with_type(Enclosing.Ledger))
+        domain.init(traverse=False)
+        entry = ElementIndex(domain).element_class_entry(element)
+
+        assert entry is not None
+        assert entry.qualname.endswith(".Enclosing.Ledger")
+
+    def test_an_element_is_pinned_through_descriptors(self, domain):
+        # Every function of ``Wrapped`` is inside a descriptor. An index that did
+        # not read through the descriptor would find no methods to compare.
+        class Wrapped:
+            wrapped_id: str = auto(identifier=True)
+
+            @classmethod
+            def build(cls) -> None:
+                pass
+
+            @property
+            def shown(self) -> str:
+                return "shown"
+
+        element = domain.register(_built_with_type(Wrapped))
+        domain.init(traverse=False)
+        entry = ElementIndex(domain).element_class_entry(element)
+
+        assert entry is not None
+        assert entry.qualname.endswith(".<locals>.Wrapped")
+        assert [m.name for m in entry.methods] == ["build", "shown"]
+
+    def test_an_ambiguous_element_with_no_methods_resolves_to_nothing(self, domain):
+        class Fieldless:
+            fieldless_id: str = auto(identifier=True)
+
+        element = domain.register(_built_with_type(Fieldless))
+        domain.init(traverse=False)
+        index = ElementIndex(domain)
+
+        assert index.element_class_entry(element) is None
+        assert index.element_methods(element) == ()
+        assert index.roles(element) == {}
 
 
 class TestFailOpen:

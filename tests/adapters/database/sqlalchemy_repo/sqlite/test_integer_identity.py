@@ -551,11 +551,15 @@ class TestElementsWithNoSqlTableAreNotChecked:
 
         assert id_field(RecordWithoutIdentifier) is None
 
-    def test_an_abstract_aggregate(self, sqlite_domain):
+    def test_the_abstract_base_of_a_stored_aggregate(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
         domain.register(NumberedRecord)
 
         domain.init(traverse=False)
+        record, loaded = round_trip(domain, NumberedRecord)
+
+        assert id_field(AbstractRecord) is None
+        assert loaded.record_id == record.record_id
 
     def test_a_concrete_entity_of_an_abstract_entity_is_refused(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
