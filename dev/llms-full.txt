@@ -20499,32 +20499,32 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 
 ## Model My Domain
 
-| I want to...                                                                 | Guide                                                                                                                                                   |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Define a root entity with business logic                                     | [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md)                                                               |
-| Add a child object with identity to an aggregate                             | [Entities](https://docs.proteanhq.com/dev/guides/domain-definition/entities/index.md)                                                                   |
-| Create an immutable descriptive value (Money, Email, Address)                | [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md)                                                         |
-| Create a copy of a value object with some fields changed                     | [Replacing Fields](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#replacing-fields)                                             |
-| Carry an entity's data in a command or an event                              | [Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) |
-| Convert a value object back into an entity instance                          | [Constructing from Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/entities/#constructing-from-value-objects)                    |
-| Choose between an entity and a value object                                  | [Choosing Element Types](https://docs.proteanhq.com/dev/concepts/building-blocks/choosing-element-types/index.md)                                       |
-| Model lookup or reference data (currencies, statuses, countries)             | [Model Reference Data as Domain Concepts](https://docs.proteanhq.com/dev/patterns/model-reference-data/index.md)                                        |
-| Track created/updated timestamps and audit users (`created_by`/`updated_by`) | [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md)                                                 |
-| Connect entities with relationships                                          | [Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md)                                                         |
-| Add typed attributes to domain objects                                       | [Fields](https://docs.proteanhq.com/dev/guides/domain-definition/fields/index.md)                                                                       |
-| Declare a field with an annotation and rules                                 | [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md)                                                             |
-| Configure how aggregate IDs are generated                                    | [Identity](https://docs.proteanhq.com/dev/guides/domain-definition/identity/index.md)                                                                   |
-| Use integer or native UUID identifiers                                       | [Identity: Change the identity type](https://docs.proteanhq.com/dev/guides/domain-definition/identity/#change-the-identity-type)                        |
-| Mint custom identifiers (epoch, prefixed, snowflake)                         | [Identity: Use a custom identity function](https://docs.proteanhq.com/dev/guides/domain-definition/identity/#use-a-custom-identity-function)            |
-| Accept user-supplied identifiers (email, SKU, tax ID)                        | [Identity: Accept identities from the outside](https://docs.proteanhq.com/dev/guides/domain-definition/identity/#accept-identities-from-the-outside)    |
-| Define a domain event                                                        | [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md)                                                                       |
-| Understand field arguments and options                                       | [Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md)                                                                         |
-| Use simple scalar fields (`str`, `int`...)                                   | [Simple Fields](https://docs.proteanhq.com/dev/reference/fields/simple-fields/index.md)                                                                 |
-| Use container fields (`list`, `set`, `dict`)                                 | [Container Fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/index.md)                                                           |
-| Hold child entities in an aggregate                                          | [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md)                                                       |
-| Declare an index on an aggregate or entity                                   | [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md)                                                           |
-| Speed up a query that filters or sorts                                       | [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md)                                                           |
-| Add a unique, composite, or partial index                                    | [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md)                                                           |
+| I want to...                                                                 | Guide                                                                                                                                                |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Define a root entity with business logic                                     | [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md)                                                            |
+| Add a child object with identity to an aggregate                             | [Entities](https://docs.proteanhq.com/dev/guides/domain-definition/entities/index.md)                                                                |
+| Create an immutable descriptive value (Money, Email, Address)                | [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md)                                                      |
+| Create a copy of a value object with some fields changed                     | [Replace fields](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#replacing-fields)                                            |
+| Carry an entity's data in a command or an event                              | [Carry entity data in a value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) |
+| Convert a value object back into an entity instance                          | [Build an entity from a value object](https://docs.proteanhq.com/dev/guides/domain-definition/entities/#constructing-from-value-objects)             |
+| Choose between an entity and a value object                                  | [Choosing Element Types](https://docs.proteanhq.com/dev/concepts/building-blocks/choosing-element-types/index.md)                                    |
+| Model lookup or reference data (currencies, statuses, countries)             | [Model Reference Data as Domain Concepts](https://docs.proteanhq.com/dev/patterns/model-reference-data/index.md)                                     |
+| Track created/updated timestamps and audit users (`created_by`/`updated_by`) | [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md)                                              |
+| Connect entities with relationships                                          | [Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md)                                                      |
+| Add typed attributes to domain objects                                       | [Fields](https://docs.proteanhq.com/dev/guides/domain-definition/fields/index.md)                                                                    |
+| Declare a field with an annotation and rules                                 | [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md)                                                          |
+| Configure how aggregate IDs are generated                                    | [Identity](https://docs.proteanhq.com/dev/guides/domain-definition/identity/index.md)                                                                |
+| Use integer or native UUID identifiers                                       | [Identity: Change the identity type](https://docs.proteanhq.com/dev/guides/domain-definition/identity/#change-the-identity-type)                     |
+| Mint custom identifiers (epoch, prefixed, snowflake)                         | [Identity: Use a custom identity function](https://docs.proteanhq.com/dev/guides/domain-definition/identity/#use-a-custom-identity-function)         |
+| Accept user-supplied identifiers (email, SKU, tax ID)                        | [Identity: Accept identities from the outside](https://docs.proteanhq.com/dev/guides/domain-definition/identity/#accept-identities-from-the-outside) |
+| Define a domain event                                                        | [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md)                                                                    |
+| Understand field arguments and options                                       | [Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md)                                                                      |
+| Use simple scalar fields (`str`, `int`...)                                   | [Simple Fields](https://docs.proteanhq.com/dev/reference/fields/simple-fields/index.md)                                                              |
+| Use container fields (`list`, `set`, `dict`)                                 | [Container Fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/index.md)                                                        |
+| Hold child entities in an aggregate                                          | [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md)                                                    |
+| Declare an index on an aggregate or entity                                   | [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md)                                                        |
+| Speed up a query that filters or sorts                                       | [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md)                                                        |
+| Add a unique, composite, or partial index                                    | [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md)                                                        |
 
 ## Add Business Rules
 
@@ -22490,7 +22490,7 @@ class PlaceOrder(Command, part_of=Order):
     lines: list[OrderLine]
 ```
 
-`OrderId` is the shared type of the order's identity, such as `type OrderId = str`. `lines` has no default, so the command requires it and refuses `[]`. To carry the data of an entity, see [Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects).
+`OrderId` is the shared type of the order's identity, such as `type OrderId = str`. `lines` has no default, so the command requires it and refuses `[]`. To carry the data of an entity, see [Carry entity data in a value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects).
 
 ### Class keywords
 
@@ -33042,13 +33042,11 @@ Define domain events, immutable records of state changes that enable decoupled c
 
 DDD CQRS ES
 
-DDD emphasizes representing domain concepts as closely as possible in code. To accomplish this, DDD outlines a set of tactical patterns that we could use to model the domain. Some domain concepts have a unique identity and change continuously over a long period of time. You represent such concepts as [Aggregates](#aggregates) and [Entities](https://docs.proteanhq.com/dev/guides/domain-definition/entities/index.md).
+Here is how to declare an aggregate, give it fields and child entities, and choose how Protean stores it. To learn what an aggregate is and why every change goes through its root, see [Aggregates](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/index.md).
 
-Aggregates are fundamental, coarse-grained building blocks of a domain model. They are conceptual wholes - they enclose all behaviors and data of a distinct domain concept. Aggregates are often composed of one or more Aggregate Elements, that work together to codify the concept.
+## Declare an aggregate
 
-Traditional DDD calls the root entity of an aggregate the **Aggregate Root**, because it composes and manages a cluster of objects. In Protean, the terms ***Aggregate*** and ***Aggregate Root*** are synonymous.
-
-Aggregates are declared as a subclass of `Aggregate`:
+Subclass `Aggregate`:
 
 ```
 import datetime
@@ -33069,7 +33067,7 @@ In the example above, `Post` is defined as an Aggregate with two fields, `name` 
 
 The [element bases](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#aggregate) reference lists the class keywords of `Aggregate`.
 
-## Fields
+## Add fields
 
 Aggregates enclose a number of fields and associate behaviors with them to represent a domain concept.
 
@@ -33097,7 +33095,7 @@ You can configure each field with options, such as `max_length` on a `str` field
 
 The [Data Fields](https://docs.proteanhq.com/dev/reference/fields/index.md) section lists every field Protean offers, with its options.
 
-## Initialization
+## Create an aggregate
 
 An aggregate can be initialized by passing field values as key-value pairs:
 
@@ -33134,7 +33132,7 @@ This would output something like:
 }
 ```
 
-You see an `id` attribute appear in the results. We discuss **identity** deeply in the [identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) section.
+Protean adds the `id` attribute. [Identity](https://docs.proteanhq.com/dev/guides/domain-definition/identity/index.md) shows how to declare an identifier of your own.
 
 ______________________________________________________________________
 
@@ -33142,7 +33140,7 @@ Advanced
 
 The following section covers event-sourced aggregate initialization, relevant when using the [Event Sourcing](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md) pathway.
 
-### Event-Sourced Aggregates
+### Create an event-sourced aggregate
 
 For **event-sourced aggregates**, the standard constructor is typically not used in business methods. Instead, factory methods use `_create_new()` to create a blank aggregate with auto-generated identity, then raise a creation event whose `@apply` handler populates the remaining state:
 
@@ -33179,7 +33177,7 @@ A blank aggregate holds each constant default and an empty collection for each `
 
 A `timestamp(on=...)` field on an event-sourced aggregate or its entities takes its value from the applied event's `headers.time`. Protean sets the aggregate's time fields before each `@apply` method runs, so a replay restores the same times. The constructor refuses a time value, and only an `@apply` method may assign one. A read of a time field that holds no value, such as before the first event, raises `IncorrectUsageError`. See [timestamp](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#timestamp) for the full rules.
 
-## Inheritance
+## Share fields through a base class
 
 Often, you may want to have common attributes across aggregates in your domain. `created_at` and `updated_at` are great examples. You can declare these common attributes in a base aggregate and inherit it in concrete classes:
 
@@ -33222,40 +33220,9 @@ The `User` aggregate will inherit the two fields from the parent `TimeStamped` c
 
 ______________________________________________________________________
 
-## Configuration
+## Store the aggregate in another database
 
-The [`Aggregate`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#aggregate) reference lists each option the class statement accepts. [Removing a field from an event-sourced aggregate](https://docs.proteanhq.com/dev/guides/migration/v0-18/#removing-a-field-from-an-event-sourced-aggregate-needs-reserved) covers `reserved`.
-
-### `abstract`
-
-Marks an Aggregate as abstract if `True`. If abstract, the aggregate cannot be instantiated and needs to be subclassed.
-
-```
-from datetime import UTC, datetime
-
-from protean import Aggregate, Domain
-from protean.fields import field
-
-domain = Domain()
-
-
-def utc_now():
-    return datetime.now(UTC)
-
-
-class TimeStamped(Aggregate, abstract=True, auto_add_id_field=False):
-    created_at: datetime = field(default_factory=utc_now)
-    updated_at: datetime = field(default_factory=utc_now)
-
-
-class User(TimeStamped, Aggregate):
-    name: str | None = field(max_length=30, default=None)
-    timezone: str | None = field(max_length=30, default=None)
-```
-
-### `database`
-
-Specifies the database that the aggregate is persisted in:
+Name an entry of `[databases]` with the `database` keyword:
 
 ```
 from protean import Aggregate, Domain
@@ -33280,11 +33247,11 @@ class User(Aggregate, database="archive"):
     timezone: str | None = field(max_length=30, default=None)
 ```
 
-Protean requires at least one provider, named `default`, to be specified in the configuration. When no provider is explicitly specified, Aggregate objects are persisted into the default data store. Refer to [Configuration](https://docs.proteanhq.com/dev/reference/configuration/index.md) for more details.
+An aggregate with no `database` keyword goes to the `default` database, which every configuration needs. See [Configuration](https://docs.proteanhq.com/dev/reference/configuration/#databases).
 
-### `stream_category`
+## Name the stream category
 
-The [stream category](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md) defines the logical grouping for all messages related to an aggregate:
+Set the [stream category](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md) of the aggregate's events and commands with `stream_category`:
 
 ```
 from protean import Aggregate, Domain
@@ -33298,11 +33265,9 @@ class Order(Aggregate, stream_category="customer_orders"): ...
 # Internally becomes: "ordering::customer_orders"
 ```
 
-By default, it is the snake_case version of the class name.
+## Raise fact events
 
-### `fact_events`
-
-When set to `True`, Protean automatically generates a fact event (containing the aggregate's full state) when a repository saves a change to the aggregate. [Fact Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) lists the changes that raise one. Fact events are written to a separate stream (`<stream_category>-fact-<aggregate_id>`) and are useful for cross-context integration where consumers need the complete state rather than individual deltas.
+Set `fact_events=True` to raise an event that carries the full state of the aggregate when a repository saves a change:
 
 ```
 class Customer(Aggregate, fact_events=True):
@@ -33310,11 +33275,11 @@ class Customer(Aggregate, fact_events=True):
     email: str | None = field(max_length=255, default=None)
 ```
 
-See [Fact Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) and the [Fact Events as Integration Contracts](https://docs.proteanhq.com/dev/patterns/fact-events-as-integration-contracts/index.md) pattern for details.
+[Fact Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) lists the changes that raise one and names the stream it goes to. The [Fact Events as Integration Contracts](https://docs.proteanhq.com/dev/patterns/fact-events-as-integration-contracts/index.md) pattern covers when to use them.
 
-### `limit`
+## Change the query limit
 
-The maximum number of records a query on this class returns by default (default: `100`). Set to `None` or a negative value to remove the limit:
+Set the number of records that a query returns by default with `limit`. `None` removes the limit:
 
 ```
 class Product(Aggregate, limit=500): ...
@@ -33323,9 +33288,9 @@ class Product(Aggregate, limit=500): ...
 class AuditLog(Aggregate, limit=None): ...
 ```
 
-### `indexes`
+## Declare indexes
 
-Declares the indexes the persistence layer should create for the aggregate. Pass a list of [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) objects, one per query path beyond primary-key lookup (a uniqueness invariant, a composite filter-plus-sort, a correlation lookup):
+Pass a list of [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) objects, one per query path beyond primary-key lookup, such as a uniqueness invariant, a composite filter and sort, or a correlation lookup:
 
 ```
 from protean import Index, Q
@@ -33349,13 +33314,13 @@ class Order(
     priority: int = 0
 ```
 
-The portable options (composite, `desc`, `unique`) are honored by every SQL adapter; partial (`where=`) and covering (`include=`) indexes are honored where the dialect supports them. See the [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) guide for the full workflow and [Index Aggregates for Query Paths](https://docs.proteanhq.com/dev/patterns/index-aggregates-for-query-paths/index.md) for choosing what to index.
+[Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) gives the steps for each kind of index, and [Index Aggregates for Query Paths](https://docs.proteanhq.com/dev/patterns/index-aggregates-for-query-paths/index.md) covers what to index.
 
-### `event_sourced`
+## Store the aggregate as events
 
-When `True`, the aggregate's state is derived entirely from its event stream rather than loaded from a database. Business methods must use `raise_()` and `@apply` handlers instead of direct mutation. See the [Event Sourcing pathway](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md) for a complete walkthrough. The old `is_event_sourced` spelling was removed in 0.19 and raises `ConfigurationError`.
+Set `event_sourced=True`. Change state with `raise_()` and `@apply` handlers, and never assign a field in a business method. The [Event Sourcing pathway](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md) walks through a complete aggregate. [Removing a field from an event-sourced aggregate](https://docs.proteanhq.com/dev/guides/migration/v0-18/#removing-a-field-from-an-event-sourced-aggregate-needs-reserved) shows how to use the `reserved` keyword.
 
-## Defaults from other fields
+## Compute a default from other fields
 
 When an attribute's default depends on other attribute values, compute it in a factory classmethod named after the domain action. The factory takes the derived attribute as an optional argument. It computes the value only when the argument is `None`, and returns `cls(...)`:
 
@@ -33376,13 +33341,11 @@ class Invoice(Aggregate):
 
 `Invoice.issue(subtotal=100.0)` rounds the computed total to two decimals and sets `total` to `110.0`. `Invoice.issue(subtotal=100.0, total=50.0)` keeps `50.0`. The `is None` check keeps a given `0.0` as well, where a truthiness check would replace it. The computed value reaches the constructor as an ordinary argument, so field validation and invariants check it. The constructor computes nothing: `Invoice(subtotal=100.0)` leaves `total` empty. Entities, value objects and projections use the same factory form.
 
-## Associations
+## Link child entities
 
-Protean provides multiple options for linking an Aggregate to the Entities it encloses. Associations define relationships between the aggregate and its child entities, establishing clear parent-child hierarchies within aggregate boundaries.
+Name the child entity in a field's annotation. [Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md) gives the steps for changing, moving and limiting the children.
 
-For comprehensive documentation on relationships, see [Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md).
-
-### One child entity
+### Hold one child entity
 
 A field annotated with a child entity links the aggregate to one child. In the example below, `stats: "Statistic | None" = None` lets a `Post` hold at most one `Statistic`.
 
@@ -33426,7 +33389,7 @@ In [2]: post.stats = Statistic(likes=10, dislikes=1)
 In [3]: current_domain.repository_for(Post).add(post)
 ```
 
-### A list of child entities
+### Hold a list of child entities
 
 A field annotated with a list of a child entity links the aggregate to many children. `default_factory=list` lets a `Post` start with no comments:
 
@@ -33489,9 +33452,9 @@ Out[7]:
  '_version': 0}
 ```
 
-### Bidirectional Relationships
+### Navigate between parent and child
 
-Associations automatically create bidirectional relationships. Protean adds two fields to each child entity, the parent object and the parent's identity. It names them after the class whose field holds the child, such as `post` and `post_id`. You can navigate in both directions:
+Protean adds two fields to each child entity, the parent object and the parent's identity. It names them after the class whose field holds the child, such as `post` and `post_id`. You can navigate in both directions:
 
 ```
 # Navigation from parent to child
@@ -33511,19 +33474,9 @@ Out[12]: 'e288ee30-e1d5-4fb3-94d8-d8083a6dc9db'
 
 `comment.post` provides access to the full parent object, while the shadow field (`comment.post_id`) contains the foreign key value.
 
-## Common Errors
+## Common errors
 
-| Exception             | When it occurs                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValidationError`     | Field validation fails during construction or mutation (e.g. missing required field, value exceeds `max_length`). Contains a `messages` dict mapping field names to error lists.                                                                                                                                                                                                                                                      |
-| `ValidationError`     | An `@invariant.post` or `@invariant.pre` check raises a validation error.                                                                                                                                                                                                                                                                                                                                                             |
-| `NotSupportedError`   | Trying to instantiate an abstract aggregate directly.                                                                                                                                                                                                                                                                                                                                                                                 |
-| `ConfigurationError`  | Raising an event that is not associated with this aggregate (`part_of` mismatch).                                                                                                                                                                                                                                                                                                                                                     |
-| `IncorrectUsageError` | Event-sourced aggregate raises or replays an event with no matching `@apply` handler.                                                                                                                                                                                                                                                                                                                                                 |
-| `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier.                                                                                                                                                                                                                                                                                                                         |
-| `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. Raised at `domain.init()`.                                                                                                                                                                                                                                                                                                                       |
-| `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a field that can hold a dict, or names one as a key in `Index(..., unique=True)`. Raised at `domain.init()`. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique).                                                                                                                                                               |
-| `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a value object field, and a field of the value object that is not `@computed` accepts `None`, holds another value object, a dict, a list or a set, or is annotated `str` with no `max_length` or with a class whose `serializer` returns `str`. Raised at `domain.init()`. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique). |
+The [errors table](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#aggregate-errors) lists the common exceptions from declaring, building or changing an aggregate. [Errors at class creation](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#errors-at-class-creation) lists the errors that an invalid declaration raises.
 
 ______________________________________________________________________
 
@@ -33552,17 +33505,11 @@ See also
 
 DDD CQRS ES
 
-Aggregates cluster multiple domain elements together to represent a concept. They are usually composed of two kinds of elements - those with unique identities (**Entities**) and those without (**Value Objects**).
+Here is how to declare an entity inside an aggregate, enforce its rules, save it and convert it from a value object. To learn what an entity is and why its aggregate controls it, see [Entities](https://docs.proteanhq.com/dev/concepts/building-blocks/entities/index.md).
 
-Entities represent unique objects in the domain model just like Aggregates, but they don't own the lifecycle of other objects. Just like Aggregates, Entities are identified by unique identities that remain the same throughout their life. Their attributes or values do not define them. For example, a passenger in the airline domain is an Entity. The passenger's identity remains the same across multiple seat bookings, even if her profile information (name, address, etc.) changes over time.
+## Declare an entity
 
-Note
-
-In Protean, Aggregates are actually entities that have taken on the additional responsibility of managing the lifecycle of one or more related entities.
-
-## Definition
-
-An Entity is a class that subclasses `Entity`:
+Subclass `Entity`, and name its aggregate with `part_of`:
 
 ```
 import datetime
@@ -33591,15 +33538,13 @@ protean.exceptions.IncorrectUsageError: Entity `Comment` needs to be associated 
 
 An Entity cannot directly enclose an Aggregate. Trying to do so will throw `IncorrectUsageError`.
 
-However, entities *can* enclose other entities by naming them in a field's annotation, as described in the [Associations](#associations) section below.
+However, entities *can* enclose other entities by naming them in a field's annotation, as [Link an entity to its parent](#associations) shows.
 
-## Configuration
+The [`Entity`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#entity) reference lists each option. A class statement such as `class LineItem(Entity, part_of=Order):` takes an option as a class keyword.
 
-The [`Entity`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#entity) reference lists each option. A class statement such as `class LineItem(Entity, part_of=Order):` takes an option as a class keyword. An inner `class Meta:` raises `ConfigurationError`.
+## Declare indexes
 
-### `indexes`
-
-Declares indexes for the entity's own table, using the same [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) declarations as aggregates:
+Pass `indexes` a list of [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) objects for the entity's own table, as on an aggregate:
 
 ```
 from protean import Index
@@ -33615,13 +33560,13 @@ class LineItem(Entity, part_of=Order, indexes=[Index("sku", unique=True)]):
     quantity: int | None = None
 ```
 
-See [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) for the full workflow.
+[Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) gives the steps for each kind of index.
 
-## Custom Database Models
+## Write the database model yourself
 
 Protean builds the entity's database model from its fields. To control the mapping yourself, declare your own model as `class <Model>(DatabaseModel, part_of=<Entity>):`, as described in [Database Models](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md).
 
-## Sharing Fields Through a Base Class
+## Share fields through a base class
 
 To share fields and behavior between entities, declare a base class with `abstract=True` and declare each concrete subclass on the `Entity` base with `part_of`:
 
@@ -33649,24 +33594,11 @@ print(list(declared_fields(ProductLineItem)))
 
 An abstract entity needs no `part_of` and gets no table of its own. Creating an instance of it raises `NotSupportedError`. The class statement adds no `id` field to the base, so each concrete subclass gets its own `id` after its own fields.
 
-## Entity Lifecycle
-
-Protean tracks the lifecycle state of every entity instance internally. The state determines what happens when the aggregate is persisted:
-
-| State         | Property              | Meaning                                                                                                        |
-| ------------- | --------------------- | -------------------------------------------------------------------------------------------------------------- |
-| **New**       | `_state.is_new`       | Freshly constructed, not yet persisted. Inserted when the aggregate is next persisted with `repository.add()`. |
-| **Persisted** | `_state.is_persisted` | Loaded from or saved to the database. No pending changes.                                                      |
-| **Changed**   | `_state.is_changed`   | Modified since last persistence. Updated when the aggregate is next persisted with `repository.add()`.         |
-| **Destroyed** | `_state.is_destroyed` | Marked for deletion. Deleted when the aggregate is next persisted with `repository.add()`.                     |
-
-State transitions happen automatically. You don't need to set the state yourself. Creating an entity marks it as *new*; modifying an attribute marks it as *changed*; removing it from a collection marks it as *destroyed*; persisting the aggregate marks surviving entities as *persisted*.
-
-## Raising Events from Entities
+## Raise an event from an entity
 
 An entity can call `raise_()`, and Protean registers the event on the aggregate root, as [Raising Events from Entities](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#raising-events-from-entities) shows.
 
-## Invariants
+## Enforce an invariant
 
 Entities support the same invariant mechanism as aggregates. Use `@invariant.post` to enforce rules that must always hold:
 
@@ -33686,9 +33618,9 @@ class OrderItem(Entity, part_of=Order):
 
 Protean first checks an entity's `post` invariants when the entity joins its aggregate. While the aggregate holds the entity, it checks the entity's `pre` and `post` invariants on every later change in the aggregate. An entity you build on its own runs its field checks and status transitions only. Entity invariants work alongside aggregate-level invariants. Both must pass for the aggregate cluster to be in a valid state. See [Entities Built on Their Own](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#entities-built-on-their-own) for details.
 
-## Defaults from other fields
+## Compute a default from other fields
 
-Compute a default that depends on other fields in a factory classmethod, by the rule in [Defaults from other fields](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) in the aggregates guide:
+Compute a default that depends on other fields in a factory classmethod, by the rule in [Compute a default from other fields](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) in the aggregates guide:
 
 ```
 import decimal
@@ -33720,11 +33652,9 @@ class OrderItem(Entity, part_of=Order):
 
 `OrderItem.for_product(product_name="Widget", quantity=3, unit_price=Decimal("2.5"))` sets `line_total` to `Decimal("7.5")`.
 
-## Persistence
+## Save an entity
 
-Entities are always persisted as part of their parent aggregate's transaction. On every provider, each entity type gets its own table or index, with a reference back to its parent. The repository saves each entity through the entity's own repository, and a child list loads its entities with a query on that table or index.
-
-You never persist an entity directly, always persist through the aggregate's repository:
+Save the aggregate through its repository. The save stores the aggregate's entities in the same transaction:
 
 ```
 # fragment
@@ -33737,9 +33667,9 @@ with domain.domain_context():
     repo.add(order)  # Persists the order AND all its OrderItems
 ```
 
-## Constructing from Value Objects
+## Build an entity from a value object
 
-When commands and events carry entity data as value objects (see [Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects)), use the `from_value_object()` classmethod to convert them back:
+When commands and events carry entity data as value objects (see [Carry entity data in a value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects)), use the `from_value_object()` classmethod to convert them back:
 
 ```
 from protean import handle
@@ -33784,11 +33714,11 @@ with domain.domain_context():
 
 `from_value_object()` calls `vo.to_dict()` and constructs an entity instance. Protean strips identity fields with `None` values, so the auto-generated defaults apply. This means each converted entity gets a fresh identity rather than failing validation.
 
-## Associations
+## Link an entity to its parent
 
 Entities can enclose other entities within them, similar to aggregates. Annotate a field with the child entity, such as `Shipment | None`, or with a list of it, such as `list[OrderItem]`. Protean adds the link from each entity back to its parent.
 
-### Links to the Parent
+### Read the parent from an entity
 
 When an entity is associated with an aggregate, Protean automatically adds a field that holds the parent object and a field that holds the parent's identity:
 
@@ -33805,7 +33735,7 @@ class Order(Aggregate):
     items: list[OrderItem] = field(default_factory=list)
 ```
 
-### Renaming the Shadow Field
+### Rename the shadow field
 
 The shadow field is the attribute that holds the parent's identity. Name it with `via` on the aggregate's field:
 
@@ -33823,7 +33753,7 @@ class Order(Aggregate):
 
 The added link points to the entity's parent: the aggregate root, or the parent entity when the entity is nested. To link to a different aggregate, store its identity in a field of its own.
 
-### Navigation Between Entities
+### Navigate from an entity to its aggregate
 
 The added fields enable navigation from child entities back to their parent aggregate:
 
@@ -33836,18 +33766,11 @@ with domain.domain_context():
     order_id = order_item.order_id  # Order's ID value
 ```
 
-For comprehensive relationship documentation, see [Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md) and [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md).
+[Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md) gives the steps for changing, moving and limiting child entities. [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md) lists every option.
 
-## Common Errors
+## Common errors
 
-| Exception             | When it occurs                                                                                                              |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError` | Entity defined without `part_of`; every entity must be associated with an aggregate.                                        |
-| `IncorrectUsageError` | Entity's `part_of` names a class that is neither an aggregate nor an entity.                                                |
-| `ValidationError`     | Field validation fails during construction (e.g. missing required field). Contains a `messages` dict.                       |
-| `ValidationError`     | An `@invariant.post` check on the entity fails when the entity joins its aggregate, or on a later change in that aggregate. |
-| `ConfigurationError`  | An unknown option is passed as a class keyword on the `Entity` base, or the entity declares an inner `class Meta:`.         |
-| `ConfigurationError`  | Entity raises an event not associated with its aggregate root (`part_of` mismatch).                                         |
+The [errors table](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#entity-errors) lists the common exceptions from declaring, building or changing an entity. [Errors at class creation](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#errors-at-class-creation) lists the errors that an invalid declaration raises.
 
 ______________________________________________________________________
 
@@ -33872,15 +33795,11 @@ See also
 
 DDD CQRS ES
 
-Most applications have a definite state. Their current state reflects past user input and interactions. It helps to model these past changes as a series of discrete events. Domain events are the activities that domain experts care about. Each domain event represents what happened as-is.
+Here is how to define an event, set when its handlers run, read its payload and version it. To learn what an event is and why the rest of the system reacts to it, see [Events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md).
 
-In Protean, an `Event` is an immutable object that represents a significant occurrence or change in the domain. Aggregates raise events to signal that something noteworthy has happened. Other parts of the system can then react to these changes, and sync with them, in a decoupled manner.
+## Define an event
 
-## Defining Events
-
-Event names should be descriptive and convey the specific change or occurrence in the domain clearly, ensuring that the purpose of the event is immediately understandable. Events are named as past-tense verbs to clearly indicate that an event has already occurred, such as `OrderPlaced` or `PaymentProcessed`.
-
-An event is a class that subclasses `Event`:
+Subclass `Event`. Name the class with a past-tense verb that says what happened, such as `OrderPlaced` or `PaymentProcessed`:
 
 ```
 from enum import Enum
@@ -33921,7 +33840,7 @@ class User(Aggregate):
 
 Events are always connected to an Aggregate class, specified with the `part_of` class keyword. An exception to this rule is when the Event class has been marked *Abstract*.
 
-### Abstract Events
+### Share fields through an abstract event
 
 Use the `abstract` option to define a base event with shared fields that concrete events can inherit:
 
@@ -33947,76 +33866,22 @@ Abstract events cannot be created: instantiating one throws `NotSupportedError`.
 
 ______________________________________________________________________
 
-## Synchronous vs Asynchronous Processing
+## Set when handlers run
 
-Events in Protean can be processed either synchronously or asynchronously:
-
-- **Synchronous processing**: The event is processed immediately when raised. Event handlers are called in the same execution flow, and the operation is blocked until all event handlers have completed.
-- **Asynchronous processing**: The event is stored in the event store and processed later by a background worker. The operation continues without waiting for event handlers to complete.
-
-### Domain Configuration
-
-You can configure the event processing mode through the domain configuration:
+Set `event_processing` to `"sync"` to run the event handlers in the process that saves the aggregate. The default, `"async"`, leaves them to the Protean server. [Synchronous and asynchronous processing](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#synchronous-and-asynchronous-processing) says when each mode fits.
 
 ```
 # Configure events to be processed synchronously
 domain.config["event_processing"] = "sync"  # or "async"
 ```
 
-In domain.toml:
+In `domain.toml`:
 
 ```
 event_processing = "sync"  # or "async"
 ```
 
-By default, Protean sets `event_processing` to `async` in the domain configuration.
-
-### Event Processing Workflows
-
-The workflow for event processing differs based on whether synchronous or asynchronous mode is used:
-
-#### Synchronous Event Flow
-
-#### Asynchronous Event Flow
-
-### How Asynchronous Processing Works
-
-Asynchronous event processing in Protean uses the server/engine component that:
-
-1. Creates subscriptions for event handlers to listen to their respective event streams
-1. Polls the event store for new events that haven't been processed yet
-1. Dispatches those events to the appropriate handlers
-
-To run the Protean server for processing asynchronous events, use the CLI:
-
-```
-protean server --domain path/to/domain.py
-```
-
-See [CLI documentation](https://docs.proteanhq.com/dev/reference/cli/index.md) for more details about the server command and other available CLI options.
-
-The server continually polls the event store for new events that have the `asynchronous` flag set to `True` in their metadata. When found, it dispatches them to the appropriate handlers, keeping track of processed events to avoid duplicate processing.
-
-### When to use each mode
-
-- **Synchronous processing** is useful when:
-- You need immediate consistency between different parts of your system
-- Event handlers perform essential operations that must complete before continuing
-- The operation is part of a transaction that needs to complete atomically
-- **Asynchronous processing** is beneficial when:
-- You want to improve system responsiveness by not blocking the execution flow
-- Event handlers might take a long time to process
-- You want to distribute load across background workers
-- You're implementing event-driven or reactive architectures
-
-### Relationship with Command Processing
-
-Protean offers similar configuration options for commands through:
-
-- The `command_processing` domain configuration setting
-- The ability to specify the `asynchronous` parameter when processing commands
-
-Both events and commands in Protean follow similar processing patterns, enabling you to build consistent, predictable workflows. You can configure both to suit your specific domain needs:
+Commands have a setting of their own, `command_processing`:
 
 ```
 # Domain-wide configuration
@@ -34024,130 +33889,19 @@ domain.config["event_processing"] = "async"  # or "sync"
 domain.config["command_processing"] = "sync"  # or "async"
 ```
 
-This flexibility allows you to implement various architectural patterns like CQRS, Event Sourcing, and Event-Driven Architecture within your Protean applications.
+Under `"async"`, start the server so that the handlers run:
+
+```
+protean server --domain path/to/domain.py
+```
+
+[`protean server`](https://docs.proteanhq.com/dev/reference/cli/runtime/server/index.md) lists every option of the command.
 
 ______________________________________________________________________
 
-## Event Structure
+## Read the payload
 
-An event is made of three parts:
-
-### Headers
-
-#### `traceparent`
-
-The `traceparent` header holds the W3C Trace Context of the request that led to the event. A tracing backend uses it to connect all the processing that started from one request: each service call, the time it took, and where delays happened. Protean fills it from the current OpenTelemetry span when the event is created. It is `null` when no trace is active.
-
-### Metadata
-
-An event's metadata provides additional context about the event.
-
-Sample metadata from an event:
-
-```
-{
-    "headers": {
-        "id": "test::user-411b2ceb-9513-45d7-9e03-bbc0846fae93-0",
-        "time": "2024-08-16T15:30:27.977101+00:00",
-        "type": "Test.UserLoggedIn.v1",
-        "stream": "test::user-411b2ceb-9513-45d7-9e03-bbc0846fae93",
-        "traceparent": null,
-        "idempotency_key": null,
-        "deadline": null
-    },
-    "envelope": {
-        "specversion": "1.0",
-        "checksum": "<SHA-256 hex digest of the event payload>"
-    },
-    "domain": {
-        "fqn": "tests.event.test_event_metadata.UserLoggedIn",
-        "kind": "EVENT",
-        "origin_stream": null,
-        "stream_category": "test::user",
-        "version": 1,
-        "sequence_id": "0",
-        "asynchronous": true,
-        "expected_version": null,
-        "priority": 0,
-        "correlation_id": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
-        "causation_id": "5d2e8f1a-3c4b-4a6e-9f7d-1b2c3d4e5f60"
-    },
-    "event_store": null,
-    "extensions": {}
-}
-```
-
-The `headers` group holds the message `id`, `type`, `time` and `stream`, plus `traceparent`, `idempotency_key` and `deadline`. The `domain` group holds the other fields described below.
-
-#### `id`
-
-The unique identifier of the event. The event ID is a structured string, of the format `<domain-name>::<aggregate-name>-<aggregate-id>-<sequence_id>`.
-
-The `id` value is an extension of the event's stream combined with the `sequence_id`. Read the section on `sequence_id` to understand possible values.
-
-#### `type`
-
-Type of the event. Format is `<domain-name>.<event-class-name>.<event-version>`. For e.g. `Shipping.OrderShipped.v1`.
-
-#### `fqn`
-
-Internal. The fully qualified name of the event. This is used by Protean to reconstruct objects from messages.
-
-#### `kind`
-
-Internal. Represents the kind of object enclosed in an event store message. Value is `EVENT` for Events. `Metadata` class is shared between Events and Commands, so possible values are `EVENT` and `COMMAND`.
-
-#### `stream`
-
-Name of the event stream. E.g. Stream `auth::user-1234` encloses messages related to `User` aggregate in the `Auth` domain with identity `1234`.
-
-The stream name follows the pattern `<domain>::<stream_category>-<aggregate_id>`, where:
-
-- `domain` is the normalized domain name
-- `stream_category` is the aggregate's [stream category](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md)
-- `aggregate_id` is the unique identifier of the aggregate instance
-
-All events for a specific aggregate instance are stored in its dedicated stream, enabling event sourcing and message ordering guarantees.
-
-See the [Stream Categories](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md) guide for comprehensive details on how stream categories organize and route messages.
-
-#### `origin_stream`
-
-Name of the stream that originated this event or command. Use `origin_stream` to correlate related events or to understand causality.
-
-#### `time`
-
-The time the event was generated, in ISO 8601 format.
-
-#### `version`
-
-The version of the event class used to generate the event.
-
-#### `sequence_id`
-
-The sequence ID is the version of the aggregate when the event was generated, along with the sequence number of the event within the update.
-
-For example, if the aggregate was updated twice, the first update would have a sequence ID of `1.1`, and the second update would have a sequence ID of `2.1`. If the next update generated two events, then the sequence ID of the second event would be `3.2`.
-
-If the aggregate is event-sourced, the `sequence_id` is a single integer of the position of the event in its stream.
-
-#### `asynchronous`
-
-A boolean flag indicating whether the event should be processed asynchronously (`true`) or synchronously (`false`). This is determined by the domain's `event_processing` configuration. When `true`, the event is stored and processed later by the Protean server; when `false`, event handlers are invoked immediately during the same execution flow.
-
-#### `correlation_id`
-
-A string that every command and event of one business operation shares. See [Correlation and causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md).
-
-#### `causation_id`
-
-The message ID (`headers.id`) of the message that directly caused this one, or `None` for the first message in a chain. See [Propagation rules](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#propagation-rules).
-
-## Payload
-
-The payload is a dictionary of key-value pairs that convey the information about the event.
-
-The payload is made available as the body of the event, which also includes the event metadata. If you want to extract just the payload, you can use the `payload` property of the event.
+`payload` returns the event's own fields as a dictionary. `to_dict()` returns the fields and the metadata that Protean adds. The [eventing reference](https://docs.proteanhq.com/dev/reference/api/eventing/index.md) describes each metadata field:
 
 ```
 In [1]: user = User(id="1", email="<EMAIL>", name="<NAME>")
@@ -34189,7 +33943,7 @@ In [6]: event.payload
 Out[6]: {'user_id': '1'}
 ```
 
-### Entity data in the payload
+### Carry entity data in the payload
 
 An event field holds a plain value or a value object. A field whose type names an entity or an aggregate raises `IncorrectUsageError` when the class statement runs. The check reads unions such as `Item | None`, type arguments such as `list[Item]`, and type aliases. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`.
 
@@ -34207,11 +33961,9 @@ class OrderPlaced(Event, part_of=Order):
     lines: list[OrderLine]
 ```
 
-[Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) shows how to write a value object that mirrors an entity.
+[Carry entity data in a value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) shows how to write a value object that mirrors an entity.
 
-## Versioning
-
-Because events serve as API contracts of an aggregate with the rest of the ecosystem, they are versioned to signal changes to contract.
+## Version an event
 
 Events have a default version of **1**.
 
@@ -34358,87 +34110,15 @@ with domain.domain_context():
     """
 ```
 
-## End-to-End Event Flow
+## Raise fact events
 
-Here is a complete example showing the full lifecycle: defining an event, raising it from an aggregate, and handling it in an event handler.
-
-```
-from protean import Aggregate, Domain, Event, EventHandler, handle
-from protean.fields import field
-
-domain = Domain(name="Ordering")
-
-
-# 1. Define the aggregate and event
-class Order(Aggregate):
-    customer_name: str = field(max_length=100)
-    status: str = field(max_length=20, default="DRAFT")
-
-    def place(self):
-        self.status = "PLACED"
-        self.raise_(
-            OrderPlaced(
-                order_id=str(self.id),
-                customer_name=self.customer_name,
-            )
-        )
-
-
-class OrderPlaced(Event, part_of=Order):
-    order_id: str
-    customer_name: str | None = field(max_length=100, default=None)
-
-
-# 2. Define a handler that reacts to the event
-class OrderPlacedNotification(EventHandler, part_of=Order):
-    @handle(OrderPlaced)
-    def send_confirmation(self, event: OrderPlaced):
-        print(f"Order {event.order_id} placed for {event.customer_name}")
-```
-
-When `order.place()` is called, the `OrderPlaced` event is raised and collected in `order._events`. Once the aggregate is persisted (via repository or Unit of Work), the event is dispatched to registered handlers, either synchronously or asynchronously depending on domain configuration.
-
-See [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md) for details on dispatching and the event-sourcing variant, and [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md) for the full handler guide.
-
-## Fact Events
-
-A fact event encloses the entire state of the aggregate at that specific point in time. It contains all of the attributes and values necessary to completely describe the fact in the context of your business. You can think of a fact event similarly to how you may think of a row in a database: a complete set of data pertaining to the row at that point in time.
-
-Fact events enable a pattern known as **Event-carried State Transfer**, which distributes immutable state asynchronously to all consumers who need it. With fact events, consumers do not have to build the state themselves from multiple delta event types, which can be risky and error-prone, especially as data schemas evolve over time. Instead, they rely on the owning service to compute and produce a fully detailed fact event.
-
-Fact events are generated automatically by the framework with the `fact_events=True` class keyword on the `Aggregate` base. The generated event class is named `<AggregateName>FactEvent` and is written to a dedicated stream: `<stream_category>-fact-<aggregate_id>`. This separation lets internal consumers subscribe to granular delta events while external consumers subscribe to the fact stream for complete state snapshots.
-
-Read about generating fact events in the section on [raising events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events). For the integration pattern, see [Fact Events as Integration Contracts](https://docs.proteanhq.com/dev/patterns/fact-events-as-integration-contracts/index.md).
-
-## Immutability
-
-Event objects are immutable - they cannot be changed once created. This is important because events are meant to be used as a snapshot of the domain state at a specific point in time.
-
-```
-In [1]: user = User(name='John Doe', email='john@doe.com', status='ACTIVE')
-
-In [2]: renamed = UserRenamed(user_id=user.id, name="John Doe Jr.")
-
-In [3]: renamed.name = "John Doe Sr."
-...
-IncorrectUsageError: 'Event/Command Objects are immutable and cannot be modified once created'
-```
-
-A list, dict or set field value refuses in-place changes too. A call such as `append()` or an item assignment raises the same `IncorrectUsageError`. [Container fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/#in-place-changes) states which nested values refuse changes.
+A fact event carries the full state of the aggregate. Set `fact_events=True` on the `Aggregate` subclass, and Protean generates the event class and raises the event. [Raising fact events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) shows the generated event and lists the saves that raise one. [Fact Events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#fact-events) explains when consumers need the full state.
 
 ______________________________________________________________________
 
-## Common Errors
+## Common errors
 
-| Exception             | When it occurs                                                                                           |
-| --------------------- | -------------------------------------------------------------------------------------------------------- |
-| `ValidationError`     | Event construction fails because a required field is missing or a field value is invalid.                |
-| `IncorrectUsageError` | Attempting to modify an event attribute after creation; events are immutable.                            |
-| `NotSupportedError`   | Creating an event declared with `abstract=True`; create a concrete subclass instead.                     |
-| `IncorrectUsageError` | Non-abstract event defined without `part_of`; every concrete event must be associated with an aggregate. |
-| `IncorrectUsageError` | Event's `part_of` names a class that is neither an aggregate nor a process manager, such as an entity.   |
-| `ConfigurationError`  | Event raised on an aggregate it is not associated with (`part_of` mismatch).                             |
-| `IncorrectUsageError` | A field names an entity or an aggregate. Use a value object as the type.                                 |
+The [errors table](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#event-errors) lists the common exceptions from declaring, building or raising an event. [Errors at class creation](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#errors-at-class-creation) lists the errors that an invalid declaration raises.
 
 ______________________________________________________________________
 
@@ -35528,19 +35208,11 @@ ______________________________________________________________________
 
 DDD CQRS ES
 
-Relationships live inside aggregate boundaries
+Here is how to hold child entities in an aggregate, change and find them, and refer to another aggregate. To learn how an aggregate loads, saves and deletes the objects it holds, see [Object Graphs](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/#object-graphs).
 
-In DDD, associations only connect objects *within the same aggregate cluster*. Aggregates never hold direct object references to other aggregates. They reference each other by identity. This rule keeps transaction boundaries clean and prevents hidden coupling between independently consistent clusters.
+## Hold one child entity
 
-See [Cross-Aggregate References](#cross-aggregate-references) for the identity-based pattern.
-
-Protean provides a relationship system for modeling associations between domain entities within an aggregate cluster. Relationships are expressed through the annotation of a field on the parent, which names the child entity. Protean adds the link from the child back to its parent.
-
-## Relationship Types
-
-### One-to-One
-
-A field annotated with a child entity, such as `BlogSettings | None`, represents a one-to-one association between an aggregate and that entity. The aggregate can have at most one instance of the related entity. This guide calls it a single-child field.
+Annotate a field with the child entity, such as `BlogSettings | None`. The aggregate then holds at most one instance of that entity. This guide calls the field a single-child field:
 
 ```
 class Blog(Aggregate):
@@ -35553,9 +35225,13 @@ class BlogSettings(Entity, part_of=Blog):
     allow_comments: bool = True
 ```
 
-### One-to-Many
+Assign the child directly, as in `blog.settings = BlogSettings(...)`.
 
-A field annotated with a list of a child entity, such as `list[Comment]`, represents a one-to-many association where an aggregate can contain multiple instances of the entity. This guide calls it a child list.
+A child declared later in the module goes in quotes. Protean resolves the name when the domain initializes.
+
+## Hold a list of child entities
+
+Annotate a field with a list of the child entity, such as `list[Comment]`. This guide calls the field a child list:
 
 ```
 class Post(Aggregate):
@@ -35568,9 +35244,9 @@ class Comment(Entity, part_of=Post):
     author: str | None = field(max_length=50, default=None)
 ```
 
-### Child Entity Annotations
+## Require a child or make it optional
 
-One aggregate can hold several child entity fields:
+The annotation and the default set whether a child is required. This order needs at least one item, and its shipment and notes are optional:
 
 ```
 class OrderItem(Entity, part_of="Order"):
@@ -35593,14 +35269,11 @@ class Note(Entity, part_of=Order):
     text: str
 ```
 
-The annotation and the default set whether the field is required:
+- To require at least one child in a list, declare the field with no default. The constructor, an assignment and a list call such as `items.remove(item)` each raise `ValidationError` when the list would be empty.
+- To make a list optional, set `field(default_factory=list)`.
+- To make a single child optional, write `Shipment | None = None`.
 
-- `items: list[OrderItem]` with no default is required. The constructor, an assignment and a list call such as `items.remove(item)` each raise `ValidationError` when the list would be empty.
-- `field(default_factory=list)` makes the list optional, so it starts empty.
-- `field(min_length=0)` keeps the list required and accepts an empty list.
-- `shipment: Shipment` is required, and `shipment: Shipment | None = None` is optional. A single child with no default is required, with or without `| None`. `shipment: Shipment | None = field(init=False)` is optional.
-
-Protean adds two fields to the child. One is named after the class that declares the field, such as `order` for `Order`, and holds the parent object. The other is the link, such as `order_id`, and stores the parent's identity. The link takes this name whatever the parent's identifier field is called. Pass `field(via="order_ref")` to give the link another name. When a child entity annotation holds the same child type as another field of the parent, each of the two fields needs its own link. One field may keep the default link, and the other names its link with `via`. The domain raises `IncorrectUsageError` at init when the two share a link.
+Pass the required children when you create the order:
 
 ```
 # fragment
@@ -35616,11 +35289,11 @@ with domain.domain_context():
     parent_id = item.order_id  # The Order's ID value
 ```
 
-A child declared later in the module goes in quotes, such as `list["Note"]`. Protean resolves the name when the domain initializes. The [association fields reference](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations) lists the `field()` options a child field takes and the declarations that raise.
+The [association fields reference](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations) lists every form of the annotation, the `field()` options a child field takes and the declarations that raise.
 
-### Value Object Embedding
+## Embed a value object
 
-A field annotated with a value object class embeds the value object. Unlike entity associations, value objects are stored inline with the parent. They don't have their own identity or separate table.
+Annotate a field with the value object class. Protean stores the value object inline with the parent, with no identity or table of its own:
 
 ```
 class Address(ValueObject):
@@ -35634,26 +35307,11 @@ class Customer(Aggregate):
     billing_address: Address | None = None
 ```
 
-See the [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) guide for details on embedding and initialization.
+The [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) guide shows how to define a value object and assign it.
 
-## Links to the Parent
+## Name the link to the parent
 
-The parent's field creates the link in the child entity that points back to the parent aggregate. This establishes the inverse relationship and provides access to the parent from the child.
-
-### Automatic Reference Creation
-
-Protean names the fields it adds after the class whose field holds the entity:
-
-```
-# fragment
-# After registration, Comment automatically gets:
-# post     # The parent Post object, named after the class that holds the comments
-# post_id  # Shadow field that holds the Post's identity
-```
-
-### Explicit Reference Fields
-
-A child declares no field for its parent. `Comment` below declares only its own data, and Protean adds `post` and `post_id`:
+Protean adds the link to the child and names it after the parent. `Comment` declares only its own data, and gets a `post_id` field:
 
 ```
 class Comment(Entity, part_of="Post"):
@@ -35666,20 +35324,7 @@ class Post(Aggregate):
     comments: list[Comment] = field(default_factory=list)
 ```
 
-A child that declares `post` or `post_id` itself raises `IncorrectUsageError`. Remove the declared field, or rename it when it holds other data. To give the link another name, set [`via`](#the-via-parameter) on the parent's field.
-
-### Shadow Fields
-
-Protean stores the parent's identifier in a foreign key attribute on the child. This attribute is a shadow field, because no class declares it:
-
-- Parent object: `comment.post` → Contains the Post object
-- Shadow field: `comment.post_id` → Contains the Post's ID value
-
-## Customizing Relationships
-
-### The `via` Parameter
-
-The `via` parameter of `field()` names the foreign key that Protean adds to the child entity, instead of the default naming convention:
+To give the link another name, pass `via` to `field()` on the parent:
 
 ```
 class Product(Aggregate):
@@ -35693,9 +35338,7 @@ class Review(Entity, part_of=Product):
     rating: int | None = field(min_value=1, max_value=5, default=None)
 ```
 
-Without `via`, the foreign key would be `product_id`: the aggregate name followed by `_id`. With `via="reviewed_sku"`, Protean stores the product's `sku` in `reviewed_sku` and loads a product's reviews by that field. Protean adds `reviewed_sku` to `Review`, which gets no `product_id` field. `review.product` reads `reviewed_sku`, so a new value in it links the review to another product.
-
-Two fields of one aggregate can hold the same child type. Give one of them a `via`, so that each field has its own link. A new review stores the product's `sku` in the link of the field you add it to.
+Protean stores the product's `sku` in `reviewed_sku` and loads a product's reviews by that field. `Review` gets no `product_id` field. `review.product` reads `reviewed_sku`, so a new value in it links the review to another product.
 
 `via` can take any name that the child does not use. Here each `OrderItem` stores the order's identity in `order_number`:
 
@@ -35709,9 +35352,11 @@ class Order(Aggregate):
     items: list[OrderItem] = field(via="order_number", default_factory=list)
 ```
 
-## Adding, Removing and Finding Children
+When two fields of one aggregate hold the same child type, give one of them a `via`, so that each field has its own link. The domain raises `IncorrectUsageError` at init when the two share a link. A new child stores the parent's identity in the link of the field you add it to.
 
-Add, remove and find children with list code. This example calls `append()`, `extend()` and `remove()` on `post.comments`, and filters it with a list comprehension:
+## Add, remove and find children
+
+Use list code. This example calls `append()`, `extend()` and `remove()` on `post.comments`, and filters it with a list comprehension:
 
 ```
 domain.init()
@@ -35736,37 +35381,22 @@ with domain.domain_context():
     post.comments.remove(bob_comment)
 ```
 
+The [list operations table](https://docs.proteanhq.com/dev/reference/fields/association-fields/#list-operations) gives the effect of each operation and the errors it raises.
+
+- To add or remove children inside a loop, loop over a copy, as in `for comment in list(post.comments)`. Each list call changes the list in place.
+- To make several changes and run the invariants once at the end, wrap the calls in [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes).
+- To read the children in order, call `sorted(post.comments, key=...)`. A database stores no order for them.
+
 A save that adds or removes a child in a child list advances the aggregate's version. When two callers load the same aggregate and each adds a child, the second save raises `ExpectedVersionError`. A command or event handler [retries the conflict](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry) by default.
 
-Note
+## Read the parent from a child
 
-Assign a single child directly, as in `blog.settings = BlogSettings(...)`.
+Protean adds two fields to each child entity:
 
-## Changing the List Directly
+- `comment.post` holds the parent object. Protean names it after the class whose field holds the entity.
+- `comment.post_id` holds the parent's identity. It is a shadow field, because no class declares it.
 
-Reading a child list returns a list that records its changes. Each operation below that adds or removes an entity runs the aggregate's invariants once. The next save stores the result. An operation that breaks an invariant raises and leaves the list as it was.
-
-| Operation                                                     | Behavior                                                              |
-| ------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `post.comments.append(comment)`                               | Adds one entity                                                       |
-| `post.comments.extend(comments)`, `post.comments += comments` | Adds each entity in the list                                          |
-| `post.comments.remove(comment)`                               | Removes the entity with the same identity, or raises `ValueError`     |
-| `post.comments.pop()`, `post.comments.pop(index)`             | Removes one entity and returns it, or raises `IndexError`             |
-| `del post.comments[index]`                                    | Removes one entity, or each entity in a slice                         |
-| `post.comments.clear()`                                       | Removes every entity                                                  |
-| `post.comments = comments`                                    | Replaces the list: adds the new entities and removes the missing ones |
-
-A database stores no order for the entities. `insert()`, `sort()`, `reverse()`, `*=` and an assignment to an index or a slice raise `NotSupportedError`. Add an entity with `append()`, and read the entities in order with `sorted(post.comments, key=...)`.
-
-`append()`, `extend()` and `+=` raise `IncorrectUsageError` for an entity that the list holds. Those three and an assignment raise it for another object with the identity of an entity in the list. Change the entity in the list instead. They also raise it for an entity given twice.
-
-Each list call changes the list in place. A loop that adds or removes entities reads a copy, as in `for comment in list(post.comments)`.
-
-To make several changes and run the invariants once at the end, wrap the calls in [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md).
-
-## Bidirectional Navigation
-
-Relationships in Protean are bidirectional, allowing navigation in both directions:
+Read the children from the parent, and the parent from a child:
 
 ```
 with domain.domain_context():
@@ -35781,9 +35411,11 @@ with domain.domain_context():
     post_id = comment.post_id  # Post's ID value
 ```
 
+A child that declares `post` or `post_id` itself raises `IncorrectUsageError`. Remove the declared field, or rename it when it holds other data.
+
 ## Build a child entity from a dictionary
 
-A child entity field takes entity objects, and a value object field takes a value object. Build one from a plain dictionary with `from_dict`:
+A child entity field takes entity objects. Build one from a plain dictionary with `from_dict`:
 
 ```
 # fragment
@@ -35814,9 +35446,9 @@ post.stats = {"likes": 10, "dislikes": 1}
 
 To build an aggregate and its children from one nested dictionary, call [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict) on the aggregate.
 
-## Association Constraints
+## Limit the children
 
-The annotation states whether a child is required. `items: list[OrderItem]` needs at least one item, and `shipment: Shipment` needs a shipment. `min_length` and `max_length` on a child list set the fewest and the most children it holds.
+Set `min_length` and `max_length` on a child list to state the fewest and the most children it holds.
 
 Write an aggregate invariant for a rule that the annotation and `field()` cannot state. This order refuses two items for the same product:
 
@@ -35836,11 +35468,9 @@ class OrderItem(Entity, part_of=Order):
     product_name: str = field(max_length=100)
 ```
 
-## Cross-Aggregate References
+## Refer to another aggregate
 
-Aggregates are independent consistency boundaries. They should **never** hold direct object references to other aggregates. Doing so would create hidden transactional coupling. A field annotated with an aggregate class raises `IncorrectUsageError`.
-
-Instead, reference another aggregate by storing its identity in a simple field, such as one annotated `str`:
+Store the identity of the other aggregate in a simple field, such as one annotated `str`. A field annotated with an aggregate class raises `IncorrectUsageError`:
 
 ```
 # fragment
@@ -35862,7 +35492,7 @@ class OrderItem(Entity, part_of=Order):
     product_name: str | None = field(max_length=100, default=None)
 ```
 
-When you need to load the referenced aggregate, do so explicitly through its repository:
+Load the other aggregate through its repository when you need it:
 
 ```
 # fragment
@@ -35876,53 +35506,19 @@ with domain.domain_context():
     customer = domain.repository_for(Customer).get(order.customer_id)
 ```
 
-This keeps each aggregate independently loadable, persistable, and deployable. For keeping aggregates in sync after state changes, use [domain events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md).
+To update one aggregate after another changes, raise a [domain event](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md).
 
-## Entities of Another Aggregate
+## Give an entity's data to another aggregate
 
-An entity that has joined an aggregate belongs to that aggregate object, also after you remove it. Linking the entity under a parent outside that object raises `IncorrectUsageError`. The rule covers the constructor, an assignment to a child entity field and the list calls.
+An entity that has joined an aggregate [belongs to that aggregate object](https://docs.proteanhq.com/dev/reference/fields/association-fields/#entities-of-another-aggregate), and another aggregate refuses it. Build a new entity for the second aggregate:
 
-Protean compares aggregate objects and ignores their identities. These calls raise:
+1. Remove the entity from the first aggregate.
+1. Build a new entity from its values, without its identity. Build a new entity for each enclosed entity too.
+1. Add the new entity to the second aggregate.
 
-- Adding an entity to a shallow copy of its aggregate. Assigning the single child of the copy back to it, as in `copy_.note = copy_.note`, raises too. Assigning a child list of the copy back to it changes nothing.
-- Adding a shallow copy of an entity to another aggregate, when the entity holds enclosed entities. The copy holds the same enclosed entities as the original.
-- Adding a deep copy of an entity to another aggregate, from `copy.deepcopy(item)`, `item.model_copy(deep=True)` or `pickle`. The copy belongs to a copy of the original aggregate.
-- Adding an entity of one loaded object to a second loaded object of the same aggregate. When a `UnitOfWork` rolls back, an entity added inside it still belongs to the object loaded inside it. Build a new entity for each attempt.
-- Passing an entity to a new parent that has not joined the aggregate. Add the new parent to the aggregate first, and then [move the entity](#entities-saved-under-another-parent).
+## Move an entity to another parent
 
-This rule does not cover an assignment to the entity's [parent field](#bidirectional-navigation). On an entity of a state-stored aggregate, assigning a parent from another aggregate there raises nothing, and after a save the entity loads under that parent. On an entity of an event-sourced aggregate, the assignment raises `IncorrectUsageError` outside an `@apply` method, as for any other field.
-
-To give the data to another aggregate, remove the entity from the first one. Then build a new entity from its values, without its identity, and add that to the second. Build a new entity for each enclosed entity too.
-
-## Cascade Behavior
-
-When an aggregate is persisted, all enclosed entities are persisted together as part of the same transaction. When an aggregate is deleted, its enclosed entities are deleted with it. They cannot exist independently.
-
-Removing a stored entity from a child list marks it for deletion during the next persistence operation, unless [another parent has already saved it](#entities-saved-under-another-parent). This holds for the list calls that remove an entity, and for an assigned list that leaves the entity out. Removing an entity that was never stored drops it from the pending changes, so the save writes nothing for it.
-
-The save also deletes the entities enclosed in a removed entity, at every depth. This holds for an entity removed from a child list, and for a single child set to `None` or replaced. The save deletes each row after the rows enclosed in it.
-
-The save keeps an enclosed entity that [another parent has already saved](#entities-saved-under-another-parent). It also keeps a stored enclosed entity that you assign to the single-child field that held the removed entity. The entities enclosed in a kept entity stay with it.
-
-An entity removed from one field of its parent and added to another field keeps its row and the entities enclosed in it.
-
-A stored entity removed from a child list and added back to the same field before the save also keeps its row and the entities enclosed in it. This holds for the removed object. It also holds for a copy that you load through the entity's own repository, when the same entities are stored under both. An entity from a second load of the aggregate [raises](#entities-of-another-aggregate). A copy loaded before an enclosed entity was stored or deleted replaces the stored entity, and the save stores what the copy holds.
-
-A new object with the same identity replaces the stored entity. The save then deletes the entities enclosed in the stored entity, and stores the new object with the entities you gave it. Remove the new object before you add the stored entity back.
-
-When a save has already deleted the entity, adding the removed object back stores it again, together with the entities it holds.
-
-A new object assigned to a single-child field replaces the stored entity when it carries the same identity, also when you set the field to `None` first. The save deletes the stored entity and the entities enclosed in it, and then stores the new object with the entities you gave it. To keep an entity enclosed in the stored entity, assign the new object first. Then add the enclosed entity to its child list, or assign the enclosed entity to its single-child field.
-
-A child entity field that you pass when you build the new object shows only what you passed. Until the save, a field that you leave out shows the entities of the stored entity. The save drops them, together with any edit you made to them. To keep one, pass it when you build the new object, or assign it to its single-child field. The save checks the invariants without the dropped entities, and raises `ValidationError` when an invariant fails.
-
-Assigning the stored object back to a single-child field before the save keeps its row and the entities enclosed in it. Assigning a copy that you load through the entity's own repository also keeps the row. The save writes the field values of the copy only when you edited the copy. An unedited copy with older values leaves the row as it is, and the aggregate in memory shows the older values.
-
-The save does not compare the entities in that copy with the stored ones. An entity stored after the copy was loaded stays stored, and the save does not restore an entity deleted since then. The save raises `ObjectNotFoundError` when you edited an entity in the copy and its row was deleted after the copy was loaded.
-
-### Entities saved under another parent
-
-You can take a stored entity out of one parent and assign it to a single-child field of another parent in the same aggregate. A parent in another aggregate [refuses the entity](#entities-of-another-aggregate). The save of the aggregate stores the entity under the new parent, with the entities enclosed in it.
+You can take a stored entity out of one parent and assign it to a single-child field of another parent in the same aggregate. A parent in another aggregate [refuses the entity](https://docs.proteanhq.com/dev/reference/fields/association-fields/#entities-of-another-aggregate). The save of the aggregate stores the entity under the new parent, with the entities enclosed in it.
 
 The assignment replaces or clears the entity's link to the old parent, except when the new parent is of a different class and uses another link field. An entity that keeps the old link can lose its row in the save, or load under both parents. The result depends on which of the two parents the save reaches first. Set the old link to `None` before the save, and the entity keeps its row.
 
@@ -35934,22 +35530,6 @@ To move a stored entity into a child list of another parent in the same aggregat
 1. Save the aggregate again. The save stores the entity with the entities enclosed in it.
 
 Without the save in step 2, the last save raises `ValidationError` when it reaches the new parent before the old one, because the row of the entity still exists. To store both changes together, run both saves in one `UnitOfWork`.
-
-## Loading Behavior
-
-Entity associations within an aggregate are loaded **eagerly**. When you retrieve an aggregate with `get`, `get_or_none` or `find_by`, the repository loads its enclosed entities in the same operation. An aggregate that `find()` or `query` returns loads its entities the first time code reads them.
-
-This is by design: an aggregate is a consistency boundary, and partial loading would make it impossible to enforce invariants that span the root and its children.
-
-The parent field of each loaded entity holds the loaded parent object. After `post = repository.get(post_id)`, `post.comments[0].post is post` is true, and the link shows the post's unsaved changes. A child invariant that reads its parent sees that object during the load. The invariant can read the parent's fields and its collections, such as `self.post.comments`. A child you load through its own repository has no loaded parent, so its link fetches the parent on first read.
-
-## Event Sourcing Considerations
-
-For **event-sourced aggregates** (`event_sourced=True`), associations behave differently because state is reconstructed from events rather than loaded from a database:
-
-- Child entity fields start empty after event replay begins and are populated only by `@apply` handlers that process the relevant events.
-- There are no database-level foreign keys or joins. Protean rebuilds the aggregate's entire state (including its entities) from its event stream.
-- Cross-aggregate references by identity work the same way as in standard aggregates.
 
 ______________________________________________________________________
 
@@ -35974,23 +35554,19 @@ See also
 
 DDD CQRS ES
 
-Value Objects represent distinct domain concepts, with attributes, behavior and validations built into them. They don't have distinct identities, so they are *identified* by attributes values. They tend to act primarily as data containers, enclosing attributes of primitive types.
+Here is how to define a value object, embed it in an aggregate, check its rules and replace its fields. To learn what a value object is and how two of them compare, see [Value Objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md).
 
-## Defining a Value Object
+## Define a value object
 
-Consider the example of an Email Address. You can treat a user's email as a plain string. The checks for a correct value (an email address) then go either in the lifecycle methods of the `User` class or in separate business logic in the services layer.
+Subclass `ValueObject`, declare its fields, and attach a validator for the rules of a single field. An email address has rules like these:
 
-But an Email is more than just another string in the system. It has well-defined, explicit rules associated with it, like:
+- It has an @ symbol.
+- The part before the @ symbol holds only accepted characters, such as `.` or `_`.
+- A valid domain follows the @ symbol.
+- The domain is on the list of accepted domains, if you define one.
+- The address has at most 254 characters.
 
-- The presence of an @ symbol
-- A string with acceptable - characters (like . or \_) before the @ symbol
-- A valid domain URL right after the @ symbol
-- The domain URL to be among the list of acceptable domains, if defined
-- A total length of less 255 characters
-
-So it makes better sense to make Email a Value Object. It has a simple string representation to the outer world, but it keeps a distinct local_part (the part of the email address before @) and domain_part (the domain part of the address). Any value assignment must satisfy the domain rules listed above.
-
-Below is a sample implementation of the `Email` concept as a Value Object:
+`EmailValidator` checks the shape of the address, and `max_length` limits its length:
 
 ```
 from protean import Aggregate, ValueObject
@@ -36042,7 +35618,7 @@ class User(Aggregate):
     timezone: str | None = field(max_length=30, default=None)
 ```
 
-The complex validation logic of an email address is contained in a validator class attached to the `Email` Value Object. Assigning an invalid email address now raises a `ValidationError`.
+An invalid email address raises a `ValidationError`:
 
 ```
 In [1]: Email(address="john.doe@gmail.com")
@@ -36053,19 +35629,15 @@ In [2]: Email(address="john.doegmail.com")
 ValidationError: {'address': ['Invalid email address']}
 ```
 
-`Email` is now a Value Object that can be used across your application.
-
 Note
 
-This example was for illustration purposes only. It is better to validate an email address with [regex](https://emailregex.com/).
-
-## Configuration
+This validator is an example. In an application, validate an email address with a [regex](https://emailregex.com/).
 
 The [`ValueObject`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#value-object) reference lists each option the class statement accepts.
 
-## Embedding Value Objects
+## Embed a value object
 
-Value Objects can be embedded into Aggregates and Entities by naming the class in a field's annotation:
+Name the value object class in the annotation of an aggregate or entity field:
 
 ```
 from protean import Aggregate, ValueObject
@@ -36158,9 +35730,9 @@ In [3]: User(
 ValidationError: {'address': ['Invalid email address']}
 ```
 
-## Assigning Values
+## Assign a value
 
-Value Objects are typically initialized along with the enclosing entity.
+Pass the value object when you create the aggregate or entity that holds it:
 
 ```
 import decimal
@@ -36189,8 +35761,6 @@ class Account(Aggregate):
 
 `Balance` holds money, so `amount` is a `decimal.Decimal`. The shell sessions import the class as `D`: `from decimal import Decimal as D`.
 
-You assign a value by passing a `Balance` object:
-
 ```
 ...
 In [1]: account = Account(
@@ -36206,13 +35776,13 @@ Out[2]:
  '_version': -1}
 ```
 
-A keyword such as `balance_currency="USD"` raises a `ValidationError` that says to pass `balance=Balance(...)` instead. You change the balance by assigning a new `Balance` object, because Value Objects are immutable. Read more in the [Immutability](#immutability) section.
+A keyword such as `balance_currency="USD"` raises a `ValidationError` that says to pass `balance=Balance(...)` instead.
 
-Replacing the whole Value Object, rather than editing its attributes, also keeps every invariant satisfied at all times.
+To change the balance, assign a new `Balance` object. A value object [refuses a change to its own fields](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/#value-objects-are-immutable).
 
-## Nested Value Objects
+## Nest value objects
 
-Value objects can be composed of other value objects, forming richer domain concepts:
+Name one value object class in the annotation of a field of another:
 
 ```
 class GeoLocation(ValueObject):
@@ -36230,15 +35800,6 @@ class Address(ValueObject):
 A value object can also name a nested value object by a string, such as `location: "GeoLocation | None" = None`. The nested class can then come later in the module or live in another module. When the defining function or module already holds the name, Pydantic resolves it as Python defines the class. Otherwise Pydantic resolves it at `domain.init()`. It searches the defining function first, then the registered value objects, then the defining module. A name that two registered value objects share is left out of that search. `domain.init()` raises `ConfigurationError` when no place holds a name in the annotation.
 
 The domain resolves these names in its registered value objects. It also resolves them in the value objects that a registered element embeds by class, as `address: Address | None` or `addresses: list[Address]`.
-
-When a value object is embedded in an aggregate, the database stores its fields flattened one level. Each column name joins the aggregate's field name and the value object's field name with an underscore. To store a value object field under another column name, name `address_street` in a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column). A nested value object is stored whole in one column.
-
-| Aggregate field | VO field   | Database column                              |
-| --------------- | ---------- | -------------------------------------------- |
-| `address`       | `street`   | `address_street`                             |
-| `address`       | `city`     | `address_city`                               |
-| `address`       | `zip_code` | `address_zip_code`                           |
-| `address`       | `location` | `address_location` (the whole `GeoLocation`) |
 
 Build a nested value object and pass it in:
 
@@ -36264,6 +35825,8 @@ with domain.domain_context():
 ```
 
 The aggregate takes a value object, and has no attribute for a column name. A keyword or an assignment such as `address_city="Springfield"` raises a `ValidationError` that says to pass `address=Address(...)` instead. A repository filter names the attribute by its path, as in `filter(address__city="Springfield")`.
+
+[Values, columns and options](https://docs.proteanhq.com/dev/reference/fields/container-fields/#annotation-form) lists the database columns that an embedded value object gets.
 
 ## Build a value object from a dictionary
 
@@ -36292,9 +35855,9 @@ Account(balance={"currency": "USD", "amount": D("100.00")}, name="Checking")
 
 An assignment raises the same error. See [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict) for the keys it takes and the errors it raises.
 
-## Invariants
+## Enforce a rule across fields
 
-When a validation spans across multiple fields, you can specify it in an `invariant` method. These methods are executed every time the value object is initialized.
+Write an `@invariant.post` method for a rule that needs more than one field. Protean runs it each time a value object is created, and when a repository loads one:
 
 ```
 import decimal
@@ -36322,20 +35885,16 @@ In [1]: Balance(currency="USD", amount=D("-100.00"))
 ValidationError: {'balance': ['Balance cannot be negative for USD']}
 ```
 
-### Field Validators vs. Invariants
+### Choose a validator or an invariant
 
-Protean offers two ways to validate value object data:
+- When the rule needs one field, such as "is this a valid phone number?", attach a validator to the field, as in `validators=[EmailValidator()]`.
+- When the rule needs two or more fields, such as "balance cannot be negative for USD", write an `@invariant.post` method.
 
-- **Field-level `validators`**: Callable validators attached to individual fields (e.g. `validators=[EmailValidator()]`). Use these for single-field format validation, "is this a valid email?" or "is this a valid phone number?"
-- **`@invariant.post` methods**: Cross-field business rules that span multiple attributes (e.g. "balance cannot be negative for USD"). Use these when validation depends on the combination of two or more fields.
+The [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md) guide covers when invariants run. [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) assigns each kind of check to a layer.
 
-As a rule of thumb: if the rule involves only one field, use a field validator; if it involves multiple fields, use an invariant.
+## Compute a default from other fields
 
-Refer to the [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md) guide for a deeper explanation, and [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) for the overall strategy.
-
-## Defaults from other fields
-
-Compute a default that depends on other attributes in a factory classmethod, by the rule in [Defaults from other fields](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) in the aggregates guide:
+Compute a default that depends on other attributes in a factory classmethod, by the rule in [Compute a default from other fields](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) in the aggregates guide:
 
 ```
 from datetime import datetime
@@ -36357,82 +35916,9 @@ class Duration(ValueObject):
 
 `Duration.between` sets `total_seconds` to `3600.0` for a start and end one hour apart.
 
-## Equality
+## Replace fields
 
-Two value objects are considered to be equal if their values are equal.
-
-```
-import decimal
-
-from protean import Domain, ValueObject
-from protean.fields import field
-
-domain = Domain()
-
-
-class Balance(ValueObject):
-    currency: str = field(max_length=3)
-    amount: decimal.Decimal = field(precision=19, scale=4)
-```
-
-```
-In [1]: bal1 = Balance(currency='USD', amount=D('100.00'))
-
-In [2]: bal2 = Balance(currency='USD', amount=D('100.00'))
-
-In [3]: bal3 = Balance(currency='CAD', amount=D('100.00'))
-
-In [4]: bal1 == bal2
-Out[4]: True
-
-In [5]: bal1 == bal3
-Out[5]: False
-```
-
-Value objects compare and hash the values of their fields, except [`@computed`](https://docs.proteanhq.com/dev/guides/domain-definition/fields/#storing-a-computed-value) fields. `D('100.0')` and `D('100.00')` therefore count as the same amount. A `Balance` holding one equals a `Balance` holding the other, and both hash the same. `to_dict()` still keeps each amount as it was given, so the two render as `"100.0"` and `"100.00"`. A value object never equals a value object of a different class, including a subclass, even when the field values match.
-
-## Identity
-
-Unlike Aggregates and Entities, Value Objects do not have any inbuilt concept of unique identities. This allows two instances of value objects to be swapped or even be replaced by a single object instance.
-
-Because Value Objects have no unique identity, no functionality related to identity or uniqueness applies to them.
-
-For example, when you mark a Value Object field with `unique = True` or `identifier = True`, Protean raises an `IncorrectUsageError` exception.
-
-```
-In [1]: class Balance(ValueObject):
-   ...:     currency: str = field(max_length=3, unique=True)
-   ...:     amount: decimal.Decimal = field(precision=19, scale=4)
-...
-IncorrectUsageError: "Value Objects cannot contain fields marked 'unique' (field 'currency')"
-```
-
-A Value Object also has no `id_field`. Asking for it returns `None`:
-
-```
-In [4]: from protean.utils.reflection import id_field
-
-In [5]: id_field(Balance) is None
-Out[5]: True
-```
-
-## Immutability
-
-A Value Object cannot be altered once initialized. Trying to do so raises an `IncorrectUsageError`.
-
-```
-In [1]: bal1 = Balance(currency='USD', amount=D('100.00'))
-
-In [2]: bal1.currency = "CAD"
-...
-IncorrectUsageError: "Value Objects are immutable and cannot be modified once created"
-```
-
-A list, dict or set field value refuses in-place changes too. A call such as `append()` or an item assignment raises the same `IncorrectUsageError`. Build the new value and pass it to `replace()`. [Container fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/#in-place-changes) states which nested values refuse changes.
-
-## Replacing Fields
-
-Since value objects are immutable, you cannot modify them after creation. Instead, use `replace()` to create a new instance with selected fields changed, similar to `dataclasses.replace()`:
+Call `replace()` to create a new instance with some fields changed, as `dataclasses.replace()` does:
 
 ```
 from decimal import Decimal as D
@@ -36445,7 +35931,7 @@ assert updated.currency == "USD"  # unchanged fields are preserved
 assert balance.amount == D("100.00")  # original is not modified
 ```
 
-`replace()` copies the current field values, except those of `@computed` fields, overlays the provided keyword arguments, and constructs a new instance of the same class. The new instance computes its own `@computed` values. Invariants are re-validated on the new instance, so invalid replacements are rejected. Here `Balance` is the version from [Invariants](#invariants), which rejects negative USD amounts:
+`replace()` copies the current field values, except those of `@computed` fields, overlays the provided keyword arguments, and constructs a new instance of the same class. The new instance computes its own `@computed` values. Invariants are re-validated on the new instance, so invalid replacements are rejected. Here `Balance` is the version from [Enforce a rule across fields](#invariants), which rejects negative USD amounts:
 
 ```
 # fragment
@@ -36504,25 +35990,9 @@ except IncorrectUsageError as exc:
 
 `replace()` also works with nested value objects. Pass a new value object instance for the nested field, or omit it to preserve the original.
 
-## Hashability
+## Carry entity data in a value object
 
-Because value objects are immutable and define equality by their attributes, they are hashable by default. This means you can use them as dictionary keys or in sets:
-
-```
-# fragment
-prices = {
-    Balance(currency="USD", amount=D("9.99")): "budget",
-    Balance(currency="USD", amount=D("99.99")): "premium",
-}
-
-unique_emails = {Email(address="a@b.com"), Email(address="c@d.com")}
-```
-
-`hash()` hashes the value of a field whose type hashes by value, such as an `int`, a `datetime.date`, a `str` without `choices`, a `str | None` or a nested value object. When one of these fields holds an unhashable value, `hash()` raises a `TypeError` that names the value object and the field. An instance of a `date` subclass that sets `__hash__ = None` is one such value. The cause of the error is the original `TypeError`. For a nested value object, the cause is the error of the inner value object, and the original `TypeError` is the cause of that error. A field of another type, such as a `list`, a `dict` or a `str` with `choices` that accepts no `None`, adds a constant to the hash and raises nothing, even when it holds an unhashable value.
-
-## Projecting Entities into Value Objects
-
-When building commands and events, you often need a value object that mirrors an entity's fields, for example, to carry `OrderItem` data in a `PlaceOrder` command.
+A command or an event holds a value object in place of an entity, such as the `OrderItem` data in a `PlaceOrder` command.
 
 Write the value object class, and declare each field that the message carries. Give each field the entity's type and limits, such as `max_length`, `precision` and `scale`, so that the command refuses a value that the entity would refuse:
 
@@ -36564,7 +36034,7 @@ class OrderItemPayload(ValueObject):
     unit_price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
 ```
 
-### Payload in a command
+### Put the payload in a command
 
 Annotate the field of the command or event with the value object class:
 
@@ -36574,9 +36044,9 @@ class PlaceOrder(Command, part_of=Order):
     items: list[OrderItemVO] = field(default_factory=list)
 ```
 
-### Round-trip: VO back to Entity
+### Convert the payload back to an entity
 
-To convert a value object back into an entity instance (e.g., in a command handler), use the `from_value_object()` classmethod on the entity:
+Call the `from_value_object()` classmethod on the entity, for example in a command handler:
 
 ```
 class PlaceOrderHandler(CommandHandler, part_of=Order):
@@ -36589,7 +36059,7 @@ class PlaceOrderHandler(CommandHandler, part_of=Order):
 
 `from_value_object()` drops each `None` in an identifier, unique or `timestamp()` field of the value object and of its nested children. Protean then generates each identifier declared with `auto()` or a `default_factory`, and the added `id`. It also fills the times and constructs the entity. An identifier with no default, such as `sku: str = field(identifier=True, max_length=20)`, raises `ValidationError` when the value object holds `None` for it. An entity of an event-sourced aggregate, and each child in it, takes no time from the value object. An event sets those times.
 
-### Fields missing from a payload
+### Find fields missing from a payload
 
 `protean check` compares a payload with the entity it converts to. This `OrderItemPayload` leaves out a field of `OrderItem`:
 
@@ -36635,20 +36105,13 @@ Value object `OrderItemPayload` does not declare field `gift_note` of `OrderItem
 
 Add `gift_note: str | None = None` to `OrderItemPayload` to clear the finding. [`VALUE_OBJECT_ENTITY_MISMATCH`](https://docs.proteanhq.com/dev/reference/check-rules/value-object-entity-mismatch/index.md) lists the options the rule compares and the calls it reads.
 
-### Fact events
+### Get value objects in fact events
 
 A [fact event](https://docs.proteanhq.com/dev/guides/domain-definition/events/#fact-events) carries the child entities of its aggregate as value objects. Protean generates these value objects when the aggregate sets `fact_events=True`, so you write none.
 
-## Common Errors
+## Common errors
 
-| Exception             | When it occurs                                                                                                                                                                                                |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValidationError`     | Field validation fails during construction (e.g. missing required field, invalid format). Contains a `messages` dict.                                                                                         |
-| `ValidationError`     | An `@invariant.post` check raises a validation error (e.g. "balance cannot be negative for USD").                                                                                                             |
-| `IncorrectUsageError` | Trying to modify a value object attribute after creation (value objects are immutable). Use `replace()` instead.                                                                                              |
-| `IncorrectUsageError` | Passing an unknown field name to `replace()`.                                                                                                                                                                 |
-| `IncorrectUsageError` | Defining a field with `unique=True` or `identifier=True`, value objects have no concept of identity.                                                                                                          |
-| `IncorrectUsageError` | A field names an entity or an aggregate. Declare a value object with the fields it needs, and use it as the type. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. |
+The [errors table](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#value-object-errors) lists the common exceptions from declaring, creating or changing a value object. [Errors at class creation](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#errors-at-class-creation) lists the errors that an invalid declaration raises.
 
 ______________________________________________________________________
 
@@ -48815,7 +48278,7 @@ Read steps 1 to 3 of the [CQRS pathway](https://docs.proteanhq.com/dev/guides/pa
 | Step | Guide                                                                                                   | What You'll Learn                                      |
 | ---- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | 1    | [Event Sourcing Concepts](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md) | What event sourcing is, with a workflow diagram        |
-| 2    | [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md)                       | Delta events vs. fact events                           |
+| 2    | [Event Types](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#event-types)              | Delta events vs. fact events                           |
 | 3    | [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md)         | How aggregates raise events and the `@apply` decorator |
 
 ### Persist and organize events
@@ -57231,7 +56694,7 @@ class Order(Aggregate, stream_category="customer_orders"): ...
 # Stream category: "ecommerce::customer_orders"
 ```
 
-Learn more in the [Aggregates configuration](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#stream_category) section.
+[Name the stream category](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#name-the-stream-category) shows the option on an aggregate.
 
 ### Events
 
@@ -57247,7 +56710,7 @@ Events inherit their stream category from their associated aggregate. The event'
 
 This stream name is automatically constructed from the aggregate's stream category and identity.
 
-Learn more in the [Events metadata](https://docs.proteanhq.com/dev/guides/domain-definition/events/#stream-category) section.
+The [eventing reference](https://docs.proteanhq.com/dev/reference/api/eventing/index.md) describes each metadata field.
 
 ### Commands
 
@@ -57891,7 +57354,7 @@ In most systems, domain objects don't exist in isolation. An `Order` has `LineIt
 
 Aggregates solve this by drawing an explicit boundary around a cluster of related objects. All changes within that boundary go through a single root entity (the **aggregate root**). The aggregate root enforces business rules, keeps the cluster consistent, and is the unit of persistence and concurrency control. Code outside the aggregate modifies internal objects only through methods on the root.
 
-An aggregate is a cluster of domain objects that can be treated as a single unit for data changes. Each aggregate has a root entity, known as the aggregate root, responsible for enforcing business rules and ensuring the consistency of changes within the aggregate. In Protean, **aggregate** and **aggregate root** are treated as synonymous.
+An aggregate represents a domain concept that has a unique identity and changes over time. It is a cluster of domain objects that can be treated as a single unit for data changes. Each aggregate has a root entity, known as the aggregate root, responsible for enforcing business rules and ensuring the consistency of changes within the aggregate. In Protean, **aggregate** and **aggregate root** are treated as synonymous.
 
 ## Facts
 
@@ -57925,9 +57388,77 @@ Aggregates compose a graph of enclosed elements. The enclosed objects can nest o
 
 [Entities](https://docs.proteanhq.com/dev/concepts/building-blocks/entities/index.md) are objects with an identity. [Value objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) don't have identity; their data defines their identity.
 
+A field that holds entities is either a **child list** or a **single-child field**. A child list is annotated with a list of one entity class, such as `list[Comment]`. A single-child field is annotated with one entity class, such as `Note | None`.
+
 ### Entities are accessible only via aggregates.
 
 Entities within aggregates are loaded and accessible only through the aggregate. All changes to entities should be driven through the aggregates.
+
+### Aggregates refer to each other by identity.
+
+An aggregate never holds a direct object reference to another aggregate. It stores the other aggregate's identity in a simple field. A direct reference would couple the transactions of two clusters that keep their own consistency. A reference by identity lets you load, persist and deploy each aggregate on its own. [Refer to another aggregate](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/#cross-aggregate-references) shows the code.
+
+### Aggregates load their entities with them.
+
+The object graph under an aggregate is loaded eagerly. A repository loads the enclosed entities, at every depth, together with the aggregate. This holds for `get`, `get_or_none`, `find_by`, `find()` and `query`. A listing therefore runs more queries for the entities of each aggregate it returns.
+
+An aggregate is a consistency boundary, and its invariants can span the root and its children. A check on part of the graph could miss a broken rule.
+
+The parent field of each loaded entity holds the loaded parent object. After `post = repository.get(post_id)`, `post.comments[0].post is post` is true, and the link shows the post's unsaved changes. A child invariant that reads its parent sees that object during the load. The invariant can read the parent's fields and its collections, such as `self.post.comments`. A child you load through its own repository has no loaded parent, so its link fetches the parent on first read.
+
+### Aggregates save their entities with them.
+
+When an aggregate is persisted, all enclosed entities are persisted together as part of the same transaction. They cannot exist independently.
+
+A repository has no method that deletes an aggregate. `_dao.delete()` deletes only the row of the aggregate, and leaves the rows of its entities. To delete those rows too, first remove the entities from the aggregate and save it. Then call `_dao.delete()`.
+
+These steps delete every row only when the aggregate can lose all its entities and has loaded all of them. A rule on the child field, such as required, `min_length` or `frozen`, or an invariant that needs a child, rejects the removal. A child list with more rows than its [`limit`](#aggregates-have-configurable-entity-limits), at any depth, leaves the rows it did not load. In both cases, delete the entity rows directly in the database, and then delete the row of the aggregate.
+
+#### Removed entities
+
+Removing a stored entity from a child list marks it for deletion during the next persistence operation, unless [another parent has already saved it](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/#entities-saved-under-another-parent). This holds for the list calls that remove an entity, and for an assigned list that leaves the entity out. Removing an entity that was never stored drops it from the pending changes, so the save writes nothing for it.
+
+The save deletes only rows that the aggregate loaded. A child list loads at most as many rows as the [`limit`](#aggregates-have-configurable-entity-limits) of its child entity. When the database holds more, `clear()` and a save leave the rest, and the next load returns them.
+
+The save also deletes the loaded entities enclosed in a removed entity, at every depth. This holds for an entity removed from a child list, and for a single child set to `None` or replaced. The save deletes each row after the rows enclosed in it.
+
+The save keeps an enclosed entity that [another parent has already saved](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/#entities-saved-under-another-parent). It also keeps a stored enclosed entity that you assign to the single-child field that held the removed entity. The entities enclosed in a kept entity stay with it.
+
+#### Entities added back
+
+An entity removed from one field of its parent and added to another field keeps its row and the entities enclosed in it.
+
+A stored entity removed from a child list and added back to the same field before the save also keeps its row and the entities enclosed in it. This holds for the removed object. It also holds for a copy that you load through the entity's own repository, when the same entities are stored under both. An entity from a second load of the aggregate [raises](https://docs.proteanhq.com/dev/reference/fields/association-fields/#entities-of-another-aggregate). A copy loaded before an enclosed entity was stored or deleted replaces the stored entity, and the save stores what the copy holds.
+
+A new object with the same identity replaces the stored entity. The save then deletes the entities enclosed in the stored entity, and stores the new object with the entities you gave it. Remove the new object before you add the stored entity back.
+
+When a save has already deleted the entity, adding the removed object back stores it again, together with the entities it holds.
+
+#### Replaced single children
+
+A new object assigned to a single-child field replaces the stored entity when it carries the same identity, also when you set the field to `None` first. The save deletes the stored entity and the entities enclosed in it, and then stores the new object with the entities you gave it.
+
+To keep an entity enclosed in the stored entity, such as a `Mark` in the `marks` list of a `Note`:
+
+1. Build the new `Note` with an empty list, as in `Note(id=note.id, text="New", marks=[])`.
+1. Assign the new `Note` to the single-child field of the aggregate.
+1. Append the stored `Mark` to the `marks` list of the new `Note`. When a single-child field of the `Note` holds the enclosed entity, assign the entity to that field.
+
+Passing the stored `Mark` to the constructor of the new `Note` raises `IncorrectUsageError`, because the new `Note` has not joined the aggregate.
+
+A child entity field that you pass when you build the new object shows only what you passed. Until the save, a field that you leave out shows the entities of the stored entity. Appending a stored `Mark` to such a list raises `IncorrectUsageError`. The save drops the entities that the field shows, together with any edit you made to them. The save checks the invariants without the dropped entities, and raises `ValidationError` when an invariant fails.
+
+Assigning the stored object back to a single-child field before the save keeps its row and the entities enclosed in it. Assigning a copy that you load through the entity's own repository also keeps the row. The save writes the field values of the copy only when you edited the copy. An unedited copy with older values leaves the row as it is, and the aggregate in memory shows the older values.
+
+The save does not compare the entities in that copy with the stored ones. An entity stored after the copy was loaded stays stored, and the save does not restore an entity deleted since then. The save raises `ObjectNotFoundError` when you edited an entity in the copy and its row was deleted after the copy was loaded.
+
+### Event-sourced aggregates rebuild their entities from events.
+
+An aggregate with `event_sourced=True` gets its state from events, so its child entity fields behave differently:
+
+- Child entity fields start empty when event replay begins. Only the `@apply` handlers that process the relevant events fill them.
+- There are no database-level foreign keys or joins. Protean rebuilds the aggregate's entire state, including its entities, from its event stream.
+- Cross-aggregate references by identity work the same way as in standard aggregates.
 
 ## Persistence
 
@@ -57943,7 +57474,7 @@ All changes to aggregates are performed within a transaction. This means that al
 
 ### Aggregates have configurable entity limits.
 
-The object graph under an aggregate is loaded eagerly. A collection loads through a query on its child entity, so the child entity's `limit` class keyword caps it, at **100** entities by default. A collection with more rows than the cap loads only the first rows up to the cap, and raises no error. If you expect a collection to routinely exceed this limit, rethink your aggregate boundary. One approach is to split the aggregate into multiple aggregates, or to promote the underlying entity to an aggregate by itself. You can also set `limit=None` on the child entity to remove the cap entirely.
+A collection loads through a query on its child entity, so the child entity's `limit` class keyword caps it, at **100** entities by default. A collection with more rows than the cap loads only the first rows up to the cap, and raises no error. If you expect a collection to routinely exceed this limit, rethink your aggregate boundary. One approach is to split the aggregate into multiple aggregates, or to promote the underlying entity to an aggregate by itself. You can also set `limit=None` on the child entity to remove the cap entirely.
 
 ______________________________________________________________________
 
@@ -57951,7 +57482,7 @@ ______________________________________________________________________
 
 For practical details on defining and using aggregates in Protean, see the guide:
 
-- [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md): Defining aggregates, fields, initialization, configuration options, and associations.
+- [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md): Declaring aggregates, adding fields and child entities, and choosing how Protean stores them.
 
 Not sure whether your concept should be an aggregate, entity, or value object?
 
@@ -58645,7 +58176,7 @@ Entities are mutable and encapsulate both state and behavior. They have distinct
 
 ### Entities have an identity.
 
-The primary characteristic of an entity is its unique identity, which distinguishes it from other objects. This identity is independent of the entity's attributes and remains constant throughout the entity's lifecycle.
+The primary characteristic of an entity is its unique identity, which distinguishes it from other objects. This identity is independent of the entity's attributes and remains constant throughout the entity's lifecycle. In an airline domain, a passenger keeps the same identity across seat bookings when their name or address changes.
 
 ### Entities are mutable.
 
@@ -58669,6 +58200,14 @@ For example, a seat is an Entity in the Theatre domain if the theatre allocate s
 
 Entities are persisted and retrieved through their aggregates. You should not query or update entities directly, because that skips the aggregate's invariant checks. The entity can then end up in an invalid state.
 
+In a state-stored aggregate, each entity type gets its own table or index on every provider, with a reference back to its parent. The aggregate's repository saves each entity through the entity's own repository, in the aggregate's transaction. A child list loads its entities with a query on that table or index.
+
+An event-sourced aggregate stores no entity rows. Protean [rebuilds its entities from events](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/#event-sourced-aggregates-rebuild-their-entities-from-events).
+
+### Entities track what the next save has to do.
+
+Protean records whether each entity is new, persisted, changed or destroyed. The save of a state-stored aggregate reads that state to insert a new entity's row and update a changed one. Protean sets the state on each change and each save, so your code never does. The state\_ property lists the states.
+
 ### Entities are related through associations.
 
 Associations define how entities are connected. The aggregate typically controls these associations, so it can keep them consistent and intact.
@@ -58679,7 +58218,7 @@ ______________________________________________________________________
 
 For practical details on defining and using entities in Protean, see the guide:
 
-- [Entities](https://docs.proteanhq.com/dev/guides/domain-definition/entities/index.md): Defining entities, configuration options, and associations within aggregates.
+- [Entities](https://docs.proteanhq.com/dev/guides/domain-definition/entities/index.md): Declaring entities, enforcing their rules, saving them and linking them to their aggregate.
 
 Not sure whether your concept should be an entity, aggregate, or value object?
 
@@ -58803,7 +58342,9 @@ Events should only include the data necessary to describe the change that occurr
 
 ### Events are immutable.
 
-Once created, events cannot be changed. They are a factual record of something that has occurred in the past within the domain.
+Once created, events cannot be changed. They are a factual record of something that has occurred in the past within the domain, and a snapshot of the domain state at that point in time.
+
+An assignment to a field raises `IncorrectUsageError`. So does an in-place change to a list, dict or set that the event holds, such as `append()`. [In-place changes](https://docs.proteanhq.com/dev/reference/fields/container-fields/#in-place-changes) states which nested values refuse changes.
 
 ### Events communicate state changes.
 
@@ -58871,6 +58412,80 @@ A fact event is similar to a row in a database: a complete set of data pertainin
 
 Fact events enable a pattern known as **Event-carried State Transfer**. With these events, consumers do not have to build up the state themselves from multiple delta event types, which can be risky and error-prone, especially as data schemas evolve and change over time. Instead, they rely on the owning service to compute and produce a fully detailed fact event.
 
+Protean writes fact events to a stream of their own. Internal consumers can subscribe to the delta events, and external consumers can subscribe to the complete state.
+
+## Synchronous and asynchronous processing
+
+The [`event_processing`](https://docs.proteanhq.com/dev/reference/configuration/#event_processing) setting of the domain decides when event handlers run. In both modes, the aggregate's transaction commits first, and each handler then runs in a Unit of Work of its own. A failed handler therefore never undoes the change that raised the event.
+
+### Synchronous handlers run in the same process.
+
+The Unit of Work calls the event handlers right after it commits, and the caller waits until every handler has finished. Outside a Unit of Work, a repository's `add()` commits by itself, so the handlers finish before `add()` returns. Inside one, such as in a command handler, `add()` returns first. The handlers run when the outermost Unit of Work commits.
+
+When a handler fails, the caller gets a `TransactionError`, and the change stays saved.
+
+Synchronous processing suits these cases:
+
+- The caller needs to see the result of the handlers as soon as the commit returns.
+- The handlers do essential work that must finish before the caller continues.
+
+### Asynchronous handlers run on the Protean server.
+
+The Unit of Work stores the event and returns. A background worker, the Protean server, reads the event later and calls the handlers. The diagram shows the default subscription, which reads from the event store:
+
+This subscription skips an event stored with `asynchronous=False`, because the Unit of Work calls the handlers of that event itself. [Engine Architecture](https://docs.proteanhq.com/dev/concepts/async-processing/engine/index.md) explains how the server creates subscriptions and calls handlers.
+
+Asynchronous processing suits these cases:
+
+- The caller has to respond before the handlers finish.
+- The handlers take a long time.
+- Several background workers share the load.
+- The system follows an event-driven or reactive architecture.
+
+### Commands have the same two modes.
+
+The [`command_processing`](https://docs.proteanhq.com/dev/reference/configuration/#command_processing) setting decides when command handlers run. The `asynchronous` argument of `domain.process()` overrides the setting for one command.
+
+### An event goes from the aggregate to its handlers.
+
+This example defines an event, raises it from an aggregate and handles it in an event handler:
+
+```
+from protean import Aggregate, Domain, Event, EventHandler, handle
+from protean.fields import field
+
+domain = Domain(name="Ordering")
+
+
+# 1. Define the aggregate and event
+class Order(Aggregate):
+    customer_name: str = field(max_length=100)
+    status: str = field(max_length=20, default="DRAFT")
+
+    def place(self):
+        self.status = "PLACED"
+        self.raise_(
+            OrderPlaced(
+                order_id=str(self.id),
+                customer_name=self.customer_name,
+            )
+        )
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id: str
+    customer_name: str | None = field(max_length=100, default=None)
+
+
+# 2. Define a handler that reacts to the event
+class OrderPlacedNotification(EventHandler, part_of=Order):
+    @handle(OrderPlaced)
+    def send_confirmation(self, event: OrderPlaced):
+        print(f"Order {event.order_id} placed for {event.customer_name}")
+```
+
+`order.place()` raises `OrderPlaced` and collects it in `order._events`. When a repository or a Unit of Work persists the aggregate, Protean hands the event to `OrderPlacedNotification`, in the mode that `event_processing` sets.
+
 ## Persistence
 
 ### Events are stored in an Event Store.
@@ -58899,7 +58514,7 @@ ______________________________________________________________________
 
 For practical details on defining and using events in Protean, see the guides:
 
-- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events, event structure, metadata, versioning, and fact events.
+- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events, setting when their handlers run, reading the payload and versioning.
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Raising events from aggregates and entities, dispatching, and event sourcing patterns.
 - [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md): Consuming events and performing side effects.
 
@@ -59442,11 +59057,98 @@ Value objects are immutable domain elements that are distinguished by their prop
 
 ### Value Objects are immutable.
 
-Once created, the state of a value object cannot be changed. Because value objects are immutable, they preserve their integrity and consistency.
+Once created, the state of a value object cannot be changed. Because value objects are immutable, they preserve their integrity and consistency. To change a value, code replaces the whole object, so every invariant holds at all times.
+
+The shell sessions on this page use this `Balance`, and import `Decimal` as `D`:
+
+```
+import decimal
+
+from protean import Domain, ValueObject
+from protean.fields import field
+
+domain = Domain()
+
+
+class Balance(ValueObject):
+    currency: str = field(max_length=3)
+    amount: decimal.Decimal = field(precision=19, scale=4)
+```
+
+An assignment to a field raises `IncorrectUsageError`:
+
+```
+In [1]: bal1 = Balance(currency='USD', amount=D('100.00'))
+
+In [2]: bal1.currency = "CAD"
+...
+IncorrectUsageError: "Value Objects are immutable and cannot be modified once created"
+```
+
+A list, dict or set field value refuses in-place changes too. A call such as `append()` or an item assignment raises the same `IncorrectUsageError`. [In-place changes](https://docs.proteanhq.com/dev/reference/fields/container-fields/#in-place-changes) states which nested values refuse changes. To change one, build a new list, dict or set and pass it to [`replace()`](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#replacing-fields).
+
+Protean does not refuse `del balance.amount`. The statement removes the value, and the object no longer equals another `Balance` with the same values.
 
 ### Value Objects are defined by their attributes.
 
-The identity of a value object is based entirely on its attributes. Two value objects with the same attribute values are considered equal, regardless of their instance.
+The identity of a value object is based entirely on its attributes. Two value objects with the same attribute values are considered equal, regardless of their instance:
+
+```
+In [1]: bal1 = Balance(currency='USD', amount=D('100.00'))
+
+In [2]: bal2 = Balance(currency='USD', amount=D('100.00'))
+
+In [3]: bal3 = Balance(currency='CAD', amount=D('100.00'))
+
+In [4]: bal1 == bal2
+Out[4]: True
+
+In [5]: bal1 == bal3
+Out[5]: False
+```
+
+Value objects compare and hash the values of their fields, except [`@computed`](https://docs.proteanhq.com/dev/guides/domain-definition/fields/#storing-a-computed-value) fields. `D('100.0')` and `D('100.00')` therefore count as the same amount. A `Balance` holding one equals a `Balance` holding the other, and both hash the same. `to_dict()` still keeps each amount as it was given, so the two render as `"100.0"` and `"100.00"`. A value object never equals a value object of a different class, including a subclass, even when the field values match.
+
+### Value Objects have no identity.
+
+One instance of a value object can take the place of another instance with the same values. No feature that relates to identity or uniqueness applies to a value object.
+
+A field marked `unique=True` or `identifier=True` raises `IncorrectUsageError`:
+
+```
+In [1]: class Balance(ValueObject):
+   ...:     currency: str = field(max_length=3, unique=True)
+   ...:     amount: decimal.Decimal = field(precision=19, scale=4)
+...
+IncorrectUsageError: "Value Objects cannot contain fields marked 'unique' (field 'currency')"
+```
+
+A value object also has no `id_field`. Asking for it returns `None`:
+
+```
+In [4]: from protean.utils.reflection import id_field
+
+In [5]: id_field(Balance) is None
+Out[5]: True
+```
+
+### Value Objects are hashable.
+
+A value object is immutable and compares by value, so code can use it as a dictionary key or put it in a set:
+
+```
+# fragment
+prices = {
+    Balance(currency="USD", amount=D("9.99")): "budget",
+    Balance(currency="USD", amount=D("99.99")): "premium",
+}
+
+unique_emails = {Email(address="a@b.com"), Email(address="c@d.com")}
+```
+
+`hash()` hashes the value of a field whose type hashes by value, such as an `int`, a `datetime.date`, a `str` without `choices`, a `str | None` or a nested value object. When one of these fields holds an unhashable value, `hash()` raises a `TypeError` that names the value object and the field. An instance of a `date` subclass that sets `__hash__ = None` is one such value. The cause of the error is the original `TypeError`. For a nested value object, the cause is the error of the inner value object, and the original `TypeError` is the cause of that error.
+
+A field of another type adds a constant to the hash and raises nothing, even when it holds an unhashable value. Examples are a `list`, a `dict` and a `str` with `choices` that accepts no `None`.
 
 ### Value Objects are often used for descriptive purposes.
 
@@ -59488,7 +59190,7 @@ ______________________________________________________________________
 
 For practical details on defining and using value objects in Protean, see the guide:
 
-- [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md): Defining value objects, embedding them in aggregates, invariants, and equality semantics.
+- [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md): Defining value objects, embedding them in aggregates, enforcing rules across fields and replacing fields.
 
 Not sure whether your concept should be a value object, entity, or aggregate?
 
@@ -66310,7 +66012,7 @@ Related reading
 **Guides:**
 
 - [Subscribers](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md): Defining subscribers for external message consumption.
-- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Event definition and structure.
+- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events and reading their payload.
 
 # Consuming Events from Other Domains
 
@@ -68253,7 +67955,7 @@ Related reading
 
 **Guides:**
 
-- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events, structure, and metadata.
+- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events, reading their payload and carrying entity data.
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Raising and dispatching events from aggregates.
 - [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Building read models with projectors.
 
@@ -68928,7 +68630,7 @@ Related reading
 
 **Guides:**
 
-- [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md): Defining aggregates, fields, and configuration.
+- [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md): Declaring aggregates, adding fields and setting options.
 - [Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md): Connecting entities within aggregate boundaries.
 - [Choosing Element Types](https://docs.proteanhq.com/dev/concepts/building-blocks/choosing-element-types/index.md): Choosing between aggregates, entities, and value objects.
 
@@ -71027,7 +70729,7 @@ Related reading
 
 - [Evolving Events Over Time](https://docs.proteanhq.com/dev/guides/evolving-events/index.md): The how-to guide for this page, which follows one running example through the end-to-end evolution workflow.
 - [Event Upcasting](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md): The upcaster mechanism in depth.
-- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Event structure, metadata, and versioning reference.
+- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining and versioning events.
 
 **Tooling:**
 
@@ -78965,13 +78667,13 @@ ______________________________________________________________________
 
 ## How Protean Supports This
 
-The value objects guide shows each mechanic:
+The value objects guide and concept page show each mechanic:
 
 - [Embedding value objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#embedding-value-objects): Hold a value object in an aggregate or entity.
-- [Immutability](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#immutability): What happens when code assigns to a field after construction.
+- [Immutability](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/#value-objects-are-immutable): What happens when code assigns to a field after construction.
 - [Replacing fields](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#replacing-fields): Build a changed copy.
-- [Identity](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#identity): Why an identifier field is refused.
-- [Equality](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#equality): How two value objects compare.
+- [Identity](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/#value-objects-have-no-identity): Why an identifier field is refused.
+- [Equality](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/#value-objects-are-defined-by-their-attributes): How two value objects compare.
 - [Invariants](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#invariants): Rules that a value object checks at construction.
 
 ______________________________________________________________________
@@ -80168,7 +79870,7 @@ Related reading
 
 **Guides:**
 
-- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events, metadata, and versioning.
+- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining and versioning events.
 
 # Temporal Queries for Audit, Debugging, and Compliance
 
@@ -84466,7 +84168,7 @@ A domain event that captures an incremental, specific change to an aggregate's s
 
 A pattern where domain events carry the complete state of an aggregate, allowing consumers to build their own local copies of the data without querying the source. This pattern reduces coupling between services and improves autonomy. In Protean, fact events enable this pattern.
 
-[Learn more →](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md) | **See also**: [Fact Event](#fact-event), [Projection](#projection)
+[Learn more →](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#fact-events) | **See also**: [Fact Event](#fact-event), [Projection](#projection)
 
 ### Event Sourcing
 
@@ -84490,7 +84192,7 @@ A chronological sequence of events belonging to a specific aggregate instance. E
 
 A domain event that encloses the *entire* state of an aggregate at a specific point in time. Protean generates fact events automatically when `fact_events=True` is set on an aggregate. They enable the Event-Carried State Transfer pattern by giving consumers a complete, self-contained snapshot of the aggregate.
 
-[Learn more →](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md) | **See also**: [Delta Event](#delta-event), [Event-Carried State Transfer](#event-carried-state-transfer)
+[Learn more →](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#fact-events) | **See also**: [Delta Event](#delta-event), [Event-Carried State Transfer](#event-carried-state-transfer)
 
 ### Hydration
 
@@ -92185,6 +91887,17 @@ state_: _EntityState
 
 Lifecycle state of the entity: new, persisted, changed or destroyed.
 
+Protean sets the state. The entities of a state-stored aggregate, and the aggregate itself, have four boolean properties to read it through:
+
+| Property       | `True` when                                                                                                                 |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `is_new`       | No save has stored the entity yet. The next save of its aggregate inserts a row.                                            |
+| `is_persisted` | The entity was loaded or saved. It stays `True` while the entity has unsaved changes.                                       |
+| `is_changed`   | A loaded or saved entity has unsaved changes. The next save of its aggregate updates its row.                               |
+| `is_destroyed` | A save or a delete has removed the entity's row. An entity taken out of its parent keeps its earlier state until that save. |
+
+An event-sourced aggregate and its entities have no rows. After a load, `is_new` is `True` and `is_persisted` is `False` for each of them.
+
 ## from_dict
 
 ```
@@ -93063,6 +92776,181 @@ Bases: `BaseValueObject`
 All the metadata of a command or event.
 
 `event_store` is set after persistence. Message enrichers fill `extensions`. An application registers them with `domain.register_event_enricher()` or `domain.register_command_enricher()`. Protean persists `extensions` with the rest of the metadata. The map survives a serialization round trip.
+
+Source code in `src/protean/core/value_object.py`
+
+```
+def __init__(self, *args: Any, **kwargs: Any) -> None:
+    if args:
+        _refuse_positional(type(self))
+    if not is_rebuilding_instance(self):
+        refuse_init_false(type(self), kwargs)
+        fill_time_roles(type(self), kwargs)
+    try:
+        # ``replace()`` rebuilds this instance only. A value object that a
+        # default factory or a validator builds here is new input.
+        with rebuilding(active=is_rebuilding()):
+            super().__init__(**kwargs)
+    except PydanticValidationError as e:
+        raise validation_error_from_pydantic(e, type(self)) from e
+```
+
+This metadata belongs to an event of an event-sourced `User` aggregate:
+
+```
+{
+    "headers": {
+        "id": "test::user-411b2ceb-9513-45d7-9e03-bbc0846fae93-0",
+        "time": "2024-08-16T15:30:27.977101+00:00",
+        "type": "Test.UserLoggedIn.v1",
+        "stream": "test::user-411b2ceb-9513-45d7-9e03-bbc0846fae93",
+        "traceparent": null,
+        "idempotency_key": null,
+        "deadline": null
+    },
+    "envelope": {
+        "specversion": "1.0",
+        "checksum": "<SHA-256 hex digest of the event payload>"
+    },
+    "domain": {
+        "fqn": "tests.event.test_event_metadata.UserLoggedIn",
+        "kind": "EVENT",
+        "origin_stream": null,
+        "stream_category": "test::user",
+        "version": 1,
+        "sequence_id": "0",
+        "asynchronous": true,
+        "expected_version": null,
+        "priority": 0,
+        "correlation_id": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
+        "causation_id": "5d2e8f1a-3c4b-4a6e-9f7d-1b2c3d4e5f60"
+    },
+    "event_store": null,
+    "extensions": {}
+}
+```
+
+______________________________________________________________________
+
+## MessageHeaders
+
+```
+MessageHeaders(*args: Any, **kwargs: Any)
+```
+
+Bases: `BaseValueObject`
+
+The transport headers of a message.
+
+A process manager stores its state in transition events. Some attributes differ on a transition event.
+
+| ATTRIBUTE         | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | The unique identifier of the message. The ID of an event is its stream and its sequence_id joined by a hyphen, such as auth::user-1234-0.1. The ID of a command is a UUID4. **TYPE:** \`str                                                                                                                                                                                  |
+| `time`            | The time the message was created, in UTC. to_dict() writes it in ISO 8601 format. It is None on a transition event. **TYPE:** \`datetime                                                                                                                                                                                                                                     |
+| `type`            | The type of the message. A class of the domain has the type <DomainName>.<ClassName>.v<version>, such as Shipping.OrderShipped.v1. A class mapped with domain.register_external_event() has the string given in that call. **TYPE:** \`str                                                                                                                                   |
+| `stream`          | The stream that holds the message. An event of the User aggregate with identity 1234 in the Auth domain goes to auth::user-1234, its fact event to auth::user-fact-1234, and a command to auth::user:command-1234. A command with no identifier field gets a new UUID4 in place of the identity. The domain name is normalized, such as my_shop for My Shop. **TYPE:** \`str |
+| `traceparent`     | The W3C Trace Context of the request that led to the message. Protean takes it from the current OpenTelemetry span. It is None when no trace is active, and on a transition event. A tracing backend uses it to connect the processing that started from one request. **TYPE:** \`TraceParent                                                                                |
+| `idempotency_key` | The key a caller gives a command for deduplication. **TYPE:** \`str                                                                                                                                                                                                                                                                                                          |
+| `deadline`        | The absolute UTC time after which a command must not run. A command issued while another command is handled inherits its deadline, unless the caller sets one. An event carries no deadline, so a command that an event handler issues inherits none. **TYPE:** \`datetime                                                                                                   |
+
+Source code in `src/protean/core/value_object.py`
+
+```
+def __init__(self, *args: Any, **kwargs: Any) -> None:
+    if args:
+        _refuse_positional(type(self))
+    if not is_rebuilding_instance(self):
+        refuse_init_false(type(self), kwargs)
+        fill_time_roles(type(self), kwargs)
+    try:
+        # ``replace()`` rebuilds this instance only. A value object that a
+        # default factory or a validator builds here is new input.
+        with rebuilding(active=is_rebuilding()):
+            super().__init__(**kwargs)
+    except PydanticValidationError as e:
+        raise validation_error_from_pydantic(e, type(self)) from e
+```
+
+### build
+
+```
+build(**kwargs: Any) -> MessageHeaders
+```
+
+Return headers built from *kwargs*, parsing a `traceparent` string.
+
+Source code in `src/protean/utils/eventing.py`
+
+```
+@classmethod
+def build(cls, **kwargs: Any) -> "MessageHeaders":
+    """Return headers built from *kwargs*, parsing a ``traceparent`` string."""
+    headers = kwargs.copy()
+    if "traceparent" in headers and isinstance(headers["traceparent"], str):
+        headers["traceparent"] = TraceParent.build(headers["traceparent"])
+    return cls(**headers)
+```
+
+### is_expired
+
+```
+is_expired(now: datetime | None = None) -> bool
+```
+
+Return `True` when a deadline is set and has already passed.
+
+| PARAMETER | DESCRIPTION                                                                                                                                                                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `now`     | Reference time to compare against. Defaults to the active domain's clock (current_domain.clock) when a domain context is active, or the real current UTC time otherwise, so the method stays usable in a plain script. Naive deadlines are treated as UTC. **TYPE:** \`datetime |
+
+Source code in `src/protean/utils/eventing.py`
+
+```
+def is_expired(self, now: datetime | None = None) -> bool:
+    """Return ``True`` when a deadline is set and has already passed.
+
+    Args:
+        now: Reference time to compare against. Defaults to the active
+            domain's clock (``current_domain.clock``) when a domain context
+            is active, or the real current UTC time otherwise, so the method
+            stays usable in a plain script. Naive deadlines are treated as
+            UTC.
+    """
+    if self.deadline is None:
+        return False
+
+    reference = ensure_utc(now) if now else _domain_now()
+    return reference > ensure_utc(self.deadline)
+```
+
+[Correlation and causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) shows how Protean fills `correlation_id` and `causation_id`, two attributes of `DomainMeta`:
+
+## DomainMeta
+
+```
+DomainMeta(*args: Any, **kwargs: Any)
+```
+
+Bases: `BaseValueObject`
+
+The domain context of a message: its class, stream and causal chain.
+
+A process manager stores its state in transition events. Some attributes differ on a transition event.
+
+| ATTRIBUTE          | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fqn`              | The fully qualified name of the message class. Protean finds the class of a stored message by the type header instead. **TYPE:** \`str                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `kind`             | "EVENT" or "COMMAND". While a subscriber handles a message from a broker, the message in context has "BROKER_MESSAGE". A record of a subscription's read position, failed messages or recovery checkpoint has "READ_POSITION". **TYPE:** \`str                                                                                                                                                                                                                                                                                           |
+| `origin_stream`    | The stream of the event whose handler issued the command. An event raised while that command is handled carries the same value. On a "READ_POSITION" record, it is the stream category of the subscription. Otherwise it is None. Use it to find the aggregate whose event led to this message. **TYPE:** \`str                                                                                                                                                                                                                          |
+| `stream_category`  | The stream category of the message, with the domain name, such as auth::user. **TYPE:** \`str                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `version`          | The version of the message class. A class sets its own version with the __version__ attribute or the version class keyword. **TYPE:** `int`                                                                                                                                                                                                                                                                                                                                                                                              |
+| `sequence_id`      | The place of the event in its aggregate. On an event-sourced aggregate, it is the position of the event in its stream, such as "3". A fact event of that aggregate carries the aggregate version, which can differ from the position in the fact event stream. On any other aggregate, it is the aggregate version that the next save stores and the number of the event within that save, such as "3.2" for the second event. On a transition event, it is the version of the process manager. It is None on a command. **TYPE:** \`str |
+| `asynchronous`     | Whether the Protean server handles the message later. An event that an aggregate raises takes it from the domain's event_processing config. When it is False on that event, the handlers run in the process that saved the aggregate. A transition event has True under either setting. **TYPE:** `bool`                                                                                                                                                                                                                                 |
+| `expected_version` | The stream version expected when the message is written. **TYPE:** \`int                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `priority`         | The processing priority of a command. The engine rebuilds the processing_priority() context from it when it handles the command asynchronously. **TYPE:** `int`                                                                                                                                                                                                                                                                                                                                                                          |
+| `correlation_id`   | The ID of the causal chain. A new event copies the ID of the message being handled, and has None when no message is handled. domain.process() gives a command the first ID it finds: its correlation_id argument, the ID of the message being handled, or the ID that DomainContextMiddleware set for the HTTP request. When it finds none, it generates a UUID4 hex. **TYPE:** \`str                                                                                                                                                    |
+| `causation_id`     | The message ID (headers.id) of the message that directly caused this one, such as testdomain::order-abc123-3. It is None for the first message in a chain. **TYPE:** \`str                                                                                                                                                                                                                                                                                                                                                               |
 
 Source code in `src/protean/core/value_object.py`
 
@@ -97382,7 +97270,7 @@ Base class for value objects, immutable domain elements without identity, define
 
 Key methods:
 
-- `replace(**kwargs)`: Create a copy with selected fields changed (see [Replacing Fields](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#replacing-fields))
+- `replace(**kwargs)`: Create a copy with selected fields changed (see [Replace fields](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#replacing-fields))
 - `to_dict()`: Return field values as a dictionary
 
 See [Value Objects guide](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) for practical usage and [Value Objects concept](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) for design rationale.
@@ -113451,6 +113339,21 @@ Removed: `is_event_sourced`
 
 Guide: [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md) · [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md)
 
+#### Errors
+
+| Exception             | When it occurs                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValidationError`     | A field check fails when you create or change the aggregate, such as a missing required field or a value over `max_length`. `messages` on the exception maps each field name to a list of errors.                                                                                                                                                                                                                                     |
+| `ValidationError`     | An `@invariant.post` or `@invariant.pre` check raises it.                                                                                                                                                                                                                                                                                                                                                                             |
+| `NotSupportedError`   | Your code creates an instance of an abstract aggregate.                                                                                                                                                                                                                                                                                                                                                                               |
+| `ConfigurationError`  | The aggregate raises an event whose `part_of` names another aggregate.                                                                                                                                                                                                                                                                                                                                                                |
+| `IncorrectUsageError` | A field names another aggregate. Store the identity of that aggregate in a field instead.                                                                                                                                                                                                                                                                                                                                             |
+| `IncorrectUsageError` | An event-sourced aggregate raises or replays an event with no matching `@apply` handler.                                                                                                                                                                                                                                                                                                                                              |
+| `IncorrectUsageError` | An event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier.                                                                                                                                                                                                                                                                                                                      |
+| `IncorrectUsageError` | An event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. `domain.init()` raises it.                                                                                                                                                                                                                                                                                                                    |
+| `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a field that can hold a dict, or names one as a key in `Index(..., unique=True)`. `domain.init()` raises it. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique).                                                                                                                                                               |
+| `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a value object field, and a field of the value object that is not `@computed` accepts `None`, holds another value object, a dict, a list or a set, or is annotated `str` with no `max_length` or with a class whose `serializer` returns `str`. `domain.init()` raises it. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique). |
+
 ### `Entity`
 
 An object with identity that is part of an aggregate. Entities are always accessed through their parent aggregate and cannot exist independently.
@@ -113458,6 +113361,17 @@ An object with identity that is part of an aggregate. Entities are always access
 Options: Entity.
 
 Guide: [Entities](https://docs.proteanhq.com/dev/guides/domain-definition/entities/index.md) · [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md)
+
+#### Errors
+
+| Exception             | When it occurs                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | `part_of` is a class that is neither an aggregate nor an entity.                                                                                        |
+| `ConfigurationError`  | `part_of` is a string that names no aggregate or entity of the domain. `domain.init()` raises it.                                                       |
+| `NotSupportedError`   | Your code creates an instance of an abstract entity.                                                                                                    |
+| `ValidationError`     | A field check fails when you create the entity, such as a missing required field. `messages` on the exception maps each field name to a list of errors. |
+| `ValidationError`     | An `@invariant.post` check on the entity fails when the entity joins its aggregate, or on a later change in that aggregate.                             |
+| `ConfigurationError`  | The entity raises an event whose `part_of` names another aggregate.                                                                                     |
 
 ### `ValueObject`
 
@@ -113468,6 +113382,18 @@ Options: ValueObject.
 The `protean.fields.ValueObject` field embeds a value object in another element. A module that imports both names imports the field under another name, such as `ValueObjectField`.
 
 Guide: [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md)
+
+#### Errors
+
+| Exception             | When it occurs                                                                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValidationError`     | A field check fails when you create the value object, such as a missing required field or an invalid format. `messages` on the exception maps each field name to a list of errors.                            |
+| `NotSupportedError`   | Your code creates an instance of an abstract value object.                                                                                                                                                    |
+| `ValidationError`     | An `@invariant.post` check raises it, such as "balance cannot be negative for USD".                                                                                                                           |
+| `IncorrectUsageError` | Your code assigns a value to a field after creation, or changes a list, dict or set in the value object in place. Use `replace()` instead.                                                                    |
+| `IncorrectUsageError` | `replace()` gets a field name that the value object does not have.                                                                                                                                            |
+| `IncorrectUsageError` | A field declares `unique=True` or `identifier=True`. A value object has no identity.                                                                                                                          |
+| `IncorrectUsageError` | A field names an entity or an aggregate. Declare a value object with the fields it needs, and use it as the type. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. |
 
 ### `DomainService`
 
@@ -113516,6 +113442,19 @@ class OrderShipped(Event, part_of=Order):
 ```
 
 Guide: [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md) · Reference: [Compatibility](https://docs.proteanhq.com/dev/reference/compatibility/index.md)
+
+#### Errors
+
+| Exception             | When it occurs                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `ValidationError`     | A required field is missing or a field value is invalid when you create the event.                           |
+| `IncorrectUsageError` | Your code assigns a value to a field after creation, or changes a list, dict or set in the event in place.   |
+| `NotSupportedError`   | Your code creates an instance of an event declared with `abstract=True`. Create a concrete subclass instead. |
+| `IncorrectUsageError` | A concrete event has no `part_of`.                                                                           |
+| `IncorrectUsageError` | `part_of` is a class that is neither an aggregate nor a process manager, such as an entity.                  |
+| `ConfigurationError`  | `part_of` is a string that names no aggregate or process manager of the domain. `domain.init()` raises it.   |
+| `ConfigurationError`  | An aggregate that the event's `part_of` does not name raises the event.                                      |
+| `IncorrectUsageError` | A field names an entity or an aggregate. Use a value object as the type.                                     |
 
 ### `Query`
 
@@ -115034,7 +114973,7 @@ In [3]: list(attributes(Author))
 Out[3]: ['name', 'id', 'book_id']
 ```
 
-When a repository saves an aggregate, it saves the associated entities in the same transaction. See [Cascade Behavior](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/#cascade-behavior).
+When a repository saves an aggregate, it saves the associated entities in the same transaction. See [how an aggregate saves its entities](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/#aggregates-save-their-entities-with-them).
 
 ## A list of child entities
 
@@ -115091,9 +115030,7 @@ Out[4]:
  '_version': -1}
 ```
 
-The field returns a list. Its `append`, `extend` and `+=` add child entities, and `remove`, `pop`, `clear` and `del` remove them. Assigning a list replaces the child entities. `insert`, `sort`, `reverse`, `*=` and an assignment to an index or a slice raise `NotSupportedError`. The [relationships guide](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/#changing-the-list-directly) describes each operation.
-
-The constructor, an assignment to a child entity field and the list calls raise `IncorrectUsageError` for an entity that belongs to [another aggregate object](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/#entities-of-another-aggregate).
+[List operations](#list-operations) describes each operation. An operation raises `IncorrectUsageError` for an entity that belongs to [another aggregate object](#entities-of-another-aggregate).
 
 A list comprehension finds specific child entities:
 
@@ -115112,17 +115049,53 @@ In [3]: comments[0].to_dict()
 Out[3]: {'content': 'Bar', 'rating': 2.5, 'id': '3b7fd92e-be11-4b3b-96e9-1caf02779f14'}
 ```
 
+## List operations
+
+Reading a child list returns a list that records its changes. Each operation below that adds or removes an entity runs the aggregate's invariants once. The next save stores the result. An operation that breaks an invariant raises and leaves the list as it was. Inside an [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) block, the invariants run once at the end of the block instead.
+
+| Operation                                                     | Behavior                                                              |
+| ------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `post.comments.append(comment)`                               | Adds one entity                                                       |
+| `post.comments.extend(comments)`, `post.comments += comments` | Adds each entity in the list                                          |
+| `post.comments.remove(comment)`                               | Removes the entity with the same identity, or raises `ValueError`     |
+| `post.comments.pop()`, `post.comments.pop(index)`             | Removes one entity and returns it, or raises `IndexError`             |
+| `del post.comments[index]`                                    | Removes one entity, or each entity in a slice                         |
+| `post.comments.clear()`                                       | Removes every loaded entity                                           |
+| `post.comments = comments`                                    | Replaces the list: adds the new entities and removes the missing ones |
+
+A child list loads at most as many rows as the `limit` of its child entity, 100 by default. The save deletes only loaded entities, so `clear()` and an assignment leave the rows over the limit in the database. Set `limit=None` on the child entity to load them all.
+
+A database stores no order for the entities. `insert()`, `sort()`, `reverse()`, `*=` and an assignment to an index or a slice raise `NotSupportedError`. Add an entity with `append()`, and read the entities in order with `sorted(post.comments, key=...)`.
+
+`append()`, `extend()` and `+=` raise `IncorrectUsageError` for an entity that the list holds. Those three and an assignment raise it for another object with the identity of an entity in the list. Change the entity in the list instead. They also raise it for an entity given twice.
+
+## Entities of another aggregate
+
+An entity that has joined an aggregate belongs to that aggregate object, also after you remove it. Linking the entity under a parent outside that object raises `IncorrectUsageError`. The rule covers the constructor, an assignment to a child entity field and the list calls.
+
+Protean compares aggregate objects and ignores their identities. These calls raise:
+
+- Adding an entity to a shallow copy of its aggregate. Assigning the single child of the copy back to it, as in `copy_.note = copy_.note`, raises too. Assigning a child list of the copy back to it changes nothing.
+- Adding a shallow copy of an entity to another aggregate, when the entity holds enclosed entities. The copy holds the same enclosed entities as the original.
+- Adding a deep copy of an entity to another aggregate, from `copy.deepcopy(item)`, `item.model_copy(deep=True)` or `pickle`. The copy belongs to a copy of the original aggregate.
+- Adding an entity of one loaded object to a second loaded object of the same aggregate. When a `UnitOfWork` rolls back, an entity added inside it still belongs to the object loaded inside it. Build a new entity for each attempt.
+- Passing an entity to a new parent that has not joined the aggregate. Add the new parent to the aggregate first, and then [move the entity](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/#entities-saved-under-another-parent).
+
+This rule does not cover an assignment to the entity's [parent field](#reference). On an entity of a state-stored aggregate, assigning a parent from another aggregate there raises nothing, and after a save the entity loads under that parent. On an entity of an event-sourced aggregate, the assignment raises `IncorrectUsageError` outside an `@apply` method, as for any other field.
+
 ## Child Entity Annotations
 
 A type annotation that names a child entity declares a child entity field.
 
-| Annotation                                             | Holds              | Required                            |
-| ------------------------------------------------------ | ------------------ | ----------------------------------- |
-| `items: list[OrderItem]`                               | A list of children | Yes, and it holds at least one item |
-| `items: list[OrderItem] = field(min_length=0)`         | A list of children | Yes, and it accepts an empty list   |
-| `items: list[OrderItem] = field(default_factory=list)` | A list of children | No                                  |
-| `shipment: Shipment`                                   | One child          | Yes                                 |
-| \`shipment: Shipment                                   | None = None\`      | One child                           |
+| Annotation                                             | Holds                      | Required                            |
+| ------------------------------------------------------ | -------------------------- | ----------------------------------- |
+| `items: list[OrderItem]`                               | A list of children         | Yes, and it holds at least one item |
+| `items: list[OrderItem] = field(min_length=0)`         | A list of children         | Yes, and it accepts an empty list   |
+| `items: list[OrderItem] = field(default_factory=list)` | A list of children         | No                                  |
+| `shipment: Shipment`                                   | One child                  | Yes                                 |
+| \`shipment: Shipment                                   | None\`                     | One child                           |
+| \`shipment: Shipment                                   | None = None\`              | One child                           |
+| \`shipment: Shipment                                   | None = field(init=False)\` | One child                           |
 
 These declarations raise `IncorrectUsageError` when the class is created:
 
@@ -115311,6 +115284,17 @@ order = Order(shipping_address=Address(city="Pune"))
 order.shipping_address  # Address(city="Pune")
 ```
 
+By default, each column name joins the aggregate's field name and the value object's field name with an underscore. When the value object sets a stored name in a field function such as `String()`, the column takes that name alone. [`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/#database-models) moves the name to a database model. Only the first level becomes columns, so a nested value object is stored whole in one column. For an `address` field that holds an `Address` with a nested `GeoLocation`, the default columns are:
+
+| Aggregate field | Value object field | Database column                              |
+| --------------- | ------------------ | -------------------------------------------- |
+| `address`       | `street`           | `address_street`                             |
+| `address`       | `city`             | `address_city`                               |
+| `address`       | `zip_code`         | `address_zip_code`                           |
+| `address`       | `location`         | `address_location` (the whole `GeoLocation`) |
+
+To store a value object field under another column name, name `address_street` in a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column).
+
 `field()` gives the field its options, such as `default`, `description`, `unique`, `frozen` and `init`. A keyword that fits a scalar type, such as `max_length` or `min_value`, raises `IncorrectUsageError` that names the field and the keyword:
 
 ```
@@ -115378,7 +115362,7 @@ class PlaceOrder(Command, part_of=Order):
     items: list[OrderItemValueObject] = field(default_factory=list)
 ```
 
-See [Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) for the full guide including round-trip conversion back to entities.
+See [Carry entity data in a value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) for the full guide including round-trip conversion back to entities.
 
 ## `list`
 

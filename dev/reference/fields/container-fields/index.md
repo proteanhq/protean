@@ -60,6 +60,17 @@ order = Order(shipping_address=Address(city="Pune"))
 order.shipping_address  # Address(city="Pune")
 ```
 
+By default, each column name joins the aggregate's field name and the value object's field name with an underscore. When the value object sets a stored name in a field function such as `String()`, the column takes that name alone. [`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/#database-models) moves the name to a database model. Only the first level becomes columns, so a nested value object is stored whole in one column. For an `address` field that holds an `Address` with a nested `GeoLocation`, the default columns are:
+
+| Aggregate field | Value object field | Database column                              |
+| --------------- | ------------------ | -------------------------------------------- |
+| `address`       | `street`           | `address_street`                             |
+| `address`       | `city`             | `address_city`                               |
+| `address`       | `zip_code`         | `address_zip_code`                           |
+| `address`       | `location`         | `address_location` (the whole `GeoLocation`) |
+
+To store a value object field under another column name, name `address_street` in a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column).
+
 `field()` gives the field its options, such as `default`, `description`, `unique`, `frozen` and `init`. A keyword that fits a scalar type, such as `max_length` or `min_value`, raises `IncorrectUsageError` that names the field and the keyword:
 
 ```
@@ -127,7 +138,7 @@ class PlaceOrder(Command, part_of=Order):
     items: list[OrderItemValueObject] = field(default_factory=list)
 ```
 
-See [Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) for the full guide including round-trip conversion back to entities.
+See [Carry entity data in a value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) for the full guide including round-trip conversion back to entities.
 
 ## `list`
 

@@ -136,7 +136,7 @@ A domain event that captures an incremental, specific change to an aggregate's s
 
 A pattern where domain events carry the complete state of an aggregate, allowing consumers to build their own local copies of the data without querying the source. This pattern reduces coupling between services and improves autonomy. In Protean, fact events enable this pattern.
 
-[Learn more →](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md) | **See also**: [Fact Event](#fact-event), [Projection](#projection)
+[Learn more →](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#fact-events) | **See also**: [Fact Event](#fact-event), [Projection](#projection)
 
 ### Event Sourcing
 
@@ -160,7 +160,7 @@ A chronological sequence of events belonging to a specific aggregate instance. E
 
 A domain event that encloses the *entire* state of an aggregate at a specific point in time. Protean generates fact events automatically when `fact_events=True` is set on an aggregate. They enable the Event-Carried State Transfer pattern by giving consumers a complete, self-contained snapshot of the aggregate.
 
-[Learn more →](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md) | **See also**: [Delta Event](#delta-event), [Event-Carried State Transfer](#event-carried-state-transfer)
+[Learn more →](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#fact-events) | **See also**: [Delta Event](#delta-event), [Event-Carried State Transfer](#event-carried-state-transfer)
 
 ### Hydration
 

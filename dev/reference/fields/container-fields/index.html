@@ -4813,6 +4813,46 @@ The database stores one column per field of the value object, such as
 <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">shipping_address</span><span class="o">=</span><span class="n">Address</span><span class="p">(</span><span class="n">city</span><span class="o">=</span><span class="s2">"Pune"</span><span class="p">))</span>
 <span class="n">order</span><span class="o">.</span><span class="n">shipping_address</span>  <span class="c1"># Address(city="Pune")</span>
 </code></pre></div>
+<p>By default, each column name joins the aggregate's field name and the value object's
+field name with an underscore. When the value object sets a stored name in a field
+function such as <code>String()</code>, the column takes that name alone.
+<a href="../../cli/upgrade/#database-models"><code>protean upgrade</code></a> moves the name to a database
+model. Only the first level becomes columns, so a nested value object is stored whole
+in one column. For an <code>address</code> field that holds an <code>Address</code> with a nested
+<code>GeoLocation</code>, the default columns are:</p>
+<table>
+<thead>
+<tr>
+<th>Aggregate field</th>
+<th>Value object field</th>
+<th>Database column</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>address</code></td>
+<td><code>street</code></td>
+<td><code>address_street</code></td>
+</tr>
+<tr>
+<td><code>address</code></td>
+<td><code>city</code></td>
+<td><code>address_city</code></td>
+</tr>
+<tr>
+<td><code>address</code></td>
+<td><code>zip_code</code></td>
+<td><code>address_zip_code</code></td>
+</tr>
+<tr>
+<td><code>address</code></td>
+<td><code>location</code></td>
+<td><code>address_location</code> (the whole <code>GeoLocation</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>To store a value object field under another column name, name <code>address_street</code> in a
+<a href="../../../guides/change-state/database-models/#renaming-a-stored-column">database model</a>.</p>
 <p><code>field()</code> gives the field its options, such as <code>default</code>, <code>description</code>,
 <code>unique</code>, <code>frozen</code> and <code>init</code>. A keyword that fits a scalar type, such as
 <code>max_length</code> or <code>min_value</code>, raises <code>IncorrectUsageError</code> that names the field
@@ -4885,7 +4925,7 @@ out the identity of a new item:</p>
     <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItemValueObject</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
-<p>See <a href="../../../guides/domain-definition/value-objects/#projecting-entities-into-value-objects">Projecting Entities into Value Objects</a>
+<p>See <a href="../../../guides/domain-definition/value-objects/#projecting-entities-into-value-objects">Carry entity data in a value object</a>
 for the full guide including round-trip conversion back to entities.</p>
 <h2 id="list"><code>list</code></h2>
 <p>A field annotated <code>list[T]</code> holds a list of values of the type <code>T</code>.</p>

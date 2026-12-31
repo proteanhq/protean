@@ -1988,6 +1988,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#synchronous-and-asynchronous-processing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Synchronous and asynchronous processing
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Synchronous and asynchronous processing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#synchronous-handlers-run-in-the-same-process" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Synchronous
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#asynchronous-handlers-run-on-the-protean-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asynchronous
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#commands-have-the-same-two-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-event-goes-from-the-aggregate-to-its-handlers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        End-to-End Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#persistence" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3538,6 +3599,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#synchronous-and-asynchronous-processing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Synchronous and asynchronous processing
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Synchronous and asynchronous processing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#synchronous-handlers-run-in-the-same-process" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Synchronous
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#asynchronous-handlers-run-on-the-protean-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asynchronous
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#commands-have-the-same-two-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-event-goes-from-the-aggregate-to-its-handlers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        End-to-End Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#persistence" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3724,7 +3846,12 @@ the fact</em>. <code>StockDepleted</code> is a better choice than the imperative
 occurred. This keeps them lightweight and focused.</p>
 <h3 id="events-are-immutable">Events are immutable.</h3>
 <p>Once created, events cannot be changed. They are a factual record of something
-that has occurred in the past within the domain.</p>
+that has occurred in the past within the domain, and a snapshot of the domain
+state at that point in time.</p>
+<p>An assignment to a field raises <code>IncorrectUsageError</code>. So does an in-place change
+to a list, dict or set that the event holds, such as <code>append()</code>.
+<a href="../../../reference/fields/container-fields/#in-place-changes">In-place changes</a>
+states which nested values refuse changes.</p>
 <h3 id="events-communicate-state-changes">Events communicate state changes.</h3>
 <p>Events inform other parts of the system about significant state changes in
 aggregates, ensuring all interested components can respond appropriately.</p>
@@ -3792,6 +3919,88 @@ these events, consumers do not have to build up the state themselves from
 multiple delta event types, which can be risky and error-prone, especially as
 data schemas evolve and change over time. Instead, they rely on the owning
 service to compute and produce a fully detailed fact event.</p>
+<p>Protean writes fact events to a stream of their own. Internal consumers can
+subscribe to the delta events, and external consumers can subscribe to the
+complete state.</p>
+<h2 id="synchronous-and-asynchronous-processing">Synchronous and asynchronous processing</h2>
+<p>The <a href="../../../reference/configuration/#event_processing"><code>event_processing</code></a>
+setting of the domain decides when event handlers run. In both modes, the
+aggregate's transaction commits first, and each handler then runs in a Unit of Work
+of its own. A failed handler therefore never undoes the change that raised the
+event.</p>
+<h3 id="synchronous-handlers-run-in-the-same-process">Synchronous handlers run in the same process.</h3>
+<p>The Unit of Work calls the event handlers right after it commits, and the caller
+waits until every handler has finished. Outside a Unit of Work, a repository's
+<code>add()</code> commits by itself, so the handlers finish before <code>add()</code> returns. Inside
+one, such as in a command handler, <code>add()</code> returns first. The handlers run when the
+outermost Unit of Work commits.</p>
+<p>When a handler fails, the caller gets a <code>TransactionError</code>, and the change stays
+saved.</p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/9593fb946605b800-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/9593fb946605b800-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
+<p>Synchronous processing suits these cases:</p>
+<ul>
+<li>The caller needs to see the result of the handlers as soon as the commit returns.</li>
+<li>The handlers do essential work that must finish before the caller continues.</li>
+</ul>
+<h3 id="asynchronous-handlers-run-on-the-protean-server">Asynchronous handlers run on the Protean server.</h3>
+<p>The Unit of Work stores the event and returns. A background worker, the Protean
+server, reads the event later and calls the handlers. The diagram shows the
+default subscription, which reads from the event store:</p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/a04125e063e64d1e-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/a04125e063e64d1e-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
+<p>This subscription skips an event stored with <code>asynchronous=False</code>, because the
+Unit of Work calls the handlers of that event itself. <a href="../../async-processing/engine/">Engine Architecture</a>
+explains how the server creates subscriptions and calls handlers.</p>
+<p>Asynchronous processing suits these cases:</p>
+<ul>
+<li>The caller has to respond before the handlers finish.</li>
+<li>The handlers take a long time.</li>
+<li>Several background workers share the load.</li>
+<li>The system follows an event-driven or reactive architecture.</li>
+</ul>
+<h3 id="commands-have-the-same-two-modes">Commands have the same two modes.</h3>
+<p>The <a href="../../../reference/configuration/#command_processing"><code>command_processing</code></a>
+setting decides when command handlers run. The <code>asynchronous</code> argument of
+<code>domain.process()</code> overrides the setting for one command.</p>
+<h3 id="an-event-goes-from-the-aggregate-to-its-handlers">An event goes from the aggregate to its handlers.</h3>
+<p>This example defines an event, raises it from an aggregate and handles it in an
+event handler:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">EventHandler</span><span class="p">,</span> <span class="n">handle</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Ordering"</span><span class="p">)</span>
+
+
+<span class="c1"># 1. Define the aggregate and event</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"DRAFT"</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"PLACED"</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+            <span class="n">OrderPlaced</span><span class="p">(</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">customer_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">customer_name</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+
+
+<span class="c1"># 2. Define a handler that reacts to the event</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderPlacedNotification</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">send_confirmation</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderPlaced</span><span class="p">):</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Order </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="si">}</span><span class="s2"> placed for </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">customer_name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+<p><code>order.place()</code> raises <code>OrderPlaced</code> and collects it in <code>order._events</code>. When a
+repository or a Unit of Work persists the aggregate, Protean hands the event to
+<code>OrderPlacedNotification</code>, in the mode that <code>event_processing</code> sets.</p>
 <h2 id="persistence">Persistence</h2>
 <h3 id="events-are-stored-in-an-event-store">Events are stored in an Event Store.</h3>
 <p>Events are often persisted in an Event Store, which acts as an append-only
@@ -3816,7 +4025,7 @@ sender because the sender's state could have already mutated.</p>
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using events in Protean, see the guides:</p>
 <ul>
-<li><a href="../../../guides/domain-definition/events/">Events</a>: Defining events, event structure, metadata, versioning, and fact events.</li>
+<li><a href="../../../guides/domain-definition/events/">Events</a>: Defining events, setting when their handlers run, reading the payload and versioning.</li>
 <li><a href="../../../guides/domain-behavior/raising-events/">Raising Events</a>: Raising events from aggregates and entities, dispatching, and event sourcing patterns.</li>
 <li><a href="../../../guides/consume-state/event-handlers/">Event Handlers</a>: Consuming events and performing side effects.</li>
 </ul>

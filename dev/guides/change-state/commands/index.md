@@ -51,7 +51,7 @@ class PlaceOrder(Command, part_of=Order):
     lines: list[OrderLine]
 ```
 
-`OrderId` is the shared type of the order's identity, such as `type OrderId = str`. `lines` has no default, so the command requires it and refuses `[]`. To carry the data of an entity, see [Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects).
+`OrderId` is the shared type of the order's identity, such as `type OrderId = str`. `lines` has no default, so the command requires it and refuses `[]`. To carry the data of an entity, see [Carry entity data in a value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects).
 
 ### Class keywords
 

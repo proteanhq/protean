@@ -4237,6 +4237,56 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#protean.utils.eventing.MessageHeaders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;MessageHeaders
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label=" MessageHeaders">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#protean.utils.eventing.MessageHeaders.build" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;build
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#protean.utils.eventing.MessageHeaders.is_expired" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;is_expired
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.utils.eventing.DomainMeta" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;DomainMeta
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4655,6 +4705,56 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#protean.utils.eventing.MessageHeaders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;MessageHeaders
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label=" MessageHeaders">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#protean.utils.eventing.MessageHeaders.build" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;build
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#protean.utils.eventing.MessageHeaders.is_expired" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;is_expired
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.utils.eventing.DomainMeta" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;DomainMeta
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4922,6 +5022,655 @@ traced through the system.</p>
 An application registers them with <code>domain.register_event_enricher()</code> or
 <code>domain.register_command_enricher()</code>. Protean persists <code>extensions</code> with the
 rest of the metadata. The map survives a serialization round trip.</p>
+
+
+
+
+
+
+
+
+                  <details class="mkdocstrings-source">
+                    <summary>Source code in <code>src/protean/core/value_object.py</code></summary>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">590</span>
+<span class="normal">591</span>
+<span class="normal">592</span>
+<span class="normal">593</span>
+<span class="normal">594</span>
+<span class="normal">595</span>
+<span class="normal">596</span>
+<span class="normal">597</span>
+<span class="normal">598</span>
+<span class="normal">599</span>
+<span class="normal">600</span>
+<span class="normal">601</span>
+<span class="normal">602</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">args</span><span class="p">:</span>
+        <span class="n">_refuse_positional</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">is_rebuilding_instance</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">refuse_init_false</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
+        <span class="n">fill_time_roles</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="c1"># ``replace()`` rebuilds this instance only. A value object that a</span>
+        <span class="c1"># default factory or a validator builds here is new input.</span>
+        <span class="k">with</span> <span class="n">rebuilding</span><span class="p">(</span><span class="n">active</span><span class="o">=</span><span class="n">is_rebuilding</span><span class="p">()):</span>
+            <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">PydanticValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">validation_error_from_pydantic</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
+</code></pre></div></td></tr></table></div>
+                  </details>
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div><p>This metadata belongs to an event of an event-sourced <code>User</code> aggregate:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">    </span><span class="nt">"headers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"test::user-411b2ceb-9513-45d7-9e03-bbc0846fae93-0"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"time"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2024-08-16T15:30:27.977101+00:00"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Test.UserLoggedIn.v1"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"stream"</span><span class="p">:</span><span class="w"> </span><span class="s2">"test::user-411b2ceb-9513-45d7-9e03-bbc0846fae93"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"traceparent"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"idempotency_key"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"deadline"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"envelope"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">"specversion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.0"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"checksum"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;SHA-256 hex digest of the event payload&gt;"</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"domain"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">"fqn"</span><span class="p">:</span><span class="w"> </span><span class="s2">"tests.event.test_event_metadata.UserLoggedIn"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"EVENT"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"origin_stream"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"stream_category"</span><span class="p">:</span><span class="w"> </span><span class="s2">"test::user"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"sequence_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"asynchronous"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"expected_version"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"priority"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"correlation_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"causation_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"5d2e8f1a-3c4b-4a6e-9f7d-1b2c3d4e5f60"</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"event_store"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"extensions"</span><span class="p">:</span><span class="w"> </span><span class="p">{}</span>
+<span class="p">}</span>
+</code></pre></div>
+<hr />
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="protean.utils.eventing.MessageHeaders" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">MessageHeaders</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">MessageHeaders</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.value_object.BaseValueObject&lt;/code&gt;" href="../value-object/#protean.ValueObject">BaseValueObject</a></code></p>
+
+
+
+        <p>The transport headers of a message.</p>
+<p>A process manager stores its state in transition events. Some attributes
+differ on a transition event.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">ATTRIBUTE</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.MessageHeaders.id">id</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The unique identifier of the message. The ID of an event is its
+<code>stream</code> and its <code>sequence_id</code> joined by a hyphen, such as
+<code>auth::user-1234-0.1</code>. The ID of a command is a UUID4.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="str">str</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.MessageHeaders.time">time</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The time the message was created, in UTC. <code>to_dict()</code> writes it in
+ISO 8601 format. It is <code>None</code> on a transition event.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="datetime.datetime">datetime</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.MessageHeaders.type">type</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The type of the message. A class of the domain has the type
+<code>&lt;DomainName&gt;.&lt;ClassName&gt;.v&lt;version&gt;</code>, such as
+<code>Shipping.OrderShipped.v1</code>. A class mapped with
+<code>domain.register_external_event()</code> has the string given in that call.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="str">str</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.MessageHeaders.stream">stream</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The stream that holds the message. An event of the <code>User</code>
+aggregate with identity <code>1234</code> in the <code>Auth</code> domain goes to
+<code>auth::user-1234</code>, its fact event to <code>auth::user-fact-1234</code>, and
+a command to <code>auth::user:command-1234</code>. A command with no identifier
+field gets a new UUID4 in place of the identity. The domain name is
+normalized, such as <code>my_shop</code> for <code>My Shop</code>.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="str">str</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.MessageHeaders.traceparent">traceparent</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The W3C Trace Context of the request that led to the message.
+Protean takes it from the current OpenTelemetry span. It is <code>None</code>
+when no trace is active, and on a transition event. A tracing backend
+uses it to connect the processing that started from one request.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="protean.utils.eventing.TraceParent">TraceParent</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.MessageHeaders.idempotency_key">idempotency_key</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The key a caller gives a command for deduplication.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="str">str</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.MessageHeaders.deadline">deadline</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The absolute UTC time after which a command must not run.
+A command issued while another command is handled inherits its
+deadline, unless the caller sets one. An event carries no deadline, so
+a command that an event handler issues inherits none.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="datetime.datetime">datetime</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+
+
+
+
+
+
+                  <details class="mkdocstrings-source">
+                    <summary>Source code in <code>src/protean/core/value_object.py</code></summary>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">590</span>
+<span class="normal">591</span>
+<span class="normal">592</span>
+<span class="normal">593</span>
+<span class="normal">594</span>
+<span class="normal">595</span>
+<span class="normal">596</span>
+<span class="normal">597</span>
+<span class="normal">598</span>
+<span class="normal">599</span>
+<span class="normal">600</span>
+<span class="normal">601</span>
+<span class="normal">602</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">args</span><span class="p">:</span>
+        <span class="n">_refuse_positional</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">is_rebuilding_instance</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">refuse_init_false</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
+        <span class="n">fill_time_roles</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="c1"># ``replace()`` rebuilds this instance only. A value object that a</span>
+        <span class="c1"># default factory or a validator builds here is new input.</span>
+        <span class="k">with</span> <span class="n">rebuilding</span><span class="p">(</span><span class="n">active</span><span class="o">=</span><span class="n">is_rebuilding</span><span class="p">()):</span>
+            <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">PydanticValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">validation_error_from_pydantic</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
+</code></pre></div></td></tr></table></div>
+                  </details>
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="protean.utils.eventing.MessageHeaders.build" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">build</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">build</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;MessageHeaders&lt;/span&gt; (&lt;code&gt;protean.utils.eventing.MessageHeaders&lt;/code&gt;)" href="#protean.utils.eventing.MessageHeaders">MessageHeaders</a></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Return headers built from <em>kwargs</em>, parsing a <code>traceparent</code> string.</p>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/utils/eventing.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">212</span>
+<span class="normal">213</span>
+<span class="normal">214</span>
+<span class="normal">215</span>
+<span class="normal">216</span>
+<span class="normal">217</span>
+<span class="normal">218</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">build</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"MessageHeaders"</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return headers built from *kwargs*, parsing a ``traceparent`` string."""</span>
+    <span class="n">headers</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+    <span class="k">if</span> <span class="s2">"traceparent"</span> <span class="ow">in</span> <span class="n">headers</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">headers</span><span class="p">[</span><span class="s2">"traceparent"</span><span class="p">],</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="n">headers</span><span class="p">[</span><span class="s2">"traceparent"</span><span class="p">]</span> <span class="o">=</span> <span class="n">TraceParent</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">headers</span><span class="p">[</span><span class="s2">"traceparent"</span><span class="p">])</span>
+    <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="o">**</span><span class="n">headers</span><span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="protean.utils.eventing.MessageHeaders.is_expired" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">is_expired</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">is_expired</span><span class="p">(</span><span class="n">now</span><span class="p">:</span> <span class="n"><span title="datetime.datetime">datetime</span></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="bool">bool</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Return <code>True</code> when a deadline is set and has already passed.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">PARAMETER</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>now</code>
+            </td>
+            <td class="doc-param-details">
+              <div class="doc-md-description">
+                <p>Reference time to compare against. Defaults to the active
+domain's clock (<code>current_domain.clock</code>) when a domain context
+is active, or the real current UTC time otherwise, so the method
+stays usable in a plain script. Naive deadlines are treated as
+UTC.</p>
+              </div>
+              <p>
+                  <span class="doc-param-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="datetime.datetime">datetime</span> | None</code>
+                  </span>
+                  <span class="doc-param-default">
+                    <b>DEFAULT:</b>
+                      <code>None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/utils/eventing.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">220</span>
+<span class="normal">221</span>
+<span class="normal">222</span>
+<span class="normal">223</span>
+<span class="normal">224</span>
+<span class="normal">225</span>
+<span class="normal">226</span>
+<span class="normal">227</span>
+<span class="normal">228</span>
+<span class="normal">229</span>
+<span class="normal">230</span>
+<span class="normal">231</span>
+<span class="normal">232</span>
+<span class="normal">233</span>
+<span class="normal">234</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">is_expired</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return ``True`` when a deadline is set and has already passed.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        now: Reference time to compare against. Defaults to the active</span>
+<span class="sd">            domain's clock (``current_domain.clock``) when a domain context</span>
+<span class="sd">            is active, or the real current UTC time otherwise, so the method</span>
+<span class="sd">            stays usable in a plain script. Naive deadlines are treated as</span>
+<span class="sd">            UTC.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">deadline</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+    <span class="n">reference</span> <span class="o">=</span> <span class="n">ensure_utc</span><span class="p">(</span><span class="n">now</span><span class="p">)</span> <span class="k">if</span> <span class="n">now</span> <span class="k">else</span> <span class="n">_domain_now</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">reference</span> <span class="o">&gt;</span> <span class="n">ensure_utc</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">deadline</span><span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div><p><a href="../../../guides/observability/correlation-and-causation/">Correlation and causation IDs</a>
+shows how Protean fills <code>correlation_id</code> and <code>causation_id</code>, two attributes of
+<code>DomainMeta</code>:</p>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="protean.utils.eventing.DomainMeta" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">DomainMeta</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">DomainMeta</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.value_object.BaseValueObject&lt;/code&gt;" href="../value-object/#protean.ValueObject">BaseValueObject</a></code></p>
+
+
+
+        <p>The domain context of a message: its class, stream and causal chain.</p>
+<p>A process manager stores its state in transition events. Some attributes
+differ on a transition event.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">ATTRIBUTE</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.DomainMeta.fqn">fqn</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The fully qualified name of the message class. Protean finds the class
+of a stored message by the <code>type</code> header instead.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="str">str</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.DomainMeta.kind">kind</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p><code>"EVENT"</code> or <code>"COMMAND"</code>. While a subscriber handles a message from
+a broker, the message in context has <code>"BROKER_MESSAGE"</code>.
+A record of a subscription's read position, failed messages or recovery
+checkpoint has <code>"READ_POSITION"</code>.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="str">str</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.DomainMeta.origin_stream">origin_stream</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The stream of the event whose handler issued the command. An
+event raised while that command is handled carries the same value.
+On a <code>"READ_POSITION"</code> record, it is the stream category of the
+subscription. Otherwise it is <code>None</code>. Use it to find the aggregate
+whose event led to this message.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="str">str</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.DomainMeta.stream_category">stream_category</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The stream category of the message, with the domain name,
+such as <code>auth::user</code>.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="str">str</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.DomainMeta.version">version</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The version of the message class. A class sets its own version
+with the <code>__version__</code> attribute or the <code>version</code> class keyword.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="int">int</span></code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.DomainMeta.sequence_id">sequence_id</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The place of the event in its aggregate. On an event-sourced
+aggregate, it is the position of the event in its stream, such as
+<code>"3"</code>. A fact event of that aggregate carries the aggregate version,
+which can differ from the position in the fact event stream. On any
+other aggregate, it is the aggregate version that the next save stores
+and the number of the event within that save, such as <code>"3.2"</code> for the
+second event. On a transition event, it is the version of the process
+manager. It is <code>None</code> on a command.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="str">str</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.DomainMeta.asynchronous">asynchronous</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>Whether the Protean server handles the message later. An
+event that an aggregate raises takes it from the domain's
+<code>event_processing</code> config. When it is <code>False</code> on that event, the
+handlers run in the process that saved the aggregate. A transition
+event has <code>True</code> under either setting.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="bool">bool</span></code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.DomainMeta.expected_version">expected_version</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The stream version expected when the message is written.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="int">int</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.DomainMeta.priority">priority</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The processing priority of a command. The engine rebuilds the
+<code>processing_priority()</code> context from it when it handles the command
+asynchronously.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="int">int</span></code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.DomainMeta.correlation_id">correlation_id</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The ID of the causal chain. A new event copies the ID of the
+message being handled, and has <code>None</code> when no message is handled.
+<code>domain.process()</code> gives a command the first ID it finds: its
+<code>correlation_id</code> argument, the ID of the message being handled, or the
+ID that <code>DomainContextMiddleware</code> set for the HTTP request. When it
+finds none, it generates a UUID4 hex.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="str">str</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="protean.utils.eventing.DomainMeta.causation_id">causation_id</span></code></td>
+            <td class="doc-attribute-details">
+              <div class="doc-md-description">
+                <p>The message ID (<code>headers.id</code>) of the message that directly
+caused this one, such as <code>testdomain::order-abc123-3</code>. It is <code>None</code>
+for the first message in a chain.</p>
+              </div>
+              <p>
+                  <span class="doc-attribute-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="str">str</span> | None</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
 

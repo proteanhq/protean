@@ -1710,6 +1710,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#entities-track-what-the-next-save-has-to-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lifecycle State
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#entities-are-related-through-associations" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3150,6 +3161,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#entities-track-what-the-next-save-has-to-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lifecycle State
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#entities-are-related-through-associations" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3268,7 +3290,9 @@ the life of the entity, regardless of changes to its attributes.</p>
 <h3 id="entities-have-an-identity">Entities have an identity.</h3>
 <p>The primary characteristic of an entity is its unique identity, which
 distinguishes it from other objects. This identity is independent of the
-entity's attributes and remains constant throughout the entity's lifecycle.</p>
+entity's attributes and remains constant throughout the entity's lifecycle.
+In an airline domain, a passenger keeps the same identity across seat bookings
+when their name or address changes.</p>
 <h3 id="entities-are-mutable">Entities are mutable.</h3>
 <p>Entities can change state over time while maintaining their identity.
 This mutability is essential for modeling real-world objects that undergo
@@ -3292,6 +3316,24 @@ seat can be considered a ValueObject, as one seat can be exchanged with another.
 <p>Entities are persisted and retrieved through their aggregates. You should not
 query or update entities directly, because that skips the aggregate's invariant
 checks. The entity can then end up in an invalid state.</p>
+<p>In a state-stored aggregate, each entity type gets its own table or index on every
+provider, with a reference back to its parent. The aggregate's repository saves each entity
+through the entity's own repository, in the aggregate's transaction. A child
+list loads its entities with a query on that table or index.</p>
+<p>An event-sourced aggregate stores no entity rows. Protean
+<a href="../aggregates/#event-sourced-aggregates-rebuild-their-entities-from-events">rebuilds its entities from events</a>.</p>
+<h3 id="entities-track-what-the-next-save-has-to-do">Entities track what the next save has to do.</h3>
+<p>Protean records whether each entity is new, persisted, changed or destroyed. The
+save of a state-stored aggregate reads that state to insert a new entity's row and update a
+changed one. Protean sets the state on each change and each save, so your code
+never does. The <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-attribute&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-attribute-name&quot;&gt;state_&lt;/span&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-property&quot;&gt;&lt;code&gt;property&lt;/code&gt;&lt;/small&gt;
+      &lt;small class=&quot;doc doc-label doc-label-writable&quot;&gt;&lt;code&gt;writable&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt;" href="../../../reference/api/entity/#protean.Entity.state_"><code>state_</code></a> property lists
+the states.</p>
 <h3 id="entities-are-related-through-associations">Entities are related through associations.</h3>
 <p>Associations define how entities are connected. The aggregate typically
 controls these associations, so it can keep them consistent and intact.</p>
@@ -3299,7 +3341,7 @@ controls these associations, so it can keep them consistent and intact.</p>
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using entities in Protean, see the guide:</p>
 <ul>
-<li><a href="../../../guides/domain-definition/entities/">Entities</a>: Defining entities, configuration options, and associations within aggregates.</li>
+<li><a href="../../../guides/domain-definition/entities/">Entities</a>: Declaring entities, enforcing their rules, saving them and linking them to their aggregate.</li>
 </ul>
 <p>Not sure whether your concept should be an entity, aggregate, or value object?</p>
 <ul>

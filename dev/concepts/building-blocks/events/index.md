@@ -28,7 +28,9 @@ Events should only include the data necessary to describe the change that occurr
 
 ### Events are immutable.
 
-Once created, events cannot be changed. They are a factual record of something that has occurred in the past within the domain.
+Once created, events cannot be changed. They are a factual record of something that has occurred in the past within the domain, and a snapshot of the domain state at that point in time.
+
+An assignment to a field raises `IncorrectUsageError`. So does an in-place change to a list, dict or set that the event holds, such as `append()`. [In-place changes](https://docs.proteanhq.com/dev/reference/fields/container-fields/#in-place-changes) states which nested values refuse changes.
 
 ### Events communicate state changes.
 
@@ -96,6 +98,80 @@ A fact event is similar to a row in a database: a complete set of data pertainin
 
 Fact events enable a pattern known as **Event-carried State Transfer**. With these events, consumers do not have to build up the state themselves from multiple delta event types, which can be risky and error-prone, especially as data schemas evolve and change over time. Instead, they rely on the owning service to compute and produce a fully detailed fact event.
 
+Protean writes fact events to a stream of their own. Internal consumers can subscribe to the delta events, and external consumers can subscribe to the complete state.
+
+## Synchronous and asynchronous processing
+
+The [`event_processing`](https://docs.proteanhq.com/dev/reference/configuration/#event_processing) setting of the domain decides when event handlers run. In both modes, the aggregate's transaction commits first, and each handler then runs in a Unit of Work of its own. A failed handler therefore never undoes the change that raised the event.
+
+### Synchronous handlers run in the same process.
+
+The Unit of Work calls the event handlers right after it commits, and the caller waits until every handler has finished. Outside a Unit of Work, a repository's `add()` commits by itself, so the handlers finish before `add()` returns. Inside one, such as in a command handler, `add()` returns first. The handlers run when the outermost Unit of Work commits.
+
+When a handler fails, the caller gets a `TransactionError`, and the change stays saved.
+
+Synchronous processing suits these cases:
+
+- The caller needs to see the result of the handlers as soon as the commit returns.
+- The handlers do essential work that must finish before the caller continues.
+
+### Asynchronous handlers run on the Protean server.
+
+The Unit of Work stores the event and returns. A background worker, the Protean server, reads the event later and calls the handlers. The diagram shows the default subscription, which reads from the event store:
+
+This subscription skips an event stored with `asynchronous=False`, because the Unit of Work calls the handlers of that event itself. [Engine Architecture](https://docs.proteanhq.com/dev/concepts/async-processing/engine/index.md) explains how the server creates subscriptions and calls handlers.
+
+Asynchronous processing suits these cases:
+
+- The caller has to respond before the handlers finish.
+- The handlers take a long time.
+- Several background workers share the load.
+- The system follows an event-driven or reactive architecture.
+
+### Commands have the same two modes.
+
+The [`command_processing`](https://docs.proteanhq.com/dev/reference/configuration/#command_processing) setting decides when command handlers run. The `asynchronous` argument of `domain.process()` overrides the setting for one command.
+
+### An event goes from the aggregate to its handlers.
+
+This example defines an event, raises it from an aggregate and handles it in an event handler:
+
+```
+from protean import Aggregate, Domain, Event, EventHandler, handle
+from protean.fields import field
+
+domain = Domain(name="Ordering")
+
+
+# 1. Define the aggregate and event
+class Order(Aggregate):
+    customer_name: str = field(max_length=100)
+    status: str = field(max_length=20, default="DRAFT")
+
+    def place(self):
+        self.status = "PLACED"
+        self.raise_(
+            OrderPlaced(
+                order_id=str(self.id),
+                customer_name=self.customer_name,
+            )
+        )
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id: str
+    customer_name: str | None = field(max_length=100, default=None)
+
+
+# 2. Define a handler that reacts to the event
+class OrderPlacedNotification(EventHandler, part_of=Order):
+    @handle(OrderPlaced)
+    def send_confirmation(self, event: OrderPlaced):
+        print(f"Order {event.order_id} placed for {event.customer_name}")
+```
+
+`order.place()` raises `OrderPlaced` and collects it in `order._events`. When a repository or a Unit of Work persists the aggregate, Protean hands the event to `OrderPlacedNotification`, in the mode that `event_processing` sets.
+
 ## Persistence
 
 ### Events are stored in an Event Store.
@@ -124,7 +200,7 @@ ______________________________________________________________________
 
 For practical details on defining and using events in Protean, see the guides:
 
-- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events, event structure, metadata, versioning, and fact events.
+- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events, setting when their handlers run, reading the payload and versioning.
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Raising events from aggregates and entities, dispatching, and event sourcing patterns.
 - [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md): Consuming events and performing side effects.
 

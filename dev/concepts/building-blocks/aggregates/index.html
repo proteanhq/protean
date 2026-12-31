@@ -1709,6 +1709,89 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#aggregates-refer-to-each-other-by-identity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References by Identity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#aggregates-load-their-entities-with-them" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Loading
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#aggregates-save-their-entities-with-them" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cascades
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Cascades">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#removed-entities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removed entities
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#entities-added-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Entities added back
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#replaced-single-children" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replaced single children
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#event-sourced-aggregates-rebuild-their-entities-from-events" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Event-Sourced Associations
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3244,6 +3327,89 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#aggregates-refer-to-each-other-by-identity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References by Identity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#aggregates-load-their-entities-with-them" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Loading
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#aggregates-save-their-entities-with-them" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cascades
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Cascades">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#removed-entities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removed entities
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#entities-added-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Entities added back
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#replaced-single-children" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replaced single children
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#event-sourced-aggregates-rebuild-their-entities-from-events" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Event-Sourced Associations
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3393,7 +3559,8 @@ entity (the <strong>aggregate root</strong>). The aggregate root enforces busine
 keeps the cluster consistent, and is the unit of persistence and concurrency
 control. Code outside the aggregate modifies internal objects only through
 methods on the root.</p>
-<p>An aggregate is a cluster of domain objects that can be treated as a single
+<p>An aggregate represents a domain concept that has a unique identity and changes
+over time. It is a cluster of domain objects that can be treated as a single
 unit for data changes. Each aggregate has a root entity, known as the
 aggregate root, responsible for enforcing business rules and ensuring the
 consistency of changes within the aggregate. In Protean, <strong>aggregate</strong> and
@@ -3444,9 +3611,125 @@ other objects to any depth. Protean recommends at most 2 levels of nesting.</p>
 <p><a href="../entities/">Entities</a> are objects with an identity.
 <a href="../value-objects/">Value objects</a> don't have identity; their data defines
 their identity.</p>
+<p>A field that holds entities is either a <strong>child list</strong> or a <strong>single-child field</strong>.
+A child list is annotated with a list of one entity class, such as <code>list[Comment]</code>.
+A single-child field is annotated with one entity class, such as <code>Note | None</code>.</p>
 <h3 id="entities-are-accessible-only-via-aggregates">Entities are accessible only via aggregates.</h3>
 <p>Entities within aggregates are loaded and accessible only through the aggregate.
 All changes to entities should be driven through the aggregates.</p>
+<h3 id="aggregates-refer-to-each-other-by-identity">Aggregates refer to each other by identity.</h3>
+<p>An aggregate never holds a direct object reference to another aggregate. It stores
+the other aggregate's identity in a simple field. A direct reference would couple
+the transactions of two clusters that keep their own consistency. A reference by
+identity lets you load, persist and deploy each aggregate on its own.
+<a href="../../../guides/domain-definition/relationships/#cross-aggregate-references">Refer to another aggregate</a>
+shows the code.</p>
+<h3 id="aggregates-load-their-entities-with-them">Aggregates load their entities with them.</h3>
+<p>The object graph under an aggregate is loaded eagerly. A repository loads the
+enclosed entities, at every depth, together with the aggregate. This holds for
+<code>get</code>, <code>get_or_none</code>, <code>find_by</code>, <code>find()</code> and <code>query</code>. A listing therefore runs
+more queries for the entities of each aggregate it returns.</p>
+<p>An aggregate is a consistency boundary, and its invariants can span the root and
+its children. A check on part of the graph could miss a broken rule.</p>
+<p>The parent field of each loaded entity holds the loaded parent
+object. After <code>post = repository.get(post_id)</code>, <code>post.comments[0].post is
+post</code> is true, and the link shows the post's unsaved changes. A child
+invariant that reads its parent sees that object during the load. The
+invariant can read the parent's fields and its collections, such as
+<code>self.post.comments</code>. A child you load through its own repository has no loaded
+parent, so its link fetches the parent on first read.</p>
+<h3 id="aggregates-save-their-entities-with-them">Aggregates save their entities with them.</h3>
+<p>When an aggregate is persisted, all enclosed entities are persisted together as part of the same transaction.
+They cannot exist independently.</p>
+<p>A repository has no method that deletes an aggregate. <code>_dao.delete()</code> deletes only
+the row of the aggregate, and leaves the rows of its entities. To delete those rows
+too, first remove the entities from the aggregate and save it. Then call
+<code>_dao.delete()</code>.</p>
+<p>These steps delete every row only when the aggregate can lose all its entities and
+has loaded all of them. A rule on the child field, such as required, <code>min_length</code> or
+<code>frozen</code>, or an invariant that needs a child, rejects the removal. A child list with more rows than its
+<a href="#aggregates-have-configurable-entity-limits"><code>limit</code></a>, at any depth, leaves the
+rows it did not load. In both cases, delete the entity rows directly in the
+database, and then delete the row of the aggregate.</p>
+<h4 id="removed-entities">Removed entities</h4>
+<p>Removing a stored entity from a child list marks it for deletion
+during the next persistence operation, unless
+<a href="../../../guides/domain-definition/relationships/#entities-saved-under-another-parent">another parent has already saved it</a>. This holds for the
+list calls that remove an entity, and for an assigned list that leaves the
+entity out. Removing an entity
+that was never stored drops it from the pending changes, so the save writes
+nothing for it.</p>
+<p>The save deletes only rows that the aggregate loaded. A child list loads at most as
+many rows as the <a href="#aggregates-have-configurable-entity-limits"><code>limit</code></a> of its child
+entity. When the database holds more, <code>clear()</code> and a save leave the rest, and the
+next load returns them.</p>
+<p>The save also deletes the loaded entities enclosed in a removed entity, at every
+depth. This holds for an entity removed from a child list, and for a single
+child set to <code>None</code> or replaced. The save deletes each row after the rows enclosed
+in it.</p>
+<p>The save keeps an enclosed entity that
+<a href="../../../guides/domain-definition/relationships/#entities-saved-under-another-parent">another parent has already saved</a>. It also
+keeps a stored enclosed entity that you assign to the single-child field that held the
+removed entity. The entities enclosed in a kept entity stay with it.</p>
+<h4 id="entities-added-back">Entities added back</h4>
+<p>An entity removed from one field of its parent and added to another field
+keeps its row and the entities enclosed in it.</p>
+<p>A stored entity removed from a child list and added back to the same field
+before the save also keeps its row and the entities enclosed in it. This holds
+for the removed object. It also holds for a copy that you load through the entity's
+own repository, when the same entities are stored under both. An entity from a second
+load of the aggregate <a href="../../../reference/fields/association-fields/#entities-of-another-aggregate">raises</a>. A copy loaded before
+an enclosed entity was stored or deleted replaces the stored entity, and the save
+stores what the copy holds.</p>
+<p>A new object with the same identity replaces the stored entity. The save then
+deletes the entities enclosed in the stored entity, and stores the new object with
+the entities you gave it. Remove the new object before you add the stored entity
+back.</p>
+<p>When a save has already deleted the entity, adding the removed object back stores
+it again, together with the entities it holds.</p>
+<h4 id="replaced-single-children">Replaced single children</h4>
+<p>A new object assigned to a single-child field replaces the stored entity when it
+carries the same identity, also when you set the field to <code>None</code> first. The save
+deletes the stored entity and the entities enclosed in it, and then stores the new
+object with the entities you gave it.</p>
+<p>To keep an entity enclosed in the stored entity, such as a <code>Mark</code> in the <code>marks</code> list
+of a <code>Note</code>:</p>
+<ol>
+<li>Build the new <code>Note</code> with an empty list, as in
+   <code>Note(id=note.id, text="New", marks=[])</code>.</li>
+<li>Assign the new <code>Note</code> to the single-child field of the aggregate.</li>
+<li>Append the stored <code>Mark</code> to the <code>marks</code> list of the new <code>Note</code>. When a
+   single-child field of the <code>Note</code> holds the enclosed entity, assign the entity to
+   that field.</li>
+</ol>
+<p>Passing the stored <code>Mark</code> to the constructor of the new <code>Note</code> raises
+<code>IncorrectUsageError</code>, because the new <code>Note</code> has not joined the aggregate.</p>
+<p>A child entity field that you pass when you build the new object shows only
+what you passed. Until the save, a field that you leave out shows the entities of the
+stored entity. Appending a stored <code>Mark</code> to such a list raises
+<code>IncorrectUsageError</code>. The save drops the entities that the field shows, together with
+any edit you made to them. The save checks the invariants without the dropped
+entities, and raises <code>ValidationError</code> when an invariant fails.</p>
+<p>Assigning the stored object back to a single-child field before the save keeps its row
+and the entities enclosed in it. Assigning a copy that you load through the
+entity's own repository also keeps the row. The save writes the field values of the
+copy only when you edited the copy. An unedited copy with older values leaves the row
+as it is, and the aggregate in memory shows the older values.</p>
+<p>The save does not compare the entities in that copy with the stored ones. An entity
+stored after the copy was loaded stays stored, and the save does not restore an
+entity deleted since then. The save raises <code>ObjectNotFoundError</code> when you edited an
+entity in the copy and its row was deleted after the copy was loaded.</p>
+<h3 id="event-sourced-aggregates-rebuild-their-entities-from-events">Event-sourced aggregates rebuild their entities from events.</h3>
+<p>An aggregate with <code>event_sourced=True</code> gets its state from events, so its child
+entity fields behave differently:</p>
+<ul>
+<li>Child entity fields start empty when event replay begins. Only the <code>@apply</code>
+  handlers that process the relevant events fill them.</li>
+<li>There are no database-level foreign keys or joins. Protean rebuilds the
+  aggregate's entire state, including its entities, from its event stream.</li>
+<li>Cross-aggregate references by identity work the same way as in standard
+  aggregates.</li>
+</ul>
 <h2 id="persistence">Persistence</h2>
 <p>Protean always saves and loads data as whole aggregates. Each aggregate loads
 and manages the objects within its cluster.</p>
@@ -3461,9 +3744,8 @@ all objects in the aggregates cluster are enclosed in a single transaction
 during persistence. This also means that all objects within an
 aggregate cluster are kept together in the same persistence store.</p>
 <h3 id="aggregates-have-configurable-entity-limits">Aggregates have configurable entity limits.</h3>
-<p>The object graph under an aggregate is loaded eagerly. A collection loads
-through a query on its child entity, so the child entity's <code>limit</code> class
-keyword caps it, at <strong>100</strong> entities by default. A collection with more rows
+<p>A collection loads through a query on its child entity, so the child entity's
+<code>limit</code> class keyword caps it, at <strong>100</strong> entities by default. A collection with more rows
 than the cap loads only the first rows up to the cap, and raises no error. If
 you expect a collection to routinely exceed this limit, rethink your aggregate
 boundary. One approach is to split the aggregate into multiple aggregates, or
@@ -3473,7 +3755,7 @@ to promote the underlying entity to an aggregate by itself. You can also set
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using aggregates in Protean, see the guide:</p>
 <ul>
-<li><a href="../../../guides/domain-definition/aggregates/">Aggregates</a>: Defining aggregates, fields, initialization, configuration options, and associations.</li>
+<li><a href="../../../guides/domain-definition/aggregates/">Aggregates</a>: Declaring aggregates, adding fields and child entities, and choosing how Protean stores them.</li>
 </ul>
 <p>Not sure whether your concept should be an aggregate, entity, or value object?</p>
 <ul>

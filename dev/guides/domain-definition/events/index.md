@@ -2,15 +2,11 @@
 
 DDD CQRS ES
 
-Most applications have a definite state. Their current state reflects past user input and interactions. It helps to model these past changes as a series of discrete events. Domain events are the activities that domain experts care about. Each domain event represents what happened as-is.
+Here is how to define an event, set when its handlers run, read its payload and version it. To learn what an event is and why the rest of the system reacts to it, see [Events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md).
 
-In Protean, an `Event` is an immutable object that represents a significant occurrence or change in the domain. Aggregates raise events to signal that something noteworthy has happened. Other parts of the system can then react to these changes, and sync with them, in a decoupled manner.
+## Define an event
 
-## Defining Events
-
-Event names should be descriptive and convey the specific change or occurrence in the domain clearly, ensuring that the purpose of the event is immediately understandable. Events are named as past-tense verbs to clearly indicate that an event has already occurred, such as `OrderPlaced` or `PaymentProcessed`.
-
-An event is a class that subclasses `Event`:
+Subclass `Event`. Name the class with a past-tense verb that says what happened, such as `OrderPlaced` or `PaymentProcessed`:
 
 ```
 from enum import Enum
@@ -51,7 +47,7 @@ class User(Aggregate):
 
 Events are always connected to an Aggregate class, specified with the `part_of` class keyword. An exception to this rule is when the Event class has been marked *Abstract*.
 
-### Abstract Events
+### Share fields through an abstract event
 
 Use the `abstract` option to define a base event with shared fields that concrete events can inherit:
 
@@ -77,76 +73,22 @@ Abstract events cannot be created: instantiating one throws `NotSupportedError`.
 
 ______________________________________________________________________
 
-## Synchronous vs Asynchronous Processing
+## Set when handlers run
 
-Events in Protean can be processed either synchronously or asynchronously:
-
-- **Synchronous processing**: The event is processed immediately when raised. Event handlers are called in the same execution flow, and the operation is blocked until all event handlers have completed.
-- **Asynchronous processing**: The event is stored in the event store and processed later by a background worker. The operation continues without waiting for event handlers to complete.
-
-### Domain Configuration
-
-You can configure the event processing mode through the domain configuration:
+Set `event_processing` to `"sync"` to run the event handlers in the process that saves the aggregate. The default, `"async"`, leaves them to the Protean server. [Synchronous and asynchronous processing](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#synchronous-and-asynchronous-processing) says when each mode fits.
 
 ```
 # Configure events to be processed synchronously
 domain.config["event_processing"] = "sync"  # or "async"
 ```
 
-In domain.toml:
+In `domain.toml`:
 
 ```
 event_processing = "sync"  # or "async"
 ```
 
-By default, Protean sets `event_processing` to `async` in the domain configuration.
-
-### Event Processing Workflows
-
-The workflow for event processing differs based on whether synchronous or asynchronous mode is used:
-
-#### Synchronous Event Flow
-
-#### Asynchronous Event Flow
-
-### How Asynchronous Processing Works
-
-Asynchronous event processing in Protean uses the server/engine component that:
-
-1. Creates subscriptions for event handlers to listen to their respective event streams
-1. Polls the event store for new events that haven't been processed yet
-1. Dispatches those events to the appropriate handlers
-
-To run the Protean server for processing asynchronous events, use the CLI:
-
-```
-protean server --domain path/to/domain.py
-```
-
-See [CLI documentation](https://docs.proteanhq.com/dev/reference/cli/index.md) for more details about the server command and other available CLI options.
-
-The server continually polls the event store for new events that have the `asynchronous` flag set to `True` in their metadata. When found, it dispatches them to the appropriate handlers, keeping track of processed events to avoid duplicate processing.
-
-### When to use each mode
-
-- **Synchronous processing** is useful when:
-- You need immediate consistency between different parts of your system
-- Event handlers perform essential operations that must complete before continuing
-- The operation is part of a transaction that needs to complete atomically
-- **Asynchronous processing** is beneficial when:
-- You want to improve system responsiveness by not blocking the execution flow
-- Event handlers might take a long time to process
-- You want to distribute load across background workers
-- You're implementing event-driven or reactive architectures
-
-### Relationship with Command Processing
-
-Protean offers similar configuration options for commands through:
-
-- The `command_processing` domain configuration setting
-- The ability to specify the `asynchronous` parameter when processing commands
-
-Both events and commands in Protean follow similar processing patterns, enabling you to build consistent, predictable workflows. You can configure both to suit your specific domain needs:
+Commands have a setting of their own, `command_processing`:
 
 ```
 # Domain-wide configuration
@@ -154,130 +96,19 @@ domain.config["event_processing"] = "async"  # or "sync"
 domain.config["command_processing"] = "sync"  # or "async"
 ```
 
-This flexibility allows you to implement various architectural patterns like CQRS, Event Sourcing, and Event-Driven Architecture within your Protean applications.
+Under `"async"`, start the server so that the handlers run:
+
+```
+protean server --domain path/to/domain.py
+```
+
+[`protean server`](https://docs.proteanhq.com/dev/reference/cli/runtime/server/index.md) lists every option of the command.
 
 ______________________________________________________________________
 
-## Event Structure
+## Read the payload
 
-An event is made of three parts:
-
-### Headers
-
-#### `traceparent`
-
-The `traceparent` header holds the W3C Trace Context of the request that led to the event. A tracing backend uses it to connect all the processing that started from one request: each service call, the time it took, and where delays happened. Protean fills it from the current OpenTelemetry span when the event is created. It is `null` when no trace is active.
-
-### Metadata
-
-An event's metadata provides additional context about the event.
-
-Sample metadata from an event:
-
-```
-{
-    "headers": {
-        "id": "test::user-411b2ceb-9513-45d7-9e03-bbc0846fae93-0",
-        "time": "2024-08-16T15:30:27.977101+00:00",
-        "type": "Test.UserLoggedIn.v1",
-        "stream": "test::user-411b2ceb-9513-45d7-9e03-bbc0846fae93",
-        "traceparent": null,
-        "idempotency_key": null,
-        "deadline": null
-    },
-    "envelope": {
-        "specversion": "1.0",
-        "checksum": "<SHA-256 hex digest of the event payload>"
-    },
-    "domain": {
-        "fqn": "tests.event.test_event_metadata.UserLoggedIn",
-        "kind": "EVENT",
-        "origin_stream": null,
-        "stream_category": "test::user",
-        "version": 1,
-        "sequence_id": "0",
-        "asynchronous": true,
-        "expected_version": null,
-        "priority": 0,
-        "correlation_id": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
-        "causation_id": "5d2e8f1a-3c4b-4a6e-9f7d-1b2c3d4e5f60"
-    },
-    "event_store": null,
-    "extensions": {}
-}
-```
-
-The `headers` group holds the message `id`, `type`, `time` and `stream`, plus `traceparent`, `idempotency_key` and `deadline`. The `domain` group holds the other fields described below.
-
-#### `id`
-
-The unique identifier of the event. The event ID is a structured string, of the format `<domain-name>::<aggregate-name>-<aggregate-id>-<sequence_id>`.
-
-The `id` value is an extension of the event's stream combined with the `sequence_id`. Read the section on `sequence_id` to understand possible values.
-
-#### `type`
-
-Type of the event. Format is `<domain-name>.<event-class-name>.<event-version>`. For e.g. `Shipping.OrderShipped.v1`.
-
-#### `fqn`
-
-Internal. The fully qualified name of the event. This is used by Protean to reconstruct objects from messages.
-
-#### `kind`
-
-Internal. Represents the kind of object enclosed in an event store message. Value is `EVENT` for Events. `Metadata` class is shared between Events and Commands, so possible values are `EVENT` and `COMMAND`.
-
-#### `stream`
-
-Name of the event stream. E.g. Stream `auth::user-1234` encloses messages related to `User` aggregate in the `Auth` domain with identity `1234`.
-
-The stream name follows the pattern `<domain>::<stream_category>-<aggregate_id>`, where:
-
-- `domain` is the normalized domain name
-- `stream_category` is the aggregate's [stream category](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md)
-- `aggregate_id` is the unique identifier of the aggregate instance
-
-All events for a specific aggregate instance are stored in its dedicated stream, enabling event sourcing and message ordering guarantees.
-
-See the [Stream Categories](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md) guide for comprehensive details on how stream categories organize and route messages.
-
-#### `origin_stream`
-
-Name of the stream that originated this event or command. Use `origin_stream` to correlate related events or to understand causality.
-
-#### `time`
-
-The time the event was generated, in ISO 8601 format.
-
-#### `version`
-
-The version of the event class used to generate the event.
-
-#### `sequence_id`
-
-The sequence ID is the version of the aggregate when the event was generated, along with the sequence number of the event within the update.
-
-For example, if the aggregate was updated twice, the first update would have a sequence ID of `1.1`, and the second update would have a sequence ID of `2.1`. If the next update generated two events, then the sequence ID of the second event would be `3.2`.
-
-If the aggregate is event-sourced, the `sequence_id` is a single integer of the position of the event in its stream.
-
-#### `asynchronous`
-
-A boolean flag indicating whether the event should be processed asynchronously (`true`) or synchronously (`false`). This is determined by the domain's `event_processing` configuration. When `true`, the event is stored and processed later by the Protean server; when `false`, event handlers are invoked immediately during the same execution flow.
-
-#### `correlation_id`
-
-A string that every command and event of one business operation shares. See [Correlation and causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md).
-
-#### `causation_id`
-
-The message ID (`headers.id`) of the message that directly caused this one, or `None` for the first message in a chain. See [Propagation rules](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#propagation-rules).
-
-## Payload
-
-The payload is a dictionary of key-value pairs that convey the information about the event.
-
-The payload is made available as the body of the event, which also includes the event metadata. If you want to extract just the payload, you can use the `payload` property of the event.
+`payload` returns the event's own fields as a dictionary. `to_dict()` returns the fields and the metadata that Protean adds. The [eventing reference](https://docs.proteanhq.com/dev/reference/api/eventing/index.md) describes each metadata field:
 
 ```
 In [1]: user = User(id="1", email="<EMAIL>", name="<NAME>")
@@ -319,7 +150,7 @@ In [6]: event.payload
 Out[6]: {'user_id': '1'}
 ```
 
-### Entity data in the payload
+### Carry entity data in the payload
 
 An event field holds a plain value or a value object. A field whose type names an entity or an aggregate raises `IncorrectUsageError` when the class statement runs. The check reads unions such as `Item | None`, type arguments such as `list[Item]`, and type aliases. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`.
 
@@ -337,11 +168,9 @@ class OrderPlaced(Event, part_of=Order):
     lines: list[OrderLine]
 ```
 
-[Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) shows how to write a value object that mirrors an entity.
+[Carry entity data in a value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) shows how to write a value object that mirrors an entity.
 
-## Versioning
-
-Because events serve as API contracts of an aggregate with the rest of the ecosystem, they are versioned to signal changes to contract.
+## Version an event
 
 Events have a default version of **1**.
 
@@ -488,87 +317,15 @@ with domain.domain_context():
     """
 ```
 
-## End-to-End Event Flow
+## Raise fact events
 
-Here is a complete example showing the full lifecycle: defining an event, raising it from an aggregate, and handling it in an event handler.
-
-```
-from protean import Aggregate, Domain, Event, EventHandler, handle
-from protean.fields import field
-
-domain = Domain(name="Ordering")
-
-
-# 1. Define the aggregate and event
-class Order(Aggregate):
-    customer_name: str = field(max_length=100)
-    status: str = field(max_length=20, default="DRAFT")
-
-    def place(self):
-        self.status = "PLACED"
-        self.raise_(
-            OrderPlaced(
-                order_id=str(self.id),
-                customer_name=self.customer_name,
-            )
-        )
-
-
-class OrderPlaced(Event, part_of=Order):
-    order_id: str
-    customer_name: str | None = field(max_length=100, default=None)
-
-
-# 2. Define a handler that reacts to the event
-class OrderPlacedNotification(EventHandler, part_of=Order):
-    @handle(OrderPlaced)
-    def send_confirmation(self, event: OrderPlaced):
-        print(f"Order {event.order_id} placed for {event.customer_name}")
-```
-
-When `order.place()` is called, the `OrderPlaced` event is raised and collected in `order._events`. Once the aggregate is persisted (via repository or Unit of Work), the event is dispatched to registered handlers, either synchronously or asynchronously depending on domain configuration.
-
-See [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md) for details on dispatching and the event-sourcing variant, and [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md) for the full handler guide.
-
-## Fact Events
-
-A fact event encloses the entire state of the aggregate at that specific point in time. It contains all of the attributes and values necessary to completely describe the fact in the context of your business. You can think of a fact event similarly to how you may think of a row in a database: a complete set of data pertaining to the row at that point in time.
-
-Fact events enable a pattern known as **Event-carried State Transfer**, which distributes immutable state asynchronously to all consumers who need it. With fact events, consumers do not have to build the state themselves from multiple delta event types, which can be risky and error-prone, especially as data schemas evolve over time. Instead, they rely on the owning service to compute and produce a fully detailed fact event.
-
-Fact events are generated automatically by the framework with the `fact_events=True` class keyword on the `Aggregate` base. The generated event class is named `<AggregateName>FactEvent` and is written to a dedicated stream: `<stream_category>-fact-<aggregate_id>`. This separation lets internal consumers subscribe to granular delta events while external consumers subscribe to the fact stream for complete state snapshots.
-
-Read about generating fact events in the section on [raising events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events). For the integration pattern, see [Fact Events as Integration Contracts](https://docs.proteanhq.com/dev/patterns/fact-events-as-integration-contracts/index.md).
-
-## Immutability
-
-Event objects are immutable - they cannot be changed once created. This is important because events are meant to be used as a snapshot of the domain state at a specific point in time.
-
-```
-In [1]: user = User(name='John Doe', email='john@doe.com', status='ACTIVE')
-
-In [2]: renamed = UserRenamed(user_id=user.id, name="John Doe Jr.")
-
-In [3]: renamed.name = "John Doe Sr."
-...
-IncorrectUsageError: 'Event/Command Objects are immutable and cannot be modified once created'
-```
-
-A list, dict or set field value refuses in-place changes too. A call such as `append()` or an item assignment raises the same `IncorrectUsageError`. [Container fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/#in-place-changes) states which nested values refuse changes.
+A fact event carries the full state of the aggregate. Set `fact_events=True` on the `Aggregate` subclass, and Protean generates the event class and raises the event. [Raising fact events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) shows the generated event and lists the saves that raise one. [Fact Events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#fact-events) explains when consumers need the full state.
 
 ______________________________________________________________________
 
-## Common Errors
+## Common errors
 
-| Exception             | When it occurs                                                                                           |
-| --------------------- | -------------------------------------------------------------------------------------------------------- |
-| `ValidationError`     | Event construction fails because a required field is missing or a field value is invalid.                |
-| `IncorrectUsageError` | Attempting to modify an event attribute after creation; events are immutable.                            |
-| `NotSupportedError`   | Creating an event declared with `abstract=True`; create a concrete subclass instead.                     |
-| `IncorrectUsageError` | Non-abstract event defined without `part_of`; every concrete event must be associated with an aggregate. |
-| `IncorrectUsageError` | Event's `part_of` names a class that is neither an aggregate nor a process manager, such as an entity.   |
-| `ConfigurationError`  | Event raised on an aggregate it is not associated with (`part_of` mismatch).                             |
-| `IncorrectUsageError` | A field names an entity or an aggregate. Use a value object as the type.                                 |
+The [errors table](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#event-errors) lists the common exceptions from declaring, building or raising an event. [Errors at class creation](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#errors-at-class-creation) lists the errors that an invalid declaration raises.
 
 ______________________________________________________________________
 

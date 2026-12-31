@@ -6799,7 +6799,7 @@ the subscription's retry settings decide whether the message runs again.</p>
 <p><a href="../../concepts/building-blocks/events/">Learn more →</a> | <strong>See also</strong>: <a href="#domain-event">Domain Event</a>, <a href="#fact-event">Fact Event</a></p>
 <h3 id="event-carried-state-transfer">Event-Carried State Transfer</h3>
 <p>A pattern where domain events carry the complete state of an aggregate, allowing consumers to build their own local copies of the data without querying the source. This pattern reduces coupling between services and improves autonomy. In Protean, fact events enable this pattern.</p>
-<p><a href="../../guides/domain-definition/events/">Learn more →</a> | <strong>See also</strong>: <a href="#fact-event">Fact Event</a>, <a href="#projection">Projection</a></p>
+<p><a href="../../concepts/building-blocks/events/#fact-events">Learn more →</a> | <strong>See also</strong>: <a href="#fact-event">Fact Event</a>, <a href="#projection">Projection</a></p>
 <h3 id="event-sourcing_1">Event Sourcing</h3>
 <p>A persistence pattern in which an aggregate's state is stored as a sequence of immutable domain events rather than as a current-state snapshot. The aggregate's state at any point in time can be reconstructed by replaying its events from the beginning. In Protean, aggregates opt in with <code>event_sourced=True</code>.</p>
 <p><a href="../../concepts/architecture/event-sourcing/">Learn more →</a> | <strong>See also</strong>: <a href="#event-store">Event Store</a>, <a href="#event-stream">Event Stream</a>, <a href="#replay">Replay</a>, <a href="#snapshot">Snapshot</a></p>
@@ -6811,7 +6811,7 @@ the subscription's retry settings decide whether the message runs again.</p>
 <p><a href="../../concepts/async-processing/stream-categories/">Learn more →</a> | <strong>See also</strong>: <a href="#event-store">Event Store</a>, <a href="#stream-category">Stream Category</a></p>
 <h3 id="fact-event">Fact Event</h3>
 <p>A domain event that encloses the <em>entire</em> state of an aggregate at a specific point in time. Protean generates fact events automatically when <code>fact_events=True</code> is set on an aggregate. They enable the Event-Carried State Transfer pattern by giving consumers a complete, self-contained snapshot of the aggregate.</p>
-<p><a href="../../guides/domain-definition/events/">Learn more →</a> | <strong>See also</strong>: <a href="#delta-event">Delta Event</a>, <a href="#event-carried-state-transfer">Event-Carried State Transfer</a></p>
+<p><a href="../../concepts/building-blocks/events/#fact-events">Learn more →</a> | <strong>See also</strong>: <a href="#delta-event">Delta Event</a>, <a href="#event-carried-state-transfer">Event-Carried State Transfer</a></p>
 <h3 id="hydration">Hydration</h3>
 <p>The process of reconstructing an aggregate's current state from its persisted representation. In event-sourced systems, hydration means replaying all events in the aggregate's stream. In traditional CQRS, it means loading the aggregate's current-state record from the persistence store.</p>
 <p><a href="../../concepts/architecture/event-sourcing/">Learn more →</a> | <strong>See also</strong>: <a href="#event-sourcing">Event Sourcing</a>, <a href="#replay">Replay</a>, <a href="#snapshot">Snapshot</a></p>

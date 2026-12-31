@@ -651,7 +651,7 @@ Related reading
 
 - [Evolving Events Over Time](https://docs.proteanhq.com/dev/guides/evolving-events/index.md): The how-to guide for this page, which follows one running example through the end-to-end evolution workflow.
 - [Event Upcasting](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md): The upcaster mechanism in depth.
-- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Event structure, metadata, and versioning reference.
+- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining and versioning events.
 
 **Tooling:**
 

@@ -74,7 +74,7 @@ class Order(Aggregate, stream_category="customer_orders"): ...
 # Stream category: "ecommerce::customer_orders"
 ```
 
-Learn more in the [Aggregates configuration](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#stream_category) section.
+[Name the stream category](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#name-the-stream-category) shows the option on an aggregate.
 
 ### Events
 
@@ -90,7 +90,7 @@ Events inherit their stream category from their associated aggregate. The event'
 
 This stream name is automatically constructed from the aggregate's stream category and identity.
 
-Learn more in the [Events metadata](https://docs.proteanhq.com/dev/guides/domain-definition/events/#stream-category) section.
+The [eventing reference](https://docs.proteanhq.com/dev/reference/api/eventing/index.md) describes each metadata field.
 
 ### Commands
 

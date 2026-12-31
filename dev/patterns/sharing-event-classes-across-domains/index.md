@@ -377,4 +377,4 @@ Related reading
 
 **Guides:**
 
-- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events, metadata, and versioning.
+- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining and versioning events.

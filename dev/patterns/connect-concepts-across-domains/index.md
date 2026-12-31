@@ -605,4 +605,4 @@ Related reading
 **Guides:**
 
 - [Subscribers](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md): Defining subscribers for external message consumption.
-- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Event definition and structure.
+- [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events and reading their payload.

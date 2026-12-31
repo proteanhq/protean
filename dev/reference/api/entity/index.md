@@ -143,6 +143,17 @@ state_: _EntityState
 
 Lifecycle state of the entity: new, persisted, changed or destroyed.
 
+Protean sets the state. The entities of a state-stored aggregate, and the aggregate itself, have four boolean properties to read it through:
+
+| Property       | `True` when                                                                                                                 |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `is_new`       | No save has stored the entity yet. The next save of its aggregate inserts a row.                                            |
+| `is_persisted` | The entity was loaded or saved. It stays `True` while the entity has unsaved changes.                                       |
+| `is_changed`   | A loaded or saved entity has unsaved changes. The next save of its aggregate updates its row.                               |
+| `is_destroyed` | A save or a delete has removed the entity's row. An entity taken out of its parent keeps its earlier state until that save. |
+
+An event-sourced aggregate and its entities have no rows. After a load, `is_new` is `True` and `is_persisted` is `False` for each of them.
+
 ## from_dict
 
 ```

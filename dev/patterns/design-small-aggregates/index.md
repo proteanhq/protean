@@ -669,6 +669,6 @@ Related reading
 
 **Guides:**
 
-- [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md): Defining aggregates, fields, and configuration.
+- [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md): Declaring aggregates, adding fields and setting options.
 - [Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md): Connecting entities within aggregate boundaries.
 - [Choosing Element Types](https://docs.proteanhq.com/dev/concepts/building-blocks/choosing-element-types/index.md): Choosing between aggregates, entities, and value objects.

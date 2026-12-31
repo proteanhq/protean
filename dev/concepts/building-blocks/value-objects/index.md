@@ -12,11 +12,98 @@ Value objects are immutable domain elements that are distinguished by their prop
 
 ### Value Objects are immutable.
 
-Once created, the state of a value object cannot be changed. Because value objects are immutable, they preserve their integrity and consistency.
+Once created, the state of a value object cannot be changed. Because value objects are immutable, they preserve their integrity and consistency. To change a value, code replaces the whole object, so every invariant holds at all times.
+
+The shell sessions on this page use this `Balance`, and import `Decimal` as `D`:
+
+```
+import decimal
+
+from protean import Domain, ValueObject
+from protean.fields import field
+
+domain = Domain()
+
+
+class Balance(ValueObject):
+    currency: str = field(max_length=3)
+    amount: decimal.Decimal = field(precision=19, scale=4)
+```
+
+An assignment to a field raises `IncorrectUsageError`:
+
+```
+In [1]: bal1 = Balance(currency='USD', amount=D('100.00'))
+
+In [2]: bal1.currency = "CAD"
+...
+IncorrectUsageError: "Value Objects are immutable and cannot be modified once created"
+```
+
+A list, dict or set field value refuses in-place changes too. A call such as `append()` or an item assignment raises the same `IncorrectUsageError`. [In-place changes](https://docs.proteanhq.com/dev/reference/fields/container-fields/#in-place-changes) states which nested values refuse changes. To change one, build a new list, dict or set and pass it to [`replace()`](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#replacing-fields).
+
+Protean does not refuse `del balance.amount`. The statement removes the value, and the object no longer equals another `Balance` with the same values.
 
 ### Value Objects are defined by their attributes.
 
-The identity of a value object is based entirely on its attributes. Two value objects with the same attribute values are considered equal, regardless of their instance.
+The identity of a value object is based entirely on its attributes. Two value objects with the same attribute values are considered equal, regardless of their instance:
+
+```
+In [1]: bal1 = Balance(currency='USD', amount=D('100.00'))
+
+In [2]: bal2 = Balance(currency='USD', amount=D('100.00'))
+
+In [3]: bal3 = Balance(currency='CAD', amount=D('100.00'))
+
+In [4]: bal1 == bal2
+Out[4]: True
+
+In [5]: bal1 == bal3
+Out[5]: False
+```
+
+Value objects compare and hash the values of their fields, except [`@computed`](https://docs.proteanhq.com/dev/guides/domain-definition/fields/#storing-a-computed-value) fields. `D('100.0')` and `D('100.00')` therefore count as the same amount. A `Balance` holding one equals a `Balance` holding the other, and both hash the same. `to_dict()` still keeps each amount as it was given, so the two render as `"100.0"` and `"100.00"`. A value object never equals a value object of a different class, including a subclass, even when the field values match.
+
+### Value Objects have no identity.
+
+One instance of a value object can take the place of another instance with the same values. No feature that relates to identity or uniqueness applies to a value object.
+
+A field marked `unique=True` or `identifier=True` raises `IncorrectUsageError`:
+
+```
+In [1]: class Balance(ValueObject):
+   ...:     currency: str = field(max_length=3, unique=True)
+   ...:     amount: decimal.Decimal = field(precision=19, scale=4)
+...
+IncorrectUsageError: "Value Objects cannot contain fields marked 'unique' (field 'currency')"
+```
+
+A value object also has no `id_field`. Asking for it returns `None`:
+
+```
+In [4]: from protean.utils.reflection import id_field
+
+In [5]: id_field(Balance) is None
+Out[5]: True
+```
+
+### Value Objects are hashable.
+
+A value object is immutable and compares by value, so code can use it as a dictionary key or put it in a set:
+
+```
+# fragment
+prices = {
+    Balance(currency="USD", amount=D("9.99")): "budget",
+    Balance(currency="USD", amount=D("99.99")): "premium",
+}
+
+unique_emails = {Email(address="a@b.com"), Email(address="c@d.com")}
+```
+
+`hash()` hashes the value of a field whose type hashes by value, such as an `int`, a `datetime.date`, a `str` without `choices`, a `str | None` or a nested value object. When one of these fields holds an unhashable value, `hash()` raises a `TypeError` that names the value object and the field. An instance of a `date` subclass that sets `__hash__ = None` is one such value. The cause of the error is the original `TypeError`. For a nested value object, the cause is the error of the inner value object, and the original `TypeError` is the cause of that error.
+
+A field of another type adds a constant to the hash and raises nothing, even when it holds an unhashable value. Examples are a `list`, a `dict` and a `str` with `choices` that accepts no `None`.
 
 ### Value Objects are often used for descriptive purposes.
 
@@ -58,7 +145,7 @@ ______________________________________________________________________
 
 For practical details on defining and using value objects in Protean, see the guide:
 
-- [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md): Defining value objects, embedding them in aggregates, invariants, and equality semantics.
+- [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md): Defining value objects, embedding them in aggregates, enforcing rules across fields and replacing fields.
 
 Not sure whether your concept should be a value object, entity, or aggregate?
 

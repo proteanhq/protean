@@ -1363,6 +1363,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Aggregate">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#aggregate-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1374,6 +1391,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Entity">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#entity-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1384,6 +1418,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="ValueObject">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#value-object-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -1434,6 +1485,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Event">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#event-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -4970,6 +5038,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Aggregate">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#aggregate-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -4981,6 +5066,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Entity">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#entity-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -4991,6 +5093,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="ValueObject">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#value-object-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -5041,6 +5160,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Event">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#event-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -5589,12 +5725,98 @@ raises <code>ConfigurationError</code>, so use <code>event_sourced</code>. See
 </div>
 <p>Guide: <a href="../../../guides/domain-definition/aggregates/">Aggregates</a> ·
 <a href="../../../guides/domain-definition/indexes/">Declaring Indexes</a></p>
+<h4 id="aggregate-errors">Errors</h4>
+<table>
+<thead>
+<tr>
+<th>Exception</th>
+<th>When it occurs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ValidationError</code></td>
+<td>A field check fails when you create or change the aggregate, such as a missing required field or a value over <code>max_length</code>. <code>messages</code> on the exception maps each field name to a list of errors.</td>
+</tr>
+<tr>
+<td><code>ValidationError</code></td>
+<td>An <code>@invariant.post</code> or <code>@invariant.pre</code> check raises it.</td>
+</tr>
+<tr>
+<td><code>NotSupportedError</code></td>
+<td>Your code creates an instance of an abstract aggregate.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>The aggregate raises an event whose <code>part_of</code> names another aggregate.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>A field names another aggregate. Store the identity of that aggregate in a field instead.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>An event-sourced aggregate raises or replays an event with no matching <code>@apply</code> handler.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>An event-sourced aggregate, or one of its entities, declares <code>unique=True</code> on a field other than the identifier.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>An event-sourced aggregate, or one of its entities, declares <code>Index(..., unique=True)</code>. <code>domain.init()</code> raises it.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>A concrete aggregate, or one of its entities, declares <code>unique=True</code> on a field that can hold a dict, or names one as a key in <code>Index(..., unique=True)</code>. <code>domain.init()</code> raises it. See <a href="../../fields/arguments/#unique"><code>unique</code></a>.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>A concrete aggregate, or one of its entities, declares <code>unique=True</code> on a value object field, and a field of the value object that is not <code>@computed</code> accepts <code>None</code>, holds another value object, a dict, a list or a set, or is annotated <code>str</code> with no <code>max_length</code> or with a class whose <code>serializer</code> returns <code>str</code>. <code>domain.init()</code> raises it. See <a href="../../fields/arguments/#unique"><code>unique</code></a>.</td>
+</tr>
+</tbody>
+</table>
 <h3 id="entity"><code>Entity</code></h3>
 <p>An object with identity that is part of an aggregate. Entities are always
 accessed through their parent aggregate and cannot exist independently.</p>
 <p>Options: <a class="autorefs autorefs-internal" href="../../api/entity/#protean.Entity"><code>Entity</code></a>.</p>
 <p>Guide: <a href="../../../guides/domain-definition/entities/">Entities</a> ·
 <a href="../../../guides/domain-definition/indexes/">Declaring Indexes</a></p>
+<h4 id="entity-errors">Errors</h4>
+<table>
+<thead>
+<tr>
+<th>Exception</th>
+<th>When it occurs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td><code>part_of</code> is a class that is neither an aggregate nor an entity.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td><code>part_of</code> is a string that names no aggregate or entity of the domain. <code>domain.init()</code> raises it.</td>
+</tr>
+<tr>
+<td><code>NotSupportedError</code></td>
+<td>Your code creates an instance of an abstract entity.</td>
+</tr>
+<tr>
+<td><code>ValidationError</code></td>
+<td>A field check fails when you create the entity, such as a missing required field. <code>messages</code> on the exception maps each field name to a list of errors.</td>
+</tr>
+<tr>
+<td><code>ValidationError</code></td>
+<td>An <code>@invariant.post</code> check on the entity fails when the entity joins its aggregate, or on a later change in that aggregate.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>The entity raises an event whose <code>part_of</code> names another aggregate.</td>
+</tr>
+</tbody>
+</table>
 <h3 id="value-object"><code>ValueObject</code></h3>
 <p>An immutable object defined entirely by its attributes, with no identity.
 Two instances with the same attributes are equal.</p>
@@ -5603,6 +5825,45 @@ Two instances with the same attributes are equal.</p>
 element. A module that imports both names imports the field under another
 name, such as <code>ValueObjectField</code>.</p>
 <p>Guide: <a href="../../../guides/domain-definition/value-objects/">Value Objects</a></p>
+<h4 id="value-object-errors">Errors</h4>
+<table>
+<thead>
+<tr>
+<th>Exception</th>
+<th>When it occurs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ValidationError</code></td>
+<td>A field check fails when you create the value object, such as a missing required field or an invalid format. <code>messages</code> on the exception maps each field name to a list of errors.</td>
+</tr>
+<tr>
+<td><code>NotSupportedError</code></td>
+<td>Your code creates an instance of an abstract value object.</td>
+</tr>
+<tr>
+<td><code>ValidationError</code></td>
+<td>An <code>@invariant.post</code> check raises it, such as "balance cannot be negative for USD".</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>Your code assigns a value to a field after creation, or changes a list, dict or set in the value object in place. Use <code>replace()</code> instead.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td><code>replace()</code> gets a field name that the value object does not have.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>A field declares <code>unique=True</code> or <code>identifier=True</code>. A value object has no identity.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>A field names an entity or an aggregate. Declare a value object with the fields it needs, and use it as the type. A quoted name raises once it resolves, when the class statement runs or at <code>domain.init()</code>.</td>
+</tr>
+</tbody>
+</table>
 <h3 id="domain-service"><code>DomainService</code></h3>
 <p>Stateless business logic that spans multiple aggregates. Domain services
 encapsulate cross-aggregate rules and run invariants for validation.</p>
@@ -5641,6 +5902,49 @@ keyword <strong>or</strong> with a <code>__version__</code> class attribute (bot
 </code></pre></div>
 <p>Guide: <a href="../../../guides/domain-definition/events/">Events</a> ·
 Reference: <a href="../../compatibility/">Compatibility</a></p>
+<h4 id="event-errors">Errors</h4>
+<table>
+<thead>
+<tr>
+<th>Exception</th>
+<th>When it occurs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ValidationError</code></td>
+<td>A required field is missing or a field value is invalid when you create the event.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>Your code assigns a value to a field after creation, or changes a list, dict or set in the event in place.</td>
+</tr>
+<tr>
+<td><code>NotSupportedError</code></td>
+<td>Your code creates an instance of an event declared with <code>abstract=True</code>. Create a concrete subclass instead.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>A concrete event has no <code>part_of</code>.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td><code>part_of</code> is a class that is neither an aggregate nor a process manager, such as an entity.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td><code>part_of</code> is a string that names no aggregate or process manager of the domain. <code>domain.init()</code> raises it.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>An aggregate that the event's <code>part_of</code> does not name raises the event.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>A field names an entity or an aggregate. Use a value object as the type.</td>
+</tr>
+</tbody>
+</table>
 <h3 id="query"><code>Query</code></h3>
 <p>An immutable read intent targeting a projection. The read-side counterpart of
 commands.</p>

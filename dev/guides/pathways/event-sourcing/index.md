@@ -55,7 +55,7 @@ Read steps 1 to 3 of the [CQRS pathway](https://docs.proteanhq.com/dev/guides/pa
 | Step | Guide                                                                                                   | What You'll Learn                                      |
 | ---- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | 1    | [Event Sourcing Concepts](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md) | What event sourcing is, with a workflow diagram        |
-| 2    | [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md)                       | Delta events vs. fact events                           |
+| 2    | [Event Types](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#event-types)              | Delta events vs. fact events                           |
 | 3    | [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md)         | How aggregates raise events and the `@apply` decorator |
 
 ### Persist and organize events

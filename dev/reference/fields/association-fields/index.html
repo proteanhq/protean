@@ -1587,6 +1587,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#list-operations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        List operations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#entities-of-another-aggregate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Entities of another aggregate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#child-entity-annotations" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4578,6 +4600,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#list-operations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        List operations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#entities-of-another-aggregate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Entities of another aggregate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#child-entity-annotations" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4814,7 +4858,7 @@ In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span 
 </div>
 <p>When a repository saves an aggregate, it saves the associated entities in the
 same transaction. See
-<a href="../../../guides/domain-definition/relationships/#cascade-behavior">Cascade Behavior</a>.</p>
+<a href="../../../concepts/building-blocks/aggregates/#aggregates-save-their-entities-with-them">how an aggregate saves its entities</a>.</p>
 <h2 id="hasmany">A list of child entities</h2>
 <p>A field annotated <code>list[Child]</code> holds many child entities of one type.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span>
@@ -4863,15 +4907,9 @@ Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:
 </span><span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'29943ac9-a9eb-497b-b6d2-466b30ecd5f5'</span>,
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
-<p>The field returns a list. Its <code>append</code>, <code>extend</code> and <code>+=</code> add child entities, and
-<code>remove</code>, <code>pop</code>, <code>clear</code> and <code>del</code> remove them. Assigning a list replaces
-the child entities. <code>insert</code>, <code>sort</code>, <code>reverse</code>, <code>*=</code> and an assignment to an
-index or a slice raise <code>NotSupportedError</code>. The
-<a href="../../../guides/domain-definition/relationships/#changing-the-list-directly">relationships guide</a>
-describes each operation.</p>
-<p>The constructor, an assignment to a child entity field and the list calls raise
+<p><a href="#list-operations">List operations</a> describes each operation. An operation raises
 <code>IncorrectUsageError</code> for an entity that belongs to
-<a href="../../../guides/domain-definition/relationships/#entities-of-another-aggregate">another aggregate object</a>.</p>
+<a href="#entities-of-another-aggregate">another aggregate object</a>.</p>
 <p>A list comprehension finds specific child entities:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">post</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Post<span class="o">(</span>
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">title</span><span class="o">=</span><span class="s2">"Foo"</span>,
@@ -4886,6 +4924,91 @@ describes each operation.</p>
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>comments<span class="o">[</span><span class="m">0</span><span class="o">]</span>.to_dict<span class="o">()</span>
 Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'content'</span>:<span class="w"> </span><span class="s1">'Bar'</span>,<span class="w"> </span><span class="s1">'rating'</span>:<span class="w"> </span><span class="m">2</span>.5,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'3b7fd92e-be11-4b3b-96e9-1caf02779f14'</span><span class="o">}</span>
 </code></pre></div>
+<h2 id="list-operations">List operations</h2>
+<p>Reading a child list returns a list that records its changes. Each
+operation below that adds or removes an entity runs the aggregate's invariants
+once. The next save stores the result. An operation that breaks an invariant
+raises and leaves the list as it was. Inside an
+<a href="../../../guides/domain-behavior/invariants/#atomic-changes"><code>atomic_change</code></a> block,
+the invariants run once at the end of the block instead.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>post.comments.append(comment)</code></td>
+<td>Adds one entity</td>
+</tr>
+<tr>
+<td><code>post.comments.extend(comments)</code>, <code>post.comments += comments</code></td>
+<td>Adds each entity in the list</td>
+</tr>
+<tr>
+<td><code>post.comments.remove(comment)</code></td>
+<td>Removes the entity with the same identity, or raises <code>ValueError</code></td>
+</tr>
+<tr>
+<td><code>post.comments.pop()</code>, <code>post.comments.pop(index)</code></td>
+<td>Removes one entity and returns it, or raises <code>IndexError</code></td>
+</tr>
+<tr>
+<td><code>del post.comments[index]</code></td>
+<td>Removes one entity, or each entity in a slice</td>
+</tr>
+<tr>
+<td><code>post.comments.clear()</code></td>
+<td>Removes every loaded entity</td>
+</tr>
+<tr>
+<td><code>post.comments = comments</code></td>
+<td>Replaces the list: adds the new entities and removes the missing ones</td>
+</tr>
+</tbody>
+</table>
+<p>A child list loads at most as many rows as the <code>limit</code> of its child entity, 100 by
+default. The save deletes only loaded entities, so <code>clear()</code> and an assignment leave
+the rows over the limit in the database. Set <code>limit=None</code> on the child entity to load
+them all.</p>
+<p>A database stores no order for the entities. <code>insert()</code>, <code>sort()</code>,
+<code>reverse()</code>, <code>*=</code> and an assignment to an index or a slice raise
+<code>NotSupportedError</code>. Add an entity with <code>append()</code>, and read the entities in
+order with <code>sorted(post.comments, key=...)</code>.</p>
+<p><code>append()</code>, <code>extend()</code> and <code>+=</code> raise <code>IncorrectUsageError</code> for an entity that
+the list holds. Those three and an assignment raise it for another object with
+the identity of an entity in the list. Change the entity in the list instead.
+They also raise it for an entity given twice.</p>
+<h2 id="entities-of-another-aggregate">Entities of another aggregate</h2>
+<p>An entity that has joined an aggregate belongs to that aggregate object, also
+after you remove it. Linking the entity under a parent outside that object raises
+<code>IncorrectUsageError</code>. The rule covers the constructor, an assignment to a
+child entity field and the list calls.</p>
+<p>Protean compares aggregate objects and ignores their identities. These calls raise:</p>
+<ul>
+<li>Adding an entity to a shallow copy of its aggregate. Assigning the single child
+  of the copy back to it, as in <code>copy_.note = copy_.note</code>, raises too. Assigning a
+  child list of the copy back to it changes nothing.</li>
+<li>Adding a shallow copy of an entity to another aggregate, when the entity holds
+  enclosed entities. The copy holds the same enclosed entities as the original.</li>
+<li>Adding a deep copy of an entity to another aggregate, from <code>copy.deepcopy(item)</code>,
+  <code>item.model_copy(deep=True)</code> or <code>pickle</code>. The copy belongs to a copy of the
+  original aggregate.</li>
+<li>Adding an entity of one loaded object to a second loaded object of the same
+  aggregate. When a <code>UnitOfWork</code> rolls back, an entity added inside it still belongs
+  to the object loaded inside it. Build a new entity for each attempt.</li>
+<li>Passing an entity to a new parent that has not joined the aggregate. Add the new
+  parent to the aggregate first, and then
+  <a href="../../../guides/domain-definition/relationships/#entities-saved-under-another-parent">move the entity</a>.</li>
+</ul>
+<p>This rule does not cover an assignment to the entity's
+<a href="#reference">parent field</a>. On an entity of a state-stored aggregate,
+assigning a parent from another aggregate there raises nothing, and after a save the
+entity loads under that parent. On an entity of an event-sourced aggregate, the
+assignment raises <code>IncorrectUsageError</code> outside an <code>@apply</code> method, as for any other
+field.</p>
 <h2 id="child-entity-annotations">Child Entity Annotations</h2>
 <p>A type annotation that names a child entity declares a child entity field.</p>
 <table>
@@ -4918,7 +5041,17 @@ Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<spa
 <td>Yes</td>
 </tr>
 <tr>
+<td><code>shipment: Shipment &#124; None</code></td>
+<td>One child</td>
+<td>Yes</td>
+</tr>
+<tr>
 <td><code>shipment: Shipment &#124; None = None</code></td>
+<td>One child</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>shipment: Shipment &#124; None = field(init=False)</code></td>
 <td>One child</td>
 <td>No</td>
 </tr>

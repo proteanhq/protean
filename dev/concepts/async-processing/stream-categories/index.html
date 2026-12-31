@@ -3778,7 +3778,7 @@
 
 <span class="c1"># Stream category: "ecommerce::customer_orders"</span>
 </code></pre></div>
-<p>Learn more in the <a href="../../../guides/domain-definition/aggregates/#stream_category">Aggregates configuration</a> section.</p>
+<p><a href="../../../guides/domain-definition/aggregates/#name-the-stream-category">Name the stream category</a> shows the option on an aggregate.</p>
 <h3 id="events">Events</h3>
 <p>Events inherit their stream category from their associated aggregate. The event's metadata includes a <code>stream</code> field that contains the full stream name:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
@@ -3788,7 +3788,7 @@
 <span class="p">}</span>
 </code></pre></div>
 <p>This stream name is automatically constructed from the aggregate's stream category and identity.</p>
-<p>Learn more in the <a href="../../../guides/domain-definition/events/#stream-category">Events metadata</a> section.</p>
+<p>The <a href="../../../reference/api/eventing/">eventing reference</a> describes each metadata field.</p>
 <h3 id="commands">Commands</h3>
 <p>Commands are routed by their target aggregate's stream category too. They go to a
 separate command stream, <code>&lt;stream_category&gt;:command</code>, so a command for <code>Order</code> is

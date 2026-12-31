@@ -1694,6 +1694,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#value-objects-have-no-identity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        No Identity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#value-objects-are-hashable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hashable
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#value-objects-are-often-used-for-descriptive-purposes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3139,6 +3161,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#value-objects-have-no-identity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        No Identity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#value-objects-are-hashable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hashable
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#value-objects-are-often-used-for-descriptive-purposes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3331,11 +3375,96 @@ the domain that have no unique identity but are defined by their attributes.</p>
 <h2 id="facts">Facts</h2>
 <h3 id="value-objects-are-immutable">Value Objects are immutable.</h3>
 <p>Once created, the state of a value object cannot be changed. Because value
-objects are immutable, they preserve their integrity and consistency.</p>
+objects are immutable, they preserve their integrity and consistency. To change a
+value, code replaces the whole object, so every invariant holds at all times.</p>
+<p>The shell sessions on this page use this <code>Balance</code>, and import <code>Decimal</code> as <code>D</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">decimal</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Balance</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
+    <span class="n">currency</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+</code></pre></div>
+<p>An assignment to a field raises <code>IncorrectUsageError</code>:</p>
+<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">bal1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Balance<span class="o">(</span><span class="nv">currency</span><span class="o">=</span><span class="s1">'USD'</span>,<span class="w"> </span><span class="nv">amount</span><span class="o">=</span>D<span class="o">(</span><span class="s1">'100.00'</span><span class="o">))</span>
+
+In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>bal1.currency<span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"CAD"</span>
+...
+IncorrectUsageError:<span class="w"> </span><span class="s2">"Value Objects are immutable and cannot be modified once created"</span>
+</code></pre></div>
+<p>A list, dict or set field value refuses in-place changes too. A call such as
+<code>append()</code> or an item assignment raises the same <code>IncorrectUsageError</code>.
+<a href="../../../reference/fields/container-fields/#in-place-changes">In-place changes</a>
+states which nested values refuse changes. To change one, build a new list, dict or
+set and pass it to <a href="../../../guides/domain-definition/value-objects/#replacing-fields"><code>replace()</code></a>.</p>
+<p>Protean does not refuse <code>del balance.amount</code>. The statement removes the value, and the
+object no longer equals another <code>Balance</code> with the same values.</p>
 <h3 id="value-objects-are-defined-by-their-attributes">Value Objects are defined by their attributes.</h3>
 <p>The identity of a value object is based entirely on its attributes.
 Two value objects with the same attribute values are considered equal,
-regardless of their instance.</p>
+regardless of their instance:</p>
+<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">bal1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Balance<span class="o">(</span><span class="nv">currency</span><span class="o">=</span><span class="s1">'USD'</span>,<span class="w"> </span><span class="nv">amount</span><span class="o">=</span>D<span class="o">(</span><span class="s1">'100.00'</span><span class="o">))</span>
+
+In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="nv">bal2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Balance<span class="o">(</span><span class="nv">currency</span><span class="o">=</span><span class="s1">'USD'</span>,<span class="w"> </span><span class="nv">amount</span><span class="o">=</span>D<span class="o">(</span><span class="s1">'100.00'</span><span class="o">))</span>
+
+In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="nv">bal3</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Balance<span class="o">(</span><span class="nv">currency</span><span class="o">=</span><span class="s1">'CAD'</span>,<span class="w"> </span><span class="nv">amount</span><span class="o">=</span>D<span class="o">(</span><span class="s1">'100.00'</span><span class="o">))</span>
+
+In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span><span class="nv">bal1</span><span class="w"> </span><span class="o">==</span><span class="w"> </span>bal2
+Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>True
+
+In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span><span class="nv">bal1</span><span class="w"> </span><span class="o">==</span><span class="w"> </span>bal3
+Out<span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span>False
+</code></pre></div>
+<p>Value objects compare and hash the values of their fields, except
+<a href="../../../guides/domain-definition/fields/#storing-a-computed-value"><code>@computed</code></a>
+fields. <code>D('100.0')</code> and <code>D('100.00')</code> therefore count as the same amount. A
+<code>Balance</code> holding one equals a <code>Balance</code> holding the other, and both hash the same.
+<code>to_dict()</code> still keeps each amount as it was given, so the two render as <code>"100.0"</code>
+and <code>"100.00"</code>. A value object never equals a value object of a different class,
+including a subclass, even when the field values match.</p>
+<h3 id="value-objects-have-no-identity">Value Objects have no identity.</h3>
+<p>One instance of a value object can take the place of another instance with the same
+values. No feature that relates to identity or uniqueness applies to a value object.</p>
+<p>A field marked <code>unique=True</code> or <code>identifier=True</code> raises <code>IncorrectUsageError</code>:</p>
+<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>class<span class="w"> </span>Balance<span class="o">(</span>ValueObject<span class="o">)</span>:
+<span class="w">   </span>...:<span class="w">     </span>currency:<span class="w"> </span><span class="nv">str</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>field<span class="o">(</span><span class="nv">max_length</span><span class="o">=</span><span class="m">3</span>,<span class="w"> </span><span class="nv">unique</span><span class="o">=</span>True<span class="o">)</span>
+<span class="w">   </span>...:<span class="w">     </span>amount:<span class="w"> </span>decimal.Decimal<span class="w"> </span><span class="o">=</span><span class="w"> </span>field<span class="o">(</span><span class="nv">precision</span><span class="o">=</span><span class="m">19</span>,<span class="w"> </span><span class="nv">scale</span><span class="o">=</span><span class="m">4</span><span class="o">)</span>
+...
+IncorrectUsageError:<span class="w"> </span><span class="s2">"Value Objects cannot contain fields marked 'unique' (field 'currency')"</span>
+</code></pre></div>
+<p>A value object also has no <code>id_field</code>. Asking for it returns <code>None</code>:</p>
+<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>from<span class="w"> </span>protean.utils.reflection<span class="w"> </span>import<span class="w"> </span>id_field
+
+In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span>id_field<span class="o">(</span>Balance<span class="o">)</span><span class="w"> </span>is<span class="w"> </span>None
+Out<span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span>True
+</code></pre></div>
+<h3 id="value-objects-are-hashable">Value Objects are hashable.</h3>
+<p>A value object is immutable and compares by value, so code can use it as a dictionary
+key or put it in a set:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">prices</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="n">Balance</span><span class="p">(</span><span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">D</span><span class="p">(</span><span class="s2">"9.99"</span><span class="p">)):</span> <span class="s2">"budget"</span><span class="p">,</span>
+    <span class="n">Balance</span><span class="p">(</span><span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">D</span><span class="p">(</span><span class="s2">"99.99"</span><span class="p">)):</span> <span class="s2">"premium"</span><span class="p">,</span>
+<span class="p">}</span>
+
+<span class="n">unique_emails</span> <span class="o">=</span> <span class="p">{</span><span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="s2">"a@b.com"</span><span class="p">),</span> <span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="s2">"c@d.com"</span><span class="p">)}</span>
+</code></pre></div>
+<p><code>hash()</code> hashes the value of a field whose type hashes by value, such as an
+<code>int</code>, a <code>datetime.date</code>, a <code>str</code> without <code>choices</code>, a <code>str | None</code> or a nested
+value object. When one of these fields holds an unhashable value, <code>hash()</code> raises a
+<code>TypeError</code> that names the value object and the field. An instance of a <code>date</code>
+subclass that sets <code>__hash__ = None</code> is one such value. The cause of the error
+is the original <code>TypeError</code>. For a nested value object, the cause is the error
+of the inner value object, and the original <code>TypeError</code> is the cause of that
+error.</p>
+<p>A field of another type adds a constant to the hash and raises nothing, even when it
+holds an unhashable value. Examples are a <code>list</code>, a <code>dict</code> and a <code>str</code> with <code>choices</code>
+that accepts no <code>None</code>.</p>
 <h3 id="value-objects-are-often-used-for-descriptive-purposes">Value Objects are often used for descriptive purposes.</h3>
 <p>Value objects are ideal for representing descriptive aspects of the domain,
 such as measurements, monetary values, or other concepts that are defined by
@@ -3374,7 +3503,7 @@ and defined solely by their attributes.</p>
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using value objects in Protean, see the guide:</p>
 <ul>
-<li><a href="../../../guides/domain-definition/value-objects/">Value Objects</a>: Defining value objects, embedding them in aggregates, invariants, and equality semantics.</li>
+<li><a href="../../../guides/domain-definition/value-objects/">Value Objects</a>: Defining value objects, embedding them in aggregates, enforcing rules across fields and replacing fields.</li>
 </ul>
 <p>Not sure whether your concept should be a value object, entity, or aggregate?</p>
 <ul>

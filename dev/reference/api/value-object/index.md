@@ -4,7 +4,7 @@ Base class for value objects, immutable domain elements without identity, define
 
 Key methods:
 
-- `replace(**kwargs)`: Create a copy with selected fields changed (see [Replacing Fields](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#replacing-fields))
+- `replace(**kwargs)`: Create a copy with selected fields changed (see [Replace fields](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#replacing-fields))
 - `to_dict()`: Return field values as a dictionary
 
 See [Value Objects guide](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) for practical usage and [Value Objects concept](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) for design rationale.

@@ -2,17 +2,11 @@
 
 DDD CQRS ES
 
-Aggregates cluster multiple domain elements together to represent a concept. They are usually composed of two kinds of elements - those with unique identities (**Entities**) and those without (**Value Objects**).
+Here is how to declare an entity inside an aggregate, enforce its rules, save it and convert it from a value object. To learn what an entity is and why its aggregate controls it, see [Entities](https://docs.proteanhq.com/dev/concepts/building-blocks/entities/index.md).
 
-Entities represent unique objects in the domain model just like Aggregates, but they don't own the lifecycle of other objects. Just like Aggregates, Entities are identified by unique identities that remain the same throughout their life. Their attributes or values do not define them. For example, a passenger in the airline domain is an Entity. The passenger's identity remains the same across multiple seat bookings, even if her profile information (name, address, etc.) changes over time.
+## Declare an entity
 
-Note
-
-In Protean, Aggregates are actually entities that have taken on the additional responsibility of managing the lifecycle of one or more related entities.
-
-## Definition
-
-An Entity is a class that subclasses `Entity`:
+Subclass `Entity`, and name its aggregate with `part_of`:
 
 ```
 import datetime
@@ -41,15 +35,13 @@ protean.exceptions.IncorrectUsageError: Entity `Comment` needs to be associated 
 
 An Entity cannot directly enclose an Aggregate. Trying to do so will throw `IncorrectUsageError`.
 
-However, entities *can* enclose other entities by naming them in a field's annotation, as described in the [Associations](#associations) section below.
+However, entities *can* enclose other entities by naming them in a field's annotation, as [Link an entity to its parent](#associations) shows.
 
-## Configuration
+The [`Entity`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#entity) reference lists each option. A class statement such as `class LineItem(Entity, part_of=Order):` takes an option as a class keyword.
 
-The [`Entity`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#entity) reference lists each option. A class statement such as `class LineItem(Entity, part_of=Order):` takes an option as a class keyword. An inner `class Meta:` raises `ConfigurationError`.
+## Declare indexes
 
-### `indexes`
-
-Declares indexes for the entity's own table, using the same [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) declarations as aggregates:
+Pass `indexes` a list of [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) objects for the entity's own table, as on an aggregate:
 
 ```
 from protean import Index
@@ -65,13 +57,13 @@ class LineItem(Entity, part_of=Order, indexes=[Index("sku", unique=True)]):
     quantity: int | None = None
 ```
 
-See [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) for the full workflow.
+[Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) gives the steps for each kind of index.
 
-## Custom Database Models
+## Write the database model yourself
 
 Protean builds the entity's database model from its fields. To control the mapping yourself, declare your own model as `class <Model>(DatabaseModel, part_of=<Entity>):`, as described in [Database Models](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md).
 
-## Sharing Fields Through a Base Class
+## Share fields through a base class
 
 To share fields and behavior between entities, declare a base class with `abstract=True` and declare each concrete subclass on the `Entity` base with `part_of`:
 
@@ -99,24 +91,11 @@ print(list(declared_fields(ProductLineItem)))
 
 An abstract entity needs no `part_of` and gets no table of its own. Creating an instance of it raises `NotSupportedError`. The class statement adds no `id` field to the base, so each concrete subclass gets its own `id` after its own fields.
 
-## Entity Lifecycle
-
-Protean tracks the lifecycle state of every entity instance internally. The state determines what happens when the aggregate is persisted:
-
-| State         | Property              | Meaning                                                                                                        |
-| ------------- | --------------------- | -------------------------------------------------------------------------------------------------------------- |
-| **New**       | `_state.is_new`       | Freshly constructed, not yet persisted. Inserted when the aggregate is next persisted with `repository.add()`. |
-| **Persisted** | `_state.is_persisted` | Loaded from or saved to the database. No pending changes.                                                      |
-| **Changed**   | `_state.is_changed`   | Modified since last persistence. Updated when the aggregate is next persisted with `repository.add()`.         |
-| **Destroyed** | `_state.is_destroyed` | Marked for deletion. Deleted when the aggregate is next persisted with `repository.add()`.                     |
-
-State transitions happen automatically. You don't need to set the state yourself. Creating an entity marks it as *new*; modifying an attribute marks it as *changed*; removing it from a collection marks it as *destroyed*; persisting the aggregate marks surviving entities as *persisted*.
-
-## Raising Events from Entities
+## Raise an event from an entity
 
 An entity can call `raise_()`, and Protean registers the event on the aggregate root, as [Raising Events from Entities](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#raising-events-from-entities) shows.
 
-## Invariants
+## Enforce an invariant
 
 Entities support the same invariant mechanism as aggregates. Use `@invariant.post` to enforce rules that must always hold:
 
@@ -136,9 +115,9 @@ class OrderItem(Entity, part_of=Order):
 
 Protean first checks an entity's `post` invariants when the entity joins its aggregate. While the aggregate holds the entity, it checks the entity's `pre` and `post` invariants on every later change in the aggregate. An entity you build on its own runs its field checks and status transitions only. Entity invariants work alongside aggregate-level invariants. Both must pass for the aggregate cluster to be in a valid state. See [Entities Built on Their Own](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#entities-built-on-their-own) for details.
 
-## Defaults from other fields
+## Compute a default from other fields
 
-Compute a default that depends on other fields in a factory classmethod, by the rule in [Defaults from other fields](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) in the aggregates guide:
+Compute a default that depends on other fields in a factory classmethod, by the rule in [Compute a default from other fields](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) in the aggregates guide:
 
 ```
 import decimal
@@ -170,11 +149,9 @@ class OrderItem(Entity, part_of=Order):
 
 `OrderItem.for_product(product_name="Widget", quantity=3, unit_price=Decimal("2.5"))` sets `line_total` to `Decimal("7.5")`.
 
-## Persistence
+## Save an entity
 
-Entities are always persisted as part of their parent aggregate's transaction. On every provider, each entity type gets its own table or index, with a reference back to its parent. The repository saves each entity through the entity's own repository, and a child list loads its entities with a query on that table or index.
-
-You never persist an entity directly, always persist through the aggregate's repository:
+Save the aggregate through its repository. The save stores the aggregate's entities in the same transaction:
 
 ```
 # fragment
@@ -187,9 +164,9 @@ with domain.domain_context():
     repo.add(order)  # Persists the order AND all its OrderItems
 ```
 
-## Constructing from Value Objects
+## Build an entity from a value object
 
-When commands and events carry entity data as value objects (see [Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects)), use the `from_value_object()` classmethod to convert them back:
+When commands and events carry entity data as value objects (see [Carry entity data in a value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects)), use the `from_value_object()` classmethod to convert them back:
 
 ```
 from protean import handle
@@ -234,11 +211,11 @@ with domain.domain_context():
 
 `from_value_object()` calls `vo.to_dict()` and constructs an entity instance. Protean strips identity fields with `None` values, so the auto-generated defaults apply. This means each converted entity gets a fresh identity rather than failing validation.
 
-## Associations
+## Link an entity to its parent
 
 Entities can enclose other entities within them, similar to aggregates. Annotate a field with the child entity, such as `Shipment | None`, or with a list of it, such as `list[OrderItem]`. Protean adds the link from each entity back to its parent.
 
-### Links to the Parent
+### Read the parent from an entity
 
 When an entity is associated with an aggregate, Protean automatically adds a field that holds the parent object and a field that holds the parent's identity:
 
@@ -255,7 +232,7 @@ class Order(Aggregate):
     items: list[OrderItem] = field(default_factory=list)
 ```
 
-### Renaming the Shadow Field
+### Rename the shadow field
 
 The shadow field is the attribute that holds the parent's identity. Name it with `via` on the aggregate's field:
 
@@ -273,7 +250,7 @@ class Order(Aggregate):
 
 The added link points to the entity's parent: the aggregate root, or the parent entity when the entity is nested. To link to a different aggregate, store its identity in a field of its own.
 
-### Navigation Between Entities
+### Navigate from an entity to its aggregate
 
 The added fields enable navigation from child entities back to their parent aggregate:
 
@@ -286,18 +263,11 @@ with domain.domain_context():
     order_id = order_item.order_id  # Order's ID value
 ```
 
-For comprehensive relationship documentation, see [Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md) and [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md).
+[Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md) gives the steps for changing, moving and limiting child entities. [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md) lists every option.
 
-## Common Errors
+## Common errors
 
-| Exception             | When it occurs                                                                                                              |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError` | Entity defined without `part_of`; every entity must be associated with an aggregate.                                        |
-| `IncorrectUsageError` | Entity's `part_of` names a class that is neither an aggregate nor an entity.                                                |
-| `ValidationError`     | Field validation fails during construction (e.g. missing required field). Contains a `messages` dict.                       |
-| `ValidationError`     | An `@invariant.post` check on the entity fails when the entity joins its aggregate, or on a later change in that aggregate. |
-| `ConfigurationError`  | An unknown option is passed as a class keyword on the `Entity` base, or the entity declares an inner `class Meta:`.         |
-| `ConfigurationError`  | Entity raises an event not associated with its aggregate root (`part_of` mismatch).                                         |
+The [errors table](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#entity-errors) lists the common exceptions from declaring, building or changing an entity. [Errors at class creation](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#errors-at-class-creation) lists the errors that an invalid declaration raises.
 
 ______________________________________________________________________
 

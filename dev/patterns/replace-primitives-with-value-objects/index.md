@@ -311,13 +311,13 @@ ______________________________________________________________________
 
 ## How Protean Supports This
 
-The value objects guide shows each mechanic:
+The value objects guide and concept page show each mechanic:
 
 - [Embedding value objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#embedding-value-objects): Hold a value object in an aggregate or entity.
-- [Immutability](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#immutability): What happens when code assigns to a field after construction.
+- [Immutability](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/#value-objects-are-immutable): What happens when code assigns to a field after construction.
 - [Replacing fields](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#replacing-fields): Build a changed copy.
-- [Identity](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#identity): Why an identifier field is refused.
-- [Equality](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#equality): How two value objects compare.
+- [Identity](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/#value-objects-have-no-identity): Why an identifier field is refused.
+- [Equality](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/#value-objects-are-defined-by-their-attributes): How two value objects compare.
 - [Invariants](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#invariants): Rules that a value object checks at construction.
 
 ______________________________________________________________________
