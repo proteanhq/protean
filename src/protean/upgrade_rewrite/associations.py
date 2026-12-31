@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ast
 import json
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from keyword import iskeyword
 
@@ -114,6 +114,16 @@ class Declaration:
     def label(self) -> str:
         """Return ``Child.field``."""
         return f"{self.child.name}.{self.name}"
+
+
+@dataclass(frozen=True, eq=False)
+class DeclaredField:
+    """A field under one name, and the class whose body declares it."""
+
+    holder: ClassRef
+    statement: ast.stmt
+    name: str
+    value: Reading
 
 
 @dataclass(eq=False)
@@ -641,9 +651,10 @@ class Links:
         The name of a field declared directly in the class body does not count.
         """
         prefix = f"{underscore(owner.name)}_"
+        fields = {declared.name for declared in self._own_fields(ref)}
         found = [
             name
-            for name in _kept_names(ref, deleted) - self._field_names(ref)
+            for name in _kept_names(ref, deleted) - fields
             if name != link and name.startswith(prefix)
         ]
         if not found:
@@ -730,20 +741,24 @@ class Links:
         child = association.child
         if name in self._link_names(child, association):
             return True
-        for ref in [child, *self.classes.ancestors(child)]:
-            replaced = {call.statement for call in self._references(ref, owner)}
-            fields = self._field_names(ref, replaced)
-            if ref != child:
-                fields -= self._link_names(ref, association)
-            if name in fields | self._embedded_names(ref) or any(
-                self._stores(ref, call, name)
-                for call in self.calls(ref.module)
-                if call.kind == "Reference"
-                and call.statement in ref.cls.body
-                and call.statement not in replaced
-            ):
-                return True
-        return False
+        return any(
+            name in self._names_taken(declared) or self._stores_link(declared, name)
+            for declared in self._fields(child)
+            if declared.statement
+            not in {call.statement for call in self._references(declared.holder, owner)}
+            and (
+                declared.holder == child
+                or name not in self._link_names(declared.holder, association)
+            )
+        )
+
+    def _stores_link(self, declared: DeclaredField, name: str) -> bool:
+        """Return whether ``declared`` is a ``Reference`` that is sure to store its link under ``name``."""
+        return any(
+            self._stores(declared.holder, call, name) is True
+            for call in self.calls(declared.holder.module)
+            if call.kind == "Reference" and call.statement is declared.statement
+        )
 
     def _link_names(self, ref: ClassRef, but: Association) -> set[str]:
         """Return the link names that every listed field except ``but`` gives to ``ref``."""
@@ -755,31 +770,36 @@ class Links:
             if link is not None
         }
 
-    def _field_names(self, ref: ClassRef, but: Collection[ast.stmt] = ()) -> set[str]:
-        """Return the names that the fields declared directly in the body of ``ref`` take.
+    def _names_taken(self, declared: DeclaredField) -> set[str]:
+        """Return the name of a field, and each other name that it is sure to store under."""
+        target = self._value_object(declared)
+        if target is not None:
+            return {declared.name, *self._embedded_names(declared.name, target)}
+        value = declared.value
+        if not isinstance(value, FieldValue) or value.kind in _NOT_ONE_ATTRIBUTE:
+            return {declared.name}
+        return {declared.name, _stored_as(value) or declared.name}
 
-        Each field gives its own name. A literal ``referenced_as`` gives a second
-        one, unless the kind of the field is in ``_NOT_ONE_ATTRIBUTE``. The
-        statements in ``but`` do not count.
-        """
-        found: set[str] = set()
-        for statement, names, value in self._fields(ref):
-            if statement in but:
-                continue
-            found |= names
-            stored = _stored_as(value)
-            if stored and value is not None and value.kind not in _NOT_ONE_ATTRIBUTE:
-                found.add(stored)
-        return found
+    def _fields(self, ref: ClassRef) -> Iterator[DeclaredField]:
+        """Yield each field that ``ref`` has, as the nearest class that binds its name declares it."""
+        seen: set[str] = set()
+        for holder in [ref, *self.classes.ancestors(ref)]:
+            for declared in self._own_fields(holder):
+                if declared.name not in seen:
+                    yield declared
+            seen |= _kept_names(holder, set())
 
-    def _fields(
-        self, ref: ClassRef
-    ) -> Iterator[tuple[ast.stmt, frozenset[str], FieldValue | None]]:
-        """Yield each statement in the body of ``ref`` that declares a field, its names and its field call.
+    def _own_fields(self, ref: ClassRef) -> Iterator[DeclaredField]:
+        """Yield each field that the body of ``ref`` declares, by the last statement that binds its name.
 
         A statement in a nested block, such as an ``if``, may not run and is left out.
         """
-        for statement, names in class_bindings(ref.cls):
+        last = {
+            name: statement
+            for statement, names in class_bindings(ref.cls)
+            for name in names
+        }
+        for name, statement in last.items():
             annotation = (
                 statement.annotation if isinstance(statement, ast.AnnAssign) else None
             )
@@ -788,43 +808,45 @@ class Links:
             ):
                 continue
             value = self.classes.fields.statement(ref.module, statement)
-            if isinstance(value, FieldValue):
-                yield statement, names, value
-            elif annotation is not None:
-                yield statement, names, None
+            if annotation is not None or isinstance(value, FieldValue):
+                yield DeclaredField(ref, statement, name, value)
 
-    def _embedded_names(self, ref: ClassRef) -> set[str]:
-        """Return each attribute that a value object field in the body of ``ref`` stores.
+    def _embedded_names(self, name: str, target: ClassRef) -> set[str]:
+        """Return each attribute that a field ``name`` of the value object ``target`` stores.
 
-        A value object, or a ``referenced_as``, that the source does not settle
-        gives none.
+        A ``referenced_as`` that the source does not settle gives none.
         """
-        found: set[str] = set()
-        for statement, names, value in self._fields(ref):
-            target = self._value_object(ref, statement, value)
-            if target is None:
-                continue
-            stored: dict[str, str | None] = {}
-            for each in [target, *self.classes.ancestors(target)]:
-                for _statement, inner_names, inner in self._fields(each):
-                    for name in inner_names:
-                        stored.setdefault(name, _stored_as(inner))
-            for name in names:
-                found |= {
-                    own or f"{name}_{inner}"
-                    for inner, own in stored.items()
-                    if own is not None
-                }
-        return found
+        stored = {
+            inner.name: "" if self._shares_type(inner) else _stored_as(inner.value)
+            for inner in self._fields(target)
+        }
+        return {
+            own or f"{name}_{inner}" for inner, own in stored.items() if own is not None
+        }
 
-    def _value_object(
-        self, ref: ClassRef, statement: ast.stmt, value: FieldValue | None
-    ) -> ClassRef | None:
-        """Return the value object class that a field of ``ref`` embeds, or ``None``."""
-        module = ref.module
+    def _shares_type(self, declared: DeclaredField) -> bool:
+        """Return whether only a ``type`` statement, which can state no ``referenced_as``, declares a field's options."""
+        statement = declared.statement
+        if not isinstance(statement, ast.AnnAssign) or not isinstance(
+            statement.value, ast.Constant | None
+        ):
+            return False
+        named = plain_annotation(statement.annotation)
+        if named is None:
+            return False
+        fields = self.classes.fields
+        bindings = fields.bindings(declared.holder.module, named, statement)
+        return bool(bindings) and all(
+            isinstance(binding.node, ast.TypeAlias) for binding in bindings
+        )
+
+    def _value_object(self, declared: DeclaredField) -> ClassRef | None:
+        """Return the value object class that a field embeds, or ``None``."""
+        statement, value = declared.statement, declared.value
+        module = declared.holder.module
         at: ast.AST = statement
         named: ast.expr | None = None
-        if value is not None and value.kind == "ValueObject":
+        if isinstance(value, FieldValue) and value.kind == "ValueObject":
             named = element_expression(value.kind, value.call)
             at = statement if value.module.source is module.source else value.call
             module = value.module
@@ -1161,10 +1183,10 @@ def _quoted_or_named(expression: ast.expr) -> ast.expr | None:
     )
 
 
-def _stored_as(value: FieldValue | None) -> str | None:
-    """Return the literal ``referenced_as`` of a field call, ``""`` for none and ``None`` when unsettled."""
-    if value is None:
-        return ""
+def _stored_as(value: Reading) -> str | None:
+    """Return the literal ``referenced_as`` of a field, ``""`` for none and ``None`` when unsettled."""
+    if not isinstance(value, FieldValue):
+        return "" if value is Other.NO_FIELD else None
     options = {keyword.arg: keyword.value for keyword in value.call.keywords}
     return None if None in options else literal_name(options.get("referenced_as"))
 

@@ -718,7 +718,8 @@ same run leaves the field out.
   from another name or names a class that the command cannot find. It also does not
   count the attributes of a value object whose class the command cannot find.
   A field of the child counts only when it stands directly in the class body, outside
-  a block such as `if`. A name in `referenced_as` counts only when it is a string
+  a block such as `if`. When a class declares a name that it also inherits, only its own
+  declaration counts. A name in `referenced_as` counts only when it is a string
   literal. It does not count on a `HasMany`, `HasOne`, `ValueObject`,
   `ValueObjectFromEntity` or `Custom` field. The attributes of a value object count only
   when a `ValueObject` field or an annotation names its class.

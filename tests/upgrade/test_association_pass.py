@@ -1221,6 +1221,9 @@ class TestAssociations:
             ),
             ('order_id: "ClassVar[int]" = 5', True),
             ("order_id: 'typing.ClassVar[int]' = 5", True),
+            ('order_id: Annotated[ClassVar[int], "size"] = 5', True),
+            ("order_id: \"typing.Annotated[ClassVar[int], 'size']\" = 5", True),
+            ('order_id: Annotated["ClassVar[int]", "size"] = 5', True),
         ],
     )
     def test_a_name_that_the_child_may_not_hold_keeps_the_link_field(
@@ -1263,6 +1266,96 @@ class TestAssociations:
 
         assert result.has("oref = String(max_length=5)")
         assert "Name `order_badge_code` in the index" in result.left("oref = ")
+
+    @pytest.mark.parametrize(
+        ("mark", "badge", "left"),
+        [
+            ("pass", "code: str = make_code()", True),
+            ("code = String(max_length=5)", "code: ClassVar[int] = 5", True),
+            (
+                'code = String(max_length=5, referenced_as="town")',
+                "code: str",
+                False,
+            ),
+            ("pass", "code: Code", False),
+            ("pass", "code: list[str]", False),
+            ("pass", 'code: Code = "a"', False),
+            ("pass", "code: Code = make_code()", True),
+        ],
+    )
+    def test_only_the_settled_name_of_a_value_object_attribute_counts(
+        self, tmp_path, mark, badge, left
+    ):
+        text = _case(
+            "link_indexed.py",
+            mark=mark,
+            badge=badge,
+            items='items = HasMany("Item", via="oref")\n'
+            "badge_code = String(identifier=True, max_length=5)",
+            link="oref = String(max_length=5)\norder_badge: Badge | None = None",
+        )
+        text = text.replace(
+            "type Code = str\n",
+            "type Code = str\n\n\ndef make_code():\n"
+            '    return String(max_length=5, referenced_as="town")\n',
+        )
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.has("oref = String(max_length=5)") == left
+        if left:
+            assert "Name `order_badge_code` in the index" in result.left("oref = ")
+        else:
+            _imports(tmp_path, result.after["shop.py"])
+
+    @pytest.mark.parametrize(
+        ("inherited", "own", "left"),
+        [
+            (
+                'badge = String(max_length=5, referenced_as="order_id")',
+                "badge: str | None = None",
+                True,
+            ),
+            (
+                'badge = Reference("Buyer", referenced_as="order_id")',
+                "badge: str | None = None",
+                True,
+            ),
+            (
+                "badge = String(max_length=5)",
+                'badge = String(max_length=5, referenced_as="order_id")',
+                False,
+            ),
+        ],
+    )
+    def test_the_nearest_declaration_of_a_child_field_gives_its_stored_name(
+        self, tmp_path, inherited, own, left
+    ):
+        text = _case("special_item.py")
+        for old, new in [
+            ("import Domain", "import Domain, Index"),
+            ('    items = HasMany("Item")\n', ""),
+            ('HasMany("Special")', 'HasMany("Special", via="oref")'),
+            ("    order = Reference(Order)", f"    {inherited}"),
+            (
+                "    label = ",
+                f"    oref = String(max_length=5)\n    {own}\n    label = ",
+            ),
+            (
+                "@d.entity(part_of=Order)\nclass Special",
+                '@d.entity(part_of=Order, indexes=[Index("oref")])\nclass Special',
+            ),
+        ]:
+            assert old in text
+            text = text.replace(old, new)
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.has("oref = String(max_length=5)") == left
+        if left:
+            assert "Name `order_id` in the index" in result.left("oref = ")
+        else:
+            _imports(tmp_path, result.after["shop.py"])
 
     def test_an_index_on_the_default_name_that_a_child_field_holds_is_kept(
         self, tmp_path

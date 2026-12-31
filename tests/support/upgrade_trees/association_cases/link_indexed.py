@@ -1,6 +1,6 @@
 # ruff: noqa: F401
 import typing
-from typing import ClassVar
+from typing import Annotated, ClassVar
 
 from protean import Domain, Index
 from protean.fields import (
@@ -22,6 +22,7 @@ from protean.fields import (
 d = Domain()
 FLAG = False
 NAME = "ref"
+type Code = str
 
 
 @d.value_object(abstract=True)

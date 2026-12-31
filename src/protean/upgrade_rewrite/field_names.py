@@ -171,11 +171,18 @@ def quoted_expression(text: str) -> ast.expr | None:
 
 
 def is_class_variable(annotation: ast.expr) -> bool:
-    """Return whether ``annotation``, quoted or not, is ``ClassVar``, with or without a type."""
+    """Return whether ``annotation``, quoted or not, is ``ClassVar``, with or without a type, alone or in ``Annotated``."""
     if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
         parsed = quoted_expression(annotation.value)
         return parsed is not None and is_class_variable(parsed)
     head = annotation.value if isinstance(annotation, ast.Subscript) else annotation
+    if (
+        isinstance(annotation, ast.Subscript)
+        and dotted(head)[-1:] == ["Annotated"]
+        and isinstance(annotation.slice, ast.Tuple)
+        and annotation.slice.elts
+    ):
+        return is_class_variable(annotation.slice.elts[0])
     return dotted(head)[-1:] == ["ClassVar"]
 
 
