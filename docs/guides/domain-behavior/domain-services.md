@@ -82,9 +82,17 @@ runs.
 Write a rule here only when it needs more than one aggregate. A rule on a single
 aggregate belongs in [that aggregate](invariants.md).
 
-Protean checks the invariants around every public method and `__call__`. Start the
-name of a helper method with `_`, so that a call to it runs no checks. The
-[`DomainService` reference][protean.DomainService] lists the methods that Protean
+Protean checks the invariants around each public method and `__call__`. Follow these
+rules for the methods of the service:
+
+- Start the name of a helper method with `_`, so that a call to it runs no checks.
+- Put no decorator built with `functools.wraps` on a public method. Protean runs no
+  checks around such a method. Decorate a `_` helper, and call it from the public
+  method.
+- Write the operation as a plain `def` with no `yield`. On an `async def` or
+  generator method, the `post` invariants run before the body.
+
+The [`DomainService` reference][protean.DomainService] lists the methods that Protean
 wraps.
 
 ## Call the service from a handler

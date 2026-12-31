@@ -207,7 +207,7 @@ lists the errors that an invalid declaration raises.
 
     **Next steps:**
 
-    - [Raising Events](../domain-behavior/raising-events.md): How to raise events from aggregates and entities, dispatch them, and use event sourcing patterns.
+    - [Raising Events](../domain-behavior/raising-events.md): How to raise events from aggregates and entities, store them, and change an event-sourced aggregate.
     - [Event Handlers](../consume-state/event-handlers.md): Consuming events and performing side effects.
 
     **Guides:**

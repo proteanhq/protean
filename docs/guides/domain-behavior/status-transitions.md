@@ -46,18 +46,21 @@ ValidationError: {'status': ["Invalid status transition from 'PLACED' to 'SHIPPE
 ```
 
 To require more than a legal move, such as a received payment before `CONFIRMED`,
-add an [`@invariant.pre`](invariants.md#guard-a-change-with-a-pre-invariant).
+add an [`@invariant.post`](invariants.md#declare-an-invariant) that raises when the
+order is `CONFIRMED` and unpaid. A `pre` invariant sees only the state before the
+move, so it cannot check the new status.
 
 ## Allow a state to be set twice
 
-An assignment of the current state is refused by default:
+An assignment of the current state is refused by default, outside an
+[`atomic_change`](#change-the-status-with-other-fields) block:
 
 ```python
 --8<-- "guides/domain-behavior/status-transitions/002/domain.py:reentry"
 ```
 
-To accept it, list the state among its own targets. A second `cancel()` on this
-order then succeeds:
+To accept it, list the state among its own targets. An order that is already
+`CANCELLED` then accepts `CANCELLED` again:
 
 ```python
 --8<-- "guides/domain-behavior/status-transitions/003/domain.py:idempotent"
@@ -78,6 +81,10 @@ with the state at its end, so two legal steps can add up to a refused move:
 --8<-- "guides/domain-behavior/status-transitions/002/domain.py:atomic_invalid"
 ```
 
+A block that ends in the state it started with passes, even when the state is final.
+To refuse a repeat, call [`can_transition_to()`](#check-a-move-before-you-make-it)
+before the block.
+
 ## Change the status of an event-sourced aggregate
 
 Assign the state in the event's `@apply` method. `raise_()` checks the move after
@@ -86,6 +93,10 @@ the method runs:
 ```python
 --8<-- "guides/domain-behavior/status-transitions/004/domain.py:es_order"
 ```
+
+An event that sets the current state again passes this check. To refuse a repeat, call
+[`can_transition_to()`](#check-a-move-before-you-make-it) in the business method
+before `raise_()`.
 
 The first event of a new aggregate can set the field's default, or a state that the
 default can move to.

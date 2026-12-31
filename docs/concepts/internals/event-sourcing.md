@@ -49,7 +49,7 @@ first-event check fails, the field changes the handler made are undone too.
 When the handler raises its own error while it runs on the aggregate itself, its
 field changes stay in place. The identifier goes back to its earlier value when the
 first event's handler raises. When the handler breaks a `post` invariant and then
-raises its own error, the invariant's `ValidationError` replaces that error, and the
+raises its own error, the error of the invariant replaces that error, and the
 field changes are undone.
 
 ```python

@@ -1795,10 +1795,13 @@ class Domain:
 
         Enrichers run on fact events too. A repository raises the fact event of a
         state-stored aggregate after it saves the child entities. A change that
-        the enricher makes to a child entity is therefore not stored. When the
-        enricher raises, and the caller catches the error inside a Unit of Work
-        that commits, the child entities stay stored without a fact event. The
-        next ``add()`` of the same object that succeeds raises it.
+        the enricher makes to a child entity is therefore not stored by that save.
+        The next ``add()`` of the same object stores it.
+
+        When the enricher raises on a fact event, and the caller catches the error
+        inside a Unit of Work that commits, the child entities stay stored
+        without a fact event. The next ``add()`` of the same object that succeeds
+        raises it.
 
         Args:
             fn: Callable with signature ``(event, aggregate) -> dict[str, Any]``.
@@ -1901,9 +1904,9 @@ class Domain:
         The aggregate's ``pre`` invariants do not run on the changes of an
         enricher. The ``post`` invariants and the transitions of each status
         field are checked after each enricher. When a check fails, the changes of
-        that enricher are undone, and the save is aborted with a
-        ``ValidationError``. Its ``location`` names the enricher and the
-        aggregate, such as
+        that enricher are undone, and the save is aborted with the error of the
+        check. The ``location`` of a ``ValidationError`` names the enricher and
+        the aggregate, such as
         ``aggregate enricher myapp.audit.stamp_audit on Account``.
 
         Use it only for lifecycle and audit fields such as ``updated_by`` and

@@ -62,9 +62,9 @@ invariant, and the balance goes back to its previous value.
 
 ## Build an entity before its aggregate {#entities-built-on-their-own}
 
-You can build an entity first and add it to the aggregate later. Its invariants
-wait until it joins, so an invariant can read the parent. Here, `self.order` is
-the parent:
+You can build an entity first and add it to the aggregate later. Protean runs none of
+its invariants until it joins, so an invariant can read the parent. Here,
+`self.order` is the parent:
 
 ```python
 --8<-- "guides/domain-behavior/invariants/002/domain.py:attach"
@@ -75,8 +75,9 @@ error's `location` is `"Order"`, and its message keeps the key `quantity`.
 
 ## Change several fields together {#atomic-changes}
 
-Wrap changes that are valid only together in an `atomic_change` block. Protean
-runs the `post` invariants once, at the end of the block:
+Wrap changes that are valid only together in an `atomic_change` block. Protean runs
+the `pre` invariants when the block starts, and a failure raises before any change.
+It runs the `post` invariants once, at the end of the block:
 
 ```python
 --8<-- "guides/domain-behavior/001/domain.py:atomic_change"
@@ -114,8 +115,9 @@ what the block undoes when a check fails.
 
 ## Replace an inherited invariant
 
-A subclass inherits the invariants of its parents. To replace one, define an
-invariant with the same name in the subclass:
+A subclass of an aggregate, entity, value object or domain service inherits the
+invariants of its parents. To replace one, define an invariant with the same name in
+the subclass:
 
 ```python
 # fragment

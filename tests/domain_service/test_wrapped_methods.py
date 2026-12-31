@@ -1,5 +1,8 @@
 """Which methods of a domain service run its invariants."""
 
+import asyncio
+import functools
+
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -20,6 +23,14 @@ class Order(BaseAggregate):
 
 class Inventory(BaseAggregate):
     quantity: int = 0
+
+
+def logged(method):
+    @functools.wraps(method)
+    def wrapper(*args, **kwargs):
+        return method(*args, **kwargs)
+
+    return wrapper
 
 
 class PlaceOrder(BaseDomainService):
@@ -52,8 +63,27 @@ class PlaceOrder(BaseDomainService):
     def _report(self):
         return list(self.checks)
 
+    @logged
+    def place_logged(self):
+        self.checks.append("body")
+
+    @property
+    def summary(self):
+        return list(self.checks)
+
+    async def place_async(self):
+        self.checks.append("body")
+
+    def place_in_steps(self):
+        self.checks.append("body")
+        yield
+
     @classmethod
     def describe(cls, order):
+        return order.status
+
+    @staticmethod
+    def describe_static(order):
         return order.status
 
 
@@ -99,27 +129,60 @@ def test_a_nested_public_call_runs_the_invariants_again():
     assert service.checks == ["pre", "pre", "post", "post"]
 
 
-def test_a_class_method_runs_the_invariants_of_its_first_argument():
+def test_a_method_under_a_wraps_decorator_runs_no_invariant():
+    service = PlaceOrder(Order(), Inventory(quantity=0))
+
+    service.place_logged()
+
+    assert service.checks == ["body"]
+
+
+def test_a_property_runs_no_invariant():
+    service = PlaceOrder(Order(), Inventory(quantity=0))
+
+    assert service.summary == []
+
+
+def test_an_async_method_runs_the_post_invariants_before_its_body():
+    service = PlaceOrder(Order(), Inventory(quantity=5))
+
+    asyncio.run(service.place_async())
+
+    assert service.checks == ["pre", "post", "body"]
+
+
+def test_a_generator_method_runs_the_post_invariants_before_its_body():
+    service = PlaceOrder(Order(), Inventory(quantity=5))
+
+    list(service.place_in_steps())
+
+    assert service.checks == ["pre", "post", "body"]
+
+
+@pytest.mark.parametrize("method", ["describe", "describe_static"])
+def test_a_class_or_static_method_runs_the_invariants_of_its_first_argument(method):
     order = Order()
 
-    assert PlaceOrder.describe(order) == "PENDING"
+    assert getattr(PlaceOrder, method)(order) == "PENDING"
 
     order.__dict__["quantity"] = -1
     with pytest.raises(ValidationError) as exc:
-        PlaceOrder.describe(order)
+        getattr(PlaceOrder, method)(order)
     assert exc.value.messages == {"quantity": ["is negative"]}
 
 
-def test_a_class_method_refuses_a_list_as_its_first_argument():
-    with pytest.raises(AttributeError):
-        PlaceOrder.describe([Order()])
+@pytest.mark.parametrize("method", ["describe", "describe_static"])
+def test_a_class_or_static_method_refuses_a_list_as_its_first_argument(method):
+    with pytest.raises(AttributeError, match="_invariants"):
+        getattr(PlaceOrder, method)([Order()])
 
 
-def test_a_class_method_called_on_an_instance_raises():
+@pytest.mark.parametrize("method", ["describe", "describe_static"])
+def test_a_class_or_static_method_called_on_an_instance_raises(method):
     service = PlaceOrder(Order(), Inventory(quantity=5))
 
     with pytest.raises(TypeError):
-        service.describe(Order())
+        getattr(service, method)(Order())
     assert service.checks == ["pre"]
 
 

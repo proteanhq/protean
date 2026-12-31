@@ -534,6 +534,10 @@ class TestProviderThatUndoesWrites:
         assert order.lines[0].name == "enriched"
         assert _repo().get(order.id).lines[0].name == "a2"
 
+        _repo().add(order)
+
+        assert _repo().get(order.id).lines[0].name == "enriched"
+
     def test_a_caller_that_catches_an_enricher_error_keeps_the_child_row(
         self, test_domain
     ):

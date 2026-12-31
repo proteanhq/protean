@@ -38,8 +38,8 @@ _HEADING = re.compile(r"^(#{2,3})\s+(.+?)\s*$")
 _ANCHOR = re.compile(r"\s*\{[^}]*\}$")
 _LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
 _CODE_SPAN = re.compile(r"`[^`]+`")
-_EXPLANATION_START = re.compile(r"(How|Why) |The Problem\b")
-_EXPLANATION_PART = re.compile(r" vs\b|Workflow")
+_EXPLANATION_START = re.compile(r"(How|Why|When) |The Problem\b")
+_EXPLANATION_PART = re.compile(r" vs\b|Workflow|Structure$|^`@\w+` decorator$")
 
 
 def lines_outside_fences(text: str) -> list[str]:
@@ -134,6 +134,9 @@ def test_no_h3_is_only_an_option_name(page: str):
         "### Field Validators vs. Invariants",
         "### Event Processing Workflows",
         "### How it works {#how-it-works}",
+        "## When Invariants Run",
+        "## Error Structure",
+        "## `@invariant` decorator",
     ],
 )
 def test_an_explanation_title_is_refused(line: str):

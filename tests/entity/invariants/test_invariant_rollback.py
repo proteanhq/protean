@@ -812,6 +812,29 @@ class TestAtomicChangeRollsBack:
         assert account.balance == 10.0
         assert account.state_.is_changed is False
 
+    def test_an_invariant_error_of_another_type_replaces_an_error_inside_the_block(
+        self,
+    ):
+        score = Score(points=1)
+
+        with pytest.raises(TypeError):
+            with atomic_change(score):
+                score.points = None
+                raise RuntimeError("stop")
+
+        assert score.points == 1
+
+    def test_a_failed_pre_invariant_stops_the_block_before_its_body(self):
+        account = Account(name="frozen", balance=10.0)
+        ran = []
+
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(account):
+                ran.append("body")
+
+        assert exc.value.messages == {"_entity": ["Account is frozen"]}
+        assert ran == []
+
     def test_in_place_changes_to_list_and_dict_fields_are_undone(self):
         playlist = Playlist(tags=["rock"], settings={"shuffle": True})
         playlist.state_.mark_saved()

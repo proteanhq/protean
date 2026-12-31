@@ -120,7 +120,7 @@ The three elements coordinate behavior at different levels:
 | Aspect | Domain Service | Application Service | Command Handler |
 |--------|---------------|-------------------|-----------------|
 | **Contains business logic** | Yes, rules across aggregates | No, orchestration only | No, orchestration only |
-| **Works on** | Two or more aggregates, and changes one | One aggregate | One aggregate |
+| **Works on** | Two or more aggregates, and changes one | The aggregates that the operation reads, and saves one | The aggregates that the operation reads, and saves one |
 | **Has invariants** | Yes (`@invariant.pre` and `@invariant.post`) | No | No |
 | **Called by** | Command handlers, application services and event handlers | External callers, such as an API or a CLI | Protean, for a command passed to `domain.process()` |
 | **Returns a value** | Optional | Yes | Only when the command is [handled synchronously](./command-handlers.md#command-handlers-can-return-values) |

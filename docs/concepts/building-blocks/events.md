@@ -94,9 +94,10 @@ Protean keeps them out of the payload, in `metadata.extensions`, a dict that you
 application fills.
 
 An event enricher is a function that you register on the domain. `raise_()` calls it
-after it builds the rest of the metadata and before it adds the event to the
-aggregate, so the enricher can read both. A command enricher does the same for each
-command that `domain.process()` receives. `extensions` is empty when no enricher
+with the event and the aggregate, before it adds the event to the aggregate. A
+command enricher takes only the command. `domain.process()` calls it before it stores
+the command. An enricher can read the payload. The message id and the stream name in
+the metadata are still `None` at that point. `extensions` is empty when no enricher
 adds a value.
 
 [Message Enrichment](../../guides/domain-behavior/message-enrichment.md) shows how to
@@ -118,6 +119,9 @@ the event and the unique identity of the aggregate that generated the event.
 ### Events are written into streams.  { data-toc-label="Event Streams" }
 Events are written to and read from streams. Review the section on
 [Streams](../foundations/streams.md) for a detailed explanation.
+
+The metadata of each event holds a `sequence_id`. Within the stream of one aggregate
+object, it follows the order in which the aggregate raised the events.
 
 ## Event Types
 
@@ -289,7 +293,7 @@ sender because the sender's state could have already mutated.
 For practical details on defining and using events in Protean, see the guides:
 
 - [Events](../../guides/domain-definition/events.md): Defining events, setting when their handlers run, reading the payload and versioning.
-- [Raising Events](../../guides/domain-behavior/raising-events.md): Raising events from aggregates and entities, dispatching, and event sourcing patterns.
+- [Raising Events](../../guides/domain-behavior/raising-events.md): Raising events from aggregates and entities, storing them, and changing an event-sourced aggregate.
 - [Message Enrichment](../../guides/domain-behavior/message-enrichment.md): Adding metadata to every event and command.
 - [Event Handlers](../../guides/consume-state/event-handlers.md): Consuming events and performing side effects.
 

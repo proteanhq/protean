@@ -464,6 +464,39 @@ class TestAtomicChange:
             order.status = "DRAFT"
         assert order.status == OrderStatus.DRAFT
 
+    def test_a_final_state_set_again_in_a_block_passes(self):
+        order = self.Order()
+        order.status = "CANCELLED"
+
+        with atomic_change(order):
+            order.status = "CANCELLED"
+
+        assert order.status == OrderStatus.CANCELLED
+
+    def test_messages_of_a_state_with_an_empty_target_list(self, test_domain):
+        class Review(Aggregate):
+            status: OrderStatus = field(
+                transitions={OrderStatus.DRAFT: []}, default=OrderStatus.DRAFT
+            )
+
+        test_domain.register(Review)
+        test_domain.init(traverse=False)
+        review = Review()
+
+        with pytest.raises(ValidationError) as moved:
+            review.status = "PLACED"
+        with pytest.raises(ValidationError) as repeated:
+            review.status = "DRAFT"
+
+        assert moved.value.messages == {
+            "status": [
+                "Invalid status transition from 'DRAFT' to 'PLACED'. Allowed transitions: "
+            ]
+        }
+        assert repeated.value.messages["status"][0].startswith(
+            "Re-entry into 'DRAFT' is not allowed."
+        )
+
 
 class TestEventSourcedAggregate:
     @pytest.fixture(autouse=True)
@@ -492,6 +525,16 @@ class TestEventSourcedAggregate:
             order.ship()
 
         assert "status" in exc.value.messages
+
+    def test_es_event_that_sets_the_current_state_again_passes(self):
+        order = self.ESOrder(order_id="order-1")
+        order.place()
+
+        assert order.can_transition_to("status", OrderStatus.PLACED) is False
+        order.place()
+
+        assert order.status == OrderStatus.PLACED
+        assert len(order._events) == 2
 
     def test_es_replay_skips_validation(self):
         """from_events() runs outside atomic_change, so replay skips transition checks.

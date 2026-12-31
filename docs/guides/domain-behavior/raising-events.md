@@ -17,7 +17,7 @@ method that changes the state:
 
 The aggregate collects its events in `_events`:
 
-```shell hl_lines="8 13-16"
+```shell hl_lines="8 13-14"
 In [1]: account = Account(account_number="1234", balance=1000.0, overdraft_limit=50.0)
 
 In [2]: account.withdraw(500.0)
@@ -31,9 +31,7 @@ Out[3]:
  '_version': -1}
 
 In [4]: account._events
-Out[4]: [<AccountWithdrawn: AccountWithdrawn object (
-{'account_number': '1234',
- 'amount': 500.0})>]
+Out[4]: [AccountWithdrawn(account_number='1234', amount=500.0)]
 ```
 
 The events stay in memory until you save the aggregate. Raising an event that
@@ -69,8 +67,9 @@ In [3]: domain.repository_for(Account).add(account)
 Inside a Unit of Work, such as a command handler, the events are stored when the
 Unit of Work commits. Outside one, `add()` commits by itself.
 
-Protean stores the events of one aggregate object in one stream, named
-`<stream_category>-<aggregate_id>`. To choose the category, see
+Protean stores the events that one aggregate object raises with `raise_()` in one
+stream, named `<stream_category>-<aggregate_id>`. [Fact events](#fact-events) have a
+stream of their own. To choose the category, see
 [Stream Categories](../../concepts/async-processing/stream-categories.md).
 
 To react to a stored event, write an
@@ -95,8 +94,10 @@ method. Change the fields in a method marked `@apply`, which takes the event:
   first event there.
 - Set the identifier in the first event's `@apply` method, from a value on the
   event. The identifier reads as `None` until you set it.
-- Set every other required field that has no default there too. The first event must
-  carry all the values that make the aggregate valid.
+- Set every other field that refuses `None` there too. You can leave out a field with a
+  constant default, a field with a `list`, `set` or `dict` factory, and a
+  `timestamp()` field. The first event must carry all the values that make the
+  aggregate valid.
 
 When an invariant fails after the `@apply` method runs, `raise_()` raises
 `ValidationError`, undoes the field changes and drops the event. The

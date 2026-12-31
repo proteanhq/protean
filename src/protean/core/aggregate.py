@@ -536,9 +536,9 @@ class Aggregate(Entity):
         undoes the field changes the handler made. When the handler raises
         its own error while it runs on this aggregate, its field changes stay,
         except a change of the identifier by the first event's handler. When
-        the handler breaks a ``post`` invariant and then raises, the
-        ``ValidationError`` of the invariant replaces the handler's error, and
-        the field changes are undone.
+        the handler breaks a ``post`` invariant and then raises, the error of
+        the invariant replaces the handler's error, and the field changes are
+        undone.
 
         The first event on an event-sourced aggregate must set the identifier,
         whatever its default. It must also set every other field that refuses
@@ -1321,9 +1321,13 @@ def _register_apply_handlers(aggregate_cls: type["Aggregate"]) -> None:
 
 
 class atomic_change:
-    """Context manager that turns off invariant checks on an aggregate inside the block.
+    """Context manager that checks an aggregate's invariants once around several changes.
 
-    On exit, the block checks each status field of the aggregate and of its
+    Entering the block runs the ``pre`` invariants, and a failure raises before
+    the body runs. Changes inside the block run no invariant. Leaving the block
+    runs the ``post`` invariants.
+
+    On exit, the block also checks each status field of the aggregate and of its
     child entities, from the field's value at entry to its value at exit.
     Batched changes, and the ``@apply`` handlers of an event-sourced
     aggregate, then count as one transition.
@@ -1335,7 +1339,7 @@ class atomic_change:
     When the block body raises, the block checks no status field on exit and
     runs the ``post`` invariants. When they pass, the changes stay and the
     exception propagates. When one fails, the block undoes its changes, and
-    the ``ValidationError`` replaces the exception from the body.
+    the error of the invariant replaces the exception from the body.
 
     A save of the aggregate, or of one of its entities, inside the block
     raises ``IncorrectUsageError``. So does a ``UnitOfWork`` commit after
@@ -1347,7 +1351,7 @@ class atomic_change:
     exit check fails.
 
     Args:
-        aggregate: The aggregate whose invariant checks the block turns off.
+        aggregate: The aggregate that the block changes.
     """
 
     #: Whether entering the block runs the aggregate's ``@invariant.pre`` checks.

@@ -37,11 +37,17 @@ class DomainService(Element, OptionsMixin):
     ``ValidationError`` before the method runs. A method whose name starts with
     ``_``, other than ``__call__``, runs no checks. A public method that calls
     another public method of the same instance runs the checks again around the
-    inner call. An invariant must therefore call only ``_`` methods.
+    inner call. An invariant must therefore call only the ``_`` methods of its
+    own service.
 
-    A class method does not run the service's invariants. Call it on the class
-    and pass an aggregate first, because Protean runs the first argument's own
-    invariants around the call. A list as the first argument raises
+    Protean does not wrap a property, or a method under a decorator built with
+    ``functools.wraps``. Neither runs a check.
+    On an ``async def`` or generator method, the ``post`` invariants run before
+    the body does.
+
+    A class method or static method does not run the service's invariants. Call
+    it on the class and pass an aggregate first, because Protean runs the first
+    argument's own invariants around the call. A list as the first argument raises
     ``AttributeError``. A call on an instance runs the service's ``pre``
     invariants, and raises ``TypeError`` when they pass.
 

@@ -49,18 +49,19 @@ The aggregate is the root of these checks. A change to a child entity, or to a l
 of child entities, runs the invariants of the aggregate and of every entity it
 holds. A rule on the aggregate therefore holds however deep the change is.
 
-### Entities wait for their aggregate
+### When the invariants of an entity first run
 
 An entity can exist before an aggregate holds it. Until then, Protean checks its
-fields and its status transitions, and its invariants wait. They can read the
-parent, and there is no parent yet.
+fields and its status transitions, and runs none of its invariants. An invariant can
+read the parent, and the entity has no parent yet.
 
 The entity's `post` invariants first run when it joins the aggregate, through the
 constructor, a list call or an assignment. Its `pre` invariants first run before
-the next change to the aggregate. An entity held by another entity waits until the
-outermost entity joins.
+the next change to the aggregate. For an entity held by another entity, both start
+when the outermost entity joins.
 
-An entity that was refused still waits, and can join another aggregate.
+An entity that an aggregate refused has not joined it, and can join another
+aggregate.
 
 ## What a Failed Check Undoes
 

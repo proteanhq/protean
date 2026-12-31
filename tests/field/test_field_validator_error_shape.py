@@ -486,3 +486,67 @@ def test_failed_create_leaves_given_children_with_their_owner(test_domain):
     assert exc.value.messages == {"a": ["has x"]}
     assert line._owner is basket
     assert line._root is basket
+
+
+def _raise(error: Exception) -> Any:
+    def validator(value: Any) -> None:
+        raise error
+
+    return validator
+
+
+class Box(Entity, part_of="Parcel"):
+    code: str | None = None
+
+
+@pytest.fixture(params=["list", "single"])
+def build_parcel(request, test_domain):
+    """Return a function that builds an aggregate whose child field has a failing validator."""
+    is_list = request.param == "list"
+
+    def build(error: Exception) -> Any:
+        default = {"default_factory": list} if is_list else {"default": None}
+        parcel_cls = type(
+            "Parcel",
+            (Aggregate,),
+            {
+                "__module__": __name__,
+                "__annotations__": {"items": list[Box] if is_list else Box | None},
+                "items": field(validators=[_raise(error)], **default),
+            },
+        )
+        test_domain.register(parcel_cls)
+        test_domain.register(Box)
+        test_domain.init(traverse=False)
+        box = Box(code="b")
+        return parcel_cls(items=[box] if is_list else box)
+
+    return build
+
+
+@pytest.mark.parametrize(
+    "error,messages",
+    [
+        (ValidationError("has x"), ["has x"]),
+        (ValidationError(["m1", "m2"]), ["m1", "m2"]),
+        (ValidationError({"code": ["a", "b"]}), ["a", "b"]),
+        (ValidationError({"code": {"inner": ["m"]}}), ["inner"]),
+        (ValidationError("has x", code="PRT-X"), ["has x"]),
+    ],
+)
+def test_a_child_entity_field_drops_the_dict_keys_and_the_codes(
+    build_parcel, error, messages
+):
+    with pytest.raises(ValidationError) as exc:
+        build_parcel(error)
+
+    assert exc.value.messages == {"items": messages}
+    assert exc.value.codes == []
+
+
+@pytest.mark.parametrize("empty", [{}, []])
+def test_a_child_entity_field_accepts_the_value_on_an_empty_error(build_parcel, empty):
+    parcel = build_parcel(ValidationError(empty))
+
+    held = parcel.items[0] if isinstance(parcel.items, list) else parcel.items
+    assert held.code == "b"

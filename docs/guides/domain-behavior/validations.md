@@ -15,8 +15,8 @@ a fixed set of values:
 --8<-- "guides/domain-behavior/003/domain.py:full"
 ```
 
-A value of another type raises `ValidationError`, which lists every field that
-failed:
+Protean converts a value that fits the type, such as `"1234"` for an `int` field. Any
+other value raises `ValidationError`, which lists every field that failed:
 
 ```shell hl_lines="2 3"
 In [3]: account = Account(

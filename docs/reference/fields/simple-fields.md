@@ -674,7 +674,10 @@ A refused move raises `ValidationError` with one of three messages, unless
 |---|---|
 | To a state outside the target list | `Invalid status transition from 'PLACED' to 'SHIPPED'. Allowed transitions: CONFIRMED, CANCELLED` |
 | Out of a terminal state | `Invalid status transition from 'DELIVERED'. 'DELIVERED' is a terminal state with no allowed transitions` |
-| To the current state, when the state has targets and is not one of them | `Re-entry into 'DRAFT' is not allowed. If this operation should be idempotent, add 'DRAFT' to its own target list in transitions` |
+| To the current state, when the state is a key of the map and not among its own targets | `Re-entry into 'DRAFT' is not allowed. If this operation should be idempotent, add 'DRAFT' to its own target list in transitions` |
+
+A state with an empty target list, such as `APPROVED: []`, refuses every move too. It
+gives the first message, with nothing after `Allowed transitions:`, or the third.
 
 Three paths differ from a single assignment:
 
@@ -717,7 +720,8 @@ Protean checks the declaration when it creates the class:
 - The annotation must be an Enum class, alone or with `| None`. Any other
   annotation raises `IncorrectUsageError`.
 - Every key and every target must be a member of the annotated Enum. A string
-  or a member of another Enum raises `IncorrectUsageError`.
+  or a member of another Enum raises `IncorrectUsageError`. mypy and pyright also
+  report a map whose members belong to another Enum.
 - The declaration must be a mapping. Any other value, such as `[]`, raises
   `IncorrectUsageError`.
 - Each value in the map must be an iterable of states, such as a list, tuple or set.

@@ -108,11 +108,15 @@ Setting a state that is already set is a case of its own, and you decide it for 
 state:
 
 - **An error.** Approving a review twice points to a mistake in the caller. Protean
-  refuses the second move by default.
+  refuses the second assignment by default.
 - **A repeat that changes nothing.** Two requests can cancel the same order at the
   same time, and both can succeed. The map lists the state among its own targets.
 - **A final state.** The map has no entry for the state, so every move out of it is
-  refused, a move to itself included.
+  refused. An assignment of the same state is refused too.
+
+Inside an `atomic_change` block, Protean checks one move, from the state at the start
+of the block to the state at its end. A status that is the same at both ends passes,
+even in a final state. An `@apply` method that `raise_()` calls runs in such a block.
 
 [Status Transitions](../../guides/domain-behavior/status-transitions.md) shows the
 code. [Model Aggregate Lifecycle as a State Machine](../../patterns/aggregate-state-machines.md)
