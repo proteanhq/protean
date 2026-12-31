@@ -137,8 +137,9 @@ class _StateUndo:
         """Keep the ``version`` that ``aggregate`` had before this transaction.
 
         A claim calls it, because a claim advances ``_next_version`` before the
-        commit. A refused claim calls it for each aggregate that an invariant
-        saved. The first record of an aggregate stays.
+        commit. A refused native claim also calls it for each aggregate of its
+        database that was first saved during the claim. The first record of an
+        aggregate stays.
         """
         self._versions.setdefault(id(aggregate), (provider_name, aggregate, version))
 
@@ -638,7 +639,8 @@ class UnitOfWork:
         version the instance had before this transaction. A save advances
         ``_next_version`` only on commit, so it is still one past that version.
         A claim advances it at once, and ``_StateUndo`` puts back the versions
-        of a claimed aggregate and of one saved during a refused claim.
+        of a claimed aggregate. It also puts back those of an aggregate that a
+        refused native claim took out of ``_saved``.
 
         A provider without transactions has already kept the write, so its
         aggregates advance as they would on commit.
