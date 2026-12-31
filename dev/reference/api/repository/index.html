@@ -5254,7 +5254,8 @@ context is. No row is written.</p>
     <div class="doc doc-contents ">
 
         <p>Load the aggregate with <code>identifier</code>, together with its child entities.</p>
-<p><code>identifier</code> may be the text form of a <code>UUID</code> identity.</p>
+<p><code>identifier</code> may be the text form of a <code>UUID</code> identity, or of an
+added <code>id</code> on an <code>integer</code> domain.</p>
 
 
 <table>
@@ -5286,7 +5287,9 @@ context is. No row is written.</p>
             <td class="doc-raises-details">
               <div class="doc-md-description">
                 <p>When the identifier field holds a <code>UUID</code> and
-<code>identifier</code> is not a UUID.</p>
+<code>identifier</code> is not a UUID, or when it is the added <code>id</code> on
+an <code>integer</code> domain and <code>identifier</code> is neither an <code>int</code>
+nor digit text. <code>None</code> does not raise it.</p>
               </div>
             </td>
           </tr>
@@ -5325,15 +5328,21 @@ context is. No row is written.</p>
 <span class="normal">426</span>
 <span class="normal">427</span>
 <span class="normal">428</span>
-<span class="normal">429</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">429</span>
+<span class="normal">430</span>
+<span class="normal">431</span>
+<span class="normal">432</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Load the aggregate with ``identifier``, together with its child entities.</span>
 
-<span class="sd">    ``identifier`` may be the text form of a ``UUID`` identity.</span>
+<span class="sd">    ``identifier`` may be the text form of a ``UUID`` identity, or of an</span>
+<span class="sd">    added ``id`` on an ``integer`` domain.</span>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        ObjectNotFoundError: When no aggregate has ``identifier``.</span>
 <span class="sd">        ValidationError: When the identifier field holds a ``UUID`` and</span>
-<span class="sd">            ``identifier`` is not a UUID.</span>
+<span class="sd">            ``identifier`` is not a UUID, or when it is the added ``id`` on</span>
+<span class="sd">            an ``integer`` domain and ``identifier`` is neither an ``int``</span>
+<span class="sd">            nor digit text. ``None`` does not raise it.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">has_domain_context</span><span class="p">():</span>
         <span class="n">g</span><span class="o">.</span><span class="n">_access_log_repo_loads</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">g</span><span class="p">,</span> <span class="s2">"_access_log_repo_loads"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>
@@ -5376,18 +5385,15 @@ context is. No row is written.</p>
 
         <p>Load an aggregate as <code>get()</code> does, and return None when none matches.</p>
 <p>It never raises <code>ObjectNotFoundError</code>. Every other error, such as
-<code>TooManyObjectsError</code>, <code>ValidationError</code> for an <code>identifier</code> that
-is not a UUID when the identifier field holds a <code>UUID</code>, or a provider
-or connection error, propagates.
+<code>TooManyObjectsError</code>, the <code>ValidationError</code> that <code>get()</code> raises
+for an <code>identifier</code> the field cannot hold, or a provider or connection
+error, propagates.
 Use <code>get()</code> when a missing identifier is a failure.</p>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/repository.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">431</span>
-<span class="normal">432</span>
-<span class="normal">433</span>
-<span class="normal">434</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">434</span>
 <span class="normal">435</span>
 <span class="normal">436</span>
 <span class="normal">437</span>
@@ -5414,13 +5420,16 @@ Use <code>get()</code> when a missing identifier is a failure.</p>
 <span class="normal">458</span>
 <span class="normal">459</span>
 <span class="normal">460</span>
-<span class="normal">461</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_or_none</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">461</span>
+<span class="normal">462</span>
+<span class="normal">463</span>
+<span class="normal">464</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_or_none</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Load an aggregate as ``get()`` does, and return None when none matches.</span>
 
 <span class="sd">    It never raises ``ObjectNotFoundError``. Every other error, such as</span>
-<span class="sd">    ``TooManyObjectsError``, ``ValidationError`` for an ``identifier`` that</span>
-<span class="sd">    is not a UUID when the identifier field holds a ``UUID``, or a provider</span>
-<span class="sd">    or connection error, propagates.</span>
+<span class="sd">    ``TooManyObjectsError``, the ``ValidationError`` that ``get()`` raises</span>
+<span class="sd">    for an ``identifier`` the field cannot hold, or a provider or connection</span>
+<span class="sd">    error, propagates.</span>
 <span class="sd">    Use ``get()`` when a missing identifier is a failure.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">has_domain_context</span><span class="p">():</span>

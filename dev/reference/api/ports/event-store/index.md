@@ -866,10 +866,10 @@ By default, rebuilds the aggregate in its current (latest) state. When `at_versi
 | --------------- | ----------- |
 | \`BaseAggregate | None\`      |
 
-| RAISES                | DESCRIPTION                                                                                                                                                                                                     |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ObjectNotFoundError` | If at_version is past the aggregate's latest version, or no event was written on or before as_of. Also when the version asked for needs events that protean eventstore prune deleted and no snapshot covers it. |
-| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID, or the rebuilt aggregate fails a field check or a post invariant. The load then writes no snapshot.                                          |
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ObjectNotFoundError` | If at_version is past the aggregate's latest version, or no event was written on or before as_of. Also when the version asked for needs events that protean eventstore prune deleted and no snapshot covers it.                                                                                                     |
+| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID, or if it is the added id on an integer domain and identifier is neither an int nor digit text. An identifier of None does not raise it. Also if the rebuilt aggregate fails a field check or a post invariant. The load then writes no snapshot. |
 
 Source code in `src/protean/infra/event_store.py`
 
@@ -905,9 +905,11 @@ def load_aggregate(
             when the version asked for needs events that ``protean
             eventstore prune`` deleted and no snapshot covers it.
         ValidationError: If the identifier field holds a ``UUID`` and
-            ``identifier`` is not a UUID, or the rebuilt aggregate fails a
-            field check or a ``post`` invariant. The load then writes no
-            snapshot.
+            ``identifier`` is not a UUID, or if it is the added ``id`` on an
+            ``integer`` domain and ``identifier`` is neither an ``int`` nor
+            digit text. An ``identifier`` of ``None`` does not raise it. Also
+            if the rebuilt aggregate fails a field check or a ``post``
+            invariant. The load then writes no snapshot.
     """
     # The stream name carries the identity's canonical text, so upper-case
     # UUID text finds the same stream.
@@ -938,11 +940,11 @@ Rebuilds the aggregate from its full event stream and writes its current state t
 | ------- | ------------------------------- |
 | `bool`  | True if a snapshot was created. |
 
-| RAISES                | DESCRIPTION                                                                                                                                                       |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError` | If the aggregate is not event-sourced.                                                                                                                            |
-| `ObjectNotFoundError` | If no events exist for the given identifier, or protean eventstore prune has trimmed its stream.                                                                  |
-| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID, or the rebuilt aggregate fails a field check or a post invariant. No snapshot is then written. |
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                    |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | If the aggregate is not event-sourced.                                                                                                                                                                                                                                                                         |
+| `ObjectNotFoundError` | If no events exist for the given identifier, or protean eventstore prune has trimmed its stream.                                                                                                                                                                                                               |
+| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID, or if it is the added id on an integer domain and identifier is neither an int nor digit text. An identifier of None does not raise it. Also if the rebuilt aggregate fails a field check or a post invariant. No snapshot is then written. |
 
 Source code in `src/protean/infra/event_store.py`
 
@@ -966,9 +968,11 @@ def create_snapshot(self, part_of: type[BaseAggregate], identifier: str) -> bool
         ObjectNotFoundError: If no events exist for the given identifier,
             or ``protean eventstore prune`` has trimmed its stream.
         ValidationError: If the identifier field holds a ``UUID`` and
-            ``identifier`` is not a UUID, or the rebuilt aggregate fails a
-            field check or a ``post`` invariant. No snapshot is then
-            written.
+            ``identifier`` is not a UUID, or if it is the added ``id`` on an
+            ``integer`` domain and ``identifier`` is neither an ``int`` nor
+            digit text. An ``identifier`` of ``None`` does not raise it. Also
+            if the rebuilt aggregate fails a field check or a ``post``
+            invariant. No snapshot is then written.
     """
     self._require_adapter()
     if not part_of.meta_.is_event_sourced:

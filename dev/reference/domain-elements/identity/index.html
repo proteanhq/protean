@@ -4716,9 +4716,10 @@ from <code>Domain.init()</code>.</p>
 configured type. Under <code>string</code>, <code>Domain.init()</code> raises <code>ConfigurationError</code> for
 a concrete aggregate, entity or database-backed projection that relies on the
 added <code>id</code>. In every other case, the added <code>id</code> treats the returned value as it
-treats <a href="#automatic-identity-field">a passed <code>id</code></a>, so under <code>string</code> or
-<code>integer</code> a value of another type can stay as it is. Pydantic validates the value
-against the annotation of an <code>auto()</code> field.</p>
+treats <a href="#automatic-identity-field">a passed <code>id</code></a>. Under <code>integer</code>, it converts
+digit text to an <code>int</code> and raises <code>ValidationError</code> for any other value that is
+not an <code>int</code>. Under <code>string</code>, a value of another type can stay as it is. Pydantic
+validates the value against the annotation of an <code>auto()</code> field.</p>
 <p>An adapter with a native UUID column, such as PostgreSQL, stores a <code>uuid</code>
 identity in that column. An <code>integer</code> identity on a SQL provider has a limit that
 <a href="../../configuration/#identity_type"><code>identity_type</code></a> describes.</p>
@@ -4756,7 +4757,7 @@ the active domain:</p>
 </tr>
 <tr>
 <td><code>integer</code></td>
-<td>Keeps the value and its type.</td>
+<td>Turns digit text into an <code>int</code>. Raises <code>ValidationError</code> for any other value that is not an <code>int</code>, such as a <code>bool</code>, a <code>float</code> or a <code>uuid.UUID</code>.</td>
 </tr>
 <tr>
 <td><code>uuid</code></td>
@@ -4764,8 +4765,39 @@ the active domain:</p>
 </tr>
 </tbody>
 </table>
-<p>Under <code>uuid</code>, a repository's <code>get()</code> also accepts the object or its text. Compare
-the identity with a <code>uuid.UUID</code>, or compare <code>str(obj.id)</code> with text.</p>
+<p>Digit text holds the digits 0 to 9, with an optional minus sign in front. <code>"42"</code>
+becomes <code>42</code>, and <code>"007"</code> becomes <code>7</code>. Text with a space, a plus sign or an
+underscore raises <code>ValidationError</code>.</p>
+<p>Under <code>integer</code>, the copy of <code>id</code> in a fact event of the domain follows the same
+rule. A fact event that another domain owns keeps the value it is given.</p>
+<p>A repository's <code>get()</code> converts its argument as the constructor does. Under
+<code>uuid</code>, it accepts the object or its text. Under <code>integer</code>, it accepts the <code>int</code>
+or its digit text. Any other value except <code>None</code> raises <code>ValidationError</code> under
+both types.</p>
+<p>Under <code>integer</code>, these lookups convert digit text to an <code>int</code> in a filter on <code>id</code>,
+or on the link that a <code>Reference</code> adds for that <code>id</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Lookup</th>
+<th>What it converts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>exact</code>, <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code></td>
+<td>The value.</td>
+</tr>
+<tr>
+<td><code>in</code>, <code>any</code>, <code>overlap</code></td>
+<td>Each value in the list.</td>
+</tr>
+</tbody>
+</table>
+<p>Every other lookup passes the text to the provider unchanged. A SQL provider
+raises an error for <code>any</code> and <code>overlap</code> on these fields.</p>
+<p>Under <code>uuid</code>, compare the identity with a <code>uuid.UUID</code>, or compare <code>str(obj.id)</code>
+with text. Under <code>integer</code>, compare it with an <code>int</code>.</p>
 <p>Build and load objects inside <code>domain.domain_context()</code>. Outside a domain
 context, the added <code>id</code> keeps the type of the value it is given.</p>
 <h2 id="declarations-that-generate-a-value">Declarations that generate a value</h2>

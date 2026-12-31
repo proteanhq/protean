@@ -8360,9 +8360,11 @@ eventstore prune</code> deleted and no snapshot covers it.</p>
             <td class="doc-raises-details">
               <div class="doc-md-description">
                 <p>If the identifier field holds a <code>UUID</code> and
-<code>identifier</code> is not a UUID, or the rebuilt aggregate fails a
-field check or a <code>post</code> invariant. The load then writes no
-snapshot.</p>
+<code>identifier</code> is not a UUID, or if it is the added <code>id</code> on an
+<code>integer</code> domain and <code>identifier</code> is neither an <code>int</code> nor
+digit text. An <code>identifier</code> of <code>None</code> does not raise it. Also
+if the rebuilt aggregate fails a field check or a <code>post</code>
+invariant. The load then writes no snapshot.</p>
               </div>
             </td>
           </tr>
@@ -8414,7 +8416,9 @@ snapshot.</p>
 <span class="normal">766</span>
 <span class="normal">767</span>
 <span class="normal">768</span>
-<span class="normal">769</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">load_aggregate</span><span class="p">(</span>
+<span class="normal">769</span>
+<span class="normal">770</span>
+<span class="normal">771</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">load_aggregate</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">part_of</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseAggregate</span><span class="p">],</span>
     <span class="n">identifier</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -8445,9 +8449,11 @@ snapshot.</p>
 <span class="sd">            when the version asked for needs events that ``protean</span>
 <span class="sd">            eventstore prune`` deleted and no snapshot covers it.</span>
 <span class="sd">        ValidationError: If the identifier field holds a ``UUID`` and</span>
-<span class="sd">            ``identifier`` is not a UUID, or the rebuilt aggregate fails a</span>
-<span class="sd">            field check or a ``post`` invariant. The load then writes no</span>
-<span class="sd">            snapshot.</span>
+<span class="sd">            ``identifier`` is not a UUID, or if it is the added ``id`` on an</span>
+<span class="sd">            ``integer`` domain and ``identifier`` is neither an ``int`` nor</span>
+<span class="sd">            digit text. An ``identifier`` of ``None`` does not raise it. Also</span>
+<span class="sd">            if the rebuilt aggregate fails a field check or a ``post``</span>
+<span class="sd">            invariant. The load then writes no snapshot.</span>
 <span class="sd">    """</span>
     <span class="c1"># The stream name carries the identity's canonical text, so upper-case</span>
     <span class="c1"># UUID text finds the same stream.</span>
@@ -8592,9 +8598,11 @@ or <code>protean eventstore prune</code> has trimmed its stream.</p>
             <td class="doc-raises-details">
               <div class="doc-md-description">
                 <p>If the identifier field holds a <code>UUID</code> and
-<code>identifier</code> is not a UUID, or the rebuilt aggregate fails a
-field check or a <code>post</code> invariant. No snapshot is then
-written.</p>
+<code>identifier</code> is not a UUID, or if it is the added <code>id</code> on an
+<code>integer</code> domain and <code>identifier</code> is neither an <code>int</code> nor
+digit text. An <code>identifier</code> of <code>None</code> does not raise it. Also
+if the rebuilt aggregate fails a field check or a <code>post</code>
+invariant. No snapshot is then written.</p>
               </div>
             </td>
           </tr>
@@ -8604,40 +8612,42 @@ written.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/event_store.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">963</span>
-<span class="normal">964</span>
-<span class="normal">965</span>
-<span class="normal">966</span>
-<span class="normal">967</span>
-<span class="normal">968</span>
-<span class="normal">969</span>
-<span class="normal">970</span>
-<span class="normal">971</span>
-<span class="normal">972</span>
-<span class="normal">973</span>
-<span class="normal">974</span>
-<span class="normal">975</span>
-<span class="normal">976</span>
-<span class="normal">977</span>
-<span class="normal">978</span>
-<span class="normal">979</span>
-<span class="normal">980</span>
-<span class="normal">981</span>
-<span class="normal">982</span>
-<span class="normal">983</span>
-<span class="normal">984</span>
-<span class="normal">985</span>
-<span class="normal">986</span>
-<span class="normal">987</span>
-<span class="normal">988</span>
-<span class="normal">989</span>
-<span class="normal">990</span>
-<span class="normal">991</span>
-<span class="normal">992</span>
-<span class="normal">993</span>
-<span class="normal">994</span>
-<span class="normal">995</span>
-<span class="normal">996</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_snapshot</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">part_of</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseAggregate</span><span class="p">],</span> <span class="n">identifier</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 965</span>
+<span class="normal"> 966</span>
+<span class="normal"> 967</span>
+<span class="normal"> 968</span>
+<span class="normal"> 969</span>
+<span class="normal"> 970</span>
+<span class="normal"> 971</span>
+<span class="normal"> 972</span>
+<span class="normal"> 973</span>
+<span class="normal"> 974</span>
+<span class="normal"> 975</span>
+<span class="normal"> 976</span>
+<span class="normal"> 977</span>
+<span class="normal"> 978</span>
+<span class="normal"> 979</span>
+<span class="normal"> 980</span>
+<span class="normal"> 981</span>
+<span class="normal"> 982</span>
+<span class="normal"> 983</span>
+<span class="normal"> 984</span>
+<span class="normal"> 985</span>
+<span class="normal"> 986</span>
+<span class="normal"> 987</span>
+<span class="normal"> 988</span>
+<span class="normal"> 989</span>
+<span class="normal"> 990</span>
+<span class="normal"> 991</span>
+<span class="normal"> 992</span>
+<span class="normal"> 993</span>
+<span class="normal"> 994</span>
+<span class="normal"> 995</span>
+<span class="normal"> 996</span>
+<span class="normal"> 997</span>
+<span class="normal"> 998</span>
+<span class="normal"> 999</span>
+<span class="normal">1000</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_snapshot</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">part_of</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseAggregate</span><span class="p">],</span> <span class="n">identifier</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Create a snapshot for a specific event-sourced aggregate instance.</span>
 
 <span class="sd">    Rebuilds the aggregate from its full event stream and writes its current</span>
@@ -8656,9 +8666,11 @@ written.</p>
 <span class="sd">        ObjectNotFoundError: If no events exist for the given identifier,</span>
 <span class="sd">            or ``protean eventstore prune`` has trimmed its stream.</span>
 <span class="sd">        ValidationError: If the identifier field holds a ``UUID`` and</span>
-<span class="sd">            ``identifier`` is not a UUID, or the rebuilt aggregate fails a</span>
-<span class="sd">            field check or a ``post`` invariant. No snapshot is then</span>
-<span class="sd">            written.</span>
+<span class="sd">            ``identifier`` is not a UUID, or if it is the added ``id`` on an</span>
+<span class="sd">            ``integer`` domain and ``identifier`` is neither an ``int`` nor</span>
+<span class="sd">            digit text. An ``identifier`` of ``None`` does not raise it. Also</span>
+<span class="sd">            if the rebuilt aggregate fails a field check or a ``post``</span>
+<span class="sd">            invariant. No snapshot is then written.</span>
 <span class="sd">    """</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_require_adapter</span><span class="p">()</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">part_of</span><span class="o">.</span><span class="n">meta_</span><span class="o">.</span><span class="n">is_event_sourced</span><span class="p">:</span>
@@ -8779,11 +8791,7 @@ handler raises ends the run.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/event_store.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1031</span>
-<span class="normal">1032</span>
-<span class="normal">1033</span>
-<span class="normal">1034</span>
-<span class="normal">1035</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1035</span>
 <span class="normal">1036</span>
 <span class="normal">1037</span>
 <span class="normal">1038</span>
@@ -8824,7 +8832,11 @@ handler raises ends the run.</p>
 <span class="normal">1073</span>
 <span class="normal">1074</span>
 <span class="normal">1075</span>
-<span class="normal">1076</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_snapshots</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">part_of</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseAggregate</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="normal">1076</span>
+<span class="normal">1077</span>
+<span class="normal">1078</span>
+<span class="normal">1079</span>
+<span class="normal">1080</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_snapshots</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">part_of</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseAggregate</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Create snapshots for all instances of an event-sourced aggregate.</span>
 
 <span class="sd">    Discovers all unique aggregate identifiers in the stream category,</span>
@@ -8998,11 +9010,7 @@ raises nothing.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/event_store.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1099</span>
-<span class="normal">1100</span>
-<span class="normal">1101</span>
-<span class="normal">1102</span>
-<span class="normal">1103</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1103</span>
 <span class="normal">1104</span>
 <span class="normal">1105</span>
 <span class="normal">1106</span>
@@ -9016,7 +9024,11 @@ raises nothing.</p>
 <span class="normal">1114</span>
 <span class="normal">1115</span>
 <span class="normal">1116</span>
-<span class="normal">1117</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">trace_causation</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">message_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Message</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Message</span><span class="p">]:</span>
+<span class="normal">1117</span>
+<span class="normal">1118</span>
+<span class="normal">1119</span>
+<span class="normal">1120</span>
+<span class="normal">1121</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">trace_causation</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">message_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Message</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Message</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the causation chain from the root message down to ``message_id``.</span>
 
 <span class="sd">    Args:</span>
@@ -9172,11 +9184,7 @@ raises nothing.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/event_store.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1119</span>
-<span class="normal">1120</span>
-<span class="normal">1121</span>
-<span class="normal">1122</span>
-<span class="normal">1123</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1123</span>
 <span class="normal">1124</span>
 <span class="normal">1125</span>
 <span class="normal">1126</span>
@@ -9195,7 +9203,11 @@ raises nothing.</p>
 <span class="normal">1139</span>
 <span class="normal">1140</span>
 <span class="normal">1141</span>
-<span class="normal">1142</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">trace_effects</span><span class="p">(</span>
+<span class="normal">1142</span>
+<span class="normal">1143</span>
+<span class="normal">1144</span>
+<span class="normal">1145</span>
+<span class="normal">1146</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">trace_effects</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">message_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Message</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">recursive</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Message</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the messages caused by ``message_id``.</span>
@@ -9279,14 +9291,14 @@ raises nothing.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/event_store.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1144</span>
-<span class="normal">1145</span>
-<span class="normal">1146</span>
-<span class="normal">1147</span>
-<span class="normal">1148</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1148</span>
 <span class="normal">1149</span>
 <span class="normal">1150</span>
-<span class="normal">1151</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">build_causation_tree</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">correlation_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CausationNode</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1151</span>
+<span class="normal">1152</span>
+<span class="normal">1153</span>
+<span class="normal">1154</span>
+<span class="normal">1155</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">build_causation_tree</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">correlation_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CausationNode</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Build the full causation tree for ``correlation_id``.</span>
 
 <span class="sd">    Returns:</span>
@@ -9357,18 +9369,18 @@ the invariants it checks.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/event_store.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1153</span>
-<span class="normal">1154</span>
-<span class="normal">1155</span>
-<span class="normal">1156</span>
-<span class="normal">1157</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1157</span>
 <span class="normal">1158</span>
 <span class="normal">1159</span>
 <span class="normal">1160</span>
 <span class="normal">1161</span>
 <span class="normal">1162</span>
 <span class="normal">1163</span>
-<span class="normal">1164</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">verify</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">IntegrityReport</span><span class="p">:</span>
+<span class="normal">1164</span>
+<span class="normal">1165</span>
+<span class="normal">1166</span>
+<span class="normal">1167</span>
+<span class="normal">1168</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">verify</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">IntegrityReport</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Check the store's internal invariants and report every violation.</span>
 
 <span class="sd">    Reads the whole store and changes nothing. See</span>

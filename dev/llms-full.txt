@@ -32376,7 +32376,7 @@ In [2]: event.to_dict()
 Out[2]: {'name': 'launch', 'id': 1718139167980, '_version': -1}
 ```
 
-Make the function return the type you configured: a function that returns a string while `identity_type="integer"` gives the aggregate a string `id`.
+Make the function return the type you configured. With `identity_type="integer"`, creating an object raises `ValidationError` when the function returns text such as `"abc"`. The [Automatic identity field](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#automatic-identity-field) table lists what each type accepts.
 
 With `identity_strategy="function"` and `identity_type="string"`, `Domain.init()` raises `ConfigurationError` for a concrete aggregate, entity or database-backed projection that relies on the added `id`. Declare the identifier with the longest length your function returns: `id: str = field(identifier=True, max_length=N, default_factory=...)`.
 
@@ -39576,6 +39576,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [Identifier columns are NOT NULL, and indexes on optional fields gain a sort index](#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index)
    - [Two events or commands with one class name raise at `domain.init()`](#two-events-or-commands-with-one-class-name-raise-at-domaininit)
    - [A `uuid` identity is a `UUID` object](#a-uuid-identity-is-a-uuid-object)
+   - [An `integer` identity is an `int`](#an-integer-identity-is-an-int)
    - [A child with a `Reference` to another class gains a parent link](#a-child-with-a-reference-to-another-class-gains-a-parent-link)
    - [A `float` or `int` field rejects a boolean](#float-and-integer-fields-reject-a-boolean)
    - [`datetime` fields hold UTC-aware values](#datetime-fields-hold-utc-aware-values)
@@ -43947,8 +43948,9 @@ For a field that holds the object, the constructor and a repository's
 identifier annotated `uuid.UUID` gets a `UUID`, where it got text before.
 
 The added `id` takes its form from the active domain's `identity_type`. On
-an `integer` domain, a `UUID` passed as `id` now stays a `UUID`. Before 0.19
-it became text.
+an `integer` domain, a `UUID` passed as `id` now raises `ValidationError`, as
+[An `integer` identity is an `int`](#an-integer-identity-is-an-int) describes.
+Before 0.19 it became text.
 
 ### Who is affected
 
@@ -43978,6 +43980,178 @@ it became text.
 - **Code that builds or loads objects outside a domain context**: The added
   `id` keeps the type of the value it is given there, so text stays text. Build and load
   objects inside `domain.domain_context()`.
+
+---
+
+## An `integer` identity is an `int`
+
+Before 0.19, a domain with `identity_type = "integer"` kept text passed as the
+added `id`. The schema that `protean schema generate` writes for that `id`
+accepts only an integer.
+
+The constructor now turns digit text into an `int`. It raises `ValidationError`
+for any other value that is not an `int`:
+
+```
+
+# fragment
+
+Customer(id="42").id # 42 Customer(id="legacy-1")
+
+# ValidationError: {'id': ["'legacy-1' is not a valid integer"]}
+
+```
+
+The same rule covers the value an `identity_function` returns, the copy of the
+`id` in a fact event, and the identifier passed to a repository's `get()`. In a
+filter on the `id`, or on the link that a `Reference` adds for it, such as
+`customer_id`, a lookup that compares values also converts digit text.
+[Automatic identity field](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#automatic-identity-field)
+states what each identity type accepts and which lookups convert.
+
+Saving an object whose link holds digit text stores the `int`.
+
+An identifier you declare, such as `ref: str = field(identifier=True,
+max_length=50)`, is unchanged.
+
+### Who is affected
+
+- **Stored text ids**: A stored `id` such as `"legacy-1"` raises
+  `ValidationError` when Protean loads its document, its event-sourced aggregate,
+  its cached projection, or its row from a column that holds text. A custom
+  database model can declare such a column. The column that Protean creates on a
+  SQL provider is `INTEGER`, so its rows are unaffected. Reading a stored fact
+  event that holds it raises `DeserializationError`. Digit text such as `"42"`
+  loads as the `int` `42`.
+- **Stored digit text with leading zeros**: `get("007")` now looks up `7`. It
+  misses a cached projection, an Elasticsearch document or an event stream stored
+  under `007`. `exists("007")` on a view returns `False` for that projection.
+- **A custom database model that declares a text `id` column**: `get("42")` now
+  compares the column with an `int`. PostgreSQL refuses the comparison, and
+  `get()` raises `sqlalchemy.exc.ProgrammingError`. On SQLite, `get("007")`
+  misses a row stored under `007`. Change the column to an integer type.
+- **An `identity_function` that returns text**: Creating an object raises
+  `ValidationError`, unless the text is digit text. Return an `int`.
+- **Code that compares the `id` with digit text**: `customer.id == "42"` is now
+  `False` for a customer created with `id="42"`. Compare with the `int`.
+- **Code that uses the `id` as a dict key or in a set beside digit text**:
+  Convert the text with `int(...)`, or the `id` with `str(...)`.
+- **Code that passes the `id` to a field annotated `str`** on an event, a
+  command or an aggregate: For a customer created with `id="42"`, that field now
+  raises `ValidationError` ("Input should be a valid string"). Annotate the
+  field `int`, or pass `str(customer.id)`.
+- **Code that catches `ObjectNotFoundError` from `get()`**: `get("legacy-1")`
+  and `get_or_none("legacy-1")` now raise `ValidationError`. Catch
+  `ValidationError` as well, or check the text first. `get()` and `exists()` on
+  a view raise it too.
+
+### Correct the stored ids
+
+Choose one of these. Stop the application before you change stored data, and
+start it again after the last step. When you change a stored event, set its
+checksum as
+[A `float` or `int` field rejects a boolean](#float-and-integer-fields-reject-a-boolean)
+shows.
+
+#### Rewrite the ids as integers
+
+Do these steps before you upgrade:
+
+1. Choose an integer for each stored text `id`.
+2. Write the integer to each row or document, and to each link that points to it.
+   If a custom database model declares the `id` or the link as a text column,
+   change the column to an integer type in the table and in the model.
+
+   On Elasticsearch, Protean reads the `id` from the document's `_id`, which
+   cannot change in place. For each document whose `_id` differs from the text
+   of its integer, index the rewritten document under that text, such as `42`,
+   and delete the document with the old `_id`.
+3. For an event-sourced aggregate, rename the stream from
+   `<category>-<old id>` to `<category>-<integer>`, and delete the snapshot.
+4. For an aggregate with fact events, rename the stream from
+   `<category>-fact-<old id>` to `<category>-fact-<integer>`.
+5. In each renamed stream, set `metadata.headers.stream` to the new name.
+6. In each stored event, replace the old id in every field that holds it. In a
+   field annotated `str`, write the digits as text, such as `"42"`. In a field
+   annotated `int`, write the integer.
+7. In each stored fact event, write the integer to `id`, and to the `id` of each
+   child entity in the payload.
+8. Delete the cached entries of each cache-backed projection that has the added
+   `id`, and rebuild the projection.
+
+#### Keep text ids
+
+Before you upgrade, back up the database and the event store. Then upgrade
+Protean, and do these steps:
+
+1. Set `identity_type = "string"`.
+2. On the `function` strategy, `Domain.init()` refuses the added `id` with that
+   type on a concrete aggregate, entity or database-backed projection. Declare
+   the identifier on each of these that has the added `id`:
+
+```
+
+# fragment
+
+id: str = field(identifier=True, max_length=50, default_factory=next_id)
+
+```
+
+`next_id` is your function that returns a new text id.
+3. On a SQL provider, the column of `id` changes from `INTEGER` to `VARCHAR`.
+Convert that column and each link column. PostgreSQL, MySQL and MariaDB take
+the `ALTER` statements for `book` in
+[Convert the columns](#convert-the-columns). Write the field's `max_length` in
+place of `255`, and leave out the `UPDATE` statements, which rewrite UUID
+text. On SQL Server and SQLite, follow the steps below.
+4. In each stored fact event, rewrite an integer `id` as text, and the `id` of
+each child entity in the payload. A declared `str` identifier refuses an
+`int`, so reading the event raises `DeserializationError` until you do.
+
+On SQL Server, 0.18 created `id` as an `IDENTITY` column, which cannot change to
+text. Convert a table such as `customer` in this order:
+
+1. Find the names of the table's primary key and `UNIQUE` constraints in
+`sys.key_constraints`.
+2. Copy the ids to a new column. Run the statements in a client that reads `GO`,
+such as `sqlcmd`. Leave out the two `UNIQUE` statements when `id` has no such
+constraint:
+
+```
+
+ALTER TABLE customer DROP CONSTRAINT \<primary_key_name>; ALTER TABLE customer DROP CONSTRAINT \<unique_name>; ALTER TABLE customer ADD new_id VARCHAR(50); GO UPDATE customer SET new_id = CAST(id AS VARCHAR(50)); ALTER TABLE customer ALTER COLUMN new_id VARCHAR(50) NOT NULL; ALTER TABLE customer DROP COLUMN id; GO EXEC sp_rename 'customer.new_id', 'id', 'COLUMN'; GO ALTER TABLE customer ADD PRIMARY KEY (id); ALTER TABLE customer ADD UNIQUE (id);
+
+```
+3. Convert each link column in place, because it is not an `IDENTITY` column. SQL
+Server refuses to alter a column that an index uses, so drop such an index
+first and create it again after. For an `orders` table with the link
+`customer_id`:
+
+```
+
+ALTER TABLE orders ALTER COLUMN customer_id VARCHAR(50) NULL;
+
+```
+
+On SQLite, rebuild a table such as `customer` in this order:
+
+1. Drop each index you declared on the table, because an index keeps its name
+when the table is renamed. Then rename the table:
+
+```
+
+DROP INDEX IF EXISTS ix_customer_name; ALTER TABLE customer RENAME TO customer_old;
+
+```
+2. Run `domain.setup_database()`, so Protean creates `customer` and its indexes.
+3. Copy the rows, and drop the old table. Cast each link column the same way as
+`id`:
+
+```
+
+INSERT INTO customer (id, name, \_version) SELECT CAST(id AS TEXT), name, \_version FROM customer_old; DROP TABLE customer_old;
+
+```
 
 ---
 
@@ -92713,12 +92887,12 @@ get(identifier: Any) -> Any
 
 Load the aggregate with `identifier`, together with its child entities.
 
-`identifier` may be the text form of a `UUID` identity.
+`identifier` may be the text form of a `UUID` identity, or of an added `id` on an `integer` domain.
 
-| RAISES                | DESCRIPTION                                                          |
-| --------------------- | -------------------------------------------------------------------- |
-| `ObjectNotFoundError` | When no aggregate has identifier.                                    |
-| `ValidationError`     | When the identifier field holds a UUID and identifier is not a UUID. |
+| RAISES                | DESCRIPTION                                                                                                                                                                                   |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ObjectNotFoundError` | When no aggregate has identifier.                                                                                                                                                             |
+| `ValidationError`     | When the identifier field holds a UUID and identifier is not a UUID, or when it is the added id on an integer domain and identifier is neither an int nor digit text. None does not raise it. |
 
 Source code in `src/protean/core/repository.py`
 
@@ -92726,12 +92900,15 @@ Source code in `src/protean/core/repository.py`
 def get(self, identifier: Any) -> Any:
     """Load the aggregate with ``identifier``, together with its child entities.
 
-    ``identifier`` may be the text form of a ``UUID`` identity.
+    ``identifier`` may be the text form of a ``UUID`` identity, or of an
+    added ``id`` on an ``integer`` domain.
 
     Raises:
         ObjectNotFoundError: When no aggregate has ``identifier``.
         ValidationError: When the identifier field holds a ``UUID`` and
-            ``identifier`` is not a UUID.
+            ``identifier`` is not a UUID, or when it is the added ``id`` on
+            an ``integer`` domain and ``identifier`` is neither an ``int``
+            nor digit text. ``None`` does not raise it.
     """
     if has_domain_context():
         g._access_log_repo_loads = getattr(g, "_access_log_repo_loads", 0) + 1
@@ -92763,7 +92940,7 @@ get_or_none(identifier: Any) -> Any | None
 
 Load an aggregate as `get()` does, and return None when none matches.
 
-It never raises `ObjectNotFoundError`. Every other error, such as `TooManyObjectsError`, `ValidationError` for an `identifier` that is not a UUID when the identifier field holds a `UUID`, or a provider or connection error, propagates. Use `get()` when a missing identifier is a failure.
+It never raises `ObjectNotFoundError`. Every other error, such as `TooManyObjectsError`, the `ValidationError` that `get()` raises for an `identifier` the field cannot hold, or a provider or connection error, propagates. Use `get()` when a missing identifier is a failure.
 
 Source code in `src/protean/core/repository.py`
 
@@ -92772,9 +92949,9 @@ def get_or_none(self, identifier: Any) -> Any | None:
     """Load an aggregate as ``get()`` does, and return None when none matches.
 
     It never raises ``ObjectNotFoundError``. Every other error, such as
-    ``TooManyObjectsError``, ``ValidationError`` for an ``identifier`` that
-    is not a UUID when the identifier field holds a ``UUID``, or a provider
-    or connection error, propagates.
+    ``TooManyObjectsError``, the ``ValidationError`` that ``get()`` raises
+    for an ``identifier`` the field cannot hold, or a provider or connection
+    error, propagates.
     Use ``get()`` when a missing identifier is a failure.
     """
     if has_domain_context():
@@ -102561,10 +102738,10 @@ By default, rebuilds the aggregate in its current (latest) state. When `at_versi
 | --------------- | ----------- |
 | \`BaseAggregate | None\`      |
 
-| RAISES                | DESCRIPTION                                                                                                                                                                                                     |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ObjectNotFoundError` | If at_version is past the aggregate's latest version, or no event was written on or before as_of. Also when the version asked for needs events that protean eventstore prune deleted and no snapshot covers it. |
-| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID, or the rebuilt aggregate fails a field check or a post invariant. The load then writes no snapshot.                                          |
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ObjectNotFoundError` | If at_version is past the aggregate's latest version, or no event was written on or before as_of. Also when the version asked for needs events that protean eventstore prune deleted and no snapshot covers it.                                                                                                     |
+| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID, or if it is the added id on an integer domain and identifier is neither an int nor digit text. An identifier of None does not raise it. Also if the rebuilt aggregate fails a field check or a post invariant. The load then writes no snapshot. |
 
 Source code in `src/protean/infra/event_store.py`
 
@@ -102600,9 +102777,11 @@ def load_aggregate(
             when the version asked for needs events that ``protean
             eventstore prune`` deleted and no snapshot covers it.
         ValidationError: If the identifier field holds a ``UUID`` and
-            ``identifier`` is not a UUID, or the rebuilt aggregate fails a
-            field check or a ``post`` invariant. The load then writes no
-            snapshot.
+            ``identifier`` is not a UUID, or if it is the added ``id`` on an
+            ``integer`` domain and ``identifier`` is neither an ``int`` nor
+            digit text. An ``identifier`` of ``None`` does not raise it. Also
+            if the rebuilt aggregate fails a field check or a ``post``
+            invariant. The load then writes no snapshot.
     """
     # The stream name carries the identity's canonical text, so upper-case
     # UUID text finds the same stream.
@@ -102633,11 +102812,11 @@ Rebuilds the aggregate from its full event stream and writes its current state t
 | ------- | ------------------------------- |
 | `bool`  | True if a snapshot was created. |
 
-| RAISES                | DESCRIPTION                                                                                                                                                       |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError` | If the aggregate is not event-sourced.                                                                                                                            |
-| `ObjectNotFoundError` | If no events exist for the given identifier, or protean eventstore prune has trimmed its stream.                                                                  |
-| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID, or the rebuilt aggregate fails a field check or a post invariant. No snapshot is then written. |
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                    |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | If the aggregate is not event-sourced.                                                                                                                                                                                                                                                                         |
+| `ObjectNotFoundError` | If no events exist for the given identifier, or protean eventstore prune has trimmed its stream.                                                                                                                                                                                                               |
+| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID, or if it is the added id on an integer domain and identifier is neither an int nor digit text. An identifier of None does not raise it. Also if the rebuilt aggregate fails a field check or a post invariant. No snapshot is then written. |
 
 Source code in `src/protean/infra/event_store.py`
 
@@ -102661,9 +102840,11 @@ def create_snapshot(self, part_of: type[BaseAggregate], identifier: str) -> bool
         ObjectNotFoundError: If no events exist for the given identifier,
             or ``protean eventstore prune`` has trimmed its stream.
         ValidationError: If the identifier field holds a ``UUID`` and
-            ``identifier`` is not a UUID, or the rebuilt aggregate fails a
-            field check or a ``post`` invariant. No snapshot is then
-            written.
+            ``identifier`` is not a UUID, or if it is the added ``id`` on an
+            ``integer`` domain and ``identifier`` is neither an ``int`` nor
+            digit text. An ``identifier`` of ``None`` does not raise it. Also
+            if the rebuilt aggregate fails a field check or a ``post``
+            invariant. No snapshot is then written.
     """
     self._require_adapter()
     if not part_of.meta_.is_event_sourced:
@@ -111310,7 +111491,7 @@ Out[3]: {'name': 'Jane Doe', 'id': '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7', '_ver
 
 On a concrete element, `Domain.init()` accepts only the `auto()` annotations that the table lists for the domain's type. On an abstract element, it accepts `str`, `int` and `uuid.UUID` under every type. Any other annotation raises `IncorrectUsageError` when Protean creates the class, or `ConfigurationError` from `Domain.init()`.
 
-Under the `function` strategy, the function has to return a value of the configured type. Under `string`, `Domain.init()` raises `ConfigurationError` for a concrete aggregate, entity or database-backed projection that relies on the added `id`. In every other case, the added `id` treats the returned value as it treats [a passed `id`](#automatic-identity-field), so under `string` or `integer` a value of another type can stay as it is. Pydantic validates the value against the annotation of an `auto()` field.
+Under the `function` strategy, the function has to return a value of the configured type. Under `string`, `Domain.init()` raises `ConfigurationError` for a concrete aggregate, entity or database-backed projection that relies on the added `id`. In every other case, the added `id` treats the returned value as it treats [a passed `id`](#automatic-identity-field). Under `integer`, it converts digit text to an `int` and raises `ValidationError` for any other value that is not an `int`. Under `string`, a value of another type can stay as it is. Pydantic validates the value against the annotation of an `auto()` field.
 
 An adapter with a native UUID column, such as PostgreSQL, stores a `uuid` identity in that column. An `integer` identity on a SQL provider has a limit that [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) describes.
 
@@ -111330,13 +111511,28 @@ The limit does not apply to these values:
 
 When no field sets `identifier=True`, Protean adds a field named `id`. The constructor converts a value the caller passes for it, by the `identity_type` of the active domain:
 
-| Type      | What the constructor does with a passed `id`                                                                |
-| --------- | ----------------------------------------------------------------------------------------------------------- |
-| `string`  | Turns a `uuid.UUID` into text.                                                                              |
-| `integer` | Keeps the value and its type.                                                                               |
-| `uuid`    | Turns UUID text into a `uuid.UUID`. Raises `ValidationError` for any other value that is not a `uuid.UUID`. |
+| Type      | What the constructor does with a passed `id`                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `string`  | Turns a `uuid.UUID` into text.                                                                                                                   |
+| `integer` | Turns digit text into an `int`. Raises `ValidationError` for any other value that is not an `int`, such as a `bool`, a `float` or a `uuid.UUID`. |
+| `uuid`    | Turns UUID text into a `uuid.UUID`. Raises `ValidationError` for any other value that is not a `uuid.UUID`.                                      |
 
-Under `uuid`, a repository's `get()` also accepts the object or its text. Compare the identity with a `uuid.UUID`, or compare `str(obj.id)` with text.
+Digit text holds the digits 0 to 9, with an optional minus sign in front. `"42"` becomes `42`, and `"007"` becomes `7`. Text with a space, a plus sign or an underscore raises `ValidationError`.
+
+Under `integer`, the copy of `id` in a fact event of the domain follows the same rule. A fact event that another domain owns keeps the value it is given.
+
+A repository's `get()` converts its argument as the constructor does. Under `uuid`, it accepts the object or its text. Under `integer`, it accepts the `int` or its digit text. Any other value except `None` raises `ValidationError` under both types.
+
+Under `integer`, these lookups convert digit text to an `int` in a filter on `id`, or on the link that a `Reference` adds for that `id`:
+
+| Lookup                            | What it converts        |
+| --------------------------------- | ----------------------- |
+| `exact`, `gt`, `gte`, `lt`, `lte` | The value.              |
+| `in`, `any`, `overlap`            | Each value in the list. |
+
+Every other lookup passes the text to the provider unchanged. A SQL provider raises an error for `any` and `overlap` on these fields.
+
+Under `uuid`, compare the identity with a `uuid.UUID`, or compare `str(obj.id)` with text. Under `integer`, compare it with an `int`.
 
 Build and load objects inside `domain.domain_context()`. Outside a domain context, the added `id` keeps the type of the value it is given.
 

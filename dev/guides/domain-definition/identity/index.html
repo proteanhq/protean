@@ -5185,8 +5185,11 @@ the domain. Every aggregate in the domain will use this function:</p>
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>event.to_dict<span class="o">()</span>
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'launch'</span>,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="m">1718139167980</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
-<p>Make the function return the type you configured: a function that returns a
-string while <code>identity_type="integer"</code> gives the aggregate a string <code>id</code>.</p>
+<p>Make the function return the type you configured. With
+<code>identity_type="integer"</code>, creating an object raises <code>ValidationError</code> when the
+function returns text such as <code>"abc"</code>. The
+<a href="../../../reference/domain-elements/identity/#automatic-identity-field">Automatic identity field</a>
+table lists what each type accepts.</p>
 <p>With <code>identity_strategy="function"</code> and <code>identity_type="string"</code>,
 <code>Domain.init()</code> raises <code>ConfigurationError</code> for a concrete aggregate, entity or
 database-backed projection that relies on the added <code>id</code>. Declare the

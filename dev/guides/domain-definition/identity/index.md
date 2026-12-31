@@ -138,7 +138,7 @@ In [2]: event.to_dict()
 Out[2]: {'name': 'launch', 'id': 1718139167980, '_version': -1}
 ```
 
-Make the function return the type you configured: a function that returns a string while `identity_type="integer"` gives the aggregate a string `id`.
+Make the function return the type you configured. With `identity_type="integer"`, creating an object raises `ValidationError` when the function returns text such as `"abc"`. The [Automatic identity field](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#automatic-identity-field) table lists what each type accepts.
 
 With `identity_strategy="function"` and `identity_type="string"`, `Domain.init()` raises `ConfigurationError` for a concrete aggregate, entity or database-backed projection that relies on the added `id`. Declare the identifier with the longest length your function returns: `id: str = field(identifier=True, max_length=N, default_factory=...)`.
 
