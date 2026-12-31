@@ -1097,6 +1097,15 @@ class TestATypeStatementBesideAFieldFunction:
                 "event", shared.Held[int], in_mixin=in_mixin, module=shop.__name__
             )
 
+    def test_private_name_in_a_mixin_is_no_field(self):
+        class Tagged:
+            _item: QuotedItems = String()
+
+        class Shipped(Tagged, Event, part_of=Order):
+            note: str | None = None
+
+        assert list(declared_fields(Shipped)) == ["note"]
+
     def test_plain_field_keeps_its_error_for_an_unknown_name(self, test_domain):
         class Shipped(Event, part_of=Order):
             things: Unknowns | None = None
