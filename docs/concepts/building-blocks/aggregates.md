@@ -194,6 +194,9 @@ write nothing. Do one of these before you save:
 - Assign the new object to `deputy` too.
 - Set `deputy` to `None`.
 
+When more `HasOne(...)` fields of the `Department` hold the stored entity, make one of
+these changes in each of them.
+
 To keep an entity enclosed in the stored entity, such as a `Mark` in the `marks` list
 of a `Note`:
 

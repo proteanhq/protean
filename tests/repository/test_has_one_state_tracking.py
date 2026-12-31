@@ -71,12 +71,15 @@ class Department(Aggregate):
     # The association with ``via`` comes first on purpose.
     deputy = HasOne("Manager", via="deputy_of")
     head = HasOne("Manager")
+    acting = HasOne("Manager", via="acting_of")
+    assistant = HasOne("Assistant")
     former: list["Manager"] = field(default_factory=list, via="former_of")
 
 
 class Manager(Entity, part_of=Department):
     name: str | None = None
     deputy_of: str | None = None
+    acting_of: str | None = None
     badges: list["Badge"] = field(default_factory=list)
 
 
@@ -84,8 +87,13 @@ class Badge(Entity, part_of=Manager):
     name: str = "b"
 
 
+class Assistant(Entity, part_of=Department):
+    name: str | None = None
+
+
 class Company(Aggregate):
     office: "Office | None" = None
+    branches: list["Office"] = field(default_factory=list, via="branch_of")
 
 
 class Office(Entity, part_of=Company):
@@ -97,6 +105,13 @@ class Office(Entity, part_of=Company):
 class Clerk(Entity, part_of=Office):
     name: str | None = None
     second_of: str | None = None
+    spare = HasOne("Key", via="spare_of")
+    main = HasOne("Key")
+
+
+class Key(Entity, part_of=Clerk):
+    name: str | None = None
+    spare_of: str | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -105,7 +120,7 @@ def register_elements(test_domain):
     test_domain.register(PostMeta)
     test_domain.register(Comment)
     orders = (Order, Note, Tag, Stamp, Seal)
-    shared = (Department, Manager, Badge, Company, Office, Clerk)
+    shared = (Department, Manager, Badge, Assistant, Company, Office, Clerk, Key)
     for element in (*orders, Parcel, Label, Mark, Binder, Page, PageSeal, *shared):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -798,12 +813,14 @@ class TestNewObjectWithTheIdentityOfAChildInTwoFields:
     @both_fields
     def test_refusal_inside_a_unit_of_work_writes_nothing(self, assigned, other):
         department = self._department("head", "deputy")
+        version = department._version
         setattr(department, assigned, Manager(id=department.head.id, name="n2"))
 
         with UnitOfWork():
             self._assert_refused(department, assigned, other)
 
         self._assert_stored(department, head="m", deputy="m", badges=["b1"])
+        assert self._load(department)._version == version
 
     @both_fields
     @pytest.mark.parametrize("stored_in", ["both", "assigned", "other"])
@@ -868,6 +885,135 @@ class TestNewObjectWithTheIdentityOfAChildInTwoFields:
         expected = {assigned: "n2", other: "n2" if remedy == "share" else None}
         self._assert_stored(department, **expected)
 
+    def _department_with_two_managers(self):
+        """Load a stored department whose ``head`` and ``deputy`` hold two managers with a badge each."""
+        department = Department(
+            head=Manager(name="h", badges=[Badge(name="bh")]),
+            deputy=Manager(name="d", badges=[Badge(name="bd")]),
+        )
+        self._save(department)
+        return self._load(department)
+
+    @both_fields
+    @pytest.mark.parametrize("remedy", ["share", "clear"])
+    @pytest.mark.parametrize("refused_first", [False, True])
+    def test_each_remedy_replaces_a_different_stored_child(
+        self, assigned, other, remedy, refused_first
+    ):
+        department = self._department_with_two_managers()
+        new = Manager(
+            id=getattr(department, other).id, name="n2", badges=[Badge(name="b2")]
+        )
+        setattr(department, assigned, new)
+        if refused_first:
+            self._assert_refused(department, assigned, other)
+        setattr(department, other, new if remedy == "share" else None)
+        self._save(department)
+
+        expected = {assigned: "n2", other: "n2" if remedy == "share" else None}
+        self._assert_stored(department, **expected, badges=["b2"])
+
+    def test_two_new_objects_swap_the_stored_identities(self):
+        department = self._department_with_two_managers()
+        head_id, deputy_id = department.head.id, department.deputy.id
+        department.head = Manager(id=deputy_id, name="h2")
+        department.deputy = Manager(id=head_id, name="d2")
+        self._save(department)
+
+        self._assert_stored(department, head="h2", deputy="d2")
+        stored = self._load(department)
+        assert (stored.head.id, stored.deputy.id) == (deputy_id, head_id)
+
+    @both_fields
+    @pytest.mark.parametrize("move_first", [False, True])
+    def test_new_object_takes_the_field_of_a_child_that_moves(
+        self, assigned, other, move_first
+    ):
+        department = self._department_with_two_managers()
+        moving = getattr(department, assigned)
+        new = Manager(id=getattr(department, other).id, name="n2")
+        changes = [(assigned, new), (other, moving)]
+        for name, child in reversed(changes) if move_first else changes:
+            setattr(department, name, child)
+        self._save(department)
+
+        expected = {assigned: "n2", other: assigned[0]}
+        self._assert_stored(department, **expected, badges=["b" + assigned[0]])
+
+    @both_fields
+    def test_retry_after_two_saves_in_a_rolled_back_unit_of_work(self, assigned, other):
+        department = self._department(assigned)
+        new = Manager(id=getattr(department, assigned).id, name="n2")
+        setattr(department, assigned, new)
+        with pytest.raises(RuntimeError, match="roll back"):
+            with UnitOfWork():
+                self._save(department)
+                setattr(department, other, new)
+                self._save(department)
+                raise RuntimeError("roll back")
+        self._assert_stored(department, **{assigned: "m"}, badges=["b1"])
+
+        self._save(department)
+        self._assert_stored(department, head="n2", deputy="n2")
+
+    @pytest.mark.parametrize("assigned", ["head", "deputy", "acting"])
+    def test_every_other_field_needs_the_new_object(self, assigned):
+        names = ("head", "deputy", "acting")
+        department = self._department(*names)
+        new = Manager(id=department.head.id, name="n2")
+        setattr(department, assigned, new)
+        others = [name for name in names if name != assigned]
+        while others:
+            # The error names one pair of fields, so each save asks for one more field.
+            with pytest.raises(ValidationError) as error:
+                self._save(department)
+            [[message]] = error.value.messages.values()
+            [other] = [name for name in others if f"or set `{name}` to" in message]
+            others.remove(other)
+            setattr(department, other, new)
+        self._save(department)
+
+        stored = self._load(department)
+        assert [getattr(stored, name).name for name in names] == ["n2"] * 3
+        assert _stored(Manager) == ["n2"]
+
+    def test_child_whose_row_an_earlier_save_deleted_does_not_count_as_stored(self):
+        department = self._department("head", "deputy")
+        # Each field loaded its own object, and the save marks one of them deleted.
+        loaded = (department.head, department.deputy)
+        department.head = department.deputy = None
+        self._save(department)
+        [unmarked] = [child for child in loaded if not child.state_.is_destroyed]
+        assert _stored(Manager) == []
+
+        department.deputy = Manager(id=unmarked.id, name="n2")
+        department.head = unmarked
+        self._save(department)
+
+        assert len(_stored(Manager)) == 1
+        assert self._load(department).head.id == unmarked.id
+
+    def test_new_object_beside_a_removed_child_of_another_class(self):
+        department = Department(assistant=Assistant(name="a"))
+        self._save(department)
+        department = self._load(department)
+        department.head = Manager(id=department.assistant.id, name="n2")
+        department.assistant = None
+        self._save(department)
+
+        self._assert_stored(department, head="n2")
+        assert _stored(Assistant) == []
+
+    def test_child_of_another_class_with_the_identity_is_not_refused(self):
+        department = Department(assistant=Assistant(name="a"))
+        self._save(department)
+        department = self._load(department)
+        department.head = Manager(id=department.assistant.id, name="n2")
+        self._save(department)
+
+        self._assert_stored(department, head="n2")
+        assert self._load(department).assistant.name == "a"
+
     @both_fields
     def test_stored_badge_given_to_the_new_object_stays_stored(self, assigned, other):
         department = self._department(other)
@@ -875,6 +1021,17 @@ class TestNewObjectWithTheIdentityOfAChildInTwoFields:
         new = Manager(id=manager.id, name="n2", badges=[])
         setattr(department, assigned, new)
         new.badges.append(manager.badges[0])
+        setattr(department, other, None)
+        self._save(department)
+
+        self._assert_stored(department, **{assigned: "n2"}, badges=["b1"])
+
+    @both_fields
+    def test_unchanged_badge_kept_in_the_new_object_is_stored(self, assigned, other):
+        department = self._department(other)
+        new = Manager(id=getattr(department, other).id, name="n2")
+        setattr(department, assigned, new)
+        new.badges = [new.badges[0]]
         setattr(department, other, None)
         self._save(department)
 
@@ -967,3 +1124,75 @@ class TestNewObjectInTwoFieldsOfAnEnclosedEntity:
         assert (office.name, getattr(office, assigned).name) == ("o2", "n2")
         assert getattr(office, other) is None
         assert _stored(Clerk) == ["n2"]
+
+    @pytest.mark.parametrize(
+        "assigned, other", [("first", "second"), ("second", "first")]
+    )
+    def test_save_refuses_it_in_a_new_parent(self, company, assigned, other):
+        clerk = company.office.first
+        company.office = Office(name="o2")
+        setattr(company.office, other, clerk)
+        setattr(company.office, assigned, Clerk(id=clerk.id, name="n2"))
+
+        repo = current_domain.repository_for(Company)
+        with pytest.raises(ValidationError) as error:
+            repo.add(company)
+        [message] = error.value.messages[assigned]
+        assert f"`{assigned}`" in message and f"`{other}`" in message
+        assert (_stored(Office), _stored(Clerk)) == (["o"], ["c"])
+
+    @pytest.mark.parametrize(
+        "assigned, other", [("first", "second"), ("second", "first")]
+    )
+    def test_save_refuses_it_in_an_entity_of_a_list(self, assigned, other):
+        clerk = Clerk(name="c")
+        company = Company(branches=[Office(first=clerk, second=clerk)])
+        repo = current_domain.repository_for(Company)
+        repo.add(company)
+        company = repo.get(company.id)
+        [branch] = company.branches
+        setattr(branch, assigned, Clerk(id=clerk.id, name="n2"))
+
+        with pytest.raises(ValidationError) as error:
+            repo.add(company)
+        [message] = error.value.messages[assigned]
+        assert f"`{other}`" in message
+        assert _stored(Clerk) == ["c"]
+
+    @pytest.mark.parametrize("assigned, other", [("main", "spare"), ("spare", "main")])
+    def test_save_refuses_it_three_levels_down(self, assigned, other):
+        key = Key(name="k")
+        company = Company(office=Office(first=Clerk(main=key, spare=key)))
+        repo = current_domain.repository_for(Company)
+        repo.add(company)
+        company = repo.get(company.id)
+        setattr(company.office.first, assigned, Key(id=key.id, name="k2"))
+
+        with pytest.raises(ValidationError) as error:
+            repo.add(company)
+        [message] = error.value.messages[assigned]
+        assert f"`{other}`" in message
+        assert _stored(Key) == ["k"]
+
+    @pytest.mark.parametrize(
+        "assigned, other", [("first", "second"), ("second", "first")]
+    )
+    @pytest.mark.parametrize("source, target", [(0, 1), (1, 0)])
+    @pytest.mark.parametrize("kept_in", ["first", "second"])
+    def test_child_moved_to_a_sibling_is_not_replaced(
+        self, assigned, other, source, target, kept_in
+    ):
+        company = Company(branches=[Office(name="o1"), Office(name="o2")])
+        setattr(company.branches[source], other, Clerk(name="c"))
+        repo = current_domain.repository_for(Company)
+        repo.add(company)
+        company = repo.get(company.id)
+        old, sibling = company.branches[source], company.branches[target]
+        clerk = getattr(old, other)
+        setattr(old, other, None)
+        setattr(sibling, kept_in, clerk)
+        setattr(old, assigned, Clerk(id=clerk.id, name="n2"))
+
+        with pytest.raises(ValidationError, match="already present"):
+            repo.add(company)
+        assert _stored(Clerk) == ["c"]

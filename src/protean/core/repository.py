@@ -279,9 +279,9 @@ class Repository(Element, OptionsMixin):
 
         try:
             # Both calls can raise, so they run before any row is written. The
-            # first one changes nothing, so its error leaves nothing to put back.
+            # first one records no change, so its error leaves nothing to put back.
             if has_association_fields(item):
-                _refuse_partial_replacement(item)
+                _refuse_partial_replacement(self, item)
                 _drop_loaded_children(self, item)
 
             # The root save clears the flags that ``changed`` is computed from.
@@ -378,6 +378,9 @@ class Repository(Element, OptionsMixin):
         # A child that one field removed and another field holds keeps its
         # row, and the field that holds it now updates the row.
         rows.kept |= held.moved
+        # One of these children can be removed by a later field than the one that holds
+        # the new object, and the insert fails while the old row exists.
+        _delete_replaced_in_another_has_one(self, entity, rows)
 
         for field_name, field in association_fields(entity).items():
             if isinstance(field, HasMany):
@@ -888,9 +891,6 @@ def _sync_has_one(
         replaced = None
 
     item = getattr(entity, field_name)
-    if cache.change == "ADDED" and _is_new(item):
-        replaced = _removed_by_another_has_one(entity, field_name, item)
-
     if item is not None and item.state_.is_destroyed:
         # ``item`` can hold a stored entity of the child it replaces. Marking ``item``
         # first would mark that entity deleted while it still has its row.
@@ -912,18 +912,25 @@ def _sync_has_one(
     return True
 
 
-def _removed_by_another_has_one(entity: Any, field_name: str, item: Any) -> Any:
-    """Return the stored child with the identity of ``item`` that another ``HasOne`` of ``entity`` removed, or ``None``."""
-    for name, field in _has_one_beside(entity, field_name):
-        cache = entity._temp_cache.get(name)
-        child = cache.old_value if cache is not None else None
-        if (
-            child is not None
-            and _identity_of(child) == _identity_of(item)
-            and not _stored_outside_field(entity, field, child)
-        ):
-            return child
-    return None
+def _delete_replaced_in_another_has_one(
+    repo: Repository, entity: Any, rows: _SavedRows
+) -> None:
+    """Delete each stored child that a ``HasOne`` of ``entity`` removed and a new object in another one replaces."""
+    for field_name, field in association_fields(entity).items():
+        item = entity.state_.fields_cache.get(field_name)
+        if not isinstance(field, HasOne) or not _is_new(item):
+            continue
+        child_cls = cast("type[Any]", field.to_cls)
+        for other_name, other in _has_one_beside(entity, field_name):
+            cache = entity._temp_cache.get(other_name)
+            child = cache.old_value if cache is not None else None
+            if (
+                child is not None
+                and _identity_of(child) == _identity_of(item)
+                and not _stored_outside_field(entity, other, child)
+            ):
+                _remove_with_descendants(repo, child_cls, child, rows)
+                _mark_deleted_children(repo, item, rows)
 
 
 def _has_one_beside(entity: Any, field_name: str) -> Iterator[tuple[str, HasOne]]:
@@ -949,17 +956,19 @@ def _sync_has_one_change(
     ``replaced`` is the stored child to delete, or ``None``. An ``item`` that an
     earlier field wrote is not written again.
     """
-    if change == "DELETED":
+    if change == "ADDED":
+        _persist_unless_written(repo, child_cls, item, held)
+    elif change == "UPDATED":
         if replaced is not None:
-            _remove_with_descendants(repo, child_cls, replaced, rows)
-    elif replaced is not None:
-        _replace_child(repo, child_cls, item, replaced, rows, held)
-    elif not held.is_written(child_cls, item):
-        # A prior save can clear the entity's ``is_changed`` flag after
-        # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
-        if change == "UPDATED" and not item.state_.is_changed:
-            item.state_.mark_changed()
-        repo._persist_child(child_cls, item)
+            _replace_child(repo, child_cls, item, replaced, rows, held)
+        elif not held.is_written(child_cls, item):
+            # A prior save can clear the entity's ``is_changed`` flag after
+            # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
+            if not item.state_.is_changed:
+                item.state_.mark_changed()
+            repo._persist_child(child_cls, item)
+    elif replaced is not None:  # "DELETED"
+        _remove_with_descendants(repo, child_cls, replaced, rows)
 
 
 def _persist_unless_written(
@@ -1017,7 +1026,7 @@ def _stored_outside_field(entity: Any, field: HasMany | HasOne, child: Any) -> b
     return str(getattr(child, field._linked_attribute(type(entity)), own)) != str(own)
 
 
-def _refuse_partial_replacement(item: Any) -> None:
+def _refuse_partial_replacement(repo: Repository, item: Any) -> None:
     """Refuse a new ``HasOne`` child while another ``HasOne`` holds the stored child it replaces.
 
     Every entity in the loaded tree under ``item`` is checked.
@@ -1032,7 +1041,7 @@ def _refuse_partial_replacement(item: Any) -> None:
             if not isinstance(field, HasOne) or not _is_new(new):
                 continue
             for other_name, _ in _has_one_beside(entity, name):
-                if _holds_stored(entity, other_name, new):
+                if _holds_stored(repo, entity, other_name, new):
                     raise _partial_replacement_error(entity, name, other_name, new)
 
 
@@ -1046,8 +1055,11 @@ def _loaded_tree(entity: Any) -> Iterator[Any]:
                 yield from _loaded_tree(child)
 
 
-def _holds_stored(entity: Any, field_name: str, new: Any) -> bool:
-    """Return whether a ``HasOne`` field of ``entity`` holds the stored child with the identity of ``new``."""
+def _holds_stored(repo: Repository, entity: Any, field_name: str, new: Any) -> bool:
+    """Return whether a ``HasOne`` field of ``entity`` holds the stored child with the identity of ``new``.
+
+    On a new ``entity``, a child that the field only loaded does not count.
+    """
     if entity.state_.is_new:
         # A read could load the child of the stored entity that ``entity`` replaces,
         # and the save deletes that child.
@@ -1058,8 +1070,17 @@ def _holds_stored(entity: Any, field_name: str, new: Any) -> bool:
         child is not None
         and has_row(child)
         and _identity_of(child) == _identity_of(new)
+        and _row_exists(repo, new)
         for child in children
     )
+
+
+def _row_exists(repo: Repository, child: Any) -> bool:
+    """Return whether storage has a row with the class and identity of ``child``."""
+    # The flags cannot show this. A save that deletes a child held by two fields
+    # marks one of the two loaded objects as deleted.
+    dao = repo._domain.repository_for(type(child))._dao
+    return dao.exists({}, **{getattr(child, _ID_FIELD_NAME): _identity_of(child)})
 
 
 def _partial_replacement_error(
