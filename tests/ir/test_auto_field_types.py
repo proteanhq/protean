@@ -318,6 +318,32 @@ class TestGeneratedSchemas:
         assert _json_types(ir, ScanRecorded)["code"] == {"type": "string"}
         jsonschema.validate(payload, generate_schemas(ir)[fqn(ScanRecorded)])
 
+    @pytest.mark.parametrize("passed", [{"id": 7}, {"id": "42"}, {"id": -3}, {}])
+    @pytest.mark.parametrize(
+        "element", ["aggregate", "entity", "projection", "fact event", "entity copy"]
+    )
+    def test_the_json_schema_accepts_every_id_the_constructor_accepts(
+        self, element, passed
+    ):
+        copy_cls = _value_object_from_entity(Address)
+        elements = (Customer, Address, CustomerView, Member, copy_cls)
+        with _domain("integer", *elements) as domain:
+            cls = {
+                "aggregate": Customer,
+                "entity": Address,
+                "projection": CustomerView,
+                "fact event": Member._fact_event_cls,
+                "entity copy": copy_cls,
+            }[element]
+            schema = generate_schemas(domain.to_ir())[fqn(cls)]
+            with domain.domain_context():
+                built = cls(**passed)
+                payload = built.payload if element == "fact event" else built.to_dict()
+
+        if passed or element != "entity copy":
+            assert type(payload["id"]) is int
+        jsonschema.validate(payload, schema)
+
     @pytest.mark.parametrize("cls", [Customer, Account])
     def test_the_json_schema_accepts_the_payload(self, cls):
         with _domain("integer", cls) as domain:

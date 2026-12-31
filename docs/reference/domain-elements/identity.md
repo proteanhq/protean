@@ -61,9 +61,10 @@ Under the `function` strategy, the function has to return a value of the
 configured type. Under `string`, `Domain.init()` raises `ConfigurationError` for
 a concrete aggregate, entity or database-backed projection that relies on the
 added `id`. In every other case, the added `id` treats the returned value as it
-treats [a passed `id`](#automatic-identity-field), so under `string` or
-`integer` a value of another type can stay as it is. Pydantic validates the value
-against the annotation of an `auto()` field.
+treats [a passed `id`](#automatic-identity-field). Under `integer`, it converts
+digit text to an `int` and raises `ValidationError` for any other value that is
+not an `int`. Under `string`, a value of another type can stay as it is. Pydantic
+validates the value against the annotation of an `auto()` field.
 
 An adapter with a native UUID column, such as PostgreSQL, stores a `uuid`
 identity in that column. An `integer` identity on a SQL provider has a limit that
@@ -95,11 +96,34 @@ the active domain:
 | Type | What the constructor does with a passed `id` |
 |---|---|
 | `string` | Turns a `uuid.UUID` into text. |
-| `integer` | Keeps the value and its type. |
+| `integer` | Turns digit text into an `int`. Raises `ValidationError` for any other value that is not an `int`, such as a `bool`, a `float` or a `uuid.UUID`. |
 | `uuid` | Turns UUID text into a `uuid.UUID`. Raises `ValidationError` for any other value that is not a `uuid.UUID`. |
 
-Under `uuid`, a repository's `get()` also accepts the object or its text. Compare
-the identity with a `uuid.UUID`, or compare `str(obj.id)` with text.
+Digit text holds the digits 0 to 9, with an optional minus sign in front. `"42"`
+becomes `42`, and `"007"` becomes `7`. Text with a space, a plus sign or an
+underscore raises `ValidationError`.
+
+Under `integer`, the copy of `id` in a fact event of the domain follows the same
+rule. A fact event that another domain owns keeps the value it is given.
+
+A repository's `get()` converts its argument as the constructor does. Under
+`uuid`, it accepts the object or its text. Under `integer`, it accepts the `int`
+or its digit text. Any other value except `None` raises `ValidationError` under
+both types.
+
+Under `integer`, these lookups convert digit text to an `int` in a filter on `id`,
+or on the link that a `Reference` adds for that `id`:
+
+| Lookup | What it converts |
+|---|---|
+| `exact`, `gt`, `gte`, `lt`, `lte` | The value. |
+| `in`, `any`, `overlap` | Each value in the list. |
+
+Every other lookup passes the text to the provider unchanged. A SQL provider
+raises an error for `any` and `overlap` on these fields.
+
+Under `uuid`, compare the identity with a `uuid.UUID`, or compare `str(obj.id)`
+with text. Under `integer`, compare it with an `int`.
 
 Build and load objects inside `domain.domain_context()`. Outside a domain
 context, the added `id` keeps the type of the value it is given.

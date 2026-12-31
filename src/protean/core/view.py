@@ -7,6 +7,8 @@ from typing_extensions import TypeVar
 
 from protean.core.queryset import ReadOnlyQuerySet
 from protean.exceptions import NotSupportedError, ObjectNotFoundError
+from protean.fields.resolved import identity_value
+from protean.utils.reflection import id_field
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -84,11 +86,20 @@ class ReadView(Generic[_ProjectionT]):
     def get(self, identifier: Any) -> _ProjectionT:
         """Return the projection record with ``identifier``.
 
+        ``identifier`` may be the text form of a ``UUID`` identity, or of an
+        added ``id`` on an ``integer`` domain.
+
         Raises:
             ObjectNotFoundError: No record has ``identifier``.
+            ValidationError: The identifier field holds a ``UUID`` and
+                ``identifier`` is not a UUID, or it is the added ``id`` on an
+                ``integer`` domain and ``identifier`` is neither an ``int`` nor
+                digit text. ``None`` does not raise it.
         """
         if self._is_cache_backed:
             cache = self._cache()
+            # The key holds the text of the identity the projection holds.
+            identifier = identity_value(id_field(self._projection_cls), identifier)
             result = cache.get(cache.key_for(self._projection_cls, identifier))
             if result is None:
                 raise ObjectNotFoundError(
@@ -133,7 +144,11 @@ class ReadView(Generic[_ProjectionT]):
             return self.query.count()
 
     def exists(self, identifier: Any) -> bool:
-        """Return ``True`` if a record with *identifier* exists."""
+        """Return ``True`` if a record with *identifier* exists.
+
+        Raises:
+            ValidationError: ``get()`` raises it for *identifier*.
+        """
         try:
             self.get(identifier)
             return True

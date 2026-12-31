@@ -500,7 +500,7 @@ class TestGeneratedUuidTextLength:
             assert Customer(id=10**40).id == 10**40
 
             with integers.domain_context(), pytest.raises(ValidationError) as exc:
-                Supplier(id="a" * 37)
+                Supplier(id="1" * 37)
         finally:
             integers.close()
 

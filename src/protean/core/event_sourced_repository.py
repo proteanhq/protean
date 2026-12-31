@@ -170,7 +170,8 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
 
         Args:
             identifier: The aggregate's identifier. The text form of a
-                ``UUID`` identity finds the same aggregate.
+                ``UUID`` identity, or of an added ``id`` on an ``integer``
+                domain, finds the same aggregate.
             at_version: The version to rebuild, counted from 0. Version 0 is
                 the state after the first event.
             as_of: The timestamp to rebuild at. Only events written on or
@@ -183,7 +184,9 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
                 ``protean eventstore prune`` deleted it.
             IncorrectUsageError: When the domain has no event store configured.
             ValidationError: When the identifier field holds a ``UUID`` and
-                ``identifier`` is not a UUID.
+                ``identifier`` is not a UUID, or when it is the added ``id`` on
+                an ``integer`` domain and ``identifier`` is neither an ``int``
+                nor digit text. ``None`` does not raise it.
             TransactionError: When the active Unit of Work started in another
                 domain.
         """

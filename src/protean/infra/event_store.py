@@ -755,9 +755,11 @@ class EventStore:
                 when the version asked for needs events that ``protean
                 eventstore prune`` deleted and no snapshot covers it.
             ValidationError: If the identifier field holds a ``UUID`` and
-                ``identifier`` is not a UUID, or the rebuilt aggregate fails a
-                field check or a ``post`` invariant. The load then writes no
-                snapshot.
+                ``identifier`` is not a UUID, or if it is the added ``id`` on an
+                ``integer`` domain and ``identifier`` is neither an ``int`` nor
+                digit text. An ``identifier`` of ``None`` does not raise it. Also
+                if the rebuilt aggregate fails a field check or a ``post``
+                invariant. The load then writes no snapshot.
         """
         # The stream name carries the identity's canonical text, so upper-case
         # UUID text finds the same stream.
@@ -979,9 +981,11 @@ class EventStore:
             ObjectNotFoundError: If no events exist for the given identifier,
                 or ``protean eventstore prune`` has trimmed its stream.
             ValidationError: If the identifier field holds a ``UUID`` and
-                ``identifier`` is not a UUID, or the rebuilt aggregate fails a
-                field check or a ``post`` invariant. No snapshot is then
-                written.
+                ``identifier`` is not a UUID, or if it is the added ``id`` on an
+                ``integer`` domain and ``identifier`` is neither an ``int`` nor
+                digit text. An ``identifier`` of ``None`` does not raise it. Also
+                if the rebuilt aggregate fails a field check or a ``post``
+                invariant. No snapshot is then written.
         """
         self._require_adapter()
         if not part_of.meta_.is_event_sourced:

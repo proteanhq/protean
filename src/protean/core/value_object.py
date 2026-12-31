@@ -5,7 +5,7 @@ import inspect
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Mapping
-from functools import reduce
+from functools import partial, reduce
 from operator import or_
 from types import UnionType
 from typing import (
@@ -81,6 +81,7 @@ from protean.utils import (
     _derive_element_class,
     _refuse_positional,
     _register_invariants,
+    _to_copied_identity_form,
 )
 from protean.utils.class_form import (
     COPIED_FROM,
@@ -937,6 +938,8 @@ def _copied_metadata(
     # by its own fields. A field that accepts ``None`` and a list, set or dict
     # field carry the converter in the annotation.
     metadata.extend(item for item in finfo.metadata if isinstance(item, Conversion))
+    if _copied_marker(value):
+        metadata.append(BeforeValidator(partial(_to_copied_identity_form, entity_cls)))
     return metadata
 
 

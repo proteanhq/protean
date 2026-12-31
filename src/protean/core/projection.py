@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, PrivateAttr
 from pydantic import ValidationError as PydanticValidationError
 
 from protean.core.entity import (
+    _as_identity,
     _collect_identity_overflow,
     _EntityState,
     _merge_validation_error,
@@ -387,7 +388,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             return
         if name == getattr(type(self), _ID_FIELD_NAME, None):
             existing = getattr(self, name, None)
-            if existing is not None and value != existing:
+            if existing is not None and _as_identity(self, name, value) != existing:
                 raise InvalidOperationError("Identifiers cannot be changed once set")
 
         check_status_assignment(self, name, getattr(self, name, None), value)
