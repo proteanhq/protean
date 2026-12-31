@@ -342,6 +342,12 @@ applies these rules:
   `field_type_changed`. Examples are a `uuid.UUID` field that the older IR records as
   `String`, a `list[datetime.time]` field whose value type it records as `time`, and a
   field that holds a value object and that it records as `String`.
+- The older IR records one value type for a union in a collection. When it names the
+  first type, such as `Integer` for <code>dict[str, int &#124; str]</code>, the
+  check does not report a change to the other types. Protean 0.18 recorded `Union`,
+  so an unchanged field reports a breaking `field_type_changed` from
+  'Union | Integer | String' to 'Integer | String'. Regenerate the baseline to
+  clear the entry.
 - An identifier of type `Auto` with no `max_length` compares as one with a
   `max_length` of 36 when the newer IR records 36. This rule needs an older IR
   whose domain has the `identity_strategy` `uuid` and the `identity_type`
@@ -408,9 +414,9 @@ applies these rules:
   its name, and does not report a changed one.
 
 When only the right IR is older than v0.5.0, the check compares no stored names,
-no table names, no `None` changes and no validators. It compares each type as
-recorded, so an unchanged field that the older IR records as `Auto`, `Text`,
-`Status` or `Identifier` reports a breaking `field_type_changed`. The Avro verdict
+no table names, no `None` changes and no validators. For a union in a collection,
+it compares only `content_type`. It compares each type as recorded, so an unchanged
+field that the older IR records as `Auto`, `Text`, `Status` or `Identifier` reports a breaking `field_type_changed`. The Avro verdict
 still counts each field whose `null` branch, or that of its items or values, differs
 between the two generated schemas.
 Pass the older IR as the left one.
@@ -454,11 +460,14 @@ two different verdicts: the report calls it breaking, and the Avro verdict is
 
 A `List`, `Set` or `Dict` field that keeps its collection type is compared on
 its value type, which the IR records as `content_type`. A collection of value
-objects is compared the same way. The check reports a breaking
-change when that name differs. Adding or changing a value type means rows
-stored before the change can fail to load. Removing one means a reader still on
-the old code can reject rows written after it. Either way, old and new code no
-longer accept the same rows.
+objects is compared the same way. A field whose items or values hold more than
+one type is compared on every type, which the IR records as `content_types`. The
+check reports a breaking change when `content_type` or the set of types differs.
+Typing an untyped field, or changing its value type, means rows stored before the
+change can fail to load. Removing the value type means a reader still on the old
+code can reject rows written after it. For a union, dropping a type means stored
+rows can fail to load, and adding one means the old code can reject new rows. In
+each case, old and new code no longer accept the same rows.
 
 | From | To | Classification |
 |------|----|----------------|
@@ -466,16 +475,22 @@ longer accept the same rows.
 | `dict[str, TierPrice]` | `dict[str, Band]` | **Breaking** (`field_type_changed`) |
 | `dict[str, TierPrice]` | `dict[str, Any]` | **Breaking** (`field_type_changed`) |
 | `list[str]` | `list[int]` | **Breaking** (`field_type_changed`) |
+| <code>dict[str, int &#124; str]</code> | `dict[str, int]` | **Breaking** (`field_type_changed`) |
+| <code>dict[str, int &#124; str]</code> | <code>dict[str, str &#124; int]</code> | **Breaking** (`field_type_changed`) |
 
-The message names both value types: "Field 'tier_prices' value type changed
-from 'Any' to 'TierPrice'". When a
-field renamed with `renamed_from` also changes its value type, the check
-reports `field_type_changed`. On a [saved element](#stored-names), the report
-also holds the entry for the rename. On any other element, `field_type_changed`
+A reordered union breaks because the Avro and Protobuf schemas write only
+`content_type`, which names the first type in the annotation.
+
+The message names the value types on each side: "Field 'tier_prices' value type
+changed from 'Any' to 'TierPrice'". For a union, it names the first type in the
+annotation and then the others in sorted order: "Field 'tiers' value type changed
+from 'Integer | String' to 'Integer'". When a field renamed with `renamed_from`
+also changes its value type, the check reports `field_type_changed`. On a
+[saved element](#stored-names), the report also holds the entry for the rename. On any other element, `field_type_changed`
 replaces `field_renamed`.
 
-The check compares only the value type's name, so a change that keeps the name
-is not reported. These changes give no entry:
+The check compares only the names of the value types. A change that keeps the same
+names and the same first type is not reported. These changes give no entry:
 
 - A value object swapped for another value object with the same class name
   from a different module.

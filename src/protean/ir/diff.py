@@ -99,18 +99,19 @@ class _VersionRules:
         """Return *left* in the form the right IR would record it in.
 
         Two IRs on the same side of ``STORED_FORM_VERSION`` compare as they
-        are. Otherwise a nullability key takes the value *right* has, so it
-        compares equal. An older *left* gets its ``type`` as stored, its own
-        ``nullable`` when its entry shows whether it accepts ``None``. When the
-        left domain's identity settings give UUID text, an older ``Auto``
-        identifier with no length, ``increment`` or default also gets the length
-        of that text if *right* records it.
+        are. Otherwise a nullability key and ``content_types`` take the value
+        *right* has, so each compares equal. An older *left* gets its ``type`` as
+        stored, its own ``nullable`` when its entry shows whether it accepts
+        ``None``. When the left domain's identity settings give UUID text, an
+        older ``Auto`` identifier with no length, ``increment`` or default also
+        gets the length of that text if *right* records it.
         """
         if self.left_records_stored_form == self.right_records_stored_form:
             return left
         read = dict(left)
         _copy_key(right, read, "nullable")
         _copy_key(right, read, "content_nullable")
+        _copy_key(right, read, "content_types")
         if self.left_records_stored_form:
             return read
         read["type"] = self._stored_form_type(left)
@@ -3283,13 +3284,22 @@ def _field_change_kind(left: dict[str, Any], right: dict[str, Any]) -> str | Non
     if _shape_type(left) != _shape_type(right):
         return "type"
     # A reader still on the old value type can reject rows written under the
-    # new one, so every content_type difference breaks, widening included.
-    if left.get("content_type") != right.get("content_type"):
+    # new one, so every value type difference breaks, widening included. The
+    # Avro and Protobuf schemas write only ``content_type``, so a reordered
+    # union, which holds the same set of types, breaks too.
+    if left.get("content_type") != right.get("content_type") or (
+        _value_types(left) != _value_types(right)
+    ):
         return "content_type"
     shape = _classify_decimal_shape(left, right)
     if shape is None:
         return _classify_nullability(left, right)
     return "decimal_widened" if shape == "widened" else "decimal_breaking"
+
+
+def _value_types(field: dict[str, Any]) -> set[Any]:
+    """Return every type the field's items or values can hold, or ``{None}`` when it records none."""
+    return set(field.get("content_types") or [field.get("content_type")])
 
 
 _NULLABILITY_KEYS = ("nullable", "content_nullable")
@@ -3380,15 +3390,19 @@ def _decimal_shape_delta(left: dict[str, Any], right: dict[str, Any]) -> str:
 
 
 def _content_type_delta(left: dict[str, Any], right: dict[str, Any]) -> str:
-    """Describe how ``content_type`` differs: ``from 'unset' to 'TierPrice'``."""
+    """Describe how the value types differ: ``from 'Integer | String' to 'Integer'``.
 
-    def shown(value: Any) -> str:
-        return "unset" if value is None else str(value)
+    Each side names its ``content_type`` first and its other types in sorted
+    order. A side with no ``content_type`` reads ``unset``.
+    """
 
-    return (
-        f"from '{shown(left.get('content_type'))}' "
-        f"to '{shown(right.get('content_type'))}'"
-    )
+    def shown(field: dict[str, Any]) -> str:
+        first = field.get("content_type")
+        if first is None:
+            return "unset"
+        return " | ".join([first, *sorted(_value_types(field) - {first})])
+
+    return f"from '{shown(left)}' to '{shown(right)}'"
 
 
 def _precision_widened_change(
