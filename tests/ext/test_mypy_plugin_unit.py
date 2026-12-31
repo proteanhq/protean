@@ -10,13 +10,11 @@ from mypy.nodes import SymbolTable
 
 from protean.ext import mypy_plugin
 from protean.ext.mypy_plugin import (
+    _BASE_KINDS,
     _REEXPORT_MAP,
-    DECORATOR_BASE_CLASS_MAP,
     FIELD_TYPE_MAP,
     ProteanPlugin,
     _custom_field_hook,
-    _extract_decorator_name,
-    _extract_decorator_name_from_expr,
     _field_factory_hook,
     _get_kwarg_bool,
     _has_default,
@@ -183,174 +181,40 @@ class TestHasDefault:
         assert _has_default(self._ctx("required", NameExpr("True"))) is False
 
 
-class TestExtractDecoratorName:
-    def test_all_15_decorators_canonical_prefix(self):
-        for name in DECORATOR_BASE_CLASS_MAP:
-            fullname = f"protean.domain.Domain.{name}"
-            assert _extract_decorator_name(fullname) == name
+class TestBaseKinds:
+    def test_each_name_is_an_exported_base(self):
+        """A stale name turns the plugin off for that kind and raises no error."""
+        import protean
 
-    def test_all_15_decorators_init_prefix(self):
-        for name in DECORATOR_BASE_CLASS_MAP:
-            fullname = f"protean.domain.__init__.Domain.{name}"
-            assert _extract_decorator_name(fullname) == name
-
-    def test_unknown_method_returns_none(self):
-        assert _extract_decorator_name("protean.domain.Domain.unknown_method") is None
-
-    def test_unknown_prefix_returns_none(self):
-        assert _extract_decorator_name("other.module.Domain.aggregate") is None
-
-    def test_empty_string_returns_none(self):
-        assert _extract_decorator_name("") is None
-
-    def test_partial_prefix_returns_none(self):
-        assert _extract_decorator_name("protean.domain.Domain") is None
-
-
-class TestExtractDecoratorNameFromExpr:
-    def test_member_expr_known_decorator(self):
-        from mypy.nodes import MemberExpr, NameExpr
-
-        receiver = NameExpr("domain")
-        expr = MemberExpr(receiver, "aggregate")
-        assert _extract_decorator_name_from_expr(expr) == "aggregate"
-
-    def test_call_expr_wrapping_member_expr(self):
-        from mypy.nodes import CallExpr, MemberExpr, NameExpr
-
-        receiver = NameExpr("domain")
-        member = MemberExpr(receiver, "aggregate")
-        call = CallExpr(member, [], [], [])
-        assert _extract_decorator_name_from_expr(call) == "aggregate"
-
-    def test_unknown_method_name_returns_none(self):
-        from mypy.nodes import MemberExpr, NameExpr
-
-        receiver = NameExpr("domain")
-        expr = MemberExpr(receiver, "not_a_decorator")
-        assert _extract_decorator_name_from_expr(expr) is None
-
-    def test_name_expr_returns_none(self):
-        from mypy.nodes import NameExpr
-
-        expr = NameExpr("aggregate")
-        assert _extract_decorator_name_from_expr(expr) is None
-
-    def test_all_15_decorators_via_member_expr(self):
-        from mypy.nodes import MemberExpr, NameExpr
-
-        for name in DECORATOR_BASE_CLASS_MAP:
-            receiver = NameExpr("domain")
-            expr = MemberExpr(receiver, name)
-            assert _extract_decorator_name_from_expr(expr) == name
-
-
-class TestDecoratorBaseClassMap:
-    def test_has_18_entries(self):
-        assert len(DECORATOR_BASE_CLASS_MAP) == 18
-
-    def test_all_expected_decorators_present(self):
-        expected = {
-            "aggregate",
-            "entity",
-            "value_object",
-            "command",
-            "event",
-            "domain_service",
-            "command_handler",
-            "event_handler",
-            "application_service",
-            "subscriber",
-            "projection",
-            "projector",
-            "query",
-            "query_handler",
-            "upcaster",
-            "process_manager",
-            "repository",
-            "database_model",
+        exported = {
+            f"{cls.__module__}.{cls.__qualname__}"
+            for cls in vars(protean).values()
+            if isinstance(cls, type) and hasattr(cls, "element_type")
         }
-        assert set(DECORATOR_BASE_CLASS_MAP.keys()) == expected
+        assert len(exported) == 19
+        assert set(_BASE_KINDS) == exported
 
-    def test_base_class_fqns_follow_naming_convention(self):
-        for fqn in DECORATOR_BASE_CLASS_MAP.values():
-            assert fqn.startswith("protean.core."), (
-                f"{fqn} doesn't start with protean.core."
-            )
-            assert ".Base" in fqn, f"{fqn} doesn't contain '.Base'"
-
-    def test_aggregate_maps_correctly(self):
-        assert (
-            DECORATOR_BASE_CLASS_MAP["aggregate"]
-            == "protean.core.aggregate.BaseAggregate"
-        )
-
-    def test_entity_maps_correctly(self):
-        assert DECORATOR_BASE_CLASS_MAP["entity"] == "protean.core.entity.BaseEntity"
+    def test_pydantic_bases_are_known_bases(self):
+        assert mypy_plugin._PYDANTIC_BASE_FQNS
+        assert set(_BASE_KINDS) >= mypy_plugin._PYDANTIC_BASE_FQNS
 
 
-class TestGetClassDecoratorHook:
-    def _make_plugin(self):
+class TestCustomizeClassMroCallback:
+    def test_class_without_a_protean_base_is_left_as_it_is(self):
+        from mypy.nodes import TypeInfo
         from mypy.options import Options
 
-        options = Options()
-        return ProteanPlugin(options)
+        ctx = _class_ctx("class Order(Mixin, abstract=True):")
+        ctx.cls.info = TypeInfo(SymbolTable(), ctx.cls, "shop")
+        ctx.cls.info.mro = [ctx.cls.info]
+        body = list(ctx.cls.defs.body)
 
-    def test_known_decorator_returns_hook(self):
-        plugin = self._make_plugin()
-        hook = plugin.get_class_decorator_hook("protean.domain.Domain.aggregate")
+        hook = ProteanPlugin(Options()).get_customize_class_mro_hook("shop.Order")
         assert hook is not None
-        assert callable(hook)
+        hook(ctx)
 
-    def test_all_15_decorators_return_hooks(self):
-        plugin = self._make_plugin()
-        for name in DECORATOR_BASE_CLASS_MAP:
-            hook = plugin.get_class_decorator_hook(f"protean.domain.Domain.{name}")
-            assert hook is not None, f"No hook returned for {name}"
-
-    def test_unknown_fullname_returns_none(self):
-        plugin = self._make_plugin()
-        hook = plugin.get_class_decorator_hook("unknown.module.SomeClass")
-        assert hook is None
-
-    def test_get_customize_class_mro_hook_returns_callback(self):
-        plugin = self._make_plugin()
-        hook = plugin.get_customize_class_mro_hook("any.class.Name")
-        assert hook is not None
-        assert callable(hook)
-
-
-class TestIsSubclass:
-    def test_is_subclass_when_present(self):
-        from protean.ext.mypy_plugin import _is_subclass
-
-        info = MagicMock()
-        base_info = MagicMock()
-        base_info.fullname = "protean.core.aggregate.BaseAggregate"
-        mro_entry = MagicMock()
-        mro_entry.fullname = "protean.core.aggregate.BaseAggregate"
-        info.mro = [mro_entry]
-        assert _is_subclass(info, base_info) is True
-
-    def test_is_subclass_when_absent(self):
-        from protean.ext.mypy_plugin import _is_subclass
-
-        info = MagicMock()
-        base_info = MagicMock()
-        base_info.fullname = "protean.core.aggregate.BaseAggregate"
-        mro_entry = MagicMock()
-        mro_entry.fullname = "builtins.object"
-        info.mro = [mro_entry]
-        assert _is_subclass(info, base_info) is False
-
-    def test_is_subclass_empty_mro(self):
-        from protean.ext.mypy_plugin import _is_subclass
-
-        info = MagicMock()
-        base_info = MagicMock()
-        base_info.fullname = "protean.core.aggregate.BaseAggregate"
-        info.mro = []
-        assert _is_subclass(info, base_info) is False
+        assert not ctx.cls.info.names
+        assert ctx.cls.defs.body == body
 
 
 class TestMakeSymbolTableNode:
@@ -366,7 +230,7 @@ class TestMakeSymbolTableNode:
 
 
 class TestMaybeInjectAutoId:
-    def test_skips_non_auto_id_decorators(self):
+    def test_skips_kinds_without_an_added_id(self):
         from protean.ext.mypy_plugin import _maybe_inject_auto_id
 
         ctx = MagicMock()
@@ -466,46 +330,6 @@ class TestMaybeInjectAutoId:
             _maybe_inject_auto_id(ctx, info, "projection")
             assert "id" in info.names
             MockVar.assert_called_once()
-
-
-class TestInjectBaseClass:
-    def test_returns_when_base_sym_is_none(self):
-        from protean.ext.mypy_plugin import _inject_base_class
-
-        ctx = MagicMock()
-        ctx.api.lookup_fully_qualified_or_none.return_value = None
-        ctx.cls.info = MagicMock()
-        _inject_base_class(ctx, "protean.core.aggregate.BaseAggregate", "aggregate")
-
-    def test_returns_when_base_sym_node_not_typeinfo(self):
-        from protean.ext.mypy_plugin import _inject_base_class
-
-        ctx = MagicMock()
-        base_sym = MagicMock()
-        base_sym.node = "not a TypeInfo"
-        ctx.api.lookup_fully_qualified_or_none.return_value = base_sym
-        ctx.cls.info = MagicMock()
-        _inject_base_class(ctx, "protean.core.aggregate.BaseAggregate", "aggregate")
-
-
-class TestCustomizeClassMroCallback:
-    def test_no_decorators_does_nothing(self):
-        from protean.ext.mypy_plugin import _customize_class_mro_callback
-
-        ctx = MagicMock()
-        ctx.cls.decorators = []
-        _customize_class_mro_callback(ctx)
-
-    def test_non_matching_decorator_does_nothing(self):
-        from mypy.nodes import NameExpr
-
-        from protean.ext.mypy_plugin import _customize_class_mro_callback
-
-        ctx = MagicMock()
-        # The callback matches only a ``MemberExpr`` such as ``domain.aggregate``.
-        ctx.cls.decorators = [NameExpr("some_decorator")]
-        _customize_class_mro_callback(ctx)
-        ctx.api.lookup_fully_qualified_or_none.assert_not_called()
 
 
 class TestCustomFieldHook:
@@ -759,7 +583,7 @@ class TestParentInit:
         from mypy.nodes import ARG_NAMED_OPT, ARG_POS
 
         base = self._entry(
-            "protean.core.aggregate.BaseAggregate",
+            "protean.core.aggregate.Aggregate",
             self._init([ARG_POS, ARG_NAMED_OPT], ["self", "internal"]),
         )
         assert self._nearest(base) is None
@@ -803,7 +627,7 @@ class TestParentInit:
             "app.Handmade", self._init([ARG_POS, ARG_NAMED_OPT], ["self", "left"])
         )
         base = self._entry(
-            "protean.core.aggregate.BaseAggregate",
+            "protean.core.aggregate.Aggregate",
             self._init([ARG_POS, ARG_NAMED_OPT], ["self", "internal"]),
             synthesized=True,
         )
@@ -991,7 +815,7 @@ class TestCheckClassKeywords:
     def _ctx(
         self,
         source: str,
-        base: str = "protean.core.aggregate.BaseAggregate",
+        base: str = "protean.core.aggregate.Aggregate",
         metaclass: str = "pydantic._internal._model_construction.ModelMetaclass",
     ) -> MagicMock:
         from mypy.errors import Errors
@@ -1181,39 +1005,6 @@ class TestClassFormSkipsAutoId:
         assert not _class_form_skips_auto_id(self._ctx("class B(Aggregate):"))
 
 
-class TestDecoratorSkipsAutoId:
-    """Which decorator calls turn off the automatic ``id``."""
-
-    def test_abstract_projection(self):
-        from protean.ext.mypy_plugin import _decorator_skips_auto_id
-
-        assert _decorator_skips_auto_id(
-            _class_ctx("@domain.projection(abstract=True)\nclass B:")
-        )
-
-    def test_auto_add_id_field_false(self):
-        from protean.ext.mypy_plugin import _decorator_skips_auto_id
-
-        assert _decorator_skips_auto_id(
-            _class_ctx("@domain.aggregate(auto_add_id_field=False)\nclass B:")
-        )
-
-    def test_decorators_that_keep_the_id(self):
-        from protean.ext.mypy_plugin import _decorator_skips_auto_id
-
-        assert not _decorator_skips_auto_id(
-            _class_ctx("@domain.aggregate(abstract=True)\nclass B:")
-        )
-        assert not _decorator_skips_auto_id(_class_ctx("@domain.projection\nclass B:"))
-
-    def test_a_call_that_is_not_a_protean_decorator_is_skipped(self):
-        from protean.ext.mypy_plugin import _decorator_skips_auto_id
-
-        assert not _decorator_skips_auto_id(
-            _class_ctx("@dataclass(abstract=True)\nclass B:")
-        )
-
-
 class TestBodyAnnotatesIdentifier:
     """How the plugin finds ``identifier=True`` on an annotation-only field."""
 
@@ -1265,7 +1056,7 @@ class TestBodyAnnotatesIdentifier:
         info = ctx.cls.info
 
         _maybe_inject_auto_id(ctx, info, "aggregate")
-        _synthesize_init(ctx, "aggregate")
+        _synthesize_init(ctx, "aggregate", add_id=True)
 
         assert info.names["id"].node.type == str_type
         keywords = dict(_init_keywords(info.names["__init__"]))

@@ -53,7 +53,7 @@ reveal_type(view.find_by(name="x"))  # R: ProductCard
 
 TransferPoints(Account(account_id="a"), Account(account_id="b"))
 
-# An event is a BaseEvent, so it can go where the framework asks for one.
+# An event extends ``Event``, so it can go where the framework asks for one.
 event: Event = OrderCreated(order_id="o1")
 
 

@@ -1,4 +1,4 @@
-"""Fixtures are grouped into two mypy runs, one for field tests and one for decorator tests.
+"""Fixtures are grouped into two mypy runs, one for field tests and one for class form tests.
 
 ``@lru_cache`` caches each run, so mypy starts cold at most twice.
 """
@@ -20,7 +20,7 @@ _TEST_CONFIG = Path(__file__).parent / "mypy_plugin_test_config.ini"
 _REPO_ROOT = Path(__file__).parents[2]
 
 # An explicit --config-file stops mypy_api from reading the project's
-# [tool.mypy]. These tests check reveal_type output and base injection on
+# [tool.mypy]. These tests check reveal_type output and errors on
 # minimal fixtures, so these runs leave out the project's `strict = true` and
 # `warn_unused_ignores`.
 _MYPY_FLAGS = [
@@ -45,19 +45,6 @@ _FIELD_FIXTURE_FILES = [
     "field_function.py",
     "auto_function.py",
 ]
-
-_DECORATOR_FIXTURE_FILES = [
-    "decorator_aggregate.py",
-    "decorator_entity.py",
-    "decorator_projection.py",
-    "decorator_command.py",
-    "decorator_event.py",
-    "decorator_value_object.py",
-    "decorator_cross_usage.py",
-    "decorator_non_domain.py",
-]
-
-_FIXTURE_FILES = _FIELD_FIXTURE_FILES + _DECORATOR_FIXTURE_FILES
 
 
 def _run_mypy_on(fixture_files: list[str]) -> dict[str, tuple[list[str], list[str]]]:
@@ -88,17 +75,8 @@ def _run_mypy_fields() -> dict[str, tuple[list[str], list[str]]]:
     return _run_mypy_on(_FIELD_FIXTURE_FILES)
 
 
-@lru_cache(maxsize=1)
-def _run_mypy_decorators() -> dict[str, tuple[list[str], list[str]]]:
-    return _run_mypy_on(_DECORATOR_FIXTURE_FILES)
-
-
 def _get_field_results(fixture: str) -> tuple[list[str], list[str]]:
     return _run_mypy_fields()[fixture]
-
-
-def _get_decorator_results(fixture: str) -> tuple[list[str], list[str]]:
-    return _run_mypy_decorators()[fixture]
 
 
 def _extract_revealed_types(notes: list[str]) -> list[str]:
@@ -281,156 +259,12 @@ class TestAutoFunction:
         assert not errors
 
 
-class TestDecoratorAggregate:
-    """@domain.aggregate injects BaseAggregate methods and auto-id."""
-
-    def test_revealed_types(self) -> None:
-        notes, _errors = _get_decorator_results("decorator_aggregate.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "str",  # customer.id (auto-injected)
-            "str",  # customer.name
-            "def () -> dict[str, Any]",  # customer.to_dict
-            "str",  # Named.id (abstract, still added)
-            "Any",  # account.id (BaseAggregate's, since number is the identifier)
-        ]
-
-    def test_only_error_is_the_id_keyword_on_an_aggregate_with_an_identifier(
-        self,
-    ) -> None:
-        _notes, errors = _get_decorator_results("decorator_aggregate.py")
-        # The fixture reads ``raise_`` and ``_events``, which only the injected
-        # base classes define.
-        assert len(errors) == 1, errors
-        assert 'Unexpected keyword argument "id" for "Account"' in errors[0]
-
-
-class TestDecoratorEntity:
-    """@domain.entity injects BaseEntity methods and auto-id."""
-
-    def test_revealed_types(self) -> None:
-        notes, _errors = _get_decorator_results("decorator_entity.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "str",  # addr.id (auto-injected)
-            "def () -> dict[str, Any]",  # addr.to_dict
-            "str",  # Located.id (abstract, still added)
-            "Any",  # parcel.id (BaseEntity's, since barcode is the identifier)
-        ]
-
-    def test_only_error_is_the_id_keyword_on_an_entity_with_an_identifier(
-        self,
-    ) -> None:
-        _notes, errors = _get_decorator_results("decorator_entity.py")
-        assert len(errors) == 1, errors
-        assert 'Unexpected keyword argument "id" for "Parcel"' in errors[0]
-
-
-class TestDecoratorProjection:
-    """@domain.projection adds ``id`` only to a concrete projection that declares no identifier."""
-
-    def test_revealed_types(self) -> None:
-        notes, _errors = _get_decorator_results("decorator_projection.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "str",  # summary.id (added)
-            "Any",  # book.id (BaseProjection's, since isbn is the identifier)
-            "Any",  # Base.id (BaseProjection's, since Base is abstract)
-            "Any",  # shelf.id (BaseProjection's, since code is the identifier)
-        ]
-
-    def test_only_errors_are_the_id_keyword_on_projections_with_an_identifier(
-        self,
-    ) -> None:
-        _notes, errors = _get_decorator_results("decorator_projection.py")
-        assert len(errors) == 2, errors
-        assert 'Unexpected keyword argument "id" for "Book"' in errors[0]
-        assert 'Unexpected keyword argument "id" for "Shelf"' in errors[1]
-
-
-class TestDecoratorCommand:
-    """@domain.command injects BaseCommand methods."""
-
-    def test_revealed_types(self) -> None:
-        notes, _errors = _get_decorator_results("decorator_command.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "def () -> dict[str, Any]",  # cmd.to_dict
-        ]
-
-    def test_no_attribute_errors(self) -> None:
-        _notes, errors = _get_decorator_results("decorator_command.py")
-        assert not errors
-
-
-class TestDecoratorEvent:
-    """@domain.event injects BaseEvent methods."""
-
-    def test_revealed_types(self) -> None:
-        notes, _errors = _get_decorator_results("decorator_event.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "def () -> dict[str, Any]",  # evt.to_dict
-        ]
-
-    def test_no_attribute_errors(self) -> None:
-        _notes, errors = _get_decorator_results("decorator_event.py")
-        assert not errors
-
-
-class TestDecoratorValueObject:
-    """@domain.value_object injects BaseValueObject methods."""
-
-    def test_revealed_types(self) -> None:
-        notes, _errors = _get_decorator_results("decorator_value_object.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "def () -> dict[str, Any]",  # money.to_dict
-        ]
-
-    def test_no_attribute_errors(self) -> None:
-        _notes, errors = _get_decorator_results("decorator_value_object.py")
-        assert not errors
-
-
-class TestDecoratorCrossUsage:
-    """Cross-type usage: decorator with parens, explicit inheritance."""
-
-    def test_revealed_types(self) -> None:
-        notes, _errors = _get_decorator_results("decorator_cross_usage.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "str",  # order.id (with parens)
-            "def () -> dict[str, Any]",  # order.to_dict
-            "def () -> dict[str, Any]",  # product.to_dict
-        ]
-
-    def test_no_attribute_errors(self) -> None:
-        _notes, errors = _get_decorator_results("decorator_cross_usage.py")
-        assert not errors
-
-
-class TestDecoratorNonDomain:
-    """The fixture decorates a class with ``aggregate()`` on an object that is not a ``Domain``."""
-
-    def test_no_base_injection_for_non_domain(self) -> None:
-        notes, _errors = _get_decorator_results("decorator_non_domain.py")
-        types = _extract_revealed_types(notes)
-        # ``str`` is the revealed type of ``obj.name``.
-        assert "str" in types
-
-    def test_no_attribute_errors_for_non_domain(self) -> None:
-        _notes, errors = _get_decorator_results("decorator_non_domain.py")
-        # The fixture reads no injected method, so mypy reports no attribute error.
-        assert not errors
-
-
 class TestMypyDebugPrints:
     def test_debug_output_on_stderr(self) -> None:
         import os
         import subprocess
 
-        fixture = str(FIXTURES_DIR / "decorator_aggregate.py")
+        fixture = str(FIXTURES_DIR / "class_fields.py")
         env = {**os.environ, "PROTEAN_MYPY_DEBUG": "1"}
         result = subprocess.run(
             ["mypy", *_MYPY_FLAGS, fixture],
@@ -442,8 +276,8 @@ class TestMypyDebugPrints:
         # The plugin prints one debug line to stderr for each field factory call.
         assert "[protean-mypy-debug]" in result.stderr
         assert (
-            "[protean-mypy-debug]   name: callee=NameExpr, "
-            "fullname=protean.fields.simple.String"
+            "[protean-mypy-debug]   quantity: callee=NameExpr, "
+            "fullname=protean.fields.simple.Integer"
         ) in result.stderr
 
 
@@ -451,6 +285,7 @@ _CLASS_KEYWORD_FIXTURE_FILES = [
     "class_keywords_valid.py",
     "class_keywords_wrong.py",
     "class_keywords_init.py",
+    "class_form_elements.py",
     "init_false_fields.py",
     "init_false_user_field.py",
     "annotation_only_identifier.py",
@@ -542,7 +377,7 @@ class TestClassKeywordsWrongName:
         errors = _keyword_errors_on("class_keywords_wrong.py", "class StoredItem(")
         assert len(errors) == 1
         assert 'Unexpected keyword argument "database"' in errors[0]
-        assert '"__init_subclass__" of "BaseEntity"' in errors[0]
+        assert '"__init_subclass__" of "Entity"' in errors[0]
 
 
 class TestClassKeywordsWrongType:
@@ -575,7 +410,7 @@ class TestClassKeywordsThroughOtherBases:
         errors = _keyword_errors_on("class_keywords_wrong.py", "class Tagged(")
         assert len(errors) == 1
         assert 'Unexpected keyword argument "stream_categroy"' in errors[0]
-        assert '"__init_subclass__" of "BaseAggregate"' in errors[0]
+        assert '"__init_subclass__" of "Aggregate"' in errors[0]
 
     def test_plain_class_kind_keeps_mypys_own_single_error(self) -> None:
         fixture = "class_keywords_wrong.py"
@@ -681,6 +516,92 @@ class TestClassFormInit:
         )
 
 
+class TestClassFormElements:
+    """Each kind built from keywords gets the members of its base and typed fields."""
+
+    def test_revealed_types(self) -> None:
+        notes, _errors = _run_mypy_class_keywords()["class_form_elements.py"]
+        assert _extract_revealed_types(notes) == [
+            "str",  # customer.id (added)
+            "def () -> dict[str, Any]",  # customer.to_dict
+            "Any",  # account.id (number is the identifier)
+            "str",  # address.id (added)
+            "Any",  # parcel.id (barcode is the identifier)
+            "str",  # summary.id (added)
+            "Any",  # book.id (isbn is the identifier)
+            "Any",  # Listing.id (abstract)
+            "def () -> dict[str, Any]",  # command.to_dict
+            "def () -> dict[str, Any]",  # event.to_dict
+            "def () -> dict[str, Any]",  # money.to_dict
+        ]
+
+    @pytest.mark.parametrize(
+        ("call", "keyword", "name"),
+        [
+            ('Customer(nme="Ada")', "nme", "Customer"),
+            ('Account(number="1", id="extra")', "id", "Account"),
+            ('Address(stret="Main")', "stret", "Address"),
+            ('Parcel(barcode="1", id="extra")', "id", "Parcel"),
+            ('Summary(nme="Ada")', "nme", "Summary"),
+            ('Book(isbn="1", id="extra")', "id", "Book"),
+            ('PlaceOrder(nte="a")', "nte", "PlaceOrder"),
+            ('OrderPlaced(nte="a")', "nte", "OrderPlaced"),
+            ("Money(amont=1)", "amont", "Money"),
+            ('FindOrder(nte="a")', "nte", "FindOrder"),
+        ],
+    )
+    def test_unknown_constructor_argument_is_reported(
+        self, call: str, keyword: str, name: str
+    ) -> None:
+        errors = _errors_on("class_form_elements.py", call)
+        assert len(errors) == 1, errors
+        assert f'Unexpected keyword argument "{keyword}" for "{name}"' in errors[0]
+        assert errors[0].endswith("[call-arg]")
+
+    def test_no_other_line_is_reported(self) -> None:
+        _notes, errors = _run_mypy_class_keywords()["class_form_elements.py"]
+        assert len(errors) == 10, errors
+
+
+_KINDS = [
+    "Aggregate",
+    "ApplicationService",
+    "Command",
+    "CommandHandler",
+    "DatabaseModel",
+    "DomainService",
+    "Entity",
+    "Event",
+    "EventHandler",
+    "EventSourcedRepository",
+    "ProcessManager",
+    "Projection",
+    "Projector",
+    "Query",
+    "QueryHandler",
+    "Repository",
+    "Subscriber",
+    "Upcaster",
+    "ValueObject",
+]
+
+
+def test_plugin_recognizes_every_kind(tmp_path: Path) -> None:
+    """Mypy accepts ``note: String()`` only in a class with a base the plugin knows."""
+    lines = [f"from protean import {', '.join(_KINDS)}"]
+    lines.append("from protean.fields import String")
+    for base in [*_KINDS, "object"]:
+        lines += [f"class My{base}({base}):", "    note: String()"]
+    module = tmp_path / "kinds.py"
+    module.write_text("\n".join(lines) + "\n")
+
+    stdout, _stderr, _status = mypy_api.run([*_MYPY_FLAGS, str(module)])
+
+    rejected = [line for line in stdout.splitlines() if "[valid-type]" in line]
+    assert len(rejected) == 1, stdout
+    assert f"kinds.py:{len(lines)}:" in rejected[0]
+
+
 _ANNOTATION_ONLY = "annotation_only_identifier.py"
 
 
@@ -694,27 +615,19 @@ class TestAnnotationOnlyIdentifier:
     """``pid: Identifier(identifier=True)`` stops the added ``id``, as the assigned form does."""
 
     _CLASSES = [
-        f"{form}{factory}{element}"
-        for form in ("Dec", "Sub")
+        f"Sub{factory}{element}"
         for factory in ("Identifier", "Auto")
         for element in ("Aggregate", "Entity", "Projection")
     ] + [
         "SubLocalAggregate",
         "SubUnderscored",
-        "DecSubUnderscored",
         "SubAssignedIdentifier",
         "SubPlainDefault",
-        "DecConflict",
     ]
     _NO_IDENTIFIER_CLASSES = [
-        "DecPlain",
-        "DecNotIdentifier",
         "SubPlain",
         "SubNotIdentifier",
-        "DecUnderscored",
-        "DecUnderscoredAssigned",
         "SubConflict",
-        "DecSubConflict",
         "SubModuleConflict",
     ]
 
@@ -836,7 +749,6 @@ _INIT_FALSE = "init_false_fields.py"
 # mypy names.
 _INIT_FALSE_PASSING_CALLS = {
     "# class form passes": ("Order", "status"),
-    "# decorator form passes": ("Invoice", "status"),
     "# subclass passes": ("Shipment", "status"),
     "# redeclared passes": ("Redeclared", "name"),
     "# grandchild passes": ("Extended", "name"),
@@ -873,7 +785,6 @@ class TestInitFalseFields:
         "marker",
         [
             "# class form omits",
-            "# decorator form omits",
             "# subclass omits",
             "# kept keywords",
             "# class binding keeps",
@@ -898,7 +809,7 @@ class TestInitFalseFields:
             for number, line in enumerate(lines, 1)
             if "init=False, transitions=" in line
         ]
-        assert len(declarations) == 2
+        assert len(declarations) == 1
         _notes, errors = _run_mypy_class_keywords()[_INIT_FALSE]
         assert [e for e in errors if int(e.split(":")[1]) in declarations] == []
 
@@ -1023,5 +934,5 @@ class TestInitFalseFieldsPyright:
             for number, line in enumerate(lines, 1)
             if "init=False, transitions=" in line
         }
-        assert len(declarations) == 2
+        assert len(declarations) == 1
         assert [n for n, _ in _pyright_init_false_errors() if n in declarations] == []
