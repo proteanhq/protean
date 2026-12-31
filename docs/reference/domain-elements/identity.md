@@ -111,9 +111,16 @@ A repository's `get()` converts its argument as the constructor does. Under
 or its digit text. Any other value except `None` raises `ValidationError` under
 both types.
 
-Under `integer`, an exact, `in` or comparison filter on `id` matches digit text
-and the `int` alike. So does a filter on the link that a `Reference` adds for
-that `id`.
+Under `integer`, these lookups convert digit text to an `int` in a filter on `id`,
+or on the link that a `Reference` adds for that `id`:
+
+| Lookup | What it converts |
+|---|---|
+| `exact`, `gt`, `gte`, `lt`, `lte` | The value. |
+| `in`, `any`, `overlap` | Each value in the list. |
+
+Every other lookup passes the text to the provider unchanged. A SQL provider
+raises an error for `any` and `overlap` on these fields.
 
 Under `uuid`, compare the identity with a `uuid.UUID`, or compare `str(obj.id)`
 with text. Under `integer`, compare it with an `int`.

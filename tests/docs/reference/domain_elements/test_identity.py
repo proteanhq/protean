@@ -1,17 +1,19 @@
 """Each test checks one table of the identity reference page."""
 
+import re
 import uuid
 
 import pytest
 
 from protean import Aggregate, Domain, Event, fields
+from protean.adapters.database.memory import MemoryDatabase
 from protean.exceptions import (
     ConfigurationError,
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import auto, field
-from tests.docs.support import load_example
+from protean.fields import Reference, auto, field
+from tests.docs.support import DOCS, load_example
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -20,6 +22,10 @@ TEXT = "9cf4ddc4-2919-4021-bd1a-c8083b5fdda7"
 
 class Person(Aggregate):
     name: str | None = field(max_length=50, default=None)
+
+
+class Visit(Aggregate):
+    person = Reference(Person)
 
 
 class AutoStr(Aggregate):
@@ -171,6 +177,80 @@ def test_get_accepts_an_int_or_its_digit_text(make_domain):
             repo.get("user-1")
 
     assert set(exc.value.messages) == {"id"}
+
+
+# The ids that each lookup matches among 7, 42 and 50, when the filter value is
+# the text "042". Without the conversion, the lookup misses or raises.
+CONVERTING_LOOKUPS = {
+    "exact": [42],
+    "gt": [50],
+    "gte": [42, 50],
+    "lt": [7],
+    "lte": [7, 42],
+    "in": [42],
+    "any": [42],
+    "overlap": [42],
+}
+LIST_LOOKUPS = ("in", "any", "overlap")
+
+# These lookups match text, and `isnull` takes a flag.
+OTHER_LOOKUPS = {
+    "iexact",
+    "contains",
+    "icontains",
+    "startswith",
+    "endswith",
+    "isnull",
+}
+
+
+@pytest.fixture
+def visits(make_domain):
+    domain = make_domain("integer", Person, Visit)
+    with domain.domain_context():
+        repo = domain.repository_for(Visit)
+        for number in (7, 42, 50):
+            repo.add(Visit(id=number, person_id=number))
+        yield repo.query
+
+
+def test_every_registered_lookup_is_sorted_into_one_group():
+    assert not OTHER_LOOKUPS & set(CONVERTING_LOOKUPS)
+    assert OTHER_LOOKUPS | set(CONVERTING_LOOKUPS) == set(MemoryDatabase.get_lookups())
+
+
+def test_the_page_lists_the_lookups_that_convert_digit_text():
+    page = (DOCS / "reference/domain-elements/identity.md").read_text(encoding="utf-8")
+    [table] = re.findall(r"^\| Lookup \|.*\n\|[-|]+\n((?:\|.*\n)+)", page, re.MULTILINE)
+    named = [
+        name
+        for row in table.splitlines()
+        for name in re.findall(r"`(\w+)`", row.split("|")[1])
+    ]
+
+    assert sorted(named) == sorted(CONVERTING_LOOKUPS)
+
+
+@pytest.mark.parametrize("name", ["id", "person_id"])
+@pytest.mark.parametrize(
+    ("lookup", "value"),
+    [
+        *((lookup, "042") for lookup in CONVERTING_LOOKUPS),
+        *((lookup, ["042"]) for lookup in LIST_LOOKUPS),
+        *((lookup, ("042",)) for lookup in LIST_LOOKUPS),
+        ("in", {"042"}),
+    ],
+)
+def test_a_listed_lookup_converts_digit_text(visits, name, lookup, value):
+    found = visits.filter(**{f"{name}__{lookup}": value}).order_by("id").all().items
+
+    assert [visit.id for visit in found] == CONVERTING_LOOKUPS[lookup]
+
+
+@pytest.mark.parametrize("name", ["id", "person_id"])
+@pytest.mark.parametrize("lookup", ["iexact", "icontains", "startswith", "endswith"])
+def test_a_text_lookup_keeps_digit_text(visits, name, lookup):
+    assert visits.filter(**{f"{name}__{lookup}": "042"}).all().items == []
 
 
 def test_get_accepts_a_uuid_or_its_text(make_domain):
