@@ -636,21 +636,21 @@ class TestDeclaredFieldChecks:
         assert painting.gallery_id == gallery.id
 
 
-class LedgerOpened(Event):
+class LedgerOpened(Event, part_of="Ledger"):
     ledger_id: str | None = None
 
 
-class EntryAdded(Event):
-    ledger_id: str | None = None
-    entry_id: str | None = None
-
-
-class EntryFlagged(Event):
+class EntryAdded(Event, part_of="Ledger"):
     ledger_id: str | None = None
     entry_id: str | None = None
 
 
-class EntryDropped(Event):
+class EntryFlagged(Event, part_of="Ledger"):
+    ledger_id: str | None = None
+    entry_id: str | None = None
+
+
+class EntryDropped(Event, part_of="Ledger"):
     ledger_id: str | None = None
     entry_id: str | None = None
 
@@ -691,7 +691,7 @@ class TestEventSourcedParent:
         test_domain.register(Ledger)
         test_domain.register(Entry)
         for event in (LedgerOpened, EntryAdded, EntryFlagged, EntryDropped):
-            test_domain.register(event, part_of=Ledger)
+            test_domain.register(event)
         test_domain.init(traverse=False)
 
     def test_a_child_is_added_moved_and_dropped_on_replay(self, test_domain):

@@ -257,31 +257,6 @@ class TestRepositoryOnEventSourcedAggregate:
         assert "`BaseEventSourcedRepository`" in exc.value.args[0]
         assert "`domain.register(<Repository>, part_of=Account)`" in exc.value.args[0]
 
-    def test_a_repository_registered_before_the_aggregate_raises_at_init(
-        self, test_domain
-    ):
-        """A repository registered before its aggregate becomes event-sourced raises at `init()`."""
-
-        class Account(Aggregate):
-            name: str | None = None
-
-        class AccountRepository(Repository):
-            def find_active(self):
-                return []
-
-        test_domain.register(AccountRepository, part_of=Account)
-        test_domain.register(Account, event_sourced=True)
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
-
-        assert exc.value.code == "USAGE_REPOSITORY_ON_EVENT_SOURCED_AGGREGATE"
-        assert exc.value.location == "Domain.init"
-        assert (
-            "`AccountRepository` cannot be associated with `Account`"
-            in (exc.value.args[0])
-        )
-
     def test_an_auto_constructed_repository_is_not_refused(self, test_domain):
         test_domain.register(Account)
 

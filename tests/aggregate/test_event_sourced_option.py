@@ -75,7 +75,6 @@ class TestEventSourcedCanonicalOption:
         assert PersonWithEventSourcedNone.meta_.is_event_sourced is False
 
 
-RENAMED = r"Renamed option\(s\): `is_event_sourced` is now `event_sourced`"
 UNKNOWN_KEYWORD = (
     r"Unknown class keyword\(s\) on `Person`: `is_event_sourced` "
     r"\(did you mean 'event_sourced'\?\)"
@@ -89,14 +88,6 @@ class TestIsEventSourcedOptionRaises:
 
             class Person(Aggregate, is_event_sourced=True):
                 name: str | None = None
-
-    def test_register_raises(self, test_domain):
-        with pytest.raises(ConfigurationError, match=RENAMED):
-            test_domain.register(Person, is_event_sourced=True)
-
-    def test_direct_aggregate_call_raises(self, test_domain):
-        with pytest.raises(ConfigurationError, match=RENAMED):
-            test_domain.aggregate(Person, is_event_sourced=True)
 
     def test_false_value_raises(self):
         """The ``is_event_sourced`` class keyword raises when its value is false."""

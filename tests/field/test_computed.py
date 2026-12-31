@@ -201,15 +201,16 @@ class TestOutput:
 
     @pytest.mark.parametrize("base", [Aggregate, ValueObject, Command, Projection])
     def test_a_failing_formula_raises(self, test_domain, base):
-        class Broken(base):
+        options = {"part_of": Order} if base is Command else {}
+
+        class Broken(base, **options):
             code: str = field(identifier=base is Projection, max_length=10)
 
             @computed
             def size(self) -> int:
                 return self.code.missing
 
-        options = {"part_of": Order} if base is Command else {}
-        test_domain.register(Broken, **options)
+        test_domain.register(Broken)
         test_domain.init(traverse=False)
 
         with pytest.raises(AttributeError, match="missing"):
@@ -512,19 +513,6 @@ class TestInheritance:
 
         assert "size" not in fields(Box)
         assert Box().size() == 2
-
-    def test_a_decorated_class(self, test_domain):
-        @test_domain.aggregate
-        class Box:
-            width: int
-
-            @computed
-            def area(self) -> int:
-                return self.width**2
-
-        test_domain.init(traverse=False)
-
-        assert Box(width=3).to_dict()["area"] == 9
 
 
 class TestReturnAnnotations:

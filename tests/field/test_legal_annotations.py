@@ -471,20 +471,6 @@ class TestSkippedNames:
 
         assert set(declared_fields(Budget)) == {"id", "name", "label", "cost"}
 
-    def test_the_decorator_path_skips_names_that_are_not_author_types(
-        self, test_domain
-    ):
-        @test_domain.aggregate
-        class Budget:
-            _cache: dict
-            _map: ClassVar[dict[str, Any]] = {}
-            name = String()
-            cost: Money | None = None
-
-        test_domain.init(traverse=False)
-
-        assert set(declared_fields(Budget)) == {"id", "name", "cost"}
-
     def test_a_refused_field_beside_skipped_names_still_raises(self):
         with pytest.raises(IncorrectUsageError, match="`notes` of `Budget`"):
 
@@ -578,17 +564,20 @@ class TestMixins:
 
 class TestEmbeddedValueObjects:
     def test_a_command_and_an_event_accept_a_value_object_field(self, test_domain):
-        @test_domain.aggregate
-        class Account:
+        class Account(Aggregate):
             name: str
 
-        @test_domain.command(part_of=Account)
-        class Open:
+        test_domain.register(Account)
+
+        class Open(Command, part_of=Account):
             cost: Money | None = None
 
-        @test_domain.event(part_of=Account)
-        class Opened:
+        test_domain.register(Open)
+
+        class Opened(Event, part_of=Account):
             cost: Money | None = None
+
+        test_domain.register(Opened)
 
         test_domain.register(Money)
         test_domain.init(traverse=False)
@@ -599,19 +588,22 @@ class TestEmbeddedValueObjects:
     def test_a_command_and_an_event_accept_a_required_value_object_field(
         self, test_domain
     ):
-        @test_domain.aggregate
-        class Account:
+        class Account(Aggregate):
             name: str
 
-        @test_domain.command(part_of=Account)
-        class Open:
+        test_domain.register(Account)
+
+        class Open(Command, part_of=Account):
             cost: Money
             fee: Money
 
-        @test_domain.event(part_of=Account)
-        class Opened:
+        test_domain.register(Open)
+
+        class Opened(Event, part_of=Account):
             cost: Money
             fee: Money | None = None
+
+        test_domain.register(Opened)
 
         test_domain.register(Money)
         test_domain.init(traverse=False)

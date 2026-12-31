@@ -72,7 +72,8 @@ def declare(late, owner, fields, add_more=None):
 
     def add_classes(module):
         add_window(module)
-        add_class(module, "Slot", base, {**fields, **embeds})
+        keywords = {"part_of": "Root"} if base in (Entity, Event, Command) else {}
+        add_class(module, "Slot", base, {**fields, **embeds}, keywords)
         if base in STANDALONE:
             add_class(module, "Root", Aggregate)
         elif base is not Aggregate:
@@ -91,12 +92,7 @@ def initialize(module, *names):
     domain = Domain(name="Late")
     if hasattr(module, "Root"):
         domain.register(module.Root)
-        if module.Slot.element_type.value in ("ENTITY", "EVENT", "COMMAND"):
-            domain.register(module.Slot, part_of=module.Root)
-        else:
-            domain.register(module.Slot)
-    else:
-        domain.register(module.Slot)
+    domain.register(module.Slot)
     for name in names:
         domain.register(getattr(module, name))
     domain.init(traverse=False)
@@ -300,7 +296,7 @@ def test_a_late_child_entity_type_gives_a_child_field(owner, x, kind):
         module = declare(late, owner, {"x": x})
         domain = Domain(name="Late")
         domain.register(module.Slot)
-        domain.register(module.Part, part_of=module.Slot)
+        domain.register(module.Part)
         domain.init(traverse=False)
         child = vars(module.Slot)["x"]
         assert isinstance(child, kind)
@@ -321,7 +317,7 @@ def test_an_aggregate_with_a_late_child_type_builds_an_instance(
         late.Slot.model_rebuild()
     domain = Domain(name="Late")
     domain.register(late.Slot)
-    domain.register(late.Part, part_of=late.Slot)
+    domain.register(late.Part)
     domain.init(traverse=False)
 
     part = late.Part(label="a")
@@ -373,8 +369,8 @@ def test_a_refused_late_field_leaves_the_class_unchanged(owner, refused):
     late = declare(True, owner, fields)
     domain = Domain(name="Late")
     domain.register(late.Slot)
-    domain.register(late.Part, part_of=late.Slot)
-    domain.register(late.Tab, part_of=late.Slot)
+    domain.register(late.Part)
+    domain.register(late.Tab)
     before = class_state(late.Slot)
 
     messages = []
@@ -621,7 +617,8 @@ def test_a_value_object_field_beside_a_late_shared_type_works(base):
             "x": ("Opens | None", None),
             "hours": (module.Window | None, None),
         }
-        add_class(module, "Slot", base, fields)
+        keywords = {"part_of": "Root"} if base is Event else {}
+        add_class(module, "Slot", base, fields, keywords)
         if base is not Aggregate:
             add_class(module, "Root", Aggregate, {"label": ("str", "a")})
 

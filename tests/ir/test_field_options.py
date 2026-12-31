@@ -69,7 +69,7 @@ class Address(ValueObject):
     city: str
 
 
-class OrderItem(Entity):
+class OrderItem(Entity, part_of="Order"):
     sku: str
 
 
@@ -116,7 +116,7 @@ class Order(Aggregate):
     shipping: Address = field(error_messages={"required": "Need one"})
 
 
-class Part(Entity):
+class Part(Entity, part_of="Shelf"):
     sku: str
 
 
@@ -150,11 +150,11 @@ class Shelf(Aggregate):
     )
 
 
-class Slot(Entity):
+class Slot(Entity, part_of="Rack"):
     sku: str
 
 
-class Tray(Entity):
+class Tray(Entity, part_of="Rack"):
     sku: str
 
 
@@ -163,14 +163,12 @@ class Rack(Aggregate):
     defaulted: list[Tray] = field(default_factory=list)
 
 
-def _build(*aggregates, entities=()):
+def _build(*elements):
     domain = Domain(name="Field Options")
     try:
         domain.register(Address)
-        for cls in aggregates:
+        for cls in elements:
             domain.register(cls)
-        for cls, owner in entities:
-            domain.register(cls, part_of=owner)
         domain.init(traverse=False)
         return domain.to_ir()
     finally:
@@ -179,7 +177,7 @@ def _build(*aggregates, entities=()):
 
 @pytest.fixture(scope="module")
 def ir():
-    return _build(Order, entities=[(OrderItem, Order)])
+    return _build(Order, OrderItem)
 
 
 @pytest.fixture(scope="module")
@@ -235,7 +233,7 @@ class TestOptionKeys:
         ]
 
     def test_a_child_list_records_a_declared_min_length_of_zero(self):
-        ir = _build(Rack, entities=[(Slot, Rack), (Tray, Rack)])
+        ir = _build(Rack, Slot, Tray)
         rack_fields = _aggregate(ir, Rack)["fields"]
         assert rack_fields["zero_floor"]["min_length"] == 0
         assert "min_length" not in rack_fields["defaulted"]
@@ -261,7 +259,7 @@ class TestOptionKeys:
 
     @pytest.mark.parametrize("name", ["part", "addrs", "addr_set", "addr_map"])
     def test_each_child_and_value_object_kind_records_its_options(self, name):
-        ir = _build(Shelf, entities=[(Part, Shelf)])
+        ir = _build(Shelf, Part)
         entry = _aggregate(ir, Shelf)["fields"][name]
         assert entry["init"] is False
         assert entry["frozen"] is True

@@ -249,30 +249,3 @@ class TestPersistence:
         loaded = test_domain.repository_for(Shipment).get(shipment.id)
         assert [i.sku for i in loaded.order.items] == ["a"]
         assert loaded.order.shipment_id == shipment.id
-
-
-class TestDecoratedPlainClasses:
-    """Plain classes go through the decorator's namespace preparation first."""
-
-    def test_has_many_and_has_one_on_decorated_classes(self, test_domain) -> None:
-        @test_domain.aggregate
-        class Wishlist:
-            items: list["WishItem"] = HasMany("WishItem")
-            pin: "WishPin | None" = HasOne("WishPin")
-
-        @test_domain.entity(part_of=Wishlist)
-        class WishItem:
-            sku: str = String(required=True)
-
-        @test_domain.entity(part_of=Wishlist)
-        class WishPin:
-            label: str | None = String()
-
-        test_domain.init(traverse=False)
-
-        assert Wishlist().items == []
-        assert Wishlist().pin is None
-
-        wishlist = Wishlist(items=[WishItem(sku="a")], pin=WishPin(label="top"))
-        assert [i.sku for i in wishlist.items] == ["a"]
-        assert wishlist.pin.label == "top"

@@ -63,10 +63,7 @@ def test_event_definition_without_aggregate_or_stream(test_domain):
     )
 
 
-def test_that_abstract_events_can_be_defined_without_aggregate_or_stream(test_domain):
-    """An abstract event with no aggregate and no stream registers without raising."""
-    test_domain.register(AbstractEvent, abstract=True)
-
+def test_that_abstract_events_can_be_defined_without_aggregate_or_stream():
     assert AbstractEvent.meta_.abstract is True
     assert AbstractEvent.meta_.part_of is None
 
@@ -83,21 +80,6 @@ def test_that_abstract_events_cannot_be_instantiated():
 def test_that_abstract_events_cannot_be_built_with_model_construct():
     with pytest.raises(NotSupportedError) as exc:
         AbstractEvent.model_construct(foo="bar")
-
-    assert exc.value.args[0] == (
-        "AbstractEvent class has been marked abstract and cannot be instantiated"
-    )
-
-
-def test_that_truthy_abstract_flag_also_refuses_instantiation(test_domain):
-    class AbstractEvent(Event):
-        foo: str | None = None
-
-    test_domain.register(AbstractEvent, abstract=1)
-    test_domain.init(traverse=False)
-
-    with pytest.raises(NotSupportedError) as exc:
-        AbstractEvent(foo="bar")
 
     assert exc.value.args[0] == (
         "AbstractEvent class has been marked abstract and cannot be instantiated"

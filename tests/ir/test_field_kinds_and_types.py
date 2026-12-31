@@ -75,23 +75,23 @@ class Route(ValueObject):
     pins: set[Pin]
 
 
-class Line(Entity):
+class Line(Entity, part_of="Order"):
     sku: str
 
 
-class Parcel(Entity):
+class Parcel(Entity, part_of="Order"):
     ref: str
 
 
-class Shipment(Entity):
+class Shipment(Entity, part_of="Order"):
     ref: str
 
 
-class Box(Entity):
+class Box(Entity, part_of="Order"):
     ref: str
 
 
-class Crate(Entity):
+class Crate(Entity, part_of="Order"):
     ref: str
 
 
@@ -154,7 +154,7 @@ def ir():
         for cls in (Addr, Tag, Badge, Stop, Pin, Gem, Route, Order, Placed, Place):
             domain.register(cls)
         for cls in (Line, Parcel, Shipment, Box, Crate):
-            domain.register(cls, part_of=Order)
+            domain.register(cls)
         domain.init(traverse=False)
         return domain.to_ir()
     finally:

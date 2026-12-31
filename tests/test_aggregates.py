@@ -39,13 +39,6 @@ class Comment(Entity, part_of=Post):
 
 
 class TestAggregateRegistration:
-    def test_defining_aggregate_with_domain_decorator(self, test_domain):
-        @test_domain.aggregate
-        class Post(Aggregate):
-            name: str | None = field(max_length=50, default=None)
-
-        assert _fully_qualified_name(Post) in test_domain.registry.aggregates
-
     def test_manual_registration_of_aggregate_with_domain(self, test_domain):
         test_domain.register(PostWithoutComments)
 
@@ -85,13 +78,16 @@ class TestAggregateIdentity:
 
         assert "Only one identifier field is allowed" in exc.value.args[0]["_entity"][0]
 
-    def test_that_abstract_aggregates_get_an_id_field_by_default(self, test_domain):
-        @test_domain.aggregate(abstract=True)
-        class TimeStamped:
+    def test_that_only_the_subclass_of_an_abstract_aggregate_gets_an_id_field(self):
+        class TimeStamped(Aggregate, abstract=True):
             created_at: datetime = field(default_factory=_utcnow_func)
             updated_at: datetime = field(default_factory=_utcnow_func)
 
-        assert "id" in declared_fields(TimeStamped)
+        class Invoice(TimeStamped):
+            total: int = 0
+
+        assert "id" not in declared_fields(TimeStamped)
+        assert "id" in declared_fields(Invoice)
 
     def test_that_an_aggregate_can_opt_to_have_no_id_field_by_default(
         self, test_domain

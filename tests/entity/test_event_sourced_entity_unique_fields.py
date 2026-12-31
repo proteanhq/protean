@@ -1,8 +1,6 @@
 import pytest
 
 from protean import Aggregate, Entity
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
 from protean.exceptions import IncorrectUsageError
 from protean.fields import field
 
@@ -44,19 +42,24 @@ class TestEntityUnderEventSourcedAggregate:
         assert "`Email.address` declares `unique=True`" in message
         assert "`Email` belongs to the event-sourced aggregate `Account`" in message
 
-    def test_abstract_entity_raises_at_init(self, test_domain):
-        @test_domain.aggregate(event_sourced=True)
-        class Account(BaseAggregate):
+    def test_unique_field_of_an_abstract_base_raises_at_init(self, test_domain):
+        class Account(Aggregate, event_sourced=True):
             name: str | None = field(max_length=50, default=None)
 
-        @test_domain.entity(part_of=Account, abstract=True)
-        class BaseEmail(BaseEntity):
+        test_domain.register(Account)
+
+        class BaseEmail(Entity, abstract=True):
             address: str | None = field(unique=True, max_length=50, default=None)
+
+        class WorkEmail(BaseEmail, part_of=Account):
+            pass
+
+        test_domain.register(WorkEmail)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
 
-        assert "`BaseEmail.address` declares `unique=True`" in str(exc.value)
+        assert "`WorkEmail.address` declares `unique=True`" in str(exc.value)
 
     def test_entity_with_only_identifier_initializes(self, test_domain):
         test_domain.register(AccountWithIdentifiedEmails)

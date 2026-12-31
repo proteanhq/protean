@@ -6,13 +6,12 @@ An ``auto()`` identifier annotated ``str`` on the ``uuid`` strategy needs none.
 import pytest
 
 from protean import Aggregate, Command, Domain, Entity, Event, Index, ValueObject
-from protean.core.aggregate import BaseAggregate, apply
+from protean.core.aggregate import apply
 from protean.core.value_object import _value_object_from_entity
 from protean.domain.context import has_domain_context
 from protean.exceptions import ConfigurationError, IncorrectUsageError, ValidationError
 from protean.fields import Auto, Identifier, String, Text, auto, field
 from protean.integrations.logging import SNAPSHOT_EVENT_DISCARDED
-from protean.utils import fqn
 
 
 class BasketOpened(Event, part_of="Basket"):
@@ -248,8 +247,7 @@ class TestStrOutsideTheRule:
 
 class TestAbstractAggregates:
     def test_an_abstract_aggregate_passes_and_its_subclass_raises(self, test_domain):
-        @test_domain.aggregate(abstract=True)
-        class Role:
+        class Role(Aggregate, abstract=True):
             code: str = field(unique=True)
 
         class Admin(Role):
@@ -260,38 +258,20 @@ class TestAbstractAggregates:
 
         assert "Aggregate `Admin` declares `code` as unique" in str(exc.value)
 
-    def test_an_aggregate_registered_abstract_passes(self, test_domain):
-        class AbstractRole(BaseAggregate):
-            code: str = field(unique=True)
-
-        test_domain.register(AbstractRole, abstract=True)
-
-        assert fqn(AbstractRole) in test_domain.registry.aggregates
-
     def test_an_abstract_entity_passes_and_its_subclass_raises(self, test_domain):
         class Warehouse(Aggregate):
             bins: list["Shelf"] = field(default_factory=list)
 
-        @test_domain.entity(abstract=True, part_of=Warehouse)
-        class Storage:
+        class Storage(Entity, abstract=True, part_of=Warehouse):
             label: str = field(unique=True)
 
-        class Shelf(Storage):
+        class Shelf(Storage, part_of=Warehouse):
             pass
 
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(Shelf, part_of=Warehouse)
+            test_domain.register(Shelf)
 
         assert "Entity `Shelf` declares `label` as unique" in str(exc.value)
-
-    def test_an_abstract_aggregate_passes_init(self, test_domain):
-        @test_domain.aggregate(abstract=True)
-        class Party:
-            code: str = field(unique=True)
-
-        test_domain.init(traverse=False)
-
-        assert Party.meta_.abstract is True
 
 
 class TestAutoIdentifier:
@@ -407,17 +387,6 @@ class TestAddedIdOnTheFunctionStrategy:
         test_domain.register(Customer)
 
         test_domain.init(traverse=False)
-
-    def test_an_abstract_aggregate_with_the_added_id_passes(self, test_domain):
-        class Party(BaseAggregate):
-            name: str | None = None
-
-        use_function_strategy(test_domain)
-        test_domain.register(Party, abstract=True)
-
-        test_domain.init(traverse=False)
-
-        assert Party.meta_.abstract is True
 
     def test_an_aggregate_with_no_identifier_passes(self, test_domain):
         class Counter(Aggregate, auto_add_id_field=False):
@@ -1020,11 +989,16 @@ class TestIndexKeyStrings:
         assert "`auto(max_length=...)`" in message
 
     def test_an_abstract_aggregate_index_passes(self, test_domain):
-        @test_domain.aggregate(abstract=True, indexes=[Index("name", name="ix")])
-        class Party:
+        class Party(Aggregate, abstract=True, indexes=[Index("name", name="ix")]):
             name: str | None = None
 
+        class Customer(Party):
+            name: str | None = field(max_length=50, default=None)
+
+        test_domain.register(Customer)
         test_domain.init(traverse=False)
+
+        assert Party.meta_.indexes == [Index("name", name="ix")]
 
     def test_a_string_field_with_no_length_stays_outside_the_rule(self, test_domain):
         class Customer(Aggregate, indexes=[Index("bio", name="ix_bio")]):

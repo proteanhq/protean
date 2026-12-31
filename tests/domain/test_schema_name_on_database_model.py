@@ -3,9 +3,6 @@
 import pytest
 
 from protean import Aggregate, DatabaseModel, Entity, Projection
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.projection import BaseProjection
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import auto, field
@@ -17,72 +14,6 @@ def _assert_moved(
     message = str(exc.value)
     assert "schema_name" in message
     assert f"@domain.database_model(part_of={element_name})" in message
-
-
-class TestSchemaNameRefusedThroughTheDecorator:
-    def test_aggregate(self, test_domain):
-        with pytest.raises(ConfigurationError) as exc:
-
-            @test_domain.aggregate(schema_name="orders")
-            class Order(BaseAggregate):
-                name: str | None = field(max_length=50, default=None)
-
-        _assert_moved(exc, "Order")
-
-    def test_entity(self, test_domain):
-        @test_domain.aggregate
-        class Order(BaseAggregate):
-            name: str | None = field(max_length=50, default=None)
-
-        with pytest.raises(ConfigurationError) as exc:
-
-            @test_domain.entity(part_of=Order, schema_name="order_items")
-            class OrderItem(BaseEntity):
-                sku: str | None = field(max_length=50, default=None)
-
-        _assert_moved(exc, "OrderItem")
-
-    def test_projection(self, test_domain):
-        with pytest.raises(ConfigurationError) as exc:
-
-            @test_domain.projection(schema_name="summaries")
-            class Summary(BaseProjection):
-                id: str = auto(identifier=True)
-
-        _assert_moved(exc, "Summary")
-
-
-class TestSchemaNameRefusedThroughRegister:
-    def test_aggregate(self, test_domain):
-        class Order(Aggregate):
-            name: str | None = field(max_length=50, default=None)
-
-        with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(Order, schema_name="orders")
-
-        _assert_moved(exc, "Order")
-
-    def test_entity(self, test_domain):
-        class Order(Aggregate):
-            name: str | None = field(max_length=50, default=None)
-
-        class OrderItem(Entity):
-            sku: str | None = field(max_length=50, default=None)
-
-        test_domain.register(Order)
-        with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(OrderItem, part_of=Order, schema_name="order_items")
-
-        _assert_moved(exc, "OrderItem")
-
-    def test_projection(self, test_domain):
-        class Summary(Projection):
-            id: str = auto(identifier=True)
-
-        with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(Summary, schema_name="summaries")
-
-        _assert_moved(exc, "Summary")
 
 
 class TestSchemaNameRefusedAsAClassKeyword:

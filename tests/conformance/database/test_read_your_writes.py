@@ -6,7 +6,7 @@ from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
-class Posting(Entity):
+class Posting(Entity, part_of="Register"):
     memo: str | None = field(max_length=100, default=None)
 
 
@@ -23,7 +23,7 @@ class Wallet(Aggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Register)
-    test_domain.register(Posting, part_of=Register)
+    test_domain.register(Posting)
     test_domain.register(Wallet)
     test_domain.init(traverse=False)
 

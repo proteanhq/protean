@@ -9,8 +9,7 @@ from textwrap import dedent
 
 import pytest
 
-from protean import Domain
-from protean.core.command_handler import BaseCommandHandler
+from protean import CommandHandler, Domain
 from protean.ir._value_object_conversions import _enclosing_comprehensions
 from protean.ir.builder import IRBuilder
 from protean.ir.constants import BOUND_KEYS
@@ -104,7 +103,7 @@ class TestUnresolvedArguments:
         "handler", _handlers(unresolved), ids=lambda cls: cls.__name__
     )
     def test_the_form_gives_no_finding(self, handler):
-        assert issubclass(handler, BaseCommandHandler)
+        assert issubclass(handler, CommandHandler)
 
         assert _found(_build(*_ELEMENTS, handler)) == []
 
@@ -720,7 +719,9 @@ class TestInternalElements:
         domain = Domain(name="Mismatch", root_path=ROOT)
         try:
             for cls in (pairs.Order, pairs.Item, pairs.OwnedPayload, *handlers):
-                domain.register(cls, internal=cls is internal)
+                domain._register_framework_element(
+                    cls, internal=cls is internal, auto_generated=False
+                )
             domain.init(traverse=False)
             ir = IRBuilder(domain).build()
         finally:

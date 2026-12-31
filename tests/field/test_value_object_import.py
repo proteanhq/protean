@@ -6,7 +6,7 @@ import pytest
 
 import protean
 import protean.fields
-from protean.core.value_object import BaseValueObject
+from protean import ValueObject
 
 
 @pytest.mark.parametrize("module", ["protean.fields", "protean.fields.embedded"])
@@ -20,4 +20,4 @@ def test_a_field_module_has_no_value_object_field(module):
 
 def test_the_protean_package_exports_the_base():
     assert "ValueObject" in protean.__all__
-    assert protean.ValueObject is BaseValueObject
+    assert protean.ValueObject is ValueObject

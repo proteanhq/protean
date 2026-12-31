@@ -34,7 +34,7 @@ class NamedDepot(Aggregate):
     addrs: "list[Addr]" = field(default_factory=list)
 
 
-class Item(Entity):
+class Item(Entity, part_of="Order"):
     qty: int | None = None
 
 
@@ -50,7 +50,7 @@ def register_elements(test_domain):
     test_domain.register(Bay)
     test_domain.register(NamedDepot)
     test_domain.register(Order)
-    test_domain.register(Item, part_of=Order)
+    test_domain.register(Item)
     test_domain.init(traverse=False)
 
 

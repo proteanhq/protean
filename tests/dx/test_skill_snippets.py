@@ -284,7 +284,6 @@ def test_a_domain_the_blocks_declare_is_initialized_too(tmp_path):
 
 
 _UPCASTER_PRELUDE = (
-    "from protean.core.upcaster import BaseUpcaster\n"
     "class Order(Aggregate):\n    name = String()\n"
     "class OrderPlaced(Event, part_of=Order):\n"
     "    __version__ = 2\n    order_id = Identifier()\n"
@@ -294,12 +293,11 @@ _UPCASTER_PRELUDE = (
 
 
 def _upcaster(event: str) -> str:
-    # The decorator registers each class it decorates. A second class statement
-    # under the same name replaces the first in the module before init() runs,
-    # so the class form cannot show a reused name.
+    # A second class statement under the same name replaces the first in the
+    # module before init() runs. The `domain` keyword registers each class.
     return (
-        f"@domain.upcaster(event_type={event}, from_version=1, to_version=2)\n"
-        "class UpcastV1ToV2(BaseUpcaster):\n"
+        f"class UpcastV1ToV2(Upcaster, domain=domain, event_type={event}, "
+        "from_version=1, to_version=2):\n"
         "    def upcast(self, data):\n        return data"
     )
 
@@ -312,7 +310,7 @@ def test_an_upcaster_name_reused_for_another_edge_fails_at_that_block(tmp_path):
         _upcaster("OrderShipped"),
     )
     failure = _run(root, tmp_path)[0]["failure"]
-    assert failure.startswith("line 23: DuplicateElement: ")
+    assert failure.startswith("line 21: DuplicateElement: ")
     assert "UpcastV1ToV2 replaces an upcaster of the same name" in failure
     assert "for OrderPlaced v1 to v2" in failure
 

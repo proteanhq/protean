@@ -7,13 +7,11 @@ from protean import (
     Aggregate,
     Command,
     CommandHandler,
-    Domain,
     Entity,
     Event,
     ValueObject,
 )
 from protean.exceptions import ConfigurationError
-from protean.fields import field
 from protean.utils.container import Options
 
 pytestmark = pytest.mark.no_test_domain
@@ -120,40 +118,6 @@ def test_an_inner_meta_on_a_class_statement_raises():
 
             class Meta:
                 abstract = True
-
-
-def test_an_inner_meta_on_a_decorated_class_raises():
-    shop = Domain(name="Shop")
-
-    @shop.aggregate
-    class Order:
-        items: list["LineItem"] = field(default_factory=list)
-
-    with pytest.raises(ConfigurationError, match="class keywords"):
-
-        @shop.entity(part_of=Order)
-        class LineItem:
-            sku: str | None = None
-
-            class Meta:
-                schema_name = "items"
-
-
-def test_a_decorated_class_without_meta_or_keywords_registers():
-    shop = Domain(name="Shop")
-
-    @shop.aggregate
-    class Order:
-        items: list["LineItem"] = field(default_factory=list)
-
-    @shop.entity(part_of=Order)
-    class LineItem:
-        sku: str | None = None
-
-    shop.init(traverse=False)
-
-    assert [record.name for record in shop.registry.entities.values()] == ["LineItem"]
-    assert issubclass(LineItem, Entity)
 
 
 @pytest.mark.parametrize("setting", sorted(ConfigDict.__annotations__))

@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields import auto
 from protean.ir.analysis import ElementIndex, MethodRole, SourceProvider
 from protean.ir.builder import IRBuilder
 from tests.ir.support import behavioral_domain
@@ -386,97 +385,6 @@ class TestQualnameBinding:
     def test_class_with_an_unusable_qualname_is_skipped(self, index, cls):
         assert index.element_class_entry(cls) is None
         assert index.element_methods(cls) == ()
-
-
-class TestRebuiltElements:
-    # Protean rebuilds a registered class that does not subclass its base with
-    # ``type()``. ``type()`` resets ``__qualname__`` to the bare class name. The index
-    # still finds the class's own definition.
-
-    @staticmethod
-    def _domain():
-        return Domain(name="Rebuilt", root_path=PACKAGE_ROOT)
-
-    def test_a_rebuilt_element_does_not_bind_to_its_module_level_twin(self):
-        domain = self._domain()
-
-        @domain.aggregate
-        class Rebuilt:
-            rebuilt_id: str = auto(identifier=True)
-
-            def real_behavior(self) -> None:
-                pass
-
-        domain.init(traverse=False)
-        index = ElementIndex(domain)
-        entry = index.element_class_entry(Rebuilt)
-
-        # Protean reset the qualname to the bare class name at registration, so the
-        # module-level ``Rebuilt`` in this file could match by mistake.
-        assert Rebuilt.__qualname__ == "Rebuilt"
-        assert Rebuilt.__module__ == TEST_MODULE
-        assert entry is not None
-        assert entry.qualname.endswith(".<locals>.Rebuilt")
-        assert [m.name for m in entry.methods] == ["real_behavior"]
-        assert index.roles(Rebuilt) == {"real_behavior": MethodRole.AGGREGATE_BEHAVIOR}
-
-    def test_an_element_written_inside_a_class_body_resolves(self):
-        domain = self._domain()
-
-        class Enclosing:
-            @domain.aggregate
-            class Ledger:
-                ledger_id: str = auto(identifier=True)
-
-                def post_entry(self) -> None:
-                    pass
-
-        domain.init(traverse=False)
-        entry = ElementIndex(domain).element_class_entry(Enclosing.Ledger)
-
-        assert entry is not None
-        assert entry.qualname.endswith(".Enclosing.Ledger")
-
-    def test_a_rebuilt_element_is_pinned_through_descriptors(self):
-        # A ``classmethod`` or ``property`` wraps its function in a descriptor. The index
-        # reads the function through the descriptor. Without that step, the index finds
-        # no methods to compare and matches the module-level decoy.
-        domain = self._domain()
-
-        @domain.aggregate
-        class Wrapped:
-            wrapped_id: str = auto(identifier=True)
-
-            @classmethod
-            def build(cls) -> None:
-                pass
-
-            @property
-            def shown(self) -> str:
-                return "shown"
-
-        domain.init(traverse=False)
-        entry = ElementIndex(domain).element_class_entry(Wrapped)
-
-        assert entry is not None
-        assert entry.qualname.endswith(".<locals>.Wrapped")
-        assert [m.name for m in entry.methods] == ["build", "shown"]
-
-    def test_an_ambiguous_rebuilt_element_with_no_methods_resolves_to_nothing(self):
-        # The two ``Fieldless`` classes have the same module and qualname. The index
-        # cannot tell them apart and returns ``None``.
-        domain = self._domain()
-
-        @domain.aggregate
-        class Fieldless:
-            fieldless_id: str = auto(identifier=True)
-
-        domain.init(traverse=False)
-        index = ElementIndex(domain)
-
-        assert index.element_class_entry(Fieldless) is None
-        assert index.element_methods(Fieldless) == ()
-        assert index.roles(Fieldless) == {}
 
 
 class TestFailOpen:

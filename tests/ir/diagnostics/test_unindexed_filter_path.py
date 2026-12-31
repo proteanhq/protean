@@ -278,19 +278,6 @@ class TestUnindexedFilterPathReceiverResolution:
 class TestUnindexedFilterPathBoundary:
     """The rule misses these cases by design, as its documentation states."""
 
-    def test_abstract_aggregate_target_not_flagged(self):
-        """An abstract aggregate emits no table.
-
-        UNBOUNDED_INDEXED_STRING skips an abstract aggregate the same way.
-        """
-        domain = Domain(name="AbstractTarget", root_path=CORPUS_ROOT)
-        domain.register(catalog.Order, abstract=True)
-        domain.register(catalog.OrderRepository)
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-        domain.close()
-        assert _flagged(ir) == []
-
     def test_raw_index_on_a_database_model_does_not_cover_a_filtered_field(self):
         """The rule reads an aggregate's own indexes, never a database model's raw indexes."""
         domain = Domain(name="RawIndexTarget", root_path=CORPUS_ROOT)

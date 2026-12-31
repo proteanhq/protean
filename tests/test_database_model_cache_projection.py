@@ -85,54 +85,6 @@ class TestCacheBackedProjectionRefusesModel:
         assert test_domain._database_models[fqn(OrderCard)] == {}
 
 
-class TestModelFiledBeforeTheProjectionTakesACache:
-    @pytest.fixture(autouse=True)
-    def cache_config(self, test_domain):
-        test_domain.config["caches"] = {"default": {"provider": "memory"}}
-
-    def test_projection_registered_with_cache_after_model_raises_at_init(
-        self, test_domain
-    ):
-        class Card(Projection):
-            card_id: str = auto(identifier=True)
-            status: str | None = None
-
-        class CardModel(DatabaseModel, part_of=Card):
-            status: str | None = None
-
-        test_domain.register(CardModel)
-        test_domain.register(Card, cache="default")
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
-
-        assert str(exc.value) == (
-            "Projection `Card` is stored in cache `default`, so it has no "
-            "database model. Remove `CardModel` or store the projection in a "
-            "database."
-        )
-        assert exc.value.location == "Domain.init"
-
-    def test_projection_reregistered_with_cache_after_model_raises_at_init(
-        self, test_domain
-    ):
-        class Card(Projection):
-            card_id: str = auto(identifier=True)
-            status: str | None = None
-
-        class CardModel(DatabaseModel, part_of=Card):
-            status: str | None = None
-
-        test_domain.register(Card)
-        test_domain.register(CardModel)
-        test_domain.register(Card, cache="default")
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
-
-        assert "Remove `CardModel`" in str(exc.value)
-
-
 class TestDatabaseBackedTargetsKeepTheirModel:
     def test_projection_without_cache_files_class_target_model(self, test_domain):
         test_domain.register(StoredOrderCard)

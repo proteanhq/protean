@@ -100,7 +100,9 @@ class TestEventNotPastTense:
         try:
             domain.register(Order)
             domain.register(OrderShipping)
-            domain.register(OrderSyncing, auto_generated=True)
+            domain._register_framework_element(
+                OrderSyncing, internal=False, auto_generated=True
+            )
 
             domain.init(traverse=False)
             ir = IRBuilder(domain).build()

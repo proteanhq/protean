@@ -59,7 +59,7 @@ class Wishlist(Aggregate):
     product = Reference(Product)
 
 
-class BaseCustomer(Aggregate):
+class BaseCustomer(Aggregate, abstract=True):
     """Registered ``abstract`` by the test that reads it."""
 
     name = String()
@@ -188,7 +188,6 @@ class TestCrossAggregateReference:
         domain = Domain(name="CrossRefAbstract", root_path=".")
         try:
             domain.register(Order)
-            domain.register(BaseCustomer, abstract=True)
 
             domain.init(traverse=False)
             ir = IRBuilder(domain).build()

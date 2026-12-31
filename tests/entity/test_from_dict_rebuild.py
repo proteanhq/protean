@@ -147,13 +147,13 @@ class Crate(Aggregate):
     labels: list[Label]
 
 
-class AccountOpened(Event):
+class AccountOpened(Event, part_of="Account"):
     account_id: str
     holder: str
     geo: Geo | None = None
 
 
-class AccountRenamed(Event):
+class AccountRenamed(Event, part_of="Account"):
     account_id: str
     holder: str
 
@@ -194,7 +194,7 @@ class Account(Aggregate, event_sourced=True):
         pass
 
 
-class OpenAccount(Command):
+class OpenAccount(Command, part_of="Account"):
     account_id: str = field(identifier=True)
     holder: str
 
@@ -368,7 +368,7 @@ def register_elements(test_domain):
     test_domain.register(Ticket)
     test_domain.register(Account)
     for message in (AccountOpened, AccountRenamed, OpenAccount):
-        test_domain.register(message, part_of=Account)
+        test_domain.register(message)
     test_domain.register(AccountCommandHandler)
     test_domain.register(OrderSummary)
     test_domain.register(OrderById)

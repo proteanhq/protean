@@ -140,7 +140,6 @@ class Building(Projection):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(AbstractPerson, abstract=True)
     test_domain.register(Person)
     test_domain.register(PersonAutoSSN)
     test_domain.register(PersonExplicitID)
@@ -322,8 +321,7 @@ class TestIdentity:
         assert id_field(PersonExplicitID) == declared_fields(PersonExplicitID)["ssn"]
 
     def test_id_field_not_required_for_abstract_projections(self, test_domain):
-        @test_domain.projection(abstract=True)
-        class AbstractCustomer:
+        class AbstractCustomer(Projection, abstract=True):
             age: int = 5
 
         assert id_field(AbstractCustomer) is None

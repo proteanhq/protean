@@ -205,9 +205,7 @@ class TestRenameForms:
 
         test_domain.register(Customer)
         test_domain.register(CustomerModel)
-        test_domain.register(
-            CustomerModel, part_of=Customer, database_type=database_type
-        )
+        test_domain.register(CustomerModel)
 
         assert CustomerModel.stored_names() == {"id": "id", "name": "full_name"}
 
@@ -847,7 +845,7 @@ class TestRenamesOfAChildAreCheckedOnceItsLinksAreWired:
 
     @staticmethod
     def _register(domain, database_type, **declared):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
         class Person(Aggregate):
@@ -862,7 +860,7 @@ class TestRenamesOfAChildAreCheckedOnceItsLinksAreWired:
             database_type=database_type,
         )
         domain.register(Person)
-        domain.register(Worker, part_of=Person)
+        domain.register(Worker)
         domain.register(WorkerModel)
         return WorkerModel
 
@@ -918,7 +916,7 @@ class TestALinkThatInitAdds:
 
     @staticmethod
     def _register(domain, database_type, *, with_backup=True, **declared):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
         class Person(Aggregate):
@@ -934,7 +932,7 @@ class TestALinkThatInitAdds:
             database_type=database_type,
         )
         domain.register(Person)
-        domain.register(Worker, part_of=Person)
+        domain.register(Worker)
         domain.register(WorkerModel)
         return WorkerModel
 
@@ -990,7 +988,7 @@ class TestALinkThatInitAdds:
     def test_the_default_name_is_renamed_when_another_field_links_through_it(
         self, fresh_domain, database_type, rename
     ):
-        class Post(Entity):
+        class Post(Entity, part_of="Author"):
             title: str
 
         class Author(Aggregate):
@@ -1005,7 +1003,7 @@ class TestALinkThatInitAdds:
             database_type=database_type,
         )
         fresh_domain.register(Author)
-        fresh_domain.register(Post, part_of=Author)
+        fresh_domain.register(Post)
         fresh_domain.register(PostModel)
 
         fresh_domain.init(traverse=False)
@@ -1176,7 +1174,7 @@ class TestALinkThatInitAdds:
     def _late_model(domain, database_type, **declared):
         """Initialize a domain, and return a model of its child entity to register."""
 
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
         class Person(Aggregate):
@@ -1184,7 +1182,7 @@ class TestALinkThatInitAdds:
             backup: Worker | None = field(default=None, via="lead_id")
 
         domain.register(Person)
-        domain.register(Worker, part_of=Person)
+        domain.register(Worker)
         domain.init(traverse=False)
         return type(
             "WorkerModel",
@@ -1211,7 +1209,7 @@ class TestALinkThatInitAdds:
     def test_check_adds_the_links_that_end_the_wait(
         self, fresh_domain, database_type, rename
     ):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
         class Person(Aggregate):
@@ -1225,7 +1223,7 @@ class TestALinkThatInitAdds:
             database_type=database_type,
         )
         fresh_domain.register(Person)
-        fresh_domain.register(Worker, part_of=Person)
+        fresh_domain.register(Worker)
         fresh_domain.check(traverse=False)
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -1306,7 +1304,7 @@ class TestALinkThatInitAdds:
     def test_a_model_registered_before_its_entity_waits_again_after_close(
         self, fresh_domain, database_type, rename
     ):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
         class Person(Aggregate):
@@ -1322,7 +1320,7 @@ class TestALinkThatInitAdds:
         )
         fresh_domain.register(WorkerModel)
         fresh_domain.register(Person)
-        fresh_domain.register(Worker, part_of=Person)
+        fresh_domain.register(Worker)
         fresh_domain.init(traverse=False)
         first = WorkerModel.stored_names()
         fresh_domain.close()
@@ -1353,7 +1351,7 @@ class TestALinkThatInitAdds:
 
     @staticmethod
     def _register_with_code_identifier(domain, database_type, **declared):
-        class Post(Entity):
+        class Post(Entity, part_of="Author"):
             title: str
 
         class Author(Aggregate):
@@ -1368,7 +1366,7 @@ class TestALinkThatInitAdds:
             database_type=database_type,
         )
         domain.register(Author)
-        domain.register(Post, part_of=Author)
+        domain.register(Post)
         domain.register(PostModel)
         return PostModel
 
@@ -1439,20 +1437,15 @@ class TestALinkThatInitAdds:
     ids=["memory", "search", "sqlite"],
 )
 @pytest.mark.parametrize("child_by_name", [False, True], ids=["part", "part_name"])
-@pytest.mark.parametrize(
-    "parent_by_name", [False, True], ids=["product", "product_name"]
-)
 class TestTheLinkToAParentWithAnotherIdentifier:
     """The parent's identifier is ``sku``, and an annotated field with no ``via`` holds the child."""
 
     @pytest.fixture
-    def register(
-        self, fresh_domain, database_type, rename, parent_by_name, child_by_name
-    ):
+    def register(self, fresh_domain, database_type, rename, child_by_name):
         """Return a function that registers the classes and a model with the given renames."""
 
         def _register(**renames):
-            class Part(Entity, **({"part_of": "Product"} if parent_by_name else {})):
+            class Part(Entity, part_of="Product"):
                 name: str
 
             class Product(Aggregate):
@@ -1467,10 +1460,7 @@ class TestTheLinkToAParentWithAnotherIdentifier:
                 database_type=database_type,
             )
             fresh_domain.register(Product)
-            if parent_by_name:
-                fresh_domain.register(Part)
-            else:
-                fresh_domain.register(Part, part_of=Product)
+            fresh_domain.register(Part)
             fresh_domain.register(model)
             return model
 
@@ -1529,16 +1519,15 @@ class TestTheLinkNameOfAnAnnotatedField:
             database_type=database_type,
         )
         domain.register(product)
-        domain.register(part, part_of=product)
+        domain.register(part)
         domain.register(model)
         return model
 
     @pytest.mark.parametrize("child_by_name", [False, True])
-    @pytest.mark.parametrize("parent_by_name", [False, True])
     def test_a_typed_column_under_the_identifier_name_is_refused(
-        self, fresh_domain, parent_by_name, child_by_name
+        self, fresh_domain, child_by_name
     ):
-        class Part(Entity, **({"part_of": "Product"} if parent_by_name else {})):
+        class Part(Entity, part_of="Product"):
             name: str
 
         class Product(Aggregate):
@@ -1553,10 +1542,7 @@ class TestTheLinkNameOfAnAnnotatedField:
             product_sku = sa.Column(sa.String(40))
 
         fresh_domain.register(Product)
-        if parent_by_name:
-            fresh_domain.register(Part)
-        else:
-            fresh_domain.register(Part, part_of=Product)
+        fresh_domain.register(Part)
         fresh_domain.register(PartModel)
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -1569,7 +1555,7 @@ class TestTheLinkNameOfAnAnnotatedField:
     def test_a_field_of_the_child_with_the_identifier_name_is_renamed(
         self, fresh_domain
     ):
-        class Part(Entity):
+        class Part(Entity, part_of="Product"):
             product_sku: str
 
         class Product(Aggregate):
@@ -1589,7 +1575,7 @@ class TestTheLinkNameOfAnAnnotatedField:
     def test_a_field_of_the_child_with_the_identifier_name_takes_a_named_typed_column(
         self, fresh_domain
     ):
-        class Part(Entity):
+        class Part(Entity, part_of="Product"):
             product_sku: str = field(max_length=20)
 
         class Product(Aggregate):
@@ -1615,7 +1601,7 @@ class TestTheLinkNameOfAnAnnotatedField:
     def test_a_via_with_the_name_of_the_link_keeps_the_identifier_key(
         self, fresh_domain
     ):
-        class Part(Entity):
+        class Part(Entity, part_of="Product"):
             name: str
 
         class Product(Aggregate):
@@ -1636,7 +1622,7 @@ class TestTheLinkNameOfAnAnnotatedField:
     def test_a_via_field_beside_it_leaves_each_link_its_own_name(
         self, fresh_domain, via_first
     ):
-        class Part(Entity):
+        class Part(Entity, part_of="Product"):
             name: str
 
         class Product(Aggregate):
@@ -1669,7 +1655,7 @@ class TestTheLinkNameOfAnAnnotatedField:
     def test_a_has_many_beside_it_keeps_the_identifier_link(
         self, fresh_domain, renames
     ):
-        class Part(Entity):
+        class Part(Entity, part_of="Product"):
             name: str
 
         class Product(Aggregate):
@@ -1690,7 +1676,7 @@ class TestTheLinkNameOfAnAnnotatedField:
         }
 
     def test_a_model_registered_after_init_follows_the_same_names(self, fresh_domain):
-        class Part(Entity):
+        class Part(Entity, part_of="Product"):
             name: str
 
         class Product(Aggregate):
@@ -1704,7 +1690,7 @@ class TestTheLinkNameOfAnAnnotatedField:
             product_sku = "ref"
 
         fresh_domain.register(Product)
-        fresh_domain.register(Part, part_of=Product)
+        fresh_domain.register(Part)
         fresh_domain.init(traverse=False)
 
         fresh_domain.register(PartModel)
@@ -1715,7 +1701,7 @@ class TestTheLinkNameOfAnAnnotatedField:
         assert "{'product_sku'} not declared in `Part`" in str(exc.value)
 
     def test_a_query_names_the_link(self, fresh_domain):
-        class Part(Entity):
+        class Part(Entity, part_of="Product"):
             name: str
 
         class Product(Aggregate):
@@ -1748,7 +1734,7 @@ def _worker_model(domain, Person, Worker, database_type, part_of=None, **declare
         database_type=database_type,
     )
     domain.register(Person)
-    domain.register(Worker, part_of=Person)
+    domain.register(Worker)
     domain.register(WorkerModel)
     return WorkerModel
 
@@ -1772,7 +1758,7 @@ class TestAChildFieldUnderTheDefaultNameOfAViaLink:
 
     @staticmethod
     def _register(domain, database_type, **declared):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
             person_id: str
 
@@ -1847,7 +1833,7 @@ class TestTheOwnNameOfAViaLink:
         return Person
 
     def test_a_query_finds_a_child_by_the_link_and_by_the_field(self, fresh_domain):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
             person_id: str
 
@@ -1873,13 +1859,13 @@ class TestTheOwnNameOfAViaLink:
             assert [worker.name for worker in by_field] == ["Lee"]
 
     def test_an_index_names_the_link(self, fresh_domain):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person", indexes=[Index("chief_id")]):
             name: str
             person_id: str
 
         Person = self._person(Worker)
         fresh_domain.register(Person)
-        fresh_domain.register(Worker, part_of=Person, indexes=[Index("chief_id")])
+        fresh_domain.register(Worker)
 
         fresh_domain.init(traverse=False)
 
@@ -1888,7 +1874,7 @@ class TestTheOwnNameOfAViaLink:
     def test_a_typed_column_under_the_default_name_applies_to_the_field(
         self, fresh_domain
     ):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
             person_id: str
 
@@ -1916,7 +1902,7 @@ class TestTheOwnNameOfAViaLink:
         class Badge(ValueObject):
             code: str | None = None
 
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
             person_staff: Badge | None = None
 
@@ -1940,7 +1926,7 @@ class TestTheOwnNameOfAViaLink:
         class Boss(Aggregate):
             code: str = field(identifier=True, max_length=20)
 
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
             person_staff = Reference(Boss)
 
@@ -1960,7 +1946,7 @@ class TestTheOwnNameOfAViaLink:
         }
 
     def test_a_value_object_field_with_the_default_name_frees_it(self, fresh_domain):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
             person_id: Address | None = None
 
@@ -1978,7 +1964,7 @@ class TestTheOwnNameOfAViaLink:
         class Boss(Aggregate):
             name: str
 
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
             person_id = Reference(Boss)
 
@@ -1994,14 +1980,14 @@ class TestTheOwnNameOfAViaLink:
         }
 
     def test_a_list_of_children_with_the_default_name_frees_it(self, fresh_domain):
-        class Leaf(Entity):
+        class Leaf(Entity, part_of="Worker"):
             name: str
 
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
             person_id: list[Leaf] = field(default_factory=list)
 
-        fresh_domain.register(Leaf, part_of=Worker)
+        fresh_domain.register(Leaf)
         model = _worker_model(fresh_domain, self._person(Worker), Worker, "memory")
         fresh_domain.init(traverse=False)
 
@@ -2014,17 +2000,17 @@ class TestTheOwnNameOfAViaLink:
     def test_a_link_of_another_parent_with_the_default_name_frees_it(
         self, fresh_domain
     ):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
-        class Team(Entity):
+        class Team(Entity, part_of="Person"):
             cap: Worker | None = field(default=None, via="person_id")
 
         class Person(Aggregate):
             lead: Worker | None = field(default=None, via="team_id")
             team: Team | None = None
 
-        fresh_domain.register(Team, part_of=Person)
+        fresh_domain.register(Team)
         model = _worker_model(fresh_domain, Person, Worker, "memory")
         fresh_domain.init(traverse=False)
 
@@ -2046,7 +2032,7 @@ class TestTheOwnNameOfAViaLink:
             assert [worker.name for worker in by_cap] == ["Max"]
 
     def test_a_rename_of_the_default_name_points_to_the_link(self, fresh_domain):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             person_id: Address | None = None
 
         _worker_model(
@@ -2065,12 +2051,12 @@ class TestTheOwnNameOfAViaLink:
         class Person(Aggregate):
             lead: "Worker | None" = None
 
-        class Worker(Entity):
+        class Worker(Entity, part_of=Person):
             name: str
             person_id: str
 
         fresh_domain.register(Person)
-        fresh_domain.register(Worker, part_of=Person)
+        fresh_domain.register(Worker)
 
         with pytest.raises(IncorrectUsageError) as exc:
             fresh_domain.init(traverse=False)
@@ -2081,7 +2067,7 @@ class TestTheOwnNameOfAViaLink:
         )
 
     def test_a_field_with_the_default_name_and_no_via_is_refused(self):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
             person_id: str
 
@@ -2109,7 +2095,7 @@ class TestAViaLinkBesideADefaultLink:
 
     @staticmethod
     def _register(domain, database_type, via_first, by_name=False, **declared):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
         if via_first:
@@ -2170,7 +2156,7 @@ class TestAViaLinkBesideADefaultLink:
 @pytest.mark.no_test_domain
 class TestCloseAfterAWaitingRename:
     def test_the_model_gets_its_rename_string_back_and_serves_a_second_domain(self):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
         class Person(Aggregate):
@@ -2183,7 +2169,7 @@ class TestCloseAfterAWaitingRename:
             domain = Domain(name=domain_name)
             try:
                 domain.register(Person)
-                domain.register(Worker, part_of=Person)
+                domain.register(Worker)
                 domain.register(WorkerModel)
                 domain.init(traverse=False)
                 assert "chief_id" not in vars(WorkerModel)
@@ -2198,7 +2184,7 @@ class TestCloseAfterAWaitingRename:
 def test_a_type_only_column_on_an_added_link_keeps_its_name(
     fresh_domain, database_type
 ):
-    class Worker(Entity):
+    class Worker(Entity, part_of="Person"):
         name: str
 
     class Person(Aggregate):
@@ -2209,7 +2195,7 @@ def test_a_type_only_column_on_an_added_link_keeps_its_name(
         lead_id = sa.Column(sa.String(40))
 
     fresh_domain.register(Person)
-    fresh_domain.register(Worker, part_of=Person)
+    fresh_domain.register(Worker)
     fresh_domain.register(WorkerModel)
     # The column renames nothing, so the map answers with the link the child
     # has before ``init()``.

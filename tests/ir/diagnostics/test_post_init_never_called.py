@@ -260,7 +260,6 @@ class TestPostInitReported:
     def test_abstract_base_reported_on_concrete_subclass_only(self):
         domain = Domain(name="PostInitAbstract", root_path=".")
         try:
-            domain.register(BaseOrder, abstract=True)
             domain.register(Order)
 
             domain.init(traverse=False)
@@ -277,7 +276,6 @@ class TestPostInitReported:
     def test_override_of_a_base_method_reported_as_defined(self):
         domain = Domain(name="PostInitOverride", root_path=".")
         try:
-            domain.register(BaseOrder, abstract=True)
             domain.register(OrderOverridingPostInit)
 
             domain.init(traverse=False)
@@ -328,7 +326,6 @@ class TestPostInitReported:
             reference: str | None = None
 
         try:
-            domain.register(base, abstract=True)
             domain.register(Order)
 
             domain.init(traverse=False)

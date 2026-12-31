@@ -1,9 +1,8 @@
-from protean import Domain
+from protean import Aggregate, Domain
 from protean.fields import field
 
 domain = Domain(name="Edited", root_path="no-such-folder")
 
 
-@domain.aggregate
-class Account:
+class Account(Aggregate, domain=domain):
     name: str | None = field(max_length=50, default=None)

@@ -113,8 +113,7 @@ class TestDatabaseProjection:
         assert set(exc.value.messages) == {"total"}
 
     def test_an_abstract_projection_passes(self, test_domain):
-        @test_domain.projection(abstract=True)
-        class Balance:
+        class Balance(Projection, abstract=True):
             account: str = field(identifier=True)
 
         test_domain.init(traverse=False)

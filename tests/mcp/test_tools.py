@@ -783,7 +783,7 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
         request.addfinalizer(lambda: module.unlink(missing_ok=True))
         # Traversal of the module's own folder would import all of
         # ``site-packages``, so the root path names no folder. A domain without a
-        # folder holds only the elements that its decorators register.
+        # folder holds only the classes that name it with `domain=`.
         account = (DOMAINS / "top_level_account.py").read_bytes()
         module.write_bytes(account)
         _edit_behind_the_cache(module, account.replace(b"Account", b"Invoice"))

@@ -45,11 +45,6 @@ class OrderPlacedWithVersion6(Event, part_of=Order, version=6):
     order_id: str = field(identifier=True)
 
 
-class OrderPlacedWithoutKeywords(Event):
-    __version__ = 2
-    order_id: str = field(identifier=True)
-
-
 class UpcastOrderPlaced(
     Upcaster,
     event_type=OrderPlaced,
@@ -71,15 +66,6 @@ class TestVersionOption:
         test_domain.register(OrderPlaced)
 
         assert OrderPlaced.__version__ == 2
-
-    def test_version_option_on_plain_class(self, test_domain):
-        """The decorator builds a new `Event` class from a plain class and sets its version."""
-
-        @test_domain.event(part_of=Order, version=3)
-        class OrderPlaced:
-            order_id: str = field(identifier=True)
-
-        assert OrderPlaced.__version__ == 3
 
     def test_version_option_feeds_type_string(self, test_domain):
         test_domain.register(OrderPlacedWithVersion4)
@@ -116,10 +102,6 @@ class TestVersionOptionRejected:
             class OrderPlaced(Event, part_of=Order, version=2):
                 __version__ = 3
                 order_id: str = field(identifier=True)
-
-    def test_both_forms_raise_via_register(self, test_domain):
-        with pytest.raises(IncorrectUsageError, match="declares its version twice"):
-            test_domain.register(OrderPlacedWithoutKeywords, part_of=Order, version=2)
 
     @pytest.mark.parametrize("bad", [0, -1, "2", 1.0, True])
     def test_invalid_version_option_raises_at_the_class_statement(self, bad):

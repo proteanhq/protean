@@ -84,17 +84,17 @@ class Order(Aggregate):
     order_id: Identifier(identifier=True)
 
 
-class OrderPlaced(Event):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
 
 
-class ReceiptHandler(EventHandler):
+class ReceiptHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def send_receipt(self, event: OrderPlaced) -> None:
         """Receive the event."""
 
 
-class StockHandler(EventHandler):
+class StockHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def reserve_stock(self, event: OrderPlaced) -> None:
         """Receive the event."""
@@ -131,9 +131,9 @@ def test_the_dead_letter_alert_fires_for_each_handler_of_a_dead_lettered_stream(
         name="Store", config={"server": {"default_subscription_type": "stream"}}
     )
     domain.register(Order)
-    domain.register(OrderPlaced, part_of=Order)
-    domain.register(ReceiptHandler, part_of=Order)
-    domain.register(StockHandler, part_of=Order)
+    domain.register(OrderPlaced)
+    domain.register(ReceiptHandler)
+    domain.register(StockHandler)
     domain.init(traverse=False)
 
     # The scrape cache is module-wide and still holds the previous test's scrape.

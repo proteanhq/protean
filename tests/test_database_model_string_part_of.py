@@ -236,7 +236,7 @@ class TestALinkThatInitAddsWithAStringTarget:
 
     @staticmethod
     def _register(domain, database_type, *, with_backup=True, **declared):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
         class Person(Aggregate):
@@ -252,7 +252,7 @@ class TestALinkThatInitAddsWithAStringTarget:
             database_type=database_type,
         )
         domain.register(Person)
-        domain.register(Worker, part_of=Person)
+        domain.register(Worker)
         domain.register(WorkerModel)
         return WorkerModel
 
@@ -393,7 +393,7 @@ class TestALinkThatInitAddsWithAStringTarget:
 def test_a_type_only_column_on_an_added_link_keeps_its_name(
     fresh_domain, database_type
 ):
-    class Worker(Entity):
+    class Worker(Entity, part_of="Person"):
         name: str
 
     class Person(Aggregate):
@@ -404,7 +404,7 @@ def test_a_type_only_column_on_an_added_link_keeps_its_name(
         lead_id = sa.Column(sa.String(40))
 
     fresh_domain.register(Person)
-    fresh_domain.register(Worker, part_of=Person)
+    fresh_domain.register(Worker)
     fresh_domain.register(WorkerModel)
     fresh_domain.init(traverse=False)
 

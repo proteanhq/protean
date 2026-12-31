@@ -16,14 +16,6 @@ class ProductInventory(Projection):
     name: str | None = None
 
 
-def test_registering_a_projection_with_database_model_raises(test_domain):
-    with pytest.raises(ConfigurationError) as exc:
-        test_domain.register(ProductInventory, database_model="InventoryModel")
-
-    assert "Unknown option" in str(exc.value)
-    assert "database_model" in str(exc.value)
-
-
 def test_declaring_a_projection_with_database_model_raises():
     """The ``database_model`` class keyword raises at class creation."""
     with pytest.raises(ConfigurationError) as exc:

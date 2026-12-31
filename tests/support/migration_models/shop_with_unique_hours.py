@@ -1,15 +1,13 @@
-from protean import Domain
+from protean import Aggregate, Domain, ValueObject
 from protean.fields import field
 
 domain = Domain(name="Shop")
 
 
-@domain.value_object
-class Hours:
+class Hours(ValueObject):
     mon: int
     tue: int
 
 
-@domain.aggregate
-class Shop:
+class Shop(Aggregate):
     opens: Hours = field(unique=True)

@@ -69,7 +69,7 @@ def test_a_field_that_shares_the_column_of_a_link_is_one_attribute(test_domain):
 
 @pytest.mark.parametrize("via_first", [True, False])
 def test_each_of_two_links_goes_by_its_own_name_in_either_order(test_domain, via_first):
-    class Worker(Entity):
+    class Worker(Entity, part_of="Person"):
         name: str
 
     if via_first:
@@ -85,7 +85,7 @@ def test_each_of_two_links_goes_by_its_own_name_in_either_order(test_domain, via
             lead: Worker | None = field(default=None, via="lead_id")
 
     test_domain.register(Person)
-    test_domain.register(Worker, part_of=Person)
+    test_domain.register(Worker)
     test_domain.init(traverse=False)
 
     names = test_domain.repository_for(Worker)._dao.query_names.names

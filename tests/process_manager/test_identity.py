@@ -18,7 +18,7 @@ class Placed(Event, part_of=Order):
     order_id: str
 
 
-class WithBase(ProcessManager, aggregates=[Order]):
+class Fulfilment(ProcessManager, aggregates=[Order]):
     order_id: str | None = None
     state: str = "new"
 
@@ -26,15 +26,7 @@ class WithBase(ProcessManager, aggregates=[Order]):
     def on_placed(self, event: Placed) -> None: ...
 
 
-class DecoratorOnly:
-    order_id: str | None = None
-    state: str = "new"
-
-    @handle(Placed, start=True, correlate="order_id")
-    def on_placed(self, event: Placed) -> None: ...
-
-
-class Recorder:
+class Recorder(ProcessManager, aggregates=[Order]):
     order_id: str | None = None
     state: str = "new"
 
@@ -44,14 +36,15 @@ class Recorder:
         self.state = "placed"
 
 
-class ChildOfWithBase(WithBase, aggregates=[Order]):
+class ExpressFulfilment(Fulfilment, aggregates=[Order]):
     pass
 
 
 class OldShape(ProcessManager, aggregates=[Order]):
     """A process manager whose ``id`` field receives the correlation value.
 
-    Its transitions match those that an earlier decorator-form process manager wrote.
+    Its transitions match those that a process manager with an added ``id`` wrote
+    before 0.19.
     """
 
     id: str = auto(identifier=True)
@@ -62,10 +55,10 @@ class OldShape(ProcessManager, aggregates=[Order]):
     def on_placed(self, event: Placed) -> None: ...
 
 
-class OldShapeInDecoratorOnlyStream(
-    ProcessManager, aggregates=[Order], stream_category="decorator_only"
+class OldShapeInFulfilmentStream(
+    ProcessManager, aggregates=[Order], stream_category="fulfilment"
 ):
-    """``OldShape`` writing to the stream category of ``DecoratorOnly``."""
+    """``OldShape`` writing to the stream category of ``Fulfilment``."""
 
     id: str = auto(identifier=True)
     order_id: str | None = None
@@ -75,28 +68,21 @@ class OldShapeInDecoratorOnlyStream(
     def on_placed(self, event: Placed) -> None: ...
 
 
-class Registered(ProcessManager):
-    order_id: str | None = None
-
-
 @pytest.fixture
-def pm_classes(test_domain):
+def fulfilment(test_domain):
     test_domain.register(Order)
     test_domain.register(Placed)
-    with_base = test_domain.register(WithBase)
-    decorator_only = test_domain.process_manager(aggregates=[Order])(DecoratorOnly)
+    test_domain.register(Fulfilment)
     test_domain.init(traverse=False)
-    return [with_base, decorator_only]
+    return Fulfilment
 
 
 class TestDeclaredFields:
-    def test_both_forms_declare_only_their_own_fields(self, pm_classes):
-        assert len(pm_classes) == 2
-        for cls in pm_classes:
-            assert sorted(declared_fields(cls)) == ["order_id", "state"]
+    def test_a_process_manager_declares_only_its_own_fields(self, fulfilment):
+        assert sorted(declared_fields(fulfilment)) == ["order_id", "state"]
 
-    def test_decorator_form_instance_has_no_id_attribute(self, pm_classes):
-        pm = pm_classes[1]._load_or_create("o-1", is_start=True)
+    def test_an_instance_has_no_id_attribute(self, fulfilment):
+        pm = fulfilment._load_or_create("o-1", is_start=True)
 
         with pytest.raises(AttributeError):
             pm.id
@@ -114,91 +100,77 @@ class TestDeclaredFields:
 
         assert "auto_add_id_field" in str(exc.value)
 
-    def test_register_rejects_auto_add_id_field(self, test_domain):
-        with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(
-                Registered, aggregates=[Order], auto_add_id_field=False
-            )
-
-        assert "auto_add_id_field" in str(exc.value)
-
 
 class TestStartedInstanceEquality:
-    def test_started_instances_compare_by_correlation_value(self, pm_classes):
-        assert len(pm_classes) == 2
-        for cls in pm_classes:
-            a = cls._load_or_create("o-1", is_start=True)
-            b = cls._load_or_create("o-1", is_start=True)
-            c = cls._load_or_create("o-2", is_start=True)
+    def test_started_instances_compare_by_correlation_value(self, fulfilment):
+        a = fulfilment._load_or_create("o-1", is_start=True)
+        b = fulfilment._load_or_create("o-1", is_start=True)
+        c = fulfilment._load_or_create("o-2", is_start=True)
 
-            assert operator.eq(a, a)
-            assert a == b
-            assert hash(a) == hash(b)
-            assert a != c
+        assert operator.eq(a, a)
+        assert a == b
+        assert hash(a) == hash(b)
+        assert a != c
 
-    def test_a_child_class_is_not_equal_to_its_parent(self, test_domain, pm_classes):
-        test_domain.register(ChildOfWithBase)
+    def test_a_child_class_is_not_equal_to_its_parent(self, test_domain, fulfilment):
+        test_domain.register(ExpressFulfilment)
         test_domain.init(traverse=False)
 
-        parent = pm_classes[0]._load_or_create("o-1", is_start=True)
-        child = ChildOfWithBase._load_or_create("o-1", is_start=True)
+        parent = fulfilment._load_or_create("o-1", is_start=True)
+        child = ExpressFulfilment._load_or_create("o-1", is_start=True)
 
         assert parent != child
         assert child != parent
 
 
 class TestReloadedInstanceEquality:
-    def test_instances_reloaded_from_one_stream_are_equal(self, pm_classes):
-        assert len(pm_classes) == 2
-        for cls in pm_classes:
-            cls._handle(Placed(order_id="o-9"))
+    def test_instances_reloaded_from_one_stream_are_equal(self, fulfilment):
+        fulfilment._handle(Placed(order_id="o-9"))
 
-            a = cls._load_or_create("o-9", is_start=False)
-            b = cls._load_or_create("o-9", is_start=False)
+        a = fulfilment._load_or_create("o-9", is_start=False)
+        b = fulfilment._load_or_create("o-9", is_start=False)
 
-            assert a is not None and b is not None
-            assert a == b
-            assert hash(a) == hash(b)
-            assert a != cls._load_or_create("o-10", is_start=True)
+        assert a is not None and b is not None
+        assert a == b
+        assert hash(a) == hash(b)
+        assert a != fulfilment._load_or_create("o-10", is_start=True)
 
     def test_replaying_a_start_event_continues_one_instance(
-        self, test_domain, pm_classes
+        self, test_domain, fulfilment
     ):
-        cls = pm_classes[1]
-        cls._handle(Placed(order_id="o-8"))
-        cls._handle(Placed(order_id="o-8"))
+        fulfilment._handle(Placed(order_id="o-8"))
+        fulfilment._handle(Placed(order_id="o-8"))
 
-        stream_name = f"{cls.meta_.stream_category}-o-8"
+        stream_name = f"{fulfilment.meta_.stream_category}-o-8"
         assert len(test_domain.event_store.read(stream_name)) == 2
 
-        pm = cls._load_or_create("o-8", is_start=False)
+        pm = fulfilment._load_or_create("o-8", is_start=False)
         assert pm is not None
         assert pm._version == 1
 
 
 class TestStreamWrittenWithAnIdField:
-    def test_the_stream_still_loads(self, test_domain, pm_classes):
-        decorator_only = pm_classes[1]
-        test_domain.register(OldShapeInDecoratorOnlyStream)
+    def test_the_stream_still_loads(self, test_domain, fulfilment):
+        test_domain.register(OldShapeInFulfilmentStream)
         test_domain.init(traverse=False)
         assert (
-            OldShapeInDecoratorOnlyStream.meta_.stream_category
-            == decorator_only.meta_.stream_category
+            OldShapeInFulfilmentStream.meta_.stream_category
+            == fulfilment.meta_.stream_category
         )
 
-        OldShapeInDecoratorOnlyStream._handle(Placed(order_id="o-7"))
-        stream_name = f"{OldShapeInDecoratorOnlyStream.meta_.stream_category}-o-7"
+        OldShapeInFulfilmentStream._handle(Placed(order_id="o-7"))
+        stream_name = f"{OldShapeInFulfilmentStream.meta_.stream_category}-o-7"
         messages = test_domain.event_store.read(stream_name)
         assert len(messages) == 1
         assert messages[0].to_domain_object().state["id"] == "o-7"
 
-        pm = decorator_only._load_or_create("o-7", is_start=False)
+        pm = fulfilment._load_or_create("o-7", is_start=False)
 
         assert pm is not None
         assert pm.to_dict() == {"order_id": None, "state": "placed"}
-        assert pm == decorator_only._load_or_create("o-7", is_start=False)
+        assert pm == fulfilment._load_or_create("o-7", is_start=False)
 
-    def test_an_explicit_id_field_reads_the_stored_value(self, test_domain, pm_classes):
+    def test_an_explicit_id_field_reads_the_stored_value(self, test_domain, fulfilment):
         test_domain.register(OldShape)
         test_domain.init(traverse=False)
 
@@ -209,7 +181,7 @@ class TestStreamWrittenWithAnIdField:
         assert pm.id == "o-6"
 
     def test_an_explicit_id_field_takes_the_correlation_value_when_none_is_stored(
-        self, test_domain, pm_classes
+        self, test_domain, fulfilment
     ):
         test_domain.register(OldShape)
         test_domain.init(traverse=False)
@@ -235,18 +207,18 @@ class TestStreamWrittenWithAnIdField:
         assert "auto_add_id_field" in str(exc.value)
 
 
-class TestDecoratorFormOnAUUIDDomain:
+class TestInstanceOnAUUIDDomain:
     @pytest.mark.parametrize("correlation", ["ORD-1", "uuid-text"])
     def test_an_instance_rebuilds_from_its_transitions(self, test_domain, correlation):
         test_domain.config["identity_type"] = "uuid"
         test_domain.register(Order)
         test_domain.register(Placed)
-        recorder = test_domain.process_manager(aggregates=[Order])(Recorder)
+        test_domain.register(Recorder)
         test_domain.init(traverse=False)
         value = str(uuid4()) if correlation == "uuid-text" else correlation
 
-        recorder._handle(Placed(order_id=value))
-        pm = recorder._load_or_create(value, is_start=False)
+        Recorder._handle(Placed(order_id=value))
+        pm = Recorder._load_or_create(value, is_start=False)
 
         assert pm is not None
         assert pm.order_id == value

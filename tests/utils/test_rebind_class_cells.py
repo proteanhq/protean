@@ -1,160 +1,16 @@
-# ``_derive_element_class`` recreates a class with ``type()``, and each method's
+# ``clone_class`` creates a class with ``type()``, and each method's
 # ``__class__`` closure cell still refers to the original class. Zero-argument
 # ``super()`` (PEP 3135) fails until ``_rebind_class_cells`` points the cells at
 # the new class.
 
 import types
 
-import pytest
-
-from protean.core.entity import invariant
-from protean.domain import Domain
-from protean.exceptions import ValidationError
 from protean.utils import (
     _fix_function_class_cell,
     _rebind_class_cells,
     _rebuild_function_with_new_class_cell,
     clone_class,
 )
-
-
-def _make_domain() -> Domain:
-    return Domain(name="TestSuperFix")
-
-
-class TestDomainServiceSuperWithDecorator:
-    def test_super_init_works_with_decorator(self):
-        domain = _make_domain()
-
-        @domain.aggregate
-        class Order:
-            customer_id: str
-
-        @domain.aggregate
-        class Inventory:
-            product_id: str
-            quantity: int | None = None
-
-        @domain.domain_service(part_of=[Order, Inventory])
-        class OrderPlacementService:
-            def __init__(self, order, inventories):
-                super().__init__(order, *inventories)
-                self.order = order
-                self.inventories = inventories
-
-            def place_order(self):
-                return self.order, self.inventories
-
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            order = Order(customer_id="1")
-            inv = Inventory(product_id="p1", quantity=10)
-
-            service = OrderPlacementService(order, [inv])
-            assert service.order is order
-            assert service.inventories == [inv]
-
-    def test_super_init_in_callable_class_with_decorator(self):
-        domain = _make_domain()
-
-        @domain.aggregate
-        class Order:
-            customer_id: str
-
-        @domain.aggregate
-        class Inventory:
-            product_id: str
-            quantity: int | None = None
-
-        @domain.domain_service(part_of=[Order, Inventory])
-        class place_order:
-            def __init__(self, order, inventories):
-                super().__init__(order, *inventories)
-                self.order = order
-                self.inventories = inventories
-
-            def __call__(self):
-                return "placed"
-
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            order = Order(customer_id="1")
-            inv = Inventory(product_id="p1", quantity=10)
-
-            service = place_order(order, [inv])
-            assert service() == "placed"
-
-
-class TestInvariantAttributesPreserved:
-    def test_invariant_markers_preserved_after_rebinding(self):
-        domain = _make_domain()
-
-        @domain.aggregate
-        class Order:
-            customer_id: str
-            payment_id: str | None = None
-
-        @domain.aggregate
-        class Inventory:
-            product_id: str
-            quantity: int | None = None
-
-        @domain.domain_service(part_of=[Order, Inventory])
-        class OrderPlacementService:
-            def __init__(self, order, inventories):
-                super().__init__(order, *inventories)
-                self.order = order
-                self.inventories = inventories
-
-            @invariant.pre
-            def order_must_have_payment(self):
-                if not self.order.payment_id:
-                    raise ValidationError(
-                        {"_service": ["Order must have a valid payment"]}
-                    )
-
-            def place_order(self):
-                return "placed"
-
-        domain.init(traverse=False)
-
-        assert "order_must_have_payment" in OrderPlacementService._invariants["pre"]
-
-        with domain.domain_context():
-            order = Order(customer_id="1")
-            inv = Inventory(product_id="p1", quantity=10)
-            service = OrderPlacementService(order, [inv])
-
-            with pytest.raises(ValidationError):
-                service.place_order()
-
-
-class TestMethodsWithoutSuperUnaffected:
-    def test_regular_methods_still_work(self):
-        domain = _make_domain()
-
-        @domain.aggregate
-        class Agg1:
-            name: str | None = None
-
-        @domain.aggregate
-        class Agg2:
-            name: str | None = None
-
-        @domain.domain_service(part_of=[Agg1, Agg2])
-        class SomeService:
-            @classmethod
-            def do_work(cls, a1, a2):
-                return f"{a1.name}-{a2.name}"
-
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            a1 = Agg1(name="hello")
-            a2 = Agg2(name="world")
-            assert SomeService.do_work(a1, a2) == "hello-world"
 
 
 class TestCloneClassSuper:

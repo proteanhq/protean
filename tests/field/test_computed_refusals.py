@@ -258,16 +258,6 @@ class TestTheMethod:
         for build in (in_the_body, in_a_mixin):
             assert "`Cart` has a `@computed` method named `id`" in _refusal(build)
 
-    def test_a_method_named_id_on_a_decorated_class(self, test_domain):
-        def build():
-            @test_domain.aggregate
-            class Cart:
-                @computed
-                def id(self) -> str:
-                    return "1"
-
-        assert "`Cart` has a `@computed` method named `id`" in _refusal(build)
-
     def test_a_method_named_id_is_legal_on_a_value_object(self):
         class Tag(ValueObject):
             text: str
@@ -743,26 +733,6 @@ class TestPydanticComputedField:
         message = _refusal(build)
         assert "`total`" in message
         assert fix in message
-
-    def test_a_decorated_class_and_its_plain_base(self, test_domain):
-        class Totalled:
-            @computed_field
-            @property
-            def total(self) -> int:
-                return 1
-
-        class Direct:
-            @computed_field
-            @property
-            def total(self) -> int:
-                return 1
-
-        class Inherits(Totalled):
-            price: int
-
-        for cls in (Direct, Inherits):
-            message = _refusal(lambda cls=cls: test_domain.aggregate(cls))
-            assert f"`{cls.__name__}` has a Pydantic `@computed_field`" in message
 
     def test_a_replaced_mixin_method_is_legal(self, test_domain):
         class Totalled:

@@ -743,10 +743,8 @@ def _positional_construction() -> None:
 
 
 def _is_event_sourced_option() -> None:
-    class Account:
+    class Account(Aggregate, is_event_sourced=True):
         balance: float | None = None
-
-    Domain(name="Banking").aggregate(is_event_sourced=True)(Account)
 
 
 def _caching_a_projection_with_no_identifier() -> None:

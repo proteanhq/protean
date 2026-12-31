@@ -9,7 +9,7 @@ from enum import Enum
 import pytest
 import sqlalchemy as sa
 
-from protean import Aggregate
+from protean import Aggregate, DatabaseModel
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
@@ -50,7 +50,7 @@ class Diary(Aggregate):
     alarms: list[time] | None = None
 
 
-class DiaryModel:
+class DiaryModel(DatabaseModel, part_of=Diary):
     times = sa.Column(JSONText)
     alarms = sa.Column(JSONText)
 
@@ -244,7 +244,7 @@ def test_a_filter_misses_datetime_text_not_in_utc_until_a_new_save(
 @pytest.mark.parametrize("sequence", [list, tuple])
 def test_update_all_gives_a_custom_column_type_the_json_form(test_domain, sequence):
     test_domain.register(Diary)
-    test_domain.database_model(part_of=Diary)(DiaryModel)
+    test_domain.register(DiaryModel)
     test_domain.init(traverse=False)
     times, alarms = {"mon": time(9)}, [time(7), time(8)]
     provider = provider_adapter(test_domain, "default")

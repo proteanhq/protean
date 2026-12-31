@@ -1,8 +1,6 @@
 import json
 from uuid import UUID, uuid4
 
-from protean.fields import field
-
 from .elements import ExplicitIdentity, LineItem, Order, Person
 
 
@@ -55,22 +53,6 @@ class TestUUIDIdentityContract:
         explicit = ExplicitIdentity(name="widget")
         assert type(added.id) is UUID
         assert type(explicit.ref) is UUID
-
-    def test_decorator_registered_aggregate_uuid_id_is_a_uuid(
-        self, test_domain_with_uuid_identity
-    ):
-        # An element registered with @domain.aggregate gets its id from the
-        # element metaclass. A class declared with ``Aggregate`` takes another path.
-        domain = test_domain_with_uuid_identity
-
-        @domain.aggregate
-        class Widget:
-            name: str | None = field(max_length=50, default=None)
-
-        domain.init(traverse=False)
-
-        widget = Widget(name="x")
-        assert type(widget.id) is UUID
 
     def test_nested_entity_uuid_id_is_a_uuid(self, test_domain_with_uuid_identity):
         domain = test_domain_with_uuid_identity

@@ -91,13 +91,12 @@ def fqn(alias: Any) -> str:
     return f"{alias.__module__}.{alias.__name__}"
 
 
-def build_ir(*elements: tuple[type, dict[str, Any]] | type) -> dict[str, Any]:
-    """Return the IR of a domain that holds ``elements``, each a class or a class with its options."""
+def build_ir(*elements: type) -> dict[str, Any]:
+    """Return the IR of a domain that holds ``elements``."""
     domain = Domain(name="Shop")
     try:
         for element in elements:
-            cls, options = element if isinstance(element, tuple) else (element, {})
-            domain.register(cls, **options)
+            domain.register(element)
         domain.init(traverse=False)
         return domain.to_ir()
     finally:

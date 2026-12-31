@@ -395,12 +395,3 @@ class Ledger(
     @apply
     def opened(self, event: LedgerOpened) -> None:
         self.name = event.name
-
-
-class BaseLedger(Aggregate, event_sourced=True):
-    """Registered ``abstract`` by the test that reads it."""
-
-    name: str | None = field(max_length=50, default=None)
-
-    def rename(self, name: str) -> None:
-        self.name = name

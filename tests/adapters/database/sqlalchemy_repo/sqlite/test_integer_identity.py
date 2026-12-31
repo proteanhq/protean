@@ -185,14 +185,12 @@ class RecordWithoutIdentifier(Aggregate, auto_add_id_field=False):
     name: str | None = field(max_length=50, default=None)
 
 
-# `register()` refuses a class declared abstract, so these two take the
-# `abstract` option at registration instead.
-class AbstractRecord(Aggregate):
+class AbstractRecord(Aggregate, abstract=True):
     name: str | None = field(max_length=50, default=None)
 
 
-class AbstractNamedRecord(Entity):
-    name: str | None = field(max_length=50, default=None)
+class NumberedRecord(AbstractRecord):
+    record_id: int = field(identifier=True, default_factory=next_int)
 
 
 class Named(Entity, abstract=True):
@@ -555,17 +553,9 @@ class TestElementsWithNoSqlTableAreNotChecked:
 
     def test_an_abstract_aggregate(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
-        domain.register(AbstractRecord, abstract=True)
+        domain.register(NumberedRecord)
 
         domain.init(traverse=False)
-
-    def test_an_abstract_entity(self, sqlite_domain):
-        domain = sqlite_domain(identity_type="integer")
-        domain.register(AbstractNamedRecord, abstract=True)
-
-        domain.init(traverse=False)
-
-        assert not hasattr(AbstractNamedRecord.meta_, "database")
 
     def test_a_concrete_entity_of_an_abstract_entity_is_refused(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")

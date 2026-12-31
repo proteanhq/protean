@@ -114,8 +114,9 @@ def _domain_with_post_invariant(helper_name: str):
 
     domain.register(Inventory)
 
-    class Pricing:
+    class Pricing(DomainService, part_of=[Order, Inventory]):
         def __init__(self, order, inventory):
+            super().__init__(order, inventory)
             self.order = order
             self.inventory = inventory
 
@@ -132,11 +133,12 @@ def _domain_with_post_invariant(helper_name: str):
             getattr(self, helper_name)()
             self.order.total = 5
 
-    def helper(self):
-        return None
+        def helper(self):
+            return None
 
-    setattr(Pricing, helper_name, helper)
-    Pricing = domain.domain_service(part_of=[Order, Inventory])(Pricing)
+        vars()[helper_name] = helper
+
+    domain.register(Pricing)
     domain.init(traverse=False)
     return domain, Order, Inventory, Pricing, calls
 

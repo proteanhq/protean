@@ -185,8 +185,12 @@ class ESAuditLog(Subscriber, stream="audit", idempotent=True):
         pass
 
 
-class ESAbstractRecord(Aggregate):
+class ESAbstractRecord(Aggregate, abstract=True):
     label: str | None = None
+
+
+class ESConcreteRecord(ESAbstractRecord):
+    pass
 
 
 class ESShelf(Aggregate):
@@ -394,10 +398,7 @@ class TestSchemaCommandsCoverInternalIndices:
         prefix = "es_abstract"
         domain = _domain_with_prefix("ES-Abstract-Aggregate-Test", prefix)
         try:
-            domain.register(Person)
-            # `register()` refuses a class declared abstract, so only its
-            # `abstract` option puts an abstract aggregate in the registry.
-            domain.register(ESAbstractRecord, abstract=True)
+            domain.register(ESConcreteRecord)
             domain.init(traverse=False)
 
             with domain.domain_context():
@@ -407,10 +408,8 @@ class TestSchemaCommandsCoverInternalIndices:
                 try:
                     provider.create_schema()
 
-                    person_model = domain.repository_for(Person)._database_model
-                    assert _prefixed_indices(conn, prefix) == [
-                        person_model._index._name
-                    ]
+                    model = domain.repository_for(ESConcreteRecord)._database_model
+                    assert _prefixed_indices(conn, prefix) == [model._index._name]
                 finally:
                     _delete_prefixed_indices(conn, prefix)
         finally:

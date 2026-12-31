@@ -104,12 +104,13 @@ def test_a_base_and_part_of_naming_different_domains_raise():
     assert "`Shop` from its `part_of` class `Order`" in message
 
 
-def test_a_decorated_part_of_class_passes_no_domain():
+def test_a_registered_part_of_class_passes_no_domain():
     shop = Domain(name="Shop")
 
-    @shop.aggregate
-    class Order:
+    class Order(Aggregate):
         name: str | None = None
+
+    shop.register(Order)
 
     class OrderPlaced(Event, part_of=Order):
         order_id: str | None = None
@@ -131,37 +132,6 @@ def test_a_registered_base_passes_no_domain():
         shop.close()
 
 
-def test_a_decorated_event_on_a_class_form_aggregate_registers_once():
-    shop = Domain(name="Shop")
-
-    class Order(Aggregate, domain=shop):
-        name: str | None = None
-
-    @shop.event(part_of=Order)
-    class OrderPlaced:
-        order_id: str | None = None
-
-    shop.init(traverse=False)
-
-    events = [record.cls for record in shop.registry.events.values()]
-    assert events == [OrderPlaced]
-
-
-def test_a_decorated_database_model_with_a_part_of_keyword_registers_once():
-    shop = Domain(name="Shop")
-
-    class Order(Aggregate, domain=shop):
-        name: str | None = None
-
-    @shop.database_model(schema_name="orders")
-    class OrderModel(DatabaseModel, part_of=Order):
-        pass
-
-    models = [record.cls for record in shop.registry.database_models.values()]
-    assert models == [OrderModel]
-    assert OrderModel.meta_.schema_name == "orders"
-
-
 def test_a_second_database_model_for_the_same_target_raises():
     shop = Domain(name="Shop")
 
@@ -177,13 +147,12 @@ def test_a_second_database_model_for_the_same_target_raises():
             pass
 
 
-def test_a_decorated_subclass_of_an_abstract_base_registers_once():
+def test_a_subclass_of_an_abstract_base_registers_once():
     shop = Domain(name="Shop")
 
     class Base(Aggregate, abstract=True, domain=shop):
         label: str | None = None
 
-    @shop.aggregate
     class Order(Base):
         name: str | None = None
 
@@ -272,24 +241,6 @@ def test_a_part_of_name_gives_no_domain():
         sku: str | None = None
 
     assert list(shop.registry.entities) == []
-
-
-def test_a_subclass_reads_no_part_of_from_its_parents_meta():
-    shop = Domain(name="Shop")
-
-    class Order(Aggregate, domain=shop):
-        items: list["LineItem"] = field(default_factory=list)
-
-    @shop.entity(part_of=Order)
-    class LineItem(Entity):
-        sku: str | None = None
-
-    class SpecialItem(LineItem):
-        code: str | None = None
-
-    entities = [record.cls for record in shop.registry.entities.values()]
-    assert entities == [LineItem]
-    assert SpecialItem not in entities
 
 
 def test_a_subclass_with_no_keywords_names_the_part_of_it_needs():

@@ -36,7 +36,7 @@ def make_ref() -> str:
     return "REF-1"
 
 
-class LineItem(Entity):
+class LineItem(Entity, part_of="Order"):
     sku: str = field(default="SKU")
     checked: bool = field(default=False, init=False)
 
@@ -149,7 +149,7 @@ def register_elements(test_domain):
     test_domain.register(Order)
     test_domain.register(Basket)
     test_domain.register(SpecialBasket)
-    test_domain.register(LineItem, part_of=Order)
+    test_domain.register(LineItem)
     test_domain.register(OrderSummary)
     test_domain.register(Money)
     test_domain.register(Geo)

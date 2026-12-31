@@ -136,7 +136,7 @@ def test_plain_method_shadowing_a_registered_service_invariant_raises(test_domai
 def test_clone_of_a_service_keeps_its_invariants(test_domain):
     # ``clone_class`` builds the copy in ``protean.utils``.
     clone = clone_class(StrictService, "StrictServiceCopy")
-    test_domain.register(clone, part_of=[Aggregate1, Aggregate2])
+    test_domain._register_framework_element(clone, part_of=[Aggregate1, Aggregate2])
 
     assert set(clone._invariants["post"]) == {"n_rule"}
     with pytest.raises(ValidationError):
@@ -147,7 +147,7 @@ def test_clone_with_a_plain_method_shadowing_an_invariant_raises(test_domain):
     clone = clone_class(Shadow, "ShadowCopy")
 
     with pytest.raises(IncorrectUsageError) as exc:
-        test_domain.register(clone, part_of=[Aggregate1, Aggregate2])
+        test_domain._register_framework_element(clone, part_of=[Aggregate1, Aggregate2])
 
     message = str(exc.value)
     assert "`ShadowCopy.n_rule`" in message

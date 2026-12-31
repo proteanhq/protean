@@ -42,18 +42,11 @@ class TestAggregateRegistration:
 
 
 class TestDatabaseModelOptionIsRejected:
-    """A custom model is registered with ``@domain.database_model(part_of=...)``.
+    """A custom model is declared with ``DatabaseModel`` and ``part_of``.
 
     Aggregates take no ``database_model`` option, so passing one raises instead
     of being silently ignored.
     """
-
-    def test_manual_registration_with_database_model_raises(self, test_domain):
-        with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(User, database_model="UserModel")
-
-        assert "Unknown option" in str(exc.value)
-        assert "database_model" in str(exc.value)
 
     def test_database_model_class_keyword_raises(self):
         """A ``database_model`` class keyword raises at class creation."""

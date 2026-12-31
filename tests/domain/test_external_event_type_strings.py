@@ -65,6 +65,21 @@ class Adjusted(Event, part_of=Invoice):
     order_id: str | None = None
 
 
+def _adjusted_v2() -> type[Event]:
+    """Return a second class with the qualified name of ``Adjusted``, at version 2."""
+    return type(
+        "Adjusted",
+        (Event,),
+        {
+            "__module__": __name__,
+            "__annotations__": {"order_id": str | None},
+            "order_id": None,
+        },
+        part_of=Invoice,
+        version=2,
+    )
+
+
 class ShippedA(Event):
     order_id: str | None = None
 
@@ -734,7 +749,7 @@ class TestOneTypeStringForTwoClasses:
         self, invoicing: Domain, version: str
     ) -> None:
         invoicing.register_external_event(ShippedA, f"Billing.Adjusted.{version}")
-        invoicing.register(Adjusted, version=2)
+        adjusted = invoicing.register(_adjusted_v2())
 
         with pytest.raises(IncorrectUsageError) as exc:
             invoicing.init(traverse=False)
@@ -742,7 +757,7 @@ class TestOneTypeStringForTwoClasses:
         assert exc.value.args[0] == _two_classes(
             f"Billing.Adjusted.{version}", SHIPPED_A, f"event {__name__}.Adjusted"
         )
-        assert "__type__" not in Adjusted.__dict__
+        assert "__type__" not in adjusted.__dict__
 
     def test_a_generated_class_mapped_under_its_own_string_raises_nothing(
         self, invoicing: Domain
@@ -804,12 +819,16 @@ class TestOneTypeStringForTwoClasses:
 
         assert invoicing._closed is True
 
-    def test_a_fact_event_from_a_register_option_is_refused_after_close(
+    def test_a_fact_event_string_is_refused_after_close(
         self,
     ) -> None:
         domain = Domain(name="Billing")
         try:
-            domain.register(Invoice, fact_events=True)
+            domain.register(
+                type(
+                    "Invoice", (Aggregate,), {"__module__": __name__}, fact_events=True
+                )
+            )
             domain.init(traverse=False)
             domain.close()
 
@@ -825,32 +844,10 @@ class TestOneTypeStringForTwoClasses:
         finally:
             domain.close()
 
-    def test_a_retained_fact_event_keeps_its_string_after_fact_events_turns_off(
-        self,
-    ) -> None:
-        domain = Domain(name="Billing")
-        try:
-            domain.register(Invoice, fact_events=True)
-            domain.init(traverse=False)
-            domain.close()
-            domain.register(Invoice, fact_events=False)
-
-            with pytest.raises(IncorrectUsageError) as exc:
-                domain.register_external_event(ShippedA, "Billing.InvoiceFactEvent.v1")
-
-            assert exc.value.args[0] == _two_classes(
-                "Billing.InvoiceFactEvent.v1",
-                f"fact event of aggregate {__name__}.Invoice",
-                SHIPPED_A,
-            )
-            assert ShippedA not in domain._mapped_external
-        finally:
-            domain.close()
-
     def test_an_event_registered_as_auto_generated_keeps_its_string(
         self, invoicing: Domain
     ) -> None:
-        invoicing.register(Invoiced, auto_generated=True)
+        invoicing._register_framework_element(Invoiced, auto_generated=True)
 
         with pytest.raises(IncorrectUsageError) as exc:
             invoicing.register_external_event(ShippedA, "Billing.Invoiced.v1")
@@ -908,7 +905,7 @@ class TestOneTypeStringForTwoClasses:
     def test_every_version_of_a_held_class_s_string_raises(
         self, invoicing: Domain, version: str
     ) -> None:
-        invoicing.register(Adjusted, version=2)
+        invoicing.register(_adjusted_v2())
         invoicing.init(traverse=False)
 
         with pytest.raises(IncorrectUsageError, match="names one class"):
@@ -941,8 +938,8 @@ class TestOneTypeStringForTwoClasses:
     def test_every_version_of_a_self_mapped_event_raises_after_close(
         self, invoicing: Domain
     ) -> None:
-        invoicing.register(Adjusted, version=2)
-        invoicing.register_external_event(Adjusted, "Billing.Adjusted.v2")
+        adjusted = invoicing.register(_adjusted_v2())
+        invoicing.register_external_event(adjusted, "Billing.Adjusted.v2")
         invoicing.init(traverse=False)
         invoicing.close()
 
@@ -960,7 +957,7 @@ class TestOneTypeStringForTwoClasses:
         invoicing.register(Adjusted)
         invoicing.init(traverse=False)
         invoicing.close()
-        invoicing.register(Adjusted, version=2)
+        adjusted = invoicing.register(_adjusted_v2())
 
         with pytest.raises(IncorrectUsageError, match="names one class"):
             invoicing.register_external_event(ShippedA, "Billing.Adjusted.v2")
@@ -970,5 +967,5 @@ class TestOneTypeStringForTwoClasses:
         with pytest.raises(IncorrectUsageError, match="names one class"):
             invoicing.register_external_event(ShippedA, "Billing.Adjusted.v2")
 
-        assert invoicing._events_and_commands["Billing.Adjusted.v2"] is Adjusted
+        assert invoicing._events_and_commands["Billing.Adjusted.v2"] is adjusted
         assert "__type__" not in ShippedA.__dict__

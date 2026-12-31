@@ -14,10 +14,6 @@ class CommentWithoutAggregate(Entity):
     body: str | None = None
 
 
-class CommentRegisteredAbstract(Entity):
-    body: str | None = None
-
-
 class Post(Aggregate):
     title: str | None = None
     comments: list["Comment"] = field(default_factory=list)
@@ -34,14 +30,6 @@ class Comment(Authored, Entity, part_of=Post):
 
 class Reaction(Authored, Entity, part_of=Post):
     emoji: str | None = field(max_length=8, default=None)
-
-
-def test_registering_an_entity_with_abstract_marks_it_abstract(test_domain):
-    test_domain.register(CommentRegisteredAbstract, abstract=True)
-
-    assert CommentRegisteredAbstract.meta_.abstract is True
-    with pytest.raises(NotSupportedError, match="marked abstract"):
-        CommentRegisteredAbstract(body="Hi")
 
 
 def test_an_entity_declared_with_abstract_cannot_be_instantiated(test_domain):

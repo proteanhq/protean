@@ -65,7 +65,7 @@ type OptionalFee = Decimal | None
 Levy = NewType("Levy", Decimal)
 
 
-class Instalment(Entity):
+class Instalment(Entity, part_of="Invoice"):
     amount: Decimal
 
 
@@ -114,7 +114,7 @@ def daos() -> Iterator[dict[type, ElasticsearchDAO]]:
     domain = Domain(name="Elasticsearch decimal form")
     domain.register(Invoice)
     domain.register(InvoiceModel)
-    domain.register(Instalment, part_of=Invoice)
+    domain.register(Instalment)
     domain.register(Discount)
     domain.register(Terms)
     domain.init(traverse=False)

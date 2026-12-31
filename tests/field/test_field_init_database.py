@@ -15,7 +15,7 @@ class Address(ValueObject):
     ref: str = field(default_factory=make_ref, init=False)
 
 
-class LineItem(Entity):
+class LineItem(Entity, part_of="Order"):
     sku: str = field(default="", min_length=0)
     checked: bool = field(default=False, init=False)
 
@@ -30,7 +30,7 @@ class Order(Aggregate):
 def register_elements(test_domain):
     test_domain.register(Address)
     test_domain.register(Order)
-    test_domain.register(LineItem, part_of=Order)
+    test_domain.register(LineItem)
     test_domain.init(traverse=False)
 
 

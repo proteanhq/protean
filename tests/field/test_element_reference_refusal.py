@@ -937,13 +937,6 @@ class TestQuotedNamesBesideAFieldFunction:
         assert "the aggregate `Customer`" in str(exc.value)
         assert "identifier" in str(exc.value)
 
-    def test_plain_class_under_a_decorator(self, test_domain):
-        with pytest.raises(IncorrectUsageError, match="the entity `Item`"):
-
-            @test_domain.event(part_of=Order)
-            class Shipped:
-                item: "Item | None" = String()
-
 
 class TestQuotedNamesOfLaterClassesAtInit:
     def test_event_names_an_entity_declared_later(self, test_domain):
@@ -1046,7 +1039,7 @@ class TestQuotedNamesOfLaterClassesAtInit:
             name: str | None = None
 
         test_domain.register(Store)
-        test_domain.register(_buyer(Entity, "retail"), part_of=Store)
+        test_domain.register(_buyer(Entity, "retail", part_of=Store))
         test_domain.register(_buyer(Aggregate, "wholesale"))
 
         _assert_the_shared_name_is_refused(test_domain, kind)
@@ -1120,13 +1113,13 @@ class TestBindingsOfAQuotedName:
         test_domain.register(Shipped)
 
         class Shop(Aggregate):
-            class Thing(Entity):
+            class Thing(Entity, part_of="Shop"):
                 label: str | None = None
 
         test_domain.register(Shop)
 
         test_domain.register(Order)
-        test_domain.register(Shop.Thing, part_of=Shop)
+        test_domain.register(Shop.Thing)
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
 
@@ -1154,10 +1147,11 @@ class TestBindingsOfAQuotedName:
                 "__annotations__": {"thing": "Renamed | None"},
                 "thing": None,
             },
+            part_of=Order,
         )
         module.Renamed = Item
         test_domain.register(Order)
-        test_domain.register(event, part_of=Order)
+        test_domain.register(event)
         return event
 
     def test_module_binding_made_after_the_class(self, test_domain, shipped):
@@ -1181,9 +1175,10 @@ class TestBindingsOfAQuotedName:
                 "__annotations__": {"thing": "Renamed | None"},
                 "thing": None,
             },
+            stream_categories=["fulfillment"],
         )
         module.Renamed = Item
-        test_domain.register(fulfillment, stream_categories=["fulfillment"])
+        test_domain.register(fulfillment)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -1191,6 +1186,13 @@ class TestBindingsOfAQuotedName:
         assert "Field `thing` of `Fulfillment` names the entity `Item`" in str(
             exc.value
         )
+
+
+class Board(Projection):
+    id: str = auto(identifier=True)
+
+
+OWNERS = {"command": Order, "event": Order, "entity": Order, "query": Board}
 
 
 def _declare_any(kind: str, annotation) -> type:
@@ -1213,10 +1215,11 @@ def _declare_any(kind: str, annotation) -> type:
             "id": field(identifier=True, max_length=255) if is_identified else None,
             "item": None,
         },
+        **({"part_of": OWNERS[kind]} if kind in OWNERS else {}),
     )
 
 
-def _buyer(base: type, module: str) -> type:
+def _buyer(base: type, module: str, **keywords) -> type:
     """Create a class ``Buyer`` in ``module`` with one optional text field."""
     return type(
         "Buyer",
@@ -1226,6 +1229,7 @@ def _buyer(base: type, module: str) -> type:
             "__annotations__": {"label": str | None},
             "label": None,
         },
+        **keywords,
     )
 
 
@@ -1246,19 +1250,9 @@ def _assert_the_shared_name_is_refused(domain, kind: str) -> None:
 
 
 def _register(domain, kind: str, holder: type) -> None:
-    options: dict = {}
-    if kind in ("command", "event", "entity"):
-        domain.register(Order)
-        options["part_of"] = Order
-    elif kind == "query":
-
-        class Board(Projection):
-            id: str = auto(identifier=True)
-
-        domain.register(Board)
-
-        options["part_of"] = Board
-    domain.register(holder, **options)
+    if kind in OWNERS:
+        domain.register(OWNERS[kind])
+    domain.register(holder)
 
 
 def test_string_field_is_unaffected():

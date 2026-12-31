@@ -35,9 +35,9 @@ def clock(test_domain):
     return test_domain.clock
 
 
-def _register(test_domain, *elements, **options):
+def _register(test_domain, *elements):
     for element in elements:
-        test_domain.register(element, **options)
+        test_domain.register(element)
     test_domain.init(traverse=False)
 
 
@@ -164,21 +164,6 @@ class TestTheAnnotation:
         assert Order().placed_at == T1
 
 
-class TestSaveOnAnImmutableElement:
-    @pytest.mark.parametrize("base", IMMUTABLE_BASES, ids=lambda b: b.__name__)
-    def test_save_raises_naming_the_field_and_create(self, test_domain, base):
-        with pytest.raises(IncorrectUsageError) as exc:
-
-            class Notice(base):
-                changed_at: datetime.datetime = timestamp(on="save")
-
-            test_domain.register(Notice, **_OWNER_OPTIONS.get(base, {}))
-
-        message = str(exc.value)
-        assert "`changed_at`" in message
-        assert 'on="create"' in message
-
-
 class _Owner(Aggregate):
     name: str | None = None
 
@@ -192,6 +177,21 @@ _OWNER_OPTIONS = {
     Event: {"part_of": _Owner},
     Query: {"part_of": _OwnerView},
 }
+
+
+class TestSaveOnAnImmutableElement:
+    @pytest.mark.parametrize("base", IMMUTABLE_BASES, ids=lambda b: b.__name__)
+    def test_save_raises_naming_the_field_and_create(self, test_domain, base):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Notice(base, **_OWNER_OPTIONS.get(base, {})):
+                changed_at: datetime.datetime = timestamp(on="save")
+
+            test_domain.register(Notice)
+
+        message = str(exc.value)
+        assert "`changed_at`" in message
+        assert 'on="create"' in message
 
 
 class TestCreateOnEveryElement:
@@ -219,30 +219,30 @@ class TestCreateOnEveryElement:
         assert first == Stamp(label="a", made_at=T1)
 
     def test_a_command_is_filled(self, test_domain, clock):
-        class PlaceOrder(Command):
+        class PlaceOrder(Command, part_of=_Owner):
             name: str | None = None
             sent_at: datetime.datetime = timestamp(on="create")
 
-        _register(test_domain, PlaceOrder, part_of=_Owner)
+        _register(test_domain, PlaceOrder)
 
         assert PlaceOrder(name="a").sent_at == T1
 
     def test_an_event_is_filled(self, test_domain, clock):
-        class OrderPlaced(Event):
+        class OrderPlaced(Event, part_of=_Owner):
             name: str | None = None
             placed_at: datetime.datetime = timestamp(on="create")
 
-        _register(test_domain, OrderPlaced, part_of=_Owner)
+        _register(test_domain, OrderPlaced)
 
         assert OrderPlaced(name="a").placed_at == T1
 
     def test_a_query_is_filled(self, test_domain, clock):
-        class OrderById(Query):
+        class OrderById(Query, part_of=_OwnerView):
             name: str | None = None
             asked_at: datetime.datetime = timestamp(on="create")
 
         test_domain.register(_OwnerView)
-        _register(test_domain, OrderById, part_of=_OwnerView)
+        _register(test_domain, OrderById)
 
         assert OrderById(name="a").asked_at == T1
 
@@ -262,11 +262,11 @@ class TestCreateOnEveryElement:
             label: str
             made_at: datetime.datetime = timestamp(on="create")
 
-        class OrderStamped(Event):
+        class OrderStamped(Event, part_of=_Owner):
             stamp: Stamp | None = None
 
         _register(test_domain, Stamp)
-        _register(test_domain, OrderStamped, part_of=_Owner)
+        _register(test_domain, OrderStamped)
 
         with pytest.raises(ValidationError) as exc:
             OrderStamped.from_dict({"stamp": {"label": "a"}}, rebuild=True)
@@ -276,11 +276,11 @@ class TestCreateOnEveryElement:
     def test_an_event_with_init_false_is_filled_and_refuses_the_keyword(
         self, test_domain, clock
     ):
-        class OrderShipped(Event):
+        class OrderShipped(Event, part_of=_Owner):
             name: str | None = None
             placed_at: datetime.datetime = timestamp(on="create", init=False)
 
-        _register(test_domain, OrderShipped, part_of=_Owner)
+        _register(test_domain, OrderShipped)
 
         assert OrderShipped(name="a").placed_at == T1
         with pytest.raises(TypeError, match="placed_at"):

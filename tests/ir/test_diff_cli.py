@@ -657,8 +657,14 @@ def _address_ir(renamed: bool, keep_column: bool = False) -> dict:
     domain.register(order)
     if keep_column:
         names = {"shipping_address_town": "shipping_address_city"}
-        model = type("OrderModel", (DatabaseModel,), {"__module__": "shop", **names})
-        domain.register(model, part_of=order, database_type="memory")
+        model = type(
+            "OrderModel",
+            (DatabaseModel,),
+            {"__module__": "shop", **names},
+            part_of=order,
+            database_type="memory",
+        )
+        domain.register(model)
     domain.init(traverse=False)
     try:
         return IRBuilder(domain).build()

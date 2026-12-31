@@ -34,11 +34,12 @@ def build_module(
     return module
 
 
-def add_class(module, name, base, fields=None, **values):
+def add_class(module, name, base, fields=None, keywords=None, **values):
     """Create a class in ``module`` with string annotations, and return it.
 
     ``fields`` maps a field name to ``(annotation,)`` or ``(annotation, default)``.
     A function as the default is called, so each class gets its own ``field()``.
+    ``keywords`` are the class keywords, such as ``part_of``.
     ``values`` are assignments with no annotation.
     """
     fields = fields or {}
@@ -52,7 +53,9 @@ def add_class(module, name, base, fields=None, **values):
             default = held[1]
             body[key] = default() if isinstance(default, FunctionType) else default
     bases = base if isinstance(base, tuple) else (base,)
-    cls = new_class(name, bases, exec_body=lambda ns: ns.update(body, **values))
+    cls = new_class(
+        name, bases, keywords, exec_body=lambda ns: ns.update(body, **values)
+    )
     setattr(module, name, cls)
     return cls
 

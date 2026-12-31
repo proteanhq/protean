@@ -114,11 +114,11 @@ class RequiredForm(Aggregate):
     address: Address
 
 
-class Note(Entity):
+class Note(Entity, part_of="Order"):
     text: str | None = None
 
 
-class Line(Entity):
+class Line(Entity, part_of="Order"):
     sku: str | None = None
 
 
@@ -182,8 +182,8 @@ def register_elements(test_domain):
         Notes,
     ):
         test_domain.register(element)
-    test_domain.register(Note, part_of=Order)
-    test_domain.register(Line, part_of=Order)
+    test_domain.register(Note)
+    test_domain.register(Line)
     test_domain.init(traverse=False)
 
 
@@ -530,8 +530,8 @@ class TestATargetRegisteredLater:
             namespace["__annotations__"] = {"spot": annotation}
         if default is not ...:
             namespace["spot"] = default
-        owner = type("Owner", (base,), namespace)
-        test_domain.register(owner, **options)
+        owner = type("Owner", (base,), namespace, **options)
+        test_domain.register(owner)
         test_domain.register(_later())
         test_domain.init(traverse=False)
         return messages_of(lambda: owner(spot=value))

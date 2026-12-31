@@ -17,7 +17,9 @@ class TestInternalElementsExcluded:
         try:
             domain.register(Order)
 
-            domain.register(InternalTracker, internal=True)
+            domain._register_framework_element(
+                InternalTracker, internal=True, auto_generated=False
+            )
             domain.init(traverse=False)
 
             ir = IRBuilder(domain).build()

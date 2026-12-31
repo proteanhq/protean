@@ -3,13 +3,12 @@
 import pytest
 
 from protean import Aggregate, Domain, Event, ProcessManager, handle
-from protean.core.process_manager import BaseProcessManager
 from protean.utils.reflection import declared_fields
 
 pytestmark = pytest.mark.no_test_domain
 
 
-def test_a_registered_subclass_of_base_process_manager_gets_no_id():
+def test_a_registered_process_manager_gets_no_id():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, domain=shop):
@@ -18,14 +17,14 @@ def test_a_registered_subclass_of_base_process_manager_gets_no_id():
     class OrderPlaced(Event, domain=shop, part_of=Order):
         order_id: str | None = None
 
-    class Fulfilment(BaseProcessManager):
+    class Fulfilment(ProcessManager, aggregates=[Order]):
         order_id: str | None = None
         state: str | None = None
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_placed(self, event): ...
 
-    shop.register(Fulfilment, aggregates=[Order])
+    shop.register(Fulfilment)
     shop.init(traverse=False)
 
     assert sorted(declared_fields(Fulfilment)) == ["order_id", "state"]

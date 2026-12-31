@@ -74,22 +74,24 @@ def position(request) -> str:
 def child(position):
     """Return a function that builds a subclass whose values come from the position under test."""
 
-    def build(base: type, **values: Any) -> type:
+    def build(
+        base: type, keywords: dict[str, Any] | None = None, **values: Any
+    ) -> type:
         body = {"__module__": __name__}
         if position == "body":
-            return type("Child", (base,), {**body, **values})
+            return type("Child", (base,), {**body, **values}, **(keywords or {}))
         mixin = type("Defaults", (), values)
         bases = (mixin, base) if position == "before" else (base, mixin)
-        return type("Child", bases, body)
+        return type("Child", bases, body, **(keywords or {}))
 
     return build
 
 
 @pytest.fixture
 def held(test_domain):
-    def register(*classes: type, **options: Any) -> type:
+    def register(*classes: type) -> type:
         for cls in classes:
-            test_domain.register(cls, **options)
+            test_domain.register(cls)
         test_domain.init(traverse=False)
         return classes[0]
 
@@ -776,7 +778,7 @@ class ShopCommand(Command):
     label: str = field(max_length=3)
 
 
-class ShopEvent(Event):
+class ShopEvent(Event, part_of=Shop):
     label: str = field(max_length=3)
 
 
@@ -816,11 +818,11 @@ class TestEachElementKind:
         ],
     )
     def test_the_default_and_the_rules(self, test_domain, child, base, options, values):
-        cls = child(base, label="x")
+        cls = child(base, options, label="x")
         test_domain.register(Shop)
         test_domain.register(ShopProjection)
-        test_domain.register(ShopEvent, part_of=Shop)
-        test_domain.register(cls, **options)
+        test_domain.register(ShopEvent)
+        test_domain.register(cls)
         test_domain.init(traverse=False)
 
         assert cls(**values).label == "x"
@@ -834,20 +836,8 @@ class TestEachElementKind:
             == ShopQuery.model_fields["label"].metadata
         )
 
-    def test_a_class_registered_with_a_decorator(self, test_domain):
-        class Defaults:
-            label = "x"
-
-        @test_domain.aggregate
-        class Child(Defaults, Shop):
-            opens = time(1)
-
-        test_domain.init(traverse=False)
-        assert (Child().label, Child().opens) == ("x", time(1))
-        assert list(messages(Child, label="abcdef")) == ["label"]
-
     def test_a_fact_event_carries_the_field(self, child, held):
-        cls = held(child(Shop, label="x"), fact_events=True)
+        cls = held(child(Shop, {"fact_events": True}, label="x"))
         fact = cls._fact_event_cls(**{**cls().to_dict(), "_version": 0})
         assert fact.label == "x"
 

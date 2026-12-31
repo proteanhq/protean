@@ -248,7 +248,7 @@ class TagRight(Command, part_of=Right):
     tagged: Tagged | None = None
 
 
-class Tagging(Event):
+class Tagging(Event, abstract=True):
     """Registered ``abstract`` by the test that reads it."""
 
     tagged: Tagged | None = None
@@ -276,7 +276,6 @@ class TestClusterOrder:
         # object must still join the cluster of the concrete subclass.
         test_domain.register(Tagged)
         test_domain.register(Left)
-        test_domain.register(Tagging, abstract=True)
         test_domain.register(LeftTagged)
         test_domain.init(traverse=False)
         clusters = test_domain.to_ir()["clusters"]

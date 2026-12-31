@@ -109,7 +109,9 @@ class TestProjectorHandlesOrphanedEvent:
 
             domain.register(TrackerFired)
 
-            domain.register(InternalTracker, internal=True)
+            domain._register_framework_element(
+                InternalTracker, internal=True, auto_generated=False
+            )
 
             domain.register(OrderView)
 

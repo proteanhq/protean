@@ -335,18 +335,6 @@ class TestAbstractTargets:
             f"Entity; `{base.__name__}` is abstract"
         )
 
-    def test_entity_cannot_name_an_abstract_aggregate_by_string(self, test_domain):
-        test_domain.register(elements.order_aggregate(), abstract=True)
-        test_domain.register(elements.entity(part_of="Order"))
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
-
-        assert str(exc.value) == (
-            "Entity `Note` can only be associated with an Aggregate or an "
-            "Entity; `Order` is abstract"
-        )
-
     @pytest.mark.parametrize("builder", [elements.event, elements.value_object])
     def test_event_and_value_object_may_belong_to_an_abstract_aggregate(
         self, test_domain, builder
@@ -366,8 +354,8 @@ class TestElementsWithoutAnOwner:
 
         assert vo_cls.meta_.part_of is None
 
-    def test_abstract_event_without_part_of_still_registers(self, test_domain):
-        event_cls = test_domain.register(elements.event(), abstract=True)
+    def test_abstract_event_needs_no_part_of(self):
+        event_cls = elements.event(abstract=True)
 
         assert event_cls.meta_.part_of is None
 
@@ -575,18 +563,3 @@ class TestPartOfCycles:
             test_domain.init(traverse=False)
 
         assert "loops back on itself" in str(exc.value)
-
-    def test_entity_given_itself_as_a_class_fails_init(self, test_domain):
-        register_target(test_domain, AGGREGATE)
-
-        class Loop(Entity):
-            text: str | None = None
-
-        test_domain.register(Loop, part_of=Loop)
-
-        with pytest.raises(ConfigurationError) as exc:
-            test_domain.init(traverse=False)
-
-        assert "The `part_of` chain `Loop` -> `Loop` loops back on itself" in str(
-            exc.value
-        )

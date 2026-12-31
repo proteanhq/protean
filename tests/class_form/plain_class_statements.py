@@ -1,4 +1,4 @@
-"""The plain kinds the class form declares, for the parity tests."""
+"""Declare handlers, services and persistence classes with every public option."""
 
 from protean import (
     Aggregate,

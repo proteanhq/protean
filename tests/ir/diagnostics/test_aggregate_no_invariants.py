@@ -14,7 +14,7 @@ class Order(Aggregate):
     total: float | None = None
 
 
-class BaseThing(Aggregate):
+class BaseThing(Aggregate, abstract=True):
     """Registered ``abstract`` by the test that reads it."""
 
     total: float | None = None
@@ -94,8 +94,6 @@ class TestAggregateNoInvariants:
     def test_abstract_aggregate_not_flagged(self):
         domain = Domain(name="AbstractAgg", root_path=".")
         try:
-            domain.register(BaseThing, abstract=True)
-
             domain.init(traverse=False)
             ir = IRBuilder(domain).build()
 

@@ -1096,10 +1096,10 @@ class TestSharedTypeFields:
         assert list(ir["shared_types"]) == [name]
 
     def test_a_fact_event_records_no_shared_type(self):
-        class Contact(Aggregate):
+        class Contact(Aggregate, fact_events=True):
             email: shared.Email
 
-        ir = shared.build_ir((Contact, {"fact_events": True}))
+        ir = shared.build_ir(Contact)
         (cluster,) = ir["clusters"].values()
         (fact_event,) = cluster["events"].values()
         assert fact_event["is_fact_event"] is True

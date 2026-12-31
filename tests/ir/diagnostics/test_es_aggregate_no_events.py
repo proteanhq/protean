@@ -22,7 +22,7 @@ class AccountWithFactEvents(Aggregate, event_sourced=True, fact_events=True):
     balance: float | None = None
 
 
-class BaseAccount(Aggregate, event_sourced=True):
+class BaseAccount(Aggregate, abstract=True, event_sourced=True):
     """Registered ``abstract`` by the test that reads it."""
 
     balance: float | None = None
@@ -115,8 +115,6 @@ class TestESAggregateNoEvents:
         """The rule skips an abstract aggregate, because nothing instantiates it."""
         domain = Domain(name="ESAbstract", root_path=".")
         try:
-            domain.register(BaseAccount, abstract=True)
-
             domain.init(traverse=False)
             ir = IRBuilder(domain).build()
 
