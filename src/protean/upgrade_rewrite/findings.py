@@ -15,6 +15,7 @@ OLD_REGISTER_OPTIONS = "OLD_REGISTER_OPTIONS"
 OLD_REGISTER_IN_FOLDER = "OLD_REGISTER_IN_FOLDER"
 OLD_REGISTER_DATABASE_MODEL = "OLD_REGISTER_DATABASE_MODEL"
 OLD_FIELD_FUNCTION = "OLD_FIELD_FUNCTION"
+OLD_FIELD_IMPORT = "OLD_FIELD_IMPORT"
 OLD_COMPUTED_FIELD = "OLD_COMPUTED_FIELD"
 OLD_CHILD_METHOD = "OLD_CHILD_METHOD"
 OLD_VALUE_OBJECT_FROM_ENTITY = "OLD_VALUE_OBJECT_FROM_ENTITY"
@@ -66,6 +67,7 @@ TITLES = {
         "Database model registered with the removed `register_database_model()`"
     ),
     OLD_FIELD_FUNCTION: "Field declared with a legacy field function",
+    OLD_FIELD_IMPORT: "Removed field name still imported or used",
     OLD_COMPUTED_FIELD: "Computed value declared with Pydantic's `@computed_field`",
     OLD_CHILD_METHOD: "Call to a removed child list method",
     OLD_VALUE_OBJECT_FROM_ENTITY: "Value object derived from an entity",

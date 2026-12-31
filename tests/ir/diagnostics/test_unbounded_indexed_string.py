@@ -6,7 +6,7 @@ import pytest
 from protean import Aggregate, DatabaseModel, Domain, ValueObject
 from protean.core.index import Index
 from protean.exceptions import IncorrectUsageError
-from protean.fields import field
+from protean.fields import FieldSpec, field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 
@@ -31,6 +31,11 @@ class Priority(enum.Enum):
 
 class Coupon(Aggregate, indexes=[Index("stage")]):
     stage: Stage
+
+
+class Product(Aggregate, indexes=[Index("sku", "code")]):
+    sku: FieldSpec(str)
+    code: FieldSpec(str, max_length=20)
 
 
 class Signature:
@@ -176,6 +181,23 @@ class TestUnboundedIndexedString:
                 "in a custom database model"
             )
             assert ": str = field(" not in findings[0]["suggestion"]
+        finally:
+            domain.close()
+
+    def test_indexed_field_spec_string_gets_a_max_length_suggestion(self):
+        """The bounded field beside it shows that a ``max_length`` clears the finding."""
+        domain = Domain(name="UnboundedFieldSpec", root_path=".")
+        try:
+            domain.register(Product)
+
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+
+            findings = _unbounded_findings(ir)
+            assert [finding["field"] for finding in findings] == ["sku"]
+            assert findings[0]["suggestion"] == (
+                "Set a max_length on sku, or leave it out of the index"
+            )
         finally:
             domain.close()
 

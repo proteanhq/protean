@@ -53,8 +53,14 @@ Change these uses by hand:
   `IncorrectUsageError` on a `datetime.date`. For `auto_now_add`, declare the field with
   `field(default_factory=...)`. For `auto_now`, set the date in the method that
   changes the aggregate.
+- **`DateTime(auto_now=True)` on a command, an event or a value object**: The command
+  writes `timestamp(on="save")`, which raises `IncorrectUsageError` there, because the
+  object is never saved again. Write `timestamp(on="create")`.
 - **A subclass of `Field`, and each use of `FieldBase`**: Write the form in the table.
-  The command lists neither.
+  The command lists the import of the name as `OLD_FIELD_IMPORT`.
+- **Any other use of a removed name, such as `isinstance(value, HasMany)`**: Remove the
+  use and the import. The command lists the import, or the use when it reads the name
+  through the module, as in `fields.HasMany`.
 - **A field function outside a class body, such as `KEY = String(max_length=36)`**:
   Declare a [shared field type](../../reference/fields/defining-fields.md#shared-field-types) and annotate
   each field with it. The command lists the call as left unchanged.

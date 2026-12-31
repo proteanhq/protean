@@ -957,8 +957,8 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     validators: list[Any] = []
 
     # Pydantic's strict mode rejects an int or a UUID for a string identity.
-    # ``_coerce_to_str`` turns the value into a string first. The ``field_kind`` check covers an
-    # A field of kind ``identifier`` used as a reference.
+    # ``_coerce_to_str`` turns the value into a string first. The ``field_kind`` check
+    # also covers a field of kind ``identifier`` that is a reference.
     # An annotation-driven ``auto`` field validates the value without this coercion.
     if (
         spec.python_type is str
@@ -2827,7 +2827,7 @@ def _check_pattern(declarer: str, pattern: Any) -> None:
 
 # A bare annotation of one of these types, alone, in a ``list`` or ``set``, or
 # as the value of a ``str``-keyed ``dict``, builds a spec with the checks of the
-# matching factory. A bare ``str`` sets no ``max_length``, where ``FieldSpec(str)`` sets 255.
+# matching ``FieldSpec``.
 _FACTORY_TYPES: tuple[type, ...] = (
     str,
     int,

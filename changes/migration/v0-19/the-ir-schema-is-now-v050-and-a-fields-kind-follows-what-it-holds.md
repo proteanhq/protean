@@ -24,6 +24,6 @@ Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).
 Update each tool that reads `kind` or `type` from the IR by the [kind and type table](#ir-field-entries-before-and-after).
 Update each tool that reads invariant names to read `name` from each entry.
 Review each break that `protean ir diff` reports against the [kind and type table](#ir-field-entries-before-and-after) and [Comparing with an older IR](../../reference/compatibility/index.md#comparing-with-an-older-ir).
-Give each newly flagged indexed field a `max_length`, and take a flagged `bytes` field out of the index ([`UNBOUNDED_INDEXED_STRING`](../../reference/fitness-functions.md#unbounded-indexed-string)).
+Take each newly flagged field out of the index, or declare a sized column for it in a [custom database model](../change-state/database-models.md) ([`UNBOUNDED_INDEXED_STRING`](../../reference/fitness-functions.md#unbounded-indexed-string)).
 Register the new generated schemas with every registry and consumer that holds the old ones, including the schema of each element with an integer identifier.
 For Avro or Protobuf with an integer identifier, use an identity function that returns integers of at most 64 bits ([Scalar types](../../reference/cli/schema.md#scalar-types)).

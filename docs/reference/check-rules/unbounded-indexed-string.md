@@ -17,6 +17,7 @@ The rule flags a field whose IR type is `String` or `Bytes` and that carries no
 Each declaration in this list gives a field that the rule flags:
 
 - a field annotated with an enum that has string values
+- `FieldSpec(str)` with no `max_length`
 - `payload: bytes`, which the SQLAlchemy adapter stores in a binary column with
   no length
 - `field(converter=..., serializer=...)` when the serializer returns `bytes`
@@ -79,7 +80,8 @@ out of every index:
 
 Remove the field from the index if no query needs it there.
 
-To keep the index:
+To keep the index on a `FieldSpec(str)` field, set its `max_length`. For any other
+field:
 
 1. Declare a sized column for the field in a
    [custom database model](../../guides/change-state/database-models.md), such as

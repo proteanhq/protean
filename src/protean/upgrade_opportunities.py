@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable
-from typing import TYPE_CHECKING, NamedTuple
+from collections.abc import Callable, Mapping
+from functools import cached_property
+from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
 
+from protean.domain.config import Config2
 from protean.fields.spec import _coerce_sanitize_flag
 from protean.ir.analysis.source_provider import SourceProvider
 from protean.upgrade import UpgradeFinding, _summarise
@@ -17,10 +19,21 @@ if TYPE_CHECKING:
 # A parsed module, as yielded by SourceProvider.iter_trees().
 Tree = tuple[str, ast.Module]
 Version = tuple[int, int, int]
-# A detector also takes the domain. A behavior-change detector reads the domain's
-# config before it reports a site, because the config may already handle the
-# change.
-Detector = Callable[[list[Tree], Version, "Domain"], list[UpgradeFinding]]
+
+
+class Configured(Protocol):
+    """An object with a domain's configuration."""
+
+    @property
+    def config(self) -> Mapping[str, Any]:
+        """The configuration, by section name."""
+        ...
+
+
+# A detector also takes the domain, or its config file. A behavior-change detector
+# reads the config before it reports a site, because the config may already handle
+# the change.
+Detector = Callable[[list[Tree], Version, Configured], list[UpgradeFinding]]
 
 # Each constant below holds the release a capability shipped in, as CHANGELOG.md
 # records it. The version gate reads these constants and never a live import. So
@@ -136,7 +149,7 @@ def _raw_sql_sites(trees: list[Tree]) -> list[str]:
 
 
 def _detect_raw_sql(
-    trees: list[Tree], pinned: Version, domain: Domain
+    trees: list[Tree], pinned: Version, domain: Configured
 ) -> list[UpgradeFinding]:
     if not _owned(_QUERY_API_RELEASE, pinned):
         return []
@@ -278,7 +291,7 @@ def _is_custom_middleware_site(
 
 
 def _detect_custom_middleware(
-    trees: list[Tree], pinned: Version, domain: Domain
+    trees: list[Tree], pinned: Version, domain: Configured
 ) -> list[UpgradeFinding]:
     if not _owned(_MIDDLEWARE_RELEASE, pinned):
         return []
@@ -381,7 +394,7 @@ def _queue_status_sites(trees: list[Tree]) -> list[str]:
 
 
 def _detect_queue_status(
-    trees: list[Tree], pinned: Version, domain: Domain
+    trees: list[Tree], pinned: Version, domain: Configured
 ) -> list[UpgradeFinding]:
     if not _owned(_OUTBOX_RELEASE, pinned):
         return []
@@ -428,7 +441,7 @@ _TRACKED_SYMBOLS = _FIELD_FACTORIES | _CONTENT_SPEC_FACTORIES
 _SANITIZE_POSITION = {"String": 2, "Text": 0}
 
 
-def _domain_sanitize_default(domain: Domain) -> bool:
+def _domain_sanitize_default(domain: Configured) -> bool:
     """Return the domain's ``[field_defaults] sanitize`` default.
 
     The value goes through the field layer's coercion. So an interpolated string
@@ -860,7 +873,7 @@ def _sanitize_reliant_sites(trees: list[Tree]) -> list[str]:
 
 
 def _detect_default_sanitize(
-    trees: list[Tree], pinned: Version, domain: Domain
+    trees: list[Tree], pinned: Version, domain: Configured
 ) -> list[UpgradeFinding]:
     if not _owned(_SANITIZE_DEFAULT_RELEASE, pinned):
         return []
@@ -919,7 +932,36 @@ def run_opportunity_checks(domain: Domain, pinned_version: str) -> list[UpgradeF
     report on every run. When a detector raises, the other detectors still run.
     The report then holds a ``CHECK_FAILED`` warning for the failed detector.
     """
-    trees = list(SourceProvider(domain).iter_trees())
+    return _run_detectors(
+        list(SourceProvider(domain).iter_trees()), domain, pinned_version
+    )
+
+
+class _ConfigFile:
+    """The configuration that a domain in ``folder`` reads from its config file."""
+
+    def __init__(self, folder: str) -> None:
+        self._folder = folder
+
+    @cached_property
+    def config(self) -> Config2:
+        return Config2.load_from_path(self._folder)
+
+
+def run_source_opportunity_checks(
+    trees: list[Tree], folder: str, pinned_version: str
+) -> list[UpgradeFinding]:
+    """Run every opportunity detector against ``trees``, for a domain that does not load.
+
+    Each site has the name that ``trees`` gives its module. The detectors read the
+    configuration from the config file that a domain in ``folder`` would read.
+    """
+    return _run_detectors(trees, _ConfigFile(folder), pinned_version)
+
+
+def _run_detectors(
+    trees: list[Tree], domain: Configured, pinned_version: str
+) -> list[UpgradeFinding]:
     pinned = parse_version(pinned_version)
 
     findings: list[UpgradeFinding] = []

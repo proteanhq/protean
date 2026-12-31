@@ -164,6 +164,18 @@ It recognizes an alias and a call through the imported `protean.fields` module.
 A same-named class of your application does not match, and neither does a name
 that the class body binds again.
 
+After it rewrites a field, the command removes each old import that no code still
+reads, such as `from protean.fields import String` or
+`import protean.fields.simple as s`. It lists these uses as `OLD_FIELD_IMPORT` and
+leaves them unchanged:
+
+- an import of a removed name, or of `protean.fields.simple` or
+  `protean.fields.containers`, that stays in the file
+- a removed name read through the module, such as `fields.HasMany`, or through a star
+  import
+
+An import gets no finding of its own when other findings already list its every use.
+
 The call must assign one name directly in a class body. The pass accepts an
 assignment, an annotated assignment, or a call used as the annotation:
 
@@ -1990,6 +2002,8 @@ old form, or a file Python cannot read or parse, can be the reason the domain
 fails to load. When the tree holds an old form, the note says whether the command
 rewrites it, leaves it to you, or does each for some of the forms. When the tree holds
 none, the note says that Python must be able to read and parse each listed file.
+With `--opportunities`, the command then runs the
+[opportunity checks](#a-domain-that-does-not-load) on the files under `<path>`.
 
 | Code | Title |
 |------|-------|
@@ -2000,6 +2014,7 @@ none, the note says that Python must be able to read and parse each listed file.
 | `OLD_REGISTER_IN_FOLDER` | Element registered with `register()` inside its domain's folder |
 | `OLD_REGISTER_DATABASE_MODEL` | Database model registered with the removed `register_database_model()` |
 | `OLD_FIELD_FUNCTION` | Field declared with a legacy field function |
+| `OLD_FIELD_IMPORT` | Removed field name still imported or used |
 | `OLD_COMPUTED_FIELD` | Computed value declared with Pydantic's `@computed_field` |
 | `OLD_CHILD_METHOD` | Call to a removed child list method. Protean 0.19 removes the four [child methods](#child-methods). |
 | `OLD_VALUE_OBJECT_FROM_ENTITY` | Value object derived from an entity |
@@ -2161,6 +2176,14 @@ fires. Detector findings are advisory
 (`info`) and do not change the exit code. The one exception is `CHECK_FAILED`:
 if a detector cannot complete, that is a `warning`, and any warning exits `1`.
 
+### A domain that does not load
+
+An old form can keep the domain from loading. The detectors then read the `.py` files
+under `<path>`, and each site has the path of its file, such as
+`src/my_app/orders.py:12`. The report comes after the old forms. The `sanitize`
+default comes from the domain's config file, and a `config=` argument on
+`Domain(...)` has no effect on the report.
+
 ### The pinned version
 
 Each detector declares the release its capability arrived in. A finding is
@@ -2182,7 +2205,7 @@ release tag: `0.16`, `0.16.3`, `0.16.0rc1`, `0.16.0.dev1`. Anything else exits
 | `OPPORTUNITY_QUERY_API` | info | Query API (0.16.0) | Raw `sqlalchemy.text(...)` SQL sites. The query API (`Q(field__isnull=)`, `F()`, `QuerySet.count()`, `.only()`, `.all(with_total=False)`, dispatched through `@domain.query_handler` and `domain.dispatch()`) covers most of what raw SQL is reached for. The `text` name is import-gated to `sqlalchemy`, so an unrelated `text(` call is not flagged. |
 | `OPPORTUNITY_DOMAIN_CONTEXT_MIDDLEWARE` | info | `DomainContextMiddleware` (0.15.0) | A custom ASGI middleware: a `BaseHTTPMiddleware` subclass, a class with `async def dispatch(self, request, call_next)`, or an `app.add_middleware(...)` of a class the framework does not ship. `DomainContextMiddleware` wires domain context plus correlation-id propagation, and registering it (or a standard Starlette/FastAPI middleware like `CORSMiddleware` or `GZipMiddleware`) is not flagged. |
 | `OPPORTUNITY_OUTBOX` | info | Outbox (0.14.0) | A status/state field whose choices cycle through queue states (pending / processing / done / failed). That is usually a hand-rolled work queue the outbox (retry, backoff, DLQ) now covers. The match needs a queue-like choice set, so a plain `status` with business choices does not fire. |
-| `SANITIZE_DEFAULT_CHANGED` | info | Sanitize default flip (0.18.0) | A `String`/`Text` field that leaves `sanitize` unset, either by not passing it or by passing `None`, and therefore relied on the pre-0.18 default of `sanitize=True`. Every site is listed by `module:line` so the finding works as a migration checklist. Not flagged: a field that declares `sanitize` by keyword or positionally (`Text(True)`), a field with a real `choices=` value (never sanitized), a container content spec (`List(String(...))`, never sanitized), a `String`/`Text` that is not Protean's, and a field whose arguments hide behind a splat (`String(**opts)`). The whole finding is suppressed when the domain sets `[field_defaults] sanitize = true`, which opts every unset field back into the old behaviour. See [the migration guide](../../guides/migration/v0-18.md#string-and-text-no-longer-sanitize-by-default). |
+| `SANITIZE_DEFAULT_CHANGED` | info | Sanitize default flip (0.18.0) | A `String`/`Text` field that leaves `sanitize` unset, either by not passing it or by passing `None`, and therefore relied on the pre-0.18 default of `sanitize=True`. Every site is listed by `module:line` so the finding works as a migration checklist. Not flagged: a field that declares `sanitize` by keyword or positionally (`Text(True)`), a field with a real `choices=` value (never sanitized), a container content spec (`List(String(...))`, never sanitized), a `String`/`Text` that is not Protean's, and a field whose arguments hide behind a splat (`String(**opts)`). The whole finding is suppressed when the domain sets `[field_defaults] sanitize = true`, which opts every unset field back into the old behaviour. A rewritten field gives no finding, so run the detector before `protean upgrade` rewrites the fields. See [the migration guide](../../guides/migration/v0-18.md#string-and-text-no-longer-sanitize-by-default). |
 | `CHECK_FAILED` | warning | n/a | A detector could not complete; the report may be incomplete for that area. |
 
 ### Where the line is

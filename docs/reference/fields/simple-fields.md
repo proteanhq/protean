@@ -426,14 +426,13 @@ value can come from the class body or from a plain mixin.
 
 A choice with a `tzinfo` raises `IncorrectUsageError`. So does a default with a
 `tzinfo`, except in the cases below. The error comes as Python creates the class, or at
-`domain.init()` when the annotation or the `content_type` of a `List` holds a name
-that Python cannot resolve while it creates the class.
+`domain.init()` when the annotation holds a name that Python cannot resolve while it
+creates the class.
 
 In these cases, an aware default raises `ValidationError` when you build an
 instance with it:
 
-- The default is the `default` in a `List(...)` call, or the value that a default
-  function returns.
+- A default function returns the value.
 - The field has a `before` Pydantic validator that returns the aware `time`, or a
   `wrap` validator that passes it to its handler.
 

@@ -501,7 +501,7 @@ _KEYWORD_CALL_ANNOTATION_NOTE = "Cannot use a function call in a type annotation
 
 
 def _is_rejected_field_annotation(stmt: object) -> bool:
-    """Tell whether ``stmt`` is an annotation-only field such as ``name: FieldSpec(str)``.
+    """Tell whether ``stmt`` is an annotation-only field such as ``price: Custom(Money)``.
 
     mypy's parser turns a call in an annotation into a ``RawExpressionType``
     with no literal value and a note. A call without keyword arguments is

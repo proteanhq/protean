@@ -790,15 +790,17 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
     DiagnosticCode.UNBOUNDED_INDEXED_STRING: CodeMeta(
         category="persistence",
         level="warning",
-        meaning="An indexed Enum or bytes field has a column with no length.",
+        meaning="An indexed string or bytes field has a column with no length.",
         rationale=(
-            "The column of an Enum field with string values, or of a field stored "
-            "as bytes, has no length. An index over it is unportable: the DDL "
+            "The column of an Enum field with string values, of a FieldSpec(str) "
+            "field with no max_length, or of a field stored as bytes, has no "
+            "length. An index over it is unportable: the DDL "
             "fails on SQL Server, needs a prefix length on MySQL, and is "
             "inefficient on PostgreSQL."
         ),
         fix=(
-            "Remove the field from the index, or declare a sized column for it "
+            "Set a max_length on a FieldSpec(str) field. For any other field, "
+            "remove the field from the index, or declare a sized column for it "
             "in a custom database model."
         ),
     ),

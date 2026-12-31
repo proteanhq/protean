@@ -233,12 +233,24 @@ class TestTimestampStamping:
         assert repo.get(post.id).updated_at > _SENTINEL
 
     def test_a_plain_temporal_field_is_never_stamped(self, test_domain):
+        test_domain.clock = FrozenClock(datetime(2030, 6, 1, 12, 0, tzinfo=UTC))
         repo = test_domain.repository_for(Post)
-        post = Post(title="hello")
+        post = Post(title="hello", plain_ts=_SENTINEL)
+        unset = Post(title="unset")
         repo.add(post)
+        repo.add(unset)
 
+        test_domain.clock.advance(timedelta(hours=3))
+        for identity in (post.id, unset.id):
+            stored = repo.get(identity)
+            stored.title = "hello again"
+            repo.add(stored)
+
+        # ``updated_at`` shows that the second save ran the stamps.
         got = repo.get(post.id)
-        assert got.plain_ts is None
+        assert got.updated_at == datetime(2030, 6, 1, 15, 0, tzinfo=UTC)
+        assert got.plain_ts == _SENTINEL
+        assert repo.get(unset.id).plain_ts is None
 
     def test_stamps_read_the_domain_injectable_clock(self, test_domain):
         # ``timestamp()`` uses the same clock as field defaults, so a frozen clock

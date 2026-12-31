@@ -5,9 +5,8 @@ checklist: migrate-data
 ---
 ## `referenced_as` is removed
 
-No field takes `referenced_as`. `field()`, `auto()`, `timestamp()`, each field
-function such as `String(...)`, and each association raise `TypeError` for the
-keyword. A stored name goes on the element's
+No field takes `referenced_as`. `field()`, `auto()` and `timestamp()` raise
+`TypeError` for the keyword. A stored name goes on the element's
 [database model](../change-state/database-models.md#renaming-a-stored-column).
 
 `HasMany`, `HasOne` and a `ValueObject(...)` field took no stored name from the

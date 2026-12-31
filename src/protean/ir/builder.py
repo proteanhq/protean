@@ -4244,8 +4244,8 @@ class IRBuilder:
 
         The rule checks the aggregate fields a declared index includes. A
         ``"String"`` or ``"Bytes"`` field with no ``max_length`` key is
-        unbounded: an Enum field with string values, a ``bytes`` field, or a
-        field whose serializer returns ``bytes``. The rule skips a field of kind ``auto``. An index on an
+        unbounded: an Enum field with string values, a ``FieldSpec(str)`` field, a
+        ``bytes`` field, or a field whose serializer returns ``bytes``. The rule skips a field of kind ``auto``. An index on an
         unbounded field produces DDL that fails on SQL Server, needs a prefix
         length on MySQL, and is inefficient on PostgreSQL.
 
@@ -4305,6 +4305,11 @@ class IRBuilder:
                 f"Leave {field_name} out of the index, or declare a sized "
                 f"column for it in a custom database model"
             )
+            # An Enum field and a ``bytes`` field take no ``max_length``.
+            if field_type == "String" and "enum_type" not in field:
+                suggestion = (
+                    f"Set a max_length on {field_name}, or leave it out of the index"
+                )
             self._diagnostics.append(
                 build_diagnostic(
                     DiagnosticCode.UNBOUNDED_INDEXED_STRING,

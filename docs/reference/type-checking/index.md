@@ -32,16 +32,13 @@ When a field has a `converter`, pyright takes the type of its constructor keywor
 from the converter's parameter. mypy takes it from the annotation.
 
 Protean also ships an optional **mypy plugin** for what a class body does not
-state. It handles three patterns:
+state. It handles two patterns:
 
-1. **Field factories**: `String()`, `Integer()`, and peers return
-   `FieldSpec` at the class level but resolve to `str`, `int`, etc. at
-   runtime. The plugin maps each factory to its Python type.
-2. **Element bases**: a class that subclasses `Aggregate`, `Entity` or
+1. **Element bases**: a class that subclasses `Aggregate`, `Entity` or
    another element base gets members at runtime that its class statement does
    not declare. The plugin adds them during type analysis, so mypy sees the
    added `id` and a keyword `__init__`.
-3. **Class keywords**: the plugin makes mypy check the keywords in the class
+2. **Class keywords**: the plugin makes mypy check the keywords in the class
    statement of an aggregate, entity, value object, command, event, query,
    projection or process manager. See [Class keywords](#class-keywords).
 
@@ -58,43 +55,10 @@ Add the plugin to `[tool.mypy]` in `pyproject.toml` (or an equivalent
 plugins = ["protean.ext.mypy_plugin"]
 ```
 
-Field type resolution and the element members are both enabled by this
-single entry. There are no further flags.
+This entry enables both patterns. There are no further flags.
 
 Debug mode: set `PROTEAN_MYPY_DEBUG=1` to print plugin diagnostic
 traces to stderr while mypy runs.
-
-## Field Type Resolution
-
-Field factories resolve to their Python types:
-
-| Field | Resolved Type |
-|-------|---------------|
-| `String()` | <code>str &#124; None</code> |
-| `String(required=True)` | `str` |
-| `String(default="hello")` | `str` |
-| `Integer()` | <code>int &#124; None</code> |
-| `Float()` | <code>float &#124; None</code> |
-| `Boolean()` | <code>bool &#124; None</code> |
-| `Date()` | <code>datetime.date &#124; None</code> |
-| `DateTime()` | <code>datetime.datetime &#124; None</code> |
-| `List()` | `list` |
-| `Dict()` | `dict` |
-| `Identifier(identifier=True)` | `str` |
-| `Auto(identifier=True)` | `str` |
-| `Reference(Order)` | <code>Order &#124; None</code> |
-| `Reference(Order, required=True)` | `Order` |
-| `HasOne(Shipment)` | <code>Shipment &#124; None</code> |
-| `HasMany(LineItem)` | `list[LineItem]` |
-
-Fields are `Optional` (union with `None`) unless they are `required=True`,
-have a `default` other than `None`, or are `identifier=True`. Container fields (`List`, `Dict`)
-always have an implicit default and are never `Optional`. A `default` does not
-make `Reference` non-optional: a reference left out at construction reads as
-`None`. `HasOne` is always
-`Optional`, because an association cannot be required at runtime. A target
-named by string, such as `Reference("Order")`, resolves to `Any`, so the
-annotation on the field states the type.
 
 ## Declaring fields for `mypy --strict`
 

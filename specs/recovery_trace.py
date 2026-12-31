@@ -73,7 +73,6 @@ def _record(out_path: Path) -> int:
     from protean.core.aggregate import Aggregate  # noqa: PLC0415
     from protean.core.event import Event  # noqa: PLC0415
     from protean.core.event_handler import EventHandler  # noqa: PLC0415
-    from protean.fields import Identifier, String  # noqa: PLC0415
     from protean.server import Engine  # noqa: PLC0415
     from protean.utils import recovery_trace  # noqa: PLC0415
     from protean.utils.eventing import (  # noqa: PLC0415
@@ -86,9 +85,9 @@ def _record(out_path: Path) -> int:
     domain = Domain(name="Recovery trace", config={"identity_type": "uuid"})
 
     class Registered(Event, domain=domain, part_of="User"):
-        id = Identifier()
-        email = String()
-        name = String()
+        id: str | None = None
+        email: str | None = None
+        name: str | None = None
 
     # ``@apply`` resolves its event annotation via ``get_type_hints`` against the
     # module globals, not this function's locals, so publish the nested event class
@@ -96,8 +95,8 @@ def _record(out_path: Path) -> int:
     globals()["Registered"] = Registered
 
     class User(Aggregate, domain=domain, event_sourced=True):
-        email = String()
-        name = String()
+        email: str | None = None
+        name: str | None = None
 
         @apply
         def on_registered(self, event: Registered) -> None:

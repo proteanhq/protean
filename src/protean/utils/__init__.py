@@ -1016,12 +1016,9 @@ def _to_identity_form(value: Any) -> Any:
     return value
 
 
-def _generate_uuid_identity(identity_type: str | None) -> str | int | UUID:
-    """Generate a UUID-based identity of the type that *identity_type* names.
-
-    Without *identity_type*, the function uses the domain's configured type.
-    """
-    id_type = identity_type or current_domain.config["identity_type"]
+def _generate_uuid_identity() -> str | int | UUID:
+    """Generate a UUID-based identity of the domain's configured type."""
+    id_type = current_domain.config["identity_type"]
 
     if id_type == IdentityType.INTEGER.value:
         return uuid4().int
@@ -1032,40 +1029,24 @@ def _generate_uuid_identity(identity_type: str | None) -> str | int | UUID:
     raise ConfigurationError(f"Unknown Identity Type '{id_type}'")
 
 
-def _generate_function_identity(
-    identity_function: Callable[[], Any] | None,
-    identity_type: str | None,
-) -> Any:
-    """Call *identity_function*, falling back to the domain's identity function."""
-    id_function = identity_function or current_domain._identity_function
-    # This strategy ignores the identity type. The read stays so that, with no
-    # active domain, a call that passes a function but no identity type raises
-    # AttributeError.
-    _ = identity_type or current_domain.config["identity_type"]
-
+def _generate_function_identity() -> Any:
+    """Call the domain's identity function."""
+    id_function = current_domain._identity_function
     if callable(id_function):
         return id_function()
     raise ConfigurationError("Identity function is invalid")
 
 
-def _generate_identity(
-    identity_strategy: str | None = None,
-    identity_function: Callable[[], Any] | None = None,
-    identity_type: str | None = None,
-) -> str | int | UUID:
-    """Generate a unique identity from the given or configured strategy and type.
-
-    A given *identity_strategy* or *identity_type* overrides the domain's
-    configuration.
-    """
+def _generate_identity() -> str | int | UUID:
+    """Generate a unique identity from the domain's configured strategy and type."""
     id_value: str | int | UUID | None = None
 
-    id_strategy = identity_strategy or current_domain.config["identity_strategy"]
+    id_strategy = current_domain.config["identity_strategy"]
 
     if id_strategy == IdentityStrategy.UUID.value:
-        id_value = _generate_uuid_identity(identity_type)
+        id_value = _generate_uuid_identity()
     elif id_strategy == IdentityStrategy.FUNCTION.value:
-        id_value = _generate_function_identity(identity_function, identity_type)
+        id_value = _generate_function_identity()
     else:
         raise ConfigurationError(f"Unknown Identity Strategy {id_strategy}")
 

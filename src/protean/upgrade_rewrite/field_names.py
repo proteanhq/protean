@@ -49,6 +49,8 @@ FIELD_MODULES = {
     "protean.fields.embedded",
     "protean.fields.simple",
 }
+# The ``FIELD_MODULES`` that this release no longer has.
+GONE_MODULES = {"protean.fields.containers", "protean.fields.simple"}
 # The functions the pass writes, with the modules that export them.
 NEW_FUNCTIONS = {"auto", "field", "timestamp"}
 NEW_MODULES = {"protean.fields", "protean.fields.simple", "protean.fields.spec"}

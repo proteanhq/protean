@@ -53,7 +53,10 @@ def _left_reason(root: Path, declaration: str) -> str:
     path.write_text(OLD_MODULE + f"    {declaration}\n")
     result = upgrade(path)
     assert f"    {declaration}" in path.read_text().splitlines()
-    listed = [line for line in result.stdout.splitlines() if "old.py:" in line]
+    number = path.read_text().splitlines().index(f"    {declaration}") + 1
+    listed = [
+        line for line in result.stdout.splitlines() if f"old.py:{number}:" in line
+    ]
     assert len(listed) == 1, result.stdout
     return listed[0]
 

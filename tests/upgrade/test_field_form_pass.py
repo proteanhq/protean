@@ -1329,8 +1329,10 @@ def test_an_import_shadowed_by_an_application_class_is_not_a_field(tmp_path):
     check = _upgrade("--check", path)
     result = _upgrade(path.parent)
 
-    assert check.stdout.splitlines() == ["No old forms found."]
-    assert result.exit_code == 0
+    found, count = check.stdout.splitlines()
+    assert f"{path.name}:1: OLD_FIELD_IMPORT" in found
+    assert count == "1 old form(s) found"
+    assert result.exit_code == 1
     assert path.read_bytes() == before
     assert "count: int" in (path.parent / "probe.py").read_text()
 
@@ -1342,8 +1344,10 @@ def test_a_function_local_shadow_is_not_a_protean_field(tmp_path):
     check = _upgrade("--check", path)
     result = _upgrade(path.parent)
 
-    assert check.stdout.splitlines() == ["No old forms found."]
-    assert result.exit_code == 0
+    found, count = check.stdout.splitlines()
+    assert f"{path.name}:1: OLD_FIELD_IMPORT" in found
+    assert count == "1 old form(s) found"
+    assert result.exit_code == 1
     assert path.read_bytes() == before
     assert "count: int" in (path.parent / "probe.py").read_text()
 
@@ -1830,7 +1834,9 @@ def test_an_exported_field_function_import_is_kept(tmp_path):
 
     result = _upgrade(path)
 
-    assert result.exit_code == 0, result.stdout
+    assert result.exit_code == 1, result.stdout
+    (listed,) = _lines_at(result, 1)
+    assert "OLD_FIELD_IMPORT Left unchanged: this import raises `ImportError`" in listed
     text = path.read_text()
     assert '__all__ = ["String"]' in text
     assert "from protean.fields import String, field\n" in text
@@ -1843,7 +1849,9 @@ def test_import_retention_includes_rewritten_statement_references(
 
     result = _upgrade(path)
 
-    assert result.exit_code == 0, result.stdout
+    assert result.exit_code == 1, result.stdout
+    (listed,) = _lines_at(result, 1)
+    assert "OLD_FIELD_IMPORT Left unchanged: this import raises `ImportError`" in listed
     text = path.read_text()
     assert "from protean.fields import String, field\n" in text
     assert "description=String.__name__" in text
@@ -1922,8 +1930,10 @@ def test_a_class_shadow_is_not_a_protean_field(tmp_path):
     check = _upgrade("--check", path)
     result = _upgrade(path)
 
-    assert check.stdout.splitlines() == ["No old forms found."]
-    assert result.exit_code == 0
+    found, count = check.stdout.splitlines()
+    assert f"{path.name}:2: OLD_FIELD_IMPORT" in found
+    assert count == "1 old form(s) found"
+    assert result.exit_code == 1
     assert path.read_bytes() == before
 
 

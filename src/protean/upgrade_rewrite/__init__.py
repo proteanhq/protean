@@ -35,6 +35,7 @@ from protean.upgrade_rewrite.imports import (
     import_edits,
     require_late_imports,
 )
+from protean.upgrade_rewrite.leftover_imports import leftover_uses
 from protean.upgrade_rewrite.model_report import model_notes
 from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.report_rules import ReportPass
@@ -156,6 +157,7 @@ def _scan(project: Project) -> list[FileResult]:
             edits = parsed.source.keep_lines_before_insertions(edits)
             result.rewritten = parsed.source.apply(edits)
             _check_compiles(result)
+        result.forms.extend(leftover_uses(module, result.rewritten, result.forms))
         results.append(result)
     return results
 

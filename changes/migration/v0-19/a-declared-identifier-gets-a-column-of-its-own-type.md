@@ -22,7 +22,6 @@ A declared identifier now gets a column of its own type on every
 | `auto()` annotated `str` with no `max_length`, on the `uuid` strategy | `VARCHAR(36)` |
 | An `int` | `INTEGER` |
 | A `uuid.UUID` | UUID |
-| An `Auto` field that sets `identity_type` | the column of that `identity_type` |
 
 A UUID column is `CHAR(32)` on SQLite and MySQL, `UUID` on PostgreSQL and
 `UNIQUEIDENTIFIER` on SQL Server.
@@ -44,11 +43,6 @@ On the `function` strategy, a `string` domain requires a `max_length` on an
 A column that links to an entity, such as a child's `<parent>_id` column, takes
 the type of the identifier it points to. Outside MySQL and MariaDB, a string link
 column carries no length.
-
-On an `integer` domain, `Domain.init()` used to refuse an `Auto` field that sets
-`identity_type="string"` or `"uuid"`. With `"uuid"`, that field now gets a UUID
-column. With `"string"`, it gets the `VARCHAR` length that the table above gives
-an `auto()` identifier on a `string` domain.
 
 ### Who is affected
 

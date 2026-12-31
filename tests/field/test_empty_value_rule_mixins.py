@@ -194,11 +194,11 @@ class TestAMixinBeforeABaseElementThatHasTheField:
         assert _messages(memo_cls, tags=[""]) == {"tags": [f"item 0: {_TOO_SHORT}"]}
         assert memo_cls(tags=["a"]).tags == ["a"]
 
-    def test_a_list_of_the_base_with_a_default_factory_keeps_its_default_and_refuses_an_empty_item(
+    def test_a_list_spec_of_the_base_keeps_its_default_and_refuses_an_empty_item(
         self, register
     ):
         class Note(Aggregate):
-            tags: list[str] = field(default_factory=list)
+            tags = FieldSpec(list[str], default=list)
 
         class Memo(TagsMixin, Note):
             pass

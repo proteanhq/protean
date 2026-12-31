@@ -988,13 +988,13 @@ doubt, keep the external call out of any method that also persists. See
 | **Category** | `persistence` |
 | **Level** | `warning` |
 
-**Why.** An index over an enum or `bytes` field whose column has no length is
+**Why.** An index over a string or `bytes` field whose column has no length is
 unportable: the DDL fails on SQL Server, needs a prefix length on MySQL and MariaDB, and is
 inefficient on PostgreSQL. The SQL Server and MySQL providers raise `IncorrectUsageError` when
 they hit one, so this rule is the build-time warning for the same mismatch.
 
-**Fix.** Remove the field from the index, or declare a sized column for it in a
-custom database model.
+**Fix.** Set a `max_length` on a `FieldSpec(str)` field. For any other field, remove it
+from the index, or declare a sized column for it in a custom database model.
 
 See the [UNBOUNDED_INDEXED_STRING reference](check-rules/unbounded-indexed-string.md)
 for the exact scope, limits, and per-engine behaviour.
