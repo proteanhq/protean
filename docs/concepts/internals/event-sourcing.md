@@ -48,9 +48,10 @@ Events the handler raised itself are removed too. When an invariant check or a
 first-event check fails, the field changes the handler made are undone too.
 When the handler raises its own error while it runs on the aggregate itself, its
 field changes stay in place. The identifier goes back to its earlier value when the
-first event's handler raises. When the handler breaks a `post` invariant and then
-raises its own error, the error of the invariant replaces that error, and the
-field changes are undone.
+first event's handler raises. When the handler breaks a `post` invariant on the
+aggregate itself and then raises its own error, the error of the invariant replaces
+that error, and the field changes are undone. An error from the handler's run on a
+blank aggregate reaches the caller unchanged.
 
 ```python
 # fragment

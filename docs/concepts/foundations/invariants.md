@@ -24,7 +24,8 @@ Invariants operate at different levels of granularity:
 
 An aggregate cluster can never exist in an invalid state, because Protean checks
 its rules on every field assignment, as
-[How it works](../philosophy/always-valid.md#how-it-works) describes. To change
+[How it works](../philosophy/always-valid.md#how-it-works) describes. Two kinds of
+write [run no invariant](#writes-that-run-no-invariant). To change
 several fields that are valid only together, use
 [`atomic_change`](../../guides/domain-behavior/invariants.md#atomic-changes).
 
@@ -36,10 +37,11 @@ whole aggregate. You write such a rule as a method marked `@invariant.pre` or
 `@invariant.post`, on an aggregate, an entity, a value object or a domain service.
 
 - A **`post` invariant** checks the result. Protean runs it after an aggregate is
-  built and after every change.
+  built and after every change, except
+  [two kinds of write](#writes-that-run-no-invariant).
 - A **`pre` invariant** checks whether a change is allowed in the current state.
-  Protean runs it before every change. It does not run while an aggregate is
-  built, because no earlier state exists.
+  Protean runs it before every change, with the same exceptions. It does not run
+  while an aggregate is built, because no earlier state exists.
 
 A value object cannot change, so only its `post` invariants run, when it is built.
 A domain service runs its `pre` invariants before an operation and its `post`
@@ -48,6 +50,18 @@ invariants after it.
 The aggregate is the root of these checks. A change to a child entity, or to a list
 of child entities, runs the invariants of the aggregate and of every entity it
 holds. A rule on the aggregate therefore holds however deep the change is.
+
+### Writes that run no invariant
+
+Two kinds of write run neither `pre` nor `post` invariants:
+
+- An assignment to the identifier field that Protean adds for a `Reference`, such as
+  `invoice.customer_id = "c-1"`. An assignment to the `Reference` itself, such as
+  `invoice.customer = customer`, runs them.
+- A `del` of a field, such as `del invoice.customer`.
+
+Such a write can break a rule without an error. The next change that runs the
+invariants then raises the error.
 
 ### When the invariants of an entity first run
 
@@ -72,13 +86,16 @@ When a check fails, Protean undoes the change that ran it:
 - **A list call on child entities**, such as `order.items.append(item)`. The list
   goes back to its previous children, and a removed child gets its own children back.
 - **An [`atomic_change`](../../guides/domain-behavior/invariants.md#atomic-changes)
-  block.** Every change made in the block is undone.
+  block.** Every change that the block made to its aggregate and to the aggregate's
+  child entities is undone. A change that the block made to another aggregate stays.
 
-Protean also discards the events that the aggregate raised during the failed
-change. The events stay when a `post` invariant saved the aggregate during the
-change and that save was not rolled back. The same rollback happens when an
-invariant raises an error other than `ValidationError`, such as a `TypeError` from
-comparing `None`.
+Protean also removes from the aggregate the events that it raised during the failed
+change. After a failed assignment or list call, the events stay when a `post`
+invariant saved the aggregate during the change and that save was not rolled back. A
+failed `atomic_change` block or `raise_()` call removes them even after such a save.
+
+The same rollback happens when an invariant raises an error other than
+`ValidationError`, such as a `TypeError` from comparing `None`.
 
 Each assignment is a change of its own. When a method sets two fields and the
 second assignment fails, the first one stays. An `atomic_change` block makes them

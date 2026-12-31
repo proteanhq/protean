@@ -536,9 +536,9 @@ class Aggregate(Entity):
         undoes the field changes the handler made. When the handler raises
         its own error while it runs on this aggregate, its field changes stay,
         except a change of the identifier by the first event's handler. When
-        the handler breaks a ``post`` invariant and then raises, the error of
-        the invariant replaces the handler's error, and the field changes are
-        undone.
+        the handler breaks a ``post`` invariant on this aggregate and then
+        raises, the error of the invariant replaces the handler's error, and
+        the field changes are undone.
 
         The first event on an event-sourced aggregate must set the identifier,
         whatever its default. It must also set every other field that refuses
@@ -553,10 +553,12 @@ class Aggregate(Entity):
         aggregate holds no child entity, and the constructor received no
         identifier. An identifier that Protean generated or that
         ``_create_new()`` set does not count as a difference. In every other case
-        the handler runs twice, first on a blank aggregate. An error in that
-        first run leaves this aggregate's fields unchanged. The identifier, even
-        one with a constant default, reads as ``None`` in the handler until the
-        handler assigns it. A load starts it with ``None`` too.
+        the handler runs twice, first on a blank aggregate. An error that the
+        handler raises in that first run propagates unchanged, whatever
+        invariant the handler broke, and leaves this aggregate's fields
+        unchanged. The identifier, even one with a constant default, reads as
+        ``None`` in the handler until the handler assigns it. A load starts it
+        with ``None`` too.
 
         Raises:
             ConfigurationError: The event belongs to another aggregate.

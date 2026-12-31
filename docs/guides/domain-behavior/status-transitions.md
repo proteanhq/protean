@@ -74,8 +74,10 @@ Change the fields in an [`atomic_change`](invariants.md#atomic-changes) block:
 --8<-- "guides/domain-behavior/status-transitions/002/domain.py:atomic_valid"
 ```
 
-Make one move in each block. Protean compares the state at the start of the block
-with the state at its end, so two legal steps can add up to a refused move:
+Make one move in each block. When a block ends, Protean compares the state at its
+start with the state at its end, so two legal steps can add up to a refused move. A
+nested block makes its own comparison when it ends, and so does each `raise_()` call
+on an event-sourced aggregate:
 
 ```python
 --8<-- "guides/domain-behavior/status-transitions/002/domain.py:atomic_invalid"
@@ -84,10 +86,6 @@ with the state at its end, so two legal steps can add up to a refused move:
 A block that ends in the state it started with passes, even when the state is final.
 To refuse a repeat, call [`can_transition_to()`](#check-a-move-before-you-make-it)
 before the block.
-
-On an event-sourced aggregate, Protean also checks the move of each `raise_()` call
-inside the block. An illegal move fails at its own `raise_()` call. Two legal moves can
-still add up to a refused move for the whole block.
 
 ## Change the status of an event-sourced aggregate
 

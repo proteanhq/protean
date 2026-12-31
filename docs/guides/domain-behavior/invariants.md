@@ -9,7 +9,9 @@ value object. To learn what an invariant is and when Protean runs it, see
 ## Declare an invariant
 
 Decorate a method with `@invariant.post` to check the state after the aggregate is
-built and after each change. Raise `ValidationError` when the rule does not hold:
+built and after each change, except
+[two kinds of write](../../concepts/foundations/invariants.md#writes-that-run-no-invariant).
+Raise `ValidationError` when the rule does not hold:
 
 ```python hl_lines="24-25 29-30 43-44"
 --8<-- "guides/domain-behavior/001/domain.py:full"
@@ -36,6 +38,9 @@ In [2]: Order(
 ...
 ValidationError: {'_entity': ['Total should be sum of item prices']}
 ```
+
+To change a link to another aggregate, assign the `Reference` field. An assignment to
+its identifier field, such as `invoice.customer_id`, runs no invariant.
 
 Always write `.post` or `.pre`. Plain `@invariant` is not valid.
 

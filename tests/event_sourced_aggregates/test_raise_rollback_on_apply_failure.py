@@ -348,6 +348,26 @@ class TestRejectedEventUndoesFieldChanges:
         assert wallet.label == "old"
         assert _state(wallet) == (events, version, position)
 
+    @pytest.mark.parametrize(
+        ("build", "error", "message"),
+        [
+            (Wallet._create_new, ValidationError, "Label is forbidden"),
+            (Wallet, ValueError, "handler rejected"),
+        ],
+        ids=["runs_once", "runs_first_on_a_blank_aggregate"],
+    )
+    def test_error_of_a_first_event_whose_handler_breaks_a_post_invariant(
+        self, build, error, message
+    ):
+        wallet_id = str(uuid4())
+        wallet = build(wallet_id=wallet_id)
+
+        with pytest.raises(error, match=message):
+            wallet.raise_(ForbiddenThenFailed(wallet_id=wallet_id))
+
+        assert wallet.label is None
+        assert wallet._events == []
+
     def test_an_event_in_an_open_block_runs_the_post_invariants(self):
         wallet = Wallet.open(wallet_id=str(uuid4()))
         reached = []

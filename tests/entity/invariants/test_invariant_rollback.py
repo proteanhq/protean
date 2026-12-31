@@ -470,6 +470,36 @@ class TestReferenceAssignmentRollsBack:
         assert invoice.state_.is_changed is False
 
 
+class TestWritesThatRunNoInvariant:
+    @pytest.mark.parametrize(
+        "write",
+        [
+            lambda invoice: setattr(invoice, "customer_id", None),
+            lambda invoice: delattr(invoice, "customer"),
+        ],
+        ids=["assign_reference_id", "delete_reference"],
+    )
+    def test_the_next_change_raises_the_error(self, write):
+        invoice = Invoice(amount=200, customer=Customer(name="Acme"))
+
+        write(invoice)
+
+        assert invoice.customer is None
+        with pytest.raises(ValidationError) as exc:
+            invoice.amount = 300
+        assert exc.value.messages == {"customer": ["Large invoices need a customer"]}
+
+    def test_deleting_a_field_runs_no_invariant(self, machine):
+        ran = []
+        pending.append(ran.append)
+        pending_after.append(ran.append)
+
+        del machine.label
+
+        assert "label" not in machine.__dict__
+        assert ran == []
+
+
 class TestValueObjectSetToNoneRollsBack:
     def test_value_object_set_to_none_keeps_old_values(self):
         old_limit = Money(amount=50.0, currency="USD")
@@ -746,6 +776,16 @@ class TestAtomicChangeRollsBack:
         assert account.name == "Main"
         assert account.balance == 10.0
         assert account.state_.is_changed is False
+
+    def test_a_change_to_another_aggregate_stays(self, account):
+        other = Account(name="Savings", balance=10)
+
+        with pytest.raises(ValidationError):
+            with atomic_change(account):
+                other.balance = 20
+                account.balance = -1
+
+        assert other.balance == 20
 
     def test_child_fields_and_associations_return_to_block_entry(self, order):
         old_items = list(order.items)
@@ -1677,6 +1717,26 @@ class TestPreCheckEventsRollBack:
 
         assert machine._events == []
         assert machine._version == version
+
+    @pytest.mark.parametrize("machine", ["stored"], indirect=True)
+    def test_save_in_the_exit_check_of_a_block_loses_its_event(
+        self, machine, test_domain
+    ):
+        def save_and_fail(machine):
+            repository.add(machine)
+            raise ValidationError({"_entity": ["Refused"]})
+
+        repository = test_domain.repository_for(Machine)
+        with UnitOfWork():
+            pending_after.append(save_and_fail)
+            with pytest.raises(ValidationError, match="Refused"):
+                with atomic_change(machine):
+                    _touch_and_raise_event(machine)
+            assert machine._events == []
+
+        assert pending_after == []
+        assert repository.get(machine.id).touched == 1
+        assert self._stored(test_domain) == []
 
 
 class TestStatusCheckOfABlock:
