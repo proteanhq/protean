@@ -116,8 +116,10 @@ A process manager handles events from several aggregate streams and keeps its ow
 Example::
 
 ```
-@domain.process_manager(stream_categories=["ecommerce::order", "ecommerce::payment"])
-class OrderFulfillmentPM:
+class OrderFulfillmentPM(
+    ProcessManager,
+    stream_categories=["ecommerce::order", "ecommerce::payment"],
+):
     order_id: OrderId | None = None
     status: str = "new"
 
@@ -332,8 +334,9 @@ A subclass implements `upcast()`. It takes the raw event payload as the event st
 Example::
 
 ```
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcastOrderPlacedV1ToV2(BaseUpcaster):
+class UpcastOrderPlacedV1ToV2(
+    Upcaster, event_type=OrderPlaced, from_version=1, to_version=2
+):
     def upcast(self, data: dict) -> dict:
         data["currency"] = "USD"
         return data

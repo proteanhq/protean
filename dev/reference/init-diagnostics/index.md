@@ -221,16 +221,16 @@ An operation the framework does not support for the element it was given.
 
 ### UNSUPPORTED_ELEMENT_CLASS
 
-|               |                     |
-| ------------- | ------------------- |
-| **Category**  | `unsupported`       |
-| **Level**     | `error`             |
-| **Exception** | `NotSupportedError` |
-| **Raised by** | `Domain.register`   |
+|               |                                                                                   |
+| ------------- | --------------------------------------------------------------------------------- |
+| **Category**  | `unsupported`                                                                     |
+| **Level**     | `error`                                                                           |
+| **Exception** | `NotSupportedError`                                                               |
+| **Raised by** | `Domain.register`, `Domain.init`, a class statement that gives the class a domain |
 
-**Why.** Only classes carrying a domain `element_type` can be registered; a plain class has no element type for the domain to register.
+**Why.** Only classes carrying a domain `element_type` can be registered; a plain class has no element type for the domain to register. A class also raises when its body sets an `element_type` and the class does not subclass the base of that kind.
 
-**Fix.** Declare the class on a domain element base (e.g. `class X(Aggregate)`) before registering it, or register a valid element class.
+**Fix.** Declare the class on the base of its element kind, as in `class Order(Aggregate):`, and set no `element_type` in the class body.
 
 ## Invariants
 

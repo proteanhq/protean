@@ -349,7 +349,7 @@ The property holds:
 - the `processed_message` table, when a projector or subscriber is declared with `idempotent=True`;
 - the `messages` and `snapshots` tables of a [`sql` event store](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md) that shares this provider.
 
-It holds no table for an event-sourced aggregate or its entities, a projection stored in a cache, an element registered with `abstract=True`, or an element assigned to another provider. A `sql` event store with its own `database_uri` keeps its tables out of it. A provider with `managed = false` has no `outbox` or `processed_message` table in it, because Protean does not create those tables on an unmanaged database.
+It holds no table for an event-sourced aggregate or its entities, a projection stored in a cache, an element declared with `abstract=True`, or an element assigned to another provider. A `sql` event store with its own `database_uri` keeps its tables out of it. A provider with `managed = false` has no `outbox` or `processed_message` table in it, because Protean does not create those tables on an unmanaged database.
 
 Each table takes the schema set by the provider's `schema` key. Without the key, tables take `public` on PostgreSQL, `dbo` on MSSQL, and no schema on SQLite and MySQL.
 

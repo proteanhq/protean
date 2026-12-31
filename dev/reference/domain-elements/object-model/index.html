@@ -5069,23 +5069,6 @@ in its own body. It also warns for one from a mixin, including one that replaces
 a validator of the same name on the domain class. It gives no warning for one
 that it only inherits from another domain class. A subclass of a class with a deprecated
 setting warns again. From 0.21.0, the deprecated forms raise.</p>
-<p>A domain decorator or <code>register()</code> moves a class that has no Protean base onto
-one, and drops the bases the class had. The result then depends on the class:</p>
-<ul>
-<li><strong>A plain Python class:</strong> a <code>@field_validator</code>, <code>@validator</code> or <code>model_config</code>
-  on one of its bases has no effect and gives no warning. A <code>@model_validator</code>
-  that it inherits raises. If the class, or a base earlier in the method
-  resolution order, replaces that validator with an ordinary method of the same
-  name, the class is accepted.</li>
-<li><strong>A Pydantic <code>BaseModel</code> subclass:</strong> the table applies to the validators and
-  settings it declares and to those it inherits. Its constructor keeps the
-  validation that Pydantic compiled for the <code>BaseModel</code>. The constructor refuses
-  an undeclared value only if the <code>BaseModel</code> has <code>extra="forbid"</code>. It checks a
-  default only if the <code>BaseModel</code> has <code>validate_default=True</code>. On an aggregate
-  or an entity, input that passes this validation then raises <code>TypeError</code> or
-  <code>AttributeError</code>. To get Protean's <code>extra</code> and <code>validate_default</code> settings,
-  subclass the Protean base class.</li>
-</ul>
 <h2 id="from_dict"><code>from_dict</code></h2>
 <p>Every element kind that declares fields has a <code>from_dict(data, *, rebuild=False)</code>
 class method. The method builds a new instance from a plain dict in create mode.

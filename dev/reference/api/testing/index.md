@@ -15,7 +15,7 @@ To test an invariant, use `pytest.raises(ValidationError)` directly.
 ## given
 
 ```
-given(cls_or_event: type | BaseEvent, *events: BaseEvent) -> AggregateResult | ProcessManagerResult | EventSequence
+given(cls_or_event: type | Event, *events: Event) -> AggregateResult | ProcessManagerResult | EventSequence
 ```
 
 Start a test sentence.
@@ -44,7 +44,7 @@ Source code in `src/protean/testing.py`
 
 ```
 def given(
-    cls_or_event: type | BaseEvent, *events: BaseEvent
+    cls_or_event: type | Event, *events: Event
 ) -> AggregateResult | ProcessManagerResult | EventSequence:
     """Start a test sentence.
 
@@ -70,9 +70,9 @@ def given(
         given(registered_event, transacted_event)
     """
     if isinstance(cls_or_event, type):
-        if issubclass(cls_or_event, BaseProcessManager):
+        if issubclass(cls_or_event, ProcessManager):
             return ProcessManagerResult(cls_or_event, list(events))
-        return AggregateResult(cast("type[BaseAggregate]", cls_or_event), list(events))
+        return AggregateResult(cast("type[Aggregate]", cls_or_event), list(events))
     return EventSequence([cls_or_event, *events])
 ```
 
@@ -87,7 +87,7 @@ To test an invariant, use `pytest.raises(ValidationError)` directly.
 ## AggregateResult
 
 ```
-AggregateResult(aggregate_cls: type[BaseAggregate], given_events: list[Any] | None = None)
+AggregateResult(aggregate_cls: type[Aggregate], given_events: list[Any] | None = None)
 ```
 
 The result of processing commands against an event-sourced aggregate.
@@ -110,12 +110,12 @@ Source code in `src/protean/testing.py`
 ```
 def __init__(
     self,
-    aggregate_cls: type[BaseAggregate],
+    aggregate_cls: type[Aggregate],
     given_events: list[Any] | None = None,
 ) -> None:
     self._aggregate_cls = aggregate_cls
     self._given_events = list(given_events or [])
-    self._aggregate: BaseAggregate | None = None
+    self._aggregate: Aggregate | None = None
     self._new_events: EventLog = EventLog([])
     self._all_events: list[Any] = []
     self._rejection: Exception | None = None
@@ -486,7 +486,7 @@ It is the opposite of succeeded, so in asynchronous mode it also reports only on
 ## ProcessManagerResult
 
 ```
-ProcessManagerResult(pm_cls: type[BaseProcessManager], events: list[Any] | None = None, *, correlation_value: str | None = None)
+ProcessManagerResult(pm_cls: type[ProcessManager], events: list[Any] | None = None, *, correlation_value: str | None = None)
 ```
 
 The result of feeding events through a process manager.
@@ -511,14 +511,14 @@ Source code in `src/protean/testing.py`
 ```
 def __init__(
     self,
-    pm_cls: type[BaseProcessManager],
+    pm_cls: type[ProcessManager],
     events: list[Any] | None = None,
     *,
     correlation_value: str | None = None,
 ) -> None:
     self._pm_cls = pm_cls
     self._events = list(events or [])
-    self._pm_instance: BaseProcessManager | None = None
+    self._pm_instance: ProcessManager | None = None
     self._transition_count: int = 0
     self._correlation_value = correlation_value
     self._processed: bool = False
@@ -982,7 +982,7 @@ def results_in(self, pm_cls: type, **identity: Any) -> ProcessManagerResult:
     """
     identifier_value = next(iter(identity.values()), None) if identity else None
     return ProcessManagerResult(
-        cast("type[BaseProcessManager]", pm_cls),
+        cast("type[ProcessManager]", pm_cls),
         self._events,
         correlation_value=identifier_value,
     )

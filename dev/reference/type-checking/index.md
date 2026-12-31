@@ -1,6 +1,6 @@
 # Type Checking
 
-With no plugin, pyright and mypy read the annotations and the `field()` calls in the body of an element class and of its parent elements. Neither checker reads the fields that a mixin declares. In the class form, an element class extends its Protean base, and neither the class nor a parent element has an element decorator. For the class form, both checkers report a constructor call that:
+With no plugin, pyright and mypy read the annotations and the `field()` calls in the body of an element class and of its parent elements. Neither checker reads the fields that a mixin declares. Both checkers report a constructor call that:
 
 - leaves out a public name annotated with no value, such as `note: str`
 - leaves out an annotated `field()` call that passes none of `default`, `default_factory` and `init=False`
@@ -108,12 +108,12 @@ name: str = field(max_length=50, default=None)   # error: None is not str
 
 An element class subclasses its base in the class statement, so mypy sees the base's methods and properties, such as `raise_()`, `to_dict()` and `state_`, without the plugin. The plugin adds these members:
 
-- `.id`: the identifier, typed `str`. The plugin adds it to an aggregate, an entity or a projection that declares no identifier field. It also adds `.id` when it does not detect the declared identifier, as [Known Limitations](#known-limitations) describes. The [class keyword](#class-keywords) `abstract=True` turns it off on all three kinds. `auto_add_id_field=False` turns it off on an aggregate or an entity. Both keywords also apply to a class that has a decorator and extends its Protean base. When the plugin detects an identifier with another name, such as `pid`, mypy gives `.id` the type `Any` and reports no error on `order.id`. That read raises `AttributeError` at runtime. The [identity types table](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types) shows the value it holds at runtime.
+- `.id`: the identifier, typed `str`. The plugin adds it to an aggregate, an entity or a projection that declares no identifier field. It also adds `.id` when it does not detect the declared identifier, as [Known Limitations](#known-limitations) describes. The [class keyword](#class-keywords) `abstract=True` turns it off on all three kinds. `auto_add_id_field=False` turns it off on an aggregate or an entity. When the plugin detects an identifier with another name, such as `pid`, mypy gives `.id` the type `Any` and reports no error on `order.id`. That read raises `AttributeError` at runtime. The [identity types table](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types) shows the value it holds at runtime.
 - a keyword `__init__`
 
 Aggregates, entities, value objects, commands, events, projections and queries get a keyword `__init__` built from their Protean field declarations and their plain annotations. A plain annotation such as `note: str` or `note: str = "draft"` is a pydantic field at runtime, and it is accepted as a keyword of its annotated type.
 
-In the `__init__` that the plugin builds for the class form, two kinds of field are required keywords:
+In the `__init__` that the plugin builds, two kinds of field are required keywords:
 
 - a public name annotated with a Python type and given no value, such as `note: str`
 - an annotated `field()` call that passes none of `default`, `default_factory` and `init=False`
@@ -124,7 +124,7 @@ A subclass keeps the required keywords of its parent. To change one, redeclare t
 
 The `__init__` leaves out a field declared with `field(init=False)`, so mypy reports a call that passes it. A class that redeclares a parent's field with `init=False` leaves it out too, and so do its subclasses. With two parents, the first parent that declares the field decides. `init` counts only as a literal `True` or `False`. A class that defines its own `__init__` keeps it, because that `__init__` is the one that runs. A class that extends such a class keeps that `__init__` for the same reason.
 
-This section describes the class form. The plugin also gives a class declared with an element decorator its base, as [ADR-0047](https://docs.proteanhq.com/dev/adr/0047-mypy-plugin-subclasses-decorated-elements/index.md) describes, along with the limits of that form. In the class form, a mixin listed as a base stays in the class, as at runtime. A class that extends another element class, such as an aggregate that extends an abstract aggregate, keeps its parent, and its `__init__` takes the parent's fields.
+A mixin listed as a base stays in the class, as at runtime. A class that extends another element class, such as an aggregate that extends an abstract aggregate, keeps its parent, and its `__init__` takes the parent's fields.
 
 ## Class keywords
 
@@ -141,7 +141,7 @@ The plain-class kinds are application services, command handlers, database model
 When a valid keyword is close to the wrong name, mypy names it:
 
 ```
-Unexpected keyword argument "stream_categroy" for "__init_subclass__" of "BaseAggregate"; did you mean "stream_category"?  [call-arg]
+Unexpected keyword argument "stream_categroy" for "__init_subclass__" of "Aggregate"; did you mean "stream_category"?  [call-arg]
 ```
 
 The plugin checks a class through an intermediate base too, such as `class Account(Auditable, stream_category="account")` where `Auditable` is an abstract aggregate. It also checks a class that lists a mixin before its Protean base. mypy checks the keywords against the first class in the MRO that defines `__init_subclass__`. When that class is a mixin or a base that defines its own `__init_subclass__(**kwargs)`, mypy accepts every keyword, as it does without the plugin.

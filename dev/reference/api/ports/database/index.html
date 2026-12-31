@@ -7985,7 +7985,7 @@ declares: <code>RawQueryDatabasePort</code> or <code>SchemaMigrationDatabasePort
   </span>
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">database_model_class</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.database_model.BaseDatabaseModel&lt;/code&gt;" href="../../database-model/#protean.DatabaseModel">BaseDatabaseModel</a></span><span class="p">]</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">database_model_class</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.database_model.DatabaseModel&lt;/code&gt;" href="../../database-model/#protean.DatabaseModel">DatabaseModel</a></span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -8645,7 +8645,7 @@ a newer stored version.</p>
   </span>
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">dao_for</span><span class="p">(</span><span class="n">entity_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></span> <span class="o">|</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Projection&lt;/span&gt; (&lt;code&gt;protean.core.projection.BaseProjection&lt;/code&gt;)" href="../../read-models/#protean.Projection">BaseProjection</a></span><span class="p">],</span> <span class="n">model_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.port.database.DatabaseModelPort&lt;/code&gt;" href="#protean.port.database.DatabaseModelPort">DatabaseModelPort</a></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.port.dao.DAOPort&lt;/code&gt;" href="#protean.port.dao.DAOPort">DAOPort</a></span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">dao_for</span><span class="p">(</span><span class="n">entity_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></span> <span class="o">|</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Projection&lt;/span&gt; (&lt;code&gt;protean.core.projection.Projection&lt;/code&gt;)" href="../../read-models/#protean.Projection">Projection</a></span><span class="p">],</span> <span class="n">model_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.port.database.DatabaseModelPort&lt;/code&gt;" href="#protean.port.database.DatabaseModelPort">DatabaseModelPort</a></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.port.dao.DAOPort&lt;/code&gt;" href="#protean.port.dao.DAOPort">DAOPort</a></span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -8664,7 +8664,7 @@ a newer stored version.</p>
 <span class="normal">410</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@abstractmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">dao_for</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
-    <span class="n">entity_cls</span><span class="p">:</span> <span class="s2">"type[BaseEntity | BaseProjection]"</span><span class="p">,</span>
+    <span class="n">entity_cls</span><span class="p">:</span> <span class="s2">"type[Entity | Projection]"</span><span class="p">,</span>
     <span class="n">model_cls</span><span class="p">:</span> <span class="s2">"type[DatabaseModelPort]"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"DAOPort"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the adapter DAO that stores `entity_cls` through `model_cls`."""</span>
@@ -8686,7 +8686,7 @@ a newer stored version.</p>
   </span>
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">model_for</span><span class="p">(</span><span class="n">entity_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></span> <span class="o">|</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Projection&lt;/span&gt; (&lt;code&gt;protean.core.projection.BaseProjection&lt;/code&gt;)" href="../../read-models/#protean.Projection">BaseProjection</a></span><span class="p">],</span> <span class="n">model_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.database_model.BaseDatabaseModel&lt;/code&gt;" href="../../database-model/#protean.DatabaseModel">BaseDatabaseModel</a></span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.port.database.DatabaseModelPort&lt;/code&gt;" href="#protean.port.database.DatabaseModelPort">DatabaseModelPort</a></span><span class="p">]</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">model_for</span><span class="p">(</span><span class="n">entity_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></span> <span class="o">|</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Projection&lt;/span&gt; (&lt;code&gt;protean.core.projection.Projection&lt;/code&gt;)" href="../../read-models/#protean.Projection">Projection</a></span><span class="p">],</span> <span class="n">model_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.database_model.DatabaseModel&lt;/code&gt;" href="../../database-model/#protean.DatabaseModel">DatabaseModel</a></span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.port.database.DatabaseModelPort&lt;/code&gt;" href="#protean.port.database.DatabaseModelPort">DatabaseModelPort</a></span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -8719,8 +8719,8 @@ calls for that entity return the cached class.</p>
 <span class="normal">426</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@abstractmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">model_for</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
-    <span class="n">entity_cls</span><span class="p">:</span> <span class="s2">"type[BaseEntity | BaseProjection]"</span><span class="p">,</span>
-    <span class="n">model_cls</span><span class="p">:</span> <span class="s2">"type[BaseDatabaseModel] | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">entity_cls</span><span class="p">:</span> <span class="s2">"type[Entity | Projection]"</span><span class="p">,</span>
+    <span class="n">model_cls</span><span class="p">:</span> <span class="s2">"type[DatabaseModel] | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"type[DatabaseModelPort]"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the database model class for `entity_cls`.</span>
 
@@ -10864,8 +10864,8 @@ subclassing <code>SchemaMigrationDatabasePort</code>.</p>
 <p>A DAO converts an entity to a record with <code>from_entity</code> on each
 single-entity write, and a query converts records back with <code>to_entity</code> or
 <code>to_records</code>. Protean calls each member on the model class.</p>
-<p><code>BaseDatabaseModel</code>, the class a user subclasses with
-<code>@domain.database_model</code>, satisfies this Protocol structurally.</p>
+<p><code>DatabaseModel</code>, the base of each custom model, satisfies this Protocol
+structurally.</p>
 
 
 
@@ -10901,7 +10901,7 @@ single-entity write, and a query converts records back with <code>to_entity</cod
   </span>
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_entity</span><span class="p">(</span><span class="n">entity</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></span> <span class="o">|</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Projection&lt;/span&gt; (&lt;code&gt;protean.core.projection.BaseProjection&lt;/code&gt;)" href="../../read-models/#protean.Projection">BaseProjection</a></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Any">Any</span></span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_entity</span><span class="p">(</span><span class="n">entity</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></span> <span class="o">|</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Projection&lt;/span&gt; (&lt;code&gt;protean.core.projection.Projection&lt;/code&gt;)" href="../../read-models/#protean.Projection">Projection</a></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Any">Any</span></span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -10916,7 +10916,7 @@ single-entity write, and a query converts records back with <code>to_entity</cod
 <span class="normal">231</span>
 <span class="normal">232</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="nd">@abstractmethod</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">from_entity</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">entity</span><span class="p">:</span> <span class="s2">"BaseEntity | BaseProjection"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">from_entity</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">entity</span><span class="p">:</span> <span class="s2">"Entity | Projection"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the storage record for `entity`, ready for the adapter to persist."""</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -10937,7 +10937,7 @@ single-entity write, and a query converts records back with <code>to_entity</cod
   </span>
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">to_entity</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></span> <span class="o">|</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Projection&lt;/span&gt; (&lt;code&gt;protean.core.projection.BaseProjection&lt;/code&gt;)" href="../../read-models/#protean.Projection">BaseProjection</a></span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">to_entity</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></span> <span class="o">|</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Projection&lt;/span&gt; (&lt;code&gt;protean.core.projection.Projection&lt;/code&gt;)" href="../../read-models/#protean.Projection">Projection</a></span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -10952,7 +10952,7 @@ single-entity write, and a query converts records back with <code>to_entity</cod
 <span class="normal">236</span>
 <span class="normal">237</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="nd">@abstractmethod</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">to_entity</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">item</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"BaseEntity | BaseProjection"</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">to_entity</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">item</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Entity | Projection"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Build the entity, aggregate or projection in the storage record `item`."""</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -11137,7 +11137,7 @@ protocol supplies no constructor body.</p>
 <span class="normal">109</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">provider</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
-    <span class="n">entity_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseEntity</span><span class="p">],</span>
+    <span class="n">entity_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Entity</span><span class="p">],</span>
     <span class="n">database_model_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">DatabaseModelPort</span><span class="p">],</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
 </code></pre></div></td></tr></table></div>
@@ -13185,7 +13185,7 @@ subclass.</p>
     <span class="bp">self</span><span class="o">.</span><span class="n">domain</span> <span class="o">=</span> <span class="n">domain</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">provider</span> <span class="o">=</span> <span class="n">provider</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_adapter</span> <span class="o">=</span> <span class="n">adapter</span>
-    <span class="bp">self</span><span class="o">.</span><span class="n">entity_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseEntity</span> <span class="o">|</span> <span class="n">BaseProjection</span><span class="p">]</span> <span class="o">=</span> <span class="n">adapter</span><span class="o">.</span><span class="n">entity_cls</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">entity_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Entity</span> <span class="o">|</span> <span class="n">Projection</span><span class="p">]</span> <span class="o">=</span> <span class="n">adapter</span><span class="o">.</span><span class="n">entity_cls</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">database_model_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">DatabaseModelPort</span><span class="p">]</span> <span class="o">=</span> <span class="n">adapter</span><span class="o">.</span><span class="n">database_model_cls</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">schema_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">adapter</span><span class="o">.</span><span class="n">schema_name</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">query</span> <span class="o">=</span> <span class="n">QuerySet</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">domain</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">entity_cls</span><span class="p">)</span>
@@ -13462,7 +13462,7 @@ conflict.</p>
 
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">track</span><span class="p">(</span><span class="n">entity</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">track</span><span class="p">(</span><span class="n">entity</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -13482,7 +13482,7 @@ in it. Any other entity comes back unchanged.</p>
 <span class="normal">732</span>
 <span class="normal">733</span>
 <span class="normal">734</span>
-<span class="normal">735</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">track</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity</span><span class="p">:</span> <span class="n">BaseEntity</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BaseEntity</span><span class="p">:</span>
+<span class="normal">735</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">track</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity</span><span class="p">:</span> <span class="n">Entity</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Entity</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the instance that a load by this DAO returns for ``entity``.</span>
 
 <span class="sd">    The instance is the aggregate the active Unit of Work already tracks, or</span>
@@ -13504,7 +13504,7 @@ in it. Any other entity comes back unchanged.</p>
 
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">tracked_instance</span><span class="p">(</span><span class="n">entity</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.aggregate.BaseAggregate&lt;/code&gt;" href="../../aggregate/#protean.Aggregate">BaseAggregate</a></span> <span class="o">|</span> <span class="kc">None</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">tracked_instance</span><span class="p">(</span><span class="n">entity</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.aggregate.Aggregate&lt;/code&gt;" href="../../aggregate/#protean.Aggregate">Aggregate</a></span> <span class="o">|</span> <span class="kc">None</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -13522,7 +13522,7 @@ of Work tracks no instance of the aggregate.</p>
 <span class="normal">740</span>
 <span class="normal">741</span>
 <span class="normal">742</span>
-<span class="normal">743</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">tracked_instance</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity</span><span class="p">:</span> <span class="n">BaseEntity</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BaseAggregate</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">743</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">tracked_instance</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity</span><span class="p">:</span> <span class="n">Entity</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Aggregate</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the Unit of Work's tracked instance of ``entity``'s aggregate.</span>
 
 <span class="sd">    Returns ``None`` when this DAO works outside a Unit of Work, or the Unit</span>
@@ -14086,7 +14086,7 @@ tracking. Do not call it from domain-level code.
 
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">claim</span><span class="p">(</span><span class="n">criteria</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.utils.query.Q&lt;/code&gt;" href="../../queryset/#protean.utils.query.Q">Q</a></span><span class="p">,</span> <span class="n">claim_fields</span><span class="p">:</span> <span class="n"><span title="collections.abc.Mapping">Mapping</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">],</span> <span class="n">limit</span><span class="p">:</span> <span class="n"><span title="int">int</span></span><span class="p">,</span> <span class="n">order_by</span><span class="p">:</span> <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="n"><span title="collections.abc.Sequence">Sequence</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">hold_back</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.port.dao.HoldBack&lt;/code&gt;" href="#protean.port.dao.HoldBack">HoldBack</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></span><span class="p">]</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">claim</span><span class="p">(</span><span class="n">criteria</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.utils.query.Q&lt;/code&gt;" href="../../queryset/#protean.utils.query.Q">Q</a></span><span class="p">,</span> <span class="n">claim_fields</span><span class="p">:</span> <span class="n"><span title="collections.abc.Mapping">Mapping</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">],</span> <span class="n">limit</span><span class="p">:</span> <span class="n"><span title="int">int</span></span><span class="p">,</span> <span class="n">order_by</span><span class="p">:</span> <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="n"><span title="collections.abc.Sequence">Sequence</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">hold_back</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.port.dao.HoldBack&lt;/code&gt;" href="#protean.port.dao.HoldBack">HoldBack</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -14240,7 +14240,7 @@ grouping.</p>
           <tr class="doc-section-item">
             <td>
                 <span class="doc-returns-annotation">
-                    <code><span title="list">list</span>[<a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a>]</code>
+                    <code><span title="list">list</span>[<a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a>]</code>
                 </span>
             </td>
             <td class="doc-returns-details">
@@ -14404,7 +14404,7 @@ portable claim keeps the rows it claimed before.</p>
     <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">order_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">hold_back</span><span class="p">:</span> <span class="n">HoldBack</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">BaseEntity</span><span class="p">]:</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Entity</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Claim up to ``limit`` rows that match ``criteria`` and return them.</span>
 
 <span class="sd">    Each claimed row gets ``claim_fields`` written to it, and the returned</span>
@@ -14744,7 +14744,7 @@ of a stored attribute.</p>
 
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">get</span><span class="p">(</span><span class="n">identifier</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">get</span><span class="p">(</span><span class="n">identifier</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -14797,7 +14797,7 @@ of a stored attribute.</p>
 <span class="normal">1019</span>
 <span class="normal">1020</span>
 <span class="normal">1021</span>
-<span class="normal">1022</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BaseEntity</span><span class="p">:</span>
+<span class="normal">1022</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Entity</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the one entity whose identity is ``identifier``.</span>
 
 <span class="sd">    Raises:</span>
@@ -14819,7 +14819,7 @@ of a stored attribute.</p>
 
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">find_by</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">find_by</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -14872,7 +14872,7 @@ of a stored attribute.</p>
 <span class="normal">1028</span>
 <span class="normal">1029</span>
 <span class="normal">1030</span>
-<span class="normal">1031</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">find_by</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BaseEntity</span><span class="p">:</span>
+<span class="normal">1031</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">find_by</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Entity</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the one entity whose attributes equal ``kwargs``.</span>
 
 <span class="sd">    Raises:</span>
@@ -14923,7 +14923,7 @@ of a stored attribute.</p>
 
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">create</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">create</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -14983,7 +14983,7 @@ field's value is taken.</p>
 <span class="normal">1045</span>
 <span class="normal">1046</span>
 <span class="normal">1047</span>
-<span class="normal">1048</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BaseEntity</span><span class="p">:</span>
+<span class="normal">1048</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Entity</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Build an entity from ``kwargs`` and write it as a new row.</span>
 
 <span class="sd">    Inside a Unit of Work, the DAO tracks an aggregate in it as saved,</span>
@@ -15592,7 +15592,7 @@ this method flushes the session first.</p>
 
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">update</span><span class="p">(</span><span class="n">entity_obj</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">,</span> <span class="o">*</span><span class="n">data</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">update</span><span class="p">(</span><span class="n">entity_obj</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">,</span> <span class="o">*</span><span class="n">data</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -15715,7 +15715,7 @@ version check still applies. See :meth:<code>save</code>.</p>
           <tr class="doc-section-item">
             <td>
                 <span class="doc-returns-annotation">
-                    <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../../entity/#protean.Entity">BaseEntity</a></code>
+                    <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../../entity/#protean.Entity">Entity</a></code>
                 </span>
             </td>
             <td class="doc-returns-details">
@@ -15867,7 +15867,7 @@ validation.</p>
     <span class="o">*</span><span class="n">data</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
     <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BaseEntity</span><span class="p">:</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Entity</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Apply a field patch to an existing entity and persist it.</span>
 
 <span class="sd">    .. deprecated:: 0.18.0</span>

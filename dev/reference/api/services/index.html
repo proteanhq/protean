@@ -4630,8 +4630,7 @@ inside a <code>UnitOfWork</code>.</p>
 </tbody>
 </table>
 <p>Example::</p>
-<pre><code>@domain.application_service(part_of=Order)
-class OrderService(BaseApplicationService):
+<pre><code>class OrderService(ApplicationService, part_of=Order):
 
     @use_case
     def place_order(self, order_data: dict) -&gt; Order:
@@ -4688,7 +4687,8 @@ class OrderService(BaseApplicationService):
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/application_service.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">106</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">105</span>
+<span class="normal">106</span>
 <span class="normal">107</span>
 <span class="normal">108</span>
 <span class="normal">109</span>
@@ -4713,8 +4713,7 @@ class OrderService(BaseApplicationService):
 <span class="normal">128</span>
 <span class="normal">129</span>
 <span class="normal">130</span>
-<span class="normal">131</span>
-<span class="normal">132</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">use_case</span><span class="p">(</span><span class="n">func</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="normal">131</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">use_case</span><span class="p">(</span><span class="n">func</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Run the decorated application service method inside a ``UnitOfWork``."""</span>
 
     <span class="nd">@functools</span><span class="o">.</span><span class="n">wraps</span><span class="p">(</span><span class="n">func</span><span class="p">)</span>
@@ -4757,7 +4756,7 @@ class OrderService(BaseApplicationService):
 
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">DomainService</span><span class="p">(</span><span class="o">*</span><span class="n">aggregates</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.aggregate.BaseAggregate&lt;/code&gt;" href="../aggregate/#protean.Aggregate">BaseAggregate</a></span> <span class="o">|</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.aggregate.BaseAggregate&lt;/code&gt;" href="../aggregate/#protean.Aggregate">BaseAggregate</a></span><span class="p">])</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">DomainService</span><span class="p">(</span><span class="o">*</span><span class="n">aggregates</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.aggregate.Aggregate&lt;/code&gt;" href="../aggregate/#protean.Aggregate">Aggregate</a></span> <span class="o">|</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.aggregate.Aggregate&lt;/code&gt;" href="../aggregate/#protean.Aggregate">Aggregate</a></span><span class="p">])</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -4824,7 +4823,7 @@ and <code>__call__</code> with the pre and post invariant checks.</p>
               <p>
                   <span class="doc-param-annotation">
                     <b>TYPE:</b>
-                      <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.aggregate.BaseAggregate&lt;/code&gt;" href="../aggregate/#protean.Aggregate">BaseAggregate</a> | <span title="list">list</span>[<a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.aggregate.BaseAggregate&lt;/code&gt;" href="../aggregate/#protean.Aggregate">BaseAggregate</a>]</code>
+                      <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.aggregate.Aggregate&lt;/code&gt;" href="../aggregate/#protean.Aggregate">Aggregate</a> | <span title="list">list</span>[<a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.aggregate.Aggregate&lt;/code&gt;" href="../aggregate/#protean.Aggregate">Aggregate</a>]</code>
                   </span>
                   <span class="doc-param-default">
                     <b>DEFAULT:</b>
@@ -4836,8 +4835,7 @@ and <code>__call__</code> with the pre and post invariant checks.</p>
       </tbody>
     </table>
         <p>Example::</p>
-<pre><code>@domain.domain_service(part_of=[Order, Inventory])
-class PlaceOrderService(BaseDomainService):
+<pre><code>class PlaceOrderService(DomainService, part_of=[Order, Inventory]):
 
     @invariant.post
     def order_should_have_items(self):
@@ -4859,8 +4857,8 @@ class PlaceOrderService(BaseDomainService):
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/domain_service.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">110</span>
-<span class="normal">111</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">aggregates</span><span class="p">:</span> <span class="n">BaseAggregate</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="n">BaseAggregate</span><span class="p">]):</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">109</span>
+<span class="normal">110</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">aggregates</span><span class="p">:</span> <span class="n">Aggregate</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="n">Aggregate</span><span class="p">]):</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_aggregates</span> <span class="o">=</span> <span class="n">aggregates</span>
 </code></pre></div></td></tr></table></div>
                   </details>

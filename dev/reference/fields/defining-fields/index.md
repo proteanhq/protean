@@ -101,7 +101,6 @@ A plain mixin may declare a field with `field()`, `auto()` or `timestamp()`. An 
 
 The element class does not take the default or the options of a mixin's `field()` in these cases:
 
-- An element decorator, such as the aggregate decorator, turns a plain `class Memo(NoteMixin)` into the element. Protean drops the plain base classes, so `Memo` has no `note` field. Write `class Memo(NoteMixin, Aggregate)`.
 - The mixin's `field()` has no annotation, as in `note = field(default="hi")`. The element class then has no `note` field.
 - A Pydantic model that is not a Protean element already inherits the mixin, and the element class inherits that model.
 - The element class, or a base class listed before the mixin, has a property with the same name. Creating the element without `note` then raises `ValidationError`.

@@ -4694,12 +4694,12 @@ reads the handler's commands.</p>
 7. Hardcoded defaults
 </code></pre>
 <p>Example::</p>
-<pre><code>@domain.command_handler(
+<pre><code>class OrderCommandHandler(
+    CommandHandler,
     part_of=Order,
     subscription_profile=SubscriptionProfile.PRODUCTION,
     subscription_config={"messages_per_tick": 50},
-)
-class OrderCommandHandler(BaseCommandHandler):
+):
     @handle(PlaceOrder)
     def handle_place_order(self, command):
         pass
@@ -4845,23 +4845,23 @@ returns.</p>
 priority order. See the server configuration reference for that order,
 and the event handlers guide for a walk-through.</p>
 <p>Example::</p>
-<pre><code>@domain.event_handler(
+<pre><code>class OrderEventHandler(
+    EventHandler,
     part_of=Order,
     subscription_profile=SubscriptionProfile.PRODUCTION,
     subscription_config={"messages_per_tick": 50},
-)
-class OrderEventHandler(BaseEventHandler):
+):
     @handle(OrderPlaced)
     def handle_order_placed(self, event):
         pass
 </code></pre>
 <p>A handler that reads every stream from the event store::</p>
-<pre><code>@domain.event_handler(
+<pre><code>class ProjectionBuilder(
+    EventHandler,
     stream_category="$all",
     subscription_type=SubscriptionType.EVENT_STORE,
     subscription_profile=SubscriptionProfile.PROJECTION,
-)
-class ProjectionBuilder(BaseEventHandler):
+):
     @handle(OrderPlaced)
     def handle_order_placed(self, event):
         pass
@@ -4950,8 +4950,7 @@ subscription configuration and no <code>UnitOfWork</code>. Callers run a query w
 </tbody>
 </table>
 <p>Example::</p>
-<pre><code>@domain.query_handler(part_of=OrderSummary)
-class OrderSummaryQueryHandler(BaseQueryHandler):
+<pre><code>class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
     @read(GetOrdersByCustomer)
     def get_by_customer(self, query):
         view = current_domain.view_for(OrderSummary)

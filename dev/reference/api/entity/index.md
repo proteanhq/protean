@@ -310,7 +310,7 @@ raise_(event: Any) -> None
 
 Raise an event in the aggregate cluster.
 
-The event is always registered on the aggregate root, wherever in the cluster it is raised. BaseAggregate overrides this method.
+The event is always registered on the aggregate root, wherever in the cluster it is raised. Aggregate overrides this method.
 
 Source code in `src/protean/core/entity.py`
 
@@ -319,7 +319,7 @@ def raise_(self, event: Any) -> None:
     """Raise an event in the aggregate cluster.
 
     The event is always registered on the aggregate root, wherever in the
-    cluster it is raised. BaseAggregate overrides this method.
+    cluster it is raised. Aggregate overrides this method.
     """
     if event.meta_.part_of != self._root.__class__:
         raise ConfigurationError(
@@ -369,7 +369,7 @@ def to_dict(self) -> dict[str, Any]:
 ## from_value_object
 
 ```
-from_value_object(vo: BaseValueObject) -> Self
+from_value_object(vo: ValueObject) -> Self
 ```
 
 Build an entity from a value object.
@@ -377,11 +377,11 @@ Build an entity from a value object.
 A command or an event carries the values of an entity as a value object class that declares the same fields. The method turns such a value object back into an entity::
 
 ```
-class OrderItemData(BaseValueObject):
+class OrderItemData(ValueObject):
     sku: str
     quantity: int
 
-class PlaceOrder(BaseCommand, part_of=Order):
+class PlaceOrder(Command, part_of=Order):
     items: list[OrderItemData]
 
 items = [OrderItem.from_value_object(item) for item in command.items]
@@ -395,18 +395,18 @@ Source code in `src/protean/core/entity.py`
 
 ```
 @classmethod
-def from_value_object(cls, vo: "BaseValueObject") -> Self:
+def from_value_object(cls, vo: "ValueObject") -> Self:
     """Build an entity from a value object.
 
     A command or an event carries the values of an entity as a value object
     class that declares the same fields. The method turns such a value object
     back into an entity::
 
-        class OrderItemData(BaseValueObject):
+        class OrderItemData(ValueObject):
             sku: str
             quantity: int
 
-        class PlaceOrder(BaseCommand, part_of=Order):
+        class PlaceOrder(Command, part_of=Order):
             items: list[OrderItemData]
 
         items = [OrderItem.from_value_object(item) for item in command.items]
@@ -439,7 +439,7 @@ def from_value_object(cls, vo: "BaseValueObject") -> Self:
 ## __deepcopy__
 
 ```
-__deepcopy__(memo: dict[int, Any] | None = None) -> BaseEntity
+__deepcopy__(memo: dict[int, Any] | None = None) -> Entity
 ```
 
 Copy the entity deeply, keeping its circular `_root` and `_owner` references.
@@ -448,7 +448,7 @@ Source code in `src/protean/core/entity.py`
 
 ```
 @override
-def __deepcopy__(self, memo: dict[int, Any] | None = None) -> "BaseEntity":
+def __deepcopy__(self, memo: dict[int, Any] | None = None) -> "Entity":
     """Copy the entity deeply, keeping its circular ``_root`` and ``_owner`` references."""
     # Pydantic's default ``__deepcopy__`` recurses without end on a back
     # reference in ``__pydantic_private__``. ``_root`` and ``_owner`` on an
@@ -456,7 +456,7 @@ def __deepcopy__(self, memo: dict[int, Any] | None = None) -> "BaseEntity":
     if memo is None:
         memo = {}
 
-    existing: BaseEntity | None = memo.get(id(self))
+    existing: Entity | None = memo.get(id(self))
     if existing is not None:
         return existing
     return self._deep_copy(memo)

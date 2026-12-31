@@ -14,7 +14,7 @@ The QuerySet keeps a non-empty result of its last run, and iterating or slicing 
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `owner_dao`   | The DAO that runs the query. **TYPE:** `DAO`                                                                                                                               |
 | `domain`      | The domain that registers entity_cls. **TYPE:** `Domain`                                                                                                                   |
-| `entity_cls`  | The aggregate or entity class to query. **TYPE:** \`type\[BaseEntity                                                                                                       |
+| `entity_cls`  | The aggregate or entity class to query. **TYPE:** \`type\[Entity                                                                                                           |
 | `criteria`    | The filter conditions. Defaults to no condition. **TYPE:** \`Q                                                                                                             |
 | `offset`      | The number of records to skip. **TYPE:** `int` **DEFAULT:** `0`                                                                                                            |
 | `limit`       | The most records to fetch. Defaults to the limit option of entity_cls. **TYPE:** \`int                                                                                     |
@@ -28,7 +28,7 @@ def __init__(
     self,
     owner_dao: "DAO",
     domain: "Domain",
-    entity_cls: type["BaseEntity | BaseProjection"],
+    entity_cls: type["Entity | Projection"],
     criteria: Q | None = None,
     offset: int = 0,
     limit: int | None = None,

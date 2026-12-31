@@ -5505,14 +5505,15 @@ outside that set has no factory to build it.</p>
 </tr>
 <tr>
 <td><strong>Raised by</strong></td>
-<td><code>Domain.register</code></td>
+<td><code>Domain.register</code>, <code>Domain.init</code>, a class statement that gives the class a domain</td>
 </tr>
 </tbody>
 </table>
 <p><strong>Why.</strong> Only classes carrying a domain <code>element_type</code> can be registered; a plain class
-has no element type for the domain to register.</p>
-<p><strong>Fix.</strong> Declare the class on a domain element base (e.g. <code>class X(Aggregate)</code>)
-before registering it, or register a valid element class.</p>
+has no element type for the domain to register. A class also raises
+when its body sets an <code>element_type</code> and the class does not subclass the base of that kind.</p>
+<p><strong>Fix.</strong> Declare the class on the base of its element kind, as in
+<code>class Order(Aggregate):</code>, and set no <code>element_type</code> in the class body.</p>
 <h2 id="invariants">Invariants</h2>
 <p>A business rule declared with <code>@invariant.pre</code> or <code>@invariant.post</code> did not hold
 at runtime. The <code>ValidationError</code> still carries its errors dict; it also carries

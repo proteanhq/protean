@@ -43,8 +43,7 @@ Return a `QuerySet` that filters the aggregate's data store.
 Custom repository methods use it in place of `self._dao.query`::
 
 ```
-@domain.repository(part_of=Person)
-class PersonRepository:
+class PersonRepository(Repository, part_of=Person):
     def adults(self):
         return self.query.filter(age__gte=18).all().items
 ```
@@ -65,8 +64,7 @@ Return the one aggregate that matches the keyword criteria.
 Example::
 
 ```
-@domain.repository(part_of=Person)
-class PersonRepository:
+class PersonRepository(Repository, part_of=Person):
     def find_by_email(self, email: str) -> Person:
         return self.find_by(email=email)
 ```
@@ -83,8 +81,7 @@ def find_by(self, **kwargs: Any) -> Any:
 
     Example::
 
-        @domain.repository(part_of=Person)
-        class PersonRepository:
+        class PersonRepository(Repository, part_of=Person):
             def find_by_email(self, email: str) -> Person:
                 return self.find_by(email=email)
     """

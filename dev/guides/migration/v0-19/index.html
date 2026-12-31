@@ -6217,6 +6217,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-element-decorators-are-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The element decorators are removed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The element decorators are removed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#differences-between-the-decorator-and-the-class-statement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Differences between the decorator and the class statement
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8751,6 +8779,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-element-decorators-are-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The element decorators are removed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The element decorators are removed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#differences-between-the-decorator-and-the-class-statement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Differences between the decorator and the class statement
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8861,7 +8917,12 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><strong>Run <code>protean upgrade</code> on your source.</strong> <code>protean upgrade &lt;path&gt;</code> rewrites
    the 0.18 forms, such as field functions, and prints a finding for each
    rewrite to review. The <a href="../../../reference/cli/upgrade/"><code>protean upgrade</code> reference</a>
-   lists the rewrites. Then run <code>protean upgrade --check &lt;path&gt; --domain
+   lists the rewrites. The command also rewrites element decorators and <code>register()</code>
+   options to class statements, and lists each
+   <a href="../../../reference/cli/upgrade/#forms-the-rewrite-leaves-unchanged">form it leaves unchanged</a>.
+   Change each listed form by hand, because
+   <a href="#the-element-decorators-are-removed">the element decorators are removed</a>
+   and code that uses them no longer loads. Then run <code>protean upgrade --check &lt;path&gt; --domain
    &lt;module&gt;</code> for the readiness checks.
    The command moves
    <a href="#stored-names-table-names-and-sql-indexes-move-to-a-database-model">stored names, table names and SQL indexes</a>
@@ -9184,12 +9245,12 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="an-entity-takes-no-database-option">An entity takes no <code>database</code> option</strong></td>
-<td><code>database=</code> or <code>provider=</code> on an entity raises <code>ConfigurationError</code> at registration, or at class creation for a class keyword. Reading an entity's <code>meta_.database</code> before <code>domain.init()</code> raises <code>AttributeError</code>.</td>
+<td><code>database=</code> or <code>provider=</code> on an entity raises <code>ConfigurationError</code> at class creation. Reading an entity's <code>meta_.database</code> before <code>domain.init()</code> raises <code>AttributeError</code>.</td>
 <td>Remove <code>database=</code> and <code>provider=</code> from each entity. Set <code>database</code> on the aggregate only. <code>domain.init()</code> gives the entity its aggregate's database.</td>
 </tr>
 <tr>
 <td><strong id="the-table-name-is-set-on-a-database-model">The table name is set on a database model</strong></td>
-<td><code>schema_name=</code> on an aggregate, entity or projection raises <code>ConfigurationError</code> at class creation, or when the decorator or <code>register()</code> runs. <code>meta_.schema_name</code> holds the name derived from the class name.</td>
+<td><code>schema_name=</code> on an aggregate, entity or projection raises <code>ConfigurationError</code> at class creation. <code>meta_.schema_name</code> holds the name derived from the class name.</td>
 <td>Run <a href="#stored-names-table-names-and-sql-indexes-move-to-a-database-model"><code>protean upgrade</code></a>, which moves <code>schema_name=</code> from the element to a database model. Read the table name from <code>domain.repository_for(Order)._dao.schema_name</code>.</td>
 </tr>
 <tr>
@@ -9584,12 +9645,12 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="protean-new-and-protean-add-write-the-class-form"><code>protean new</code> and <code>protean add</code> write the class form</strong></td>
 <td><code>protean new</code> and <code>protean add</code> write each element with a base class and class keywords and no domain import. Each new slice has an <code>identity.py</code> with the aggregate's identity type. The aggregate declares its identifier under its own name, such as <code>example_id</code>, and has no <code>id</code>. <code>generate_slice_plan()</code> called with three positional arguments, or with no <code>project_root</code>, raises <code>TypeError</code>. <code>emit_model()</code> raises <code>ModelEmitError</code> for a slice that <code>protean add</code> writes, because its identity type and <code>auto()</code> identifier have no text form. <code>protean add</code> exits <code>2</code> in a project with <code>identity_strategy = "function"</code> and <code>identity_type = "string"</code>.</td>
-<td>Drop the <code>domain_var</code> argument from <code>generate_slice_plan()</code> calls, and pass the project's folder as <code>project_root=</code>. Remove <code>id</code> and <code>&lt;slug&gt;_id</code> from the aggregate in a <code>--from-model</code> file. Where <code>protean add</code> refuses the identity settings, write the slice by hand and give the identifier a <code>max_length</code>. See <a href="../../../reference/cli/project/add/#what-the-slice-generator-refuses">what the slice generator refuses</a>. Rename an element that clashes with a name the generated module imports. Files written by earlier releases keep their decorators.</td>
+<td>Drop the <code>domain_var</code> argument from <code>generate_slice_plan()</code> calls, and pass the project's folder as <code>project_root=</code>. Remove <code>id</code> and <code>&lt;slug&gt;_id</code> from the aggregate in a <code>--from-model</code> file. Where <code>protean add</code> refuses the identity settings, write the slice by hand and give the identifier a <code>max_length</code>. See <a href="../../../reference/cli/project/add/#what-the-slice-generator-refuses">what the slice generator refuses</a>. Rename an element that clashes with a name the generated module imports. Run <code>protean upgrade</code> on files that earlier releases wrote, because <a href="#the-element-decorators-are-removed">the element decorators are removed</a>.</td>
 </tr>
 <tr>
 <td><strong id="the-agent-skills-and-rules-teach-the-class-form">The agent skills and rules teach the class form</strong></td>
-<td>Files that <code>protean dx install</code> or <code>protean new</code> 0.18 wrote still teach the domain decorators. The skills of the 0.18 Claude Code plugin teach the decorators and the old field functions. Each example file <code>assets/&lt;stem&gt;.py</code> of a skill is now a folder <code>assets/&lt;stem&gt;/</code>. In the <code>generate-test-scaffold</code> skill, each example folder has a <code>tests/conftest.py</code>, which imports the domain from <code>myapp.domain</code>. The skill no longer has the shared <code>assets/conftest.py</code>, which read the domain from the test module.</td>
-<td>Run <code>protean dx refresh</code>. The refreshed <code>AGENTS.md</code> names a domain decorator only in its <code>UNSUPPORTED_ELEMENT_CLASS</code> rule. Claude Code plugin users run <code>claude plugin marketplace update proteanhq</code>, then <code>claude plugin update protean@proteanhq</code>. Change prompts and scripts that name <code>assets/&lt;stem&gt;.py</code>.</td>
+<td>Files that <code>protean dx install</code> or <code>protean new</code> 0.18 wrote still teach the domain decorators. The skills of the 0.18 Claude Code plugin teach the decorators and the old field functions. In code written from these files, an element decorator raises <code>AttributeError</code>, and an import of the <code>Base*</code> name of an element kind raises <code>ImportError</code>. See <a href="#the-element-decorators-are-removed">The element decorators are removed</a>. Each example file <code>assets/&lt;stem&gt;.py</code> of a skill is now a folder <code>assets/&lt;stem&gt;/</code>. In the <code>generate-test-scaffold</code> skill, each example folder has a <code>tests/conftest.py</code>, which imports the domain from <code>myapp.domain</code>. The skill no longer has the shared <code>assets/conftest.py</code>, which read the domain from the test module.</td>
+<td>Run <code>protean dx refresh</code>. Claude Code plugin users run <code>claude plugin marketplace update proteanhq</code>, then <code>claude plugin update protean@proteanhq</code>. Change prompts and scripts that name <code>assets/&lt;stem&gt;.py</code>.</td>
 </tr>
 <tr>
 <td><strong id="the-teaching-skills-declare-money-as-decimal">The teaching skills declare money as <code>Decimal</code></strong></td>
@@ -9755,22 +9816,22 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="abstract-events-and-commands-cannot-be-created">Abstract events and commands cannot be created</strong></td>
-<td>Creating an event or command registered with <code>abstract=True</code> raises <code>NotSupportedError</code>. Reading a stored event of a class with <code>abstract=True</code> and <code>part_of</code> raises <code>DeserializationError</code>, and an event-sourced aggregate with one in its stream fails to load.</td>
+<td>Creating an event or command declared with <code>abstract=True</code> raises <code>NotSupportedError</code>. Reading a stored event of a class with <code>abstract=True</code> and <code>part_of</code> raises <code>DeserializationError</code>, and an event-sourced aggregate with one in its stream fails to load.</td>
 <td>Declare a concrete subclass that belongs to an aggregate, and create that. To keep stored events readable, remove <code>abstract=True</code> from a class that has <code>part_of</code>.</td>
 </tr>
 <tr>
 <td><strong id="an-inner-class-meta-raises-configurationerror">An inner <code>class Meta:</code> raises <code>ConfigurationError</code></strong></td>
-<td>An element class that declares an inner <code>class Meta:</code> raises <code>ConfigurationError</code>. The check runs on a decorated class, a class statement and a subclass of <code>ElasticsearchModel</code>.</td>
+<td>An element class that declares an inner <code>class Meta:</code> raises <code>ConfigurationError</code>. The check runs on every class statement, including a subclass of <code>ElasticsearchModel</code>.</td>
 <td>Move each option to a class keyword, as in <code>class Ledger(Aggregate, limit=50):</code>. An Elasticsearch model keeps its inner <code>class Index:</code>.</td>
 </tr>
 <tr>
 <td><strong id="domaininit-registers-each-class-in-the-domains-folder"><code>domain.init()</code> registers each class in the domain's folder</strong></td>
-<td><code>domain.init()</code> imports modules at every depth of the domain's folder and registers each element class in it, with or without a decorator. Two domains on one folder, unregistered classes and test folders under the domain file can now raise. A base class in the folder registers as an element of its own, such as the <code>&lt;Name&gt;Base</code> class that <code>protean add</code> wrote to <code>aggregate_base.py</code>. <code>init()</code> skips a folder whose name starts with a dot, a symlinked folder, a folder that holds <code>pyvenv.cfg</code> and a migrations folder. A class that registered only because <code>init()</code> imported such a folder no longer registers.</td>
+<td><code>domain.init()</code> imports modules at every depth of the domain's folder and registers each element class in it. In 0.18, a class with no decorator and no <code>register()</code> call stayed unregistered. Two domains on one folder, unregistered classes and test folders under the domain file can now raise. A base class in the folder registers as an element of its own, such as the <code>&lt;Name&gt;Base</code> class that <code>protean add</code> wrote to <code>aggregate_base.py</code>. <code>init()</code> skips a folder whose name starts with a dot, a symlinked folder, a folder that holds <code>pyvenv.cfg</code> and a migrations folder. A class that registered only because <code>init()</code> imported such a folder no longer registers.</td>
 <td>Give each domain its own folder, declare shared base classes with <code>abstract=True</code>, and register classes before <code>init()</code>. Add <code>abstract=True</code> by hand to each existing <code>&lt;Name&gt;Base</code> class that <code>protean add</code> wrote. Move a module from a skipped folder into a folder that <code>init()</code> imports, or import it where the domain runs. See <a href="../../compose-a-domain/register-elements/#by-folder">Register elements</a>.</td>
 </tr>
 <tr>
 <td><strong id="a-class-belongs-to-one-live-domain-at-a-time">A class belongs to one live domain at a time</strong></td>
-<td>When a second domain registers a class that a live domain holds, the decorators, <code>register()</code> and <code>init()</code> raise <code>IncorrectUsageError</code>. <code>register_external_event()</code> raises it when its type string differs from the one the holding domain sets.</td>
+<td>When a second domain registers a class that a live domain holds, <code>register()</code> and <code>init()</code> raise <code>IncorrectUsageError</code>. <code>register_external_event()</code> raises it when its type string differs from the one the holding domain sets.</td>
 <td>Call <code>close()</code> on each domain when its test ends. Map an event your domain registers only under the domain's own type string. See <a href="../../compose-a-domain/register-elements/#one-live-domain-per-class">One live domain per class</a>.</td>
 </tr>
 <tr>
@@ -9785,7 +9846,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="mypy-with-the-plugin-reports-id-beside-a-declared-identifier">mypy with the plugin reports <code>id=</code> beside a declared identifier</strong></td>
-<td>With <code>protean.ext.mypy_plugin</code> enabled, mypy changes two results for an aggregate or entity whose own class body declares its identifier, such as <code>pid: str = auto(identifier=True)</code>. The <code>.id</code> of the element has the type <code>Any</code>, both on a class registered with a decorator and on a class that extends its Protean base. In 0.18 it had the type <code>str</code> on both. mypy also reports <code>id=</code> as <code>[call-arg]</code> on a class registered with a decorator. In 0.18 it reported that argument only on a class that extends its Protean base.</td>
+<td>With <code>protean.ext.mypy_plugin</code> enabled, mypy changes two results for an aggregate or entity whose own class body declares its identifier, such as <code>pid: str = auto(identifier=True)</code>. The <code>.id</code> of the element has the type <code>Any</code>. In 0.18 it had the type <code>str</code>. mypy also reports <code>id=</code> as <code>[call-arg]</code>. In 0.18 it did not report that argument on a class with an element decorator.</td>
 <td>Remove the <code>id=</code> argument, which raises <code>ValidationError</code> at runtime. Read the declared identifier, such as <code>order.pid</code>, in place of <code>order.id</code>. The <a href="../../../reference/type-checking/#known-limitations">type-checking reference</a> lists the identifiers the plugin does not detect.</td>
 </tr>
 <tr>
@@ -9799,9 +9860,9 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Write each value in the annotated type, such as <code>price: Decimal = field(default=Decimal("0"))</code>. Annotate a field that has <code>default=None</code> with an optional type, such as <code>str &#124; None</code>. Correct each <code>error_messages</code> key the error names. Annotate a dictionary that several fields share with <code>ErrorMessages</code>, from <code>from protean.fields.spec import ErrorMessages</code>.</td>
 </tr>
 <tr>
-<td><strong id="mypy-with-the-plugin-applies-auto_add_id_fieldfalse-to-a-decorated-class">mypy with the plugin applies <code>auto_add_id_field=False</code> to a decorated class</strong></td>
-<td>With <code>protean.ext.mypy_plugin</code> enabled, the <code>.id</code> of some aggregates and entities has the type <code>Any</code>. This happens on a class that has a decorator, extends its Protean base and passes <code>auto_add_id_field=False</code> or <code>abstract=True</code> in its class statement. In 0.18 it had the type <code>str</code>.</td>
-<td>On a class with <code>auto_add_id_field=False</code>, remove each read of <code>.id</code>, because the class has no <code>id</code> field at runtime. If the class declares an identifier, read that field. On a class with <code>abstract=True</code>, keep a read of <code>self.id</code> in a method when each concrete subclass has an <code>id</code>. If mypy then reports <code>[no-any-return]</code>, convert the value, such as <code>str(self.id)</code> for a string identity.</td>
+<td><strong id="mypy-with-the-plugin-applies-auto_add_id_fieldfalse-to-a-decorated-class">mypy with the plugin adds no <code>id</code> for <code>auto_add_id_field=False</code> or <code>abstract=True</code></strong></td>
+<td>With <code>protean.ext.mypy_plugin</code> enabled, the <code>.id</code> of an aggregate or entity has the type <code>Any</code> when its class statement passes <code>auto_add_id_field=False</code> or <code>abstract=True</code>, and neither the class nor a parent element has an <code>id</code>. A declared or inherited <code>id</code> keeps its type. In 0.18 the <code>.id</code> had the type <code>str</code> on a class that also had an element decorator.</td>
+<td>On such a class with <code>auto_add_id_field=False</code>, remove each read of <code>.id</code>, because the class has no <code>id</code> field at runtime. If the class has an identifier under another name, read that field. On such a class with <code>abstract=True</code>, keep a read of <code>self.id</code> in a method when each concrete subclass has an <code>id</code>. If mypy then reports <code>[no-any-return]</code>, convert the value, such as <code>str(self.id)</code> for a string identity.</td>
 </tr>
 <tr>
 <td><strong id="a-model_validator-on-a-domain-class-raises">A <code>@model_validator</code> on a domain class raises</strong></td>
@@ -9815,12 +9876,12 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-model_config-that-weakens-proteans-checks-raises">A <code>model_config</code> that weakens Protean's checks raises</strong></td>
-<td>A domain class raises <code>IncorrectUsageError</code> when Python creates it, if its <code>model_config</code> differs from <code>extra="forbid"</code> or <code>validate_default=True</code>. An aggregate, entity, projection or process manager also raises if its <code>model_config</code> differs from <code>validate_assignment=True</code>. A setting that the class inherits counts. The exception is a plain Python class that you pass to a domain decorator or <code>register()</code>: a setting on one of its bases has no effect. In 0.18, <code>extra="allow"</code> kept undeclared fields on the object.</td>
+<td>A domain class raises <code>IncorrectUsageError</code> when Python creates it, if its <code>model_config</code> differs from <code>extra="forbid"</code> or <code>validate_default=True</code>. An aggregate, entity, projection or process manager also raises if its <code>model_config</code> differs from <code>validate_assignment=True</code>. A setting that the class inherits counts. In 0.18, <code>extra="allow"</code> kept undeclared fields on the object.</td>
 <td>Remove the setting. Declare a field for each value the class holds, or hold free-form data in a <code>dict[str, Any]</code> field. If the class set <code>validate_default=False</code>, correct each <code>default_factory</code> that returns a value its field refuses. If it set <code>validate_assignment=False</code>, correct each assignment that now raises <code>ValidationError</code>. Then <a href="#correct-the-stored-data">correct the stored data</a>, because a load refuses a stored value that breaks a field check.</td>
 </tr>
 <tr>
 <td><strong id="pydantic-field-validators-and-other-model_config-settings-are-deprecated">Pydantic field validators and other <code>model_config</code> settings are deprecated</strong></td>
-<td>A domain class that declares a Pydantic <code>@field_validator</code> or <code>@validator</code> emits <code>RemovedInProtean021Warning</code> when Python creates it. So does a domain class whose <code>model_config</code> differs from the one Protean sets in any other way. The warning names the class, each validator and each setting. A subclass of a Protean class also warns for a validator from a mixin and for an inherited setting. It gives no warning for a validator that it only inherits from another domain class. On a plain Python class that you pass to a domain decorator or <code>register()</code>, a validator or setting from one of its bases has no effect and gives no warning. The validators and settings work until 0.21.0, when such a class raises. The exception is <code>_create_new()</code>, which <a href="#_create_new-refuses-pydantic-hooks-on-the-identifier">refuses some of them</a> from 0.19.0.</td>
+<td>A domain class that declares a Pydantic <code>@field_validator</code> or <code>@validator</code> emits <code>RemovedInProtean021Warning</code> when Python creates it. So does a domain class whose <code>model_config</code> differs from the one Protean sets in any other way. The warning names the class, each validator and each setting. A subclass of a Protean class also warns for a validator from a mixin and for an inherited setting. It gives no warning for a validator that it only inherits from another domain class. The validators and settings work until 0.21.0, when such a class raises. The exception is <code>_create_new()</code>, which <a href="#_create_new-refuses-pydantic-hooks-on-the-identifier">refuses some of them</a> from 0.19.0.</td>
 <td>Check one value with <a href="../../../reference/fields/arguments/#validators"><code>field(validators=[...])</code></a>. State a rule across fields as an <code>@invariant</code> on an aggregate, an entity or a value object. Normalize a value, such as to lower case, in a factory method before you construct the object.</td>
 </tr>
 <tr>
@@ -9846,7 +9907,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="a-field-named-id-must-be-the-identifier">A field named <code>id</code> must be the identifier</strong></td>
 <td>An aggregate, entity or projection that declares a field named <code>id</code> without <code>identifier=True</code> raises <code>IncorrectUsageError</code> when Protean creates or registers the class. The rule covers a field class, an annotation, <code>field()</code> and <code>auto_add_id_field=False</code>. Commands and events are exempt. A projection with no identifier field gets the added <code>id</code> field, the same as an aggregate. A concrete projection that declares its own identifier and subclasses a base projection with no identifier has two identifier fields and raises <code>NotSupportedError</code>.</td>
-<td>Mark <code>id</code> with <code>identifier=True</code> when it holds the identity, or rename the field, such as to <code>legacy_id</code>. Declare a base projection with the class keyword, as in <code>class Base(Projection, abstract=True):</code>, or declare the identifier on the base. Registering a <code>Projection</code> subclass with <code>abstract=True</code> leaves the added <code>id</code> on it.</td>
+<td>Mark <code>id</code> with <code>identifier=True</code> when it holds the identity, or rename the field, such as to <code>legacy_id</code>. Declare a base projection with the class keyword, as in <code>class Base(Projection, abstract=True):</code>, or declare the identifier on the base. An abstract projection gets no added <code>id</code>.</td>
 </tr>
 <tr>
 <td><strong id="a-process-manager-no-longer-gets-an-id-field">A process manager no longer gets an <code>id</code> field</strong></td>
@@ -9987,7 +10048,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="_create_new-refuses-pydantic-hooks-on-the-identifier"><code>_create_new()</code> refuses Pydantic hooks on the identifier</strong></td>
-<td><code>_create_new()</code> raises <code>IncorrectUsageError</code> on an aggregate with a Pydantic <code>@field_validator</code> or <code>@validator</code> that names the identifier or <code>"*"</code>, or with a <code>model_config</code> that differs from the one Protean sets. A validator or a <code>model_config</code> inherited from a base class counts. An aggregate that a domain decorator builds from a Pydantic <code>BaseModel</code> class follows the same rule. In 0.18, <code>_create_new()</code> skipped both, so it could set an identity that the constructor refuses or changes. The constructor and <code>from_events()</code> behave as before.</td>
+<td><code>_create_new()</code> raises <code>IncorrectUsageError</code> on an aggregate with a Pydantic <code>@field_validator</code> or <code>@validator</code> that names the identifier or <code>"*"</code>, or with a <code>model_config</code> that differs from the one Protean sets. A validator or a <code>model_config</code> inherited from a base class counts. In 0.18, <code>_create_new()</code> skipped both, so it could set an identity that the constructor refuses or changes. The constructor and <code>from_events()</code> behave as before.</td>
 <td>Remove the setting and every such validator. To check the identity, declare the identifier with <code>field(validators=[...])</code>, or with <code>auto(identifier=True, validators=[...])</code> if Protean generates it. To change it, such as to lower case, normalize it in the factory method before you pass it to <code>_create_new()</code>.</td>
 </tr>
 <tr>
@@ -14048,10 +14109,7 @@ unique field.</p>
 command, event, query, projection or process manager that declares a field with
 this name raises <code>IncorrectUsageError</code> when Python creates the class. So does a
 class that lists its element base and a mixin that declares the field, as in
-<code>class Book(LabelMixin, Aggregate)</code>. The message names the field and the class.
-When an element decorator turns a plain <code>class Book(LabelMixin)</code> into the
-element, Protean drops the mixin. That class has no such field and raises
-nothing.</p>
+<code>class Book(LabelMixin, Aggregate)</code>. The message names the field and the class.</p>
 <p>In 0.18, a class registered when its body declared the field in one of these
 forms:</p>
 <ul>
@@ -15849,6 +15907,209 @@ records, and an <code>isnull</code> filter on the field treats every record as <
 Elasticsearch <code>nested</code> queries on the field to plain queries at the same time, because
 Elasticsearch refuses a <code>nested</code> query on an object field.</p>
 <hr />
+<h2 id="the-element-decorators-are-removed">The element decorators are removed</h2>
+<p>The class statement declares an element, and its class keywords give the options.
+These older forms are removed:</p>
+<table>
+<thead>
+<tr>
+<th>Old form</th>
+<th>Error in 0.19</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>An element decorator, such as <code>@domain.aggregate</code>, or a call such as <code>domain.aggregate(Order)</code></td>
+<td><code>AttributeError</code></td>
+</tr>
+<tr>
+<td><code>domain.register_database_model(...)</code></td>
+<td><code>AttributeError</code></td>
+</tr>
+<tr>
+<td>An option on <code>register()</code>, such as <code>domain.register(Order, event_sourced=True)</code></td>
+<td><code>TypeError</code></td>
+</tr>
+<tr>
+<td>An import of a <code>Base*</code> name of an element kind, such as <code>BaseAggregate</code></td>
+<td><code>ImportError</code></td>
+</tr>
+</tbody>
+</table>
+<p><a href="../../../reference/cli/upgrade/#what-the-rewrite-changes"><code>protean upgrade</code></a>
+rewrites these forms and lists each
+<a href="../../../reference/cli/upgrade/#forms-the-rewrite-leaves-unchanged">form it leaves unchanged</a>.
+It reads the source without importing it, so it runs on code that no longer loads:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>upgrade<span class="w"> </span>src/
+</code></pre></div>
+<p>The command copies these old options to the class statement unchanged and does not report
+them: <code>provider</code>, <code>database</code>, <code>stream_category</code>, <code>published</code>, <code>auto_add_id_field</code> and
+<code>aggregate_cluster</code>. On the element kinds that the table of old options below lists for
+them, the class statement raises <code>ConfigurationError</code>, so the rewritten module does not
+load. Rename or delete each one as the table says before you run the code.</p>
+<p>Before:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nd">@domain</span><span class="o">.</span><span class="n">aggregate</span><span class="p">(</span><span class="n">stream_category</span><span class="o">=</span><span class="s2">"orders"</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">:</span>
+    <span class="n">customer_name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="nd">@domain</span><span class="o">.</span><span class="n">command</span><span class="p">(</span><span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">:</span>
+    <span class="n">customer_name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">BaseCommandHandler</span><span class="p">):</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_name</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">customer_name</span><span class="p">)</span>
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">id</span>
+
+
+<span class="n">domain</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">OrderCommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">)</span>
+</code></pre></div>
+<p>After:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">current_domain</span><span class="p">,</span> <span class="n">handle</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Shop"</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">stream_category</span><span class="o">=</span><span class="s2">"orders"</span><span class="p">):</span>
+    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_name</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">customer_name</span><span class="p">)</span>
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+</code></pre></div>
+<p>To change a listed form by hand:</p>
+<ol>
+<li>Add the base class of the element kind as the last base, such as <code>Aggregate</code>.
+   Import it from <code>protean</code>. The
+   <a href="../../../reference/domain-elements/element-bases/">element bases</a> reference
+   lists the base of each kind.</li>
+<li>Move each option to the class statement as a class keyword. Rename, move or
+   delete the options in the table after these steps.</li>
+<li>Delete the decorator, or the options of the <code>register()</code> call.</li>
+<li>Delete the whole <code>register()</code> call of these classes, because the call raises
+   <code>IncorrectUsageError</code>:<ul>
+<li>A class with <code>abstract=True</code> in its class statement.</li>
+<li>A class with <code>domain=domain</code> in its class statement.</li>
+<li>A subclass of a class that has a domain.</li>
+<li>A class whose <code>part_of</code>, <code>projector_for</code> or <code>event_type</code> is a class that has a
+  domain, such as <code>class OrderCommandHandler(CommandHandler, part_of=Order):</code> where
+  <code>Order</code> has <code>domain=domain</code>.</li>
+</ul>
+</li>
+<li>For any other class outside the domain's folder, do one of these. <code>domain.init()</code>
+   <a href="../../compose-a-domain/register-elements/#by-folder">registers every class in the folder</a>.<ul>
+<li>Pass <code>domain=domain</code> as a class keyword, and delete the <code>register()</code> call.</li>
+<li>Call <code>domain.register(Order)</code>.</li>
+</ul>
+</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Old option</th>
+<th>Element kind</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>is_event_sourced</code></td>
+<td>Aggregate</td>
+<td>Rename to <code>event_sourced</code></td>
+</tr>
+<tr>
+<td><code>provider</code></td>
+<td>Aggregate, projection, subscriber</td>
+<td>Rename to <code>database</code></td>
+</tr>
+<tr>
+<td><code>database</code></td>
+<td>Repository, database model</td>
+<td>Rename to <code>database_type</code></td>
+</tr>
+<tr>
+<td><code>schema_name</code></td>
+<td>Aggregate, entity, projection</td>
+<td>Move to a <a href="#stored-names-table-names-and-sql-indexes-move-to-a-database-model">database model</a></td>
+</tr>
+<tr>
+<td><code>provider</code>, <code>database</code></td>
+<td>Entity</td>
+<td>Delete. The entity <a href="#an-entity-takes-no-database-option">takes the database of its aggregate</a></td>
+</tr>
+<tr>
+<td><code>stream_category</code></td>
+<td>Command handler</td>
+<td>Delete. Protean takes the value from the handler's aggregate</td>
+</tr>
+<tr>
+<td><code>published</code></td>
+<td>Command</td>
+<td>Delete</td>
+</tr>
+<tr>
+<td><code>auto_add_id_field</code></td>
+<td>Process manager</td>
+<td>Delete</td>
+</tr>
+<tr>
+<td><code>aggregate_cluster</code></td>
+<td>Aggregate, entity, command, event</td>
+<td>Delete</td>
+</tr>
+<tr>
+<td><code>internal</code>, <code>auto_generated</code></td>
+<td>Every kind</td>
+<td>Delete</td>
+</tr>
+</tbody>
+</table>
+<p>The method decorators, such as <code>@handle</code>, <code>@apply</code> and <code>@invariant.post</code>, work as
+before. So do the domain's enricher decorators, such as <code>@domain.event_enricher</code>.</p>
+<h3 id="differences-between-the-decorator-and-the-class-statement">Differences between the decorator and the class statement</h3>
+<p>An element decorator, a call such as <code>domain.aggregate(Order)</code> and
+<code>register_database_model()</code> rebuilt a class that did not inherit from the element base,
+directly or through a parent class. The new class had the element base as its only base,
+and its name left out the enclosing class. A class statement keeps the other bases and the
+enclosing name. <code>register()</code> never rebuilt such a class: it raised <code>NotSupportedError</code>, as
+it does in 0.19. <code>protean upgrade</code> reports neither difference, so check the classes that a
+removed form rebuilt by hand:</p>
+<ul>
+<li><strong>A class with a mixin</strong>: The element gains the mixin's methods and annotated fields. In
+  <code>class Book(LabelMixin, Aggregate):</code>, a <code>label: str</code> on <code>LabelMixin</code> becomes a stored
+  field that the constructor requires. The command also annotates old field calls on the
+  mixin, such as <code>label = String()</code>, so the element gains those fields too. To keep the
+  0.18 behaviour, remove the mixin from the bases. To keep the mixin, pass its required
+  fields in each constructor call and add their columns to the table.</li>
+<li><strong>An event handler, projector, process manager or subscriber declared inside another
+  class or a function</strong>: Its qualified name gains the enclosing name, so <code>shop.H</code> becomes
+  <code>shop.Outer.H</code>. The qualified name is the Redis consumer group of each of these kinds. An
+  event handler, projector or process manager that reads from the event store keeps its
+  position in the stream <code>position-&lt;qualified name&gt;-&lt;category&gt;</code>. Under a new name, the
+  handler or subscriber starts again from the first message in the stream and repeats its
+  side effects. Set <code>__qualname__</code> to the old name before you start the 0.19 server. The
+  handler or subscriber then continues from the message where it stopped:</li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Outer</span><span class="p">:</span>
+    <span class="k">class</span><span class="w"> </span><span class="nc">H</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+        <span class="vm">__qualname__</span> <span class="o">=</span> <span class="s2">"H"</span>
+</code></pre></div>
+<hr />
 <h2 id="for-adapter-authors">For adapter authors</h2>
 <p>These changes affect a custom database provider, DAO, event store, broker or cache, and the adapter conformance tests.</p>
 <table>
@@ -15937,7 +16198,7 @@ Elasticsearch refuses a <code>nested</code> query on an object field.</p>
 </tr>
 <tr>
 <td><strong id="a-providers-model-class-is-typed-as-databasemodelport">A provider's model class is typed as <code>DatabaseModelPort</code></strong></td>
-<td>mypy reports an incompatible override on a <code>dao_for()</code> typed with <code>type[BaseDatabaseModel]</code>, <code>has no attribute</code> on a DAO that reads <code>meta_</code> through <code>self.database_model_cls</code>, and <code>[arg-type]</code> or <code>[union-attr]</code> on code that assumes an entity.</td>
+<td>mypy reports an incompatible override on a <code>dao_for()</code> typed with <code>type[DatabaseModel]</code>, <code>has no attribute</code> on a DAO that reads <code>meta_</code> through <code>self.database_model_cls</code>, and <code>[arg-type]</code> or <code>[union-attr]</code> on code that assumes an entity.</td>
 <td>Annotate <code>model_cls</code> as <code>type[DatabaseModelPort]</code>. Declare the concrete model class on the DAO (<code>database_model_cls: type[MyModel]</code>). Type <code>from_entity()</code> as taking <code>Entity &#124; Projection</code>, and narrow the result of <code>to_entity()</code> with <code>isinstance()</code>.</td>
 </tr>
 <tr>

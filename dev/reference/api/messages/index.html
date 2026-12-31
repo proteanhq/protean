@@ -5203,8 +5203,8 @@ query handler processes it. Setting a field after construction raises
 value objects. A <code>Reference</code> or association field raises
 <code>IncorrectUsageError</code> when the class is defined.</p>
 <p>A query may declare the type its handler returns by subscripting the base:
-<code>class GetOrderSummary(BaseQuery[OrderSummary])</code>. <code>domain.dispatch</code> then
-returns <code>OrderSummary</code> to a type checker. A bare <code>BaseQuery</code> subclass
+<code>class GetOrderSummary(Query[OrderSummary])</code>. <code>domain.dispatch</code> then
+returns <code>OrderSummary</code> to a type checker. A bare <code>Query</code> subclass
 dispatches to <code>Any</code>.</p>
 <p><strong>Meta Options</strong></p>
 <table>

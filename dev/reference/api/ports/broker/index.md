@@ -1143,9 +1143,7 @@ Source code in `src/protean/infra/broker.py`
 def __init__(self, adapter: BrokerPort) -> None:
     self._adapter = adapter
     self._check_capability_ports()
-    self._subscribers: defaultdict[str, set[type[BaseSubscriber]]] = defaultdict(
-        set
-    )
+    self._subscribers: defaultdict[str, set[type[Subscriber]]] = defaultdict(set)
     self._last_ping_time: float | None = None
     self._last_ping_success: bool | None = None
     self._start_time = time.time()
@@ -1554,7 +1552,7 @@ def clear(self) -> None:
 ## register
 
 ```
-register(subscriber_cls: type[BaseSubscriber]) -> None
+register(subscriber_cls: type[Subscriber]) -> None
 ```
 
 Register `subscriber_cls` for synchronous dispatch on its stream.
@@ -1562,7 +1560,7 @@ Register `subscriber_cls` for synchronous dispatch on its stream.
 Source code in `src/protean/infra/broker.py`
 
 ```
-def register(self, subscriber_cls: type[BaseSubscriber]) -> None:
+def register(self, subscriber_cls: type[Subscriber]) -> None:
     """Register ``subscriber_cls`` for synchronous dispatch on its stream."""
     stream = subscriber_cls.meta_.stream
     self._subscribers[stream].add(subscriber_cls)

@@ -4,7 +4,7 @@ Base class for aggregate root entities, the primary building block for modeling 
 
 See [Aggregates guide](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md) for practical usage and [Aggregates concept](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/index.md) for design rationale.
 
-Bases: `BaseEntity`
+Bases: `Entity`
 
 Base class for aggregate roots, which own a cluster of domain objects.
 

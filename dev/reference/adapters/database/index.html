@@ -5492,7 +5492,7 @@ the tables in the database.</p>
   <a href="../eventstore/sql/"><code>sql</code> event store</a> that shares this provider.</li>
 </ul>
 <p>It holds no table for an event-sourced aggregate or its entities, a projection
-stored in a cache, an element registered with <code>abstract=True</code>, or an element
+stored in a cache, an element declared with <code>abstract=True</code>, or an element
 assigned to another provider. A <code>sql</code> event store with its own
 <code>database_uri</code> keeps its tables out of it. A provider with
 <code>managed = false</code> has no <code>outbox</code> or <code>processed_message</code> table in it, because

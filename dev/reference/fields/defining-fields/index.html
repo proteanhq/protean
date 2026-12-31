@@ -4890,9 +4890,6 @@ itself:</p>
 <p>The element class does not take the default or the options of a mixin's <code>field()</code>
 in these cases:</p>
 <ul>
-<li>An element decorator, such as the aggregate decorator, turns a plain
-  <code>class Memo(NoteMixin)</code> into the element. Protean drops the plain base classes,
-  so <code>Memo</code> has no <code>note</code> field. Write <code>class Memo(NoteMixin, Aggregate)</code>.</li>
 <li>The mixin's <code>field()</code> has no annotation, as in <code>note = field(default="hi")</code>.
   The element class then has no <code>note</code> field.</li>
 <li>A Pydantic model that is not a Protean element already inherits the mixin, and

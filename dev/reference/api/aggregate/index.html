@@ -4647,7 +4647,7 @@ design rationale.</p>
 <a id="protean.Aggregate"></a>
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.BaseEntity&lt;/code&gt;" href="../entity/#protean.Entity">BaseEntity</a></code></p>
+              Bases: <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.entity.Entity&lt;/code&gt;" href="../entity/#protean.Entity">Entity</a></code></p>
 
 
 
@@ -5400,12 +5400,12 @@ exit check fails.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/aggregate.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1352</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1350</span>
+<span class="normal">1351</span>
+<span class="normal">1352</span>
 <span class="normal">1353</span>
 <span class="normal">1354</span>
-<span class="normal">1355</span>
-<span class="normal">1356</span>
-<span class="normal">1357</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">aggregate</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1355</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">aggregate</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">aggregate</span> <span class="o">=</span> <span class="n">aggregate</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_entity_snapshots</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">_EntitySnapshot</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_event_mark</span><span class="p">:</span> <span class="n">_EventMark</span> <span class="o">=</span> <span class="p">([],</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>

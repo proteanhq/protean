@@ -46,12 +46,12 @@ Configuration Priority (highest to lowest):
 Example::
 
 ```
-@domain.command_handler(
+class OrderCommandHandler(
+    CommandHandler,
     part_of=Order,
     subscription_profile=SubscriptionProfile.PRODUCTION,
     subscription_config={"messages_per_tick": 50},
-)
-class OrderCommandHandler(BaseCommandHandler):
+):
     @handle(PlaceOrder)
     def handle_place_order(self, command):
         pass
@@ -89,12 +89,12 @@ The subscription options combine with server-level settings in a fixed priority 
 Example::
 
 ```
-@domain.event_handler(
+class OrderEventHandler(
+    EventHandler,
     part_of=Order,
     subscription_profile=SubscriptionProfile.PRODUCTION,
     subscription_config={"messages_per_tick": 50},
-)
-class OrderEventHandler(BaseEventHandler):
+):
     @handle(OrderPlaced)
     def handle_order_placed(self, event):
         pass
@@ -103,12 +103,12 @@ class OrderEventHandler(BaseEventHandler):
 A handler that reads every stream from the event store::
 
 ```
-@domain.event_handler(
+class ProjectionBuilder(
+    EventHandler,
     stream_category="$all",
     subscription_type=SubscriptionType.EVENT_STORE,
     subscription_profile=SubscriptionProfile.PROJECTION,
-)
-class ProjectionBuilder(BaseEventHandler):
+):
     @handle(OrderPlaced)
     def handle_order_placed(self, event):
         pass
@@ -135,8 +135,7 @@ A query handler runs synchronously, with no stream category, no subscription con
 Example::
 
 ```
-@domain.query_handler(part_of=OrderSummary)
-class OrderSummaryQueryHandler(BaseQueryHandler):
+class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
     @read(GetOrdersByCustomer)
     def get_by_customer(self, query):
         view = current_domain.view_for(OrderSummary)

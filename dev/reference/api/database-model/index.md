@@ -6,7 +6,7 @@ Bases: `Element`, `OptionsMixin`
 
 Base class for database models.
 
-A database model maps an aggregate, entity or projection to the schema of one kind of database. Protean generates a default database model for every aggregate. Declare one with `@domain.database_model` only to change the mapping, for example the table name or adapter-specific field types.
+A database model maps an aggregate, entity or projection to the schema of one kind of database. Protean generates a default database model for every aggregate. Subclass `DatabaseModel` only to change the mapping, for example the table name or adapter-specific field types.
 
 A subclass must implement `from_entity()`. The default `to_entity()` reads each attribute under its stored name, as `stored_names()` gives it. Override `to_entity()` only when the storage needs its own conversion, as Elasticsearch does for `meta.id`.
 
@@ -138,7 +138,7 @@ def stored_names(cls) -> dict[str, str]:
 ## to_entity
 
 ```
-to_entity(item: Any) -> BaseEntity | BaseProjection
+to_entity(item: Any) -> Entity | Projection
 ```
 
 Convert a storage record into an instance of the `part_of` element.
@@ -149,7 +149,7 @@ Source code in `src/protean/core/database_model.py`
 
 ```
 @classmethod
-def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
+def to_entity(cls, item: Any) -> "Entity | Projection":
     """Convert a storage record into an instance of the ``part_of`` element.
 
     An adapter that needs storage-specific handling, such as reading the
@@ -168,7 +168,7 @@ def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
         if not field_obj.computed:
             item_dict[field_name] = value_object_from_columns(field_obj, read)
     return cast(
-        "BaseEntity | BaseProjection",
+        "Entity | Projection",
         build_from_dict(cls.meta_.part_of, item_dict, rebuild=True),
     )
 ```

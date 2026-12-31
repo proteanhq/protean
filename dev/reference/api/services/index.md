@@ -25,8 +25,7 @@ API endpoints, CLI commands and background jobs call a use-case method directly 
 Example::
 
 ```
-@domain.application_service(part_of=Order)
-class OrderService(BaseApplicationService):
+class OrderService(ApplicationService, part_of=Order):
 
     @use_case
     def place_order(self, order_data: dict) -> Order:
@@ -81,7 +80,7 @@ ______________________________________________________________________
 ## DomainService
 
 ```
-DomainService(*aggregates: BaseAggregate | list[BaseAggregate])
+DomainService(*aggregates: Aggregate | list[Aggregate])
 ```
 
 Bases: `Element`, `OptionsMixin`
@@ -98,15 +97,14 @@ Domain services are stateless. A service instance takes the aggregate instances 
 | `part_of`         | `list`           | Required | The two or more aggregate classes this service operates on.                                                     |
 | `suppress_checks` | `tuple` of `str` | `()`     | Diagnostic codes that `protean check` does not report for this service.                                         |
 
-| PARAMETER     | DESCRIPTION                                                     |
-| ------------- | --------------------------------------------------------------- |
-| `*aggregates` | One or more aggregates to operate on. **TYPE:** \`BaseAggregate |
+| PARAMETER     | DESCRIPTION                                                 |
+| ------------- | ----------------------------------------------------------- |
+| `*aggregates` | One or more aggregates to operate on. **TYPE:** \`Aggregate |
 
 Example::
 
 ```
-@domain.domain_service(part_of=[Order, Inventory])
-class PlaceOrderService(BaseDomainService):
+class PlaceOrderService(DomainService, part_of=[Order, Inventory]):
 
     @invariant.post
     def order_should_have_items(self):
@@ -122,6 +120,6 @@ class PlaceOrderService(BaseDomainService):
 Source code in `src/protean/core/domain_service.py`
 
 ```
-def __init__(self, *aggregates: BaseAggregate | list[BaseAggregate]):
+def __init__(self, *aggregates: Aggregate | list[Aggregate]):
     self._aggregates = aggregates
 ```

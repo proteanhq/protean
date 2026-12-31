@@ -376,7 +376,7 @@ The adapter's connection pool, or `None` for an adapter without one.
 CacheEntry = dict[str, Any]
 ```
 
-The value stored under one key: whatever `BaseProjection.to_dict()` returns.
+The value stored under one key: whatever `Projection.to_dict()` returns.
 
 ## Cache
 
@@ -396,7 +396,7 @@ def __init__(self, adapter: CachePort) -> None:
     self._check_adapter_attributes()
     self._check_capability_ports()
     self._ttl = _resolve_ttl(adapter.config.get("TTL"), self._source)
-    self._projections: dict[str, type[BaseProjection]] = {}
+    self._projections: dict[str, type[Projection]] = {}
 ```
 
 ## name
@@ -418,7 +418,7 @@ The behaviours the adapter supports.
 ## key_for
 
 ```
-key_for(projection_cls: type[BaseProjection], identifier: Any) -> str
+key_for(projection_cls: type[Projection], identifier: Any) -> str
 ```
 
 Return the key of the entry for `identifier` of `projection_cls`.
@@ -428,7 +428,7 @@ The key is the projection class name in snake case, then `:::`, then `str(identi
 Source code in `src/protean/infra/cache.py`
 
 ```
-def key_for(self, projection_cls: "type[BaseProjection]", identifier: Any) -> str:
+def key_for(self, projection_cls: "type[Projection]", identifier: Any) -> str:
     """Return the key of the entry for `identifier` of `projection_cls`.
 
     The key is the projection class name in snake case, then `:::`, then
@@ -441,7 +441,7 @@ def key_for(self, projection_cls: "type[BaseProjection]", identifier: Any) -> st
 ## pattern_for
 
 ```
-pattern_for(projection_cls: type[BaseProjection]) -> str
+pattern_for(projection_cls: type[Projection]) -> str
 ```
 
 Return the glob that matches every entry of `projection_cls`.
@@ -451,7 +451,7 @@ Return the glob that matches every entry of `projection_cls`.
 Source code in `src/protean/infra/cache.py`
 
 ```
-def pattern_for(self, projection_cls: "type[BaseProjection]") -> str:
+def pattern_for(self, projection_cls: "type[Projection]") -> str:
     """Return the glob that matches every entry of `projection_cls`.
 
     `pattern_for(OrderSummary)` returns `"order_summary:::*"`, the pattern
@@ -496,7 +496,7 @@ def get_connection(self) -> object:
 ## add
 
 ```
-add(projection: BaseProjection, ttl: TTLValue | None = None) -> None
+add(projection: Projection, ttl: TTLValue | None = None) -> None
 ```
 
 Cache the projection's `to_dict()` data under its key.
@@ -505,7 +505,7 @@ Each `timestamp(on="save")` field of the projection takes the domain clock's tim
 
 | PARAMETER    | DESCRIPTION                                                                                                                                                                                                                                                       |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `projection` | The projection to cache. **TYPE:** `BaseProjection`                                                                                                                                                                                                               |
+| `projection` | The projection to cache. **TYPE:** `Projection`                                                                                                                                                                                                                   |
 | `ttl`        | Seconds the entry lives, as a number or a string holding one. None or "" uses this cache's TTL, which is DEFAULT_TTL when the cache configures none. On a cache without CacheCapabilities.TTL, an unset TTL stores the entry with no expiry. **TYPE:** \`TTLValue |
 
 | RAISES                | DESCRIPTION                                                                                          |
@@ -517,7 +517,7 @@ Each `timestamp(on="save")` field of the projection takes the domain clock's tim
 Source code in `src/protean/infra/cache.py`
 
 ```
-def add(self, projection: "BaseProjection", ttl: TTLValue | None = None) -> None:
+def add(self, projection: "Projection", ttl: TTLValue | None = None) -> None:
     """Cache the projection's `to_dict()` data under its key.
 
     Each `timestamp(on="save")` field of the projection takes the domain
@@ -552,7 +552,7 @@ def add(self, projection: "BaseProjection", ttl: TTLValue | None = None) -> None
 ## get
 
 ```
-get(key: str) -> BaseProjection | None
+get(key: str) -> Projection | None
 ```
 
 Return the projection cached under `key`, or `None` when there is none.
@@ -564,7 +564,7 @@ Return the projection cached under `key`, or `None` when there is none.
 Source code in `src/protean/infra/cache.py`
 
 ```
-def get(self, key: str) -> "BaseProjection | None":
+def get(self, key: str) -> "Projection | None":
     """Return the projection cached under `key`, or `None` when there is none.
 
     Raises:
@@ -611,7 +611,7 @@ def count(self, key_pattern: str) -> int:
 ## remove
 
 ```
-remove(projection: BaseProjection) -> None
+remove(projection: Projection) -> None
 ```
 
 Remove the projection's entry. Does nothing if there is none.
@@ -623,7 +623,7 @@ Remove the projection's entry. Does nothing if there is none.
 Source code in `src/protean/infra/cache.py`
 
 ```
-def remove(self, projection: "BaseProjection") -> None:
+def remove(self, projection: "Projection") -> None:
     """Remove the projection's entry. Does nothing if there is none.
 
     Raises:

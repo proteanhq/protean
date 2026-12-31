@@ -34,7 +34,7 @@ A short identifier for the database, such as `"memory"`, `"elasticsearch"` or on
 ## database_model_class
 
 ```
-database_model_class: type[BaseDatabaseModel]
+database_model_class: type[DatabaseModel]
 ```
 
 The base class of the provider's database models. It reads the rename form of a declared database model with no connection.
@@ -340,7 +340,7 @@ def drop_schema(self) -> None:
 ## dao_for
 
 ```
-dao_for(entity_cls: type[BaseEntity | BaseProjection], model_cls: type[DatabaseModelPort]) -> DAOPort
+dao_for(entity_cls: type[Entity | Projection], model_cls: type[DatabaseModelPort]) -> DAOPort
 ```
 
 Return the adapter DAO that stores `entity_cls` through `model_cls`.
@@ -351,7 +351,7 @@ Source code in `src/protean/port/database.py`
 @abstractmethod
 def dao_for(
     self,
-    entity_cls: "type[BaseEntity | BaseProjection]",
+    entity_cls: "type[Entity | Projection]",
     model_cls: "type[DatabaseModelPort]",
 ) -> "DAOPort":
     """Return the adapter DAO that stores `entity_cls` through `model_cls`."""
@@ -360,7 +360,7 @@ def dao_for(
 ## model_for
 
 ```
-model_for(entity_cls: type[BaseEntity | BaseProjection], model_cls: type[BaseDatabaseModel] | None = None) -> type[DatabaseModelPort]
+model_for(entity_cls: type[Entity | Projection], model_cls: type[DatabaseModel] | None = None) -> type[DatabaseModelPort]
 ```
 
 Return the database model class for `entity_cls`.
@@ -373,8 +373,8 @@ Source code in `src/protean/port/database.py`
 @abstractmethod
 def model_for(
     self,
-    entity_cls: "type[BaseEntity | BaseProjection]",
-    model_cls: "type[BaseDatabaseModel] | None" = None,
+    entity_cls: "type[Entity | Projection]",
+    model_cls: "type[DatabaseModel] | None" = None,
 ) -> "type[DatabaseModelPort]":
     """Return the database model class for `entity_cls`.
 
@@ -1107,12 +1107,12 @@ The class methods the framework calls on an adapter's database model.
 
 A DAO converts an entity to a record with `from_entity` on each single-entity write, and a query converts records back with `to_entity` or `to_records`. Protean calls each member on the model class.
 
-`BaseDatabaseModel`, the class a user subclasses with `@domain.database_model`, satisfies this Protocol structurally.
+`DatabaseModel`, the base of each custom model, satisfies this Protocol structurally.
 
 ## from_entity
 
 ```
-from_entity(entity: BaseEntity | BaseProjection) -> Any
+from_entity(entity: Entity | Projection) -> Any
 ```
 
 Return the storage record for `entity`, ready for the adapter to persist.
@@ -1122,14 +1122,14 @@ Source code in `src/protean/port/database.py`
 ```
 @classmethod
 @abstractmethod
-def from_entity(cls, entity: "BaseEntity | BaseProjection") -> Any:
+def from_entity(cls, entity: "Entity | Projection") -> Any:
     """Return the storage record for `entity`, ready for the adapter to persist."""
 ```
 
 ## to_entity
 
 ```
-to_entity(item: Any) -> BaseEntity | BaseProjection
+to_entity(item: Any) -> Entity | Projection
 ```
 
 Build the entity, aggregate or projection in the storage record `item`.
@@ -1139,7 +1139,7 @@ Source code in `src/protean/port/database.py`
 ```
 @classmethod
 @abstractmethod
-def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
+def to_entity(cls, item: Any) -> "Entity | Projection":
     """Build the entity, aggregate or projection in the storage record `item`."""
 ```
 
@@ -1220,7 +1220,7 @@ Source code in `src/protean/port/dao.py`
 def __init__(
     self,
     provider: Any,
-    entity_cls: type[BaseEntity],
+    entity_cls: type[Entity],
     database_model_cls: type[DatabaseModelPort],
 ) -> None: ...
 ```
@@ -1805,7 +1805,7 @@ def __init__(self, domain: Domain, provider: Database, adapter: DAOPort) -> None
     self.domain = domain
     self.provider = provider
     self._adapter = adapter
-    self.entity_cls: type[BaseEntity | BaseProjection] = adapter.entity_cls
+    self.entity_cls: type[Entity | Projection] = adapter.entity_cls
     self.database_model_cls: type[DatabaseModelPort] = adapter.database_model_cls
     self.schema_name: str = adapter.schema_name
     self.query = QuerySet(self, domain, self.entity_cls)
@@ -1918,7 +1918,7 @@ def flush(self) -> None:
 ## track
 
 ```
-track(entity: BaseEntity) -> BaseEntity
+track(entity: Entity) -> Entity
 ```
 
 Return the instance that a load by this DAO returns for `entity`.
@@ -1928,7 +1928,7 @@ The instance is the aggregate the active Unit of Work already tracks, or `entity
 Source code in `src/protean/infra/dao.py`
 
 ```
-def track(self, entity: BaseEntity) -> BaseEntity:
+def track(self, entity: Entity) -> Entity:
     """Return the instance that a load by this DAO returns for ``entity``.
 
     The instance is the aggregate the active Unit of Work already tracks, or
@@ -1941,7 +1941,7 @@ def track(self, entity: BaseEntity) -> BaseEntity:
 ## tracked_instance
 
 ```
-tracked_instance(entity: BaseEntity) -> BaseAggregate | None
+tracked_instance(entity: Entity) -> Aggregate | None
 ```
 
 Return the Unit of Work's tracked instance of `entity`'s aggregate.
@@ -1951,7 +1951,7 @@ Returns `None` when this DAO works outside a Unit of Work, or the Unit of Work t
 Source code in `src/protean/infra/dao.py`
 
 ```
-def tracked_instance(self, entity: BaseEntity) -> BaseAggregate | None:
+def tracked_instance(self, entity: Entity) -> Aggregate | None:
     """Return the Unit of Work's tracked instance of ``entity``'s aggregate.
 
     Returns ``None`` when this DAO works outside a Unit of Work, or the Unit
@@ -2205,7 +2205,7 @@ def delete_all(self, criteria: Q | None = None) -> int:
 ## claim
 
 ```
-claim(criteria: Q, claim_fields: Mapping[str, Any], limit: int, order_by: str | Sequence[str] | None = None, hold_back: HoldBack | None = None) -> list[BaseEntity]
+claim(criteria: Q, claim_fields: Mapping[str, Any], limit: int, order_by: str | Sequence[str] | None = None, hold_back: HoldBack | None = None) -> list[Entity]
 ```
 
 Claim up to `limit` rows that match `criteria` and return them.
@@ -2230,9 +2230,9 @@ Every implementation keeps these promises:
 | `order_by`     | A key, or a list of keys applied in turn, such as ["-priority", "created_at"]. A - prefix sorts that key descending. **TYPE:** \`str              |
 | `hold_back`    | Keeps a grouped row back until the earlier rows of its group are claimed with it. None claims the top rows with no grouping. **TYPE:** \`HoldBack |
 
-| RETURNS            | DESCRIPTION                                      |
-| ------------------ | ------------------------------------------------ |
-| `list[BaseEntity]` | The claimed entities, with claim_fields applied. |
+| RETURNS        | DESCRIPTION                                      |
+| -------------- | ------------------------------------------------ |
+| `list[Entity]` | The claimed entities, with claim_fields applied. |
 
 | RAISES            | DESCRIPTION                                                                                                                                                                                                        |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -2249,7 +2249,7 @@ def claim(
     limit: int,
     order_by: str | Sequence[str] | None = None,
     hold_back: HoldBack | None = None,
-) -> list[BaseEntity]:
+) -> list[Entity]:
     """Claim up to ``limit`` rows that match ``criteria`` and return them.
 
     Each claimed row gets ``claim_fields`` written to it, and the returned
@@ -2431,7 +2431,7 @@ def delete_top(
 ## get
 
 ```
-get(identifier: Any) -> BaseEntity
+get(identifier: Any) -> Entity
 ```
 
 Return the one entity whose identity is `identifier`.
@@ -2444,7 +2444,7 @@ Return the one entity whose identity is `identifier`.
 Source code in `src/protean/infra/dao.py`
 
 ```
-def get(self, identifier: Any) -> BaseEntity:
+def get(self, identifier: Any) -> Entity:
     """Return the one entity whose identity is ``identifier``.
 
     Raises:
@@ -2457,7 +2457,7 @@ def get(self, identifier: Any) -> BaseEntity:
 ## find_by
 
 ```
-find_by(**kwargs: Any) -> BaseEntity
+find_by(**kwargs: Any) -> Entity
 ```
 
 Return the one entity whose attributes equal `kwargs`.
@@ -2470,7 +2470,7 @@ Return the one entity whose attributes equal `kwargs`.
 Source code in `src/protean/infra/dao.py`
 
 ```
-def find_by(self, **kwargs: Any) -> BaseEntity:
+def find_by(self, **kwargs: Any) -> Entity:
     """Return the one entity whose attributes equal ``kwargs``.
 
     Raises:
@@ -2499,7 +2499,7 @@ def exists(self, excludes_: dict[str, Any], **filters: Any) -> bool:
 ## create
 
 ```
-create(*args: Any, **kwargs: Any) -> BaseEntity
+create(*args: Any, **kwargs: Any) -> Entity
 ```
 
 Build an entity from `kwargs` and write it as a new row.
@@ -2514,7 +2514,7 @@ Inside a Unit of Work, the DAO tracks an aggregate in it as saved, unless this D
 Source code in `src/protean/infra/dao.py`
 
 ```
-def create(self, *args: Any, **kwargs: Any) -> BaseEntity:
+def create(self, *args: Any, **kwargs: Any) -> Entity:
     """Build an entity from ``kwargs`` and write it as a new row.
 
     Inside a Unit of Work, the DAO tracks an aggregate in it as saved,
@@ -2722,7 +2722,7 @@ def save_if_absent(self, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
 ## update
 
 ```
-update(entity_obj: Any, *data: Any, apply_hooks: bool = True, **kwargs: Any) -> BaseEntity
+update(entity_obj: Any, *data: Any, apply_hooks: bool = True, **kwargs: Any) -> Entity
 ```
 
 Apply a field patch to an existing entity and persist it.
@@ -2747,9 +2747,9 @@ Takes the values as a dictionary or as keyword arguments::
 | `apply_hooks` | When False, skip the pre-persist hooks (timestamp stamping and enrichers). The optimistic-concurrency version check still applies. See :meth:save. **TYPE:** `bool` **DEFAULT:** `True` |
 | `**kwargs`    | Values to apply, as keyword arguments. **TYPE:** `Any` **DEFAULT:** `{}`                                                                                                                |
 
-| RETURNS      | DESCRIPTION         |
-| ------------ | ------------------- |
-| `BaseEntity` | The updated entity. |
+| RETURNS  | DESCRIPTION         |
+| -------- | ------------------- |
+| `Entity` | The updated entity. |
 
 | RAISES                 | DESCRIPTION                                                                                                                                                                                                                                                |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2769,7 +2769,7 @@ def update(
     *data: Any,
     apply_hooks: bool = True,
     **kwargs: Any,
-) -> BaseEntity:
+) -> Entity:
     """Apply a field patch to an existing entity and persist it.
 
     .. deprecated:: 0.18.0

@@ -7266,8 +7266,8 @@ it was:</p>
   that holds the call.
 - A decorator or call that passes <code>internal</code>, <code>auto_generated</code> or <code>framework</code>, such as
   <code>test_domain.register(Order, internal=True)</code>. A class statement has no keyword for
-  them. Drop an argument that is <code>False</code>. The release that removes the old forms also
-  removes these arguments from <code>register()</code>.
+  them. Drop an argument that is <code>False</code>. In 0.19, <code>register()</code> raises <code>TypeError</code> for
+  each of these arguments.
 - A decorator or call that gives a class its element kind or its options, when the
   command leaves another such statement of the same class.
 - A class whose <code>abstract</code> option is a constant other than <code>True</code> or <code>False</code>, such as

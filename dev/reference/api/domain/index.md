@@ -92,10 +92,10 @@ def __init__(
     # as ``Databases._repositories``. A model registered with
     # ``database_type=None`` is stored under the ``None`` key and serves any
     # database type.
-    self._database_models: dict[str, dict[str | None, type[BaseDatabaseModel]]] = (
+    self._database_models: dict[str, dict[str | None, type[DatabaseModel]]] = (
         defaultdict(dict)
     )
-    self._constructed_models: dict[str, BaseDatabaseModel] = {}
+    self._constructed_models: dict[str, DatabaseModel] = {}
 
     # Enrichers return a ``dict[str, Any]`` that is merged into
     # ``metadata.extensions``. An event enricher takes ``(event, aggregate)``,
@@ -239,9 +239,9 @@ With `traverse` on, the domain claims its folder: the folder of the domain file 
 
 When a module file in the folder was loaded again, `init` leaves out the classes of the earlier load and emits one `RuntimeWarning` that names their modules.
 
-| PARAMETER  | DESCRIPTION                                                                                                                                                                                                                                                                                                                                              |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `traverse` | Import every module in the domain file's folder and its subfolders, so their elements register. With False, the domain claims no folder. A class then registers only through domain=, a decorator or register(), when your code imports its module, so import subscribers and event handlers where the domain runs. **TYPE:** `bool` **DEFAULT:** `True` |
+| PARAMETER  | DESCRIPTION                                                                                                                                                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `traverse` | Import every module in the domain file's folder and its subfolders, so their elements register. With False, the domain claims no folder. A class then registers only through domain= or register(), when your code imports its module, so import subscribers and event handlers where the domain runs. **TYPE:** `bool` **DEFAULT:** `True` |
 
 | RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -277,7 +277,7 @@ def init(self, traverse: bool = True) -> None:
         traverse: Import every module in the domain file's folder and its
             subfolders, so their elements register. With ``False``, the
             domain claims no folder. A class then registers only through
-            ``domain=``, a decorator or ``register()``, when your code
+            ``domain=`` or ``register()``, when your code
             imports its module, so import subscribers and event handlers
             where the domain runs.
 
@@ -341,35 +341,27 @@ def domain_context(self, **kwargs: Any) -> DomainContext:
 ## register
 
 ```
-register(element_cls: Any, internal: bool = False, auto_generated: bool = False, **kwargs: Any) -> Any
+register(element_cls: type[_T]) -> type[_T]
 ```
 
-Register an element with the domain.
+Register an element with the class keywords of its class statement.
 
-Returns the element class built from `element_cls` for its element type. With no options, a class from a class statement registers with the class keywords it was declared with.
+Returns `element_cls`.
 
 A class belongs to one live domain at a time. A domain is live from its first registration until `close()`. A registration on a closed domain makes it live again and holds its classes again. A value object outside every folder with no `part_of` is the exception: every domain can register it. Registering a class again in the domain that holds it passes the one-live-domain check.
 
-| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                    |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NotSupportedError`   | When element_cls is no element class.                                                                                                                                                                                                                                                                                                                                                                          |
-| `IncorrectUsageError` | When, with no options, element_cls is abstract or its class statement already gave it a domain, or when another live domain holds element_cls. The message names that domain. On a closed domain, it also raises when the domain registers its classes and mappings again and one of them is refused, such as a mapped event under a version of the type string of a held class. The domain then stays closed. |
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NotSupportedError`   | When element_cls is no element class.                                                                                                                                                                                                                                                                                                                                                  |
+| `IncorrectUsageError` | When element_cls is abstract, when its class statement already gave it a domain, or when another live domain holds it. The message names that domain. On a closed domain, it also raises when the domain registers its classes and mappings again and one of them is refused, such as a mapped event under a version of the type string of a held class. The domain then stays closed. |
 
 Source code in `src/protean/domain/__init__.py`
 
 ```
-def register(
-    self,
-    element_cls: Any,
-    internal: bool = False,
-    auto_generated: bool = False,
-    **kwargs: Any,
-) -> Any:
-    """Register an element with the domain.
+def register(self, element_cls: type[_T]) -> type[_T]:
+    """Register an element with the class keywords of its class statement.
 
-    Returns the element class built from ``element_cls`` for its element type.
-    With no options, a class from a class statement registers with the
-    class keywords it was declared with.
+    Returns ``element_cls``.
 
     A class belongs to one live domain at a time. A domain is live from
     its first registration until ``close()``. A registration on a closed
@@ -380,39 +372,39 @@ def register(
 
     Raises:
         NotSupportedError: When ``element_cls`` is no element class.
-        IncorrectUsageError: When, with no options, ``element_cls`` is
-            abstract or its class statement already gave it a domain, or
-            when another live domain holds ``element_cls``. The message
-            names that domain. On a closed domain, it also raises when the
-            domain registers its classes and mappings again and one of them
-            is refused, such as a mapped event under a version of the type
-            string of a held class. The domain then stays closed.
+        IncorrectUsageError: When ``element_cls`` is abstract, when its
+            class statement already gave it a domain, or when another live
+            domain holds it. The message names that domain. On a closed
+            domain, it also raises when the domain registers its classes and
+            mappings again and one of them is refused, such as a mapped event
+            under a version of the type string of a held class. The domain
+            then stays closed.
     """
-    if getattr(element_cls, "element_type", None) not in list(DomainObjects):
+    element_type = getattr(element_cls, "element_type", None)
+    if element_type not in list(DomainObjects) or not issubclass(
+        element_cls, OptionsMixin
+    ):
         raise NotSupportedError(
             f"Element `{element_cls.__name__}` is not a valid element class",
             code=DiagnosticCode.UNSUPPORTED_ELEMENT_CLASS,
             location="Domain.register",
         )
 
-    if not kwargs and not internal and not auto_generated:
-        if getattr(element_cls.__dict__.get("meta_"), "abstract", False):
-            raise IncorrectUsageError(
-                f"`{element_cls.__name__}` is abstract. Register a concrete "
-                f"subclass of it.",
-                location="Domain.register",
-            )
-        class_domain = element_cls.__dict__.get(CLASS_DOMAIN)
-        if class_domain is not None:
-            raise IncorrectUsageError(
-                f"`{element_cls.__name__}` already belongs to domain "
-                f"`{class_domain.name}` through its class statement.",
-                location="Domain.register",
-            )
+    if getattr(element_cls.__dict__.get("meta_"), "abstract", False):
+        raise IncorrectUsageError(
+            f"`{element_cls.__name__}` is abstract. Register a concrete "
+            f"subclass of it.",
+            location="Domain.register",
+        )
+    class_domain = element_cls.__dict__.get(CLASS_DOMAIN)
+    if class_domain is not None:
+        raise IncorrectUsageError(
+            f"`{element_cls.__name__}` already belongs to domain "
+            f"`{class_domain.name}` through its class statement.",
+            location="Domain.register",
+        )
 
-    return self._register_element(
-        element_cls.element_type, element_cls, internal, auto_generated, **kwargs
-    )
+    return self._register_element(element_type, element_cls)
 ```
 
 ## close
@@ -479,7 +471,7 @@ With `command_processing` set to `"sync"`, Protean defers an asynchronous comman
 
 | PARAMETER            | DESCRIPTION                                                                                                                                                                            |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `command`            | Instance of a @domain.command-decorated class. **TYPE:** `Any`                                                                                                                         |
+| `command`            | An instance of a Command subclass. **TYPE:** `Any`                                                                                                                                     |
 | `asynchronous`       | Whether to handle the command later. Defaults to the command_processing config. **TYPE:** \`bool                                                                                       |
 | `idempotency_key`    | Key for deduplicating submissions. When the idempotency store already holds a success for this key, the cached result is returned and the command is not stored again. **TYPE:** \`str |
 | `raise_on_duplicate` | Raise DuplicateCommandError on a duplicate key. When False, the cached result is returned. **TYPE:** `bool` **DEFAULT:** `False`                                                       |
@@ -542,7 +534,7 @@ def process(
     command too.
 
     Args:
-        command: Instance of a ``@domain.command``-decorated class.
+        command: An instance of a ``Command`` subclass.
         asynchronous: Whether to handle the command later. Defaults to the
             ``command_processing`` config.
         idempotency_key: Key for deduplicating submissions. When the

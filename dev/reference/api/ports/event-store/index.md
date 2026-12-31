@@ -783,7 +783,7 @@ def category_head_position(self, category: str) -> int:
 ## append
 
 ```
-append(message_object: BaseEvent | BaseCommand) -> int | None
+append(message_object: Event | Command) -> int | None
 ```
 
 Write an event or command to its stream and return its stream position.
@@ -797,7 +797,7 @@ Returns `None` when the adapter holds the message to write when the active Unit 
 Source code in `src/protean/infra/event_store.py`
 
 ```
-def append(self, message_object: BaseEvent | BaseCommand) -> int | None:
+def append(self, message_object: Event | Command) -> int | None:
     """Write an event or command to its stream and return its stream position.
 
     Returns ``None`` when the adapter holds the message to write when the
@@ -848,7 +848,7 @@ def append(self, message_object: BaseEvent | BaseCommand) -> int | None:
 ## load_aggregate
 
 ```
-load_aggregate(part_of: type[BaseAggregate], identifier: str, *, at_version: int | None = None, as_of: datetime | None = None) -> BaseAggregate | None
+load_aggregate(part_of: type[Aggregate], identifier: str, *, at_version: int | None = None, as_of: datetime | None = None) -> Aggregate | None
 ```
 
 Load an aggregate by replaying its events.
@@ -857,14 +857,14 @@ By default, rebuilds the aggregate in its current (latest) state. When `at_versi
 
 | PARAMETER    | DESCRIPTION                                                                                                               |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `part_of`    | The EventSourced Aggregate's class. **TYPE:** `type[BaseAggregate]`                                                       |
+| `part_of`    | The EventSourced Aggregate's class. **TYPE:** `type[Aggregate]`                                                           |
 | `identifier` | Unique aggregate identifier. **TYPE:** `str`                                                                              |
 | `at_version` | Reconstitute to this exact version (0-indexed). Version 0 is the state after the first event. **TYPE:** \`int             |
 | `as_of`      | Reconstitute the aggregate as of this timestamp. Only events written on or before as_of are applied. **TYPE:** \`datetime |
 
-| RETURNS         | DESCRIPTION |
-| --------------- | ----------- |
-| \`BaseAggregate | None\`      |
+| RETURNS     | DESCRIPTION |
+| ----------- | ----------- |
+| \`Aggregate | None\`      |
 
 | RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                         |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -876,12 +876,12 @@ Source code in `src/protean/infra/event_store.py`
 ```
 def load_aggregate(
     self,
-    part_of: type[BaseAggregate],
+    part_of: type[Aggregate],
     identifier: str,
     *,
     at_version: int | None = None,
     as_of: datetime | None = None,
-) -> BaseAggregate | None:
+) -> Aggregate | None:
     """Load an aggregate by replaying its events.
 
     By default, rebuilds the aggregate in its current (latest) state. When
@@ -924,17 +924,17 @@ def load_aggregate(
 ## create_snapshot
 
 ```
-create_snapshot(part_of: type[BaseAggregate], identifier: str) -> bool
+create_snapshot(part_of: type[Aggregate], identifier: str) -> bool
 ```
 
 Create a snapshot for a specific event-sourced aggregate instance.
 
 Rebuilds the aggregate from its full event stream and writes its current state to the snapshot stream. The snapshot is written whatever the snapshot threshold.
 
-| PARAMETER    | DESCRIPTION                                                       |
-| ------------ | ----------------------------------------------------------------- |
-| `part_of`    | The EventSourced Aggregate class. **TYPE:** `type[BaseAggregate]` |
-| `identifier` | Unique aggregate identifier. **TYPE:** `str`                      |
+| PARAMETER    | DESCRIPTION                                                   |
+| ------------ | ------------------------------------------------------------- |
+| `part_of`    | The EventSourced Aggregate class. **TYPE:** `type[Aggregate]` |
+| `identifier` | Unique aggregate identifier. **TYPE:** `str`                  |
 
 | RETURNS | DESCRIPTION                     |
 | ------- | ------------------------------- |
@@ -949,7 +949,7 @@ Rebuilds the aggregate from its full event stream and writes its current state t
 Source code in `src/protean/infra/event_store.py`
 
 ```
-def create_snapshot(self, part_of: type[BaseAggregate], identifier: str) -> bool:
+def create_snapshot(self, part_of: type[Aggregate], identifier: str) -> bool:
     """Create a snapshot for a specific event-sourced aggregate instance.
 
     Rebuilds the aggregate from its full event stream and writes its current
@@ -990,16 +990,16 @@ def create_snapshot(self, part_of: type[BaseAggregate], identifier: str) -> bool
 ## create_snapshots
 
 ```
-create_snapshots(part_of: type[BaseAggregate]) -> int
+create_snapshots(part_of: type[Aggregate]) -> int
 ```
 
 Create snapshots for all instances of an event-sourced aggregate.
 
 Discovers all unique aggregate identifiers in the stream category, then creates a snapshot for each. A stream that `protean eventstore prune` has trimmed keeps its snapshot, is logged as a warning, and is left out of the count. So is a stream whose rebuilt aggregate fails a field check or a `post` invariant, or whose invariant raises any other error in that check, and a stream whose `@apply` handler raises `ValidationError` or `ObjectNotFoundError`. Any other error that a handler raises ends the run.
 
-| PARAMETER | DESCRIPTION                                                      |
-| --------- | ---------------------------------------------------------------- |
-| `part_of` | The EventSourced Aggregate class **TYPE:** `type[BaseAggregate]` |
+| PARAMETER | DESCRIPTION                                                  |
+| --------- | ------------------------------------------------------------ |
+| `part_of` | The EventSourced Aggregate class **TYPE:** `type[Aggregate]` |
 
 | RETURNS | DESCRIPTION                  |
 | ------- | ---------------------------- |
@@ -1012,7 +1012,7 @@ Discovers all unique aggregate identifiers in the stream category, then creates 
 Source code in `src/protean/infra/event_store.py`
 
 ```
-def create_snapshots(self, part_of: type[BaseAggregate]) -> int:
+def create_snapshots(self, part_of: type[Aggregate]) -> int:
     """Create snapshots for all instances of an event-sourced aggregate.
 
     Discovers all unique aggregate identifiers in the stream category,

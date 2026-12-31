@@ -4544,9 +4544,7 @@
 <h1 id="type-checking">Type Checking</h1>
 <p>With no plugin, pyright and mypy read the annotations and the <code>field()</code> calls in
 the body of an element class and of its parent elements. Neither checker reads
-the fields that a mixin declares. In the class form, an element class extends its
-Protean base, and neither the class nor a parent element has an element
-decorator. For the class form, both checkers report a constructor call that:</p>
+the fields that a mixin declares. Both checkers report a constructor call that:</p>
 <ul>
 <li>leaves out a public name annotated with no value, such as <code>note: str</code></li>
 <li>leaves out an annotated <code>field()</code> call that passes none of <code>default</code>,
@@ -4720,8 +4718,6 @@ without the plugin. The plugin adds these members:</p>
   <a href="#known-limitations">Known Limitations</a> describes. The
   <a href="#class-keywords">class keyword</a> <code>abstract=True</code> turns it off on all three
   kinds. <code>auto_add_id_field=False</code> turns it off on an aggregate or an entity.
-  Both keywords also apply to a class that has a decorator and extends its
-  Protean base.
   When the plugin detects an identifier with another name, such as <code>pid</code>, mypy
   gives <code>.id</code> the type <code>Any</code> and reports no error on <code>order.id</code>. That read
   raises <code>AttributeError</code> at runtime. The
@@ -4734,7 +4730,7 @@ get a keyword <code>__init__</code> built from their Protean field declarations 
 plain annotations. A plain annotation such
 as <code>note: str</code> or <code>note: str = "draft"</code> is a pydantic field at runtime, and it is
 accepted as a keyword of its annotated type.</p>
-<p>In the <code>__init__</code> that the plugin builds for the class form, two kinds of field
+<p>In the <code>__init__</code> that the plugin builds, two kinds of field
 are required keywords:</p>
 <ul>
 <li>a public name annotated with a Python type and given no value, such as
@@ -4754,11 +4750,7 @@ and so do its subclasses. With two parents, the first parent that declares
 the field decides. <code>init</code> counts only as a literal <code>True</code> or <code>False</code>. A class that defines its own
 <code>__init__</code> keeps it, because that <code>__init__</code> is the one that runs. A class that
 extends such a class keeps that <code>__init__</code> for the same reason.</p>
-<p>This section describes the class form. The plugin also gives a class declared
-with an element decorator its base, as
-<a href="../../adr/0047-mypy-plugin-subclasses-decorated-elements/">ADR-0047</a>
-describes, along with the limits of that form. In the class form, a mixin listed as a base stays in the class, as at
-runtime. A class that
+<p>A mixin listed as a base stays in the class, as at runtime. A class that
 extends another element class, such as an aggregate that extends an abstract
 aggregate, keeps its parent, and its <code>__init__</code> takes the parent's fields.</p>
 <h2 id="class-keywords">Class keywords</h2>
@@ -4799,7 +4791,7 @@ with that metaclass.</p>
 </tbody>
 </table>
 <p>When a valid keyword is close to the wrong name, mypy names it:</p>
-<div class="highlight"><pre><span></span><code>Unexpected keyword argument "stream_categroy" for "__init_subclass__" of "BaseAggregate"; did you mean "stream_category"?  [call-arg]
+<div class="highlight"><pre><span></span><code>Unexpected keyword argument "stream_categroy" for "__init_subclass__" of "Aggregate"; did you mean "stream_category"?  [call-arg]
 </code></pre></div>
 <p>The plugin checks a class through an intermediate base too, such as
 <code>class Account(Auditable, stream_category="account")</code> where <code>Auditable</code> is an

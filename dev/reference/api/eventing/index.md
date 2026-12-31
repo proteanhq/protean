@@ -8,7 +8,7 @@ Message envelope and metadata classes for the event transport layer. These class
 MessageEnvelope(*args: Any, **kwargs: Any)
 ```
 
-Bases: `BaseValueObject`
+Bases: `ValueObject`
 
 The integrity checksum and format version of a message.
 
@@ -73,7 +73,7 @@ ______________________________________________________________________
 Metadata(*args: Any, **kwargs: Any)
 ```
 
-Bases: `BaseValueObject`
+Bases: `ValueObject`
 
 All the metadata of a command or event.
 
@@ -140,7 +140,7 @@ ______________________________________________________________________
 MessageHeaders(*args: Any, **kwargs: Any)
 ```
 
-Bases: `BaseValueObject`
+Bases: `ValueObject`
 
 The transport headers of a message.
 
@@ -234,7 +234,7 @@ def is_expired(self, now: datetime | None = None) -> bool:
 DomainMeta(*args: Any, **kwargs: Any)
 ```
 
-Bases: `BaseValueObject`
+Bases: `ValueObject`
 
 The domain context of a message: its class, stream and causal chain.
 

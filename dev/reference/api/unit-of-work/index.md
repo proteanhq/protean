@@ -92,7 +92,7 @@ def __init__(self) -> None:
     # Commands processed inside this transaction that the engine reads from
     # the broker. The commit saves an outbox row for each. A rollback
     # discards them.
-    self._queued_commands: list[BaseCommand] = []
+    self._queued_commands: list[Command] = []
 
     # The provider whose outbox gets each queued command's row, by command
     # id.

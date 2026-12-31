@@ -66,11 +66,6 @@ An element keeps the default model configuration when every `model_config` setti
 
 A subclass of a domain class warns for each `@field_validator` or `@validator` in its own body. It also warns for one from a mixin, including one that replaces a validator of the same name on the domain class. It gives no warning for one that it only inherits from another domain class. A subclass of a class with a deprecated setting warns again. From 0.21.0, the deprecated forms raise.
 
-A domain decorator or `register()` moves a class that has no Protean base onto one, and drops the bases the class had. The result then depends on the class:
-
-- **A plain Python class:** a `@field_validator`, `@validator` or `model_config` on one of its bases has no effect and gives no warning. A `@model_validator` that it inherits raises. If the class, or a base earlier in the method resolution order, replaces that validator with an ordinary method of the same name, the class is accepted.
-- **A Pydantic `BaseModel` subclass:** the table applies to the validators and settings it declares and to those it inherits. Its constructor keeps the validation that Pydantic compiled for the `BaseModel`. The constructor refuses an undeclared value only if the `BaseModel` has `extra="forbid"`. It checks a default only if the `BaseModel` has `validate_default=True`. On an aggregate or an entity, input that passes this validation then raises `TypeError` or `AttributeError`. To get Protean's `extra` and `validate_default` settings, subclass the Protean base class.
-
 ## `from_dict`
 
 Every element kind that declares fields has a `from_dict(data, *, rebuild=False)` class method. The method builds a new instance from a plain dict in create mode. With `rebuild=True`, it builds an instance from stored values in [rebuild mode](#rebuild-mode).
