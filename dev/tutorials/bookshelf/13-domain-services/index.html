@@ -750,8 +750,6 @@
       
         
       
-        
-      
     
     
     
@@ -1298,8 +1296,6 @@
       
         
       
-        
-      
     
     
     
@@ -1320,76 +1316,14 @@
   
   
   
-    <a href="../16-message-tracing/" class="md-nav__link">
+    <a href="../16-process-managers/" class="md-nav__link">
       
   
   
   <span class="md-ellipsis">
     
   
-    Part IV: Production Operations
-  
-
-    
-  </span>
-  
-  
-
-      
-        <span class="md-nav__icon md-icon"></span>
-      
-    </a>
-  
-
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    
-    
-      
-        
-      
-        
-      
-        
-      
-    
-    
-    
-      
-      
-        
-      
-    
-    
-      
-        
-        
-      
-    
-    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
-      
-        
-  
-  
-  
-    <a href="../20-process-managers/" class="md-nav__link">
-      
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Part V: System Mastery
+    Part IV: System Mastery
   
 
     
@@ -1428,8 +1362,6 @@
       
         
           
-        
-      
         
       
         
@@ -1648,6 +1580,8 @@
       
         
       
+        
+      
     
     
     
@@ -1710,10 +1644,6 @@
       
         
       
-        
-      
-        
-      
     
     
     
@@ -1734,76 +1664,14 @@
   
   
   
-    <a href="../../fidelis/15-fact-events/" class="md-nav__link">
+    <a href="../../fidelis/16-rebuilding-projections/" class="md-nav__link">
       
   
   
   <span class="md-ellipsis">
     
   
-    Part IV: Production Operations
-  
-
-    
-  </span>
-  
-  
-
-      
-        <span class="md-nav__icon md-icon"></span>
-      
-    </a>
-  
-
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    
-    
-      
-        
-      
-        
-      
-        
-      
-    
-    
-    
-      
-      
-        
-      
-    
-    
-      
-        
-        
-      
-    
-    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
-      
-        
-  
-  
-  
-    <a href="../../fidelis/20-rebuilding-projections/" class="md-nav__link">
-      
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Part V: Mastery
+    Part IV: Mastery
   
 
     
@@ -2679,7 +2547,7 @@ asynchronous processing, the reservation fails in the server instead.</p>
 <p>A real store has to handle that failure. A common way is a compensating step:
 Inventory's command handler catches the error and raises an event such as
 <code>ReservationFailed</code>. A handler then reacts to that event by cancelling the
-order. Chapter 20 builds this kind of compensation with a process manager for a
+order. Chapter 16 builds this kind of compensation with a process manager for a
 failed shipment. It does not build compensation for a failed reservation, but
 it describes how to add one.</p>
 <p>This chapter's domain sets <code>command_processing</code> and <code>event_processing</code> to

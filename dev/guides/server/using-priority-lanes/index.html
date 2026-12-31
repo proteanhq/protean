@@ -3206,6 +3206,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#events-reach-neither-stream" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Events reach neither stream
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#backfill-stream-grows-but-never-drains" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4956,6 +4967,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#events-reach-neither-stream" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Events reach neither stream
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#backfill-stream-grows-but-never-drains" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5087,6 +5109,32 @@ Lanes</a>.</p>
 "sync"</code>), and the lanes route the events they raise. With <code>command_processing =
 "async"</code>, the engine reads the commands from the broker, and the lanes route
 the commands too.</p>
+<p>The outbox needs a database that outlives the script. The script writes each
+event and its priority to the outbox, and the Engine publishes the event from
+another process. An asynchronous command also goes through the outbox when its
+stream category uses a stream subscription. An in-memory database loses the
+outbox when the script exits:</p>
+<ul>
+<li><strong>Events of a state-based aggregate</strong>: The Engine never publishes them.</li>
+<li><strong>Asynchronous commands in the outbox</strong>: The Engine never receives them.</li>
+<li><strong>Events of an event-sourced aggregate</strong>: The Engine
+  <a href="../outbox/#recover-from-a-crash-reconciliation">rebuilds the missing outbox rows</a>
+  once, at startup, when the event store outlives the script. A rebuilt row has
+  priority <code>0</code>, so with <code>threshold = 0</code> the event goes to the primary stream.
+  An event that was already published can be published again.</li>
+</ul>
+<p>The startup scan reads the newest 1,000 messages of the event store, and stored
+commands count toward that limit. It covers only aggregates on the <code>default</code>
+provider. For a larger batch or another provider, move the outbox to a durable
+database. Then run
+<a href="../../../reference/cli/data/outbox/#protean-outbox-reconcile"><code>protean outbox reconcile</code></a>
+with a <code>--limit</code> that covers the batch. Name another provider with <code>--provider</code>.
+Run it before the batch is older than the shorter of <code>published_retention_hours</code>
+and <code>abandoned_retention_hours</code> in
+<a href="../../../reference/configuration/#outbox"><code>[outbox.cleanup]</code></a>. The startup
+scan and the command both skip older events, whatever the <code>--limit</code>.</p>
+<p><a href="../outbox/#create-the-outbox-table">Create the outbox table</a> in the durable
+database before you run a batch.</p>
 <p>If you use environment overlays, you can enable lanes only in production:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Development: disabled by default</span>
 <span class="k">[server.priority_lanes]</span>
@@ -5172,6 +5220,10 @@ yet. <code>pending</code> is the number it has read but not acknowledged. When b
 <code>0</code> for every group on the backfill stream, every event published to it has
 been handled. <code>XLEN</code> does not tell you this: it counts every entry still
 stored in the stream, read or not.</p>
+<p><a href="../../../reference/cli/runtime/subscriptions/"><code>protean subscriptions status</code></a>
+shows the lag of each handler on the primary stream only. The lag in its
+<code>OutboxProcessor</code> row counts the outbox messages with the status <code>pending</code> or
+<code>processing</code>.</p>
 <p>Zero lag does not mean the batch succeeded. Outbox records may still be waiting
 to be published (see below). When a handler fails, the subscription retries the
 message up to its retry limit. When the last retry fails, the subscription
@@ -5195,6 +5247,25 @@ unpublished records and the dead-letter stream holds no batch events.</p>
 <li>Verify the Engine was restarted after the config change.</li>
 <li>Verify the script wraps calls in
    <code>with processing_priority(Priority.LOW):</code>.</li>
+<li>Verify that the outbox is in a database that outlives the script. After an
+   in-memory outbox is lost, an event that the Engine rebuilds for an
+   event-sourced aggregate goes to the primary stream.
+   <a href="#enable-priority-lanes">Enable Priority Lanes</a> lists which events it
+   rebuilds.</li>
+</ol>
+<h3 id="events-reach-neither-stream">Events reach neither stream</h3>
+<ol>
+<li>Verify the Engine is running: <code>protean server --domain=src/my_domain</code>.</li>
+<li>Verify that the outbox is in a database that outlives the script. After an
+   in-memory outbox is lost, the events of a state-based aggregate are never
+   published.</li>
+<li>For an event-sourced aggregate, move the outbox to a durable database and
+   restart the Engine. The Engine looks for missing outbox rows only at startup.</li>
+<li>If events are still missing, run <code>protean outbox reconcile</code> with a higher
+   <code>--limit</code>. The command reads the event store, so it cannot recover events
+   from an event store that was lost too.
+   It also skips events older than the shorter of <code>published_retention_hours</code>
+   and <code>abandoned_retention_hours</code>, and a higher <code>--limit</code> does not change that.</li>
 </ol>
 <h3 id="backfill-stream-grows-but-never-drains">Backfill stream grows but never drains</h3>
 <ol>

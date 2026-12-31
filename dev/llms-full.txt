@@ -391,7 +391,7 @@ ______________________________________________________________________
 
 A guided, hands-on tutorial building a complete online bookstore.
 
-- [Tutorial: Building Bookshelf](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md): What the Bookshelf tutorial builds and how its five parts are organized.
+- [Tutorial: Building Bookshelf](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md): What the Bookshelf tutorial builds and how its four parts are organized.
 
 **Part I: Building the Domain**
 
@@ -417,24 +417,17 @@ A guided, hands-on tutorial building a complete online bookstore.
 - [14. Subscribers](https://docs.proteanhq.com/dev/tutorials/bookshelf/14-subscribers/index.md): Consume messages from external systems.
 - [15. Fact Events](https://docs.proteanhq.com/dev/tutorials/bookshelf/15-fact-events/index.md): Auto-generated snapshots for reporting pipelines.
 
-**Part IV: Production Operations**
+**Part IV: System Mastery**
 
-- [16. Message Tracing](https://docs.proteanhq.com/dev/tutorials/bookshelf/16-message-tracing/index.md): Track commands and events with correlation and causation IDs.
-- [17. Dead Letter Queues](https://docs.proteanhq.com/dev/tutorials/bookshelf/17-dead-letter-queues/index.md): Inspect, replay, and purge failed messages.
-- [18. Monitoring Subscription Health](https://docs.proteanhq.com/dev/tutorials/bookshelf/18-monitoring/index.md): Monitor subscription health with the Observatory dashboard.
-- [19. Priority Lanes](https://docs.proteanhq.com/dev/tutorials/bookshelf/19-priority-lanes/index.md): Bulk imports without starving production traffic.
-
-**Part V: System Mastery**
-
-- [20. Process Managers](https://docs.proteanhq.com/dev/tutorials/bookshelf/20-process-managers/index.md): Orchestrate multi-step workflows with compensation.
-- [21. Advanced Query Patterns](https://docs.proteanhq.com/dev/tutorials/bookshelf/21-query-patterns/index.md): Filtering, sorting, pagination, and cross-aggregate projections.
-- [22. The Full Picture](https://docs.proteanhq.com/dev/tutorials/bookshelf/22-full-picture/index.md): Complete architecture reference and where to go next.
+- [16. Process Managers](https://docs.proteanhq.com/dev/tutorials/bookshelf/16-process-managers/index.md): Orchestrate multi-step workflows with compensation.
+- [17. Advanced Query Patterns](https://docs.proteanhq.com/dev/tutorials/bookshelf/17-query-patterns/index.md): Filtering, sorting, pagination, and cross-aggregate projections.
+- [18. The Full Picture](https://docs.proteanhq.com/dev/tutorials/bookshelf/18-full-picture/index.md): Complete architecture reference and where to go next.
 
 ### Tutorial: Building Fidelis
 
 A guided, hands-on tutorial building an event-sourced digital banking ledger.
 
-- [Tutorial: Building Fidelis](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md): What the Fidelis tutorial builds and how its five parts are organized.
+- [Tutorial: Building Fidelis](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md): What the Fidelis tutorial builds and how its four parts are organized.
 
 **Part I: Building the Foundation**
 
@@ -458,20 +451,13 @@ A guided, hands-on tutorial building an event-sourced digital banking ledger.
 - [12. Snapshots](https://docs.proteanhq.com/dev/tutorials/fidelis/12-snapshots/index.md): Load high-volume aggregates from a snapshot plus the events after it.
 - [13. Temporal Queries](https://docs.proteanhq.com/dev/tutorials/fidelis/13-temporal-queries/index.md): Reconstruct an aggregate at a past version or point in time.
 - [14. External Integrations](https://docs.proteanhq.com/dev/tutorials/fidelis/14-connecting-outside-world/index.md): Consume external messages with a subscriber and add metadata with enrichers.
-
-**Part IV: Production Operations**
-
 - [15. Fact Events](https://docs.proteanhq.com/dev/tutorials/fidelis/15-fact-events/index.md): Emit the complete current state of an aggregate on every change.
-- [16. Message Tracing](https://docs.proteanhq.com/dev/tutorials/fidelis/16-message-tracing/index.md): Follow the causal chain of a command through correlation and causation IDs.
-- [17. Dead Letter Queues](https://docs.proteanhq.com/dev/tutorials/fidelis/17-dead-letter-queues/index.md): Find, diagnose, and replay messages that failed after retries.
-- [18. Monitoring Subscription Health](https://docs.proteanhq.com/dev/tutorials/fidelis/18-monitoring-health/index.md): Watch subscription lag and failures before users report them.
-- [19. Priority Lanes](https://docs.proteanhq.com/dev/tutorials/fidelis/19-priority-lanes/index.md): Run a bulk migration without starving production traffic.
 
-**Part V: Mastery**
+**Part IV: Mastery**
 
-- [20. Rebuilding Projections](https://docs.proteanhq.com/dev/tutorials/fidelis/20-rebuilding-projections/index.md): Truncate a projection and rebuild it by replaying events.
-- [21. The Event Store as a Database](https://docs.proteanhq.com/dev/tutorials/fidelis/21-event-store-database/index.md): Read, search, and count events directly in the event store.
-- [22. The Full Picture](https://docs.proteanhq.com/dev/tutorials/fidelis/22-the-full-picture/index.md): Review the full architecture, a multi-aggregate projection, and the production configuration.
+- [16. Rebuilding Projections](https://docs.proteanhq.com/dev/tutorials/fidelis/16-rebuilding-projections/index.md): Truncate a projection and rebuild it by replaying events.
+- [17. The Event Store as a Database](https://docs.proteanhq.com/dev/tutorials/fidelis/17-event-store-database/index.md): Read, search, and count events directly in the event store.
+- [18. The Full Picture](https://docs.proteanhq.com/dev/tutorials/fidelis/18-the-full-picture/index.md): Review the full architecture, a multi-aggregate projection, and the production configuration.
 
 ______________________________________________________________________
 
@@ -2009,11 +1995,12 @@ We build **Bookshelf**, an online bookstore, with Protean. The tutorial starts w
 - **Async processing** with the Protean server and Redis
 - **Domain services** for cross-aggregate business logic
 - **External integrations** via subscribers
-- **Production operations**: Message tracing, dead-letter queues, monitoring, and priority lanes
+- **Fact events** that feed a reporting projection
+- A **process manager** that coordinates order fulfillment
 
 ## The Tests We Will Write
 
-By the end, we will have these test files. Chapter 11 creates the first seven files. Chapters 13, 14 and 20 each add one.
+By the end, we will have these test files. Chapter 11 creates the first seven files. Chapters 13, 14 and 16 each add one.
 
 | What we build                                 | Chapters | Test file                        |
 | --------------------------------------------- | -------- | -------------------------------- |
@@ -2026,21 +2013,20 @@ By the end, we will have these test files. Chapter 11 creates the first seven fi
 | An order from the catalog to confirmation     | 11       | `tests/test_integration.py`      |
 | The order fulfillment domain service          | 13       | `tests/test_domain_services.py`  |
 | The subscriber for the distributor's messages | 14       | `tests/test_subscribers.py`      |
-| The process manager for order fulfillment     | 20       | `tests/test_process_managers.py` |
+| The process manager for order fulfillment     | 16       | `tests/test_process_managers.py` |
 
-These tests run in memory. We run the parts from the other chapters by hand: PostgreSQL, the background server, fact events, message tracing, dead-letter queues, monitoring, priority lanes and the storefront queries.
+These tests run in memory. We run the parts from the other chapters by hand: PostgreSQL, the background server, fact events and the storefront queries.
 
-## The five parts
+## The four parts
 
-The tutorial has five parts. Read the chapters in order, because each chapter uses the concepts of the chapters before it.
+The tutorial has four parts. Read the chapters in order, because each chapter uses the concepts of the chapters before it.
 
-| Part                          | Chapters | What We Build                                                                               |
-| ----------------------------- | -------- | ------------------------------------------------------------------------------------------- |
-| **I. Building the Domain**    | 1–4      | Aggregates, fields, value objects, entities, and business rules                             |
-| **II. Making It Real**        | 5–11     | Commands, events, projections, a real database, project structure, API endpoints, and tests |
-| **III. Growing the System**   | 12–15    | Async processing, domain services, external integrations, and fact events                   |
-| **IV. Production Operations** | 16–19    | Message tracing, dead-letter queues, monitoring, and priority lanes                         |
-| **V. System Mastery**         | 20–22    | Process managers, advanced queries, and the complete architecture                           |
+| Part                        | Chapters | What We Build                                                                               |
+| --------------------------- | -------- | ------------------------------------------------------------------------------------------- |
+| **I. Building the Domain**  | 1–4      | Aggregates, fields, value objects, entities, and business rules                             |
+| **II. Making It Real**      | 5–11     | Commands, events, projections, a real database, project structure, API endpoints, and tests |
+| **III. Growing the System** | 12–15    | Async processing, domain services, external integrations, and fact events                   |
+| **IV. System Mastery**      | 16–18    | Process managers, advanced queries, and the complete architecture                           |
 
 Full Source
 
@@ -6267,7 +6253,7 @@ Events can be delivered more than once, so the command handler checks `reserved_
 
 The stock check and the reservation happen in two transactions. The service checks the stock it read. The reservation runs later, in its own transaction, and can still fail: another order can take the last copies in between. `Inventory.reserve()` checks the stock again and raises `ValidationError`, so the stock never goes below zero. The order, though, is already saved as `CONFIRMED`, and no stock is reserved for it. With the `"sync"` settings below, `domain.process(ConfirmOrder(...))` then raises `TransactionError`. With asynchronous processing, the reservation fails in the server instead.
 
-A real store has to handle that failure. A common way is a compensating step: Inventory's command handler catches the error and raises an event such as `ReservationFailed`. A handler then reacts to that event by cancelling the order. Chapter 20 builds this kind of compensation with a process manager for a failed shipment. It does not build compensation for a failed reservation, but it describes how to add one.
+A real store has to handle that failure. A common way is a compensating step: Inventory's command handler catches the error and raises an event such as `ReservationFailed`. A handler then reacts to that event by cancelling the order. Chapter 16 builds this kind of compensation with a process manager for a failed shipment. It does not build compensation for a failed reservation, but it describes how to add one.
 
 This chapter's domain sets `command_processing` and `event_processing` to `"sync"`, so the whole chain runs before `domain.process()` returns. With asynchronous processing, the reservation runs shortly after, in the server.
 
@@ -7072,7 +7058,7 @@ Every time a book is added or updated, a fact event with the complete current st
 - A **`BookReportHandler`** consuming fact events from the event store.
 - Understanding of delta vs. fact events and when to use each.
 
-That completes Part III. The bookstore now runs asynchronously, validates inventory before shipping, integrates with external suppliers, and feeds a marketing dashboard. In the next chapter, we will enter production operations, starting with message tracing.
+That completes Part III. The bookstore now runs asynchronously, validates inventory before shipping, integrates with external suppliers, and feeds a marketing dashboard. In the next chapter, we will coordinate order fulfillment across several aggregates with a process manager.
 
 ## Full Source
 
@@ -7256,642 +7242,9 @@ if __name__ == "__main__":
 
 ## Next
 
-[Chapter 16: Following the Trail with Message Tracing →](https://docs.proteanhq.com/dev/tutorials/bookshelf/16-message-tracing/index.md)
+[Chapter 16: Orchestrating Multi-Step Workflows with Process Managers →](https://docs.proteanhq.com/dev/tutorials/bookshelf/16-process-managers/index.md)
 
-# Chapter 16: Following the Trail with Message Tracing
-
-A customer reports that their order was confirmed but inventory was never updated. The support team needs to trace what happened: did the command arrive? Did the event fire? Did the handler run? Where did the chain break?
-
-## Correlation and Causation
-
-Every message in Protean carries two tracing identifiers:
-
-- **Correlation ID**: Shared by all messages in the same causal chain. When you dispatch a command with a correlation ID, every command and event in the chain carries it.
-- **Causation ID**: Points to the immediate parent message. If Event B was caused by Command A, then B's causation ID is A's message ID.
-
-Together, they form a tree. For a book added with the correlation ID `a8fa675f-e3c2-4305-87bc-8880e0e12f2c`, the tree has three messages:
-
-```
-AddBook (command)            ← correlation_id = "a8fa675f-e3c2-4305-87bc-8880e0e12f2c"
-  ├─ BookAdded (event)       ← causation_id = AddBook's message ID
-  └─ BookFactEvent (event)   ← causation_id = AddBook's message ID
-```
-
-`BookFactEvent` is the fact event from Chapter 15. Protean raises it with `BookAdded` because `Book` has `fact_events=True`.
-
-The handlers that react to `BookAdded` do not appear in the tree. A handler adds a node only when it sends a command or raises an event.
-
-## Setting Correlation IDs
-
-Create `trace_book.py` in the project root, next to `domain.toml`:
-
-```
-import uuid
-
-from bookshelf import domain
-from bookshelf.commands import AddBook
-
-from protean.infra import CausationNode
-from protean.utils.globals import current_domain
-
-
-def add_traced_book() -> str:
-    trace_id = str(uuid.uuid4())
-    domain.process(
-        AddBook(title="Dune", author="Frank Herbert", price_amount=15.99),
-        correlation_id=trace_id,
-    )
-    return trace_id
-
-
-def print_trace(correlation_id: str) -> CausationNode | None:
-    # The tree starts at the first command that carried the correlation ID
-    store = current_domain.event_store
-    tree = store.build_causation_tree(correlation_id)
-
-    def show(node: CausationNode, depth: int = 0) -> None:
-        print(f"{'  ' * depth}{node.message_type} ({node.kind})")
-        for child in node.children:
-            show(child, depth + 1)
-
-    if tree is not None:
-        show(tree)
-    return tree
-
-
-if __name__ == "__main__":
-    domain.init()
-    with domain.domain_context():
-        trace_id = add_traced_book()
-        print(f"Correlation ID: {trace_id}")
-        print_trace(trace_id)
-```
-
-`add_traced_book()` passes a `correlation_id` to `domain.process()`. Every event the command raises inherits it. `print_trace()` asks the event store's `build_causation_tree()` for the tree of a correlation ID, which starts at the first command, and prints one line for each message.
-
-Run the script:
-
-```
-$ python trace_book.py
-Correlation ID: a8fa675f-e3c2-4305-87bc-8880e0e12f2c
-Bookshelf.AddBook.v1 (COMMAND)
-  Bookshelf.BookAdded.v1 (EVENT)
-  Bookshelf.BookFactEvent.v1 (EVENT)
-```
-
-## Tracing with the CLI
-
-`protean events trace` prints the same tree from the command line. Pass the correlation ID that the script printed:
-
-```
-$ protean events trace a8fa675f-e3c2-4305-87bc-8880e0e12f2c --domain bookshelf
-CMD Bookshelf.AddBook.v1 (592b7113-ebbf-43dd-85ed-4449a66751e9) @ 2026-12-22 03:37:18
-├── EVT Bookshelf.BookAdded.v1 (bookshelf::book-855b710a-3d3f-49b3-8044-...) @ 2026-12-22 03:37:18
-└── EVT Bookshelf.BookFactEvent.v1 (bookshelf::book-fact-855b710a-3d3f-49b3-...) @ 2026-12-22 03:37:18
-
-Causation tree: 3 message(s) for correlation ID 'a8fa675f-e3c2-4305-87bc-8880e0e12f2c'
-```
-
-For a correlation ID with no messages, the command prints `No events found for correlation ID '<id>'`. `--flat` prints the messages as a table in place of the tree.
-
-## Debugging the Customer's Issue
-
-With the order's correlation ID, the support team can:
-
-1. Find the `ConfirmOrder` command in the trace.
-1. See if it produced an `OrderConfirmed` event.
-1. See if a `ReserveInventory` command follows `OrderConfirmed`. If it is missing, the `OrderEventHandler` method that sends it failed or did not run, and the server log holds the handler's error line.
-
-## What We Built
-
-- Understanding of **correlation IDs** and **causation IDs**.
-- Using `protean events trace` to visualize causal chains.
-- A debugging workflow for tracing production issues.
-
-In the next chapter, we will handle the case where a handler fails entirely, dead-letter queue management.
-
-## Next
-
-[Chapter 17: Handling Failures with Dead Letter Queues →](https://docs.proteanhq.com/dev/tutorials/bookshelf/17-dead-letter-queues/index.md)
-
-# Chapter 17: Handling Failures with Dead Letter Queues
-
-The marketing team wants every ISBN in the report in upper case. A developer changes `BookReportHandler` and drops the `or ""` default on the way. The change crashes on every book without an ISBN, and the server moves those messages to the **dead-letter queue** (DLQ). Meanwhile, new books are being added but the marketing dashboard is not updating.
-
-## How the DLQ Works
-
-When a handler fails to process a message:
-
-1. The server runs the handler again after `retry_delay_seconds`, a fixed delay. `max_retries` counts every attempt, the first one included, so `max_retries = 3` runs the handler three times.
-1. After the last attempt fails, the server moves the message to the DLQ.
-1. The handler continues processing subsequent messages. One failure does not block the stream. The exception is a handler that orders messages with `sequential_by`: a failed message stops its partition and stays out of the DLQ, as "Halt on poison" in [How the consumer enforces ordering](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-consumer-enforces-ordering) describes.
-
-## Introducing the Bug
-
-Make the same change in `bookshelf/handlers.py`. In `on_book_fact`, replace both `event.isbn or ""` expressions with `event.isbn.upper()`. Then restart the server and add a book that has no ISBN:
-
-```
-$ curl -X POST http://localhost:8000/books \
-  -H "Content-Type: application/json" \
-  -d '{"title": "Brave New World", "author": "Aldous Huxley", "price_amount": 14.99}'
-```
-
-The fact event for this book reaches `on_book_fact` with `isbn` set to `None`, and `None.upper()` raises `AttributeError`. The server logs an `access.handler_failed` line for each of the three attempts, with the exception in `error_type` and `error_message`:
-
-```
-2026-12-22T03:37:42.756696Z [error    ] access.handler_failed          [protean.access] aggregate=Book ... error_message="'NoneType' object has no attribute 'upper'" error_type=AttributeError ... handler=BookReportHandler.on_book_fact kind=event ...
-```
-
-## Discovering the Problem
-
-List DLQ entries:
-
-```
-$ protean dlq list --domain bookshelf
-┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
-┃ DLQ ID          ┃ Subscription    ┃ Consumer Group                    ┃ Failure Reason ┃ Failed At           ┃ Retries ┃
-┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ 1797910664780-0 │ bookshelf::book │ bookshelf.handlers.BookReportH... │ unknown        │ 2026-12-22 03:37:44 │       3 │
-└─────────────────┴─────────────────┴───────────────────────────────────┴────────────────┴─────────────────────┴─────────┘
-
-1 DLQ message(s) found.
-```
-
-The Failure Reason column reads `unknown`. A stream subscription writes no reason into the DLQ entry. The exception text is in the server's `access.handler_failed` log line above.
-
-## Inspecting a Failed Message
-
-Get the full details of a failed message:
-
-```
-$ protean dlq inspect 1797910664780-0 --domain bookshelf
-DLQ ID:          1797910664780-0
-Original ID:     1797910662719-0
-Stream:          bookshelf::book
-Consumer Group:  bookshelf.handlers.BookReportHandler
-DLQ Stream:      bookshelf::book:dlq
-Failure Reason:  unknown
-Failed At:       2026-12-22 03:37:44
-Retry Count:     3
-
-Payload:
-{
-  "data": {
-    "title": "Brave New World",
-    "author": "Aldous Huxley",
-    "isbn": null,
-    ...
-  },
-  "metadata": {
-    "headers": {
-      "type": "Bookshelf.BookFactEvent.v1",
-      ...
-    },
-    ...
-  }
-}
-```
-
-The payload shows the cause: the fact event carries `"isbn": null`.
-
-## The Fix-and-Replay Cycle
-
-1. **Fix the bug**: Put the default back, so a book without an ISBN stores an empty string:
-
-   ```
-   # fragment
-   class BookReportHandler(EventHandler, part_of=Book):
-       @handle("$any")
-       def on_book_fact(self, event):
-           # Only process fact events (ignore delta events like BookAdded)
-           if not event.__class__.__name__.endswith("FactEvent"):
-               return
-
-           repo = current_domain.repository_for(BookReport)
-           price = event.price.amount if event.price is not None else None
-
-           report = repo.get_or_none(event.book_id)
-           if report is None:
-               report = BookReport(
-                   book_id=event.book_id,
-                   title=event.title,
-                   author=event.author,
-                   price=price,
-                   isbn=(event.isbn or "").upper(),  # isbn is optional
-               )
-           else:
-               report.title = event.title
-               report.author = event.author
-               report.price = price
-               report.isbn = (event.isbn or "").upper()  # isbn is optional
-
-           repo.add(report)
-   ```
-
-1. **Deploy the fix** and restart the server.
-
-1. **Replay the failed messages**:
-
-   ```
-   # Replay a single message
-   $ protean dlq replay 1797910664780-0 --domain bookshelf
-   Replayed message '1797910664780-0' to stream 'bookshelf::book'.
-
-   # Or replay every failed message of one subscription
-   $ protean dlq replay-all --subscription bookshelf::book --domain bookshelf --yes
-   Replayed 1 message(s) to stream 'bookshelf::book'.
-   ```
-
-   `replay-all` and `purge` need `--subscription`. Without `--yes`, each asks for confirmation first.
-
-1. **Verify** the marketing dashboard now shows all books.
-
-## Purging Abandoned Messages
-
-If a message is truly unrecoverable (bad data that will never process successfully), purge it:
-
-```
-$ protean dlq purge --subscription bookshelf::book --domain bookshelf --yes
-Purged 0 message(s) from DLQ.
-```
-
-The replay above emptied the DLQ, so there is nothing left to purge.
-
-## DLQ Configuration
-
-The DLQ behavior is configured in `domain.toml`:
-
-```
-[server.stream_subscription]
-max_retries = 3
-retry_delay_seconds = 1
-enable_dlq = true
-```
-
-- **`max_retries`**: How many times the server runs the handler in all, the first attempt included, before it moves the message to the DLQ.
-- **`retry_delay_seconds`**: The fixed delay between attempts.
-- **`enable_dlq`**: Set to `false` to disable DLQ (failed messages are dropped instead).
-
-## What We Built
-
-- Understanding of the **fix-and-replay cycle**: discover, inspect, fix, replay, verify.
-- Using `protean dlq list`, `inspect`, `replay`, `replay-all`, and `purge`.
-- Configuring retry behavior and DLQ settings.
-
-In the next chapter, we will set up monitoring so the team knows about problems before customers report them.
-
-## Next
-
-[Chapter 18: Monitoring Subscription Health →](https://docs.proteanhq.com/dev/tutorials/bookshelf/18-monitoring/index.md)
-
-# Chapter 18: Monitoring Subscription Health
-
-After the DLQ incident in Chapter 17, the team realizes they need to know about problems *before* customers call support. We need proactive monitoring of the message processing pipeline.
-
-## Checking Subscription Status
-
-The quickest way to check health is the CLI. Run it while the bug from Chapter 17 still has a message in the DLQ:
-
-```
-$ protean subscriptions status --domain bookshelf
-                                            Subscriptions: bookshelf
-┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┓
-┃ Handler              ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status ┃
-┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━┩
-│ BookEventHandler     │ stream │ bookshelf::book          │   0 │       - │       0 │   1 │         2 │ ok     │
-│ OrderEventHandler    │ stream │ bookshelf::order         │   0 │       - │       0 │   - │         2 │ ok     │
-│ BookReportHandler    │ stream │ bookshelf::book          │   0 │       - │       0 │   1 │         1 │ ok     │
-│ BookCommandHandler   │ stream │ bookshelf::book:command  │   0 │       - │       0 │   - │         2 │ ok     │
-│ OrderCommandHandler  │ stream │ bookshelf::order:command │   0 │       - │       0 │   - │         2 │ ok     │
-│ BookCatalogProjector │ stream │ bookshelf::book          │   0 │       - │       0 │   1 │         2 │ ok     │
-│ OutboxProcessor      │ outbox │ default → default        │   0 │       - │       0 │   - │         - │ ok     │
-└──────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴────────┘
-
-7 subscription(s), 7 ok
-```
-
-Key metrics:
-
-- **Lag**: Messages in the stream that the handler's consumer group has not read yet. High lag means the handler is falling behind. For the `OutboxProcessor` row, Lag counts outbox rows not yet published.
-- **Lag (s)**: Filled for event-store subscriptions only: `0` when caught up, otherwise the seconds since the last position the subscription processed. Stream subscriptions show `-`.
-- **Pending**: Messages delivered to a consumer and not yet acknowledged. A message stays pending while its handler runs, and also when a consumer stops before it acknowledges.
-- **DLQ**: Messages in the stream's dead-letter queue. The count is per stream, so every handler on `bookshelf::book` shows the one failed message.
-- **Consumers**: Consumers in the handler's consumer group. Redis keeps a consumer from an earlier server run in the group, so the count grows when the server restarts.
-- **Status**: `ok`, `lagging` or `unknown`.
-
-## The Observatory Dashboard
-
-For real-time monitoring, use the Observatory:
-
-```
-$ protean observatory --domain bookshelf --port 9000
-2026-12-22T03:44:31.174878Z [info     ] Starting Protean Observatory on 127.0.0.1:9000 [protean.server.observatory] causation_id= correlation_id=
-INFO:     Started server process [45676]
-INFO:     Waiting for application startup.
-INFO:     Application startup complete.
-INFO:     Uvicorn running on http://127.0.0.1:9000 (Press CTRL+C to quit)
-```
-
-The Observatory has no authentication, and it binds to `127.0.0.1` by default, so only your own machine can reach it.
-
-Open `http://localhost:9000` in your browser to see:
-
-- **Subscription status**: Lag, pending, and DLQ counts for every handler.
-- **Processing rates**: Messages processed per second.
-- **Error rates**: Recent failures and their handlers.
-- **Live trace stream**: Server-sent events showing message processing in real time.
-
-To watch several domains from one Observatory, pass `--domain` once for each domain.
-
-## Metrics Endpoint
-
-The Observatory exposes a `/metrics` endpoint in Prometheus format:
-
-```
-$ curl http://localhost:9000/metrics
-# HELP protean_subscription_consumer_lag Messages behind stream head
-# TYPE protean_subscription_consumer_lag gauge
-...
-protean_subscription_consumer_lag{domain="bookshelf",handler="BookEventHandler",stream="bookshelf::book",type="stream"} 0
-...
-protean_subscription_consumer_lag{domain="bookshelf",handler="OrderEventHandler",stream="bookshelf::order",type="stream"} 0
-...
-```
-
-The [metrics reference](https://docs.proteanhq.com/dev/reference/server/observability/#prometheus-metrics-get-metrics) lists every metric. Connect the endpoint to Prometheus and Grafana for production dashboards and alerting.
-
-## Setting Up Alerts
-
-A basic Prometheus alert for subscription lag:
-
-```
-groups:
-  - name: bookshelf
-    rules:
-      - alert: HighSubscriptionLag
-        expr: protean_subscription_consumer_lag > 100
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Handler {{ $labels.handler }} has high lag"
-```
-
-## What We Built
-
-- **`protean subscriptions status`** for quick health checks.
-- The **Observatory dashboard** for real-time monitoring.
-- A **Prometheus metrics endpoint** for production alerting.
-- Understanding of key metrics: lag, pending, DLQ depth.
-
-In the next chapter, we will tackle a bulk import scenario that requires priority lanes to avoid starving production traffic.
-
-## Next
-
-[Chapter 19: The Great Catalog Import, Run on Priority Lanes →](https://docs.proteanhq.com/dev/tutorials/bookshelf/19-priority-lanes/index.md)
-
-# Chapter 19: The Great Catalog Import, Run on Priority Lanes
-
-Bookshelf has acquired the catalog of **Vintage Press**, 50,000 books that need to be imported. Running 50,000 `AddBook` commands through the normal pipeline would flood the Redis streams and starve real-time orders and browsing. We need a way to run the import without delaying production traffic.
-
-## Priority Lanes
-
-Protean supports **priority lanes**, two Redis streams for each stream category:
-
-| Lane         | Purpose                     | Priority Levels        |
-| ------------ | --------------------------- | ---------------------- |
-| **Primary**  | Normal production traffic   | NORMAL, HIGH, CRITICAL |
-| **Backfill** | Bulk operations, migrations | BULK, LOW              |
-
-The outbox processor publishes each event to the lane that its priority selects. On each turn, a stream subscription reads the primary lane first. It reads the backfill lane only when that read finds the primary lane empty, and then it reads both lanes together. The priority holds per batch: a production event that arrives while a backfill batch runs waits for that batch to finish.
-
-Lanes apply only to messages that a stream subscription reads, so they need `default_subscription_type = "stream"`, as configured in Chapter 12.
-
-## Configuration
-
-Enable priority lanes in `domain.toml`. Add the table after `[server]`:
-
-```
-[server.priority_lanes]
-enabled = true
-```
-
-## The Import Script
-
-Vintage Press sends the catalog as a CSV file with a header row. This sample, `vintage_press.csv`, has three of the 50,000 rows:
-
-```
-title,author,isbn,price
-Homage to Catalonia,George Orwell,9780141183053,22.50
-Down and Out in Paris and London,George Orwell,,11.00
-The Road to Wigan Pier,George Orwell,9780141185293,12.99
-```
-
-Create `import_vintage_press.py` in the project root, next to `domain.toml`:
-
-```
-import csv
-import sys
-
-from bookshelf import domain
-from bookshelf.commands import AddBook
-
-from protean.utils.processing import Priority, processing_priority
-
-
-def import_catalog(csv_path: str) -> int:
-    """Import the Vintage Press catalog with BULK priority."""
-    count = 0
-    with domain.domain_context(), processing_priority(Priority.BULK):
-        with open(csv_path, newline="", encoding="utf-8") as f:
-            for count, row in enumerate(csv.DictReader(f), 1):
-                domain.process(
-                    AddBook(
-                        title=row["title"],
-                        author=row["author"],
-                        isbn=row["isbn"] or None,
-                        price_amount=float(row["price"]),
-                    )
-                )
-                if count % 10000 == 0:
-                    print(f"Progress: {count:,} books imported...")
-
-    print(f"Import complete: {count:,} books imported with BULK priority.")
-    return count
-
-
-if __name__ == "__main__":
-    domain.init()
-    import_catalog(sys.argv[1])
-```
-
-The `processing_priority(Priority.BULK)` context manager gives every command processed inside it, and every event those commands raise, the `BULK` priority. The outbox processor publishes these events to the backfill lane in place of the primary lane.
-
-You can also set priority on one `domain.process()` call:
-
-```
-# fragment
-def add_bulk_book() -> None:
-    domain.process(
-        AddBook(title="...", author="...", price_amount=9.99),
-        priority=Priority.BULK,
-    )
-```
-
-## Running the Import
-
-Start the import in one terminal while the server processes both lanes:
-
-```
-# Terminal 1: server (processes both lanes)
-$ protean server --domain bookshelf
-
-# Terminal 2: run the bulk import
-$ python import_vintage_press.py vintage_press.csv
-Import complete: 3 books imported with BULK priority.
-
-# Terminal 3: production traffic continues normally
-$ curl -X POST http://localhost:8000/orders ...
-```
-
-The script prints a progress line after every 10,000 books, so the full catalog prints `Progress: 10,000 books imported...` through `Progress: 50,000 books imported...` before the last line.
-
-## Monitoring the Import
-
-Check the subscriptions while the import runs. This status comes from an import of 3,000 books:
-
-```
-$ protean subscriptions status --domain bookshelf
-                                             Subscriptions: bookshelf
-┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┓
-┃ Handler              ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status  ┃
-┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━━┩
-│ BookEventHandler     │ stream │ bookshelf::book          │   0 │       - │       0 │   - │         4 │ ok      │
-│ OrderEventHandler    │ stream │ bookshelf::order         │   0 │       - │       0 │   - │         4 │ ok      │
-│ BookReportHandler    │ stream │ bookshelf::book          │   0 │       - │       0 │   - │         3 │ ok      │
-│ BookCommandHandler   │ stream │ bookshelf::book:command  │   0 │       - │       0 │   - │         4 │ ok      │
-│ OrderCommandHandler  │ stream │ bookshelf::order:command │   0 │       - │       0 │   - │         4 │ ok      │
-│ BookCatalogProjector │ stream │ bookshelf::book          │   0 │       - │       0 │   - │         4 │ ok      │
-│ OutboxProcessor      │ outbox │ default → default        │ 626 │       - │     626 │   - │         - │ lagging │
-└──────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴─────────┘
-
-7 subscription(s), 6 ok, 1 lagging, total lag: 626
-```
-
-The Lag column of a handler counts the primary lane only. A lag of zero means that the handler has read every message in the primary lane. Production events that still wait in the outbox, or that arrive during a backfill batch, can still wait. The `OutboxProcessor` row counts the import's events that wait in the outbox. The event handlers and the projector on `bookshelf::book` consume the backfill lane, `bookshelf::book:backfill`, at their own pace. The `lag` field of each consumer group shows how far each one is behind on that lane:
-
-```
-$ redis-cli XINFO GROUPS bookshelf::book:backfill
-```
-
-## Priority Levels
-
-See [Priority Levels](https://docs.proteanhq.com/dev/concepts/async-processing/priority-lanes/#priority-levels) for the five levels, their values and when to use each one.
-
-## What We Built
-
-- **Priority lanes** for isolating bulk operations from production traffic.
-- A **bulk import script** using `processing_priority(Priority.BULK)`.
-- Understanding of how a stream subscription reads the primary lane before the backfill lane.
-
-That completes Part IV. The bookstore now has full production operations: message tracing, dead-letter queue management, monitoring, and bulk import support. In the next chapter, we will tackle advanced patterns starting with process managers.
-
-## Full Source
-
-bookshelf.py after chapter 19
-
-```
-import csv
-
-from protean import Aggregate, Command, CommandHandler, Domain, Event, handle
-from protean.fields import auto, field
-from protean.utils.globals import current_domain
-from protean.utils.processing import Priority, processing_priority
-
-domain = Domain(name="bookshelf")
-
-
-type BookId = str
-
-
-class Book(Aggregate):
-    book_id: BookId = auto(identifier=True)
-    title: str = field(max_length=200)
-    author: str = field(max_length=150)
-    isbn: str | None = field(max_length=13, default=None)
-    price: float = 0.0
-    description: str | None = None
-
-
-class AddBook(Command, part_of=Book):
-    title: str = field(max_length=200)
-    author: str = field(max_length=150)
-    isbn: str | None = field(max_length=13, default=None)
-    price_amount: float
-    description: str | None = None
-
-
-class BookAdded(Event, part_of=Book):
-    book_id: BookId
-    title: str = field(max_length=200)
-
-
-class BookCommandHandler(CommandHandler, part_of=Book):
-    @handle(AddBook)
-    def add_book(self, command: AddBook) -> None:
-        book = Book(
-            title=command.title,
-            author=command.author,
-            isbn=command.isbn,
-            price=command.price_amount,
-            description=command.description,
-        )
-        book.raise_(BookAdded(book_id=book.book_id, title=book.title))
-        current_domain.repository_for(Book).add(book)
-
-
-domain.init()
-
-
-def add_bulk_book() -> None:
-    domain.process(
-        AddBook(title="...", author="...", price_amount=9.99),
-        priority=Priority.BULK,
-    )
-
-
-# import_vintage_press.py
-def import_catalog(csv_path: str):
-    """Import the Vintage Press catalog with BULK priority."""
-    with domain.domain_context(), processing_priority(Priority.BULK):
-        with open(csv_path) as f:
-            reader = csv.DictReader(f)
-            for i, row in enumerate(reader, 1):
-                domain.process(
-                    AddBook(
-                        title=row["title"],
-                        author=row["author"],
-                        isbn=row.get("isbn", ""),
-                        price_amount=float(row["price"]),
-                    )
-                )
-                if i % 10000 == 0:
-                    print(f"Progress: {i:,} books imported...")
-
-        print(f"Import complete: {i:,} books imported with BULK priority.")
-
-
-if __name__ == "__main__":
-    import sys
-
-    import_catalog(sys.argv[1])
-```
-
-## Next
-
-[Chapter 20: Orchestrating Multi-Step Workflows with Process Managers →](https://docs.proteanhq.com/dev/tutorials/bookshelf/20-process-managers/index.md)
-
-# Chapter 20: Orchestrating Multi-Step Workflows with Process Managers
+# Chapter 16: Orchestrating Multi-Step Workflows with Process Managers
 
 Order fulfillment in a real bookstore is a multi-step process: confirm the order, reserve inventory, arrange shipping. If shipping fails (invalid address), the inventory reservation must be reversed. Order fulfillment is a long-running workflow across multiple aggregates. It must undo the earlier steps when a later step fails.
 
@@ -8114,7 +7467,7 @@ In the next chapter, we will explore advanced query patterns for building a rich
 
 ## Full Source
 
-bookshelf.py after chapter 20
+bookshelf.py after chapter 16
 
 ```
 from typing import Any
@@ -8464,9 +7817,9 @@ def test_fulfillment_compensation():
 
 ## Next
 
-[Chapter 21: Advanced Query Patterns →](https://docs.proteanhq.com/dev/tutorials/bookshelf/21-query-patterns/index.md)
+[Chapter 17: Advanced Query Patterns →](https://docs.proteanhq.com/dev/tutorials/bookshelf/17-query-patterns/index.md)
 
-# Chapter 21: Advanced Query Patterns
+# Chapter 17: Advanced Query Patterns
 
 The storefront needs rich browsing capabilities: filter books by author, sort by price, paginate results, and show inventory availability alongside book information. Now we explore the full range of `domain.view_for()` and build a cross-aggregate projection.
 
@@ -8704,7 +8057,7 @@ In the final chapter, we will step back and look at the complete architecture.
 
 ## Full Source
 
-bookshelf.py after chapter 21
+bookshelf.py after chapter 17
 
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector
@@ -8915,9 +8268,9 @@ def browse_storefront(
 
 ## Next
 
-[Chapter 22: The Full Picture →](https://docs.proteanhq.com/dev/tutorials/bookshelf/22-full-picture/index.md)
+[Chapter 18: The Full Picture →](https://docs.proteanhq.com/dev/tutorials/bookshelf/18-full-picture/index.md)
 
-# Chapter 22: The Full Picture
+# Chapter 18: The Full Picture
 
 We have built a complete online bookstore from scratch. Let's step back and see the full architecture, review what we built, and look at where to go from here.
 
@@ -8987,23 +8340,23 @@ We have built a complete online bookstore from scratch. Let's step back and see 
 
 Each step changes one aggregate.
 
-### CLI Commands Used
+### CLI Commands
 
-| Command                        | Purpose                                       | Chapter |
-| ------------------------------ | --------------------------------------------- | ------- |
-| `protean shell`                | Interactive exploration                       | 1       |
-| `protean db setup`             | Create database tables                        | 8       |
-| `protean db drop`              | Drop database tables                          | 8       |
-| `protean db truncate`          | Clear all data                                | 8       |
-| `protean server`               | Start async processing engine                 | 12      |
-| `protean events trace`         | Trace message causation chains                | 16      |
-| `protean dlq list`             | List dead-letter queue entries                | 17      |
-| `protean dlq inspect`          | Inspect a failed message                      | 17      |
-| `protean dlq replay`           | Replay a failed message                       | 17      |
-| `protean dlq replay-all`       | Replay every failed message of a subscription | 17      |
-| `protean dlq purge`            | Remove unrecoverable messages                 | 17      |
-| `protean subscriptions status` | Check handler health                          | 18      |
-| `protean observatory`          | Real-time monitoring dashboard                | 18      |
+| Command                        | Purpose                                       | Where                                                                                                           |
+| ------------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `protean shell`                | Interactive exploration                       | Chapter 1                                                                                                       |
+| `protean db setup`             | Create database tables                        | Chapter 8                                                                                                       |
+| `protean db drop`              | Drop database tables                          | Chapter 8                                                                                                       |
+| `protean db truncate`          | Clear all data                                | Chapter 8                                                                                                       |
+| `protean server`               | Start async processing engine                 | Chapter 12                                                                                                      |
+| `protean events trace`         | Trace message causation chains                | [Message tracing guide](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) |
+| `protean dlq list`             | List dead-letter queue entries                | [Dead-letter queues guide](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)            |
+| `protean dlq inspect`          | Inspect a failed message                      | [Dead-letter queues guide](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)            |
+| `protean dlq replay`           | Replay a failed message                       | [Dead-letter queues guide](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)            |
+| `protean dlq replay-all`       | Replay every failed message of a subscription | [Dead-letter queues guide](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)            |
+| `protean dlq purge`            | Remove unrecoverable messages                 | [Dead-letter queues guide](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)            |
+| `protean subscriptions status` | Check handler health                          | [Monitoring guide](https://docs.proteanhq.com/dev/guides/server/monitoring/index.md)                            |
+| `protean observatory`          | Real-time monitoring dashboard                | [Monitoring guide](https://docs.proteanhq.com/dev/guides/server/monitoring/index.md)                            |
 
 ### CQRS Patterns Applied
 
@@ -9016,8 +8369,6 @@ Each step changes one aggregate.
 | Anti-Corruption Layer     | Subscriber translates external data                                          |
 | Domain Services           | Check stock across Order and Inventory before confirming an order            |
 | Process Manager / Saga    | Multi-step fulfillment with compensation                                     |
-| Priority Lanes            | Bulk imports without starving production                                     |
-| Dead Letter Queues        | Failure recovery with fix-and-replay                                         |
 
 ## Production Configuration Reference
 
@@ -9082,9 +8433,18 @@ protean observatory --domain bookshelf --port 9000 &
 
 ## Where to Go from Here
 
+### Operating the system
+
+These how-to guides cover the work after the application runs on the server:
+
+- **[Message tracing](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md)**: Follow a command through every message it caused
+- **[Dead-letter queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)**: Find, fix, and replay the messages a handler could not process
+- **[Monitoring](https://docs.proteanhq.com/dev/guides/server/monitoring/index.md)**: Watch subscription lag, dead-letter queues, and projections
+- **[Priority lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md)**: Run a bulk import without delaying production traffic
+
 ### Event Sourcing
 
-Store events as the source of truth instead of snapshots. The **[Event Sourcing Tutorial](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md)** is a comprehensive 22-chapter guide that builds a banking platform, covering temporal queries, snapshots, event upcasting, and more.
+Store events as the source of truth instead of snapshots. The **[Event Sourcing Tutorial](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md)** is a comprehensive 18-chapter guide that builds a banking platform, covering temporal queries, snapshots, event upcasting, and more.
 
 ### Going further
 
@@ -9100,13 +8460,13 @@ This tutorial used **Commands and Command Handlers** to reach the aggregates. **
 
 ______________________________________________________________________
 
-You have built and operated a complete production CQRS system with Protean. The bookstore handles real traffic asynchronously, validates business rules across aggregates, integrates with external systems, and has full operational tooling for monitoring, debugging, and recovery.
+You have built a complete CQRS system with Protean. The bookstore processes events asynchronously, validates business rules across aggregates, and integrates with external systems.
 
 ______________________________________________________________________
 
 # Tutorial: Building Fidelis
 
-We build **Fidelis**, a digital banking ledger platform, with Protean's Event Sourcing capabilities. By the end, we will have a system with immutable audit trails, temporal queries, schema evolution, cross-domain integrations, and full operational tooling.
+We build **Fidelis**, a digital banking ledger platform, with Protean's Event Sourcing capabilities. By the end, we will have a system with immutable audit trails, temporal queries, schema evolution, and cross-domain integrations.
 
 ## Why Event Sourcing for Banking?
 
@@ -9126,19 +8486,18 @@ This gives us:
 - **Projections** for dashboards and regulatory reports
 - **Event handlers** for compliance alerts and notifications
 - An **external payment gateway** integration
-- **Production tooling**: Monitoring, dead letter queues, migrations
+- **Projection rebuilds** and direct queries on the event store
 
-## The five parts
+## The four parts
 
-The tutorial is divided into five parts. Each chapter builds on the previous one, growing the Fidelis platform step by step.
+The tutorial is divided into four parts. Each chapter builds on the previous one, growing the Fidelis platform step by step.
 
-| Part                              | Chapters | What We Build                                                             |
-| --------------------------------- | -------- | ------------------------------------------------------------------------- |
-| **I. Building the Foundation**    | 1–5      | Event-sourced aggregates, commands, invariants, and tests                 |
-| **II. Growing the Platform**      | 6–10     | Projections, event handlers, async processing, transfers, and entities    |
-| **III. Evolution and Adaptation** | 11–14    | Event upcasting, snapshots, temporal queries, and external integrations   |
-| **IV. Production Operations**     | 15–19    | Fact events, message tracing, DLQ management, monitoring, and migrations  |
-| **V. Mastery**                    | 20–22    | Projection rebuilding, event store exploration, and the full architecture |
+| Part                              | Chapters | What We Build                                                                        |
+| --------------------------------- | -------- | ------------------------------------------------------------------------------------ |
+| **I. Building the Foundation**    | 1–5      | Event-sourced aggregates, commands, invariants, and tests                            |
+| **II. Growing the Platform**      | 6–10     | Projections, event handlers, async processing, transfers, and entities               |
+| **III. Evolution and Adaptation** | 11–15    | Event upcasting, snapshots, temporal queries, external integrations, and fact events |
+| **IV. Mastery**                   | 16–18    | Projection rebuilding, event store exploration, and the full architecture            |
 
 One file per chapter
 
@@ -15176,7 +14535,7 @@ An event carries what the event enrichers returned. What a command enricher retu
 - The **anti-corruption layer** pattern for external integrations.
 - **`metadata.extensions`** for cross-cutting metadata.
 
-That completes Part III. We have evolved the system with schema changes (upcasting), performance optimization (snapshots), historical queries (temporal), and external integration (subscribers and enrichers). In Part IV, we tackle production operations, the daily reality of running an event-sourced system.
+In the next chapter, the finance team needs the current state of every account in a flat reporting database.
 
 ## Full Source
 
@@ -15548,17 +14907,17 @@ class Account(Aggregate, event_sourced=True, fact_events=True):
 
 Now every time the aggregate is persisted via `repo.add()`, Protean auto-generates a fact event containing the full aggregate state. You do not raise fact events manually. They are a byproduct of persistence.
 
-## The Reporting Projector
+## The Reporting Handler
 
-A projector that consumes fact events is simpler than one that consumes delta events, because every fact event is a complete state snapshot:
+A handler that consumes fact events is simpler than one that consumes delta events, because every fact event is a complete state snapshot:
 
 ```
 # fragment
 class AccountReport(Projection):
     """A projection built entirely from fact events.
 
-    Each fact event carries the full aggregate state, so the projector
-    simply overwrites the projection record — no incremental calculations.
+    Each fact event carries the full aggregate state, so the handler
+    overwrites the projection record, with no incremental calculations.
     """
 
     account_id: AccountId = auto(identifier=True)
@@ -15571,18 +14930,14 @@ class AccountReport(Projection):
 
 ```
 # fragment
-class AccountReportHandler(
-    EventHandler,
-    part_of=Account,
-    stream_category="fidelis::account-fact",
-):
+class AccountReportHandler(EventHandler, part_of=Account):
     """Maintains the AccountReport projection from Account fact events.
 
-    Because fact events carry the complete aggregate state, the handler
-    either creates or fully replaces the projection record on every event.
+    Each fact event carries the complete aggregate state, so the handler
+    creates the record or overwrites it.
 
-    Fact events are consumed as Messages (not typed domain events) since
-    the auto-generated fact event class is created at runtime.
+    Protean generates the fact event class, so ``@handle`` names it by its
+    type string.
     """
 
     @handle("Fidelis.AccountFactEvent.v1")
@@ -15609,7 +14964,8 @@ class AccountReportHandler(
 
 Notice:
 
-- The projector subscribes to `stream_categories=["fidelis::account-fact"]`, the fact event stream rather than the regular event stream.
+- The handler is `part_of=Account`, so it reads the `fidelis::account` stream category. That category covers the account's delta events and its fact events.
+- `@handle` names the fact event by its type string, `Fidelis.AccountFactEvent.v1`, because Protean generates the event class.
 - The handler overwrites the projection with the latest state. No need to apply deltas.
 
 ## When to Use Fact Events
@@ -15628,10 +14984,10 @@ Do **not** use fact events for:
 
 - **`fact_events=True`** on the Account aggregate.
 - Auto-generated fact events containing complete aggregate state.
-- An **AccountReportProjector** consuming fact events for regulatory reporting.
+- An **AccountReportHandler** consuming fact events for regulatory reporting.
 - Understanding of when to use **delta events** vs. **fact events**.
 
-In the next chapter, an auditor asks to trace the complete chain of events triggered by a suspicious deposit.
+That completes Part III. We have evolved the system with schema changes (upcasting), performance optimization (snapshots), historical queries (temporal), external integration (subscribers and enrichers), and reporting (fact events). In Part IV, we rebuild projections, query the event store directly, and review the full architecture.
 
 ## Full Source
 
@@ -15803,8 +15159,8 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 class AccountReport(Projection):
     """A projection built entirely from fact events.
 
-    Each fact event carries the full aggregate state, so the projector
-    simply overwrites the projection record — no incremental calculations.
+    Each fact event carries the full aggregate state, so the handler
+    overwrites the projection record, with no incremental calculations.
     """
 
     account_id: AccountId = auto(identifier=True)
@@ -15815,18 +15171,14 @@ class AccountReport(Projection):
     last_updated: datetime.datetime | None = None
 
 
-class AccountReportHandler(
-    EventHandler,
-    part_of=Account,
-    stream_category="fidelis::account-fact",
-):
+class AccountReportHandler(EventHandler, part_of=Account):
     """Maintains the AccountReport projection from Account fact events.
 
-    Because fact events carry the complete aggregate state, the handler
-    either creates or fully replaces the projection record on every event.
+    Each fact event carries the complete aggregate state, so the handler
+    creates the record or overwrites it.
 
-    Fact events are consumed as Messages (not typed domain events) since
-    the auto-generated fact event class is created at runtime.
+    Protean generates the fact event class, so ``@handle`` names it by its
+    type string.
     """
 
     @handle("Fidelis.AccountFactEvent.v1")
@@ -15910,1766 +15262,20 @@ if __name__ == "__main__":
         assert last_fact.balance == 1300.00
         assert last_fact.status == "ACTIVE"
 
-        # When the server runs, AccountReportHandler processes these
-        # fact events to maintain the AccountReport projection.
+        # AccountReportHandler copied each fact event to the projection
+        report = current_domain.view_for(AccountReport).get(account_id)
+        print(f"\nReport balance: ${report.balance:.2f}, Status: {report.status}")
+        assert report.balance == 1300.00
+        assert report.status == "ACTIVE"
+
         print("\nAll checks passed!")
 ```
 
 ## Next
 
-[Chapter 16: Following the Trail with Message Tracing →](https://docs.proteanhq.com/dev/tutorials/fidelis/16-message-tracing/index.md)
+[Chapter 16: Rebuilding the World →](https://docs.proteanhq.com/dev/tutorials/fidelis/16-rebuilding-projections/index.md)
 
-# Chapter 16: Following the Trail with Message Tracing
-
-An auditor asks: "Show me every message that deposit DEP-9921 produced." The deposit was over $10,000, so the compliance handler printed an alert for it.
-
-To answer, we trace the **causal chain** from the original command through every message that followed from it.
-
-## Correlation and Causation IDs
-
-Every message in Protean carries two tracing identifiers:
-
-- **Correlation ID**: Shared by all messages in a causal chain. If you set it on the initial command, every event raised by that command, every command issued by event handlers reacting to those events, and so on, all share the same correlation ID.
-- **Causation ID**: Points to the message that directly caused this one, creating a parent-child relationship.
-
-```
-correlation_id: "audit-trail-dep-9921" (same for all)
-
-MakeDeposit (causation_id: null)
-  └── DepositMade (causation_id: the MakeDeposit message ID)
-```
-
-If a handler reacting to `DepositMade` issued a command, that command would join the chain with `DepositMade` as its cause. The `ComplianceAlertHandler` in this chapter prints an alert and writes no message, so the chain ends at `DepositMade`.
-
-## Setting the Correlation ID
-
-Set it explicitly when processing a command:
-
-```
-# fragment
-def make_large_deposit(account_id: str) -> None:
-    domain.process(
-        MakeDeposit(
-            account_id=account_id,
-            amount=15_000.00,
-            reference="DEP-9921",
-        ),
-        correlation_id="audit-trail-dep-9921",
-    )
-```
-
-If you do not set a correlation ID, Protean generates one automatically.
-
-## Tracing with the CLI
-
-Save the Full Source below as `fidelis.py` and run it. It opens an account and makes the DEP-9921 deposit with the correlation ID `audit-trail-dep-9921`:
-
-```
-$ python fidelis.py
-Account opened: d253f45c-e86f-44f8-a658-32a0e49779a9
-  [COMPLIANCE] Large deposit alert: $15000.00 into account d253f45c-e86f-44f8-a658-32a0e49779a9
-Deposit of $15,000.00 made
-
-=== Causation Tree ===
-Root: Fidelis.MakeDeposit.v1 (COMMAND)
-  Stream: fidelis::account:command-ca824de2-f790-43ee-9a3f-343f99094e54
-  -> Fidelis.DepositMade.v1 (EVENT)
-     Stream: fidelis::account-d253f45c-e86f-44f8-a658-32a0e49779a9
-
-Chain to root: ['Fidelis.MakeDeposit.v1']
-Effects: ['Fidelis.DepositMade.v1']
-
-Final balance: $20000.00
-
-All checks passed!
-```
-
-The `protean events trace` command prints the causal tree:
-
-```
-$ protean events trace audit-trail-dep-9921 --domain=fidelis
-CMD Fidelis.MakeDeposit.v1 (28ea4998-7612-4e0e-be08-ded205c2c3a7) @ 2026-12-22 03:44:36
-└── EVT Fidelis.DepositMade.v1 (fidelis::account-d253f45c-e86f-44f8-a658...) @ 2026-12-22 03:44:36
-
-Causation tree: 2 message(s) for correlation ID 'audit-trail-dep-9921'
-```
-
-For a flat, chronological view:
-
-```
-$ protean events trace audit-trail-dep-9921 --flat --domain=fidelis
-┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Position ┃ Global Pos ┃ Type                   ┃ Stream                   ┃ Time                ┃ Correlation ID ┃ Causation ID             ┃ Data Keys                ┃
-┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│        0 │          3 │ Fidelis.MakeDeposit.v1 │ fidelis::account:comman… │ 2026-12-22 03:44:36 │ audit-tr...    │                          │ amount, reference,       │
-│          │            │                        │                          │                     │                │                          │ account_id               │
-│        1 │          4 │ Fidelis.DepositMade.v1 │ fidelis::account-d253f4… │ 2026-12-22 03:44:36 │ audit-tr...    │ 28ea4998-7612-4e0e-be08… │ amount, reference,       │
-│          │            │                        │                          │                     │                │                          │ account_id               │
-└──────────┴────────────┴────────────────────────┴──────────────────────────┴─────────────────────┴────────────────┴──────────────────────────┴──────────────────────────┘
-
-Found 2 event(s) for correlation ID 'audit-trail-dep-9921'
-```
-
-## Tracing Events with Metadata
-
-Add `--trace` to event CLI commands to see correlation and causation IDs. Use the account ID your run printed:
-
-```
-$ protean events read "fidelis::account-d253f45c-e86f-44f8-a658-32a0e49779a9" --trace --domain=fidelis
-┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Position ┃ Global Pos ┃ Type                     ┃ Time                ┃ Correlation ID ┃ Causation ID                         ┃ Data Keys                             ┃
-┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│        0 │          2 │ Fidelis.AccountOpened.v1 │ 2026-12-22 03:44:36 │ 8ceeaf60...    │ f0235fcb-982d-47a1-98fd-dcf768a7e167 │ account_id, holder_name,              │
-│          │            │                          │                     │                │                                      │ account_number, opening_deposit       │
-│        1 │          4 │ Fidelis.DepositMade.v1   │ 2026-12-22 03:44:36 │ audit-tr...    │ 28ea4998-7612-4e0e-be08-ded205c2c3a7 │ amount, reference, account_id         │
-└──────────┴────────────┴──────────────────────────┴─────────────────────┴────────────────┴──────────────────────────────────────┴───────────────────────────────────────┘
-
-Showing 2 event(s) from position 0
-```
-
-The account opening has a correlation ID that Protean generated, because the `OpenAccount` command did not set one.
-
-```
-$ protean events search --type=DepositMade --trace --domain=fidelis
-┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Position ┃ Global Pos ┃ Type                   ┃ Stream                   ┃ Time                ┃ Correlation ID ┃ Causation ID             ┃ Data Keys                ┃
-┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│        1 │          4 │ Fidelis.DepositMade.v1 │ fidelis::account-d253f4… │ 2026-12-22 03:44:36 │ audit-tr...    │ 28ea4998-7612-4e0e-be08… │ amount, reference,       │
-│          │            │                        │                          │                     │                │                          │ account_id               │
-└──────────┴────────────┴────────────────────────┴──────────────────────────┴─────────────────────┴────────────────┴──────────────────────────┴──────────────────────────┘
-
-Found 1 event(s) matching type 'DepositMade'
-```
-
-## Programmatic Tracing
-
-Use the causation chain API for programmatic access:
-
-```
-# fragment
-def trace(
-    message_id: str,
-) -> tuple[list[Message], list[Message], CausationNode | None]:
-    event_store = domain.event_store
-
-    # Walk UP from a message to the root command
-    chain = event_store.trace_causation(message_id)
-
-    # Walk DOWN from a message to all its effects
-    effects = event_store.trace_effects(message_id, recursive=True)
-
-    # Build the full tree for a correlation ID
-    tree = event_store.build_causation_tree("audit-trail-dep-9921")
-
-    return chain, effects, tree
-```
-
-Each node in the tree is a [`CausationNode`](https://docs.proteanhq.com/dev/reference/api/ports/event-store/#causationnode).
-
-## Automatic Propagation
-
-Correlation IDs propagate automatically through the system:
-
-1. You set `correlation_id` on `domain.process()`
-1. The command handler runs. Events raised by the aggregate inherit the correlation ID
-1. Event handlers receive events with the correlation ID
-1. When a handler issues a new command via `domain.process()`, the correlation ID is forwarded automatically
-1. The chain continues through the entire causal flow
-
-You never need to manually pass correlation IDs between handlers.
-
-## What We Built
-
-- **Correlation IDs** that link every message in a causal chain.
-- **Causation IDs** that establish parent-child relationships.
-- **`protean events trace`** CLI for tree and flat visualization.
-- **`--trace`** flag on event CLI commands.
-- **Programmatic API** with `trace_causation()`, `trace_effects()`, and `build_causation_tree()`.
-- **Automatic propagation** through handlers and commands.
-
-Message tracing is essential for debugging, auditing, and understanding the behavior of event-driven systems. Next, we face a production incident, a handler bug that fills the dead-letter queue.
-
-## Full Source
-
-fidelis.py after chapter 16
-
-```
-"""Chapter 16: Message Tracing
-
-Demonstrates how to use correlation IDs and causation trees to trace the flow
-of commands and events through the system.  Every command processed by
-``domain.process()`` can carry an explicit ``correlation_id`` that propagates
-to all downstream events and commands in the causal chain.  The event store
-provides ``build_causation_tree(correlation_id)`` to reconstruct this chain
-programmatically.
-"""
-
-from protean import (
-    Aggregate,
-    Command,
-    CommandHandler,
-    Domain,
-    Event,
-    EventHandler,
-    apply,
-    handle,
-    invariant,
-)
-from protean.exceptions import ValidationError
-from protean.fields import auto, field
-from protean.infra import CausationNode
-from protean.utils.eventing import Message
-from protean.utils.globals import current_domain
-
-domain = Domain(name="fidelis")
-
-
-type AccountId = str
-
-
-class AccountOpened(Event, part_of="Account"):
-    account_id: AccountId
-    account_number: str
-    holder_name: str
-    opening_deposit: float
-
-
-class DepositMade(Event, part_of="Account"):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class WithdrawalMade(Event, part_of="Account"):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class Account(Aggregate, event_sourced=True):
-    account_id: AccountId = auto(identifier=True)
-    account_number: str = field(max_length=20)
-    holder_name: str = field(max_length=100)
-    balance: float = 0.0
-    status: str = field(max_length=20, default="ACTIVE")
-
-    @invariant.post
-    def balance_must_not_be_negative(self):
-        if self.balance is not None and self.balance < 0:
-            raise ValidationError(
-                {"balance": ["Insufficient funds: balance cannot be negative"]}
-            )
-
-    @classmethod
-    def open(cls, account_number: str, holder_name: str, opening_deposit: float):
-        account = cls._create_new()
-        account.raise_(
-            AccountOpened(
-                account_id=str(account.account_id),
-                account_number=account_number,
-                holder_name=holder_name,
-                opening_deposit=opening_deposit,
-            )
-        )
-        return account
-
-    def deposit(self, amount: float, reference: str | None = None) -> None:
-        if amount <= 0:
-            raise ValidationError({"amount": ["Deposit amount must be positive"]})
-        self.raise_(
-            DepositMade(
-                account_id=str(self.account_id),
-                amount=amount,
-                reference=reference,
-            )
-        )
-
-    def withdraw(self, amount: float, reference: str | None = None) -> None:
-        if amount <= 0:
-            raise ValidationError({"amount": ["Withdrawal amount must be positive"]})
-        self.raise_(
-            WithdrawalMade(
-                account_id=str(self.account_id),
-                amount=amount,
-                reference=reference,
-            )
-        )
-
-    @apply
-    def on_account_opened(self, event: AccountOpened):
-        self.account_id = event.account_id
-        self.account_number = event.account_number
-        self.holder_name = event.holder_name
-        self.balance = event.opening_deposit
-        self.status = "ACTIVE"
-
-    @apply
-    def on_deposit_made(self, event: DepositMade):
-        self.balance += event.amount
-
-    @apply
-    def on_withdrawal_made(self, event: WithdrawalMade):
-        self.balance -= event.amount
-
-
-class OpenAccount(Command, part_of=Account):
-    account_number: str
-    holder_name: str
-    opening_deposit: float
-
-
-class MakeDeposit(Command, part_of=Account):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class MakeWithdrawal(Command, part_of=Account):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class AccountCommandHandler(CommandHandler, part_of=Account):
-    @handle(OpenAccount)
-    def handle_open_account(self, command: OpenAccount):
-        account = Account.open(
-            account_number=command.account_number,
-            holder_name=command.holder_name,
-            opening_deposit=command.opening_deposit,
-        )
-        current_domain.repository_for(Account).add(account)
-        return str(account.account_id)
-
-    @handle(MakeDeposit)
-    def handle_make_deposit(self, command: MakeDeposit):
-        repo = current_domain.repository_for(Account)
-        account = repo.get(command.account_id)
-        account.deposit(command.amount, reference=command.reference)
-        repo.add(account)
-
-    @handle(MakeWithdrawal)
-    def handle_make_withdrawal(self, command: MakeWithdrawal):
-        repo = current_domain.repository_for(Account)
-        account = repo.get(command.account_id)
-        account.withdraw(command.amount, reference=command.reference)
-        repo.add(account)
-
-
-class ComplianceAlertHandler(EventHandler, part_of=Account):
-    @handle(DepositMade)
-    def on_large_deposit(self, event: DepositMade):
-        if event.amount >= 10000:
-            print(
-                f"  [COMPLIANCE] Large deposit alert: "
-                f"${event.amount:.2f} into account {event.account_id}"
-            )
-
-    @handle(WithdrawalMade)
-    def on_large_withdrawal(self, event: WithdrawalMade):
-        if event.amount >= 5000:
-            print(
-                f"  [COMPLIANCE] Large withdrawal alert: "
-                f"${event.amount:.2f} from account {event.account_id}"
-            )
-
-
-domain.config["logging"]["level"] = "WARNING"
-domain.init()
-
-
-def make_large_deposit(account_id: str) -> None:
-    domain.process(
-        MakeDeposit(
-            account_id=account_id,
-            amount=15_000.00,
-            reference="DEP-9921",
-        ),
-        correlation_id="audit-trail-dep-9921",
-    )
-
-
-def trace(
-    message_id: str,
-) -> tuple[list[Message], list[Message], CausationNode | None]:
-    event_store = domain.event_store
-
-    # Walk UP from a message to the root command
-    chain = event_store.trace_causation(message_id)
-
-    # Walk DOWN from a message to all its effects
-    effects = event_store.trace_effects(message_id, recursive=True)
-
-    # Build the full tree for a correlation ID
-    tree = event_store.build_causation_tree("audit-trail-dep-9921")
-
-    return chain, effects, tree
-
-
-if __name__ == "__main__":
-    # The demo runs its handlers inline, so it needs no server.
-    domain.config["event_processing"] = "sync"
-    domain.config["command_processing"] = "sync"
-    with domain.domain_context():
-        account_id = domain.process(
-            OpenAccount(
-                account_number="ACC-001",
-                holder_name="Alice Johnson",
-                opening_deposit=5000.00,
-            )
-        )
-        print(f"Account opened: {account_id}")
-
-        # The deposit carries the correlation ID the auditor traces
-        make_large_deposit(account_id)
-        print("Deposit of $15,000.00 made")
-
-        # Build the causation tree for the correlation ID
-        tree = domain.event_store.build_causation_tree("audit-trail-dep-9921")
-
-        if tree:
-            print("\n=== Causation Tree ===")
-            print(f"Root: {tree.message_type} ({tree.kind})")
-            print(f"  Stream: {tree.stream}")
-
-            def print_children(node, indent=1):
-                for child in node.children:
-                    prefix = "  " * indent
-                    print(f"{prefix}-> {child.message_type} ({child.kind})")
-                    print(f"{prefix}   Stream: {child.stream}")
-                    print_children(child, indent + 1)
-
-            print_children(tree)
-
-            # Walk up and down from the deposit command
-            chain, effects, _ = trace(tree.message_id)
-            print(f"\nChain to root: {[m.metadata.headers.type for m in chain]}")
-            print(f"Effects: {[m.metadata.headers.type for m in effects]}")
-
-        # Verify final balance
-        repo = current_domain.repository_for(Account)
-        account = repo.get(account_id)
-        print(f"\nFinal balance: ${account.balance:.2f}")
-
-        assert account.balance == 20000.00  # 5000 + 15000
-        print("\nAll checks passed!")
-```
-
-## Next
-
-[Chapter 17: Handling Failures with Dead Letter Queues →](https://docs.proteanhq.com/dev/tutorials/fidelis/17-dead-letter-queues/index.md)
-
-# Chapter 17: Handling Failures with Dead Letter Queues
-
-A production bug in the `ComplianceAlertHandler` makes it crash with an `AttributeError` on deposits that carry no `reference`. The handler checks `event.reference.startswith("WIRE-")`, and `reference` is `None` on those deposits. The handler exhausts its retry attempts and the messages pile up in the **dead-letter queue** (DLQ).
-
-When a handler keeps failing, Protean moves the message to a dead letter queue. Now we walk through the workflow around that: finding those messages, working out what went wrong, and getting them processed.
-
-## How DLQ Works
-
-When a `StreamSubscription` handler raises an exception:
-
-1. The subscription tries the message up to `max_retries` times in total, counting the first attempt (default: 3)
-1. It waits `retry_delay_seconds` between attempts (default: 1 second)
-1. After the last failed attempt, the message moves to the **DLQ stream**
-1. The subscription goes on to the next message
-
-A handler that sets `sequential_by` is the exception to step 4. There a failing message halts its partition, and an operator skips it or moves it to the DLQ by hand. See the "Halt on poison" guarantee in [How the consumer enforces ordering](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-consumer-enforces-ordering).
-
-The DLQ keeps the original payload, the consumer group, the retry count, and the time of the failure.
-
-## Reproducing the Failure
-
-The `ComplianceAlertHandler` in this chapter's code carries the bug:
-
-```
-# fragment
-class ComplianceAlertHandler(EventHandler, part_of=Account):
-    @handle(DepositMade)
-    def on_large_deposit(self, event: DepositMade):
-        # The bug: ``reference`` is None on a deposit made without one.
-        if event.reference.startswith("WIRE-") and event.amount >= 10000:
-            print(f"  [COMPLIANCE] Large wire: ${event.amount:.2f}")
-```
-
-Save the Full Source below as `fidelis.py`. It opens an account and makes two deposits without a reference:
-
-```
-$ python fidelis.py
-Account opened: 2a7ed6ae-4b22-4d72-a466-8727b116c1af
-Deposit of $12000.00 made
-Deposit of $15000.00 made
-```
-
-Start the server. It hands both `DepositMade` events to the `ComplianceAlertHandler`, which fails on each:
-
-```
-$ protean server --domain=fidelis
-```
-
-The server's log holds the handler's exception for each attempt:
-
-```
-  File "fidelis.py", line 168, in on_large_deposit
-    if event.reference.startswith("WIRE-") and event.amount >= 10000:
-       ^^^^^^^^^^^^^^^^^^^^^^^^^^
-AttributeError: 'NoneType' object has no attribute 'startswith'
-```
-
-After the third attempt it logs that it moved the message to the DLQ:
-
-```
-[warning  ] Message 1797911146711-0 exhausted retries (3 attempts), moving to DLQ
-```
-
-## Discovering the Problem
-
-In another terminal:
-
-```
-$ protean dlq list --domain=fidelis
-┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
-┃ DLQ ID          ┃ Subscription     ┃ Consumer Group                 ┃ Failure Reason ┃ Failed At           ┃ Retries ┃
-┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ 1797911146744-0 │ fidelis::account │ fidelis.ComplianceAlertHandler │ unknown        │ 2026-12-22 03:45:46 │       3 │
-│ 1797911146741-0 │ fidelis::account │ fidelis.ComplianceAlertHandler │ unknown        │ 2026-12-22 03:45:46 │       3 │
-└─────────────────┴──────────────────┴────────────────────────────────┴────────────────┴─────────────────────┴─────────┘
-
-2 DLQ message(s) found.
-```
-
-The Failure Reason column reads `unknown` because a stream subscription does not record the exception in the DLQ entry. The exception text is in the server's log, as shown above.
-
-You can filter by subscription:
-
-```
-$ protean dlq list --subscription=fidelis::account --domain=fidelis
-```
-
-## Inspecting a Failed Message
-
-Use a DLQ ID from your own list:
-
-```
-$ protean dlq inspect 1797911146741-0 --domain=fidelis
-DLQ ID:          1797911146741-0
-Original ID:     1797911146711-0
-Stream:          fidelis::account
-Consumer Group:  fidelis.ComplianceAlertHandler
-DLQ Stream:      fidelis::account:dlq
-Failure Reason:  unknown
-Failed At:       2026-12-22 03:45:46
-Retry Count:     3
-
-Payload:
-{
-  "data": {
-    "amount": 12000.0,
-    "reference": null,
-    "account_id": "2a7ed6ae-4b22-4d72-a466-8727b116c1af"
-  },
-  "metadata": {
-    "headers": {
-      "id": "fidelis::account-2a7ed6ae-4b22-4d72-a466-8727b116c1af-1",
-      "time": "2026-12-22T03:45:45.854155+00:00",
-      "type": "Fidelis.DepositMade.v1",
-      "stream": "fidelis::account-2a7ed6ae-4b22-4d72-a466-8727b116c1af",
-      "traceparent": null,
-      "idempotency_key": null,
-      "deadline": null
-    },
-    "envelope": {
-      "specversion": "1.0",
-      "checksum": "13b8b39a100eabcf82fec312afa249ab3eeb857e0a0f9cb4d8c6b85c7322ffbf"
-    },
-    "domain": {
-      "fqn": "__main__.DepositMade",
-      "kind": "EVENT",
-      "origin_stream": null,
-      "stream_category": "fidelis::account",
-      "version": 1,
-      "sequence_id": "1",
-      "asynchronous": true,
-      "expected_version": 0,
-      "priority": 0,
-      "correlation_id": "8e6109abecfc48c0b4bfb0078ebd7f05",
-      "causation_id": "e30c66ab-8bd4-4074-8b17-db5b96c901ba"
-    },
-    "event_store": {
-      "global_position": 4,
-      "position": 1
-    },
-    "extensions": {}
-  }
-}
-```
-
-The inspection and the server's log together diagnose the issue:
-
-- The server's log names the exception (`AttributeError`) and the line that raised it.
-- The **Consumer Group** (`fidelis.ComplianceAlertHandler`) names the handler that failed.
-- The **payload** shows the exact message: `"reference": null`.
-
-## Fixing and Replaying
-
-Fix the handler so it accepts a deposit without a reference:
-
-```
-# fragment
-if (event.reference or "").startswith("WIRE-") and event.amount >= 10000:
-    print(f"  [COMPLIANCE] Large wire: ${event.amount:.2f}")
-```
-
-Restart the server so it loads the fixed code. Then replay the messages:
-
-```
-# Replay a single message
-$ protean dlq replay 1797911146741-0 --domain=fidelis
-Replayed message '1797911146741-0' to stream 'fidelis::account'.
-
-# Replay all failed messages for a subscription
-$ protean dlq replay-all --subscription=fidelis::account --domain=fidelis
-Replay all DLQ messages for subscription 'fidelis::account'? [y/N]: y
-Replayed 1 message(s) to stream 'fidelis::account'.
-```
-
-Replaying puts the message back on the original stream. The handler (now fixed) processes it normally.
-
-## Purging Unrecoverable Messages
-
-If messages cannot be fixed (e.g., they reference deleted data), purge them instead of replaying them:
-
-```
-$ protean dlq purge --subscription=fidelis::account --domain=fidelis
-Purge all DLQ messages for subscription 'fidelis::account'? This cannot be undone. [y/N]: y
-Purged 2 message(s) from DLQ.
-```
-
-Warning
-
-`purge` permanently removes messages. Use it only when you are certain the messages are unrecoverable or no longer relevant.
-
-## Verifying Recovery
-
-```
-$ protean dlq list --domain=fidelis
-No DLQ messages found.
-```
-
-## The Fix-and-Replay Cycle
-
-This pattern will become your standard operating procedure:
-
-1. **Discover**: `protean dlq list` finds failed messages
-1. **Inspect**: `protean dlq inspect` reveals the cause
-1. **Fix**: Update handler code and redeploy
-1. **Replay**: `protean dlq replay-all` reprocesses the messages
-1. **Verify**: `protean dlq list` confirms the DLQ is empty
-
-## DLQ Configuration
-
-The DLQ is configured in `domain.toml`:
-
-```
-[server.stream_subscription]
-max_retries = 3          # Attempts in total, counting the first
-retry_delay_seconds = 1  # Fixed delay between attempts
-enable_dlq = true        # Enable dead-letter queue
-```
-
-Setting `enable_dlq = false` means failed messages are dropped after exhausting retries. This is almost never what you want in production.
-
-## What We Built
-
-- The **fix-and-replay cycle** for production incident response.
-- **`protean dlq list`**: Discover failed messages.
-- **`protean dlq inspect`**: Diagnose the root cause.
-- **`protean dlq replay`** and **`replay-all`** reprocess messages after you fix the cause.
-- **`protean dlq purge`**: Discard unrecoverable messages.
-- DLQ configuration for retries and the delay between them.
-
-Next, we set up proactive monitoring to catch problems before they fill the DLQ.
-
-## Full Source
-
-fidelis.py after chapter 17
-
-```
-"""Chapter 17: Dead Letter Queues
-
-``ComplianceAlertHandler`` fails on a deposit that has no reference. When the
-server runs it, the stream subscription retries the deposit and then moves it
-to the dead letter queue (DLQ). The ``protean dlq`` commands list, inspect,
-replay and purge the messages in the DLQ:
-
-    protean dlq list --domain=fidelis
-    protean dlq inspect <dlq-id> --domain=fidelis
-    protean dlq replay <dlq-id> --domain=fidelis
-    protean dlq purge --subscription=fidelis::account --domain=fidelis
-"""
-
-from protean import (
-    Aggregate,
-    Command,
-    CommandHandler,
-    Domain,
-    Event,
-    EventHandler,
-    apply,
-    handle,
-    invariant,
-)
-from protean.exceptions import ValidationError
-from protean.fields import auto, field
-from protean.utils.globals import current_domain
-
-domain = Domain(name="fidelis")
-
-
-type AccountId = str
-
-
-class AccountOpened(Event, part_of="Account"):
-    account_id: AccountId
-    account_number: str
-    holder_name: str
-    opening_deposit: float
-
-
-class DepositMade(Event, part_of="Account"):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class WithdrawalMade(Event, part_of="Account"):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class Account(Aggregate, event_sourced=True):
-    account_id: AccountId = auto(identifier=True)
-    account_number: str = field(max_length=20)
-    holder_name: str = field(max_length=100)
-    balance: float = 0.0
-    status: str = field(max_length=20, default="ACTIVE")
-
-    @invariant.post
-    def balance_must_not_be_negative(self):
-        if self.balance is not None and self.balance < 0:
-            raise ValidationError(
-                {"balance": ["Insufficient funds: balance cannot be negative"]}
-            )
-
-    @classmethod
-    def open(cls, account_number: str, holder_name: str, opening_deposit: float):
-        account = cls._create_new()
-        account.raise_(
-            AccountOpened(
-                account_id=str(account.account_id),
-                account_number=account_number,
-                holder_name=holder_name,
-                opening_deposit=opening_deposit,
-            )
-        )
-        return account
-
-    def deposit(self, amount: float, reference: str | None = None) -> None:
-        if amount <= 0:
-            raise ValidationError({"amount": ["Deposit amount must be positive"]})
-        self.raise_(
-            DepositMade(
-                account_id=str(self.account_id),
-                amount=amount,
-                reference=reference,
-            )
-        )
-
-    def withdraw(self, amount: float, reference: str | None = None) -> None:
-        if amount <= 0:
-            raise ValidationError({"amount": ["Withdrawal amount must be positive"]})
-        self.raise_(
-            WithdrawalMade(
-                account_id=str(self.account_id),
-                amount=amount,
-                reference=reference,
-            )
-        )
-
-    @apply
-    def on_account_opened(self, event: AccountOpened):
-        self.account_id = event.account_id
-        self.account_number = event.account_number
-        self.holder_name = event.holder_name
-        self.balance = event.opening_deposit
-        self.status = "ACTIVE"
-
-    @apply
-    def on_deposit_made(self, event: DepositMade):
-        self.balance += event.amount
-
-    @apply
-    def on_withdrawal_made(self, event: WithdrawalMade):
-        self.balance -= event.amount
-
-
-class OpenAccount(Command, part_of=Account):
-    account_number: str
-    holder_name: str
-    opening_deposit: float
-
-
-class MakeDeposit(Command, part_of=Account):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class MakeWithdrawal(Command, part_of=Account):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class AccountCommandHandler(CommandHandler, part_of=Account):
-    @handle(OpenAccount)
-    def handle_open_account(self, command: OpenAccount):
-        account = Account.open(
-            account_number=command.account_number,
-            holder_name=command.holder_name,
-            opening_deposit=command.opening_deposit,
-        )
-        current_domain.repository_for(Account).add(account)
-        return str(account.account_id)
-
-    @handle(MakeDeposit)
-    def handle_make_deposit(self, command: MakeDeposit):
-        repo = current_domain.repository_for(Account)
-        account = repo.get(command.account_id)
-        account.deposit(command.amount, reference=command.reference)
-        repo.add(account)
-
-    @handle(MakeWithdrawal)
-    def handle_make_withdrawal(self, command: MakeWithdrawal):
-        repo = current_domain.repository_for(Account)
-        account = repo.get(command.account_id)
-        account.withdraw(command.amount, reference=command.reference)
-        repo.add(account)
-
-
-class ComplianceAlertHandler(EventHandler, part_of=Account):
-    @handle(DepositMade)
-    def on_large_deposit(self, event: DepositMade):
-        # The bug: ``reference`` is None on a deposit made without one.
-        if event.reference.startswith("WIRE-") and event.amount >= 10000:
-            print(f"  [COMPLIANCE] Large wire: ${event.amount:.2f}")
-
-
-domain.config["logging"]["level"] = "WARNING"
-domain.init()
-
-
-if __name__ == "__main__":
-    with domain.domain_context():
-        # Handle the commands now, so the account exists before the deposit.
-        # The server handles the events.
-        account_id = domain.process(
-            OpenAccount(
-                account_number="ACC-7742",
-                holder_name="Alice Johnson",
-                opening_deposit=1000.00,
-            ),
-            asynchronous=False,
-        )
-        print(f"Account opened: {account_id}")
-
-        # Neither deposit carries a reference
-        for amount in (12000.00, 15000.00):
-            domain.process(
-                MakeDeposit(account_id=account_id, amount=amount),
-                asynchronous=False,
-            )
-            print(f"Deposit of ${amount:.2f} made")
-```
-
-## Next
-
-[Chapter 18: Monitoring Subscription Health →](https://docs.proteanhq.com/dev/tutorials/fidelis/18-monitoring-health/index.md)
-
-# Chapter 18: Monitoring Subscription Health
-
-After the DLQ incident, the team realizes they need **proactive monitoring**. They should know when a handler is falling behind or accumulating failures, not discover it from a customer complaint.
-
-## Checking Subscription Status
-
-Save the Full Source below as `fidelis.py` and run it. It opens an account and makes two deposits:
-
-```
-$ python fidelis.py
-Account opened: b5f28d9d-ec59-4c2c-8edb-ac0b27c953a0
-Deposit of $500.00 made
-Deposit of $12000.00 made
-```
-
-The `protean subscriptions status` command gives a dashboard of all subscriptions:
-
-```
-$ protean subscriptions status --domain=fidelis
-                                               Subscriptions: fidelis
-┏━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┓
-┃ Handler                 ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status  ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━━┩
-│ ComplianceAlertHandler  │ stream │ fidelis::account         │   - │       - │       0 │   - │         - │ unknown │
-│ AccountCommandHandler   │ stream │ fidelis::account:command │   - │       - │       0 │   - │         - │ unknown │
-│ AccountSummaryProjector │ stream │ fidelis::account         │   - │       - │       0 │   - │         - │ unknown │
-│ OutboxProcessor         │ outbox │ default → default        │   0 │       - │       0 │   - │         - │ ok      │
-└─────────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴─────────┘
-
-4 subscription(s), 1 ok, 3 unknown
-```
-
-On a fresh Redis, the stream subscriptions show `unknown` because the server has not started yet, so their consumer groups do not exist. Start the server with `protean server --domain=fidelis`, let it process the messages, and check again:
-
-```
-$ protean subscriptions status --domain=fidelis
-                                               Subscriptions: fidelis
-┏━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┓
-┃ Handler                 ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━┩
-│ ComplianceAlertHandler  │ stream │ fidelis::account         │   0 │       - │       0 │   - │         1 │ ok     │
-│ AccountCommandHandler   │ stream │ fidelis::account:command │   0 │       - │       0 │   - │         1 │ ok     │
-│ AccountSummaryProjector │ stream │ fidelis::account         │   0 │       - │       0 │   - │         1 │ ok     │
-│ OutboxProcessor         │ outbox │ default → default        │   0 │       - │       0 │   - │         - │ ok     │
-└─────────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴────────┘
-
-4 subscription(s), 4 ok
-```
-
-Key metrics:
-
-- **Lag**: How many messages the handler has not yet read. High lag means the handler is falling behind.
-- **Lag (s)**: Seconds behind the stream head. Only event-store subscriptions report it, so stream subscriptions show `-`.
-- **Pending**: Messages delivered to a consumer and not yet acknowledged.
-- **DLQ**: Number of messages in the dead-letter queue.
-- **Consumers**: Number of consumers in the handler's consumer group.
-- **Status**: `ok` when lag and pending are both 0, `lagging` when either is above 0, and `unknown` when the lag cannot be read.
-
-For machine-readable output:
-
-```
-$ protean subscriptions status --domain=fidelis --json
-```
-
-## The Observatory
-
-For real-time monitoring, launch the **Observatory**, Protean's built-in observability dashboard. It runs on FastAPI and Uvicorn, which come with the `server` extra:
-
-```
-$ pip install "protean[shell,redis,message-db,server]"
-$ protean observatory --domain=fidelis --port=9000
-INFO:     Started server process [57175]
-INFO:     Waiting for application startup.
-INFO:     Application startup complete.
-INFO:     Uvicorn running on http://127.0.0.1:9000 (Press CTRL+C to quit)
-```
-
-The Observatory provides:
-
-- **Live message traces**: A real-time stream of [trace events](https://docs.proteanhq.com/dev/reference/server/observability/#event-types).
-- **Subscription status**: The same data as the CLI, refreshed while the page is open.
-- **DLQ management**: Inspect, replay, and purge directly from the web interface.
-- **Stream health**: Queue depths per stream.
-
-The dashboard reads a REST API that you can call too. The [Observability reference](https://docs.proteanhq.com/dev/reference/server/observability/#endpoints) lists every endpoint.
-
-## Prometheus Metrics
-
-The Observatory exposes Prometheus-compatible metrics at `/metrics`. These are the lines for the `ComplianceAlertHandler` after the server has processed the deposits:
-
-```
-protean_subscription_consumer_lag{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 0
-protean_subscription_pending_messages{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 0
-protean_subscription_dlq_depth{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 0
-protean_subscription_status{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 1
-```
-
-`protean_subscription_status` is 1 when the subscription is `ok` and 0 otherwise. The [metrics reference](https://docs.proteanhq.com/dev/reference/server/observability/#prometheus-metrics-get-metrics) lists every metric.
-
-Any Prometheus-compatible tool can scrape them. Alert when the lag of a handler stays high or its dead-letter queue is not empty. The [monitoring guide](https://docs.proteanhq.com/dev/guides/server/monitoring/#monitoring-subscription-lag) has an alert rule to start from.
-
-## Trace Events
-
-The engine emits a structured trace event at each stage of message processing: when a handler starts, completes or fails, when a message is acknowledged, returned for retry or moved to the DLQ, and when the outbox publishes a message or fails to publish it. The [Observability reference](https://docs.proteanhq.com/dev/reference/server/observability/#event-types) lists every event type. The Observatory's live view and trace history read these events.
-
-## What We Built
-
-- **`protean subscriptions status`** for quick health checks.
-- The **Observatory** for real-time monitoring and DLQ management.
-- **Prometheus metrics** for production alerting.
-- Understanding of **trace events** emitted by the engine.
-
-With monitoring in place, we can detect problems early. In the next chapter, a bank acquisition triggers a large migration. We learn how to run that migration without disrupting production.
-
-## Full Source
-
-fidelis.py after chapter 18
-
-```
-"""Chapter 18: Monitoring Health
-
-The domain the monitoring commands inspect. Run the script, then:
-
-    protean subscriptions status --domain=fidelis
-    protean server --domain=fidelis
-    protean observatory --domain=fidelis
-"""
-
-import datetime
-
-from protean import (
-    Aggregate,
-    Command,
-    CommandHandler,
-    Domain,
-    Event,
-    EventHandler,
-    Projection,
-    Projector,
-    apply,
-    handle,
-    invariant,
-)
-from protean.core.projector import on
-from protean.exceptions import ValidationError
-from protean.fields import auto, field
-from protean.utils.globals import current_domain
-
-domain = Domain(name="fidelis")
-
-
-type AccountId = str
-
-
-class AccountOpened(Event, part_of="Account"):
-    account_id: AccountId
-    account_number: str
-    holder_name: str
-    opening_deposit: float
-
-
-class DepositMade(Event, part_of="Account"):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class WithdrawalMade(Event, part_of="Account"):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class Account(Aggregate, event_sourced=True):
-    account_id: AccountId = auto(identifier=True)
-    account_number: str = field(max_length=20)
-    holder_name: str = field(max_length=100)
-    balance: float = 0.0
-    status: str = field(max_length=20, default="ACTIVE")
-
-    @invariant.post
-    def balance_must_not_be_negative(self):
-        if self.balance is not None and self.balance < 0:
-            raise ValidationError(
-                {"balance": ["Insufficient funds: balance cannot be negative"]}
-            )
-
-    @classmethod
-    def open(cls, account_number: str, holder_name: str, opening_deposit: float):
-        account = cls._create_new()
-        account.raise_(
-            AccountOpened(
-                account_id=str(account.account_id),
-                account_number=account_number,
-                holder_name=holder_name,
-                opening_deposit=opening_deposit,
-            )
-        )
-        return account
-
-    def deposit(self, amount: float, reference: str | None = None) -> None:
-        if amount <= 0:
-            raise ValidationError({"amount": ["Deposit amount must be positive"]})
-        self.raise_(
-            DepositMade(
-                account_id=str(self.account_id),
-                amount=amount,
-                reference=reference,
-            )
-        )
-
-    def withdraw(self, amount: float, reference: str | None = None) -> None:
-        if amount <= 0:
-            raise ValidationError({"amount": ["Withdrawal amount must be positive"]})
-        self.raise_(
-            WithdrawalMade(
-                account_id=str(self.account_id),
-                amount=amount,
-                reference=reference,
-            )
-        )
-
-    @apply
-    def on_account_opened(self, event: AccountOpened):
-        self.account_id = event.account_id
-        self.account_number = event.account_number
-        self.holder_name = event.holder_name
-        self.balance = event.opening_deposit
-        self.status = "ACTIVE"
-
-    @apply
-    def on_deposit_made(self, event: DepositMade):
-        self.balance += event.amount
-
-    @apply
-    def on_withdrawal_made(self, event: WithdrawalMade):
-        self.balance -= event.amount
-
-
-class OpenAccount(Command, part_of=Account):
-    account_number: str
-    holder_name: str
-    opening_deposit: float
-
-
-class MakeDeposit(Command, part_of=Account):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class MakeWithdrawal(Command, part_of=Account):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class AccountCommandHandler(CommandHandler, part_of=Account):
-    @handle(OpenAccount)
-    def handle_open_account(self, command: OpenAccount):
-        account = Account.open(
-            account_number=command.account_number,
-            holder_name=command.holder_name,
-            opening_deposit=command.opening_deposit,
-        )
-        current_domain.repository_for(Account).add(account)
-        return str(account.account_id)
-
-    @handle(MakeDeposit)
-    def handle_make_deposit(self, command: MakeDeposit):
-        repo = current_domain.repository_for(Account)
-        account = repo.get(command.account_id)
-        account.deposit(command.amount, reference=command.reference)
-        repo.add(account)
-
-    @handle(MakeWithdrawal)
-    def handle_make_withdrawal(self, command: MakeWithdrawal):
-        repo = current_domain.repository_for(Account)
-        account = repo.get(command.account_id)
-        account.withdraw(command.amount, reference=command.reference)
-        repo.add(account)
-
-
-class ComplianceAlertHandler(EventHandler, part_of=Account):
-    @handle(DepositMade)
-    def on_large_deposit(self, event: DepositMade):
-        if event.amount >= 10000:
-            print(
-                f"  [COMPLIANCE] Large deposit alert: "
-                f"${event.amount:.2f} into account {event.account_id}"
-            )
-
-
-class AccountSummary(Projection):
-    account_id: AccountId = auto(identifier=True)
-    account_number: str = field(max_length=20)
-    holder_name: str = field(max_length=100)
-    balance: float = 0.0
-    transaction_count: int = 0
-    last_transaction_at: datetime.datetime | None = None
-
-
-class AccountSummaryProjector(
-    Projector,
-    projector_for=AccountSummary,
-    aggregates=[Account],
-):
-    @on(AccountOpened)
-    def on_account_opened(self, event: AccountOpened):
-        summary = AccountSummary(
-            account_id=event.account_id,
-            account_number=event.account_number,
-            holder_name=event.holder_name,
-            balance=event.opening_deposit,
-            transaction_count=1,
-            last_transaction_at=event._metadata.headers.time,
-        )
-        current_domain.repository_for(AccountSummary).add(summary)
-
-    @on(DepositMade)
-    def on_deposit_made(self, event: DepositMade):
-        repo = current_domain.repository_for(AccountSummary)
-        summary = repo.get(event.account_id)
-        summary.balance += event.amount
-        summary.transaction_count += 1
-        summary.last_transaction_at = event._metadata.headers.time
-        repo.add(summary)
-
-    @on(WithdrawalMade)
-    def on_withdrawal_made(self, event: WithdrawalMade):
-        repo = current_domain.repository_for(AccountSummary)
-        summary = repo.get(event.account_id)
-        summary.balance -= event.amount
-        summary.transaction_count += 1
-        summary.last_transaction_at = event._metadata.headers.time
-        repo.add(summary)
-
-
-domain.config["logging"]["level"] = "WARNING"
-domain.init()
-
-
-if __name__ == "__main__":
-    with domain.domain_context():
-        # Handle the commands now. The server handles the events.
-        account_id = domain.process(
-            OpenAccount(
-                account_number="ACC-7742",
-                holder_name="Alice Johnson",
-                opening_deposit=1000.00,
-            ),
-            asynchronous=False,
-        )
-        print(f"Account opened: {account_id}")
-
-        for amount in (500.00, 12000.00):
-            domain.process(
-                MakeDeposit(account_id=account_id, amount=amount),
-                asynchronous=False,
-            )
-            print(f"Deposit of ${amount:.2f} made")
-```
-
-## Next
-
-[Chapter 19: The Great Migration, Run on Priority Lanes →](https://docs.proteanhq.com/dev/tutorials/fidelis/19-priority-lanes/index.md)
-
-# Chapter 19: The Great Migration, Run on Priority Lanes
-
-Fidelis acquires another bank and must migrate 2 million historical accounts. Running the migration through the normal pipeline would starve real-time production traffic: the events from existing customers' deposits and withdrawals would queue behind millions of migration events.
-
-**Priority lanes** solve this by separating production traffic from bulk operations.
-
-## The Problem
-
-Without priority lanes, the migration floods the event stream:
-
-```
-Redis Stream (fidelis::account):
-  [migration] [migration] [migration] [deposit] [migration] [migration] ...
-```
-
-A customer's deposit waits behind thousands of migration events. Response times spike. The support team gets angry calls.
-
-## Configuring Priority Lanes
-
-Add to `domain.toml`:
-
-```
-[server.priority_lanes]
-enabled = true
-threshold = 0          # Events with priority < 0 go to backfill
-backfill_suffix = "backfill"
-```
-
-With this configuration, Protean creates **two streams** per category:
-
-- **Primary**: `fidelis::account`, production traffic
-- **Backfill**: `fidelis::account:backfill`, bulk/migration traffic
-
-The `StreamSubscription` always drains the primary stream first. Backfill events are processed only when the primary is empty.
-
-Priority lanes route the messages that a stream subscription reads. The outbox records each message's priority and publishes the message to the matching stream. The chapter's code processes commands synchronously, so only events go through the outbox. These lines before `domain.init()` set that:
-
-```
-# fragment
-# Commands run inline, so domain.process() returns after the handler.
-# Events go through the outbox to the server, which reads them by lane.
-domain.config["command_processing"] = "sync"
-```
-
-The outbox lives in the default database. An in-memory database would lose the outbox when `python fidelis.py` exits. The server would then rebuild the missing rows from the event store with the default priority, and every event would land on the primary stream. The outbox needs a database the server can read. Since chapter 8, the `[databases.default]` table in `domain.toml` sets that database to a SQLite file, `fidelis.db`, and chapter 8's `protean db setup` created the outbox table in it.
-
-## The Priority Enum
-
-```
-# fragment
-from protean.utils.processing import Priority, processing_priority
-
-# Priority.BULK     = -100
-# Priority.LOW      = -50
-# Priority.NORMAL   =  0   (default)
-# Priority.HIGH     =  50
-# Priority.CRITICAL =  100
-```
-
-Events with priority **below the threshold** (default: 0) are routed to the backfill stream. Everything else goes to the primary stream.
-
-## Running the Migration
-
-Wrap bulk operations in the `processing_priority()` context manager:
-
-```
-# fragment
-def migrate_legacy_accounts(legacy_accounts: list[dict]) -> None:
-    with processing_priority(Priority.BULK):
-        for i, legacy in enumerate(legacy_accounts):
-            domain.process(
-                OpenAccount(
-                    account_number=legacy["number"],
-                    holder_name=legacy["name"],
-                    opening_deposit=legacy["balance"],
-                )
-            )
-            if i % 10_000 == 0:
-                print(f"Migrated {i:,} accounts...")
-
-    print(f"Migration complete: {len(legacy_accounts):,} accounts queued.")
-```
-
-Every event raised by a command within the `processing_priority(Priority.BULK)` context carries the `BULK` priority, and the outbox publishes it to the backfill stream. The server reads production messages from the primary stream first.
-
-## Nested Priorities
-
-Contexts nest. The innermost wins:
-
-```
-# fragment
-def migrate_around_a_vip_deposit(vip_account_id: str) -> None:
-    with processing_priority(Priority.BULK):
-        # These go to backfill stream
-        domain.process(
-            OpenAccount(
-                account_number="MIGR-001",
-                holder_name="Ada Lovelace",
-                opening_deposit=100.0,
-            )
-        )
-
-        # But a critical real-time deposit still goes to primary
-        with processing_priority(Priority.CRITICAL):
-            domain.process(MakeDeposit(account_id=vip_account_id, amount=1_000_000))
-
-        # Back to BULK for remaining migration
-        domain.process(
-            OpenAccount(
-                account_number="MIGR-002",
-                holder_name="Alan Turing",
-                opening_deposit=250.0,
-            )
-        )
-```
-
-## Per-Command Priority
-
-You can also set priority on individual commands:
-
-```
-# fragment
-def open_migrated_account() -> str:
-    return domain.process(
-        OpenAccount(
-            account_number="MIGR-001", holder_name="Ada Lovelace", opening_deposit=100.0
-        ),
-        priority=Priority.BULK,
-    )
-```
-
-## Monitoring the Migration
-
-Save the Full Source below as `fidelis.py` and run it. It opens an account, makes one production deposit and three migration deposits:
-
-```
-$ python fidelis.py
-[NORMAL] Account opened: 6ac53a94-8297-4338-bbd8-ccebff4239be
-[NORMAL] Deposit of $1,000.00 made
-[BULK] Deposit of $100.00 made
-[BULK] Deposit of $200.00 made
-[BULK] Deposit of $150.00 made
-
-Final balance: $6450.00
-
-All checks passed!
-```
-
-Start the server with `protean server --domain=fidelis`. The `NotificationHandler` prints each deposit it receives:
-
-```
-  [NOTIFY] Deposit of $1000.00 (paycheck)
-  [NOTIFY] Deposit of $100.00 (migration-batch-001)
-  [NOTIFY] Deposit of $200.00 (migration-batch-002)
-  [NOTIFY] Deposit of $150.00 (migration-batch-003)
-```
-
-`protean subscriptions status` reports the primary streams:
-
-```
-$ protean subscriptions status --domain=fidelis
-                                              Subscriptions: fidelis
-┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┓
-┃ Handler               ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━┩
-│ NotificationHandler   │ stream │ fidelis::account         │   0 │       - │       0 │   - │         1 │ ok     │
-│ AccountCommandHandler │ stream │ fidelis::account:command │   0 │       - │       0 │   - │         1 │ ok     │
-│ OutboxProcessor       │ outbox │ default → default        │   0 │       - │       0 │   - │         - │ ok     │
-└───────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴────────┘
-
-3 subscription(s), 3 ok
-```
-
-Track the backfill stream with Redis. The `lag` field counts the migration events the handler has not yet received:
-
-```
-$ docker exec fidelis-redis redis-cli XINFO GROUPS fidelis::account:backfill
-name
-fidelis.NotificationHandler
-consumers
-1
-pending
-0
-last-delivered-id
-1797911281857-0
-entries-read
-3
-lag
-0
-```
-
-During a real migration the backfill lag falls over hours, as the server processes migration events whenever the primary stream is empty.
-
-## How the Engine Processes
-
-The `StreamSubscription` polling cycle:
-
-1. **Read from primary stream** (non-blocking)
-1. If messages found → process them, go to step 1
-1. If primary is empty → **one blocking read on both streams** (1s max)
-1. Process the primary messages from that read, then the backfill messages, and go to step 1
-
-Production traffic always takes precedence. The backfill stream is only touched when production is idle.
-
-## What We Built
-
-- **Priority lanes** with primary and backfill streams.
-- **`processing_priority(Priority.BULK)`** context manager for bulk operations.
-- **Per-command priority** with `domain.process(..., priority=...)`.
-- **Nested priority contexts** for mixed workloads.
-- Production traffic isolation during large migrations.
-
-That completes Part IV. The platform now has fact events, message tracing, DLQ management, monitoring, and priority lanes. In Part V, we learn to operate the complete system.
-
-## Full Source
-
-fidelis.py after chapter 19
-
-```
-"""Chapter 19: Priority Lanes
-
-Demonstrates how to use priority lanes to separate production traffic from
-bulk/migration operations.  When priority lanes are enabled in the server
-configuration, events tagged with low priority are routed to a separate
-"backfill" Redis Stream and processed only when the primary stream is empty.
-
-The ``processing_priority`` context manager tags all commands processed within
-its scope with the specified priority level.
-"""
-
-from protean import (
-    Aggregate,
-    Command,
-    CommandHandler,
-    Domain,
-    Event,
-    EventHandler,
-    apply,
-    handle,
-    invariant,
-)
-from protean.exceptions import ValidationError
-from protean.fields import auto, field
-from protean.utils.globals import current_domain
-
-from protean.utils.processing import Priority, processing_priority
-
-# Priority.BULK     = -100
-# Priority.LOW      = -50
-# Priority.NORMAL   =  0   (default)
-# Priority.HIGH     =  50
-# Priority.CRITICAL =  100
-
-domain = Domain(name="fidelis")
-
-
-type AccountId = str
-
-
-class AccountOpened(Event, part_of="Account"):
-    account_id: AccountId
-    account_number: str
-    holder_name: str
-    opening_deposit: float
-
-
-class DepositMade(Event, part_of="Account"):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class WithdrawalMade(Event, part_of="Account"):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class Account(Aggregate, event_sourced=True):
-    account_id: AccountId = auto(identifier=True)
-    account_number: str = field(max_length=20)
-    holder_name: str = field(max_length=100)
-    balance: float = 0.0
-    status: str = field(max_length=20, default="ACTIVE")
-
-    @invariant.post
-    def balance_must_not_be_negative(self):
-        if self.balance is not None and self.balance < 0:
-            raise ValidationError(
-                {"balance": ["Insufficient funds: balance cannot be negative"]}
-            )
-
-    @classmethod
-    def open(cls, account_number: str, holder_name: str, opening_deposit: float):
-        account = cls._create_new()
-        account.raise_(
-            AccountOpened(
-                account_id=str(account.account_id),
-                account_number=account_number,
-                holder_name=holder_name,
-                opening_deposit=opening_deposit,
-            )
-        )
-        return account
-
-    def deposit(self, amount: float, reference: str | None = None) -> None:
-        if amount <= 0:
-            raise ValidationError({"amount": ["Deposit amount must be positive"]})
-        self.raise_(
-            DepositMade(
-                account_id=str(self.account_id),
-                amount=amount,
-                reference=reference,
-            )
-        )
-
-    def withdraw(self, amount: float, reference: str | None = None) -> None:
-        if amount <= 0:
-            raise ValidationError({"amount": ["Withdrawal amount must be positive"]})
-        self.raise_(
-            WithdrawalMade(
-                account_id=str(self.account_id),
-                amount=amount,
-                reference=reference,
-            )
-        )
-
-    @apply
-    def on_account_opened(self, event: AccountOpened):
-        self.account_id = event.account_id
-        self.account_number = event.account_number
-        self.holder_name = event.holder_name
-        self.balance = event.opening_deposit
-        self.status = "ACTIVE"
-
-    @apply
-    def on_deposit_made(self, event: DepositMade):
-        self.balance += event.amount
-
-    @apply
-    def on_withdrawal_made(self, event: WithdrawalMade):
-        self.balance -= event.amount
-
-
-class OpenAccount(Command, part_of=Account):
-    account_number: str
-    holder_name: str
-    opening_deposit: float
-
-
-class MakeDeposit(Command, part_of=Account):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class MakeWithdrawal(Command, part_of=Account):
-    account_id: AccountId
-    amount: float
-    reference: str | None = None
-
-
-class AccountCommandHandler(CommandHandler, part_of=Account):
-    @handle(OpenAccount)
-    def handle_open_account(self, command: OpenAccount):
-        account = Account.open(
-            account_number=command.account_number,
-            holder_name=command.holder_name,
-            opening_deposit=command.opening_deposit,
-        )
-        current_domain.repository_for(Account).add(account)
-        return str(account.account_id)
-
-    @handle(MakeDeposit)
-    def handle_make_deposit(self, command: MakeDeposit):
-        repo = current_domain.repository_for(Account)
-        account = repo.get(command.account_id)
-        account.deposit(command.amount, reference=command.reference)
-        repo.add(account)
-
-    @handle(MakeWithdrawal)
-    def handle_make_withdrawal(self, command: MakeWithdrawal):
-        repo = current_domain.repository_for(Account)
-        account = repo.get(command.account_id)
-        account.withdraw(command.amount, reference=command.reference)
-        repo.add(account)
-
-
-class NotificationHandler(EventHandler, part_of=Account):
-    @handle(DepositMade)
-    def on_deposit_made(self, event: DepositMade):
-        print(f"  [NOTIFY] Deposit of ${event.amount:.2f} ({event.reference})")
-
-
-# Commands run inline, so domain.process() returns after the handler.
-# Events go through the outbox to the server, which reads them by lane.
-domain.config["command_processing"] = "sync"
-domain.config["logging"]["level"] = "WARNING"
-domain.init()
-
-
-def migrate_legacy_accounts(legacy_accounts: list[dict]) -> None:
-    with processing_priority(Priority.BULK):
-        for i, legacy in enumerate(legacy_accounts):
-            domain.process(
-                OpenAccount(
-                    account_number=legacy["number"],
-                    holder_name=legacy["name"],
-                    opening_deposit=legacy["balance"],
-                )
-            )
-            if i % 10_000 == 0:
-                print(f"Migrated {i:,} accounts...")
-
-    print(f"Migration complete: {len(legacy_accounts):,} accounts queued.")
-
-
-def migrate_around_a_vip_deposit(vip_account_id: str) -> None:
-    with processing_priority(Priority.BULK):
-        # These go to backfill stream
-        domain.process(
-            OpenAccount(
-                account_number="MIGR-001",
-                holder_name="Ada Lovelace",
-                opening_deposit=100.0,
-            )
-        )
-
-        # But a critical real-time deposit still goes to primary
-        with processing_priority(Priority.CRITICAL):
-            domain.process(MakeDeposit(account_id=vip_account_id, amount=1_000_000))
-
-        # Back to BULK for remaining migration
-        domain.process(
-            OpenAccount(
-                account_number="MIGR-002",
-                holder_name="Alan Turing",
-                opening_deposit=250.0,
-            )
-        )
-
-
-def open_migrated_account() -> str:
-    return domain.process(
-        OpenAccount(
-            account_number="MIGR-001", holder_name="Ada Lovelace", opening_deposit=100.0
-        ),
-        priority=Priority.BULK,
-    )
-
-
-if __name__ == "__main__":
-    with domain.domain_context():
-        # Normal production traffic — uses default NORMAL priority
-        account_id = domain.process(
-            OpenAccount(
-                account_number="ACC-001",
-                holder_name="Alice Johnson",
-                opening_deposit=5000.00,
-            )
-        )
-        print(f"[NORMAL] Account opened: {account_id}")
-
-        domain.process(
-            MakeDeposit(
-                account_id=account_id,
-                amount=1000.00,
-                reference="paycheck",
-            )
-        )
-        print("[NORMAL] Deposit of $1,000.00 made")
-
-        # Bulk migration — uses BULK priority so events are routed to the
-        # backfill lane and processed only when the primary lane is empty
-        migration_deposits = [
-            {"amount": 100.00, "reference": "migration-batch-001"},
-            {"amount": 200.00, "reference": "migration-batch-002"},
-            {"amount": 150.00, "reference": "migration-batch-003"},
-        ]
-
-        with processing_priority(Priority.BULK):
-            for item in migration_deposits:
-                domain.process(
-                    MakeDeposit(
-                        account_id=account_id,
-                        amount=item["amount"],
-                        reference=item["reference"],
-                    )
-                )
-                print(f"[BULK] Deposit of ${item['amount']:.2f} made")
-
-        # Verify final balance
-        repo = current_domain.repository_for(Account)
-        account = repo.get(account_id)
-        print(f"\nFinal balance: ${account.balance:.2f}")
-
-        # 5000 + 1000 + 100 + 200 + 150 = 6450
-        assert account.balance == 6450.00
-        print("\nAll checks passed!")
-```
-
-## Next
-
-[Chapter 20: Rebuilding the World →](https://docs.proteanhq.com/dev/tutorials/fidelis/20-rebuilding-projections/index.md)
-
-# Chapter 20: Rebuilding the World
+# Chapter 16: Rebuilding the World
 
 The finance team changes their regulatory reporting requirements. The `AccountSummary` projection needs new fields and different aggregation logic. Rather than writing a complex data migration, we **rebuild the projection from scratch**: truncate the existing data, replay all events through the updated projector, and the new projection materializes automatically.
 
@@ -17797,10 +15403,10 @@ This is a fundamental advantage of Event Sourcing: the event store is the source
 
 ## Full Source
 
-fidelis.py after chapter 20
+fidelis.py after chapter 16
 
 ```
-"""Chapter 20: Rebuilding Projections
+"""Chapter 16: Rebuilding Projections
 
 Demonstrates how to rebuild a projection by replaying events from the event
 store through its projectors.  The ``domain.rebuild_projection()`` method
@@ -18095,9 +15701,9 @@ if __name__ == "__main__":
 
 ## Next
 
-[Chapter 21: The Event Store as a Database →](https://docs.proteanhq.com/dev/tutorials/fidelis/21-event-store-database/index.md)
+[Chapter 17: The Event Store as a Database →](https://docs.proteanhq.com/dev/tutorials/fidelis/17-event-store-database/index.md)
 
-# Chapter 21: The Event Store as a Database
+# Chapter 17: The Event Store as a Database
 
 We have been working with events through aggregates, projections, and handlers for the entire tutorial. But we have never looked at the event store directly. Now we explore it as a database, reading raw events, viewing statistics, searching by type, and understanding the stream naming conventions.
 
@@ -18327,10 +15933,10 @@ The event store is not just an implementation detail. It is a database of facts 
 
 ## Full Source
 
-fidelis.py after chapter 21
+fidelis.py after chapter 17
 
 ```
-"""Chapter 21: Event Store as a Database
+"""Chapter 17: Event Store as a Database
 
 The script opens two accounts. Then inspect the event store with:
 
@@ -18516,9 +16122,9 @@ if __name__ == "__main__":
 
 ## Next
 
-[Chapter 22: The Full Picture →](https://docs.proteanhq.com/dev/tutorials/fidelis/22-the-full-picture/index.md)
+[Chapter 18: The Full Picture →](https://docs.proteanhq.com/dev/tutorials/fidelis/18-the-full-picture/index.md)
 
-# Chapter 22: The Full Picture
+# Chapter 18: The Full Picture
 
 We have built a complete digital banking platform from the ground up. In this final chapter, we step back and survey the full architecture, add a multi-aggregate projection, present the complete production configuration, and review every tool at our disposal.
 
@@ -18715,7 +16321,7 @@ This configuration uses:
        └────────────────────────┘
 ```
 
-## What We Built Across 22 Chapters
+## What We Built Across 18 Chapters
 
 ### Domain Modeling (Part I)
 
@@ -18740,16 +16346,9 @@ This configuration uses:
 - Temporal queries for historical state reconstruction
 - Subscribers as anti-corruption layers
 - Message enrichment for cross-cutting metadata
-
-### Production Operations (Part IV)
-
 - Fact events for reporting pipelines
-- Correlation and causation tracing for auditing
-- Dead-letter queue management for failure recovery
-- Observatory and Prometheus for monitoring
-- Priority lanes for migration isolation
 
-### Mastery (Part V)
+### Mastery (Part IV)
 
 - Projection rebuilding from event history
 - Event store exploration and querying
@@ -18757,6 +16356,17 @@ This configuration uses:
 - Complete production configuration
 
 ## Continue Learning
+
+### Operating the system
+
+These how-to guides cover the work after the application runs on the server:
+
+- **[Message tracing](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md)**: Follow a command through every message it caused
+- **[Dead-letter queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)**: Find, fix, and replay the messages a handler could not process
+- **[Monitoring](https://docs.proteanhq.com/dev/guides/server/monitoring/index.md)**: Watch subscription lag, dead-letter queues, and projections
+- **[Priority lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md)**: Run a bulk import without delaying production traffic
+
+### Going further
 
 - **[Guides](https://docs.proteanhq.com/dev/guides/compose-a-domain/index.md)**: Each concept in detail
 - **[Architecture](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md)**: event sourcing theory and internals
@@ -18767,15 +16377,14 @@ This configuration uses:
 
 ## Full Source
 
-fidelis.py after chapter 22
+fidelis.py after chapter 18
 
 ```
-"""Chapter 22: The Full Picture
+"""Chapter 18: The Full Picture
 
-Brings together every concept from the Fidelis ES tutorial into a single,
-complete domain: event-sourced aggregates, fact events, projections,
-projectors, command handlers, event handlers, process managers, and a
-production-ready configuration.
+Combines event-sourced aggregates, fact events, command handlers, event
+handlers, projections, projectors and a process manager in one domain. The
+activity feed projection reads events from both aggregates.
 """
 
 import datetime
@@ -19243,8 +16852,7 @@ class AccountSummaryProjector(
 # AccountReport Projection (from fact events)
 # ---------------------------------------------------------------------------
 class AccountReport(Projection):
-    """A projection built from fact events -- always reflects the latest
-    aggregate state without incremental calculations."""
+    """The account's state, copied from its latest handled fact event."""
 
     account_id: AccountId = auto(identifier=True)
     account_number: str = field(max_length=20)
@@ -19254,15 +16862,11 @@ class AccountReport(Projection):
     last_updated: datetime.datetime | None = None
 
 
-class AccountReportHandler(
-    EventHandler,
-    part_of=Account,
-    stream_category="fidelis::account-fact",
-):
+class AccountReportHandler(EventHandler, part_of=Account):
     """Maintains the AccountReport projection from Account fact events.
 
-    Fact events carry the complete aggregate state, so the handler
-    either creates or fully replaces the projection record on every event.
+    Each fact event carries the complete aggregate state, so the handler
+    creates the record or overwrites it, with no incremental calculations.
     """
 
     @handle("Fidelis.AccountFactEvent.v1")
@@ -47775,6 +45379,19 @@ protean events trace "ext-123" --flat --domain=myapp
 
 [`protean events`](https://docs.proteanhq.com/dev/reference/cli/data/events/index.md) describes the command's options and output, and the `--trace` flag that adds both IDs to `protean events read` and `protean events search`.
 
+When an aggregate has `fact_events=True`, the tree shows its [fact event](https://docs.proteanhq.com/dev/guides/domain-definition/events/#fact-events) beside the domain event, under the same command.
+
+### Find where a chain stopped
+
+A customer placed an order, and the order was never confirmed. Print the tree for the correlation ID of the order, and compare it with the full chain:
+
+1. Find the `PlaceOrder` command. If it is missing, the domain stored no command with this correlation ID.
+1. Find the `OrderPlaced` event under `PlaceOrder`. If it is missing, check the command handler of `PlaceOrder`.
+1. Find the `ConfirmOrder` command under `OrderPlaced`. If it is missing, check the event handler of `OrderPlaced`.
+1. Find the `OrderConfirmed` event under `ConfirmOrder`. If it is missing, check the command handler of `ConfirmOrder`.
+
+The tree is the same when a handler failed, when it did not run, and when it ran and created no message. For example, a handler that only sends an email leaves no node. To tell the cases apart, look for the handler's error. When the server ran the handler, the error is in the server log. When the handler ran synchronously, the caller of `domain.process()` got the exception.
+
 ______________________________________________________________________
 
 ## Service boundary handling
@@ -48229,7 +45846,7 @@ Event Sourcing changes how an aggregate stores its state. An event-sourced aggre
 
 Hands-On Tutorial
 
-For a practical, project-based introduction, see the **[Event Sourcing Tutorial](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md)**: a 22-chapter guide that builds a complete banking platform from scratch and covers every Event Sourcing capability in Protean.
+For a practical, project-based introduction, see the **[Event Sourcing Tutorial](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md)**: a 18-chapter guide that builds a complete banking platform from scratch and covers every Event Sourcing capability in Protean.
 
 ## Overview
 
@@ -48705,8 +46322,8 @@ ______________________________________________________________________
 
 **The tutorials build complete applications.** If you want to see each approach in a complete application context:
 
-- [CQRS Tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md): 22 chapters building a bookshelf app with commands, command handlers and projections
-- [Event Sourcing Tutorial](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md): 22 chapters building a banking app with full event sourcing
+- [CQRS Tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md): 18 chapters building a bookshelf app with commands, command handlers and projections
+- [Event Sourcing Tutorial](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md): 18 chapters building a banking app with full event sourcing
 
 # Run the Server
 
@@ -50273,6 +47890,14 @@ if __name__ == "__main__":
     observatory.run(port=9000)
 ```
 
+Or start it from the command line:
+
+```
+protean observatory --domain=my_app --port=9000
+```
+
+The [`protean observatory` reference](https://docs.proteanhq.com/dev/reference/cli/runtime/observatory/index.md) lists every option.
+
 The [endpoint reference](https://docs.proteanhq.com/dev/reference/server/observability/#endpoints) lists every page, API route and stream, with their parameters. The Observatory has no authentication, so read [Security](https://docs.proteanhq.com/dev/reference/cli/runtime/observatory/#security) before you reach it from another machine.
 
 ## Key metrics
@@ -50293,6 +47918,8 @@ Or query the Observatory's REST API:
 curl http://localhost:9000/api/subscriptions
 ```
 
+When the `default` broker is Redis, a stream subscription can read `unknown` before the server has created its consumer group. Start the server once before you treat `unknown` as a fault. With any other `default` broker, a stream subscription always reads `unknown`.
+
 For Prometheus alerting, use `protean_subscription_consumer_lag` to detect handlers that are falling behind:
 
 ```
@@ -50310,6 +47937,30 @@ groups:
 ```
 
 See [`protean subscriptions`](https://docs.proteanhq.com/dev/reference/cli/runtime/subscriptions/index.md) for full CLI documentation.
+
+## Monitoring dead-letter queues
+
+Alert when a dead-letter queue holds a message:
+
+```
+# prometheus alert rule
+groups:
+  - name: protean
+    rules:
+      - alert: DeadLetterQueueNotEmpty
+        expr: protean_subscription_dlq_depth{type!="outbox"} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Stream {{ $labels.stream }} has dead-lettered messages"
+```
+
+The expression leaves out the `OutboxProcessor` rows. Their count is the number of outbox messages with the status `failed` or `abandoned`, which are in no dead-letter queue.
+
+For a stream subscription, Protean counts the messages per stream. Every handler on the stream shows the same count, so one failed message can raise several alerts. To find the handler that failed, pass the DLQ ID to [`protean dlq inspect`](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#inspect-a-failure) and read the `Consumer Group` line. It names the handler class. All command handlers of a stream category share one group, `protean.server.engine.Commands:<category>`. For a failed command, read the command type in the payload.
+
+For an event-store subscription, the count is the number of positions that used up their retries. List them with [`protean eventstore dlq list`](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#fix-and-replay-an-event-store-position).
 
 ## Monitoring projection staleness
 
@@ -51462,6 +49113,16 @@ backfill_suffix = "backfill"
 
 The command handlers run in the calling process (`command_processing = "sync"`), and the lanes route the events they raise. With `command_processing = "async"`, the engine reads the commands from the broker, and the lanes route the commands too.
 
+The outbox needs a database that outlives the script. The script writes each event and its priority to the outbox, and the Engine publishes the event from another process. An asynchronous command also goes through the outbox when its stream category uses a stream subscription. An in-memory database loses the outbox when the script exits:
+
+- **Events of a state-based aggregate**: The Engine never publishes them.
+- **Asynchronous commands in the outbox**: The Engine never receives them.
+- **Events of an event-sourced aggregate**: The Engine [rebuilds the missing outbox rows](https://docs.proteanhq.com/dev/guides/server/outbox/#recover-from-a-crash-reconciliation) once, at startup, when the event store outlives the script. A rebuilt row has priority `0`, so with `threshold = 0` the event goes to the primary stream. An event that was already published can be published again.
+
+The startup scan reads the newest 1,000 messages of the event store, and stored commands count toward that limit. It covers only aggregates on the `default` provider. For a larger batch or another provider, move the outbox to a durable database. Then run [`protean outbox reconcile`](https://docs.proteanhq.com/dev/reference/cli/data/outbox/#protean-outbox-reconcile) with a `--limit` that covers the batch. Name another provider with `--provider`. Run it before the batch is older than the shorter of `published_retention_hours` and `abandoned_retention_hours` in [`[outbox.cleanup]`](https://docs.proteanhq.com/dev/reference/configuration/#outbox). The startup scan and the command both skip older events, whatever the `--limit`.
+
+[Create the outbox table](https://docs.proteanhq.com/dev/guides/server/outbox/#create-the-outbox-table) in the durable database before you run a batch.
+
 If you use environment overlays, you can enable lanes only in production:
 
 ```
@@ -51564,6 +49225,8 @@ redis-cli XINFO GROUPS crm::customer:backfill
 
 `lag` (Redis 7 and later) is the number of entries the group has not read yet. `pending` is the number it has read but not acknowledged. When both are `0` for every group on the backfill stream, every event published to it has been handled. `XLEN` does not tell you this: it counts every entry still stored in the stream, read or not.
 
+[`protean subscriptions status`](https://docs.proteanhq.com/dev/reference/cli/runtime/subscriptions/index.md) shows the lag of each handler on the primary stream only. The lag in its `OutboxProcessor` row counts the outbox messages with the status `pending` or `processing`.
+
 Zero lag does not mean the batch succeeded. Outbox records may still be waiting to be published (see below). When a handler fails, the subscription retries the message up to its retry limit. When the last retry fails, the subscription moves the message to the dead-letter stream (`crm::customer:backfill:dlq`) and then acknowledges it. Treat the batch as done only when the outbox has no unpublished records and the dead-letter stream holds no batch events.
 
 ### Check Outbox Records
@@ -51588,6 +49251,14 @@ ______________________________________________________________________
 1. Verify `domain.toml` has `[server.priority_lanes] enabled = true`.
 1. Verify the Engine was restarted after the config change.
 1. Verify the script wraps calls in `with processing_priority(Priority.LOW):`.
+1. Verify that the outbox is in a database that outlives the script. After an in-memory outbox is lost, an event that the Engine rebuilds for an event-sourced aggregate goes to the primary stream. [Enable Priority Lanes](#enable-priority-lanes) lists which events it rebuilds.
+
+### Events reach neither stream
+
+1. Verify the Engine is running: `protean server --domain=src/my_domain`.
+1. Verify that the outbox is in a database that outlives the script. After an in-memory outbox is lost, the events of a state-based aggregate are never published.
+1. For an event-sourced aggregate, move the outbox to a durable database and restart the Engine. The Engine looks for missing outbox rows only at startup.
+1. If events are still missing, run `protean outbox reconcile` with a higher `--limit`. The command reads the event store, so it cannot recover events from an event store that was lost too. It also skips events older than the shorter of `published_retention_hours` and `abandoned_retention_hours`, and a higher `--limit` does not change that.
 
 ### Backfill stream grows but never drains
 
@@ -111735,7 +109406,7 @@ Monitor subscription lag and health for all handlers in a Protean domain.
 
 ### `protean subscriptions status`
 
-Display a table showing each subscription's lag in messages, lag in seconds, pending count, DLQ depth, active consumer count, and overall health status.
+Display a table showing each subscription's lag in messages, lag in seconds, pending count, DLQ depth, consumer count, and overall health status.
 
 ```
 protean subscriptions status --domain=my_app
@@ -111756,6 +109427,8 @@ protean subscriptions status --domain=my_app
 ```
 
 `Lag (s)` is how far behind the subscription is in wall-clock seconds: `0.0` when caught up, the time since the last processed position when lagging. Only event-store subscriptions track it today, so every other type shows `-`. A `-` means the seconds are unavailable, which is not the same as `0.0` (caught up).
+
+`Consumers` is the number of consumers in the handler's consumer group. Redis can keep a consumer from an earlier server run, so the count can grow when the server restarts.
 
 ### Options
 

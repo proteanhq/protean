@@ -6,7 +6,7 @@ Event Sourcing changes how an aggregate stores its state. An event-sourced aggre
 
 Hands-On Tutorial
 
-For a practical, project-based introduction, see the **[Event Sourcing Tutorial](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md)**: a 22-chapter guide that builds a complete banking platform from scratch and covers every Event Sourcing capability in Protean.
+For a practical, project-based introduction, see the **[Event Sourcing Tutorial](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md)**: a 18-chapter guide that builds a complete banking platform from scratch and covers every Event Sourcing capability in Protean.
 
 ## Overview
 

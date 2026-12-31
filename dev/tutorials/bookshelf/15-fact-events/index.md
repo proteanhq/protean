@@ -194,7 +194,7 @@ Every time a book is added or updated, a fact event with the complete current st
 - A **`BookReportHandler`** consuming fact events from the event store.
 - Understanding of delta vs. fact events and when to use each.
 
-That completes Part III. The bookstore now runs asynchronously, validates inventory before shipping, integrates with external suppliers, and feeds a marketing dashboard. In the next chapter, we will enter production operations, starting with message tracing.
+That completes Part III. The bookstore now runs asynchronously, validates inventory before shipping, integrates with external suppliers, and feeds a marketing dashboard. In the next chapter, we will coordinate order fulfillment across several aggregates with a process manager.
 
 ## Full Source
 
@@ -378,4 +378,4 @@ if __name__ == "__main__":
 
 ## Next
 
-[Chapter 16: Following the Trail with Message Tracing →](https://docs.proteanhq.com/dev/tutorials/bookshelf/16-message-tracing/index.md)
+[Chapter 16: Orchestrating Multi-Step Workflows with Process Managers →](https://docs.proteanhq.com/dev/tutorials/bookshelf/16-process-managers/index.md)

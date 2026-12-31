@@ -164,7 +164,7 @@ Events can be delivered more than once, so the command handler checks `reserved_
 
 The stock check and the reservation happen in two transactions. The service checks the stock it read. The reservation runs later, in its own transaction, and can still fail: another order can take the last copies in between. `Inventory.reserve()` checks the stock again and raises `ValidationError`, so the stock never goes below zero. The order, though, is already saved as `CONFIRMED`, and no stock is reserved for it. With the `"sync"` settings below, `domain.process(ConfirmOrder(...))` then raises `TransactionError`. With asynchronous processing, the reservation fails in the server instead.
 
-A real store has to handle that failure. A common way is a compensating step: Inventory's command handler catches the error and raises an event such as `ReservationFailed`. A handler then reacts to that event by cancelling the order. Chapter 20 builds this kind of compensation with a process manager for a failed shipment. It does not build compensation for a failed reservation, but it describes how to add one.
+A real store has to handle that failure. A common way is a compensating step: Inventory's command handler catches the error and raises an event such as `ReservationFailed`. A handler then reacts to that event by cancelling the order. Chapter 16 builds this kind of compensation with a process manager for a failed shipment. It does not build compensation for a failed reservation, but it describes how to add one.
 
 This chapter's domain sets `command_processing` and `event_processing` to `"sync"`, so the whole chain runs before `domain.process()` returns. With asynchronous processing, the reservation runs shortly after, in the server.
 

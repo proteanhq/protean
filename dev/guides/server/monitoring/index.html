@@ -3344,6 +3344,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#monitoring-dead-letter-queues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Monitoring dead-letter queues
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#monitoring-projection-staleness" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4782,6 +4793,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#monitoring-dead-letter-queues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Monitoring dead-letter queues
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#monitoring-projection-staleness" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4890,6 +4912,11 @@ SSE stream, and Prometheus metrics endpoint:</p>
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
     <span class="n">observatory</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">port</span><span class="o">=</span><span class="mi">9000</span><span class="p">)</span>
 </code></pre></div>
+<p>Or start it from the command line:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>observatory<span class="w"> </span>--domain<span class="o">=</span>my_app<span class="w"> </span>--port<span class="o">=</span><span class="m">9000</span>
+</code></pre></div>
+<p>The <a href="../../../reference/cli/runtime/observatory/"><code>protean observatory</code> reference</a>
+lists every option.</p>
 <p>The <a href="../../../reference/server/observability/#endpoints">endpoint reference</a>
 lists every page, API route and stream, with their parameters. The Observatory
 has no authentication, so read
@@ -4907,6 +4934,10 @@ Observatory:</p>
 <p>Or query the Observatory's REST API:</p>
 <div class="highlight"><pre><span></span><code>curl<span class="w"> </span>http://localhost:9000/api/subscriptions
 </code></pre></div>
+<p>When the <code>default</code> broker is Redis, a stream subscription can read <code>unknown</code>
+before the server has created its consumer group. Start the server once before
+you treat <code>unknown</code> as a fault. With any other <code>default</code> broker, a stream
+subscription always reads <code>unknown</code>.</p>
 <p>For Prometheus alerting, use <code>protean_subscription_consumer_lag</code> to detect handlers
 that are falling behind:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># prometheus alert rule</span>
@@ -4923,6 +4954,33 @@ that are falling behind:</p>
 </code></pre></div>
 <p>See <a href="../../../reference/cli/runtime/subscriptions/"><code>protean subscriptions</code></a>
 for full CLI documentation.</p>
+<h2 id="monitoring-dead-letter-queues">Monitoring dead-letter queues</h2>
+<p>Alert when a dead-letter queue holds a message:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># prometheus alert rule</span>
+<span class="nt">groups</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">protean</span>
+<span class="w">    </span><span class="nt">rules</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">alert</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">DeadLetterQueueNotEmpty</span>
+<span class="w">        </span><span class="nt">expr</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">protean_subscription_dlq_depth{type!="outbox"} &gt; 0</span>
+<span class="w">        </span><span class="nt">for</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5m</span>
+<span class="w">        </span><span class="nt">labels</span><span class="p">:</span>
+<span class="w">          </span><span class="nt">severity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">warning</span>
+<span class="w">        </span><span class="nt">annotations</span><span class="p">:</span>
+<span class="w">          </span><span class="nt">summary</span><span class="p">:</span><span class="w"> </span><span class="s">"Stream</span><span class="nv"> </span><span class="s">{{</span><span class="nv"> </span><span class="s">$labels.stream</span><span class="nv"> </span><span class="s">}}</span><span class="nv"> </span><span class="s">has</span><span class="nv"> </span><span class="s">dead-lettered</span><span class="nv"> </span><span class="s">messages"</span>
+</code></pre></div>
+<p>The expression leaves out the <code>OutboxProcessor</code> rows. Their count is the number
+of outbox messages with the status <code>failed</code> or <code>abandoned</code>, which are in no
+dead-letter queue.</p>
+<p>For a stream subscription, Protean counts the messages per stream. Every
+handler on the stream shows the same count, so one failed message can raise
+several alerts. To find the handler that failed, pass the DLQ ID to
+<a href="../dead-letter-queues/#inspect-a-failure"><code>protean dlq inspect</code></a> and read the
+<code>Consumer Group</code> line. It names the handler class. All command handlers of a
+stream category share one group, <code>protean.server.engine.Commands:&lt;category&gt;</code>.
+For a failed command, read the command type in the payload.</p>
+<p>For an event-store subscription, the count is the number of positions that used
+up their retries. List them with
+<a href="../dead-letter-queues/#fix-and-replay-an-event-store-position"><code>protean eventstore dlq list</code></a>.</p>
 <h2 id="monitoring-projection-staleness">Monitoring projection staleness</h2>
 <p>Check whether read models are keeping up with their events, either from the CLI:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>projection<span class="w"> </span>status<span class="w"> </span>--domain<span class="o">=</span>my_app

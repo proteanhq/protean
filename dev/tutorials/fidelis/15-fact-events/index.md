@@ -32,17 +32,17 @@ class Account(Aggregate, event_sourced=True, fact_events=True):
 
 Now every time the aggregate is persisted via `repo.add()`, Protean auto-generates a fact event containing the full aggregate state. You do not raise fact events manually. They are a byproduct of persistence.
 
-## The Reporting Projector
+## The Reporting Handler
 
-A projector that consumes fact events is simpler than one that consumes delta events, because every fact event is a complete state snapshot:
+A handler that consumes fact events is simpler than one that consumes delta events, because every fact event is a complete state snapshot:
 
 ```
 # fragment
 class AccountReport(Projection):
     """A projection built entirely from fact events.
 
-    Each fact event carries the full aggregate state, so the projector
-    simply overwrites the projection record — no incremental calculations.
+    Each fact event carries the full aggregate state, so the handler
+    overwrites the projection record, with no incremental calculations.
     """
 
     account_id: AccountId = auto(identifier=True)
@@ -55,18 +55,14 @@ class AccountReport(Projection):
 
 ```
 # fragment
-class AccountReportHandler(
-    EventHandler,
-    part_of=Account,
-    stream_category="fidelis::account-fact",
-):
+class AccountReportHandler(EventHandler, part_of=Account):
     """Maintains the AccountReport projection from Account fact events.
 
-    Because fact events carry the complete aggregate state, the handler
-    either creates or fully replaces the projection record on every event.
+    Each fact event carries the complete aggregate state, so the handler
+    creates the record or overwrites it.
 
-    Fact events are consumed as Messages (not typed domain events) since
-    the auto-generated fact event class is created at runtime.
+    Protean generates the fact event class, so ``@handle`` names it by its
+    type string.
     """
 
     @handle("Fidelis.AccountFactEvent.v1")
@@ -93,7 +89,8 @@ class AccountReportHandler(
 
 Notice:
 
-- The projector subscribes to `stream_categories=["fidelis::account-fact"]`, the fact event stream rather than the regular event stream.
+- The handler is `part_of=Account`, so it reads the `fidelis::account` stream category. That category covers the account's delta events and its fact events.
+- `@handle` names the fact event by its type string, `Fidelis.AccountFactEvent.v1`, because Protean generates the event class.
 - The handler overwrites the projection with the latest state. No need to apply deltas.
 
 ## When to Use Fact Events
@@ -112,10 +109,10 @@ Do **not** use fact events for:
 
 - **`fact_events=True`** on the Account aggregate.
 - Auto-generated fact events containing complete aggregate state.
-- An **AccountReportProjector** consuming fact events for regulatory reporting.
+- An **AccountReportHandler** consuming fact events for regulatory reporting.
 - Understanding of when to use **delta events** vs. **fact events**.
 
-In the next chapter, an auditor asks to trace the complete chain of events triggered by a suspicious deposit.
+That completes Part III. We have evolved the system with schema changes (upcasting), performance optimization (snapshots), historical queries (temporal), external integration (subscribers and enrichers), and reporting (fact events). In Part IV, we rebuild projections, query the event store directly, and review the full architecture.
 
 ## Full Source
 
@@ -287,8 +284,8 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 class AccountReport(Projection):
     """A projection built entirely from fact events.
 
-    Each fact event carries the full aggregate state, so the projector
-    simply overwrites the projection record — no incremental calculations.
+    Each fact event carries the full aggregate state, so the handler
+    overwrites the projection record, with no incremental calculations.
     """
 
     account_id: AccountId = auto(identifier=True)
@@ -299,18 +296,14 @@ class AccountReport(Projection):
     last_updated: datetime.datetime | None = None
 
 
-class AccountReportHandler(
-    EventHandler,
-    part_of=Account,
-    stream_category="fidelis::account-fact",
-):
+class AccountReportHandler(EventHandler, part_of=Account):
     """Maintains the AccountReport projection from Account fact events.
 
-    Because fact events carry the complete aggregate state, the handler
-    either creates or fully replaces the projection record on every event.
+    Each fact event carries the complete aggregate state, so the handler
+    creates the record or overwrites it.
 
-    Fact events are consumed as Messages (not typed domain events) since
-    the auto-generated fact event class is created at runtime.
+    Protean generates the fact event class, so ``@handle`` names it by its
+    type string.
     """
 
     @handle("Fidelis.AccountFactEvent.v1")
@@ -394,11 +387,15 @@ if __name__ == "__main__":
         assert last_fact.balance == 1300.00
         assert last_fact.status == "ACTIVE"
 
-        # When the server runs, AccountReportHandler processes these
-        # fact events to maintain the AccountReport projection.
+        # AccountReportHandler copied each fact event to the projection
+        report = current_domain.view_for(AccountReport).get(account_id)
+        print(f"\nReport balance: ${report.balance:.2f}, Status: {report.status}")
+        assert report.balance == 1300.00
+        assert report.status == "ACTIVE"
+
         print("\nAll checks passed!")
 ```
 
 ## Next
 
-[Chapter 16: Following the Trail with Message Tracing →](https://docs.proteanhq.com/dev/tutorials/fidelis/16-message-tracing/index.md)
+[Chapter 16: Rebuilding the World →](https://docs.proteanhq.com/dev/tutorials/fidelis/16-rebuilding-projections/index.md)

@@ -1,6 +1,6 @@
 # Tutorial: Building Fidelis
 
-We build **Fidelis**, a digital banking ledger platform, with Protean's Event Sourcing capabilities. By the end, we will have a system with immutable audit trails, temporal queries, schema evolution, cross-domain integrations, and full operational tooling.
+We build **Fidelis**, a digital banking ledger platform, with Protean's Event Sourcing capabilities. By the end, we will have a system with immutable audit trails, temporal queries, schema evolution, and cross-domain integrations.
 
 ## Why Event Sourcing for Banking?
 
@@ -20,19 +20,18 @@ This gives us:
 - **Projections** for dashboards and regulatory reports
 - **Event handlers** for compliance alerts and notifications
 - An **external payment gateway** integration
-- **Production tooling**: Monitoring, dead letter queues, migrations
+- **Projection rebuilds** and direct queries on the event store
 
-## The five parts
+## The four parts
 
-The tutorial is divided into five parts. Each chapter builds on the previous one, growing the Fidelis platform step by step.
+The tutorial is divided into four parts. Each chapter builds on the previous one, growing the Fidelis platform step by step.
 
-| Part                              | Chapters | What We Build                                                             |
-| --------------------------------- | -------- | ------------------------------------------------------------------------- |
-| **I. Building the Foundation**    | 1–5      | Event-sourced aggregates, commands, invariants, and tests                 |
-| **II. Growing the Platform**      | 6–10     | Projections, event handlers, async processing, transfers, and entities    |
-| **III. Evolution and Adaptation** | 11–14    | Event upcasting, snapshots, temporal queries, and external integrations   |
-| **IV. Production Operations**     | 15–19    | Fact events, message tracing, DLQ management, monitoring, and migrations  |
-| **V. Mastery**                    | 20–22    | Projection rebuilding, event store exploration, and the full architecture |
+| Part                              | Chapters | What We Build                                                                        |
+| --------------------------------- | -------- | ------------------------------------------------------------------------------------ |
+| **I. Building the Foundation**    | 1–5      | Event-sourced aggregates, commands, invariants, and tests                            |
+| **II. Growing the Platform**      | 6–10     | Projections, event handlers, async processing, transfers, and entities               |
+| **III. Evolution and Adaptation** | 11–15    | Event upcasting, snapshots, temporal queries, external integrations, and fact events |
+| **IV. Mastery**                   | 16–18    | Projection rebuilding, event store exploration, and the full architecture            |
 
 One file per chapter
 

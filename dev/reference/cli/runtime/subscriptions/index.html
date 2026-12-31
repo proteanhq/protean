@@ -4872,7 +4872,7 @@
 <h2 id="commands">Commands</h2>
 <h3 id="protean-subscriptions-status"><code>protean subscriptions status</code></h3>
 <p>Display a table showing each subscription's lag in messages, lag in seconds,
-pending count, DLQ depth, active consumer count, and overall health status.</p>
+pending count, DLQ depth, consumer count, and overall health status.</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>subscriptions<span class="w"> </span>status<span class="w"> </span>--domain<span class="o">=</span>my_app
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>                                     Subscriptions: my_app
@@ -4891,6 +4891,9 @@ pending count, DLQ depth, active consumer count, and overall health status.</p>
 when caught up, the time since the last processed position when lagging. Only
 event-store subscriptions track it today, so every other type shows <code>-</code>. A <code>-</code>
 means the seconds are unavailable, which is not the same as <code>0.0</code> (caught up).</p>
+<p><code>Consumers</code> is the number of consumers in the handler's consumer group. Redis can
+keep a consumer from an earlier server run, so the count can grow when the
+server restarts.</p>
 <h3 id="options">Options</h3>
 <table>
 <thead>

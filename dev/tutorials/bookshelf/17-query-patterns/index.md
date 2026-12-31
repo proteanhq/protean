@@ -1,4 +1,4 @@
-# Chapter 21: Advanced Query Patterns
+# Chapter 17: Advanced Query Patterns
 
 The storefront needs rich browsing capabilities: filter books by author, sort by price, paginate results, and show inventory availability alongside book information. Now we explore the full range of `domain.view_for()` and build a cross-aggregate projection.
 
@@ -236,7 +236,7 @@ In the final chapter, we will step back and look at the complete architecture.
 
 ## Full Source
 
-bookshelf.py after chapter 21
+bookshelf.py after chapter 17
 
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector
@@ -447,4 +447,4 @@ def browse_storefront(
 
 ## Next
 
-[Chapter 22: The Full Picture →](https://docs.proteanhq.com/dev/tutorials/bookshelf/22-full-picture/index.md)
+[Chapter 18: The Full Picture →](https://docs.proteanhq.com/dev/tutorials/bookshelf/18-full-picture/index.md)

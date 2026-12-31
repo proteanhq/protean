@@ -750,8 +750,6 @@
       
         
       
-        
-      
     
     
     
@@ -1024,8 +1022,6 @@
       
         
       
-        
-      
     
     
     
@@ -1046,76 +1042,14 @@
   
   
   
-    <a href="16-message-tracing/" class="md-nav__link">
+    <a href="16-process-managers/" class="md-nav__link">
       
   
   
   <span class="md-ellipsis">
     
   
-    Part IV: Production Operations
-  
-
-    
-  </span>
-  
-  
-
-      
-        <span class="md-nav__icon md-icon"></span>
-      
-    </a>
-  
-
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    
-    
-      
-        
-      
-        
-      
-        
-      
-    
-    
-    
-      
-      
-        
-      
-    
-    
-      
-        
-        
-      
-    
-    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
-      
-        
-  
-  
-  
-    <a href="20-process-managers/" class="md-nav__link">
-      
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Part V: System Mastery
+    Part IV: System Mastery
   
 
     
@@ -1154,8 +1088,6 @@
       
         
           
-        
-      
         
       
         
@@ -1374,6 +1306,8 @@
       
         
       
+        
+      
     
     
     
@@ -1436,10 +1370,6 @@
       
         
       
-        
-      
-        
-      
     
     
     
@@ -1460,76 +1390,14 @@
   
   
   
-    <a href="../fidelis/15-fact-events/" class="md-nav__link">
+    <a href="../fidelis/16-rebuilding-projections/" class="md-nav__link">
       
   
   
   <span class="md-ellipsis">
     
   
-    Part IV: Production Operations
-  
-
-    
-  </span>
-  
-  
-
-      
-        <span class="md-nav__icon md-icon"></span>
-      
-    </a>
-  
-
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    
-    
-      
-        
-      
-        
-      
-        
-      
-    
-    
-    
-      
-      
-        
-      
-    
-    
-      
-        
-        
-      
-    
-    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
-      
-        
-  
-  
-  
-    <a href="../fidelis/20-rebuilding-projections/" class="md-nav__link">
-      
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Part V: Mastery
+    Part IV: Mastery
   
 
     
@@ -2012,10 +1880,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-five-parts" class="md-nav__link">
+  <a href="#the-four-parts" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The five parts
+        The four parts
       
     </span>
   </a>
@@ -2130,12 +1998,12 @@ API, a PostgreSQL database and background processing.</p>
 <li><strong>Async processing</strong> with the Protean server and Redis</li>
 <li><strong>Domain services</strong> for cross-aggregate business logic</li>
 <li><strong>External integrations</strong> via subscribers</li>
-<li><strong>Production operations</strong>: Message tracing, dead-letter queues,
-  monitoring, and priority lanes</li>
+<li><strong>Fact events</strong> that feed a reporting projection</li>
+<li>A <strong>process manager</strong> that coordinates order fulfillment</li>
 </ul>
 <h2 id="the-tests-we-will-write">The Tests We Will Write</h2>
 <p>By the end, we will have these test files. Chapter 11 creates
-the first seven files. Chapters 13, 14 and 20 each add one.</p>
+the first seven files. Chapters 13, 14 and 16 each add one.</p>
 <table>
 <thead>
 <tr>
@@ -2192,16 +2060,15 @@ the first seven files. Chapters 13, 14 and 20 each add one.</p>
 </tr>
 <tr>
 <td>The process manager for order fulfillment</td>
-<td>20</td>
+<td>16</td>
 <td><code>tests/test_process_managers.py</code></td>
 </tr>
 </tbody>
 </table>
 <p>These tests run in memory. We run the parts from the other chapters by hand:
-PostgreSQL, the background server, fact events, message tracing, dead-letter
-queues, monitoring, priority lanes and the storefront queries.</p>
-<h2 id="the-five-parts">The five parts</h2>
-<p>The tutorial has five parts. Read the chapters in order, because each chapter
+PostgreSQL, the background server, fact events and the storefront queries.</p>
+<h2 id="the-four-parts">The four parts</h2>
+<p>The tutorial has four parts. Read the chapters in order, because each chapter
 uses the concepts of the chapters before it.</p>
 <table>
 <thead>
@@ -2228,13 +2095,8 @@ uses the concepts of the chapters before it.</p>
 <td>Async processing, domain services, external integrations, and fact events</td>
 </tr>
 <tr>
-<td><strong>IV. Production Operations</strong></td>
-<td>16–19</td>
-<td>Message tracing, dead-letter queues, monitoring, and priority lanes</td>
-</tr>
-<tr>
-<td><strong>V. System Mastery</strong></td>
-<td>20–22</td>
+<td><strong>IV. System Mastery</strong></td>
+<td>16–18</td>
 <td>Process managers, advanced queries, and the complete architecture</td>
 </tr>
 </tbody>

@@ -1,4 +1,4 @@
-# Chapter 21: The Event Store as a Database
+# Chapter 17: The Event Store as a Database
 
 We have been working with events through aggregates, projections, and handlers for the entire tutorial. But we have never looked at the event store directly. Now we explore it as a database, reading raw events, viewing statistics, searching by type, and understanding the stream naming conventions.
 
@@ -228,10 +228,10 @@ The event store is not just an implementation detail. It is a database of facts 
 
 ## Full Source
 
-fidelis.py after chapter 21
+fidelis.py after chapter 17
 
 ```
-"""Chapter 21: Event Store as a Database
+"""Chapter 17: Event Store as a Database
 
 The script opens two accounts. Then inspect the event store with:
 
@@ -417,4 +417,4 @@ if __name__ == "__main__":
 
 ## Next
 
-[Chapter 22: The Full Picture →](https://docs.proteanhq.com/dev/tutorials/fidelis/22-the-full-picture/index.md)
+[Chapter 18: The Full Picture →](https://docs.proteanhq.com/dev/tutorials/fidelis/18-the-full-picture/index.md)

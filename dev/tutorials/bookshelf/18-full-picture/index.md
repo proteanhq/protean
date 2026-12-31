@@ -1,4 +1,4 @@
-# Chapter 22: The Full Picture
+# Chapter 18: The Full Picture
 
 We have built a complete online bookstore from scratch. Let's step back and see the full architecture, review what we built, and look at where to go from here.
 
@@ -68,23 +68,23 @@ We have built a complete online bookstore from scratch. Let's step back and see 
 
 Each step changes one aggregate.
 
-### CLI Commands Used
+### CLI Commands
 
-| Command                        | Purpose                                       | Chapter |
-| ------------------------------ | --------------------------------------------- | ------- |
-| `protean shell`                | Interactive exploration                       | 1       |
-| `protean db setup`             | Create database tables                        | 8       |
-| `protean db drop`              | Drop database tables                          | 8       |
-| `protean db truncate`          | Clear all data                                | 8       |
-| `protean server`               | Start async processing engine                 | 12      |
-| `protean events trace`         | Trace message causation chains                | 16      |
-| `protean dlq list`             | List dead-letter queue entries                | 17      |
-| `protean dlq inspect`          | Inspect a failed message                      | 17      |
-| `protean dlq replay`           | Replay a failed message                       | 17      |
-| `protean dlq replay-all`       | Replay every failed message of a subscription | 17      |
-| `protean dlq purge`            | Remove unrecoverable messages                 | 17      |
-| `protean subscriptions status` | Check handler health                          | 18      |
-| `protean observatory`          | Real-time monitoring dashboard                | 18      |
+| Command                        | Purpose                                       | Where                                                                                                           |
+| ------------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `protean shell`                | Interactive exploration                       | Chapter 1                                                                                                       |
+| `protean db setup`             | Create database tables                        | Chapter 8                                                                                                       |
+| `protean db drop`              | Drop database tables                          | Chapter 8                                                                                                       |
+| `protean db truncate`          | Clear all data                                | Chapter 8                                                                                                       |
+| `protean server`               | Start async processing engine                 | Chapter 12                                                                                                      |
+| `protean events trace`         | Trace message causation chains                | [Message tracing guide](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) |
+| `protean dlq list`             | List dead-letter queue entries                | [Dead-letter queues guide](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)            |
+| `protean dlq inspect`          | Inspect a failed message                      | [Dead-letter queues guide](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)            |
+| `protean dlq replay`           | Replay a failed message                       | [Dead-letter queues guide](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)            |
+| `protean dlq replay-all`       | Replay every failed message of a subscription | [Dead-letter queues guide](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)            |
+| `protean dlq purge`            | Remove unrecoverable messages                 | [Dead-letter queues guide](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)            |
+| `protean subscriptions status` | Check handler health                          | [Monitoring guide](https://docs.proteanhq.com/dev/guides/server/monitoring/index.md)                            |
+| `protean observatory`          | Real-time monitoring dashboard                | [Monitoring guide](https://docs.proteanhq.com/dev/guides/server/monitoring/index.md)                            |
 
 ### CQRS Patterns Applied
 
@@ -97,8 +97,6 @@ Each step changes one aggregate.
 | Anti-Corruption Layer     | Subscriber translates external data                                          |
 | Domain Services           | Check stock across Order and Inventory before confirming an order            |
 | Process Manager / Saga    | Multi-step fulfillment with compensation                                     |
-| Priority Lanes            | Bulk imports without starving production                                     |
-| Dead Letter Queues        | Failure recovery with fix-and-replay                                         |
 
 ## Production Configuration Reference
 
@@ -163,9 +161,18 @@ protean observatory --domain bookshelf --port 9000 &
 
 ## Where to Go from Here
 
+### Operating the system
+
+These how-to guides cover the work after the application runs on the server:
+
+- **[Message tracing](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md)**: Follow a command through every message it caused
+- **[Dead-letter queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)**: Find, fix, and replay the messages a handler could not process
+- **[Monitoring](https://docs.proteanhq.com/dev/guides/server/monitoring/index.md)**: Watch subscription lag, dead-letter queues, and projections
+- **[Priority lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md)**: Run a bulk import without delaying production traffic
+
 ### Event Sourcing
 
-Store events as the source of truth instead of snapshots. The **[Event Sourcing Tutorial](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md)** is a comprehensive 22-chapter guide that builds a banking platform, covering temporal queries, snapshots, event upcasting, and more.
+Store events as the source of truth instead of snapshots. The **[Event Sourcing Tutorial](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md)** is a comprehensive 18-chapter guide that builds a banking platform, covering temporal queries, snapshots, event upcasting, and more.
 
 ### Going further
 
@@ -181,6 +188,6 @@ This tutorial used **Commands and Command Handlers** to reach the aggregates. **
 
 ______________________________________________________________________
 
-You have built and operated a complete production CQRS system with Protean. The bookstore handles real traffic asynchronously, validates business rules across aggregates, integrates with external systems, and has full operational tooling for monitoring, debugging, and recovery.
+You have built a complete CQRS system with Protean. The bookstore processes events asynchronously, validates business rules across aggregates, and integrates with external systems.
 
 ______________________________________________________________________

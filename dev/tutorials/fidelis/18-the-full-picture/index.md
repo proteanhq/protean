@@ -1,4 +1,4 @@
-# Chapter 22: The Full Picture
+# Chapter 18: The Full Picture
 
 We have built a complete digital banking platform from the ground up. In this final chapter, we step back and survey the full architecture, add a multi-aggregate projection, present the complete production configuration, and review every tool at our disposal.
 
@@ -195,7 +195,7 @@ This configuration uses:
        └────────────────────────┘
 ```
 
-## What We Built Across 22 Chapters
+## What We Built Across 18 Chapters
 
 ### Domain Modeling (Part I)
 
@@ -220,16 +220,9 @@ This configuration uses:
 - Temporal queries for historical state reconstruction
 - Subscribers as anti-corruption layers
 - Message enrichment for cross-cutting metadata
-
-### Production Operations (Part IV)
-
 - Fact events for reporting pipelines
-- Correlation and causation tracing for auditing
-- Dead-letter queue management for failure recovery
-- Observatory and Prometheus for monitoring
-- Priority lanes for migration isolation
 
-### Mastery (Part V)
+### Mastery (Part IV)
 
 - Projection rebuilding from event history
 - Event store exploration and querying
@@ -237,6 +230,17 @@ This configuration uses:
 - Complete production configuration
 
 ## Continue Learning
+
+### Operating the system
+
+These how-to guides cover the work after the application runs on the server:
+
+- **[Message tracing](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md)**: Follow a command through every message it caused
+- **[Dead-letter queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)**: Find, fix, and replay the messages a handler could not process
+- **[Monitoring](https://docs.proteanhq.com/dev/guides/server/monitoring/index.md)**: Watch subscription lag, dead-letter queues, and projections
+- **[Priority lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md)**: Run a bulk import without delaying production traffic
+
+### Going further
 
 - **[Guides](https://docs.proteanhq.com/dev/guides/compose-a-domain/index.md)**: Each concept in detail
 - **[Architecture](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md)**: event sourcing theory and internals
@@ -247,15 +251,14 @@ This configuration uses:
 
 ## Full Source
 
-fidelis.py after chapter 22
+fidelis.py after chapter 18
 
 ```
-"""Chapter 22: The Full Picture
+"""Chapter 18: The Full Picture
 
-Brings together every concept from the Fidelis ES tutorial into a single,
-complete domain: event-sourced aggregates, fact events, projections,
-projectors, command handlers, event handlers, process managers, and a
-production-ready configuration.
+Combines event-sourced aggregates, fact events, command handlers, event
+handlers, projections, projectors and a process manager in one domain. The
+activity feed projection reads events from both aggregates.
 """
 
 import datetime
@@ -723,8 +726,7 @@ class AccountSummaryProjector(
 # AccountReport Projection (from fact events)
 # ---------------------------------------------------------------------------
 class AccountReport(Projection):
-    """A projection built from fact events -- always reflects the latest
-    aggregate state without incremental calculations."""
+    """The account's state, copied from its latest handled fact event."""
 
     account_id: AccountId = auto(identifier=True)
     account_number: str = field(max_length=20)
@@ -734,15 +736,11 @@ class AccountReport(Projection):
     last_updated: datetime.datetime | None = None
 
 
-class AccountReportHandler(
-    EventHandler,
-    part_of=Account,
-    stream_category="fidelis::account-fact",
-):
+class AccountReportHandler(EventHandler, part_of=Account):
     """Maintains the AccountReport projection from Account fact events.
 
-    Fact events carry the complete aggregate state, so the handler
-    either creates or fully replaces the projection record on every event.
+    Each fact event carries the complete aggregate state, so the handler
+    creates the record or overwrites it, with no incremental calculations.
     """
 
     @handle("Fidelis.AccountFactEvent.v1")

@@ -14,7 +14,7 @@ ______________________________________________________________________
 
 A guided, hands-on tutorial building a complete online bookstore.
 
-- [Tutorial: Building Bookshelf](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md): What the Bookshelf tutorial builds and how its five parts are organized.
+- [Tutorial: Building Bookshelf](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md): What the Bookshelf tutorial builds and how its four parts are organized.
 
 **Part I: Building the Domain**
 
@@ -40,24 +40,17 @@ A guided, hands-on tutorial building a complete online bookstore.
 - [14. Subscribers](https://docs.proteanhq.com/dev/tutorials/bookshelf/14-subscribers/index.md): Consume messages from external systems.
 - [15. Fact Events](https://docs.proteanhq.com/dev/tutorials/bookshelf/15-fact-events/index.md): Auto-generated snapshots for reporting pipelines.
 
-**Part IV: Production Operations**
+**Part IV: System Mastery**
 
-- [16. Message Tracing](https://docs.proteanhq.com/dev/tutorials/bookshelf/16-message-tracing/index.md): Track commands and events with correlation and causation IDs.
-- [17. Dead Letter Queues](https://docs.proteanhq.com/dev/tutorials/bookshelf/17-dead-letter-queues/index.md): Inspect, replay, and purge failed messages.
-- [18. Monitoring Subscription Health](https://docs.proteanhq.com/dev/tutorials/bookshelf/18-monitoring/index.md): Monitor subscription health with the Observatory dashboard.
-- [19. Priority Lanes](https://docs.proteanhq.com/dev/tutorials/bookshelf/19-priority-lanes/index.md): Bulk imports without starving production traffic.
-
-**Part V: System Mastery**
-
-- [20. Process Managers](https://docs.proteanhq.com/dev/tutorials/bookshelf/20-process-managers/index.md): Orchestrate multi-step workflows with compensation.
-- [21. Advanced Query Patterns](https://docs.proteanhq.com/dev/tutorials/bookshelf/21-query-patterns/index.md): Filtering, sorting, pagination, and cross-aggregate projections.
-- [22. The Full Picture](https://docs.proteanhq.com/dev/tutorials/bookshelf/22-full-picture/index.md): Complete architecture reference and where to go next.
+- [16. Process Managers](https://docs.proteanhq.com/dev/tutorials/bookshelf/16-process-managers/index.md): Orchestrate multi-step workflows with compensation.
+- [17. Advanced Query Patterns](https://docs.proteanhq.com/dev/tutorials/bookshelf/17-query-patterns/index.md): Filtering, sorting, pagination, and cross-aggregate projections.
+- [18. The Full Picture](https://docs.proteanhq.com/dev/tutorials/bookshelf/18-full-picture/index.md): Complete architecture reference and where to go next.
 
 ### Tutorial: Building Fidelis
 
 A guided, hands-on tutorial building an event-sourced digital banking ledger.
 
-- [Tutorial: Building Fidelis](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md): What the Fidelis tutorial builds and how its five parts are organized.
+- [Tutorial: Building Fidelis](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md): What the Fidelis tutorial builds and how its four parts are organized.
 
 **Part I: Building the Foundation**
 
@@ -81,20 +74,13 @@ A guided, hands-on tutorial building an event-sourced digital banking ledger.
 - [12. Snapshots](https://docs.proteanhq.com/dev/tutorials/fidelis/12-snapshots/index.md): Load high-volume aggregates from a snapshot plus the events after it.
 - [13. Temporal Queries](https://docs.proteanhq.com/dev/tutorials/fidelis/13-temporal-queries/index.md): Reconstruct an aggregate at a past version or point in time.
 - [14. External Integrations](https://docs.proteanhq.com/dev/tutorials/fidelis/14-connecting-outside-world/index.md): Consume external messages with a subscriber and add metadata with enrichers.
-
-**Part IV: Production Operations**
-
 - [15. Fact Events](https://docs.proteanhq.com/dev/tutorials/fidelis/15-fact-events/index.md): Emit the complete current state of an aggregate on every change.
-- [16. Message Tracing](https://docs.proteanhq.com/dev/tutorials/fidelis/16-message-tracing/index.md): Follow the causal chain of a command through correlation and causation IDs.
-- [17. Dead Letter Queues](https://docs.proteanhq.com/dev/tutorials/fidelis/17-dead-letter-queues/index.md): Find, diagnose, and replay messages that failed after retries.
-- [18. Monitoring Subscription Health](https://docs.proteanhq.com/dev/tutorials/fidelis/18-monitoring-health/index.md): Watch subscription lag and failures before users report them.
-- [19. Priority Lanes](https://docs.proteanhq.com/dev/tutorials/fidelis/19-priority-lanes/index.md): Run a bulk migration without starving production traffic.
 
-**Part V: Mastery**
+**Part IV: Mastery**
 
-- [20. Rebuilding Projections](https://docs.proteanhq.com/dev/tutorials/fidelis/20-rebuilding-projections/index.md): Truncate a projection and rebuild it by replaying events.
-- [21. The Event Store as a Database](https://docs.proteanhq.com/dev/tutorials/fidelis/21-event-store-database/index.md): Read, search, and count events directly in the event store.
-- [22. The Full Picture](https://docs.proteanhq.com/dev/tutorials/fidelis/22-the-full-picture/index.md): Review the full architecture, a multi-aggregate projection, and the production configuration.
+- [16. Rebuilding Projections](https://docs.proteanhq.com/dev/tutorials/fidelis/16-rebuilding-projections/index.md): Truncate a projection and rebuild it by replaying events.
+- [17. The Event Store as a Database](https://docs.proteanhq.com/dev/tutorials/fidelis/17-event-store-database/index.md): Read, search, and count events directly in the event store.
+- [18. The Full Picture](https://docs.proteanhq.com/dev/tutorials/fidelis/18-the-full-picture/index.md): Review the full architecture, a multi-aggregate projection, and the production configuration.
 
 ______________________________________________________________________
 

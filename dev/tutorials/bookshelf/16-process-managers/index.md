@@ -1,4 +1,4 @@
-# Chapter 20: Orchestrating Multi-Step Workflows with Process Managers
+# Chapter 16: Orchestrating Multi-Step Workflows with Process Managers
 
 Order fulfillment in a real bookstore is a multi-step process: confirm the order, reserve inventory, arrange shipping. If shipping fails (invalid address), the inventory reservation must be reversed. Order fulfillment is a long-running workflow across multiple aggregates. It must undo the earlier steps when a later step fails.
 
@@ -221,7 +221,7 @@ In the next chapter, we will explore advanced query patterns for building a rich
 
 ## Full Source
 
-bookshelf.py after chapter 20
+bookshelf.py after chapter 16
 
 ```
 from typing import Any
@@ -571,4 +571,4 @@ def test_fulfillment_compensation():
 
 ## Next
 
-[Chapter 21: Advanced Query Patterns →](https://docs.proteanhq.com/dev/tutorials/bookshelf/21-query-patterns/index.md)
+[Chapter 17: Advanced Query Patterns →](https://docs.proteanhq.com/dev/tutorials/bookshelf/17-query-patterns/index.md)

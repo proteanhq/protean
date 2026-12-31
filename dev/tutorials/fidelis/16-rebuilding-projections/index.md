@@ -1,4 +1,4 @@
-# Chapter 20: Rebuilding the World
+# Chapter 16: Rebuilding the World
 
 The finance team changes their regulatory reporting requirements. The `AccountSummary` projection needs new fields and different aggregation logic. Rather than writing a complex data migration, we **rebuild the projection from scratch**: truncate the existing data, replay all events through the updated projector, and the new projection materializes automatically.
 
@@ -126,10 +126,10 @@ This is a fundamental advantage of Event Sourcing: the event store is the source
 
 ## Full Source
 
-fidelis.py after chapter 20
+fidelis.py after chapter 16
 
 ```
-"""Chapter 20: Rebuilding Projections
+"""Chapter 16: Rebuilding Projections
 
 Demonstrates how to rebuild a projection by replaying events from the event
 store through its projectors.  The ``domain.rebuild_projection()`` method
@@ -424,4 +424,4 @@ if __name__ == "__main__":
 
 ## Next
 
-[Chapter 21: The Event Store as a Database →](https://docs.proteanhq.com/dev/tutorials/fidelis/21-event-store-database/index.md)
+[Chapter 17: The Event Store as a Database →](https://docs.proteanhq.com/dev/tutorials/fidelis/17-event-store-database/index.md)

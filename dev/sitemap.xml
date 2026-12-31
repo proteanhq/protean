@@ -1597,31 +1597,15 @@
          <lastmod>2026-12-31</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/16-message-tracing/</loc>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/16-process-managers/</loc>
          <lastmod>2026-12-31</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/17-dead-letter-queues/</loc>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/17-query-patterns/</loc>
          <lastmod>2026-12-31</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/18-monitoring/</loc>
-         <lastmod>2026-12-31</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/19-priority-lanes/</loc>
-         <lastmod>2026-12-31</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/20-process-managers/</loc>
-         <lastmod>2026-12-31</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/21-query-patterns/</loc>
-         <lastmod>2026-12-31</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/22-full-picture/</loc>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/18-full-picture/</loc>
          <lastmod>2026-12-31</lastmod>
     </url>
     <url>
@@ -1689,31 +1673,15 @@
          <lastmod>2026-12-31</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/16-message-tracing/</loc>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/16-rebuilding-projections/</loc>
          <lastmod>2026-12-31</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/17-dead-letter-queues/</loc>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/17-event-store-database/</loc>
          <lastmod>2026-12-31</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/18-monitoring-health/</loc>
-         <lastmod>2026-12-31</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/19-priority-lanes/</loc>
-         <lastmod>2026-12-31</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/20-rebuilding-projections/</loc>
-         <lastmod>2026-12-31</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/21-event-store-database/</loc>
-         <lastmod>2026-12-31</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/22-the-full-picture/</loc>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/18-the-full-picture/</loc>
          <lastmod>2026-12-31</lastmod>
     </url>
 </urlset>

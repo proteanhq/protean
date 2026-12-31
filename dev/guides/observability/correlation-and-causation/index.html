@@ -3404,6 +3404,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#find-where-a-chain-stopped" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Find where a chain stopped
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5126,6 +5137,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#find-where-a-chain-stopped" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Find where a chain stopped
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5663,6 +5685,27 @@ protean<span class="w"> </span>events<span class="w"> </span>trace<span class="w
 <p><a href="../../../reference/cli/data/events/"><code>protean events</code></a> describes the command's
 options and output, and the <code>--trace</code> flag that adds both IDs to
 <code>protean events read</code> and <code>protean events search</code>.</p>
+<p>When an aggregate has <code>fact_events=True</code>, the tree shows its
+<a href="../../domain-definition/events/#fact-events">fact event</a> beside the domain
+event, under the same command.</p>
+<h3 id="find-where-a-chain-stopped">Find where a chain stopped</h3>
+<p>A customer placed an order, and the order was never confirmed. Print the tree
+for the correlation ID of the order, and compare it with the full chain:</p>
+<ol>
+<li>Find the <code>PlaceOrder</code> command. If it is missing, the domain stored no
+   command with this correlation ID.</li>
+<li>Find the <code>OrderPlaced</code> event under <code>PlaceOrder</code>. If it is missing, check the
+   command handler of <code>PlaceOrder</code>.</li>
+<li>Find the <code>ConfirmOrder</code> command under <code>OrderPlaced</code>. If it is missing, check
+   the event handler of <code>OrderPlaced</code>.</li>
+<li>Find the <code>OrderConfirmed</code> event under <code>ConfirmOrder</code>. If it is missing, check
+   the command handler of <code>ConfirmOrder</code>.</li>
+</ol>
+<p>The tree is the same when a handler failed, when it did not run, and when it ran
+and created no message. For example, a handler that only sends an email leaves
+no node. To tell the cases apart, look for the handler's error. When the server
+ran the handler, the error is in the server log. When the handler ran
+synchronously, the caller of <code>domain.process()</code> got the exception.</p>
 <hr />
 <h2 id="service-boundary-handling">Service boundary handling</h2>
 <p>When one Protean service consumes events from another via subscribers, the
