@@ -535,7 +535,10 @@ class Aggregate(Entity):
         propagates. When an invariant check fails, ``atomic_change`` also
         undoes the field changes the handler made. When the handler raises
         its own error while it runs on this aggregate, its field changes stay,
-        except a change of the identifier by the first event's handler.
+        except a change of the identifier by the first event's handler. When
+        the handler breaks a ``post`` invariant and then raises, the
+        ``ValidationError`` of the invariant replaces the handler's error, and
+        the field changes are undone.
 
         The first event on an event-sourced aggregate must set the identifier,
         whatever its default. It must also set every other field that refuses

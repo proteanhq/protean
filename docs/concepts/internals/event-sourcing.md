@@ -19,6 +19,11 @@ Live path:    business_method() → raise_() → @apply handler → state mutate
 Replay path:  from_events()    → _apply()  → @apply handler → state mutated
 ```
 
+Protean enforces the rule. A field change outside an `@apply` handler raises
+`IncorrectUsageError`, on the aggregate and on each of its entities. An in-place
+change to a list, dict or set field counts as a field change, and so does a call
+such as `self.items.append(item)` on a list of child entities.
+
 ## `raise_()` for Event-Sourced Aggregates
 
 When `raise_()` is called on an event-sourced aggregate, it performs these
@@ -43,7 +48,9 @@ Events the handler raised itself are removed too. When an invariant check or a
 first-event check fails, the field changes the handler made are undone too.
 When the handler raises its own error while it runs on the aggregate itself, its
 field changes stay in place. The identifier goes back to its earlier value when the
-first event's handler raises.
+first event's handler raises. When the handler breaks a `post` invariant and then
+raises its own error, the invariant's `ValidationError` replaces that error, and the
+field changes are undone.
 
 ```python
 # fragment

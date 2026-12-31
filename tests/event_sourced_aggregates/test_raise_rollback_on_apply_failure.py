@@ -44,6 +44,10 @@ class ChainThenForbid(Event, part_of="Wallet"):
     wallet_id: str
 
 
+class ForbiddenThenFailed(Event, part_of="Wallet"):
+    wallet_id: str
+
+
 class WalletAborted(Event, part_of="Wallet"):
     wallet_id: str
 
@@ -111,6 +115,11 @@ class Wallet(Aggregate, event_sourced=True):
         self.label = "forbidden"
 
     @apply
+    def forbidden_then_failed(self, event: ForbiddenThenFailed):
+        self.label = "forbidden"
+        raise ValueError("handler rejected")
+
+    @apply
     def wallet_aborted(self, event: WalletAborted):
         raise Abort("aborted")
 
@@ -126,6 +135,7 @@ def register_elements(test_domain):
     test_domain.register(Unhandled)
     test_domain.register(ChainStarted)
     test_domain.register(ChainThenForbid)
+    test_domain.register(ForbiddenThenFailed)
     test_domain.register(WalletAborted)
     test_domain.init(traverse=False)
 
@@ -325,6 +335,18 @@ class TestRejectedEventUndoesFieldChanges:
             wallet.raise_(ChainStarted(wallet_id=wallet.wallet_id))
 
         assert wallet.note == "chained"
+
+    def test_a_broken_post_invariant_replaces_the_error_of_the_handler(self):
+        wallet = Wallet.open(wallet_id=str(uuid4()))
+        wallet.raise_(LabelChanged(wallet_id=wallet.wallet_id, label="old"))
+        events, version, position = _state(wallet)
+
+        with pytest.raises(ValidationError) as exc:
+            wallet.raise_(ForbiddenThenFailed(wallet_id=wallet.wallet_id))
+
+        assert exc.value.messages == {"label": ["Label is forbidden"]}
+        assert wallet.label == "old"
+        assert _state(wallet) == (events, version, position)
 
     def test_post_invariant_failure_after_a_chained_event_undoes_both(self):
         wallet = Wallet.open(wallet_id=str(uuid4()))

@@ -186,7 +186,7 @@ generated event's metadata:
 
 A fact event carries the full state of the aggregate. Set `fact_events=True` on the
 `Aggregate` subclass, and Protean generates the event class and raises the event.
-[Raising fact events](../domain-behavior/raising-events.md#fact-events) shows the
+[Raise fact events](../domain-behavior/raising-events.md#fact-events) shows the
 generated event and lists the saves that raise one.
 [Fact Events](../../concepts/building-blocks/events.md#fact-events) explains when
 consumers need the full state.

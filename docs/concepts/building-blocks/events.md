@@ -266,7 +266,10 @@ history.
 
 ### Events are part of the transaction boundary. { data-toc-label="Transactions" }
 Events are typically included in the transaction boundary, so they are
-published only if the transaction is successful.
+published only if the transaction is successful. In a domain with an
+[outbox](../async-processing/outbox.md), the commit stores an outbox row for each
+event with the aggregate's change. The Protean server publishes the row to the
+message broker later.
 
 ### Events trigger side effects. { data-toc-label="Side Effects" }
 Events often lead to side effects, such as updating read models, triggering

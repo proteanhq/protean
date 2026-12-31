@@ -69,7 +69,7 @@ fields.
 
 An entity can call `raise_()`, and Protean registers the event on the aggregate
 root, as
-[Raising Events from Entities](../domain-behavior/raising-events.md#raising-events-from-entities)
+[Raise an event from an entity](../domain-behavior/raising-events.md#raising-events-from-entities)
 shows.
 
 ## Enforce an invariant
