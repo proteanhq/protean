@@ -381,7 +381,7 @@ class Repository(Element, OptionsMixin):
         rows.kept |= held.moved
         # One of these children can be removed by a later field than the one that holds
         # the new object, and the insert fails while the old row exists.
-        _delete_replaced_in_another_has_one(self, entity, rows)
+        _delete_replaced_in_another_has_one(self, entity, rows, held)
 
         for field_name, field in association_fields(entity).items():
             if isinstance(field, HasMany):
@@ -914,7 +914,7 @@ def _sync_has_one(
 
 
 def _delete_replaced_in_another_has_one(
-    repo: Repository, entity: Any, rows: _SavedRows
+    repo: Repository, entity: Any, rows: _SavedRows, held: _HeldRows
 ) -> None:
     """Delete each stored child that a ``HasOne`` of ``entity`` removed and a new object in another one replaces.
 
@@ -930,6 +930,7 @@ def _delete_replaced_in_another_has_one(
         new.append(item)
         child_cls = cast("type[Any]", field.to_cls)
         for child in _replaced_in_another_has_one(entity, field_name, item):
+            _write_kept_from_inside(repo, entity, child, rows, held)
             _remove_with_descendants(repo, child_cls, child, rows)
             replaces = True
 
@@ -938,6 +939,30 @@ def _delete_replaced_in_another_has_one(
     if replaces:
         for item in new:
             _mark_deleted_children(repo, item, rows)
+
+
+def _write_kept_from_inside(
+    repo: Repository, entity: Any, replaced: Any, rows: _SavedRows, held: _HeldRows
+) -> None:
+    """Write and flush each changed child of ``entity`` that comes from inside ``replaced`` and keeps its row."""
+    written = False
+    for field_name, field in association_fields(entity).items():
+        child_cls = cast("type[Any]", cast("HasMany | HasOne", field).to_cls)
+        for child in _loaded_children(entity, field_name):
+            key = (child_cls, _identity_of(child))
+            if (
+                key in rows.kept
+                and has_row(child)
+                and child.state_.is_changed
+                and _is_enclosed_in(replaced, key)
+            ):
+                repo._persist_child(child_cls, child)
+                held.synced.add((child_cls, id(child)))
+                written = True
+    if written:
+        # The stored link of such a child can refer to a row that the delete of
+        # ``replaced`` removes, and a database can enforce the foreign key.
+        repo._dao.flush()
 
 
 def _replaced_in_another_has_one(

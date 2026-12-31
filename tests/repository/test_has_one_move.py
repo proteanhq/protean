@@ -100,6 +100,23 @@ class Node(Entity, part_of=Tree):
     inner: "Node | None" = field(default=None, via="up_id")
 
 
+class Grove(Aggregate):
+    # ``HasOne`` lets two fields hold one child, and an annotated field does not.
+    first = HasOne("Plant", via="first_id")
+    second = HasOne("Plant", via="second_id")
+    spare = HasOne("Plant", via="spare_id")
+    loose = HasMany("Plant", via="loose_id")
+
+
+class Plant(Entity, part_of=Grove):
+    name: str | None = None
+    first_id: str | None = None
+    second_id: str | None = None
+    spare_id: str | None = None
+    loose_id: str | None = None
+    inner: "Plant | None" = field(default=None, via="up_id")
+
+
 ANNOTATED = SimpleNamespace(
     root=Customer, child=Address, stamp=AddressStamp, tag=AddressTag
 )
@@ -121,7 +138,7 @@ def register_elements(test_domain):
         test_domain.register(element)
     for element in (Binder, Page, PageStamp, PageTag, Shelf, Box, Card):
         test_domain.register(element)
-    for element in (Order, Line, Gift, Label, Tree, Node):
+    for element in (Order, Line, Gift, Label, Tree, Node, Grove, Plant):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -782,3 +799,61 @@ class TestPromotionWithAnEnforcedForeignKey:
         assert _stored(Node, "name") == ["a", "b"]
         top = _load(tree).top
         assert (top.name, top.inner.name) == ("b", "a")
+
+    @pytest.mark.parametrize("held, shared", [("top", "side"), ("side", "top")])
+    @pytest.mark.parametrize("depth", [1, 2])
+    def test_child_in_two_places_moves_as_a_new_object_replaces_its_ancestor(
+        self, held, shared, depth
+    ):
+        lower = Node(name="c", inner=Node(name="d"))
+        middle = Node(name="b", inner=lower)
+        kept = middle if depth == 1 else lower
+        tree = Tree(**{held: Node(name="a", inner=middle)})
+        _save(tree)
+        # The row of ``kept`` refers to its parent's row, so it gets the second link later.
+        setattr(tree, shared, kept)
+        _save(tree)
+        tree = _load(tree)
+
+        child = getattr(tree, shared)
+        new = Node(id=getattr(tree, held).id, name="n")
+        setattr(tree, held, None)
+        setattr(tree, shared, new)
+        setattr(tree, held, child)
+        child.up_id = None
+        _save(tree)
+
+        rows = ["b", "c", "d"][depth - 1 :]
+        assert _stored(Node, "name") == [*rows, "n"]
+        loaded = _load(tree)
+        assert getattr(loaded, shared).name == "n"
+        moved = getattr(loaded, held)
+        assert (moved.name, moved.inner.name) == tuple(rows[:2])
+
+    @pytest.mark.parametrize("held, target", [("first", "second"), ("second", "first")])
+    @pytest.mark.parametrize("kept_in", ["spare", "loose"])
+    @pytest.mark.parametrize("moves", [True, False])
+    def test_child_that_another_field_keeps_outlives_its_replaced_ancestor(
+        self, test_domain, held, target, kept_in, moves
+    ):
+        recreate_with_foreign_key(test_domain, Plant, "up_id")
+        child = Plant(name="b", inner=Plant(name="c"))
+        grove = Grove(**{held: Plant(name="a", inner=child)})
+        _save(grove)
+        setattr(child, f"{kept_in}_id", grove.id)
+        _save(grove)
+        grove = _load(grove)
+
+        child = grove.spare if kept_in == "spare" else grove.loose[0]
+        new = Plant(id=getattr(grove, held).id, name="n")
+        setattr(grove, held, child if moves else None)
+        child.up_id = None
+        setattr(grove, target, new)
+        _save(grove)
+
+        assert _stored(Plant, "name") == ["b", "c", "n"]
+        loaded = _load(grove)
+        assert getattr(loaded, target).name == "n"
+        kept = loaded.spare if kept_in == "spare" else loaded.loose[0]
+        assert (kept.name, kept.inner.name) == ("b", "c")
+        assert (getattr(loaded, held) is not None) == moves

@@ -24,6 +24,7 @@ HELPERS = [
     "_stored_in_place",
     "_sync_has_one",
     "_delete_replaced_in_another_has_one",
+    "_write_kept_from_inside",
     "_replaced_in_another_has_one",
     "_has_one_beside",
     "_sync_has_one_change",
