@@ -590,7 +590,7 @@ class TestConverterAndSerializer:
         ],
     )
     def test_a_named_serializer_with_no_finding(self, tmp_path, declared):
-        (tmp_path / "colors.py").write_text("def dump(color):\n    return color.hex\n")
+        shutil.copy(CASES / "colors.py", tmp_path)
 
         result = _named(tmp_path, declared)
 
