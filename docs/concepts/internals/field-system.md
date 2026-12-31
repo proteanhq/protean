@@ -111,12 +111,15 @@ tags: list[str] = field(default_factory=list)
 ```
 
 The metaclass builds a FieldSpec from a plain annotation of `str`, `int`,
-`float`, `bool`, `Decimal`, `date`, `datetime`, `time` or `bytes`. The FieldSpec
-of a `time` field refuses a UTC offset, and the FieldSpec of a `bytes` field
-reads base64 text. A `list` or `set` of one of these types and a `dict` with
-`str` keys and values of one of these types build a FieldSpec too. The items and
-values can also be `bytes | None`, `datetime | None` or `time | None`. A bare
-`str` sets no `max_length`.
+`float`, `bool`, `Decimal`, `date`, `datetime`, `time`, `timedelta` or `bytes`.
+The FieldSpec of a `time` field refuses a UTC offset. The FieldSpec of a
+`timedelta` field refuses
+[text with two readings](../../reference/fields/simple-fields.md#text-for-a-timedelta-field).
+The FieldSpec of a `bytes` field reads base64 text. A `list` or `set` of one of
+these types and a `dict` with `str` keys and values of one of these types build
+a FieldSpec too. The items and values can also be `bytes | None`,
+`datetime | None`, `time | None` or `timedelta | None`. A bare `str` sets no
+`max_length`.
 
 The metaclass leaves a bare annotation of any other legal type, such as an Enum
 or a value object, to Pydantic. It raises `IncorrectUsageError` for an annotation outside the
@@ -254,7 +257,7 @@ while it creates the class.
 |---|---|---|---|
 | No late name | Class creation | Class creation | Class creation |
 | A late `type` statement with no `field()` | Class creation | `domain.init()` | `domain.init()` |
-| Another late name, on a field that uses `field()` or holds a `time` | Class creation | `domain.init()` | `domain.init()` |
+| Another late name, on a field that uses `field()` or holds a `time` or a `timedelta` | Class creation | `domain.init()` | `domain.init()` |
 | Another late name, on any other field | Class creation | Not possible | First instance |
 
 An error at class creation or at `domain.init()` is an `IncorrectUsageError`. The
