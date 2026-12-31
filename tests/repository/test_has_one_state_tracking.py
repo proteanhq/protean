@@ -114,14 +114,20 @@ class Key(Entity, part_of=Clerk):
     spare_of: str | None = None
 
 
+class MasterKey(Key, part_of=Clerk):
+    grade: str | None = None
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
     test_domain.register(PostMeta)
     test_domain.register(Comment)
     orders = (Order, Note, Tag, Stamp, Seal)
-    shared = (Department, Manager, Badge, Assistant, Company, Office, Clerk, Key)
-    for element in (*orders, Parcel, Label, Mark, Binder, Page, PageSeal, *shared):
+    shared = (Department, Manager, Badge, Assistant)
+    offices = (Company, Office, Clerk, Key, MasterKey)
+    others = (Parcel, Label, Mark, Binder, Page, PageSeal)
+    for element in (*orders, *others, *shared, *offices):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -1198,3 +1204,55 @@ class TestNewObjectInTwoFieldsOfAnEnclosedEntity:
         with pytest.raises(ValidationError, match="already present"):
             repo.add(company)
         assert _stored(Clerk) == ["c"]
+
+    @pytest.mark.parametrize("assigned, other", [("main", "spare"), ("spare", "main")])
+    @pytest.mark.parametrize("remedy", ["share", "clear"])
+    def test_save_refuses_an_object_of_a_subclass(self, assigned, other, remedy):
+        company = Company(office=Office(first=Clerk(**{other: Key(name="k")})))
+        repo = current_domain.repository_for(Company)
+        repo.add(company)
+        company = repo.get(company.id)
+        clerk = company.office.first
+        new = MasterKey(id=getattr(clerk, other).id, name="k2")
+        setattr(clerk, assigned, new)
+
+        with pytest.raises(ValidationError) as error:
+            repo.add(company)
+        [message] = error.value.messages[assigned]
+        assert "a new MasterKey with the identity of the stored Key" in message
+        assert _stored(Key) == ["k"]
+
+        setattr(clerk, other, new if remedy == "share" else None)
+        repo.add(company)
+        assert _stored(Key) == ["k2"]
+
+    @pytest.mark.parametrize(
+        "giver, receiver", [("first", "second"), ("second", "first")]
+    )
+    @pytest.mark.parametrize("receiver_is_stored", [True, False])
+    @pytest.mark.parametrize("slot", ["main", "spare"])
+    def test_new_object_takes_the_key_that_a_new_sibling_loaded(
+        self, giver, receiver, receiver_is_stored, slot
+    ):
+        clerks = {name: Clerk(**{slot: Key(name=name)}) for name in (giver, receiver)}
+        company = Company(office=Office(**clerks))
+        repo = current_domain.repository_for(Company)
+        repo.add(company)
+        company = repo.get(company.id)
+        office = company.office
+        # The giver takes the identity of the receiver's stored clerk, so a read of its
+        # slot loads that clerk's key. The save deletes the key's row.
+        new_giver = Clerk(id=getattr(office, receiver).id, name="n1")
+        taken = {"id": getattr(office, giver).id} if receiver_is_stored else {}
+        new_receiver = Clerk(**taken, name="n2")
+        setattr(office, giver, new_giver)
+        setattr(office, receiver, new_receiver)
+        key = getattr(new_giver, slot)
+        setattr(new_giver, slot, None)
+        setattr(new_receiver, slot, key)
+        repo.add(company)
+
+        office = repo.get(company.id).office
+        assert getattr(getattr(office, giver), slot) is None
+        assert getattr(getattr(office, receiver), slot).id == key.id
+        assert _stored(Key) == [receiver]
