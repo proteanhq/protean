@@ -1166,21 +1166,27 @@ findings needs. One case under `CUSTOM_OPTION_MISSING` needs no change:
     - For any other class, add the option that the finding names.
 - `CONVERTER_ON_LEGAL_TYPE`: Remove `converter=` and `serializer=`, and check the
   value with `validators=[...]`.
-- `SERIALIZER_RETURN_UNANNOTATED`: The serializer has no return annotation. The finding
-  covers every lambda written in the call. Except in the cases listed below, it also
-  covers a lambda assigned to a module-level name and an undecorated module-level
-  function. Replace a lambda with a function that has a return annotation. Add a return
-  annotation to a function that has none.
+- `SERIALIZER_RETURN_UNANNOTATED`: The serializer has no return annotation. The
+  serializer is a lambda written in the call or, under the conditions below, a lambda
+  assigned to a module-level name or an undecorated module-level function. Replace a
+  lambda with a function that has a return annotation. Add a return annotation to a
+  function that has none.
 
-    The pass follows a name only when one module-level statement binds it. The command
-    does not report `SERIALIZER_RETURN_UNANNOTATED` for a named serializer in these cases:
+    The command reports a serializer passed by name only when all of these conditions
+    hold:
 
-    - A class body in the module, or a function around the class, also binds the name.
-    - A module-level `from ... import *` is below the statement that binds the name.
-    - The serializer is an `async def`, a generator function, or a lambda with `yield` in
-      its body. The class raises for that reason, with or without a return annotation.
-    - The field type needs no serializer. The finding `CONVERTER_ON_LEGAL_TYPE` covers
-      that field.
+    - An assignment or a `def` at the top level of the module binds the name. A
+      statement inside an `if` or a `try` does not meet this condition.
+    - No other statement outside a function or a comprehension binds, annotates or
+      deletes the name. A statement in a class body counts, unless the class is inside a
+      function.
+    - No `global` statement in the module declares the name.
+    - The class that holds the field does not bind the name, and no function around that
+      class binds it.
+    - No module-level `from ... import *` is below the statement that binds the name.
+    - The serializer is not an `async def`, a generator function or a lambda with `yield`
+      in its body. The class raises for that reason, with or without a return annotation.
+    - The finding `CONVERTER_ON_LEGAL_TYPE` does not cover the field.
 
     The finding names the annotation to write when the old `return_type=` is a type in
     the first row of the table, a bare `dict` or `list`, or one of `dict[str, Any]`, `list[Any]`,

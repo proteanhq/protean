@@ -596,6 +596,11 @@ class TestConverterAndSerializer:
             "dump = lambda color: (yield color.hex)",
             "dump = lambda color: color.hex\nfrom colors import *",
             "def dump(color):\n    return color.hex\n\nfrom colors import *",
+            "if True:\n    def dump(color):\n        return color.hex",
+            "if True:\n    dump = lambda color: color.hex",
+            "dump: typing.Any\ndump = lambda color: color.hex",
+            "dump = lambda color: color.hex\n\ndef swap():\n    global dump\n    dump = dump_color",
+            "def dump(color):\n    return color.hex\n\nclass Other:\n    dump = 1",
         ],
     )
     def test_a_named_serializer_with_no_finding(self, tmp_path, declared):
@@ -611,9 +616,10 @@ class TestConverterAndSerializer:
         [
             "def dump(color):\n    def parts():\n        yield color.hex\n\n    return next(parts())",
             "from colors import *\n\ndef dump(color):\n    return color.hex",
+            "def dump(color):\n    return color.hex\n\ndef other():\n    class Other:\n        dump = 1",
         ],
     )
-    def test_a_nested_generator_or_an_earlier_star_import_keeps_the_finding(
+    def test_a_statement_that_leaves_the_serializer_as_it_is_keeps_the_finding(
         self, tmp_path, declared
     ):
         shutil.copy(CASES / "colors.py", tmp_path)
