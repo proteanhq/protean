@@ -6,6 +6,7 @@ import pathlib
 import pickle
 import re
 import shlex
+import shutil
 import sqlite3
 import textwrap
 import types
@@ -21,13 +22,22 @@ from typer.testing import CliRunner
 
 from protean import (
     Aggregate,
+    ApplicationService,
     Command,
     CommandHandler,
     DatabaseModel,
+    DomainService,
+    Entity,
     Event,
     EventHandler,
+    ProcessManager,
     Projection,
     Projector,
+    Query,
+    QueryHandler,
+    Repository,
+    Subscriber,
+    Upcaster,
     ValueObject,
     on,
 )
@@ -47,6 +57,7 @@ from protean.exceptions import (
 from protean.fields import auto, field
 from protean.infra import EventStore
 from protean.port.event_store import EventStorePort
+from protean.utils.class_form import public_options
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.mixins import handle
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
@@ -339,27 +350,52 @@ class TestElementDecoratorsAreRemoved:
                 domain.register(element)
         domain.close()
 
+    def test_a_class_statement_refuses_each_option_in_the_table(self):
+        kinds = {
+            "Aggregate": Aggregate,
+            "Application service": ApplicationService,
+            "Command": Command,
+            "Command handler": CommandHandler,
+            "Database model": DatabaseModel,
+            "Domain service": DomainService,
+            "Entity": Entity,
+            "Event": Event,
+            "Event handler": EventHandler,
+            "Process manager": ProcessManager,
+            "Projection": Projection,
+            "Projector": Projector,
+            "Query": Query,
+            "Query handler": QueryHandler,
+            "Repository": Repository,
+            "Subscriber": Subscriber,
+            "Upcaster": Upcaster,
+            "Value object": ValueObject,
+        }
+        table = _page().split("| Old option | Element kind | Change |")[1]
+        rows = [
+            [cell.strip() for cell in line.strip("|").split("|")]
+            for line in table.split("\n\n")[0].splitlines()[2:]
+        ]
+
+        assert len(rows) == 10
+        for options, kind_names, change in rows:
+            names = [name.strip().capitalize() for name in kind_names.split(",")]
+            bases = (
+                list(kinds.values())
+                if names == ["Every kind"]
+                else [kinds[name] for name in names]
+            )
+            new_name = re.match(r"Rename to `(\w+)`$", change)
+            for base in bases:
+                for option in re.findall(r"`(\w+)`", options):
+                    with pytest.raises(ConfigurationError, match=f"`{option}`"):
+                        types.new_class("Shop", (base,), {option: "x"})
+                if new_name:
+                    assert new_name[1] in public_options(base)
+
     def test_a_moved_command_handler_stream_category_raises(self, tmp_path):
         module = tmp_path / "domain.py"
-        module.write_text(
-            textwrap.dedent(
-                """
-                from protean import Aggregate, Domain
-
-                domain = Domain(name="Shop")
-
-
-                class Order(Aggregate):
-                    pass
-
-
-                @domain.command_handler(part_of=Order, stream_category="orders")
-                class OrderCommandHandler:
-                    pass
-                """
-            ),
-            encoding="utf-8",
-        )
+        shutil.copy(UPGRADE_TREES / "command_handler_stream_category.py", module)
 
         result = CliRunner().invoke(app, ["upgrade", str(tmp_path)])
 

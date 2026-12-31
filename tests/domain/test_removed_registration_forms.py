@@ -1,6 +1,8 @@
 """A class statement declares each element, and ``register()`` takes only the class."""
 
 import importlib
+import shutil
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +18,8 @@ from tests.support.user_named_elements import Event as UserEvent
 from tests.support.user_named_elements import Parcel
 
 pytestmark = pytest.mark.no_test_domain
+
+MISLABELLED = Path(__file__).parents[1] / "support" / "folder_trees" / "mislabelled"
 
 
 class Order(Aggregate):
@@ -125,20 +129,7 @@ def test_a_class_statement_with_a_domain_refuses_an_element_type_of_another_kind
 
 
 def test_init_refuses_an_element_type_of_another_kind(tmp_path, monkeypatch):
-    package = tmp_path / "mislabelled_shop"
-    package.mkdir()
-    (package / "__init__.py").write_text("", encoding="utf-8")
-    (package / "domain.py").write_text(
-        "from protean import Domain\n\ndomain = Domain(name='Shop')\n",
-        encoding="utf-8",
-    )
-    (package / "orders.py").write_text(
-        "from protean import Event\n"
-        "from protean.utils import DomainObjects\n\n\n"
-        "class OrderPlaced(Event):\n"
-        "    element_type = DomainObjects.COMMAND\n",
-        encoding="utf-8",
-    )
+    shutil.copytree(MISLABELLED, tmp_path, dirs_exist_ok=True)
     monkeypatch.syspath_prepend(tmp_path)
     domain = importlib.import_module("mislabelled_shop.domain").domain
 
