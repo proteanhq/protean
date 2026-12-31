@@ -52,9 +52,8 @@ aggregate's invariants.
 ### Raising Events
 
 Domain events record state changes worth telling the rest of the system about.
-An aggregate raises a delta event when it mutates, and any entity in the
-cluster can raise one too. Protean dispatches these events for you, or you can
-publish them by hand.
+An aggregate raises an event when it changes, and any entity in the cluster can
+raise one too. Protean stores the events when you save the aggregate.
 
 [Learn more about raising events →](raising-events.md)
 
@@ -78,9 +77,8 @@ once per request, filter queries by it, and read it in async handlers.
 
 ### Domain Services
 
-Some business logic does not belong to any single aggregate. A domain service
-holds that logic: stateless operations across several aggregates, workflows
-that span them, and rules that involve more than one object.
+Some business rules read more than one aggregate. A domain service holds the
+operation: it checks the rules across the aggregates and changes one of them.
 
 [Learn more about domain services →](domain-services.md)
 

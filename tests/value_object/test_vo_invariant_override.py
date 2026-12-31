@@ -93,3 +93,25 @@ def test_unregistered_value_object_runs_the_override():
     with pytest.raises(ValidationError) as exc:
         UnregisteredPostOverride(n=11)
     assert exc.value.messages == {"n": ["child: n must be at most 10"]}
+
+
+def test_unregistered_value_object_with_a_shadowed_invariant_raises_when_built():
+    class Unregistered(Base):
+        def n_rule(self):
+            pass
+
+    with pytest.raises(IncorrectUsageError, match="shadows the invariant `n_rule`"):
+        Unregistered(n=1)
+
+
+def test_unregistered_value_object_with_a_class_method_invariant_raises_when_built():
+    class Unregistered(ValueObject):
+        n: int | None = None
+
+        @invariant.post
+        @classmethod
+        def n_rule(cls):
+            pass
+
+    with pytest.raises(IncorrectUsageError, match="n_rule"):
+        Unregistered(n=1)

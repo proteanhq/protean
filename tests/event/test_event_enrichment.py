@@ -145,6 +145,23 @@ class TestEnricherAccess:
 
 
 class TestEnricherEdgeCases:
+    def test_the_event_an_enricher_receives_has_no_id_or_stream(self, test_domain):
+        seen = []
+
+        def record(event, aggregate):
+            headers = event._metadata.headers
+            seen.append((headers.id, headers.stream))
+            return {}
+
+        test_domain.register_event_enricher(record)
+
+        user = User(email="a@b.com")
+        user.register()
+
+        assert seen == [(None, None)]
+        assert user._events[0]._metadata.headers.id is not None
+        assert user._events[0]._metadata.headers.stream is not None
+
     def test_no_enrichers_gives_empty_extensions(self, test_domain):
         user = User(id=str(uuid4()), email="a@b.com", name="A")
         user.register()

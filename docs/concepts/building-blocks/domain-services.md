@@ -36,6 +36,13 @@ Domain services can enforce business rules that apply to operations spanning
 multiple aggregates, using `@invariant.pre` and `@invariant.post` decorators.
 They ensure that the rules are consistently applied across the domain model.
 
+### Domain Services change one aggregate. { data-toc-label="One Aggregate Changed" }
+A domain service reads several aggregates to check its invariants, and changes
+only one of them, the primary aggregate. The handler that calls the service saves
+that aggregate. The primary aggregate raises an event, and an event handler
+issues a command that changes the other aggregate later. This keeps to
+[one aggregate per transaction](../../patterns/one-aggregate-per-transaction.md).
+
 ### Domain Services should follow Ubiquitous Language. { data-toc-label="Service Names" }
 The names of domain services should clearly indicate their purpose. A
 meaningful name helps to communicate the service's role within the domain model.
@@ -64,6 +71,63 @@ operations: [command handlers](./command-handlers.md),
 aggregates from repositories, passing them to the domain service, and
 persisting the result.
 
+## An operation from handler to saved order { data-toc-label="Workflow" }
+
+This `OrderPlacementService` checks the inventory stock and confirms an order:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  Command Handler->>Repository: Fetch order and product inventories
+  Repository-->>Command Handler: order and inventories
+  Command Handler->>Domain Service: Invoke operation
+  Domain Service->>Domain Service: Validate (pre-invariants)
+  Domain Service->>Domain Service: Change the order (it raises OrderConfirmed)
+  Domain Service->>Domain Service: Validate (post-invariants)
+  Domain Service-->>Command Handler: Done
+  Command Handler->>Repository: Persist order (one aggregate)
+```
+
+`OrderConfirmed` carries the ordered items. An event handler in the order's
+cluster reacts to it and issues a command to each inventory. The inventory's
+command handler reserves the stock in its own transaction.
+
+## Choosing a form
+
+You can write a domain service in three forms:
+
+| Criterion | Class methods | Instance methods | Callable class |
+|-----------|:---:|:---:|:---:|
+| Can have invariants | No | Yes | Yes |
+| Can have several operations | Yes | Yes | No (one `__call__`) |
+
+Two questions decide between instance methods and a callable class:
+
+1. **How many operations does the service have?** For one operation, a callable
+   class is the simpler shape.
+2. **Does a `pre` invariant apply to only some of the operations?** Then write a
+   callable class for each operation, because Protean runs every invariant of a
+   service around each of its public methods. When every invariant applies to every
+   operation, write one class with instance methods.
+
+[Define the service](../../guides/domain-behavior/domain-services.md#define-the-service)
+shows the code of each form.
+
+## Domain Service, Application Service and Command Handler { data-toc-label="Compared with Handlers" }
+
+The three elements coordinate behavior at different levels:
+
+| Aspect | Domain Service | Application Service | Command Handler |
+|--------|---------------|-------------------|-----------------|
+| **Contains business logic** | Yes, rules across aggregates | No, orchestration only | No, orchestration only |
+| **Works on** | Two or more aggregates, and changes one | The aggregates that the operation reads, and saves one | The aggregates that the operation reads, and saves one |
+| **Has invariants** | Yes (`@invariant.pre` and `@invariant.post`) | No | No |
+| **Called by** | Command handlers, application services and event handlers | External callers, such as an API or a CLI | Protean, for a command passed to `domain.process()` |
+| **Returns a value** | Optional | Yes | Only when the command is [handled synchronously](./command-handlers.md#command-handlers-can-return-values) |
+
+The [Application Service vs Command Handler](../../patterns/application-service-vs-command-handler.md)
+pattern helps you choose between the last two.
+
 ## When NOT to Use Domain Services
 
 Domain services are a specialized tool for cross-aggregate logic. Do not use
@@ -84,7 +148,7 @@ them when:
 
 For practical details on defining and using domain services in Protean, see the guide:
 
-- [Domain Services](../../guides/domain-behavior/domain-services.md): Defining domain services, three implementation flavors, invariants, and a full example.
+- [Domain Services](../../guides/domain-behavior/domain-services.md): Defining a domain service in each of its three forms, adding invariants, and calling it from a handler.
 
 For design guidance:
 

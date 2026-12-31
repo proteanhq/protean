@@ -43,9 +43,24 @@ class Part(Entity, part_of=Batch):
             raise ValidationError({"name": ["is scrap"]})
 
 
+class Ticket(Aggregate):
+    status: str = field(max_length=20, default="open")
+    frozen: bool = False
+
+    @invariant.pre
+    def frozen_ticket_does_not_change(self):
+        if self.frozen:
+            raise ValidationError({"frozen": ["cannot change"]})
+
+    @invariant.post
+    def ticket_is_not_lost(self):
+        if self.status == "lost":
+            raise ValidationError({"status": ["is lost"]})
+
+
 @pytest.fixture(autouse=True)
 def setup(test_domain):
-    for element in (Job, Batch, Part):
+    for element in (Job, Batch, Part, Ticket):
         test_domain.register(element)
     test_domain.init(traverse=False)
     return test_domain
@@ -261,3 +276,28 @@ class TestClaimWithUnsavedChildren:
         (claimed,) = parts.claim(Q(batch_id="b1"), {"name": "scrap"}, limit=1)
 
         assert claimed.name == "scrap"
+
+
+class TestClaimRunsOnlyPostInvariants:
+    @pytest.fixture
+    def tickets(self, test_domain):
+        repo = test_domain.repository_for(Ticket)
+        repo.add(Ticket(id="t1", frozen=True))
+        return repo
+
+    def test_a_pre_invariant_does_not_refuse_a_claim(self, tickets):
+        with pytest.raises(ValidationError) as err:
+            tickets.get("t1").status = "claimed"
+        assert err.value.messages == {"frozen": ["cannot change"]}
+
+        (claimed,) = tickets._dao.claim(Q(id="t1"), {"status": "claimed"}, limit=1)
+
+        assert claimed.status == "claimed"
+        assert tickets.get("t1").status == "claimed"
+
+    def test_a_post_invariant_refuses_a_claim(self, tickets):
+        with pytest.raises(ValidationError) as err:
+            tickets._dao.claim(Q(id="t1"), {"status": "lost"}, limit=1)
+
+        assert err.value.messages == {"status": ["is lost"]}
+        assert tickets.get("t1").status == "open"

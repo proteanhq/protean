@@ -635,7 +635,55 @@ class TestPreInvariantsDoNotRunOnHookWrites:
         assert exc.value.location == "Ledger"
 
 
+class Meter(Aggregate):
+    reading: int | None = 0
+
+    @invariant.post
+    def reading_is_not_negative(self):
+        # Fails with TypeError when reading is None.
+        if self.reading < 0:
+            raise ValidationError({"reading": ["is negative"]})
+
+
 class TestPostInvariantFailuresNameTheHook:
+    def test_the_checks_run_after_each_enricher(self, test_domain):
+        @test_domain.aggregate_enricher
+        def stamp_first(aggregate):
+            aggregate.updated_by = "carol"
+
+        @test_domain.aggregate_enricher
+        def stamp_reviewer(aggregate):
+            aggregate.updated_by = "alice"
+
+        @test_domain.aggregate_enricher
+        def repair(aggregate):
+            aggregate.updated_by = "dave"
+
+        ledger = Ledger(reviewer="alice")
+
+        with pytest.raises(ValidationError) as exc:
+            test_domain.repository_for(Ledger).add(ledger)
+
+        assert "stamp_reviewer" in exc.value.location
+        assert ledger.updated_by == "carol"
+
+    def test_an_invariant_error_of_another_type_aborts_the_save(self, test_domain):
+        test_domain.register(Meter)
+        test_domain.init(traverse=False)
+
+        @test_domain.aggregate_enricher
+        def clear(aggregate):
+            aggregate.reading = None
+
+        meter = Meter(reading=3)
+        repo = test_domain.repository_for(Meter)
+
+        with pytest.raises(TypeError):
+            repo.add(meter)
+
+        assert meter.reading == 3
+        assert repo.get_or_none(meter.id) is None
+
     def test_an_enricher_failure_aborts_the_update(self, test_domain):
         @test_domain.aggregate_enricher
         def stamp_audit(aggregate):

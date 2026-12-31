@@ -57,6 +57,23 @@ class TestBasicCommandEnrichment:
 
         assert enriched._metadata.extensions == {"request_id": "req-123"}
 
+    def test_the_command_an_enricher_receives_has_no_id_or_stream(self, test_domain):
+        seen = []
+
+        def record(command):
+            headers = command._metadata.headers
+            seen.append((headers.id, headers.stream))
+            return {}
+
+        test_domain.register_command_enricher(record)
+
+        command = Register(user_id=str(uuid4()), email="a@b.com")
+        enriched = test_domain._enrich_command(command, asynchronous=True)
+
+        assert seen == [(None, None)]
+        assert enriched._metadata.headers.id is not None
+        assert enriched._metadata.headers.stream is not None
+
     def test_multiple_enrichers_merge(self, test_domain):
         def add_user(command):
             return {"user_id": "u-123"}

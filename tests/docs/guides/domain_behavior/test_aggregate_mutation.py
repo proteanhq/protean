@@ -2,7 +2,11 @@ from datetime import date
 
 import pytest
 
-from protean.exceptions import InvalidOperationError, ValidationError
+from protean.exceptions import (
+    IncorrectUsageError,
+    InvalidOperationError,
+    ValidationError,
+)
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -104,3 +108,13 @@ def test_confirm_raises_an_event_and_the_apply_handler_sets_the_status(es_orders
 
     replayed = es_orders.Order.from_events(order._events)
     assert (replayed.id, replayed.status) == (order.id, "CONFIRMED")
+
+
+def test_an_event_sourced_identifier_is_refused_as_any_other_field(es_orders):
+    order = es_orders.Order.place()
+    placed_id = order.id
+
+    with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
+        order.id = "new-id"
+
+    assert order.id == placed_id

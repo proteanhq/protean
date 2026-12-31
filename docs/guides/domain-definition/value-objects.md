@@ -201,7 +201,8 @@ ValidationError: {'balance': ['Balance cannot be negative for USD']}
 - When the rule needs two or more fields, such as "balance cannot be negative for
   USD", write an `@invariant.post` method.
 
-The [Invariants](../domain-behavior/invariants.md) guide covers when invariants run.
+[When Protean checks an invariant](../../concepts/foundations/invariants.md#when-protean-checks-an-invariant)
+lists the moments an invariant runs.
 [Validation Layering](../../patterns/validation-layering.md) assigns each kind of
 check to a layer.
 

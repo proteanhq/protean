@@ -535,7 +535,10 @@ class Aggregate(Entity):
         propagates. When an invariant check fails, ``atomic_change`` also
         undoes the field changes the handler made. When the handler raises
         its own error while it runs on this aggregate, its field changes stay,
-        except a change of the identifier by the first event's handler.
+        except a change of the identifier by the first event's handler. When
+        the handler breaks a ``post`` invariant on this aggregate and then
+        raises, the error of the invariant replaces the handler's error, and
+        the field changes are undone.
 
         The first event on an event-sourced aggregate must set the identifier,
         whatever its default. It must also set every other field that refuses
@@ -550,10 +553,12 @@ class Aggregate(Entity):
         aggregate holds no child entity, and the constructor received no
         identifier. An identifier that Protean generated or that
         ``_create_new()`` set does not count as a difference. In every other case
-        the handler runs twice, first on a blank aggregate. An error in that
-        first run leaves this aggregate's fields unchanged. The identifier, even
-        one with a constant default, reads as ``None`` in the handler until the
-        handler assigns it. A load starts it with ``None`` too.
+        the handler runs twice, first on a blank aggregate. An error that the
+        handler raises in that first run propagates unchanged, whatever
+        invariant the handler broke, and leaves this aggregate's fields
+        unchanged. The identifier, even one with a constant default, reads as
+        ``None`` in the handler until the handler assigns it. A load starts it
+        with ``None`` too.
 
         Raises:
             ConfigurationError: The event belongs to another aggregate.
@@ -1318,18 +1323,30 @@ def _register_apply_handlers(aggregate_cls: type["Aggregate"]) -> None:
 
 
 class atomic_change:
-    """Context manager that turns off invariant checks on an aggregate inside the block.
+    """Context manager that checks an aggregate's invariants once around several changes.
 
-    On exit, the block checks each status field of the aggregate and of its
+    Entering the block runs the ``pre`` invariants, and a failure raises before
+    the body runs. An assignment or a list call inside the block runs no
+    invariant. Leaving the block runs the ``post`` invariants.
+
+    On exit, the block also checks each status field of the aggregate and of its
     child entities, from the field's value at entry to its value at exit.
     Batched changes, and the ``@apply`` handlers of an event-sourced
     aggregate, then count as one transition.
+
+    A block nested in another one on the same aggregate skips the ``pre``
+    invariants, and runs its own ``post`` invariants and status checks when it
+    exits. On an event-sourced aggregate, ``raise_()`` opens such a block for
+    each event that is not a fact event.
 
     When the checks on exit fail, the aggregate, its child entities, and the
     children linked inside the block go back to their state from block entry.
     Events raised inside the block are discarded, and ``_version`` and
     ``_event_position`` go back to their values from block entry.
-    An exception raised by the block body does not undo the block's changes.
+    When the block body raises, the block checks no status field on exit and
+    runs the ``post`` invariants. When they pass, the changes stay and the
+    exception propagates. When one fails, the block undoes its changes, and
+    the error of the invariant replaces the exception from the body.
 
     A save of the aggregate, or of one of its entities, inside the block
     raises ``IncorrectUsageError``. So does a ``UnitOfWork`` commit after
@@ -1341,7 +1358,7 @@ class atomic_change:
     exit check fails.
 
     Args:
-        aggregate: The aggregate whose invariant checks the block turns off.
+        aggregate: The aggregate that the block changes.
     """
 
     #: Whether entering the block runs the aggregate's ``@invariant.pre`` checks.

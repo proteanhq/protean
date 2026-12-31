@@ -470,6 +470,36 @@ class TestReferenceAssignmentRollsBack:
         assert invoice.state_.is_changed is False
 
 
+class TestWritesThatRunNoInvariant:
+    @pytest.mark.parametrize(
+        "write",
+        [
+            lambda invoice: setattr(invoice, "customer_id", None),
+            lambda invoice: delattr(invoice, "customer"),
+        ],
+        ids=["assign_reference_id", "delete_reference"],
+    )
+    def test_the_next_change_raises_the_error(self, write):
+        invoice = Invoice(amount=200, customer=Customer(name="Acme"))
+
+        write(invoice)
+
+        assert invoice.customer is None
+        with pytest.raises(ValidationError) as exc:
+            invoice.amount = 300
+        assert exc.value.messages == {"customer": ["Large invoices need a customer"]}
+
+    def test_deleting_a_field_runs_no_invariant(self, machine):
+        ran = []
+        pending.append(ran.append)
+        pending_after.append(ran.append)
+
+        del machine.label
+
+        assert "label" not in machine.__dict__
+        assert ran == []
+
+
 class TestValueObjectSetToNoneRollsBack:
     def test_value_object_set_to_none_keeps_old_values(self):
         old_limit = Money(amount=50.0, currency="USD")
@@ -747,6 +777,16 @@ class TestAtomicChangeRollsBack:
         assert account.balance == 10.0
         assert account.state_.is_changed is False
 
+    def test_a_change_to_another_aggregate_stays(self, account):
+        other = Account(name="Savings", balance=10)
+
+        with pytest.raises(ValidationError):
+            with atomic_change(account):
+                other.balance = 20
+                account.balance = -1
+
+        assert other.balance == 20
+
     def test_child_fields_and_associations_return_to_block_entry(self, order):
         old_items = list(order.items)
         first = old_items[0]
@@ -801,6 +841,39 @@ class TestAtomicChangeRollsBack:
 
         assert account.balance == 3.0
         assert account.state_.is_changed is True
+
+    def test_a_failed_exit_check_replaces_an_error_inside_the_block(self, account):
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(account):
+                account.balance = -5.0
+                raise RuntimeError("stop")
+
+        assert exc.value.messages == {"balance": ["Balance cannot be negative"]}
+        assert account.balance == 10.0
+        assert account.state_.is_changed is False
+
+    def test_an_invariant_error_of_another_type_replaces_an_error_inside_the_block(
+        self,
+    ):
+        score = Score(points=1)
+
+        with pytest.raises(TypeError):
+            with atomic_change(score):
+                score.points = None
+                raise RuntimeError("stop")
+
+        assert score.points == 1
+
+    def test_a_failed_pre_invariant_stops_the_block_before_its_body(self):
+        account = Account(name="frozen", balance=10.0)
+        ran = []
+
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(account):
+                ran.append("body")
+
+        assert exc.value.messages == {"_entity": ["Account is frozen"]}
+        assert ran == []
 
     def test_in_place_changes_to_list_and_dict_fields_are_undone(self):
         playlist = Playlist(tags=["rock"], settings={"shuffle": True})
@@ -893,6 +966,30 @@ class TestNestedAtomicChange:
 
         assert account.balance == 10.0
         assert account._disable_invariant_checks is False
+
+    def test_inner_block_runs_the_post_invariants_at_its_own_exit(self, account):
+        reached = []
+
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(account):
+                with atomic_change(account):
+                    account.balance = -1.0
+                reached.append("after the inner block")
+                account.balance = 5.0
+
+        assert exc.value.messages == {"balance": ["Balance cannot be negative"]}
+        assert reached == []
+        assert account.balance == 10.0
+
+    def test_inner_block_skips_the_pre_invariants(self, account):
+        with atomic_change(account):
+            account.name = "frozen"
+            with atomic_change(account):
+                account.balance = 4.0
+
+        assert account.balance == 4.0
+        with pytest.raises(ValidationError, match="Account is frozen"):
+            account.balance = 5.0
 
 
 @pytest.fixture(autouse=True)
@@ -1303,6 +1400,71 @@ class TestPreCheckChangeRollsBack:
         assert pending == []
         assert maker.name == "Apex"
 
+    @pytest.mark.parametrize(
+        "write",
+        [
+            lambda machine: setattr(machine, "speed", 2),
+            lambda machine: setattr(machine, "size", Size(width=5)),
+            lambda machine: setattr(machine, "maker", Maker(id="maker-2", name="Apex")),
+            lambda machine: machine.tags.append("new"),
+        ],
+        ids=["simple", "value_object", "reference", "list_append"],
+    )
+    def test_change_of_the_post_check_to_another_entity_stays(self, machine, write):
+        def note_and_fail(machine):
+            machine.units[0].note = "kept"
+            raise ValidationError({"_entity": ["Refused"]})
+
+        pending_after.append(note_and_fail)
+
+        with pytest.raises(ValidationError, match="Refused"):
+            write(machine)
+
+        assert pending_after == []
+        assert machine.units[0].note == "kept"
+        assert machine.speed == 1
+        assert machine.size == Size(width=1)
+        assert machine.maker_id == "maker-1"
+        assert machine.tags == ["steel"]
+
+    @pytest.mark.parametrize(
+        ("write", "kept"),
+        [
+            (lambda machine: setattr(machine, "speed", 2), True),
+            (lambda machine: setattr(machine, "size", Size(width=5)), True),
+            (
+                lambda machine: setattr(
+                    machine, "maker", Maker(id="maker-2", name="Apex")
+                ),
+                True,
+            ),
+            (lambda machine: machine.units.append(_good_unit()), False),
+            (lambda machine: setattr(machine, "plate", Plate(name="new")), False),
+        ],
+        ids=["simple", "value_object", "reference", "child_add", "has_one"],
+    )
+    def test_in_place_change_of_the_post_check_to_another_field(
+        self, machine, write, kept
+    ):
+        def append_and_fail(machine):
+            machine.tags.append("late")
+            raise ValidationError({"_entity": ["Refused"]})
+
+        units = len(machine.units)
+        plate = machine.plate
+        pending_after.append(append_and_fail)
+
+        with pytest.raises(ValidationError, match="Refused"):
+            write(machine)
+
+        assert pending_after == []
+        assert machine.tags == (["steel", "late"] if kept else ["steel"])
+        assert machine.speed == 1
+        assert machine.size == Size(width=1)
+        assert machine.maker_id == "maker-1"
+        assert len(machine.units) == units
+        assert machine.plate is plate
+
     def test_change_at_the_start_of_a_block_stays(self, machine):
         events = len(machine._events)
         pending.append(_touch_and_raise_event)
@@ -1593,6 +1755,26 @@ class TestPreCheckEventsRollBack:
 
         assert machine._events == []
         assert machine._version == version
+
+    @pytest.mark.parametrize("machine", ["stored"], indirect=True)
+    def test_save_in_the_exit_check_of_a_block_loses_its_event(
+        self, machine, test_domain
+    ):
+        def save_and_fail(machine):
+            repository.add(machine)
+            raise ValidationError({"_entity": ["Refused"]})
+
+        repository = test_domain.repository_for(Machine)
+        with UnitOfWork():
+            pending_after.append(save_and_fail)
+            with pytest.raises(ValidationError, match="Refused"):
+                with atomic_change(machine):
+                    _touch_and_raise_event(machine)
+            assert machine._events == []
+
+        assert pending_after == []
+        assert repository.get(machine.id).touched == 1
+        assert self._stored(test_domain) == []
 
 
 class TestStatusCheckOfABlock:

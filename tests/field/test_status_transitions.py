@@ -92,6 +92,10 @@ class OrderPlaced(Event, part_of="ESOrderWithStatus"):
     order_id: str
 
 
+class OrderConfirmed(Event, part_of="ESOrderWithStatus"):
+    order_id: str
+
+
 class OrderShipped(Event, part_of="ESOrderWithStatus"):
     order_id: str
 
@@ -103,6 +107,9 @@ class ESOrderWithStatus(Aggregate, event_sourced=True):
     def place(self):
         self.raise_(OrderPlaced(order_id=self.order_id))
 
+    def confirm(self):
+        self.raise_(OrderConfirmed(order_id=self.order_id))
+
     def ship(self):
         self.raise_(OrderShipped(order_id=self.order_id))
 
@@ -110,6 +117,10 @@ class ESOrderWithStatus(Aggregate, event_sourced=True):
     def on_placed(self, event: OrderPlaced) -> None:
         self.order_id = event.order_id
         self.status = "PLACED"
+
+    @apply
+    def on_confirmed(self, event: OrderConfirmed) -> None:
+        self.status = "CONFIRMED"
 
     @apply
     def on_shipped(self, event: OrderShipped) -> None:
@@ -464,11 +475,45 @@ class TestAtomicChange:
             order.status = "DRAFT"
         assert order.status == OrderStatus.DRAFT
 
+    def test_a_final_state_set_again_in_a_block_passes(self):
+        order = self.Order()
+        order.status = "CANCELLED"
+
+        with atomic_change(order):
+            order.status = "CANCELLED"
+
+        assert order.status == OrderStatus.CANCELLED
+
+    def test_messages_of_a_state_with_an_empty_target_list(self, test_domain):
+        class Review(Aggregate):
+            status: OrderStatus = field(
+                transitions={OrderStatus.DRAFT: []}, default=OrderStatus.DRAFT
+            )
+
+        test_domain.register(Review)
+        test_domain.init(traverse=False)
+        review = Review()
+
+        with pytest.raises(ValidationError) as moved:
+            review.status = "PLACED"
+        with pytest.raises(ValidationError) as repeated:
+            review.status = "DRAFT"
+
+        assert moved.value.messages == {
+            "status": [
+                "Invalid status transition from 'DRAFT' to 'PLACED'. Allowed transitions: "
+            ]
+        }
+        assert repeated.value.messages["status"][0].startswith(
+            "Re-entry into 'DRAFT' is not allowed."
+        )
+
 
 class TestEventSourcedAggregate:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(OrderPlaced)
+        test_domain.register(OrderConfirmed)
         test_domain.register(OrderShipped)
         test_domain.register(ESOrderWithStatus)
 
@@ -492,6 +537,49 @@ class TestEventSourcedAggregate:
             order.ship()
 
         assert "status" in exc.value.messages
+
+    def test_es_event_that_sets_the_current_state_again_passes(self):
+        order = self.ESOrder(order_id="order-1")
+        order.place()
+
+        assert order.can_transition_to("status", OrderStatus.PLACED) is False
+        order.place()
+
+        assert order.status == OrderStatus.PLACED
+        assert len(order._events) == 2
+
+    def test_es_each_event_in_a_block_checks_its_own_move(self):
+        order = self.ESOrder(order_id="order-1")
+        order.place()
+        reached = []
+
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(order):
+                order.ship()
+                reached.append("after ship()")
+
+        assert exc.value.messages["status"][0].startswith(
+            "Invalid status transition from 'PLACED' to 'SHIPPED'."
+        )
+        assert reached == []
+        assert order.status == OrderStatus.PLACED
+
+    def test_es_legal_moves_in_a_block_can_add_up_to_a_refused_move(self):
+        order = self.ESOrder(order_id="order-1")
+        order.place()
+        reached = []
+
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(order):
+                order.confirm()
+                order.ship()
+                reached.append("after ship()")
+
+        assert exc.value.messages["status"][0].startswith(
+            "Invalid status transition from 'PLACED' to 'SHIPPED'."
+        )
+        assert reached == ["after ship()"]
+        assert order.status == OrderStatus.PLACED
 
     def test_es_replay_skips_validation(self):
         """from_events() runs outside atomic_change, so replay skips transition checks.

@@ -2,7 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Event
+from protean import Aggregate, Event, atomic_change
 from protean.core.aggregate import apply
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -41,6 +41,10 @@ class ChainStarted(Event, part_of="Wallet"):
 
 
 class ChainThenForbid(Event, part_of="Wallet"):
+    wallet_id: str
+
+
+class ForbiddenThenFailed(Event, part_of="Wallet"):
     wallet_id: str
 
 
@@ -111,6 +115,11 @@ class Wallet(Aggregate, event_sourced=True):
         self.label = "forbidden"
 
     @apply
+    def forbidden_then_failed(self, event: ForbiddenThenFailed):
+        self.label = "forbidden"
+        raise ValueError("handler rejected")
+
+    @apply
     def wallet_aborted(self, event: WalletAborted):
         raise Abort("aborted")
 
@@ -126,6 +135,7 @@ def register_elements(test_domain):
     test_domain.register(Unhandled)
     test_domain.register(ChainStarted)
     test_domain.register(ChainThenForbid)
+    test_domain.register(ForbiddenThenFailed)
     test_domain.register(WalletAborted)
     test_domain.init(traverse=False)
 
@@ -325,6 +335,53 @@ class TestRejectedEventUndoesFieldChanges:
             wallet.raise_(ChainStarted(wallet_id=wallet.wallet_id))
 
         assert wallet.note == "chained"
+
+    def test_a_broken_post_invariant_replaces_the_error_of_the_handler(self):
+        wallet = Wallet.open(wallet_id=str(uuid4()))
+        wallet.raise_(LabelChanged(wallet_id=wallet.wallet_id, label="old"))
+        events, version, position = _state(wallet)
+
+        with pytest.raises(ValidationError) as exc:
+            wallet.raise_(ForbiddenThenFailed(wallet_id=wallet.wallet_id))
+
+        assert exc.value.messages == {"label": ["Label is forbidden"]}
+        assert wallet.label == "old"
+        assert _state(wallet) == (events, version, position)
+
+    @pytest.mark.parametrize(
+        ("build", "error", "message"),
+        [
+            (Wallet._create_new, ValidationError, "Label is forbidden"),
+            (Wallet, ValueError, "handler rejected"),
+        ],
+        ids=["runs_once", "runs_first_on_a_blank_aggregate"],
+    )
+    def test_error_of_a_first_event_whose_handler_breaks_a_post_invariant(
+        self, build, error, message
+    ):
+        wallet_id = str(uuid4())
+        wallet = build(wallet_id=wallet_id)
+
+        with pytest.raises(error, match=message):
+            wallet.raise_(ForbiddenThenFailed(wallet_id=wallet_id))
+
+        assert wallet.label is None
+        assert wallet._events == []
+
+    def test_an_event_in_an_open_block_runs_the_post_invariants(self):
+        wallet = Wallet.open(wallet_id=str(uuid4()))
+        reached = []
+
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(wallet):
+                wallet.raise_(
+                    LabelChanged(wallet_id=wallet.wallet_id, label="forbidden")
+                )
+                reached.append("after the event")
+
+        assert exc.value.messages == {"label": ["Label is forbidden"]}
+        assert reached == []
+        assert wallet.label is None
 
     def test_post_invariant_failure_after_a_chained_event_undoes_both(self):
         wallet = Wallet.open(wallet_id=str(uuid4()))
