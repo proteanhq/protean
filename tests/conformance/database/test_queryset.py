@@ -203,24 +203,30 @@ class TestQuerySetCount:
         assert query.only("first_name").count() == 3
 
 
+@pytest.mark.requires(
+    DatabaseCapabilities.CRUD,
+    DatabaseCapabilities.FILTER,
+    DatabaseCapabilities.ORDERING,
+)
 class TestQuerySetDeleteLimit:
     @pytest.fixture(autouse=True)
-    def seed(self, test_domain):
+    def register_elements(self, test_domain):
         test_domain.register(Member)
         test_domain.init(traverse=False)
+
+    @pytest.fixture
+    def query(self, test_domain, db):
+        """Take ``db`` so that SQL adapters create tables and indexes before the inserts."""
         repo = test_domain.repository_for(Member)
         for name in ("Alice", "Bob", "Carol"):
             repo.add(Member(first_name=name, last_name="Wonder", age=30))
+        return repo.query
 
-    def test_delete_stops_at_the_limit(self, test_domain):
-        query = test_domain.repository_for(Member).query
-
+    def test_delete_stops_at_the_limit(self, query):
         assert query.order_by("first_name").limit(2).delete() == 2
         assert [m.first_name for m in query.all().items] == ["Carol"]
 
-    def test_limit_none_deletes_every_match(self, test_domain):
-        query = test_domain.repository_for(Member).query
-
+    def test_limit_none_deletes_every_match(self, query):
         assert query.limit(2).limit(None).delete() == 3
         assert query.count() == 0
 
