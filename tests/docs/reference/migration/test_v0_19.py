@@ -1,3 +1,4 @@
+import ast
 import contextlib
 import functools
 import importlib
@@ -20,6 +21,7 @@ from sqlalchemy import Column, create_engine, inspect, text
 from sqlalchemy.dialects.postgresql import JSONB
 from typer.testing import CliRunner
 
+import protean
 from protean import (
     Aggregate,
     ApplicationService,
@@ -51,6 +53,7 @@ from protean.exceptions import (
     ConfigurationError,
     DeserializationError,
     IncorrectUsageError,
+    NotSupportedError,
     TransactionError,
     ValidationError,
 )
@@ -393,6 +396,54 @@ class TestElementDecoratorsAreRemoved:
                         types.new_class("Shop", (base,), {option: "x"})
                 if new_name:
                     assert new_name[1] in public_options(base)
+
+    def test_protean_upgrade_copies_each_refused_option_the_guide_names(self, tmp_path):
+        module = tmp_path / "domain.py"
+        shutil.copy(UPGRADE_TREES / "refused_options.py", module)
+
+        result = CliRunner().invoke(app, ["upgrade", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        assert "0 form(s) left unchanged" in result.output
+        rewritten = module.read_text(encoding="utf-8")
+        copied = set()
+        for node in ast.parse(rewritten).body:
+            if isinstance(node, ast.ClassDef):
+                kind = node.bases[-1].id
+                allowed = public_options(getattr(protean, kind))
+                copied |= {
+                    (kind, keyword.arg)
+                    for keyword in node.keywords
+                    if keyword.arg not in {*allowed, "domain"}
+                }
+
+        section = _page().split(f"\n{self.HEADING}\n")[1]
+        sentence = section.split("does not report\nthem:")[1].split(". On the")[0]
+        named = set(re.findall(r"`(\w+)`", sentence))
+        table = section.split("| Old option | Element kind | Change |")[1]
+        listed = set()
+        for line in table.split("\n\n")[0].splitlines()[2:]:
+            options, kinds, _ = [cell.strip() for cell in line.strip("|").split("|")]
+            listed |= {
+                (kind.strip().title().replace(" ", ""), option)
+                for kind in kinds.split(",")
+                for option in re.findall(r"`(\w+)`", options)
+                if option in named
+            }
+        assert copied == listed
+        with pytest.raises(ConfigurationError):
+            exec(compile(rewritten, str(module), "exec"), {"__name__": "shop"})
+
+    def test_register_refuses_a_class_that_names_no_element_base(self):
+        class LabelMixin:
+            label: str
+
+        class Book(LabelMixin):
+            name: str
+
+        domain = _domain()
+        with pytest.raises(NotSupportedError):
+            domain.register(Book)
 
     def test_a_moved_command_handler_stream_category_raises(self, tmp_path):
         module = tmp_path / "domain.py"
