@@ -452,15 +452,52 @@ def stored_type_members(field: ResolvedField) -> list[Any]:
     """Return each member of the type a data store holds ``field`` in, without type arguments.
 
     ``dict[str, int] | None`` gives ``dict`` and ``NoneType``. A type that is
-    not a union gives one member.
+    not a union gives one member. A ``type`` statement gives the members of its
+    value, and ``Annotated[X, ...]`` gives those of ``X``. A ``type`` statement
+    whose value does not evaluate gives itself.
     """
-    python_type: Any = field._stored_type
-    members = (
-        typing.get_args(python_type)
-        if typing.get_origin(python_type) in (_types.UnionType, typing.Union)
-        else (python_type,)
-    )
-    return [typing.get_origin(member) or member for member in members]
+    return _type_members(field._stored_type, ())
+
+
+def _type_members(python_type: Any, seen: tuple[Any, ...]) -> list[Any]:
+    """Return the members of ``python_type``, as ``stored_type_members`` gives them.
+
+    ``seen`` holds the ``type`` statements already expanded, so one that names
+    itself stops.
+    """
+    origin = typing.get_origin(python_type)
+    if origin is typing.Annotated:
+        return _type_members(typing.get_args(python_type)[0], seen)
+    if origin in (_types.UnionType, typing.Union):
+        return [
+            each
+            for member in typing.get_args(python_type)
+            for each in _type_members(member, seen)
+        ]
+    if not isinstance(origin or python_type, typing.TypeAliasType):
+        return [origin or python_type]
+    if python_type in seen:
+        return []
+    try:
+        value = _alias_value(python_type)
+    except Exception:  # noqa: BLE001 - evaluating the value can raise any error
+        return [python_type]
+    return _type_members(value, (*seen, python_type))
+
+
+def _alias_value(alias: Any) -> Any:
+    """Return the value of a ``type`` statement, with the arguments of ``Alias[...]`` in place of its parameters."""
+    generic = typing.get_origin(alias)
+    if generic is None:
+        return alias.__value__
+    value = generic.__value__
+    given = dict(zip(generic.__type_params__, typing.get_args(alias), strict=False))
+    if isinstance(value, typing.TypeVar):
+        return given.get(value, value)
+    parameters = getattr(value, "__parameters__", ())
+    if not parameters:
+        return value
+    return value[tuple(given.get(each, each) for each in parameters)]
 
 
 def accepts_none(field: ResolvedField) -> bool:

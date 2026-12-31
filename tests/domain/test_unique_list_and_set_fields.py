@@ -1,12 +1,26 @@
 """``domain.init()`` refuses uniqueness over a list or set field on every database."""
 
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
+from pydantic import BaseModel, Field
 
 from protean import Aggregate, Domain, Entity, Index, Projection, Q, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import List, ValueObjectList, auto, field
+from protean.fields.resolved import stored_type_members
+from protean.utils.reflection import declared_fields
+
+type Members = list[str]
+type Badges = set[str]
+type Scores = dict[str, int]
+type Squad = Members
+type Nested = Nested | list[str]
+type Possibly[T] = T | None
+type Same[T] = T
+type Several[T] = list[T]
+type Label = str
+type Unresolved = MissingName  # noqa: F821
 
 
 class Route:
@@ -294,6 +308,72 @@ class TestARefusedIndex:
 
         for element in (Geo, Ship, Team):
             test_domain.register(element)
+
+        assert test_domain.check(traverse=False)["errors"] == []
+
+
+def register_inheriting(domain, annotation, **options):
+    """Register a ``Team`` that inherits ``members`` from a Pydantic model outside Protean."""
+
+    class Roster(BaseModel):
+        members: annotation
+
+    class Team(Roster, Aggregate, **options):
+        name: str = field(max_length=50)
+
+    domain.register(Team)
+    return Team
+
+
+class TestAFieldInheritedFromAPydanticModel:
+    """Pydantic keeps a ``type`` statement and inner ``Annotated`` metadata on such a field."""
+
+    @pytest.mark.parametrize(
+        ("annotation", "kind"),
+        [
+            (list[str], "list"),
+            (Members, "list"),
+            (Badges, "set"),
+            (Scores, "dict"),
+            (Squad, "list"),
+            (Members | None, "list"),
+            (Annotated[Badges, Field(max_length=3)], "set"),
+            (Annotated[list[str], Field(max_length=3)] | None, "list"),
+            (Nested, "list"),
+            (Several[str], "list"),
+            (Same[set[str]], "set"),
+            (Possibly[Possibly[list[str]]], "list"),
+        ],
+        ids=str,
+    )
+    def test_a_unique_index_is_refused(self, test_domain, annotation, kind):
+        register_inheriting(
+            test_domain, annotation, indexes=[Index("members", unique=True)]
+        )
+
+        assert f"names `members`, a {kind} field" in refusal(test_domain)
+
+    @pytest.mark.parametrize("annotation", [Label, Possibly[str]], ids=str)
+    def test_a_unique_index_over_another_type_is_accepted(
+        self, test_domain, annotation
+    ):
+        register_inheriting(
+            test_domain, annotation, indexes=[Index("members", unique=True)]
+        )
+
+        assert test_domain.check(traverse=False)["errors"] == []
+
+    def test_init_leaves_a_type_statement_that_does_not_evaluate(self, test_domain):
+        Team = register_inheriting(
+            test_domain, Unresolved, indexes=[Index("members", unique=True)]
+        )
+
+        test_domain.init(traverse=False)
+
+        assert stored_type_members(declared_fields(Team)["members"]) == [Unresolved]
+
+    def test_a_plain_index_is_accepted(self, test_domain):
+        register_inheriting(test_domain, Members, indexes=[Index("members")])
 
         assert test_domain.check(traverse=False)["errors"] == []
 

@@ -3,6 +3,7 @@
 from typing import Any
 
 import pytest
+from pydantic import BaseModel
 
 from protean import Aggregate, DatabaseModel, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
@@ -340,6 +341,22 @@ class TestValidation:
     )
     def test_a_list_or_dict_field_raises(self, test_domain, projection):
         test_domain.register(projection)
+
+        with pytest.raises(IncorrectUsageError, match="a list or dict field"):
+            test_domain.init(traverse=False)
+
+    def test_a_list_typed_by_a_type_statement_on_a_pydantic_model_raises(
+        self, test_domain
+    ):
+        type Members = list[str]
+
+        class Roster(BaseModel):
+            members: Members
+
+        class Team(Roster, Projection, order_by=("members",)):
+            key: str = auto(identifier=True)
+
+        test_domain.register(Team)
 
         with pytest.raises(IncorrectUsageError, match="a list or dict field"):
             test_domain.init(traverse=False)
