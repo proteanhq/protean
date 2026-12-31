@@ -6,8 +6,9 @@ stylesheet shows the one that matches the scheme. No diagram JavaScript runs in
 the browser, so a palette toggle repaints a diagram the way it repaints
 anything else.
 
-A diagram is named by the SHA-256 of its source. When a block has no rendered
-pair, the block is left as it is and the page logs which file to run:
+A diagram is named by the SHA-256 of its source. A page can also include one
+from docs_src/diagrams/ with a snippet line. When a page still holds a Mermaid
+block after it is rendered, the build warns and names the script to run:
 
     python3 tools/diagrams.py
 """
@@ -26,7 +27,13 @@ FENCE = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 
-RENDERED = Path(__file__).resolve().parent.parent / "docs" / "assets" / "diagrams"
+# The snippets extension expands an include after this hook has read the page, so
+# the hook expands the includes of shared diagrams itself.
+INCLUDE = re.compile(r'^--8<-- "(?P<path>diagrams/[^"]+\.md)"[ \t]*$', re.MULTILINE)
+
+ROOT = Path(__file__).resolve().parent.parent
+RENDERED = ROOT / "docs" / "assets" / "diagrams"
+SHARED = ROOT / "docs_src"
 
 missing: set[str] = set()
 
@@ -62,6 +69,10 @@ def describe(source: str) -> str:
     return kind
 
 
+def include(match: re.Match[str]) -> str:
+    return (SHARED / match.group("path")).read_text(encoding="utf-8").rstrip("\n")
+
+
 def on_page_markdown(markdown: str, page, config, files):
     def swap(match: re.Match[str]) -> str:
         indent = match.group("indent")
@@ -74,7 +85,6 @@ def on_page_markdown(markdown: str, page, config, files):
 
         key = digest(body)
         if not (RENDERED / f"{key}-light.svg").exists():
-            missing.add(f"{page.file.src_uri}: {key}")
             return match.group(0)
 
         # With directory URLs a page at a/b/c.md is served from a/b/c/, so the
@@ -90,13 +100,19 @@ def on_page_markdown(markdown: str, page, config, files):
             f"</p>"
         )
 
-    return FENCE.sub(swap, markdown)
+    return FENCE.sub(swap, INCLUDE.sub(include, markdown))
+
+
+def on_page_content(html: str, page, config, files):
+    if '<pre class="mermaid">' in html:
+        missing.add(page.file.src_uri)
+    return html
 
 
 def on_post_build(config):
     if missing:
         LOG.warning(
-            "%d diagram(s) have no rendered SVG and were left as source. "
+            "%d page(s) hold a diagram that has no rendered SVG. "
             "Run: python3 tools/diagrams.py\n  %s",
             len(missing),
             "\n  ".join(sorted(missing)),

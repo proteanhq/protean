@@ -107,6 +107,18 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-extras --all-groups --no-group mutation
 
+      # The build downloads the fonts, badges and emoji that the pages use, and a
+      # failed download fails a strict build. The cache starts afresh each week
+      # from the last one, so an outage affects only a file it does not hold.
+      - run: echo "week=$(date --utc '+%G-%V')" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: docs-lane-assets-${{ env.week }}
+          path: .cache/plugin/privacy
+          restore-keys: |
+            docs-lane-assets-
+
       - name: Build the docs
         run: uv run mkdocs build --strict
 
