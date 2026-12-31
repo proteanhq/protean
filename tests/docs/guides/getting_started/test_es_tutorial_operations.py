@@ -385,7 +385,8 @@ class TestRebuildingProjections:
         project.chapter = "ch20"
         project.write(database=True)
         project.protean("db", "setup")
-        project.run_script()
+        output = project.run_script()
+        assert "Rebuilt 'AccountSummary': 3 events processed, 0 skipped" in output
 
         output = project.protean("projection", "rebuild", "--projection=AccountSummary")
         assert (
@@ -528,6 +529,50 @@ def test_snapshots_chapter_says_the_counts_cover_every_account():
     )
     paragraph = text[: text.rindex("```shell", 0, command)].rsplit("\n\n", 2)[-2]
     assert "each account in the event store" in paragraph
+
+
+def _message_db_run_commands(page: Path) -> list[str]:
+    """Return each ``docker run`` line of ``page`` that starts Message DB."""
+    return [
+        line
+        for language, body in _fenced_blocks(page)
+        if language == "shell"
+        for line in body.splitlines()
+        if line.startswith("docker run ") and "fidelis-message-db" in line
+    ]
+
+
+EMPTY_STORE_PAGES = ["20-rebuilding-projections.md", "21-event-store-database.md"]
+
+
+@pytest.mark.parametrize("name", EMPTY_STORE_PAGES)
+def test_chapter_empties_the_event_store_before_running_its_script(name):
+    blocks = _fenced_blocks(PAGES / name)
+    resets = [
+        (index, body)
+        for index, (language, body) in enumerate(blocks)
+        if language == "shell" and "docker rm -f fidelis-message-db" in body
+    ]
+    scripts = [
+        index for index, (_, body) in enumerate(blocks) if "python fidelis.py" in body
+    ]
+    assert len(resets) == 1
+    assert scripts
+
+    index, body = resets[0]
+    remove, run = body.splitlines()
+    assert remove == "docker rm -f fidelis-message-db"
+    assert run.startswith("docker run ")
+    assert "--name fidelis-message-db " in run
+    assert index < scripts[0]
+
+
+@pytest.mark.parametrize("name", EMPTY_STORE_PAGES)
+def test_chapter_recreates_message_db_with_the_chapter_8_command(name):
+    chapter_8 = _message_db_run_commands(PAGES / "08-going-async.md")
+    assert len(chapter_8) == 1
+
+    assert _message_db_run_commands(PAGES / name) == chapter_8
 
 
 def test_priority_lanes_toml_blocks_extend_the_chapter_8_domain_toml():

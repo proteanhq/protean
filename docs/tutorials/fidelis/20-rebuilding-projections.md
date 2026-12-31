@@ -7,6 +7,20 @@ logic. Rather than writing a complex data migration, we
 replay all events through the updated projector, and the new projection
 materializes automatically.
 
+## Starting with an Empty Event Store
+
+This chapter's output counts only the events its own script writes, so empty
+the event store first. Remove chapter 8's Message DB container, which
+deletes the events of the earlier chapters, and start a new one:
+
+```shell
+docker rm -f fidelis-message-db
+docker run -d --name fidelis-message-db -p 5433:5432 ethangarofolo/message-db:1.3.1
+```
+
+Message DB takes a few seconds to start. If `python fidelis.py` cannot connect
+to it, wait a few seconds and run the script again.
+
 ## How Projection Rebuilding Works
 
 1. **Discover** the projectors for the target projection
