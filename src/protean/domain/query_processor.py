@@ -5,13 +5,13 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from protean.core.query import BaseQuery
+from protean.core.query import Query
 from protean.exceptions import IncorrectUsageError
 from protean.utils import DomainObjects, fqn
 from protean.utils.logging import _use_logging_config_of
 
 if TYPE_CHECKING:
-    from protean.core.query_handler import BaseQueryHandler
+    from protean.core.query_handler import QueryHandler
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ class QueryProcessor:
             IncorrectUsageError: *query* is not a query, is not registered, or
                 has no registered handler.
         """
-        if not isinstance(query, BaseQuery):
+        if not isinstance(query, Query):
             raise IncorrectUsageError(f"`{query.__class__.__name__}` is not a Query")
 
         if (
@@ -66,12 +66,12 @@ class QueryProcessor:
             with _use_logging_config_of(self._domain):
                 return handler_cls._handle(query)
 
-    def handler_for(self, query: Any) -> type[BaseQueryHandler] | None:
+    def handler_for(self, query: Any) -> type[QueryHandler] | None:
         """Return the query handler class registered for *query*, or None."""
         for record in self._domain.registry._elements[
             DomainObjects.QUERY_HANDLER.value
         ].values():
-            handler_cls: type[BaseQueryHandler] = record.cls
+            handler_cls: type[QueryHandler] = record.cls
             if query.__class__.__type__ in handler_cls._handlers:
                 return handler_cls
         return None

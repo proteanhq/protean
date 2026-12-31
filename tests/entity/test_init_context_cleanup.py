@@ -1,6 +1,6 @@
 """A failed construction must not leak the thread-local init-context stack.
 
-``BaseEntity.__init__`` pushes an entry onto ``_init_context.stack`` before
+``Entity.__init__`` pushes an entry onto ``_init_context.stack`` before
 Pydantic validation and relies on ``model_post_init`` to pop it. When
 construction raises before ``model_post_init`` runs (Pydantic field validation
 fails, or an abstract class is rejected), the entry is left behind, so

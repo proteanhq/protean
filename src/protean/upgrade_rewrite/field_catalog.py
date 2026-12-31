@@ -11,7 +11,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from enum import Enum, auto
 
-from protean.core.aggregate import BaseAggregate
+from protean.core.aggregate import Aggregate
 from protean.upgrade_rewrite.annotation_shapes import Shape, ShapeReader
 from protean.upgrade_rewrite.associations import Links
 from protean.upgrade_rewrite.classes import ClassRef, literal_name
@@ -130,7 +130,7 @@ class FieldCatalog:
         self.correct = {
             "id",
             *links.child_names(),
-            *BaseAggregate.__private_attributes__,
+            *Aggregate.__private_attributes__,
         }
         # The names a query can use: links, and fields other than a ``Reference``.
         self.queryable: set[str] = set()

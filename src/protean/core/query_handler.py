@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from protean.domain import Domain
 
 
-class BaseQueryHandler(Element, HandlerMixin, OptionsMixin):
+class QueryHandler(Element, HandlerMixin, OptionsMixin):
     """Base class for query handlers, which process queries for one projection and return the result.
 
     A query handler runs synchronously, with no stream category, no
@@ -29,7 +29,7 @@ class BaseQueryHandler(Element, HandlerMixin, OptionsMixin):
     Example::
 
         @domain.query_handler(part_of=OrderSummary)
-        class OrderSummaryQueryHandler(BaseQueryHandler):
+        class OrderSummaryQueryHandler(QueryHandler):
             @read(GetOrdersByCustomer)
             def get_by_customer(self, query):
                 view = current_domain.view_for(OrderSummary)
@@ -63,16 +63,16 @@ class BaseQueryHandler(Element, HandlerMixin, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseQueryHandler:
-            raise NotSupportedError("BaseQueryHandler cannot be instantiated")
+        if cls is QueryHandler:
+            raise NotSupportedError("QueryHandler cannot be instantiated")
         return super().__new__(cls)
 
 
-def query_handler_factory[T: BaseQueryHandler](
+def query_handler_factory[T: QueryHandler](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
     """Build a query handler class from ``element_cls`` and the decorator options."""
-    element_cls = _derive_element_class(element_cls, BaseQueryHandler, **opts)
+    element_cls = _derive_element_class(element_cls, QueryHandler, **opts)
 
     if not element_cls.meta_.part_of:
         raise IncorrectUsageError(

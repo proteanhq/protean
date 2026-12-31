@@ -23,7 +23,7 @@ import uuid
 from enum import Enum
 from typing import Any, cast
 
-from protean.core.value_object import BaseValueObject
+from protean.core.value_object import ValueObject
 from protean.exceptions import IncorrectUsageError
 from protean.fields.resolved import enum_value_type, json_form
 from protean.utils import _callable_qualname
@@ -39,7 +39,7 @@ _SCALAR_ARG_TYPES = (
     bytes,
     uuid.UUID,
     Enum,
-    BaseValueObject,
+    ValueObject,
 )
 
 _STANDARD_LIBRARY = sys.stdlib_module_names | {"builtins"}

@@ -664,11 +664,11 @@ class TestIdOnAnIntegerDomain:
         assert copy_cls().id is None
         assert copy_cls(id=None).id is None
 
-    def test_a_decorated_class_follows_the_rule(self, integer_domain):
-        @integer_domain.aggregate
-        class Widget:
+    def test_a_class_registered_later_follows_the_rule(self, integer_domain):
+        class Widget(Aggregate):
             name: str | None = None
 
+        integer_domain.register(Widget)
         integer_domain.init(traverse=False)
 
         assert Widget(id="42").id == 42
@@ -964,8 +964,8 @@ class TestEventSourcedAggregateOnAnIntegerDomain:
     def repo(self):
         with _domain("integer") as domain:
             domain.register(Account)
-            domain.register(Opened, part_of=Account)
-            domain.register(Closed, part_of=Account)
+            domain.register(Opened)
+            domain.register(Closed)
             domain.init(traverse=False)
             yield domain.repository_for(Account)
 

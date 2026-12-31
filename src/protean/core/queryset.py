@@ -32,8 +32,8 @@ from protean.utils.query import F, Q, refuse_f_in_collection
 from protean.utils.reflection import id_field
 
 if TYPE_CHECKING:
-    from protean.core.entity import BaseEntity
-    from protean.core.projection import BaseProjection
+    from protean.core.entity import Entity
+    from protean.core.projection import Projection
     from protean.core.unit_of_work import UnitOfWork
     from protean.domain import Domain
     from protean.infra.dao import DAO
@@ -282,7 +282,7 @@ class QuerySet:
         self,
         owner_dao: "DAO",
         domain: "Domain",
-        entity_cls: type["BaseEntity | BaseProjection"],
+        entity_cls: type["Entity | Projection"],
         criteria: Q | None = None,
         offset: int = 0,
         limit: int | None = None,

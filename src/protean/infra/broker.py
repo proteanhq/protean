@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, TypeVar, cast, override
 
-from protean.core.subscriber import BaseSubscriber
+from protean.core.subscriber import Subscriber
 from protean.exceptions import ConfigurationError, NotSupportedError, ValidationError
 from protean.infra.registry import brokers as broker_registry
 from protean.port.broker import (
@@ -78,9 +78,7 @@ class Broker:
     def __init__(self, adapter: BrokerPort) -> None:
         self._adapter = adapter
         self._check_capability_ports()
-        self._subscribers: defaultdict[str, set[type[BaseSubscriber]]] = defaultdict(
-            set
-        )
+        self._subscribers: defaultdict[str, set[type[Subscriber]]] = defaultdict(set)
         self._last_ping_time: float | None = None
         self._last_ping_success: bool | None = None
         self._start_time = time.time()
@@ -371,7 +369,7 @@ class Broker:
         """Remove every message and consumer group the broker holds."""
         self._adapter.clear()
 
-    def register(self, subscriber_cls: type[BaseSubscriber]) -> None:
+    def register(self, subscriber_cls: type[Subscriber]) -> None:
         """Register ``subscriber_cls`` for synchronous dispatch on its stream."""
         stream = subscriber_cls.meta_.stream
         self._subscribers[stream].add(subscriber_cls)

@@ -24,10 +24,10 @@ from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard, cast
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel, renamed_stored_names
+from protean.core.aggregate import Aggregate
+from protean.core.database_model import DatabaseModel, renamed_stored_names
 from protean.core.index import Index, RawIndex
-from protean.core.value_object import BaseValueObject
+from protean.core.value_object import ValueObject
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import ir_mapping
 from protean.fields.association import HasMany, HasOne, Reference
@@ -113,8 +113,8 @@ if TYPE_CHECKING:
     class _ElementCls(Element, OptionsMixin):
         """Type a registered element class for the extractor methods.
 
-        Every element base (``BaseEntity``, ``BaseValueObject``,
-        ``BaseCommandHandler``, ...) inherits :class:`Element` and
+        Every element base (``Entity``, ``ValueObject``,
+        ``CommandHandler``, ...) inherits :class:`Element` and
         :class:`OptionsMixin`. :func:`declared_fields` and :func:`fqn` expect an
         :class:`Element`. :class:`OptionsMixin` carries the injected ``meta_``.
         No runtime class combines the two, so both type checkers follow this
@@ -370,7 +370,7 @@ def _child_list_floor(field_obj: HasOne | HasMany) -> int | None:
 
 
 def _is_value_object_class(candidate: Any) -> bool:
-    return isinstance(candidate, type) and issubclass(candidate, BaseValueObject)
+    return isinstance(candidate, type) and issubclass(candidate, ValueObject)
 
 
 _HelperNode = ast.FunctionDef | ast.AsyncFunctionDef
@@ -2489,7 +2489,7 @@ class IRBuilder:
         if schema_name is not None:
             entry["schema_name"] = schema_name
 
-        stored_names = renamed_stored_names(cast("type[BaseDatabaseModel]", cls))
+        stored_names = renamed_stored_names(cast("type[DatabaseModel]", cls))
         if stored_names:
             entry["stored_names"] = stored_names
 
@@ -2846,7 +2846,7 @@ class IRBuilder:
 
         part_of = getattr(element_cls.meta_, "part_of", None)
         while part_of is not None:
-            if isinstance(part_of, type) and issubclass(part_of, BaseAggregate):
+            if isinstance(part_of, type) and issubclass(part_of, Aggregate):
                 return part_of
             part_of = getattr(getattr(part_of, "meta_", None), "part_of", None)
         return None

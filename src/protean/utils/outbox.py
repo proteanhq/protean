@@ -14,12 +14,12 @@ from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
 if TYPE_CHECKING:
-    from protean.core.event import BaseEvent
+    from protean.core.event import Event
     from protean.core.queryset import QuerySet
 
-from protean.core.aggregate import BaseAggregate
+from protean.core.aggregate import Aggregate
 from protean.core.index import Index
-from protean.core.repository import BaseRepository
+from protean.core.repository import Repository
 from protean.exceptions import (
     ConfigurationError,
     DeserializationError,
@@ -257,7 +257,7 @@ class ProcessingResult(Enum):
     RETRY_NOT_DUE = "retry_not_due"
 
 
-class Outbox(BaseAggregate):
+class Outbox(Aggregate):
     """Outbox is a collection of messages that are to be sent to the event store."""
 
     # The class statement registers this class in no domain.
@@ -834,7 +834,7 @@ class HaltedKey:
     waiting: int
 
 
-class OutboxRepository(BaseRepository):
+class OutboxRepository(Repository):
     """Repository for querying outbox messages with specialized filtering methods."""
 
     # The class statement registers this class in no domain.
@@ -1507,7 +1507,7 @@ def _outbox_provider_names(domain: Any) -> list[str]:
 
 def _resolve_outboxed_event_class(
     domain: Any, message: Any, provider_name: str
-) -> "type[BaseEvent] | None":
+) -> "type[Event] | None":
     """Return the event class the unit of work writes outbox rows for *message* as, or ``None``.
 
     ``None`` means reconciliation writes no row for *message* in
@@ -1554,7 +1554,7 @@ def _resolve_outboxed_event_class(
         return None
     if part_of.meta_.database != provider_name:
         return None
-    return cast("type[BaseEvent]", element_cls)
+    return cast("type[Event]", element_cls)
 
 
 def _is_repairable_event(domain: Any, message: Any, provider_name: str) -> bool:

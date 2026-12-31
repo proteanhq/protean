@@ -15,8 +15,8 @@ from protean.utils.query import Q
 from protean.utils.telemetry import describe_exception
 
 if TYPE_CHECKING:
-    from protean.core.projection import BaseProjection
-    from protean.core.projector import BaseProjector
+    from protean.core.projection import Projection
+    from protean.core.projector import Projector
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
@@ -52,7 +52,7 @@ class RebuildResult:
 
 def rebuild_projection(
     domain: "Domain",
-    projection_cls: "type[BaseProjection]",
+    projection_cls: "type[Projection]",
     batch_size: int = 500,
 ) -> RebuildResult:
     """Rebuild a projection by replaying events through its projectors.
@@ -173,9 +173,7 @@ def rebuild_all_projections(
     }
 
 
-def _check_truncatable(
-    domain: "Domain", projection_cls: "type[BaseProjection]"
-) -> None:
+def _check_truncatable(domain: "Domain", projection_cls: "type[Projection]") -> None:
     """Raise ``NotSupportedError`` if the projection's entries cannot be removed.
 
     A cache-backed projection is truncated with a key pattern, so its cache
@@ -194,8 +192,8 @@ def _check_truncatable(
 
 def _truncate_projection(
     domain: "Domain",
-    projection_cls: "type[BaseProjection]",
-    projectors: "Iterable[type[BaseProjector]]",
+    projection_cls: "type[Projection]",
+    projectors: "Iterable[type[Projector]]",
 ) -> None:
     """Delete the projection's database rows or cache entries.
 
@@ -258,7 +256,7 @@ def _position_label(message: Message) -> object:
     )
 
 
-def _dispatch_message(projector_cls: "type[BaseProjector]", message: Message) -> bool:
+def _dispatch_message(projector_cls: "type[Projector]", message: Message) -> bool:
     """Dispatch *message* through *projector_cls*.
 
     Returns True when the projector handled it. Returns False and logs the
@@ -294,7 +292,7 @@ def _dispatch_message(projector_cls: "type[BaseProjector]", message: Message) ->
 
 def _replay_projector(
     domain: "Domain",
-    projector_cls: "type[BaseProjector]",
+    projector_cls: "type[Projector]",
     stream_categories: list[str],
     batch_size: int,
 ) -> tuple[int, int]:

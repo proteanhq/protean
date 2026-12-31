@@ -15,7 +15,7 @@ EXCLUDED = re.compile(
 # ``__init_subclass__``.
 KEPT_IN_TYPE_CHECKING = (
     'Unexpected keyword argument "stream_categroy" for "__init_subclass__" of '
-    '"BaseAggregate"; did you mean "stream_category"?  [call-arg]'
+    '"Aggregate"; did you mean "stream_category"?  [call-arg]'
 )
 
 _KINDS = (

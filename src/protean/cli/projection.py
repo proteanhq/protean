@@ -12,7 +12,7 @@ from protean.cli.result import build_envelope, route_logs_to_stderr
 from protean.utils import DomainObjects
 
 if TYPE_CHECKING:
-    from protean.core.projection import BaseProjection
+    from protean.core.projection import Projection
     from protean.domain import Domain
     from protean.server.projection_status import ProjectionStatus
 
@@ -59,9 +59,9 @@ def rebuild(
 
 def _resolve_projection(
     domain: "Domain", projection_name: str
-) -> "type[BaseProjection] | None":
+) -> "type[Projection] | None":
     for record in domain.registry._elements[DomainObjects.PROJECTION.value].values():
-        projection_cls: type[BaseProjection] = record.cls
+        projection_cls: type[Projection] = record.cls
         if projection_cls.__name__ == projection_name:
             return projection_cls
 

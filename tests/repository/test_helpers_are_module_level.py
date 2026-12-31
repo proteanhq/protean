@@ -1,4 +1,4 @@
-"""``BaseRepository`` saves an aggregate and its child entities through module-level helper functions.
+"""``Repository`` saves an aggregate and its child entities through module-level helper functions.
 
 A user repository method with a helper's name would replace a helper method.
 Python raises no error for that.

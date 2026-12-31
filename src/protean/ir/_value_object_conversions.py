@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
+from protean.core.entity import Entity
+from protean.core.value_object import ValueObject
 from protean.ir.analysis import DefKind
 from protean.ir.analysis.symbols import (
     COMPREHENSIONS,
@@ -141,15 +141,14 @@ class ConversionFinder:
         self.entities = {
             fqn: entry
             for fqn, entry in entities.items()
-            if fqn in classes
-            and _inherits(classes[fqn], BaseEntity, _CONVERSION_METHOD)
+            if fqn in classes and _inherits(classes[fqn], Entity, _CONVERSION_METHOD)
         }
         #: IR entry of each value object, by FQN. ``from_value_object`` reads the
         #: values from ``to_dict``, so a class that overrides it is left out.
         self.value_objects = {
             fqn: entry
             for fqn, entry in value_objects.items()
-            if fqn in classes and _inherits(classes[fqn], BaseValueObject, "to_dict")
+            if fqn in classes and _inherits(classes[fqn], ValueObject, "to_dict")
         }
 
     def conversions_in(self, cls: type) -> Iterator[Conversion]:

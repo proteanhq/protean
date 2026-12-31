@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TypeVar
 
-from protean.core.database_model import BaseDatabaseModel
+from protean.core.database_model import DatabaseModel
 from protean.upgrade_rewrite.class_form import _binds
 from protean.upgrade_rewrite.classes import ClassRef, literal_name
 from protean.upgrade_rewrite.field_names import assigned_names
@@ -275,7 +275,7 @@ class ElementPlan:
     def _check_attribute(self, attribute: str) -> None:
         """Refuse an attribute that a database model cannot give one field."""
         name = self.element.name
-        if hasattr(BaseDatabaseModel, attribute):
+        if hasattr(DatabaseModel, attribute):
             raise _Left(f"`{attribute}` is an attribute of every database model")
         fields = [
             *self._assigned_names(),

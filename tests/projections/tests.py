@@ -161,7 +161,7 @@ def test_projection_cannot_be_instantiated(test_domain):
     with pytest.raises(NotSupportedError) as excinfo:
         Projection()
 
-    assert "BaseProjection cannot be instantiated" in str(excinfo.value)
+    assert "Projection cannot be instantiated" in str(excinfo.value)
 
 
 class TestProjectionRegistration:

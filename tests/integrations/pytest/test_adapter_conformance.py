@@ -358,12 +358,12 @@ class TestCollectionModifyItems:
 _PERSON = """
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean.core.aggregate import Aggregate
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import field
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     first_name: str = field(max_length=50)
     age: int = 21
 

@@ -74,14 +74,14 @@ from sqlalchemy.sql.schema import NULL_UNSPECIFIED
 from sqlalchemy.types import CHAR, TypeDecorator
 
 from protean.core.database_model import (
-    BaseDatabaseModel,
+    DatabaseModel,
     declared_attribute_names,
     string_renames,
 )
 from protean.core.index import RENDERED_INDEX_DIALECTS, RawIndex
 from protean.core.index import Index as ProteanIndex
 from protean.core.queryset import ResultSet
-from protean.core.value_object import BaseValueObject
+from protean.core.value_object import ValueObject
 from protean.exceptions import (
     ConfigurationError,
     ExpectedVersionError,
@@ -147,8 +147,8 @@ from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
 from protean.utils.reflection import attributes, id_field, value_object_fields
 
 if TYPE_CHECKING:
-    from protean.core.entity import BaseEntity
-    from protean.core.projection import BaseProjection
+    from protean.core.entity import Entity
+    from protean.core.projection import Projection
     from protean.domain import Domain
 
 logging.getLogger("sqlalchemy").setLevel(logging.ERROR)
@@ -814,7 +814,7 @@ def _refuse_unstorable_identity(
 
 
 def _default(value: typing.Any) -> typing.Any:
-    if isinstance(value, BaseValueObject):
+    if isinstance(value, ValueObject):
         return value.to_dict()
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
@@ -2673,7 +2673,7 @@ def _resolved_field_column_type(field_obj: ResolvedField) -> typing.Any:
     if field_obj.identifier:
         return _identifier_column_type(field_obj)
     python_type = _resolve_python_type(field_obj)
-    if isinstance(python_type, type) and issubclass(python_type, BaseValueObject):
+    if isinstance(python_type, type) and issubclass(python_type, ValueObject):
         return sa_types.PickleType
     if python_type is None:
         return sa_types.String
@@ -2802,7 +2802,7 @@ def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typi
     # or refuse the items of the other arms, so that union keeps ``String``.
     if not _is_multi_type_union(content_type):
         content_type = _union_column_arm(content_type)
-    if isinstance(content_type, type) and issubclass(content_type, BaseValueObject):
+    if isinstance(content_type, type) and issubclass(content_type, ValueObject):
         if not pickled:
             return psql.JSON
         else:
@@ -3526,7 +3526,7 @@ def _fill_unstated_traits(
         declared.autoincrement = derived.autoincrement
 
 
-class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
+class SqlalchemyModel(orm.DeclarativeBase, DatabaseModel):
     """The base class of every SQLAlchemy database model.
 
     It satisfies `DatabaseModelPort` structurally. Subclassing the Port raises
@@ -3618,7 +3618,7 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
 
     @classmethod
     @override
-    def _declared_renames(cls, model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
+    def _declared_renames(cls, model_cls: type[DatabaseModel]) -> dict[str, str]:
         """Read ``name = sa.Column("full_name")`` or ``orm.mapped_column("full_name")`` as a rename of ``name``.
 
         A ``Column`` with no name, such as ``sa.Column(sa.Text)``, declares a
@@ -3632,7 +3632,7 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
 
     @classmethod
     @override
-    def _check_declarations(cls, model_cls: type[BaseDatabaseModel]) -> None:
+    def _check_declarations(cls, model_cls: type[DatabaseModel]) -> None:
         """Refuse a string attribute, the rename form of the memory and Elasticsearch models.
 
         Raises:
@@ -3737,7 +3737,7 @@ class SADAO(
     def __init__(
         self,
         provider: "SADatabase",
-        entity_cls: type["BaseEntity"],
+        entity_cls: type["Entity"],
         database_model_cls: type[SqlalchemyModel],
     ) -> None:
         self.provider = provider
@@ -4338,7 +4338,7 @@ class SADAO(
         limit: int,
         order_by: Sequence[str] = (),
         hold_back: HoldBack | None = None,
-    ) -> "list[BaseEntity]":
+    ) -> "list[Entity]":
         """Claim rows in one ``UPDATE ... RETURNING`` statement.
 
         The statement locks its rows with ``FOR UPDATE SKIP LOCKED``. It
@@ -4425,7 +4425,7 @@ class SADAO(
 
         # This method's return type names entities only. A DAO over a
         # projection returns projections here.
-        return typing.cast("list[BaseEntity]", claimed)
+        return typing.cast("list[Entity]", claimed)
 
     @override
     @contextlib.contextmanager
@@ -5052,8 +5052,8 @@ class SADatabase(
     @override
     def model_for(
         self,
-        entity_cls: "type[BaseEntity | BaseProjection]",
-        model_cls: type[BaseDatabaseModel] | None = None,
+        entity_cls: "type[Entity | Projection]",
+        model_cls: type[DatabaseModel] | None = None,
     ) -> type[DatabaseModelPort]:
         if model_cls is None:
             return self._build_model(entity_cls)

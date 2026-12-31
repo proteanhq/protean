@@ -39,7 +39,7 @@ class TestAggregateStructure:
         with pytest.raises(NotSupportedError) as exc:
             Aggregate()
 
-        assert str(exc.value) == "BaseAggregate cannot be instantiated"
+        assert str(exc.value) == "Aggregate cannot be instantiated"
 
     def test_aggregate_inheritance(self):
         assert issubclass(Role, Entity)

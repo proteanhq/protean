@@ -1017,7 +1017,7 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
             "it would never be used."
         ),
         fix=(
-            "Subclass `BaseEventSourcedRepository` and register it with "
+            "Subclass `EventSourcedRepository` and register it with "
             "`domain.register(<Repository>, part_of=<Aggregate>)`."
         ),
     ),

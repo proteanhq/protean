@@ -8,7 +8,7 @@ import socket
 import time
 from typing import TYPE_CHECKING, Any, override
 
-from protean.core.subscriber import BaseSubscriber
+from protean.core.subscriber import Subscriber
 from protean.infra.broker import Broker
 from protean.utils import fqn
 from protean.utils.telemetry import get_domain_metrics
@@ -61,7 +61,7 @@ class BrokerSubscription(BaseSubscription):
         engine: "Engine",
         broker: Broker,
         stream_name: str,
-        handler: type[BaseSubscriber],
+        handler: type[Subscriber],
         messages_per_tick: int = 10,
         tick_interval: float = 1,
         max_retries: int | None = None,

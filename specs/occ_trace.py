@@ -45,7 +45,7 @@ def _record(out_path: Path, writers: int) -> int:
     # Imported here, not at module top, so the `to-tla` subcommand (which only
     # needs the stdlib) runs under a bare python3 without `protean` installed.
     from protean import Domain  # noqa: PLC0415
-    from protean.core.aggregate import BaseAggregate  # noqa: PLC0415
+    from protean.core.aggregate import Aggregate  # noqa: PLC0415
     from protean.core.unit_of_work import UnitOfWork  # noqa: PLC0415
     from protean.exceptions import ExpectedVersionError  # noqa: PLC0415
     from protean.fields import Integer  # noqa: PLC0415
@@ -53,7 +53,7 @@ def _record(out_path: Path, writers: int) -> int:
 
     domain = Domain(name="OCC trace", config={"identity_type": "uuid"})
 
-    class OCCCounter(BaseAggregate):
+    class OCCCounter(Aggregate):
         value = Integer(default=0)
 
     domain.register(OCCCounter)

@@ -350,11 +350,9 @@ def dict_refusal_message(cls: Any, value: Mapping[Any, Any]) -> str:
 
 def _has_no_instances(cls: Any) -> bool:
     """Return whether ``cls`` is an abstract value object or the base class of them all."""
-    from protean.core.value_object import BaseValueObject  # noqa: PLC0415
+    from protean.core.value_object import ValueObject  # noqa: PLC0415
 
-    return cls is BaseValueObject or (
-        issubclass(cls, BaseValueObject) and cls.meta_.abstract
-    )
+    return cls is ValueObject or (issubclass(cls, ValueObject) and cls.meta_.abstract)
 
 
 def flatten_field_messages(field_name: str, messages: Any) -> dict[str, list[str]]:

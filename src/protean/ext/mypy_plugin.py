@@ -178,24 +178,24 @@ def _resolve_association_fullname(fullname: str) -> str | None:
 
 # The base class that ``_derive_element_class()`` gives each element at runtime.
 DECORATOR_BASE_CLASS_MAP: dict[str, str] = {
-    "aggregate": "protean.core.aggregate.BaseAggregate",
-    "entity": "protean.core.entity.BaseEntity",
-    "value_object": "protean.core.value_object.BaseValueObject",
-    "command": "protean.core.command.BaseCommand",
-    "event": "protean.core.event.BaseEvent",
-    "domain_service": "protean.core.domain_service.BaseDomainService",
-    "command_handler": "protean.core.command_handler.BaseCommandHandler",
-    "event_handler": "protean.core.event_handler.BaseEventHandler",
-    "application_service": "protean.core.application_service.BaseApplicationService",
-    "subscriber": "protean.core.subscriber.BaseSubscriber",
-    "projection": "protean.core.projection.BaseProjection",
-    "projector": "protean.core.projector.BaseProjector",
-    "query": "protean.core.query.BaseQuery",
-    "query_handler": "protean.core.query_handler.BaseQueryHandler",
-    "upcaster": "protean.core.upcaster.BaseUpcaster",
-    "process_manager": "protean.core.process_manager.BaseProcessManager",
-    "repository": "protean.core.repository.BaseRepository",
-    "database_model": "protean.core.database_model.BaseDatabaseModel",
+    "aggregate": "protean.core.aggregate.Aggregate",
+    "entity": "protean.core.entity.Entity",
+    "value_object": "protean.core.value_object.ValueObject",
+    "command": "protean.core.command.Command",
+    "event": "protean.core.event.Event",
+    "domain_service": "protean.core.domain_service.DomainService",
+    "command_handler": "protean.core.command_handler.CommandHandler",
+    "event_handler": "protean.core.event_handler.EventHandler",
+    "application_service": "protean.core.application_service.ApplicationService",
+    "subscriber": "protean.core.subscriber.Subscriber",
+    "projection": "protean.core.projection.Projection",
+    "projector": "protean.core.projector.Projector",
+    "query": "protean.core.query.Query",
+    "query_handler": "protean.core.query_handler.QueryHandler",
+    "upcaster": "protean.core.upcaster.Upcaster",
+    "process_manager": "protean.core.process_manager.ProcessManager",
+    "repository": "protean.core.repository.Repository",
+    "database_model": "protean.core.database_model.DatabaseModel",
 }
 
 _BASE_CLASS_FQNS: frozenset[str] = frozenset(DECORATOR_BASE_CLASS_MAP.values())
@@ -399,14 +399,14 @@ def _customize_class_mro_callback(ctx: ClassDefContext) -> None:
 # class keywords of the other Protean bases itself.
 _PYDANTIC_BASE_FQNS: frozenset[str] = frozenset(
     {
-        "protean.core.aggregate.BaseAggregate",
-        "protean.core.entity.BaseEntity",
-        "protean.core.value_object.BaseValueObject",
-        "protean.core.command.BaseCommand",
-        "protean.core.event.BaseEvent",
-        "protean.core.query.BaseQuery",
-        "protean.core.projection.BaseProjection",
-        "protean.core.process_manager.BaseProcessManager",
+        "protean.core.aggregate.Aggregate",
+        "protean.core.entity.Entity",
+        "protean.core.value_object.ValueObject",
+        "protean.core.command.Command",
+        "protean.core.event.Event",
+        "protean.core.query.Query",
+        "protean.core.projection.Projection",
+        "protean.core.process_manager.ProcessManager",
     }
 )
 

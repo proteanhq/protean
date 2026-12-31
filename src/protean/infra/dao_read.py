@@ -11,7 +11,7 @@ import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, cast
 
-from protean.core.entity import BaseEntity
+from protean.core.entity import Entity
 from protean.exceptions import (
     ObjectNotFoundError,
     TooManyObjectsError,
@@ -23,24 +23,24 @@ from protean.utils.query import Q
 from protean.utils.reflection import id_field
 
 if TYPE_CHECKING:
-    from protean.core.projection import BaseProjection
+    from protean.core.projection import Projection
     from protean.core.queryset import ResultSet
     from protean.infra.dao import DAO
 
 logger = logging.getLogger(__name__)
 
 
-def _to_entities(dao: DAO, items: list[Any]) -> list[BaseEntity | BaseProjection]:
+def _to_entities(dao: DAO, items: list[Any]) -> list[Entity | Projection]:
     """Convert model rows to entities or projections and mark each retrieved.
 
     Each aggregate is replaced by the instance the Unit of Work already tracks,
     if any.
     """
-    entities: list[BaseEntity | BaseProjection] = []
+    entities: list[Entity | Projection] = []
     for item in items:
         entity = dao.database_model_cls.to_entity(item)
         entity.state_.mark_retrieved()
-        if isinstance(entity, BaseEntity):
+        if isinstance(entity, Entity):
             entities.append(dao.track(entity))
         else:
             entities.append(entity)
@@ -110,7 +110,7 @@ def raw(dao: DAO, query: Any, data: Any = None) -> ResultSet:
     return results
 
 
-def get(dao: DAO, identifier: Any) -> BaseEntity:
+def get(dao: DAO, identifier: Any) -> Entity:
     """Return the one entity whose identity is ``identifier``.
 
     ``identifier`` may be the text form of a ``UUID`` identity, or of an added
@@ -152,12 +152,12 @@ def get(dao: DAO, identifier: Any) -> BaseEntity:
             f"More than one object of `{dao.entity_cls.__name__}` exist with identifier {identifier}",
         )
 
-    result: BaseEntity | None = results.first
+    result: Entity | None = results.first
     assert result is not None
     return result
 
 
-def find_by(dao: DAO, **kwargs: Any) -> BaseEntity:
+def find_by(dao: DAO, **kwargs: Any) -> Entity:
     """Return the one entity whose attributes equal ``kwargs``.
 
     Raises:
@@ -180,7 +180,7 @@ def find_by(dao: DAO, **kwargs: Any) -> BaseEntity:
             f"with values {list(kwargs.items())}",
         )
 
-    result: BaseEntity | None = results.first
+    result: Entity | None = results.first
     assert result is not None
     return result
 

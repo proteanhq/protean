@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
+class EventHandler(Element, HandlerMixin, OptionsMixin):
     """Base class for event handlers, which process domain events.
 
     The server engine runs event handlers, except when ``event_processing`` is
@@ -55,7 +55,7 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
             subscription_profile=SubscriptionProfile.PRODUCTION,
             subscription_config={"messages_per_tick": 50},
         )
-        class OrderEventHandler(BaseEventHandler):
+        class OrderEventHandler(EventHandler):
             @handle(OrderPlaced)
             def handle_order_placed(self, event):
                 pass
@@ -67,7 +67,7 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
             subscription_type=SubscriptionType.EVENT_STORE,
             subscription_profile=SubscriptionProfile.PROJECTION,
         )
-        class ProjectionBuilder(BaseEventHandler):
+        class ProjectionBuilder(EventHandler):
             @handle(OrderPlaced)
             def handle_order_placed(self, event):
                 pass
@@ -99,8 +99,8 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseEventHandler:
-            raise NotSupportedError("BaseEventHandler cannot be instantiated")
+        if cls is EventHandler:
+            raise NotSupportedError("EventHandler cannot be instantiated")
         return super().__new__(cls)
 
     # The factory sets this when ``stream_category`` comes from ``part_of``,
@@ -158,7 +158,7 @@ def event_handler_factory[T: OptionsMixin](
     A ``stream_category`` or ``source_stream`` without ``::`` gets the domain's
     prefix.
     """
-    element_cls = _derive_element_class(element_cls, BaseEventHandler, **opts)
+    element_cls = _derive_element_class(element_cls, EventHandler, **opts)
 
     if not (element_cls.meta_.part_of or element_cls.meta_.stream_category):
         raise IncorrectUsageError(
@@ -166,7 +166,7 @@ def event_handler_factory[T: OptionsMixin](
         )
 
     _check_part_of_kind(element_cls)
-    cast("type[BaseEventHandler]", element_cls)._stream_category_from_aggregate = (
+    cast("type[EventHandler]", element_cls)._stream_category_from_aggregate = (
         "stream_category" not in opts
     )
 

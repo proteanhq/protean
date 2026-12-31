@@ -13,12 +13,12 @@ from signal import Signals
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
-from protean.core.subscriber import BaseSubscriber
+from protean.core.command import Command
+from protean.core.command_handler import CommandHandler
+from protean.core.event import Event
+from protean.core.event_handler import EventHandler
+from protean.core.process_manager import ProcessManager
+from protean.core.subscriber import Subscriber
 from protean.exceptions import ConfigurationError
 from protean.port.broker import BrokerCapabilities
 from protean.utils.consume_idempotency import (
@@ -83,13 +83,13 @@ class CommandDispatcher:
     def __init__(
         self,
         stream_category: str,
-        handler_map: dict[str, type[BaseCommandHandler]],
-        source_handler_cls: type[BaseCommandHandler],
+        handler_map: dict[str, type[CommandHandler]],
+        source_handler_cls: type[CommandHandler],
     ) -> None:
         self._stream_category = stream_category
         self._handler_map = handler_map
-        self._last_resolved_handler: type[BaseCommandHandler] | None = None
-        self._last_resolved_item: BaseCommand | BaseEvent | None = None
+        self._last_resolved_handler: type[CommandHandler] | None = None
+        self._last_resolved_item: Command | Event | None = None
 
         # ``fqn()`` and logging read these. The ``eventstore dlq`` CLI derives its
         # failed-positions stream name from the same ``protean.utils.dlq`` helpers,
@@ -103,8 +103,8 @@ class CommandDispatcher:
         self.meta_ = source_handler_cls.meta_
 
     def _to_domain_object(
-        self, message: "Message | BaseCommand | BaseEvent"
-    ) -> "BaseCommand | BaseEvent | None":
+        self, message: "Message | Command | Event"
+    ) -> "Command | Event | None":
         """Pop the item ``resolve_handler`` cached, or convert *message*."""
         if self._last_resolved_item is not None:
             item = self._last_resolved_item
@@ -113,8 +113,8 @@ class CommandDispatcher:
         return message.to_domain_object() if isinstance(message, Message) else message
 
     def resolve_handler(
-        self, message: "Message | BaseCommand | BaseEvent"
-    ) -> type[BaseCommandHandler] | None:
+        self, message: "Message | Command | Event"
+    ) -> type[CommandHandler] | None:
         """Return the handler class registered for the message's command type.
 
         The method caches the converted domain object, so ``_handle`` does not
@@ -134,7 +134,7 @@ class CommandDispatcher:
         command_type = item.__class__.__type__
         return self._handler_map.get(command_type)
 
-    def _handle(self, message: "Message | BaseCommand | BaseEvent") -> object | None:
+    def _handle(self, message: "Message | Command | Event") -> object | None:
         """Pass the message to the command handler registered for its type."""
         item = self._to_domain_object(message)
         if item is None:
@@ -464,7 +464,7 @@ class Engine:
 
         _register_process_manager_subscriptions(self)
 
-    def _is_partitioned_process_manager(self, pm_cls: type[BaseProcessManager]) -> bool:
+    def _is_partitioned_process_manager(self, pm_cls: type[ProcessManager]) -> bool:
         """Return True when a process manager runs on one partitioned subscription.
 
         The subscription factory makes the same check. A process manager with
@@ -480,7 +480,7 @@ class Engine:
         return broker_supports_partitioning(self.domain)
 
     def _infer_stream_category(
-        self, handler_cls: type[BaseCommandHandler | BaseEventHandler]
+        self, handler_cls: type[CommandHandler | EventHandler]
     ) -> str:
         """Return the stream category a handler reads from.
 
@@ -592,7 +592,7 @@ class Engine:
 
     async def handle_broker_message(
         self,
-        subscriber_cls: type[BaseSubscriber],
+        subscriber_cls: type[Subscriber],
         message: dict[str, Any],
         *,
         message_id: str | None = None,
@@ -664,7 +664,7 @@ class Engine:
 
     async def handle_message(
         self,
-        handler_cls: type[BaseCommandHandler | BaseEventHandler],
+        handler_cls: type[CommandHandler | EventHandler],
         message: Message,
         worker_id: str | None = None,
     ) -> bool:
@@ -1259,7 +1259,7 @@ def _message_labels(metadata: Metadata) -> _MessageLabels:
 
 
 def _resolved_handler_name(
-    handler_cls: type[BaseCommandHandler | BaseEventHandler], message: Message
+    handler_cls: type[CommandHandler | EventHandler], message: Message
 ) -> str:
     """Return the name of the handler that will handle ``message``."""
     # A ``CommandDispatcher`` resolves the handler registered for the command.
@@ -1319,7 +1319,7 @@ def _skip_expired_command(
 
 def _handle_in_span(
     engine: Engine,
-    handler_cls: type[BaseCommandHandler | BaseEventHandler],
+    handler_cls: type[CommandHandler | EventHandler],
     message: Message,
     labels: _MessageLabels,
     handler_name: str,
@@ -1372,23 +1372,23 @@ def _handle_in_span(
 
 
 def _subscription_type(
-    handler_cls: type[BaseCommandHandler | BaseEventHandler],
+    handler_cls: type[CommandHandler | EventHandler],
 ) -> str | None:
     """Return the kind of subscription a handler runs under, for the span."""
     if hasattr(handler_cls, "resolve_handler"):
         return "command_dispatcher"
-    if issubclass(handler_cls, BaseProcessManager):
+    if issubclass(handler_cls, ProcessManager):
         return "process_manager"
-    if issubclass(handler_cls, BaseEventHandler):
+    if issubclass(handler_cls, EventHandler):
         return "event_handler"
-    if issubclass(handler_cls, BaseCommandHandler):
+    if issubclass(handler_cls, CommandHandler):
         return "command_handler"
     return None
 
 
 def _report_handler_completed(
     engine: Engine,
-    handler_cls: type[BaseCommandHandler | BaseEventHandler],
+    handler_cls: type[CommandHandler | EventHandler],
     labels: _MessageLabels,
     handler_name: str,
     worker_id: str | None,
@@ -1420,7 +1420,7 @@ def _report_handler_completed(
     # A command stream's handler is a ``CommandDispatcher`` instance, and
     # ``issubclass()`` on an instance raises ``TypeError``. The outer except would
     # catch it and turn a succeeded command into a False return.
-    if isinstance(handler_cls, type) and issubclass(handler_cls, BaseProcessManager):
+    if isinstance(handler_cls, type) and issubclass(handler_cls, ProcessManager):
         engine.emitter.emit(
             event="pm.transition",
             stream=labels.stream,
@@ -1442,7 +1442,7 @@ def _report_handler_completed(
 
 def _report_handler_failure(
     engine: Engine,
-    handler_cls: type[BaseCommandHandler | BaseEventHandler],
+    handler_cls: type[CommandHandler | EventHandler],
     message: Message,
     exc: Exception,
     labels: _MessageLabels,

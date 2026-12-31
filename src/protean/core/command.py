@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from protean.domain import Domain
 
 
-class BaseCommand(BaseMessageType):
+class Command(BaseMessageType):
     """Base class for commands, immutable messages that ask an aggregate to change its state.
 
     Name a command with an imperative verb (``PlaceOrder``, ``RegisterUser``).
@@ -102,8 +102,8 @@ class BaseCommand(BaseMessageType):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseCommand:
-            raise NotSupportedError("BaseCommand cannot be instantiated")
+        if cls is Command:
+            raise NotSupportedError("Command cannot be instantiated")
         return super().__new__(cls)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -245,13 +245,13 @@ def _enriched_domain_fields(existing_domain: DomainMeta | None) -> dict[str, Any
 
 def command_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build a command class from ``element_cls`` and the decorator options."""
-    base_cls = BaseCommand
+    base_cls = Command
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
 
     # The cast exposes ``meta_`` to type checkers. The function returns
     # ``element_cls`` to keep the unbounded ``T`` return type.
-    command_cls = cast("type[BaseCommand]", element_cls)
+    command_cls = cast("type[Command]", element_cls)
 
     if not command_cls.meta_.part_of and not command_cls.meta_.abstract:
         raise IncorrectUsageError(

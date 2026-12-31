@@ -8,18 +8,18 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from protean._deprecation import external_stacklevel, warn_from_registry
-from protean.core.command import BaseCommand
+from protean.core.command import Command
 from protean.core.command_handler import derive_command_stream_category
-from protean.core.event import BaseEvent
+from protean.core.event import Event
 from protean.core.process_manager import _generate_pm_transition_event
-from protean.core.query import BaseQuery
+from protean.core.query import Query
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, fqn
 
 if TYPE_CHECKING:
-    from protean.core.event_handler import BaseEventHandler
-    from protean.core.process_manager import BaseProcessManager
-    from protean.core.projector import BaseProjector
+    from protean.core.event_handler import EventHandler
+    from protean.core.process_manager import ProcessManager
+    from protean.core.projector import Projector
     from protean.domain import Domain
     from protean.utils.container import OptionsMixin
 
@@ -73,7 +73,7 @@ def _is_registered(domain: Domain, aggregate_cls: type) -> bool:
 
 
 def _refresh_event_handler_category(
-    domain: Domain, handler_cls: type[BaseEventHandler]
+    domain: Domain, handler_cls: type[EventHandler]
 ) -> None:
     part_of = handler_cls.meta_.part_of
     if handler_cls._stream_category_from_aggregate and _is_registered(domain, part_of):
@@ -81,7 +81,7 @@ def _refresh_event_handler_category(
 
 
 def _second_any_method_error(
-    handler_cls: type[BaseEventHandler], first_name: str, second_name: str
+    handler_cls: type[EventHandler], first_name: str, second_name: str
 ) -> IncorrectUsageError:
     return IncorrectUsageError(
         f"Event handler `{handler_cls.__name__}` has more than one `$any` method: "
@@ -89,7 +89,7 @@ def _second_any_method_error(
     )
 
 
-def _wire_event_handler_methods(handler_cls: type[BaseEventHandler]) -> None:
+def _wire_event_handler_methods(handler_cls: type[EventHandler]) -> None:
     # The attribute name, because an alias shares its function's ``__name__``.
     any_method_name: str | None = None
     for method_name, method in _discover_handler_methods(handler_cls):
@@ -104,14 +104,14 @@ def _wire_event_handler_methods(handler_cls: type[BaseEventHandler]) -> None:
             event_type = (
                 method._target_cls.__type__
                 if inspect.isclass(method._target_cls)
-                and issubclass(method._target_cls, BaseEvent)
+                and issubclass(method._target_cls, Event)
                 else method._target_cls
             )
             handler_cls._handlers.setdefault(event_type, set()).add(method)
 
 
 def _refresh_aggregate_categories(
-    domain: Domain, handler_cls: type[BaseProjector | BaseProcessManager]
+    domain: Domain, handler_cls: type[Projector | ProcessManager]
 ) -> None:
     if not handler_cls._stream_categories_from_aggregates:
         return
@@ -174,7 +174,7 @@ class HandlerConfigurator:
 
         First sets each handler's ``stream_category`` from its aggregate's
         current category, when this domain registered the aggregate. Rejects a
-        target that is not a ``BaseCommand`` subclass, a command with no
+        target that is not a ``Command`` subclass, a command with no
         aggregate or with a different aggregate from the handler's, and a second
         handler for one command.
         """
@@ -194,7 +194,7 @@ class HandlerConfigurator:
 
                 command_type = (
                     target_cls.__type__
-                    if issubclass(target_cls, BaseCommand)
+                    if issubclass(target_cls, Command)
                     else target_cls
                 )
 
@@ -208,9 +208,9 @@ class HandlerConfigurator:
     @staticmethod
     def _validate_command_handler_method(
         method_name: str, method: HandlerMethod, handler_cls: type[OptionsMixin]
-    ) -> type[BaseCommand]:
+    ) -> type[Command]:
         target_cls = method._target_cls
-        if not inspect.isclass(target_cls) or not issubclass(target_cls, BaseCommand):
+        if not inspect.isclass(target_cls) or not issubclass(target_cls, Command):
             raise IncorrectUsageError(
                 f"Method `{method_name}` in Command Handler `{handler_cls.__name__}` "
                 "is not associated with a command"
@@ -260,7 +260,7 @@ class HandlerConfigurator:
 
             for method_name, method in _discover_handler_methods(element.cls):
                 if not inspect.isclass(method._target_cls) or not issubclass(
-                    method._target_cls, BaseEvent
+                    method._target_cls, Event
                 ):
                     raise IncorrectUsageError(
                         f"Projector method `{method_name}` in `{element.cls.__name__}` "
@@ -269,7 +269,7 @@ class HandlerConfigurator:
 
                 event_type = (
                     method._target_cls.__type__
-                    if issubclass(method._target_cls, BaseEvent)
+                    if issubclass(method._target_cls, Event)
                     else method._target_cls
                 )
 
@@ -296,12 +296,12 @@ class HandlerConfigurator:
             if not pm_cls.meta_.stream_categories:
                 self._infer_stream_categories(pm_cls)
 
-    def _wire_process_manager_handlers(self, pm_cls: type[BaseProcessManager]) -> None:
+    def _wire_process_manager_handlers(self, pm_cls: type[ProcessManager]) -> None:
         has_start = False
 
         for method_name, method in _discover_handler_methods(pm_cls):
             if not inspect.isclass(method._target_cls) or not issubclass(
-                method._target_cls, BaseEvent
+                method._target_cls, Event
             ):
                 raise IncorrectUsageError(
                     f"Process Manager method `{method_name}` in `{pm_cls.__name__}` "
@@ -319,7 +319,7 @@ class HandlerConfigurator:
 
             event_type = (
                 method._target_cls.__type__
-                if issubclass(method._target_cls, BaseEvent)
+                if issubclass(method._target_cls, Event)
                 else method._target_cls
             )
 
@@ -333,8 +333,8 @@ class HandlerConfigurator:
 
     def _register_transition_event(
         self,
-        pm_cls: type[BaseProcessManager],
-        generator_fn: Callable[[type[BaseProcessManager]], type[BaseEvent]],
+        pm_cls: type[ProcessManager],
+        generator_fn: Callable[[type[ProcessManager]], type[Event]],
     ) -> None:
         transition_cls = generator_fn(pm_cls)
 
@@ -350,7 +350,7 @@ class HandlerConfigurator:
         pm_cls._transition_event_cls = transition_cls
 
     @staticmethod
-    def _infer_stream_categories(pm_cls: type[BaseProcessManager]) -> None:
+    def _infer_stream_categories(pm_cls: type[ProcessManager]) -> None:
         """Set the stream categories to those of the handled events' aggregates."""
         inferred_categories: set[str] = set()
         for _, method in _discover_handler_methods(pm_cls):
@@ -373,7 +373,7 @@ class HandlerConfigurator:
     def setup_query_handlers(self) -> None:
         """Rebuild each query handler's map from its ``@read`` methods.
 
-        Rejects a ``@handle`` method, a target that is not a ``BaseQuery``
+        Rejects a ``@handle`` method, a target that is not a ``Query``
         subclass, a query with no projection or with a different projection
         from the handler's, and a second handler for one query.
         """
@@ -437,7 +437,7 @@ class HandlerConfigurator:
         self._assert_field_name_key(key, consumer_cls)
         for _, method in _discover_handler_methods(consumer_cls):
             target = method._target_cls
-            if inspect.isclass(target) and issubclass(target, BaseEvent):
+            if inspect.isclass(target) and issubclass(target, Event):
                 self._assert_partition_field(target, key, consumer_cls, "Event")
                 category = self._event_published_category(target)
                 if category is not None:
@@ -453,7 +453,7 @@ class HandlerConfigurator:
         self._assert_field_name_key(key, handler_cls)
         for _, method in _discover_handler_methods(handler_cls):
             target = method._target_cls
-            if inspect.isclass(target) and issubclass(target, BaseCommand):
+            if inspect.isclass(target) and issubclass(target, Command):
                 self._assert_partition_field(target, key, handler_cls, "Command")
         partitions._record(handler_cls.meta_.stream_category, key, handler_cls.__name__)
 
@@ -473,7 +473,7 @@ class HandlerConfigurator:
         for _, method in _discover_handler_methods(pm_cls):
             # ``setup_process_managers`` runs earlier in ``_prepare`` and rejects
             # a non-event target.
-            target = cast("type[BaseEvent]", method._target_cls)
+            target = cast("type[Event]", method._target_cls)
             field = self._correlate_field(getattr(method, "_correlate", None))
             if field is None:
                 raise IncorrectUsageError(
@@ -606,7 +606,7 @@ class HandlerConfigurator:
     @staticmethod
     def _validate_query_handler_method(
         method_name: str, method: HandlerMethod, handler_cls: type[OptionsMixin]
-    ) -> type[BaseQuery[Any]]:
+    ) -> type[Query[Any]]:
         if hasattr(method, "_start"):
             raise IncorrectUsageError(
                 f"Method `{method_name}` in Query Handler "
@@ -618,7 +618,7 @@ class HandlerConfigurator:
             )
 
         target_cls = method._target_cls
-        if not inspect.isclass(target_cls) or not issubclass(target_cls, BaseQuery):
+        if not inspect.isclass(target_cls) or not issubclass(target_cls, Query):
             raise IncorrectUsageError(
                 f"Method `{method_name}` in Query Handler "
                 f"`{handler_cls.__name__}` is not associated with a query"

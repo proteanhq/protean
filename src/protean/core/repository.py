@@ -7,7 +7,7 @@ from dataclasses import field as dataclass_field
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
-from protean.core.aggregate import BaseAggregate, _reject_save_inside_atomic_change
+from protean.core.aggregate import Aggregate, _reject_save_inside_atomic_change
 from protean.core.entity import check_after
 from protean.core.unit_of_work import UnitOfWork, _reject_add_of
 from protean.domain.context import has_domain_context
@@ -53,7 +53,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class BaseRepository(Element, OptionsMixin):
+class Repository(Element, OptionsMixin):
     """Base class for repositories, which load and persist aggregates.
 
     A repository persists and loads a whole aggregate, with its child
@@ -103,8 +103,8 @@ class BaseRepository(Element, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseRepository:
-            raise NotSupportedError("BaseRepository cannot be instantiated")
+        if cls is Repository:
+            raise NotSupportedError("Repository cannot be instantiated")
         return super().__new__(cls)
 
     def __init__(self, domain: "Domain", provider: "Database") -> None:
@@ -472,7 +472,7 @@ class _SavedRows:
     deleted: set[tuple[type[Any], Any]] = dataclass_field(default_factory=set)
 
 
-def _is_new_or_changed(repo: BaseRepository, item: Any) -> bool:
+def _is_new_or_changed(repo: Repository, item: Any) -> bool:
     """Return whether ``item`` is new, changed itself or in a child, or due a fact event."""
     return (
         not item.state_.is_persisted
@@ -482,7 +482,7 @@ def _is_new_or_changed(repo: BaseRepository, item: Any) -> bool:
     )
 
 
-def _save_root(repo: BaseRepository, item: Any, *, changed: bool) -> bool:
+def _save_root(repo: Repository, item: Any, *, changed: bool) -> bool:
     """Save ``item`` itself when it needs a write, and return whether it was saved.
 
     An item that is new or ``changed`` is saved, and so is an aggregate with
@@ -499,7 +499,7 @@ def _save_root(repo: BaseRepository, item: Any, *, changed: bool) -> bool:
     return False
 
 
-def _save_children(repo: BaseRepository, item: Any, *, root_saved: bool) -> None:
+def _save_children(repo: Repository, item: Any, *, root_saved: bool) -> None:
     """Write the changes to the child entities of ``item``, after its own row."""
     if not has_association_fields(item):
         return
@@ -513,7 +513,7 @@ def _save_children(repo: BaseRepository, item: Any, *, root_saved: bool) -> None
     repo._sync_children(item)
 
 
-def _save_children_and_raise_fact_event(repo: BaseRepository, item: Any) -> None:
+def _save_children_and_raise_fact_event(repo: Repository, item: Any) -> None:
     """Write the child entities of a saved ``item``, then raise its fact event.
 
     When either step raises, ``item`` is marked as due a fact event, and the next
@@ -535,7 +535,7 @@ def _has_fact_events(item: Any) -> bool:
     return bool(item.element_type == DomainObjects.AGGREGATE and item.meta_.fact_events)
 
 
-def _raise_fact_event(repo: BaseRepository, item: Any) -> None:
+def _raise_fact_event(repo: Repository, item: Any) -> None:
     """Raise the fact event of ``item``, and record it for a rollback.
 
     A rollback removes the event only on a provider that undoes the writes.
@@ -583,7 +583,7 @@ def _direct_children(entity: Any) -> Iterator[Any]:
 
 
 def _sync_has_many(
-    repo: BaseRepository,
+    repo: Repository,
     entity: Any,
     field_name: str,
     field: HasMany,
@@ -633,7 +633,7 @@ def _sync_has_many(
 
 
 def _write_added(
-    repo: BaseRepository,
+    repo: Repository,
     child_cls: type[Any],
     item: Any,
     rows: _SavedRows,
@@ -659,7 +659,7 @@ def _changed_and_not_added(children: list[Any], cache: HasManyChanges) -> Iterat
             yield item
 
 
-def _mark_for_insert(repo: BaseRepository, item: Any) -> None:
+def _mark_for_insert(repo: Repository, item: Any) -> None:
     """Mark ``item`` new, and mark the stored entities it holds as deleted.
 
     The save inserts each of those entities when it reaches it. The pending
@@ -681,7 +681,7 @@ def _mark_for_insert(repo: BaseRepository, item: Any) -> None:
     item.state_.mark_new()
 
 
-def _drop_removals(repo: BaseRepository, item: Any) -> None:
+def _drop_removals(repo: Repository, item: Any) -> None:
     """Clear the pending removals of ``item``, and keep a copy for a rollback."""
     for field_name, changes in item._temp_cache.items():
         current_uow._state_undo.record_tracker(
@@ -759,7 +759,7 @@ def _keys(child_cls: type[Any], children: list[Any]) -> list[tuple[type[Any], An
 
 
 def _sync_has_one(
-    repo: BaseRepository,
+    repo: Repository,
     entity: Any,
     field_name: str,
     field: HasOne,
@@ -802,7 +802,7 @@ def _sync_has_one(
 
 
 def _sync_has_one_change(
-    repo: BaseRepository,
+    repo: Repository,
     child_cls: type[Any],
     item: Any,
     change: str,
@@ -828,7 +828,7 @@ def _sync_has_one_change(
 
 
 def _replace_child(
-    repo: BaseRepository,
+    repo: Repository,
     child_cls: type[Any],
     item: Any,
     replaced: Any,
@@ -870,7 +870,7 @@ def _stored_outside_field(entity: Any, field: HasMany | HasOne, child: Any) -> b
     return str(getattr(child, field._linked_attribute(type(entity)), own)) != str(own)
 
 
-def _drop_loaded_children(repo: BaseRepository, item: Any) -> None:
+def _drop_loaded_children(repo: Repository, item: Any) -> None:
     """Take the loaded entities out of each new ``HasOne`` child in the tree under ``item``.
 
     A new child can have the identity of the stored child it replaces. A read of a
@@ -919,7 +919,7 @@ def _take_loaded_children(
                 )
 
 
-def _mark_deleted_children(repo: BaseRepository, item: Any, rows: _SavedRows) -> None:
+def _mark_deleted_children(repo: Repository, item: Any, rows: _SavedRows) -> None:
     """Mark each stored entity given to a new ``item`` deleted when the save deleted its row.
 
     The save then inserts the entity when it reaches it. The new entities given to
@@ -938,7 +938,7 @@ def _mark_deleted_children(repo: BaseRepository, item: Any, rows: _SavedRows) ->
 
 
 def _remove_with_descendants(
-    repo: BaseRepository,
+    repo: Repository,
     child_cls: type[Any],
     item: Any,
     rows: _SavedRows,
@@ -1029,7 +1029,7 @@ def _children_in_field(
 
 
 def _sync_grandchildren(
-    repo: BaseRepository,
+    repo: Repository,
     entity: Any,
     field_name: str,
     field: HasMany | HasOne,
@@ -1073,11 +1073,11 @@ def repository_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
     # is popped first.
     auto_constructed = opts.pop("_auto_constructed", False)
 
-    element_cls = _derive_element_class(element_cls, BaseRepository, **opts)
+    element_cls = _derive_element_class(element_cls, Repository, **opts)
 
-    # The derived class is always a ``BaseRepository`` subclass at runtime.
+    # The derived class is always a ``Repository`` subclass at runtime.
     # The cast lets mypy and pyright see ``meta_``.
-    repository_cls = cast("type[BaseRepository]", element_cls)
+    repository_cls = cast("type[Repository]", element_cls)
 
     if not repository_cls.meta_.part_of:
         raise IncorrectUsageError(
@@ -1094,7 +1094,7 @@ def repository_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
         and not isinstance(repository_cls.meta_.part_of, str)
         and not (
             isinstance(repository_cls.meta_.part_of, type)
-            and issubclass(repository_cls.meta_.part_of, BaseAggregate)
+            and issubclass(repository_cls.meta_.part_of, Aggregate)
         )
     ):
         raise IncorrectUsageError(
@@ -1132,7 +1132,7 @@ def check_state_based_part_of(repository_cls: Any, location: str) -> None:
     raise IncorrectUsageError(
         f"Repository `{repository_name}` cannot be associated with "
         f"`{aggregate_name}`, which is an event-sourced aggregate. "
-        f"To add custom methods, subclass `BaseEventSourcedRepository` and "
+        f"To add custom methods, subclass `EventSourcedRepository` and "
         f"register the subclass with "
         f"`domain.register(<Repository>, part_of={aggregate_name})`.",
         code=DiagnosticCode.USAGE_REPOSITORY_ON_EVENT_SOURCED_AGGREGATE,

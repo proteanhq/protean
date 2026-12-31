@@ -52,7 +52,7 @@ from functools import reduce
 from typing import TYPE_CHECKING, Any, cast, get_args
 
 from protean.core.aggregate import (
-    BaseAggregate,
+    Aggregate,
     _pre_persist_change,
     _reject_save_inside_atomic_change,
 )
@@ -62,7 +62,7 @@ from protean.core.database_model import (
 )
 from protean.core.entity import filling_on_save
 from protean.core.index import Index
-from protean.core.value_object import BaseValueObject
+from protean.core.value_object import ValueObject
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from protean.fields.resolved import json_form
 from protean.fields.spec import time_role_fields
@@ -79,8 +79,8 @@ from protean.utils.reflection import (
 )
 
 if TYPE_CHECKING:
-    from protean.core.entity import BaseEntity
-    from protean.core.projection import BaseProjection
+    from protean.core.entity import Entity
+    from protean.core.projection import Projection
     from protean.fields.base import Field
     from protean.infra.dao import DAO
 
@@ -130,7 +130,7 @@ def _pre_persist_hook(
     they are.
     """
     root = getattr(entity_obj, "_root", None) or entity_obj
-    if not isinstance(root, BaseAggregate):
+    if not isinstance(root, Aggregate):
         yield
         return
 
@@ -143,7 +143,7 @@ def _pre_persist_hook(
         yield
 
 
-def _unique_key_indexes(entity_cls: type[BaseEntity | BaseProjection]) -> list[Index]:
+def _unique_key_indexes(entity_cls: type[Entity | Projection]) -> list[Index]:
     """Return the unique ``Index`` declarations of ``entity_cls`` with no ``where``.
 
     Their fields make up the entity's unique keys.
@@ -159,7 +159,7 @@ def _stored_value(
     database_model_cls: type[DatabaseModelPort], model_obj: Any, name: str
 ) -> Any:
     # ``_get_value`` is not a ``DatabaseModelPort`` member, but every
-    # ``BaseDatabaseModel`` has it and adapters override it for dict records.
+    # ``DatabaseModel`` has it and adapters override it for dict records.
     get_value = getattr(database_model_cls, "_get_value", None)
     if get_value is not None:
         return get_value(model_obj, name)
@@ -184,7 +184,7 @@ def _key_values(
 
 
 def _unique_key_criteria(
-    entity_cls: type[BaseEntity | BaseProjection],
+    entity_cls: type[Entity | Projection],
     database_model_cls: type[DatabaseModelPort],
     model_obj: Any,
 ) -> Q | None:
@@ -223,7 +223,7 @@ class _UniqueKeyTaken(Exception):
     """Raised when an ``InsertIfAbsentPort`` write finds a unique key taken."""
 
 
-def create(dao: DAO, /, *args: Any, **kwargs: Any) -> BaseEntity:
+def create(dao: DAO, /, *args: Any, **kwargs: Any) -> Entity:
     """Build an entity from the arguments, check its unique fields and insert it."""
     logger.debug(f"Creating new `{dao.entity_cls.__name__}` object using data {kwargs}")
 
@@ -242,7 +242,7 @@ def create(dao: DAO, /, *args: Any, **kwargs: Any) -> BaseEntity:
 
         # The public return type names entities only. A DAO over a projection
         # returns a projection here.
-        return cast("BaseEntity", entity_obj)
+        return cast("Entity", entity_obj)
     except ValidationError as exc:
         logger.error(f"Failed creating entity because of {exc}")
         raise
@@ -594,7 +594,7 @@ def _apply_update(
     *data: Any,
     apply_hooks: bool = True,
     **kwargs: Any,
-) -> BaseEntity:
+) -> Entity:
     """Apply a field patch to a persisted entity and save it, as `DAO.update` states."""
     logger.debug(
         f"Updating existing `{dao.entity_cls.__name__}` object with id {entity_obj.id}"
@@ -614,7 +614,7 @@ def _apply_update(
     entity_obj._update_data(*data, **kwargs)
     # ``save`` checks no unique field on an update, so the check runs here first.
     _validate_unique(dao, entity_obj, create=False)
-    updated: BaseEntity = dao.save(entity_obj, apply_hooks=apply_hooks)
+    updated: Entity = dao.save(entity_obj, apply_hooks=apply_hooks)
     return updated
 
 
@@ -696,7 +696,7 @@ def _validate_unique_value_objects(
 
 
 # The forms of a column value that a database cannot compare as a plain value.
-_STRUCTURED = (dict, list, tuple, set, frozenset, BaseValueObject)
+_STRUCTURED = (dict, list, tuple, set, frozenset, ValueObject)
 
 
 def _value_object_is_stored(

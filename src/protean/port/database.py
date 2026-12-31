@@ -26,9 +26,9 @@ __all__ = [
 if TYPE_CHECKING:
     from sqlalchemy import MetaData
 
-    from protean.core.database_model import BaseDatabaseModel
-    from protean.core.entity import BaseEntity
-    from protean.core.projection import BaseProjection
+    from protean.core.database_model import DatabaseModel
+    from protean.core.entity import Entity
+    from protean.core.projection import Projection
     from protean.core.queryset import Record
     from protean.domain import Domain
     from protean.port.dao import DAOPort, LookupPort
@@ -222,18 +222,18 @@ class DatabaseModelPort(Protocol):
     single-entity write, and a query converts records back with `to_entity` or
     `to_records`. Protean calls each member on the model class.
 
-    `BaseDatabaseModel`, the class a user subclasses with
+    `DatabaseModel`, the class a user subclasses with
     `@domain.database_model`, satisfies this Protocol structurally.
     """
 
     @classmethod
     @abstractmethod
-    def from_entity(cls, entity: "BaseEntity | BaseProjection") -> Any:
+    def from_entity(cls, entity: "Entity | Projection") -> Any:
         """Return the storage record for `entity`, ready for the adapter to persist."""
 
     @classmethod
     @abstractmethod
-    def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
+    def to_entity(cls, item: Any) -> "Entity | Projection":
         """Build the entity, aggregate or projection in the storage record `item`."""
 
     @classmethod
@@ -278,7 +278,7 @@ class DatabasePort(Protocol):
     """A short identifier for the database, such as `"memory"`,
     `"elasticsearch"` or one of the SQLAlchemy dialect names."""
 
-    database_model_class: ClassVar[type["BaseDatabaseModel"]]
+    database_model_class: ClassVar[type["DatabaseModel"]]
     """The base class of the provider's database models. It reads the rename
     form of a declared database model with no connection."""
 
@@ -404,7 +404,7 @@ class DatabasePort(Protocol):
     @abstractmethod
     def dao_for(
         self,
-        entity_cls: "type[BaseEntity | BaseProjection]",
+        entity_cls: "type[Entity | Projection]",
         model_cls: "type[DatabaseModelPort]",
     ) -> "DAOPort":
         """Return the adapter DAO that stores `entity_cls` through `model_cls`."""
@@ -412,8 +412,8 @@ class DatabasePort(Protocol):
     @abstractmethod
     def model_for(
         self,
-        entity_cls: "type[BaseEntity | BaseProjection]",
-        model_cls: "type[BaseDatabaseModel] | None" = None,
+        entity_cls: "type[Entity | Projection]",
+        model_cls: "type[DatabaseModel] | None" = None,
     ) -> "type[DatabaseModelPort]":
         """Return the database model class for `entity_cls`.
 

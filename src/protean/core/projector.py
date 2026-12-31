@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     )
 
 
-class BaseProjector(Element, HandlerMixin, OptionsMixin):
+class Projector(Element, HandlerMixin, OptionsMixin):
     """Base class for projectors, which keep a projection up to date from domain events.
 
     A projector names its projection with ``projector_for`` and can listen to
@@ -47,7 +47,7 @@ class BaseProjector(Element, HandlerMixin, OptionsMixin):
     Example::
 
         @domain.projector(projector_for=OrderSummary, aggregates=[Order])
-        class OrderSummaryProjector(BaseProjector):
+        class OrderSummaryProjector(Projector):
 
             @on(OrderPlaced)
             def on_order_placed(self, event):
@@ -121,8 +121,8 @@ class BaseProjector(Element, HandlerMixin, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseProjector:
-            raise NotSupportedError("BaseProjector cannot be instantiated")
+        if cls is Projector:
+            raise NotSupportedError("Projector cannot be instantiated")
         return super().__new__(cls)
 
 
@@ -133,7 +133,7 @@ def projector_factory[T: OptionsMixin](
 
     A stream category without ``::`` gets the domain's prefix.
     """
-    element_cls = _derive_element_class(element_cls, BaseProjector, **opts)
+    element_cls = _derive_element_class(element_cls, Projector, **opts)
 
     if not element_cls.meta_.projector_for:
         raise IncorrectUsageError(
@@ -145,7 +145,7 @@ def projector_factory[T: OptionsMixin](
             f"Projector `{element_cls.__name__}` needs to be associated with at least one Aggregate or Stream Category"
         )
 
-    cast("type[BaseProjector]", element_cls)._stream_categories_from_aggregates = (
+    cast("type[Projector]", element_cls)._stream_categories_from_aggregates = (
         "stream_categories" not in opts
     )
 

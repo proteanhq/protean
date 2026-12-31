@@ -69,9 +69,9 @@ def _record(out_path: Path) -> int:
     # Imported here, not at module top, so the `to-tla` subcommand (which only needs
     # the stdlib) runs under a bare python3 without `protean` installed.
     from protean import Domain, apply  # noqa: PLC0415
-    from protean.core.aggregate import BaseAggregate  # noqa: PLC0415
-    from protean.core.event import BaseEvent  # noqa: PLC0415
-    from protean.core.event_handler import BaseEventHandler  # noqa: PLC0415
+    from protean.core.aggregate import Aggregate  # noqa: PLC0415
+    from protean.core.event import Event  # noqa: PLC0415
+    from protean.core.event_handler import EventHandler  # noqa: PLC0415
     from protean.fields import Identifier, String  # noqa: PLC0415
     from protean.server import Engine  # noqa: PLC0415
     from protean.utils import recovery_trace  # noqa: PLC0415
@@ -82,7 +82,7 @@ def _record(out_path: Path) -> int:
     )
     from protean.utils.mixins import handle  # noqa: PLC0415
 
-    class Registered(BaseEvent):
+    class Registered(Event):
         id = Identifier()
         email = String()
         name = String()
@@ -92,7 +92,7 @@ def _record(out_path: Path) -> int:
     # there (the module-level definition the aggregate suite relies on, done inline).
     globals()["Registered"] = Registered
 
-    class User(BaseAggregate):
+    class User(Aggregate):
         email = String()
         name = String()
 
@@ -101,7 +101,7 @@ def _record(out_path: Path) -> int:
             self.email = event.email
             self.name = event.name
 
-    class RecoveringHandler(BaseEventHandler):
+    class RecoveringHandler(EventHandler):
         # Fail on the first read and again on the crash-resume re-read (the
         # redelivery), then succeed on the recovery-pass retry. Two failures then a
         # success is the minimal shape that lands a crash after the record but before

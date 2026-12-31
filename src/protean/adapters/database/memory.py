@@ -11,7 +11,7 @@ from threading import RLock
 from typing import TYPE_CHECKING, cast, override
 from uuid import UUID
 
-from protean.core.database_model import BaseDatabaseModel, string_renames
+from protean.core.database_model import DatabaseModel, string_renames
 from protean.core.index import Index
 from protean.core.queryset import ResultSet
 from protean.exceptions import (
@@ -53,8 +53,8 @@ from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
 from protean.utils.reflection import id_field
 
 if TYPE_CHECKING:
-    from protean.core.entity import BaseEntity
-    from protean.core.projection import BaseProjection
+    from protean.core.entity import Entity
+    from protean.core.projection import Projection
     from protean.domain import Domain
 
 
@@ -99,7 +99,7 @@ class _ReverseCompare:
         return f"_ReverseCompare({self.value!r})"
 
 
-class MemoryModel(BaseDatabaseModel, DatabaseModelPort):
+class MemoryModel(DatabaseModel, DatabaseModelPort):
     """The database model for records in the in-memory store."""
 
     # The class statement registers this class in no domain.
@@ -117,7 +117,7 @@ class MemoryModel(BaseDatabaseModel, DatabaseModelPort):
 
     @classmethod
     @override
-    def _declared_renames(cls, model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
+    def _declared_renames(cls, model_cls: type[DatabaseModel]) -> dict[str, str]:
         """Read ``name = "full_name"`` as a rename of ``name``.
 
         The memory store keeps each record under its stored names.
@@ -370,7 +370,7 @@ class MemorySession:
         key_taken: typing.Callable[
             [dict[str, typing.Any], dict[typing.Any, typing.Any]], bool
         ],
-        entity_cls: "type[BaseEntity]",
+        entity_cls: "type[Entity]",
         stored_identifier: typing.Callable[[typing.Any], typing.Any],
     ) -> None:
         """Make the commit drop the written record when ``key_taken`` returns true.
@@ -472,7 +472,7 @@ class MemorySession:
 
     @staticmethod
     def _holds_events(
-        entity_cls: "type[BaseEntity]",
+        entity_cls: "type[Entity]",
         stored_identifier: typing.Callable[[typing.Any], typing.Any],
         identifier: typing.Any,
     ) -> bool:
@@ -728,8 +728,8 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
     @override
     def model_for(
         self,
-        entity_cls: "type[BaseEntity | BaseProjection]",
-        model_cls: type[BaseDatabaseModel] | None = None,
+        entity_cls: "type[Entity | Projection]",
+        model_cls: type[DatabaseModel] | None = None,
     ) -> type[DatabaseModelPort]:
         if model_cls is None:
             return self._build_model(entity_cls)
@@ -928,7 +928,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
     def __init__(
         self,
         provider: "MemoryDatabase",
-        entity_cls: type["BaseEntity"],
+        entity_cls: type["Entity"],
         database_model_cls: type[MemoryModel],
     ) -> None:
         self.provider = provider

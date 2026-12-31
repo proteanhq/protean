@@ -1,4 +1,4 @@
-"""A ``BaseQuery[Result]`` subclass behaves at runtime like a bare ``BaseQuery`` subclass.
+"""A ``Query[Result]`` subclass behaves at runtime like a bare ``Query`` subclass.
 
 The result type exists only for type checkers.
 """

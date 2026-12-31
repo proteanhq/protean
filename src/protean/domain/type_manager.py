@@ -7,11 +7,11 @@ import os
 import sys
 from typing import TYPE_CHECKING, cast
 
-from protean.core.aggregate import BaseAggregate, element_to_fact_event
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean.core.aggregate import Aggregate, element_to_fact_event
+from protean.core.command import Command
+from protean.core.event import Event
 from protean.core.process_manager import transition_event_name
-from protean.core.upcaster import BaseUpcaster
+from protean.core.upcaster import Upcaster
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.utils import DomainObjects, fqn
 from protean.utils.class_form import EXTERNAL_EVENT, FRAMEWORK_BUILT, HELD_BY
@@ -66,15 +66,15 @@ class TypeManager:
 
     def __init__(self, domain: Domain) -> None:
         self._domain = domain
-        self.events_and_commands: dict[str, type[BaseCommand | BaseEvent]] = {}
+        self.events_and_commands: dict[str, type[Command | Event]] = {}
         self.upcaster_chain: UpcasterChain = UpcasterChain()
 
     @property
-    def upcasters(self) -> list[type[BaseUpcaster]]:
+    def upcasters(self) -> list[type[Upcaster]]:
         """Return the upcaster classes in the domain registry."""
         registry = self._domain._domain_registry
         return [
-            cast(type[BaseUpcaster], record.cls)
+            cast(type[Upcaster], record.cls)
             for record in registry._elements[DomainObjects.UPCASTER.value].values()
         ]
 
@@ -112,7 +112,7 @@ class TypeManager:
             self._record(held, type_string)
 
     def _check_held_type_string(
-        self, held: type[BaseCommand | BaseEvent], type_string: str
+        self, held: type[Command | Event], type_string: str
     ) -> None:
         own_mapping = self._domain._mapped_external.get(held)
         if own_mapping is not None and own_mapping != type_string:
@@ -123,11 +123,11 @@ class TypeManager:
                     held, (self._domain, type_string), (mapper, mapped)
                 )
 
-    def record_held_type(self, cls: type[BaseCommand | BaseEvent]) -> None:
+    def record_held_type(self, cls: type[Command | Event]) -> None:
         """Give ``cls``, an event or command this domain holds, its type string."""
         self._record(cls, _own_type_string(self._domain, cls))
 
-    def _record(self, cls: type[BaseCommand | BaseEvent], type_string: str) -> None:
+    def _record(self, cls: type[Command | Event], type_string: str) -> None:
         cls.__type__ = type_string
         self.events_and_commands[type_string] = cls
 
@@ -157,7 +157,7 @@ class TypeManager:
                     _label(_owner(cls)),
                 )
 
-    def _held_events_and_commands(self) -> list[type[BaseCommand | BaseEvent]]:
+    def _held_events_and_commands(self) -> list[type[Command | Event]]:
         registry = self._domain._domain_registry
         return [
             record.cls
@@ -236,7 +236,7 @@ class TypeManager:
 
         return classes_by_name
 
-    def _has_fact_events(self, aggregate_cls: type[BaseAggregate]) -> bool:
+    def _has_fact_events(self, aggregate_cls: type[Aggregate]) -> bool:
         # ``close()`` gives the class back its options before registration, so
         # an option passed to ``register()`` is read from the saved holding.
         holding = self._domain._held.get(aggregate_cls)
@@ -315,9 +315,7 @@ class TypeManager:
         """
         self._populate_chain(UpcasterChain())
 
-    def register_external_event(
-        self, event_cls: type[BaseEvent], type_string: str
-    ) -> None:
+    def register_external_event(self, event_cls: type[Event], type_string: str) -> None:
         """Map an external event type string to an event class.
 
         The event class is not added to the domain registry.
@@ -335,7 +333,7 @@ class TypeManager:
                 nothing and leaves a closed domain closed.
         """
         if (
-            not issubclass(event_cls, BaseEvent)
+            not issubclass(event_cls, Event)
             or event_cls.element_type != DomainObjects.EVENT
         ):
             raise IncorrectUsageError(f"Class `{event_cls.__name__}` is not an Event")
@@ -448,7 +446,7 @@ def _recorded_type_string(domain: Domain, cls: type) -> str | None:
     return None
 
 
-def _own_type_string(domain: Domain, cls: type[BaseCommand | BaseEvent]) -> str:
+def _own_type_string(domain: Domain, cls: type[Command | Event]) -> str:
     """Return the type string *domain* sets at ``init()`` for a class it holds."""
     return f"{domain.camel_case_name}.{cls.__name__}.v{cls.__version__}"
 
@@ -465,7 +463,7 @@ def _second_type_string(
 
 def _owner(cls: type) -> type:
     """Return the aggregate of a fact event, the process manager of a transition event, or ``cls``."""
-    meta = cast(type[BaseCommand | BaseEvent], cls).meta_
+    meta = cast(type[Command | Event], cls).meta_
     part_of = meta.part_of
     if part_of is not None and meta.is_fact_event:
         return cast(type, part_of)

@@ -3,14 +3,14 @@
 from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event_handler import BaseEventHandler
-from protean.core.projector import BaseProjector
+from protean.core.command_handler import CommandHandler
+from protean.core.event_handler import EventHandler
+from protean.core.projector import Projector
 from protean.exceptions import ConfigurationError
 from protean.utils import fqn
 
 if TYPE_CHECKING:
-    from protean.core.projection import BaseProjection
+    from protean.core.projection import Projection
     from protean.domain.registry import _DomainRegistry
 
 
@@ -26,13 +26,13 @@ class MessageRouter:
     """
 
     def __init__(self, registry: "_DomainRegistry | None" = None) -> None:
-        self._event_streams: defaultdict[str, set[type[BaseEventHandler]]] = (
+        self._event_streams: defaultdict[str, set[type[EventHandler]]] = defaultdict(
+            set
+        )
+        self._command_streams: defaultdict[str, set[type[CommandHandler]]] = (
             defaultdict(set)
         )
-        self._command_streams: defaultdict[str, set[type[BaseCommandHandler]]] = (
-            defaultdict(set)
-        )
-        self._projectors: defaultdict[str, set[type[BaseProjector]]] = defaultdict(set)
+        self._projectors: defaultdict[str, set[type[Projector]]] = defaultdict(set)
 
         if registry is not None:
             self._build_event_streams(registry)
@@ -87,7 +87,7 @@ class MessageRouter:
 
         return set.union(configured_stream_handlers, all_stream_handlers)
 
-    def projectors_for(self, projection_cls: "type[BaseProjection]") -> set[Any]:
+    def projectors_for(self, projection_cls: "type[Projection]") -> set[Any]:
         """Return the projector classes registered for the projection.
 
         The returned set is the router's own table entry, so callers must not
@@ -95,7 +95,7 @@ class MessageRouter:
         """
         return self._projectors.get(fqn(projection_cls), set())
 
-    def command_handler_for(self, command: Any) -> type[BaseCommandHandler] | None:
+    def command_handler_for(self, command: Any) -> type[CommandHandler] | None:
         """Return the handler class registered for the command, or ``None``.
 
         Raises:

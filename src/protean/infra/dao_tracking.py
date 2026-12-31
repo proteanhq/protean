@@ -14,17 +14,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from protean.core.aggregate import BaseAggregate
+from protean.core.aggregate import Aggregate
 from protean.utils import DomainObjects
 from protean.utils.globals import current_domain, current_uow
 from protean.utils.reflection import id_field
 
 if TYPE_CHECKING:
-    from protean.core.entity import BaseEntity
+    from protean.core.entity import Entity
     from protean.infra.dao import DAO
 
 
-def sync_event_position(entity: BaseEntity) -> None:
+def sync_event_position(entity: Entity) -> None:
     """Set an aggregate's ``_event_position`` to the last position in its stream.
 
     Expected-version checks on later ``raise_()`` calls then count from the
@@ -47,7 +47,7 @@ def sync_event_position(entity: BaseEntity) -> None:
         entity._event_position = last_message.metadata.event_store.position
 
 
-def track(dao: DAO, entity: BaseEntity) -> BaseEntity:
+def track(dao: DAO, entity: Entity) -> Entity:
     """Return the instance a load through ``dao`` hands back for ``entity``.
 
     For an aggregate the active Unit of Work already tracks, returns the
@@ -59,7 +59,7 @@ def track(dao: DAO, entity: BaseEntity) -> BaseEntity:
     ``dao`` works inside a Unit of Work, the aggregate is registered there
     first. Returns a non-aggregate entity unchanged.
     """
-    if not isinstance(entity, BaseAggregate):
+    if not isinstance(entity, Aggregate):
         return entity
 
     tracked = tracked_instance(dao, entity)
@@ -72,13 +72,13 @@ def track(dao: DAO, entity: BaseEntity) -> BaseEntity:
     return entity
 
 
-def tracked_instance(dao: DAO, entity: BaseEntity) -> BaseAggregate | None:
+def tracked_instance(dao: DAO, entity: Entity) -> Aggregate | None:
     """Return the active Unit of Work's tracked instance of ``entity``'s aggregate.
 
     Returns ``None`` when ``dao`` works outside a Unit of Work, when ``entity``
     is not an aggregate, or when the Unit of Work tracks no instance of it.
     """
-    if dao.is_standalone or not isinstance(entity, BaseAggregate):
+    if dao.is_standalone or not isinstance(entity, Aggregate):
         return None
     id_f = id_field(entity)
     assert id_f is not None and id_f.field_name is not None

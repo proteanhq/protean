@@ -6,7 +6,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from typing import Any, ClassVar, Protocol
 
-from protean.core.entity import BaseEntity
+from protean.core.entity import Entity
 from protean.core.queryset import ResultSet
 from protean.port.database import (
     DatabaseCapabilities,
@@ -96,7 +96,7 @@ class DAOPort(Protocol):
     """
 
     provider: DatabasePort
-    entity_cls: type[BaseEntity]
+    entity_cls: type[Entity]
     database_model_cls: type[DatabaseModelPort]
     schema_name: str
     """The table, index or store key the entity's rows live under."""
@@ -104,7 +104,7 @@ class DAOPort(Protocol):
     def __init__(
         self,
         provider: Any,
-        entity_cls: type[BaseEntity],
+        entity_cls: type[Entity],
         database_model_cls: type[DatabaseModelPort],
     ) -> None: ...
 

@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from keyword import iskeyword
 
-from protean.core.entity import BaseEntity
+from protean.core.entity import Entity
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import (
     ClassRef,
@@ -1078,7 +1078,7 @@ def _import_alias(module: ModuleContext, name: str) -> bool:
 
 def _reserved(name: str) -> bool:
     """Return whether Protean or Pydantic gives each entity an attribute called ``name``."""
-    return hasattr(BaseEntity, name)
+    return hasattr(Entity, name)
 
 
 def _refused_field(name: str) -> bool:

@@ -13,8 +13,8 @@ from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, Any, NamedTuple, override
 from uuid import uuid4
 
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event_handler import BaseEventHandler
+from protean.core.command_handler import CommandHandler
+from protean.core.event_handler import EventHandler
 from protean.exceptions import ConfigurationError
 from protean.port.event_store import row_data
 from protean.utils import checkpoint_trace, fqn, recovery_trace
@@ -464,7 +464,7 @@ class EventStoreSubscription(BaseSubscription):
         self,
         engine: "Engine",
         stream_category: str,
-        handler: type[BaseEventHandler | BaseCommandHandler],
+        handler: type[EventHandler | CommandHandler],
         messages_per_tick: int = 10,
         position_update_interval: int = 10,
         origin_stream: str | None = None,
@@ -567,7 +567,7 @@ class EventStoreSubscription(BaseSubscription):
         cls,
         engine: "Engine",
         stream_category: str,
-        handler: type[BaseEventHandler | BaseCommandHandler],
+        handler: type[EventHandler | CommandHandler],
         config: "SubscriptionConfig",
     ) -> "EventStoreSubscription":
         """Build a subscription from a resolved subscription configuration.

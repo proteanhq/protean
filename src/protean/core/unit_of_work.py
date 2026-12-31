@@ -42,8 +42,8 @@ from protean.utils.telemetry import (
 )
 
 if TYPE_CHECKING:
-    from protean.core.aggregate import BaseAggregate
-    from protean.core.command import BaseCommand
+    from protean.core.aggregate import Aggregate
+    from protean.core.command import Command
     from protean.domain import Domain
     from protean.port.database import SessionProtocol
     from protean.utils.outbox import Outbox, OutboxRepository
@@ -383,7 +383,7 @@ class UnitOfWork:
         # Commands processed inside this transaction that the engine reads from
         # the broker. The commit saves an outbox row for each. A rollback
         # discards them.
-        self._queued_commands: list[BaseCommand] = []
+        self._queued_commands: list[Command] = []
 
         # The provider whose outbox gets each queued command's row, by command
         # id.
@@ -462,14 +462,12 @@ class UnitOfWork:
         return type(aggregate), getattr(aggregate, id_f.field_name)
 
     def _tracked_instance(
-        self, aggregate_cls: "type[BaseAggregate]", identifier: Any
-    ) -> "BaseAggregate | None":
+        self, aggregate_cls: "type[Aggregate]", identifier: Any
+    ) -> "Aggregate | None":
         provider_map = self._identity_map.get(aggregate_cls.meta_.database, {})
         return provider_map.get((aggregate_cls, identifier))
 
-    def _tracked_instances(
-        self, aggregate_cls: "type[BaseAggregate]"
-    ) -> "list[BaseAggregate]":
+    def _tracked_instances(self, aggregate_cls: "type[Aggregate]") -> "list[Aggregate]":
         provider_map = self._identity_map.get(aggregate_cls.meta_.database, {})
         return [item for (cls, _), item in provider_map.items() if cls is aggregate_cls]
 
@@ -951,7 +949,7 @@ class UnitOfWork:
         """
         # Reconciliation cannot rebuild these rows: a stored command with no row
         # may also come from a transaction that rolled back.
-        unsaved: defaultdict[str, list[BaseCommand]] = defaultdict(list)
+        unsaved: defaultdict[str, list[Command]] = defaultdict(list)
         for command in self._queued_commands:
             provider_name = self._queued_command_providers[command._metadata.headers.id]
             if provider_name not in self._committed_providers:
@@ -1492,7 +1490,7 @@ def _build_outbox_rows(
 
 
 def _command_provider(
-    command: "BaseCommand", written: set[str], settings: _OutboxSettings
+    command: "Command", written: set[str], settings: _OutboxSettings
 ) -> str:
     """Return the provider whose outbox gets the row of ``command``.
 

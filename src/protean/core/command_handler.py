@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     )
 
 
-class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
+class CommandHandler(Element, HandlerMixin, OptionsMixin):
     """Base class for command handlers, which process the commands for one aggregate.
 
     Each method marked ``@handle(SomeCommand)`` processes one command class and
@@ -59,7 +59,7 @@ class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
             subscription_profile=SubscriptionProfile.PRODUCTION,
             subscription_config={"messages_per_tick": 50},
         )
-        class OrderCommandHandler(BaseCommandHandler):
+        class OrderCommandHandler(CommandHandler):
             @handle(PlaceOrder)
             def handle_place_order(self, command):
                 pass
@@ -105,8 +105,8 @@ class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseCommandHandler:
-            raise NotSupportedError("BaseCommandHandler cannot be instantiated")
+        if cls is CommandHandler:
+            raise NotSupportedError("CommandHandler cannot be instantiated")
         return super().__new__(cls)
 
 
@@ -126,7 +126,7 @@ def command_handler_factory[T: OptionsMixin](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
     """Build a command handler class from ``element_cls`` and the decorator options."""
-    element_cls = _derive_element_class(element_cls, BaseCommandHandler, **opts)
+    element_cls = _derive_element_class(element_cls, CommandHandler, **opts)
 
     if not (element_cls.meta_.part_of):
         raise IncorrectUsageError(

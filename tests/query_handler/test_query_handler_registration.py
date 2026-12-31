@@ -62,7 +62,7 @@ class TestQueryHandlerRegistration:
 
     def test_base_query_handler_cannot_be_instantiated(self):
         with pytest.raises(
-            NotSupportedError, match="BaseQueryHandler cannot be instantiated"
+            NotSupportedError, match="QueryHandler cannot be instantiated"
         ):
             QueryHandler()
 

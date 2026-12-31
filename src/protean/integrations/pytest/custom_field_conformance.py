@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from protean.core.aggregate import BaseAggregate
+from protean.core.aggregate import Aggregate
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields.resolved import ResolvedField
@@ -70,7 +70,7 @@ def run_custom_field_conformance(
     # Besides the generated id, the aggregate carries only the field under test.
     subject = type(
         "CustomFieldConformanceSubject",
-        (BaseAggregate,),
+        (Aggregate,),
         {
             "__annotations__": {"sample": annotation},
             "__module__": __name__,

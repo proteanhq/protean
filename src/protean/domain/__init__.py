@@ -35,10 +35,10 @@ from inflection import parameterize, titleize, transliterate, underscore
 from protean.adapters import Caches, Databases
 from protean.core.aggregate import aggregate_factory
 from protean.core.application_service import application_service_factory
-from protean.core.command import BaseCommand, command_factory
-from protean.core.command_handler import BaseCommandHandler, command_handler_factory
+from protean.core.command import Command, command_factory
+from protean.core.command_handler import CommandHandler, command_handler_factory
 from protean.core.database_model import (
-    BaseDatabaseModel,
+    DatabaseModel,
     check_fields_and_register_stored_names,
     check_target_takes_database_model,
     database_model_factory,
@@ -49,24 +49,24 @@ from protean.core.entity import (
     _ensure_part_of_reference,
     entity_factory,
 )
-from protean.core.event import BaseEvent, domain_event_factory
+from protean.core.event import Event, domain_event_factory
 from protean.core.event_handler import event_handler_factory
 from protean.core.event_sourced_repository import (
-    BaseEventSourcedRepository,
+    EventSourcedRepository,
     event_sourced_repository_factory,
 )
 from protean.core.process_manager import process_manager_factory
-from protean.core.projection import BaseProjection, projection_factory
+from protean.core.projection import Projection, projection_factory
 from protean.core.projector import projector_factory
-from protean.core.query import BaseQuery, query_factory
+from protean.core.query import Query, query_factory
 from protean.core.query_handler import query_handler_factory
 from protean.core.repository import (
-    BaseRepository,
+    Repository,
     check_state_based_part_of,
     repository_factory,
 )
 from protean.core.subscriber import subscriber_factory
-from protean.core.upcaster import BaseUpcaster, upcaster_factory
+from protean.core.upcaster import Upcaster, upcaster_factory
 from protean.core.value_object import value_object_factory
 from protean.core.view import ReadView
 from protean.domain.registry import DomainRecord, _DomainRegistry
@@ -158,11 +158,11 @@ logger = logging.getLogger(__name__)
 _T = TypeVar("_T")
 
 # Binds a query's declared result type so ``dispatch`` returns it at the call
-# site (see the ``dispatch`` overloads and ``BaseQuery``'s ``TResult``).
+# site (see the ``dispatch`` overloads and ``Query``'s ``TResult``).
 _QueryResult = TypeVar("_QueryResult")
 
 # Binds the projection class passed to ``view_for`` so its reads return it.
-_ProjectionT = TypeVar("_ProjectionT", bound=BaseProjection)
+_ProjectionT = TypeVar("_ProjectionT", bound=Projection)
 
 _sentinel = object()
 
@@ -315,10 +315,10 @@ class Domain:
         # as ``Databases._repositories``. A model registered with
         # ``database_type=None`` is stored under the ``None`` key and serves any
         # database type.
-        self._database_models: dict[str, dict[str | None, type[BaseDatabaseModel]]] = (
+        self._database_models: dict[str, dict[str | None, type[DatabaseModel]]] = (
             defaultdict(dict)
         )
-        self._constructed_models: dict[str, BaseDatabaseModel] = {}
+        self._constructed_models: dict[str, DatabaseModel] = {}
 
         # Enrichers return a ``dict[str, Any]`` that is merged into
         # ``metadata.extensions``. An event enricher takes ``(event, aggregate)``,
@@ -412,11 +412,11 @@ class Domain:
     @property
     def _events_and_commands(
         self,
-    ) -> dict[str, type[BaseCommand] | type[BaseEvent]]:
+    ) -> dict[str, type[Command] | type[Event]]:
         return self._type_manager.events_and_commands
 
     @property
-    def _upcasters(self) -> list[type[BaseUpcaster]]:
+    def _upcasters(self) -> list[type[Upcaster]]:
         return self._type_manager.upcasters
 
     @property
@@ -424,7 +424,7 @@ class Domain:
         return self._type_manager.upcaster_chain
 
     @property
-    def _outbox_repos(self) -> dict[str, BaseRepository]:
+    def _outbox_repos(self) -> dict[str, Repository]:
         return self._infrastructure.outbox_repos
 
     @property
@@ -1332,7 +1332,7 @@ class Domain:
 
         return factories[domain_object_type.value]
 
-    def _file_database_model(self, model_cls: type[BaseDatabaseModel]) -> None:
+    def _file_database_model(self, model_cls: type[DatabaseModel]) -> None:
         """Record a database model against its target and database type.
 
         ``meta_.part_of`` must already be a class.
@@ -1727,9 +1727,7 @@ class Domain:
     def _build_upcaster_chains(self) -> None:
         self._type_manager.build_upcaster_chains()
 
-    def register_external_event(
-        self, event_cls: type[BaseEvent], type_string: str
-    ) -> None:
+    def register_external_event(self, event_cls: type[Event], type_string: str) -> None:
         """Register an external event with the domain.
 
         Maps an external event type string to an event class without
@@ -1934,12 +1932,12 @@ class Domain:
 
     def _enrich_command(
         self,
-        command: BaseCommand,
+        command: Command,
         asynchronous: bool,
         idempotency_key: str | None = None,
         priority: int = 0,
         correlation_id: str | None = None,
-    ) -> BaseCommand:
+    ) -> Command:
         return self._command_processor.enrich(
             command,
             asynchronous,
@@ -2033,7 +2031,7 @@ class Domain:
             timeout=timeout,
         )
 
-    def command_handler_for(self, command: Any) -> type[BaseCommandHandler] | None:
+    def command_handler_for(self, command: Any) -> type[CommandHandler] | None:
         """Return the handler class registered for ``command``, or ``None``."""
         return self._command_processor.handler_for(command)
 
@@ -2041,11 +2039,11 @@ class Domain:
         """Return the event handlers registered for ``event``."""
         return self._router.handlers_for(event)
 
-    def projectors_for(self, projection_cls: type[BaseProjection]) -> set[Any]:
+    def projectors_for(self, projection_cls: type[Projection]) -> set[Any]:
         """Return the projectors registered for ``projection_cls``."""
         return self._router.projectors_for(projection_cls)
 
-    def repository_for(self, element_cls: Any) -> BaseRepository:
+    def repository_for(self, element_cls: Any) -> Repository:
         """Return the repository for ``element_cls``.
 
         An event-sourced aggregate gets an event-sourced repository. A
@@ -2059,16 +2057,16 @@ class Domain:
                 location="Domain.repository_for",
             )
 
-        repository: BaseRepository
+        repository: Repository
         if (
             element_cls.element_type == DomainObjects.AGGREGATE
             and element_cls.meta_.is_event_sourced
         ):
-            # An event-sourced repository is not a ``BaseRepository`` subclass.
+            # An event-sourced repository is not a ``Repository`` subclass.
             # Callers use it through the same ``add``, ``get`` and ``find_by``
             # methods, so the cast keeps the declared return type.
             repository = cast(
-                BaseRepository, self._event_sourced_repository_for(element_cls)
+                Repository, self._event_sourced_repository_for(element_cls)
             )
         else:
             # Without this check, the provider lookup below fails with
@@ -2093,10 +2091,10 @@ class Domain:
 
     def _event_sourced_repository_for(
         self, aggregate_cls: Any
-    ) -> BaseEventSourcedRepository:
+    ) -> EventSourcedRepository:
         """Return an event-sourced repository instance for the aggregate.
 
-        The instance is of the ``BaseEventSourcedRepository`` subclass
+        The instance is of the ``EventSourcedRepository`` subclass
         registered for the aggregate. When several are registered, it is the
         one registered last, and registering a class again does not change
         its place. A subclass registered with a string ``part_of`` is found
@@ -2109,11 +2107,11 @@ class Domain:
             if record.cls.meta_.part_of is aggregate_cls
         ]
         if registered:
-            return cast(BaseEventSourcedRepository, registered[-1](self))
+            return cast(EventSourcedRepository, registered[-1](self))
 
-        repository_cls: type[BaseEventSourcedRepository] = type(
+        repository_cls: type[EventSourcedRepository] = type(
             aggregate_cls.__name__ + "Repository",
-            (BaseEventSourcedRepository,),
+            (EventSourcedRepository,),
             {FRAMEWORK_BUILT: True},
         )
         repository_cls = event_sourced_repository_factory(
@@ -2172,16 +2170,16 @@ class Domain:
     # ``pragma: no cover``.
     @overload
     def dispatch(
-        self, query: BaseQuery[_QueryResult]
+        self, query: Query[_QueryResult]
     ) -> _QueryResult: ...  # pragma: no cover
     @overload
     def dispatch(self, query: Any) -> Any: ...  # pragma: no cover
     def dispatch(self, query: Any) -> Any:
         """Dispatch a query to its registered query handler and return the result.
 
-        A query that declares its result type as ``BaseQuery[Result]`` resolves
+        A query that declares its result type as ``Query[Result]`` resolves
         to ``Result`` at the call site. Anything else resolves to ``Any``. That
-        covers a bare ``BaseQuery`` subclass, which means ``BaseQuery[Any]``. It
+        covers a bare ``Query`` subclass, which means ``Query[Any]``. It
         also covers a decorator-only query such as
         ``@domain.query(...) class GetOrders:``. The decorator returns the class
         unchanged, so a type checker sees a plain class. All of them dispatch
@@ -2194,7 +2192,7 @@ class Domain:
     def _query_handler_for(self, query: Any) -> type | None:
         return self._query_processor.handler_for(query)
 
-    def cache_for(self, projection_cls: type[BaseProjection]) -> "Cache":
+    def cache_for(self, projection_cls: type[Projection]) -> "Cache":
         """Return the cache that stores the cache-backed ``projection_cls``."""
         return self.caches.cache_for(projection_cls)
 
@@ -2420,7 +2418,7 @@ class Domain:
         self._infrastructure.initialize_outbox()
 
     def _get_outbox_repo(self, provider_name: str) -> "OutboxRepository":
-        # The infrastructure types the repository as ``BaseRepository``. The
+        # The infrastructure types the repository as ``Repository``. The
         # cast lets callers reach ``OutboxRepository`` methods such as
         # ``count_by_status``.
         return cast(
@@ -2430,7 +2428,7 @@ class Domain:
     def _initialize_processed_messages(self) -> None:
         self._infrastructure.initialize_processed_messages()
 
-    def _get_processed_message_repo(self, provider_name: str) -> BaseRepository:
+    def _get_processed_message_repo(self, provider_name: str) -> Repository:
         return self._infrastructure.get_processed_message_repo(provider_name)
 
     def setup_database(self) -> None:

@@ -84,11 +84,11 @@ class TestQueryPartOfValidation:
 
 class TestBaseQueryInstantiation:
     def test_base_query_cannot_be_instantiated(self):
-        with pytest.raises(NotSupportedError, match="BaseQuery cannot be instantiated"):
+        with pytest.raises(NotSupportedError, match="Query cannot be instantiated"):
             Query()
 
     def test_parametrized_base_query_cannot_be_instantiated(self):
-        with pytest.raises(NotSupportedError, match="BaseQuery cannot be instantiated"):
+        with pytest.raises(NotSupportedError, match="Query cannot be instantiated"):
             Query[Any]()
 
 

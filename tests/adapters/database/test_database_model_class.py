@@ -54,7 +54,7 @@ class TestAProviderWithoutAModelClass:
             databases.get("nomodel")
         assert str(exc.value) == (
             "Database provider 'nomodel' (DatabaseWithoutModelClass) "
-            "does not set database_model_class to a BaseDatabaseModel subclass."
+            "does not set database_model_class to a DatabaseModel subclass."
         )
 
     def test_the_walk_of_every_adapter_skips_it(self):

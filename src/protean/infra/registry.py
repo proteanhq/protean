@@ -210,15 +210,15 @@ def _check_database_model_class(name: str, provider_cls: type["DatabasePort"]) -
 
     Raises:
         ConfigurationError: ``database_model_class`` is missing or is not a
-            ``BaseDatabaseModel`` subclass.
+            ``DatabaseModel`` subclass.
     """
-    from protean.core.database_model import BaseDatabaseModel  # noqa: PLC0415
+    from protean.core.database_model import DatabaseModel  # noqa: PLC0415
 
     model_cls = getattr(provider_cls, "database_model_class", None)
-    if not (isinstance(model_cls, type) and issubclass(model_cls, BaseDatabaseModel)):
+    if not (isinstance(model_cls, type) and issubclass(model_cls, DatabaseModel)):
         raise ConfigurationError(
             f"Database provider '{name}' ({provider_cls.__name__}) does not set "
-            f"database_model_class to a BaseDatabaseModel subclass."
+            f"database_model_class to a DatabaseModel subclass."
         )
 
 

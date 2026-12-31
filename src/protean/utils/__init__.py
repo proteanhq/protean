@@ -297,7 +297,7 @@ def _check_part_of_kind(element_cls: type[OptionsMixin]) -> None:
     A missing ``part_of`` is left to the factory's own check. A string
     ``part_of`` is skipped here: elements that accept one check it when it
     resolves during ``Domain.init()``. An entity also cannot belong to an
-    abstract owner or a base class such as ``BaseAggregate``: its reference
+    abstract owner or a base class such as ``Aggregate``: its reference
     field needs the owner's identity field.
     """
     part_of = element_cls.meta_.part_of
@@ -350,7 +350,7 @@ def _reject_invariants(cls: type, element_type: str) -> None:
     if element_type not in _INVARIANT_FREE_KINDS:
         return
     kind = DomainObjects(element_type)
-    # The scan reads class dicts the way ``BaseEntity._discover_invariants`` does.
+    # The scan reads class dicts the way ``Entity._discover_invariants`` does.
     for klass in cls.__mro__:
         for name, attr in vars(klass).items():
             # ``classmethod`` and ``staticmethod`` hide the marker on the wrapped function.
@@ -722,8 +722,8 @@ def computed_id_message(owner: str) -> str:
 def _track_id_field(cls: type) -> None:
     """Record the name of the identifier field of *cls* when it has exactly one.
 
-    It mirrors the ``__track_id_field`` classmethods on ``BaseEntity`` and
-    ``BaseProjection``. :func:`_derive_element_class` calls it to track identity
+    It mirrors the ``__track_id_field`` classmethods on ``Entity`` and
+    ``Projection``. :func:`_derive_element_class` calls it to track identity
     again after ``meta_.abstract`` is cleared.
     """
     id_fields = [

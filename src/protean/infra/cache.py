@@ -29,7 +29,7 @@ from protean.utils.inflection import underscore
 from protean.utils.reflection import id_field
 
 if TYPE_CHECKING:
-    from protean.core.projection import BaseProjection
+    from protean.core.projection import Projection
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
@@ -127,7 +127,7 @@ _REQUIRED_ADAPTER_ATTRIBUTES = ("capabilities", "config")
 _KEY_SEPARATOR = ":::"
 
 
-def _prefix_for(projection_cls: "type[BaseProjection]") -> str:
+def _prefix_for(projection_cls: "type[Projection]") -> str:
     return underscore(projection_cls.__name__)
 
 
@@ -149,7 +149,7 @@ class Cache:
         self._check_adapter_attributes()
         self._check_capability_ports()
         self._ttl = _resolve_ttl(adapter.config.get("TTL"), self._source)
-        self._projections: dict[str, type[BaseProjection]] = {}
+        self._projections: dict[str, type[Projection]] = {}
 
     @property
     def name(self) -> str:
@@ -204,7 +204,7 @@ class Cache:
         self._require(CacheCapabilities.PATTERN_MATCH)
         return cast(CachePatternPort, self._adapter)
 
-    def key_for(self, projection_cls: "type[BaseProjection]", identifier: Any) -> str:
+    def key_for(self, projection_cls: "type[Projection]", identifier: Any) -> str:
         """Return the key of the entry for `identifier` of `projection_cls`.
 
         The key is the projection class name in snake case, then `:::`, then
@@ -213,7 +213,7 @@ class Cache:
         """
         return f"{_prefix_for(projection_cls)}{_KEY_SEPARATOR}{identifier!s}"
 
-    def pattern_for(self, projection_cls: "type[BaseProjection]") -> str:
+    def pattern_for(self, projection_cls: "type[Projection]") -> str:
         """Return the glob that matches every entry of `projection_cls`.
 
         `pattern_for(OrderSummary)` returns `"order_summary:::*"`, the pattern
@@ -222,7 +222,7 @@ class Cache:
         """
         return f"{_prefix_for(projection_cls)}{_KEY_SEPARATOR}*"
 
-    def _key_for(self, projection: "BaseProjection") -> str:
+    def _key_for(self, projection: "Projection") -> str:
         id_f = id_field(projection)
         assert id_f is not None
         assert id_f.field_name is not None
@@ -234,7 +234,7 @@ class Cache:
             )
         return self.key_for(type(projection), identifier)
 
-    def _projection_cls(self, key: str) -> "type[BaseProjection]":
+    def _projection_cls(self, key: str) -> "type[Projection]":
         prefix = key.split(_KEY_SEPARATOR)[0]
         if prefix not in self._projections:
             raise KeyError(
@@ -282,7 +282,7 @@ class Cache:
             return keys[:GET_ALL_MAX]
         return keys
 
-    def _register_projection(self, projection_cls: "type[BaseProjection]") -> None:
+    def _register_projection(self, projection_cls: "type[Projection]") -> None:
         """Register a projection class so `get` can rebuild its entries."""
         self._projections[_prefix_for(projection_cls)] = projection_cls
 
@@ -297,7 +297,7 @@ class Cache:
         """Return the adapter's native client, such as a `redis.Redis` instance."""
         return self._adapter.get_connection()
 
-    def add(self, projection: "BaseProjection", ttl: TTLValue | None = None) -> None:
+    def add(self, projection: "Projection", ttl: TTLValue | None = None) -> None:
         """Cache the projection's `to_dict()` data under its key.
 
         Each `timestamp(on="save")` field of the projection takes the domain
@@ -328,7 +328,7 @@ class Cache:
                 setattr(projection, name, now)
         self._adapter.put(key, projection.to_dict(), resolved_ttl)
 
-    def get(self, key: str) -> "BaseProjection | None":
+    def get(self, key: str) -> "Projection | None":
         """Return the projection cached under `key`, or `None` when there is none.
 
         Raises:
@@ -342,7 +342,7 @@ class Cache:
             else build_from_dict(projection_cls, value, rebuild=True)
         )
 
-    def _get_all(self, key_pattern: str) -> "list[BaseProjection]":
+    def _get_all(self, key_pattern: str) -> "list[Projection]":
         """Return the projections matching `key_pattern`, in ascending key order.
 
         It reads every matching entry and may scan the whole keyspace. Use it
@@ -385,7 +385,7 @@ class Cache:
         """
         return self._pattern_port().count_matching(key_pattern)
 
-    def remove(self, projection: "BaseProjection") -> None:
+    def remove(self, projection: "Projection") -> None:
         """Remove the projection's entry. Does nothing if there is none.
 
         Raises:
@@ -566,7 +566,7 @@ class Caches(MutableMapping[str, Cache]):
             )
         return self._caches[provider_name].get_connection()
 
-    def cache_for(self, projection_cls: "type[BaseProjection]") -> Cache:
+    def cache_for(self, projection_cls: "type[Projection]") -> Cache:
         """Return the cache of `projection_cls` and register the projection with it."""
         if self._caches is None:
             self._initialize()

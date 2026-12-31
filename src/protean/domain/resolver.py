@@ -23,15 +23,15 @@ from typing import (
 from pydantic._internal._model_construction import unpack_lenient_weakvaluedict
 from pydantic.errors import PydanticSchemaGenerationError, PydanticUndefinedAnnotation
 
-from protean.core.aggregate import BaseAggregate
+from protean.core.aggregate import Aggregate
 from protean.core.command_handler import derive_command_stream_category
 from protean.core.database_model import (
     check_fields_and_register_stored_names,
     check_target_takes_database_model,
 )
 from protean.core.event_sourced_repository import check_event_sourced_part_of
-from protean.core.process_manager import BaseProcessManager
-from protean.core.value_object import BaseValueObject, project_resolved_names
+from protean.core.process_manager import ProcessManager
+from protean.core.value_object import ValueObject, project_resolved_names
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -154,7 +154,7 @@ class ElementResolver:
                 that class creation runs.
         """
         self._forget_ambiguities(lambda entry: entry[0] == "ValueObjectAnnotation")
-        registered: list[type[BaseValueObject]] = [
+        registered: list[type[ValueObject]] = [
             record.cls for record in self._domain.registry.value_objects.values()
         ]
         namespace = _unique_names(registered)
@@ -171,7 +171,7 @@ class ElementResolver:
         # A class that embeds a rebuilt class rebuilds after it, because its
         # schema holds a copy of the embedded class's old schema. The order is
         # read again because a field built above can add an embedding.
-        rebuilt: set[type[BaseValueObject]] = set()
+        rebuilt: set[type[ValueObject]] = set()
         for cls in _value_object_classes(self._domain):
             force = cls in built or any(
                 embedded in rebuilt for embedded in _embedded_value_objects(cls)
@@ -187,13 +187,13 @@ class ElementResolver:
 
     def _project_resolved_value_objects(
         self, namespace: Mapping[str, type]
-    ) -> set[type[BaseValueObject]]:
+    ) -> set[type[ValueObject]]:
         """Finish each class that ``_value_object_from_entity()`` made before a name in it resolved.
 
         Such a class still holds the original value object. Returns every class
         that was rebuilt.
         """
-        rebuilt: set[type[BaseValueObject]] = set()
+        rebuilt: set[type[ValueObject]] = set()
         for cls in _value_object_classes(self._domain):
             if not cls.__pydantic_complete__:
                 continue
@@ -204,7 +204,7 @@ class ElementResolver:
                 rebuilt.add(cls)
         return rebuilt
 
-    def _build_value_object_fields(self) -> set[type[BaseValueObject]]:
+    def _build_value_object_fields(self) -> set[type[ValueObject]]:
         """Build the unresolved fields of every value object.
 
         Returns the classes that had a field built or the check of a ``time`` or a
@@ -214,9 +214,9 @@ class ElementResolver:
         # class also builds the schema of each value object it embeds. Building
         # a deferred field can expose an unregistered value object, so discovery
         # repeats until every embedded class has been built too.
-        seen: set[type[BaseValueObject]] = set()
+        seen: set[type[ValueObject]] = set()
         lookup = _NameLookup(self._domain)
-        built: set[type[BaseValueObject]] = set()
+        built: set[type[ValueObject]] = set()
         while True:
             classes = _value_object_classes(self._domain)
             discovered = [cls for cls in classes if cls not in seen]
@@ -454,7 +454,7 @@ class ElementResolver:
 
     def _rebuild_value_object(
         self,
-        cls: type[BaseValueObject],
+        cls: type[ValueObject],
         namespace: Mapping[str, type],
         force: bool,
     ) -> bool:
@@ -481,7 +481,7 @@ class ElementResolver:
 
     def _record_unresolved_annotations(
         self,
-        cls: type[BaseValueObject],
+        cls: type[ValueObject],
         namespace: Mapping[str, type],
         exc: PydanticUndefinedAnnotation,
     ) -> None:
@@ -511,8 +511,7 @@ class ElementResolver:
                 explained = True
             # An embedded value object records its own unknown names.
             explained = explained or any(
-                issubclass(embedded, BaseValueObject)
-                and not embedded.__pydantic_complete__
+                issubclass(embedded, ValueObject) and not embedded.__pydantic_complete__
                 for embedded in _classes_in(finfo.annotation)
             )
         if not explained:
@@ -750,7 +749,7 @@ class _NameLookup:
     """
 
     def __init__(self, domain: Domain) -> None:
-        registered: list[type[BaseValueObject]] = [
+        registered: list[type[ValueObject]] = [
             record.cls for record in domain.registry.value_objects.values()
         ]
         self.unique = _unique_names(registered)
@@ -1138,7 +1137,7 @@ def _elements_with_fields(domain: Domain) -> list[Any]:
 
 
 def _rebuild_elements_embedding(
-    domain: Domain, rebuilt: Container[type[BaseValueObject]]
+    domain: Domain, rebuilt: Container[type[ValueObject]]
 ) -> None:
     """Rebuild each registered element other than a value object that embeds a class in ``rebuilt``."""
     for classes in domain.registry.elements.values():
@@ -1182,7 +1181,7 @@ def _unresolved_computed_fields(domain: Domain) -> list[tuple[type, ComputedFiel
     ]
 
 
-def _value_object_classes(domain: Domain) -> list[type[BaseValueObject]]:
+def _value_object_classes(domain: Domain) -> list[type[ValueObject]]:
     """Return the registered value objects and the value objects that elements embed.
 
     A value object counts when a registered element or a value object in the
@@ -1190,8 +1189,8 @@ def _value_object_classes(domain: Domain) -> list[type[BaseValueObject]]:
     Each value object comes after the value objects it embeds, except within a
     cycle.
     """
-    found: dict[type[BaseValueObject], None] = {}
-    visited: set[type[BaseValueObject]] = set()
+    found: dict[type[ValueObject], None] = {}
+    visited: set[type[ValueObject]] = set()
     for classes in domain.registry.elements.values():
         for cls in classes:
             roots = [cls] if _is_value_object(cls) else _embedded_value_objects(cls)
@@ -1201,9 +1200,9 @@ def _value_object_classes(domain: Domain) -> list[type[BaseValueObject]]:
 
 
 def _visit_value_object(
-    cls: type[BaseValueObject],
-    found: dict[type[BaseValueObject], None],
-    visited: set[type[BaseValueObject]],
+    cls: type[ValueObject],
+    found: dict[type[ValueObject], None],
+    visited: set[type[ValueObject]],
 ) -> None:
     """Add ``cls`` to ``found`` after the value objects it embeds."""
     if cls in visited:
@@ -1214,7 +1213,7 @@ def _visit_value_object(
     found[cls] = None
 
 
-def _embedded_value_objects(cls: Any) -> list[type[BaseValueObject]]:
+def _embedded_value_objects(cls: Any) -> list[type[ValueObject]]:
     """Return the value objects that ``cls`` names in its fields' types."""
     candidates: list[Any] = [
         embedded
@@ -1231,11 +1230,11 @@ def _embedded_value_objects(cls: Any) -> list[type[BaseValueObject]]:
 
 
 def _is_value_object(cls: Any) -> bool:
-    """Return whether ``cls`` is a value object class other than ``BaseValueObject``."""
+    """Return whether ``cls`` is a value object class other than ``ValueObject``."""
     return (
         isinstance(cls, type)
-        and issubclass(cls, BaseValueObject)
-        and cls is not BaseValueObject
+        and issubclass(cls, ValueObject)
+        and cls is not ValueObject
     )
 
 
@@ -1269,8 +1268,8 @@ def _cluster_root(cls: Any) -> Any:
     part_of = cls.meta_.part_of
     if part_of:
         chain = [cls]
-        while not issubclass(part_of, BaseAggregate) and not issubclass(
-            part_of, BaseProcessManager
+        while not issubclass(part_of, Aggregate) and not issubclass(
+            part_of, ProcessManager
         ):
             if part_of in chain:
                 names = " -> ".join(f"`{c.__name__}`" for c in [*chain, part_of])
@@ -1289,7 +1288,7 @@ def _cluster_root(cls: Any) -> Any:
     return part_of
 
 
-def _is_shared(cls: type[BaseValueObject]) -> bool:
+def _is_shared(cls: type[ValueObject]) -> bool:
     """Return whether *cls* is a value object any domain may share."""
     return (
         not cls.__dict__.get(FRAMEWORK_BUILT)

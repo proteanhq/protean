@@ -14,7 +14,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from importlib import metadata
 from typing import TYPE_CHECKING, Any, cast, override
 
-from protean.core.repository import BaseRepository, repository_factory
+from protean.core.repository import Repository, repository_factory
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.infra.registry import databases as database_registry
 from protean.port.database import (
@@ -34,9 +34,9 @@ from protean.utils.class_form import FRAMEWORK_BUILT
 if TYPE_CHECKING:
     from sqlalchemy import MetaData
 
-    from protean.core.database_model import BaseDatabaseModel
-    from protean.core.entity import BaseEntity
-    from protean.core.projection import BaseProjection
+    from protean.core.database_model import DatabaseModel
+    from protean.core.entity import Entity
+    from protean.core.projection import Projection
     from protean.domain import Domain
     from protean.port.dao import DAOPort, LookupPort
     from protean.utils.container import OptionsMixin
@@ -234,15 +234,15 @@ class Database:
 
     def _dao_for(
         self,
-        entity_cls: "type[BaseEntity | BaseProjection]",
+        entity_cls: "type[Entity | Projection]",
         model_cls: type[DatabaseModelPort],
     ) -> "DAOPort":
         return self._adapter.dao_for(entity_cls, model_cls)
 
     def _model_for(
         self,
-        entity_cls: "type[BaseEntity | BaseProjection]",
-        model_cls: "type[BaseDatabaseModel] | None" = None,
+        entity_cls: "type[Entity | Projection]",
+        model_cls: "type[DatabaseModel] | None" = None,
     ) -> type[DatabaseModelPort]:
         return self._adapter.model_for(entity_cls, model_cls)
 
@@ -304,7 +304,7 @@ def _known_database_types() -> set[str]:
     return known
 
 
-def _adapter_model_class(database_type: str) -> type["BaseDatabaseModel"]:
+def _adapter_model_class(database_type: str) -> type["DatabaseModel"]:
     """Return the ``database_model_class`` of the adapter for ``database_type``.
 
     The adapter registered under the name ``database_type`` is tried first.
@@ -334,13 +334,13 @@ def _adapter_model_class(database_type: str) -> type["BaseDatabaseModel"]:
     )
 
 
-def _adapter_model_classes() -> list[type["BaseDatabaseModel"]]:
+def _adapter_model_classes() -> list[type["DatabaseModel"]]:
     """Return the ``database_model_class`` of every registered adapter that loads, each once.
 
     An adapter that fails to load or to pass the registry's checks is skipped.
     """
     database_registry._discover_plugins()
-    model_classes: list[type[BaseDatabaseModel]] = []
+    model_classes: list[type[DatabaseModel]] = []
     for name in database_registry.list():
         try:
             model_cls = database_registry.get(name).database_model_class
@@ -388,9 +388,7 @@ class Databases(collections.abc.MutableMapping[str, Database]):
         # the aggregate's fully qualified name, such as 'app.User'. The inner
         # key is a database type, such as 'postgresql', or 'ALL' for a
         # repository that serves every database.
-        self._repositories: dict[str, dict[str, type[BaseRepository]]] = defaultdict(
-            dict
-        )
+        self._repositories: dict[str, dict[str, type[Repository]]] = defaultdict(dict)
 
     @override
     def __getitem__(self, key: str) -> Database:
@@ -429,11 +427,9 @@ class Databases(collections.abc.MutableMapping[str, Database]):
             raise KeyError(key)
         del self._databases[key]
 
-    def _construct_repository(
-        self, part_of: type["OptionsMixin"]
-    ) -> type[BaseRepository]:
+    def _construct_repository(self, part_of: type["OptionsMixin"]) -> type[Repository]:
         repository_cls = type(
-            part_of.__name__ + "Repository", (BaseRepository,), {FRAMEWORK_BUILT: True}
+            part_of.__name__ + "Repository", (Repository,), {FRAMEWORK_BUILT: True}
         )
         repository_cls = repository_factory(
             repository_cls, self.domain, part_of=part_of, _auto_constructed=True
@@ -441,7 +437,7 @@ class Databases(collections.abc.MutableMapping[str, Database]):
         return repository_cls
 
     def _register_repository(
-        self, part_of: type["OptionsMixin"], repository_cls: type[BaseRepository]
+        self, part_of: type["OptionsMixin"], repository_cls: type[Repository]
     ) -> None:
         # An explicit ``database_type`` locks the repository to that database
         # type. A repository registered with
@@ -623,7 +619,7 @@ class Databases(collections.abc.MutableMapping[str, Database]):
             )
         return self._databases[provider_name].get_connection()
 
-    def repository_for(self, part_of: type["OptionsMixin"]) -> BaseRepository:
+    def repository_for(self, part_of: type["OptionsMixin"]) -> Repository:
         """Return a repository for ``part_of`` on its configured provider.
 
         A repository registered for the provider's database type comes first.
@@ -659,7 +655,7 @@ class Databases(collections.abc.MutableMapping[str, Database]):
 
     def _build_repositories(
         self, part_of: type["OptionsMixin"]
-    ) -> dict[str, type[BaseRepository]]:
+    ) -> dict[str, type[Repository]]:
         """Cache and return the repositories of ``part_of``, by database type."""
         aggregate_name = _fully_qualified_name(part_of)
         repositories = dict(self._repositories.get(aggregate_name, {}))

@@ -52,14 +52,14 @@ from protean.utils.reflection import (
 )
 
 if TYPE_CHECKING:
-    from protean.core.entity import BaseEntity
+    from protean.core.entity import Entity
     from protean.core.index import RawIndex
-    from protean.core.projection import BaseProjection
+    from protean.core.projection import Projection
     from protean.domain import Domain
     from protean.infra.name_translation import QueryNames
 
 
-class BaseDatabaseModel(Element, OptionsMixin):
+class DatabaseModel(Element, OptionsMixin):
     """Base class for database models.
 
     A database model maps an aggregate, entity or projection to the schema of
@@ -107,8 +107,8 @@ class BaseDatabaseModel(Element, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseDatabaseModel:
-            raise NotSupportedError("BaseDatabaseModel cannot be instantiated")
+        if cls is DatabaseModel:
+            raise NotSupportedError("DatabaseModel cannot be instantiated")
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
@@ -202,7 +202,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
         }
 
     @classmethod
-    def _declared_renames(cls, model_cls: type["BaseDatabaseModel"]) -> dict[str, str]:
+    def _declared_renames(cls, model_cls: type["DatabaseModel"]) -> dict[str, str]:
         """Return the stored name of each attribute ``model_cls`` renames, keyed by the declared name.
 
         An adapter's model class overrides it to read its own rename form.
@@ -211,7 +211,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
         return {}
 
     @classmethod
-    def _check_declarations(cls, model_cls: type["BaseDatabaseModel"]) -> None:
+    def _check_declarations(cls, model_cls: type["DatabaseModel"]) -> None:
         """Refuse a declaration on ``model_cls`` that the adapter cannot store.
 
         An adapter's model class overrides it. The base refuses nothing.
@@ -234,7 +234,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
         return getattr(item, key)
 
     @classmethod
-    def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
+    def to_entity(cls, item: Any) -> "Entity | Projection":
         """Convert a storage record into an instance of the ``part_of`` element.
 
         An adapter that needs storage-specific handling, such as reading the
@@ -253,7 +253,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
             if not field_obj.computed:
                 item_dict[field_name] = value_object_from_columns(field_obj, read)
         return cast(
-            "BaseEntity | BaseProjection",
+            "Entity | Projection",
             build_from_dict(cls.meta_.part_of, item_dict, rebuild=True),
         )
 
@@ -293,9 +293,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
         return records
 
 
-def _entity_to_dict(
-    model_cls: type["BaseDatabaseModel"], entity: Any
-) -> dict[str, Any]:
+def _entity_to_dict(model_cls: type["DatabaseModel"], entity: Any) -> dict[str, Any]:
     """Return the entity's attribute values keyed by stored name.
 
     ``_version`` is keyed by the name the adapter stores it under. An embedded
@@ -329,7 +327,7 @@ def _entity_to_dict(
     return item_dict
 
 
-def _query_names(model_cls: type["BaseDatabaseModel"]) -> "QueryNames":
+def _query_names(model_cls: type["DatabaseModel"]) -> "QueryNames":
     # ``name_translation`` reads the stored names this module defines.
     from protean.infra.name_translation import query_names  # noqa: PLC0415
 
@@ -408,7 +406,7 @@ def loads_empty_as_none(field_obj: Any) -> bool:
 
 
 def check_target_takes_database_model(
-    model_cls: type[BaseDatabaseModel], location: str
+    model_cls: type[DatabaseModel], location: str
 ) -> None:
     """Refuse a database model whose target is a projection stored in a cache.
 
@@ -427,7 +425,7 @@ def check_target_takes_database_model(
         )
 
 
-def declared_attribute_names(model_cls: type[BaseDatabaseModel]) -> set[str]:
+def declared_attribute_names(model_cls: type[DatabaseModel]) -> set[str]:
     """Return the names of the attributes a database model declares in its class body.
 
     Methods, descriptors and names that start with ``_`` are left out.
@@ -444,7 +442,7 @@ def declared_attribute_names(model_cls: type[BaseDatabaseModel]) -> set[str]:
     }
 
 
-def _undeclared_names(model_cls: type[BaseDatabaseModel]) -> set[str]:
+def _undeclared_names(model_cls: type[DatabaseModel]) -> set[str]:
     """Return the names ``model_cls`` declares that its target does not have."""
     part_of = model_cls.meta_.part_of
     return (
@@ -454,7 +452,7 @@ def _undeclared_names(model_cls: type[BaseDatabaseModel]) -> set[str]:
     )
 
 
-def _may_name_a_later_attribute(model_cls: type[BaseDatabaseModel]) -> bool:
+def _may_name_a_later_attribute(model_cls: type[DatabaseModel]) -> bool:
     """Return whether ``model_cls`` declares a name that ``domain.init()`` can still add to its target.
 
     ``domain.init()`` adds the links of a parent's fields to child entities
@@ -487,7 +485,7 @@ def _forward_reference_fields(part_of: Any) -> list[str]:
     ]
 
 
-def check_database_model_fields(model_cls: type[BaseDatabaseModel]) -> None:
+def check_database_model_fields(model_cls: type[DatabaseModel]) -> None:
     """Check that every attribute a database model declares exists on its target.
 
     A model may declare a field name of its target or a name ``attributes()``
@@ -503,7 +501,7 @@ def check_database_model_fields(model_cls: type[BaseDatabaseModel]) -> None:
 
 
 def _undeclared_names_error(
-    model_cls: type[BaseDatabaseModel], names: set[str]
+    model_cls: type[DatabaseModel], names: set[str]
 ) -> IncorrectUsageError:
     return IncorrectUsageError(
         f"Database Model `{model_cls.__name__}` has field(s) "
@@ -511,7 +509,7 @@ def _undeclared_names_error(
     )
 
 
-def _refuse_replaced_link_names(model_cls: type[BaseDatabaseModel]) -> None:
+def _refuse_replaced_link_names(model_cls: type[DatabaseModel]) -> None:
     """Refuse ``<parent>_<identifier>`` on a registered model whose target's link is ``<parent>_id``.
 
     A target whose ``part_of`` is a class has an attribute of that name until
@@ -594,7 +592,7 @@ def stored_name_pairs(part_of: Any) -> list[tuple[str, _StoredName]]:
     return pairs
 
 
-def renamed_stored_names(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
+def renamed_stored_names(model_cls: type[DatabaseModel]) -> dict[str, str]:
     """Return each entry of ``stored_names()`` whose stored name differs from the default.
 
     The keys are sorted.
@@ -618,7 +616,7 @@ def _replaced_link_names(part_of: Any) -> set[str]:
     return names
 
 
-def string_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
+def string_renames(model_cls: type[DatabaseModel]) -> dict[str, str]:
     """Return each ``str`` attribute ``model_cls`` declares, keyed by its name.
 
     The memory and Elasticsearch models read a declared string as the stored
@@ -631,7 +629,7 @@ def string_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
     }
 
 
-def _refuse_inherited_renames(model_cls: type[BaseDatabaseModel]) -> None:
+def _refuse_inherited_renames(model_cls: type[DatabaseModel]) -> None:
     """Refuse a rename string that ``model_cls`` inherits from a database model.
 
     A string that ``model_cls``, or a class between the two, declares again is
@@ -647,8 +645,8 @@ def _refuse_inherited_renames(model_cls: type[BaseDatabaseModel]) -> None:
     declared = set(vars(model_cls))
     for base in model_cls.__mro__[1:]:
         if (
-            not issubclass(base, BaseDatabaseModel)
-            or base is BaseDatabaseModel
+            not issubclass(base, DatabaseModel)
+            or base is DatabaseModel
             or vars(base).get(FRAMEWORK_BUILT)
         ):
             continue
@@ -675,7 +673,7 @@ def _refuse_inherited_renames(model_cls: type[BaseDatabaseModel]) -> None:
 
 
 def _renames_by_key(
-    model_cls: type[BaseDatabaseModel], declared: Mapping[str, str]
+    model_cls: type[DatabaseModel], declared: Mapping[str, str]
 ) -> dict[str, str]:
     """Return ``declared``, a map keyed by declared attribute name, keyed by domain name.
 
@@ -726,7 +724,7 @@ def _renames_by_key(
     return {aliases[name]: stored for name, stored in declared.items()}
 
 
-def _model_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
+def _model_renames(model_cls: type[DatabaseModel]) -> dict[str, str]:
     """Return the renames of ``model_cls``, keyed by domain name.
 
     Registration keeps them on the class. Otherwise the adapter of the
@@ -765,8 +763,8 @@ def _model_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
 
 
 def _adapter_model_or_error(
-    model_cls: type[BaseDatabaseModel], database_type: str
-) -> type[BaseDatabaseModel]:
+    model_cls: type[DatabaseModel], database_type: str
+) -> type[DatabaseModel]:
     """Return the model class of the adapter for ``database_type``.
 
     Raises:
@@ -785,7 +783,7 @@ def _adapter_model_or_error(
         ) from exc
 
 
-def register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
+def register_stored_names(model_cls: type[DatabaseModel]) -> None:
     """Read the renames ``model_cls`` declares and keep them on the class.
 
     A rename string leaves the class, so it never masks a stored value. A
@@ -836,7 +834,7 @@ def register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
     setattr(model_cls, STORED_NAME_RENAMES, renames)
 
 
-def _recheck_registered_renames(model_cls: type[BaseDatabaseModel]) -> None:
+def _recheck_registered_renames(model_cls: type[DatabaseModel]) -> None:
     """Check the renames kept on ``model_cls`` against the attributes its target has now.
 
     Raises:
@@ -857,7 +855,7 @@ def _recheck_registered_renames(model_cls: type[BaseDatabaseModel]) -> None:
     )
 
 
-def _refuse_renames_without_database_type(model_cls: type[BaseDatabaseModel]) -> None:
+def _refuse_renames_without_database_type(model_cls: type[DatabaseModel]) -> None:
     """Refuse a model with no ``database_type`` that any adapter reads as renaming.
 
     Raises:
@@ -879,7 +877,7 @@ def _refuse_renames_without_database_type(model_cls: type[BaseDatabaseModel]) ->
 
 
 def _refuse_replaced_link_renames(
-    model_cls: type[BaseDatabaseModel], renames: Mapping[str, str]
+    model_cls: type[DatabaseModel], renames: Mapping[str, str]
 ) -> None:
     """Refuse a rename of a link that ``domain.init()`` gave another domain name.
 
@@ -927,7 +925,7 @@ def _only_link_with_default(part_of: type, default: str) -> str | None:
     return None
 
 
-def _refuse_replaced_link_columns(model_cls: type[BaseDatabaseModel]) -> None:
+def _refuse_replaced_link_columns(model_cls: type[DatabaseModel]) -> None:
     """Refuse a column declared under the default name of a link that ``via`` names.
 
     Only a ``via`` on a parent field built from an annotation counts. A rename
@@ -976,7 +974,7 @@ def _has_annotated_via(reference: Reference, child: type) -> bool:
     )
 
 
-def _readable_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
+def _readable_renames(model_cls: type[DatabaseModel]) -> dict[str, str]:
     """Return the renames ``model_cls`` declares.
 
     Returns no renames when ``database_type`` is unset or its adapter does not load.
@@ -992,7 +990,7 @@ def _readable_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
 
 
 def _check_rename_conflicts(
-    model_cls: type[BaseDatabaseModel],
+    model_cls: type[DatabaseModel],
     renames: Mapping[str, str],
     declared: Mapping[str, str],
     version_name: str,
@@ -1046,11 +1044,11 @@ def database_model_factory[T](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
     """Build a database model class from ``element_cls`` and the decorator options."""
-    element_cls = _derive_element_class(element_cls, BaseDatabaseModel, **opts)
+    element_cls = _derive_element_class(element_cls, DatabaseModel, **opts)
 
-    # The derived class is always a ``BaseDatabaseModel`` subclass at runtime.
+    # The derived class is always a ``DatabaseModel`` subclass at runtime.
     # The cast lets mypy and pyright see ``meta_``.
-    model_cls = cast("type[BaseDatabaseModel]", element_cls)
+    model_cls = cast("type[DatabaseModel]", element_cls)
 
     if not model_cls.meta_.part_of:
         raise IncorrectUsageError(
@@ -1073,7 +1071,7 @@ def database_model_factory[T](
 
 
 def check_fields_and_register_stored_names(
-    model_cls: type[BaseDatabaseModel], *, links_wired: bool = False
+    model_cls: type[DatabaseModel], *, links_wired: bool = False
 ) -> None:
     """Check the attributes ``model_cls`` declares against its target, and read its renames.
 
