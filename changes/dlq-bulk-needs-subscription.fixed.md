@@ -1,1 +1,1 @@
-[CLI] `protean dlq replay-all` and `protean dlq purge` now stop with exit code 2 when `--subscription` is missing. With Typer 0.16 and a recent Click release they ran on every dead-letter queue in the domain.
+[CLI] `protean dlq replay-all` and `protean dlq purge` now stop with exit code 2 when `--subscription` is missing. With Typer 0.16 or 0.17 and Click 8.3 or later they ran on every dead-letter queue in the domain.
