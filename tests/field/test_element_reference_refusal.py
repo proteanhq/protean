@@ -6,14 +6,15 @@ neither. A class named directly raises when Python creates the element. A
 quoted name in a field's own type raises once it resolves, when Python creates
 the element or at ``Domain.init()``. A quoted annotation beside a field function
 is checked when Python creates the element, if the whole annotation resolves
-there. On a process manager, ``Domain.init()`` also refuses a class that is not
+there. The value of a ``type`` statement in that annotation is checked in the
+same way. On a process manager, ``Domain.init()`` also refuses a class that is not
 registered.
 """
 
 import sys
 from collections.abc import Callable
 from types import ModuleType
-from typing import ClassVar, NewType, Optional
+from typing import Annotated, ClassVar, Literal, NewType, Optional
 
 import pytest
 
@@ -65,6 +66,27 @@ type Pair[T] = tuple[T, T]
 type Broken = Item.missing
 type Wrap[T] = list[Item]
 ItemId = NewType("ItemId", Item)
+
+type QuotedItems = list["Item"]
+type Nested = list[QuotedItems]
+type QuotedItem = "Item"
+type QuotedAddress = "Address"
+QuotedItemId = NewType("QuotedItemId", "Item")
+QuotedItemsId = NewType("QuotedItemsId", QuotedItems)
+type QuotedWrap[T] = list["Item"]
+type InCall = Callable[[QuotedItems], None]
+type QuotedInCall = Callable[["Item"], None]
+type QuotedOrders = list["Order"]
+type QuotedTree = dict[str, "QuotedTree | Item"]
+type MaybeAddress = Optional["Address"]  # noqa: UP045 - `"Address" | None` raises
+type Box[T] = list[T]
+type QuotedParameter[Item] = list["Item"]
+type Unknowns = list["Unknown"]  # noqa: F821 - the name under test
+type ItemOrUnknown = dict["Item", "Unknown"]  # noqa: F821 - the name under test
+type Loop = list["Loop"]
+type Ping = list["Pong"]
+type Pong = list[Ping]
+type Growing[T] = list[Growing[list[T]]]
 
 
 def _value_object_advice(owner: str, name: str) -> str:
@@ -938,6 +960,231 @@ class TestQuotedNamesBesideAFieldFunction:
         assert "identifier" in str(exc.value)
 
 
+CHECKED_KINDS = [*DATA_BASES, "process manager"]
+
+# The annotations that use a statement of the module ``shared``.
+HELD_FORMS = [
+    "shared.Held[int]",
+    "shared.Plain",
+    "shared.Plain | None",
+    "list[shared.Plain]",
+    "dict[str, shared.Plain]",
+    "shared.Outer",
+]
+
+
+class TestATypeStatementBesideAFieldFunction:
+    @pytest.mark.parametrize(
+        "annotation",
+        [
+            "QuotedItems",
+            QuotedItems,
+            "Nested",
+            Nested,
+            "QuotedWrap[int]",
+            QuotedWrap[int],
+            Optional["QuotedItems"],
+            QuotedItem | None,
+            Annotated[QuotedItems, "note"],
+            InCall,
+            Box[QuotedItems],
+            QuotedItems | Unknowns,
+            Box[Broken] | QuotedItems,
+            "QuotedTree",
+            QuotedTree,
+        ],
+        ids=[
+            "quoted",
+            "unquoted",
+            "quoted-nested",
+            "nested",
+            "quoted-generic",
+            "generic",
+            "typing-optional",
+            "quoted-class-or-none",
+            "annotated",
+            "callable-argument",
+            "generic-argument",
+            "beside-an-unknown-name",
+            "beside-a-value-that-raises",
+            "quoted-cycle",
+            "cycle",
+        ],
+    )
+    @pytest.mark.parametrize("in_mixin", [False, True], ids=["element", "mixin"])
+    @pytest.mark.parametrize("kind", CHECKED_KINDS)
+    def test_message_equals_the_direct_one(self, kind, in_mixin, annotation):
+        with pytest.raises(IncorrectUsageError) as expected:
+            _declare_beside(kind, list["Item"], in_mixin=in_mixin)
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare_beside(kind, annotation, in_mixin=in_mixin)
+
+        assert "names the entity `Item`" in str(exc.value)
+        assert str(exc.value) == str(expected.value)
+
+    @pytest.mark.parametrize("in_mixin", [False, True], ids=["element", "mixin"])
+    @pytest.mark.parametrize("kind", ["aggregate", "entity"])
+    def test_aggregate_on_an_aggregate_or_entity(self, kind, in_mixin):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare_beside(kind, QuotedOrders, in_mixin=in_mixin)
+
+        assert "names the aggregate `Order`" in str(exc.value)
+        assert "identifier" in str(exc.value)
+
+    @pytest.mark.parametrize(
+        "annotation, named",
+        [
+            (QuotedWrap[int] | QuotedOrders, "the entity `Item`"),
+            (QuotedOrders | QuotedWrap[int], "the aggregate `Order`"),
+        ],
+    )
+    def test_message_names_the_first_refused_class(self, annotation, named):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare_beside("event", annotation, in_mixin=True)
+
+        assert f"names {named}" in str(exc.value)
+
+    @pytest.mark.parametrize(
+        "annotation",
+        [
+            "Loop",
+            Loop,
+            Pong,
+            "MaybeAddress",
+            MaybeAddress,
+            Unknowns,
+            ItemOrUnknown,
+            QuotedInCall,
+            ClassVar[QuotedItems],
+            Literal["QuotedItems"],
+            Annotated[str, QuotedItems],
+            QuotedParameter[int],
+            QuotedItemId,
+            QuotedItemsId,
+        ],
+        ids=[
+            "quoted-cycle",
+            "cycle",
+            "mutual-cycle",
+            "quoted-value-object",
+            "value-object",
+            "unknown-name",
+            "item-beside-an-unknown-name",
+            "quoted-callable-argument",
+            "class-variable",
+            "literal",
+            "annotated-metadata",
+            "type-parameter",
+            "quoted-base-of-a-new-type",
+            "statement-as-the-base-of-a-new-type",
+        ],
+    )
+    @pytest.mark.parametrize("in_mixin", [False, True], ids=["element", "mixin"])
+    @pytest.mark.parametrize("kind", CHECKED_KINDS)
+    def test_statement_that_passes(self, kind, in_mixin, annotation):
+        holder = _declare_beside(kind, annotation, in_mixin=in_mixin)
+
+        assert holder.__name__ == "Holder"
+
+    # A plain mixin has no passing case: Pydantic raises on both annotations there.
+    @pytest.mark.parametrize(
+        "annotation",
+        [Box[Broken], list[ClassVar[QuotedItems]]],
+        ids=["value-that-raises", "inside-a-class-variable"],
+    )
+    @pytest.mark.parametrize("kind", CHECKED_KINDS)
+    def test_statement_that_passes_on_the_element(self, kind, annotation):
+        holder = _declare_beside(kind, annotation, in_mixin=False)
+
+        assert holder.__name__ == "Holder"
+
+    @pytest.mark.parametrize("kind", CHECKED_KINDS)
+    def test_generic_cycle_that_grows_ends(self, kind):
+        holder = _declare_beside(kind, Growing[int], in_mixin=False)
+
+        assert holder.__name__ == "Holder"
+
+    @pytest.mark.parametrize("held", HELD_FORMS)
+    @pytest.mark.parametrize("in_mixin", [False, True], ids=["element", "mixin"])
+    def test_quoted_name_is_a_value_object_in_the_module_of_the_statement(
+        self, monkeypatch, in_mixin, held
+    ):
+        shared, shop = _shared_and_shop(
+            monkeypatch, in_shared=ValueObject, in_shop=Aggregate
+        )
+
+        holder = _declare_beside(
+            "event",
+            eval(held, {"shared": shared}),
+            in_mixin=in_mixin,
+            module=shop.__name__,
+        )
+
+        assert holder.__name__ == "Holder"
+
+    @pytest.mark.parametrize("held", HELD_FORMS)
+    @pytest.mark.parametrize("in_mixin", [False, True], ids=["element", "mixin"])
+    def test_quoted_name_is_an_aggregate_in_the_module_of_the_statement(
+        self, monkeypatch, in_mixin, held
+    ):
+        shared, shop = _shared_and_shop(
+            monkeypatch, in_shared=Aggregate, in_shop=ValueObject
+        )
+
+        with pytest.raises(IncorrectUsageError, match="names the aggregate `Money`"):
+            _declare_beside(
+                "event",
+                eval(held, {"shared": shared}),
+                in_mixin=in_mixin,
+                module=shop.__name__,
+            )
+
+    def test_plain_field_refuses_a_statement_whose_value_is_a_quoted_name(self):
+        with pytest.raises(IncorrectUsageError, match="names the entity `Item`"):
+
+            class Shipped(Event, part_of=Order):
+                item: QuotedItem | None = None
+
+    def test_plain_field_takes_a_statement_whose_value_is_a_quoted_name(
+        self, test_domain
+    ):
+        class Shipped(Event, part_of=Order):
+            address: QuotedAddress | None = None
+
+        test_domain.register(Order)
+        test_domain.register(Shipped)
+        test_domain.init(traverse=False)
+
+        address = Address(street="1 Main St")
+
+        assert Shipped(address=address).address == address
+        assert Shipped().address is None
+
+    def test_private_name_in_a_mixin_is_no_field(self):
+        class Tagged:
+            _item: QuotedItems = String()
+
+        class Shipped(Tagged, Event, part_of=Order):
+            note: str | None = None
+
+        assert list(declared_fields(Shipped)) == ["note"]
+
+    def test_plain_field_keeps_its_error_for_an_unknown_name(self, test_domain):
+        class Shipped(Event, part_of=Order):
+            things: Unknowns | None = None
+
+        test_domain.register(Order)
+        test_domain.register(Shipped)
+
+        with pytest.raises(ConfigurationError) as exc:
+            test_domain.init(traverse=False)
+
+        assert exc.value.args[0] == {
+            "element": "Unresolved references in domain `Test`: `Shipped.things` "
+            "has a type annotation that names undefined `Unknown`"
+        }
+
+
 class TestQuotedNamesOfLaterClassesAtInit:
     def test_event_names_an_entity_declared_later(self, test_domain):
         class Shipped(Event, part_of=Order):
@@ -1193,6 +1440,54 @@ class Board(Projection):
 
 
 OWNERS = {"command": Order, "event": Order, "entity": Order, "query": Board}
+
+
+def _declare_beside(
+    kind: str, annotation, *, in_mixin: bool, module: str = __name__
+) -> type:
+    """Create ``Holder`` of ``kind`` in ``module`` with ``annotation`` beside the ``String()`` field ``item``.
+
+    With ``in_mixin``, the plain mixin ``ItemMixin`` declares ``item``.
+    """
+    bases = {
+        "aggregate": Aggregate,
+        "entity": Entity,
+        "process manager": ProcessManager,
+    }
+    base = bases[kind] if kind in bases else DATA_BASES[kind][0]
+    item = {
+        "__module__": module,
+        "__annotations__": {"item": annotation},
+        "item": String(),
+    }
+    body = {"__module__": module, "__annotations__": {}}
+    if not in_mixin:
+        body = item
+    if kind == "projection":
+        body["__annotations__"]["id"] = str
+        body["id"] = field(identifier=True, max_length=255)
+    mixins = (type("ItemMixin", (), item),) if in_mixin else ()
+    return type("Holder", (*mixins, base), body)
+
+
+def _shared_and_shop(
+    monkeypatch, in_shared: type, in_shop: type
+) -> tuple[ModuleType, ModuleType]:
+    """Return two modules that each hold their own ``Money``, the first with the ``type`` statements of ``HELD_FORMS`` that quote the name."""
+    modules = []
+    for name, base in [("shared_types", in_shared), ("shop", in_shop)]:
+        module = ModuleType(name)
+        monkeypatch.setitem(sys.modules, name, module)
+        module.Money = type("Money", (base,), {"__module__": name})
+        modules.append(module)
+    shared, shop = modules
+    exec(
+        "type Held[T] = list['Money']\n"
+        "type Plain = list['Money']\n"
+        "type Outer = list[Plain]",
+        vars(shared),
+    )
+    return shared, shop
 
 
 def _declare_any(kind: str, annotation) -> type:

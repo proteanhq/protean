@@ -2968,6 +2968,22 @@ class _AnnotationReader:
                 return _UNRESOLVED
         return annotation
 
+    def inside(self, alias: TypeAliasType) -> "_AnnotationReader":
+        """Return the reader for the value of the ``type`` statement ``alias``.
+
+        A name there is a type parameter of ``alias``, then a name in the module
+        of ``alias``, then a name that this reader resolves.
+        """
+        module = sys.modules.get(alias.__module__ or "")
+        return _NamespaceReader(
+            {
+                **self._globals,
+                **self._locals,
+                **(vars(module) if module else {}),
+                **{param.__name__: param for param in alias.__type_params__},
+            }
+        )
+
 
 class _NamespaceReader(_AnnotationReader):
     """Evaluate string annotations against one namespace."""
@@ -3822,12 +3838,13 @@ class _SharedUse(NamedTuple):
 
     ``levels`` are the field's own shared types. ``item_levels`` are those of
     each item of a ``list``, a ``set`` or a ``dict`` value, whose type is
-    ``item``.
+    ``item``. ``written`` is the annotation before the expansion.
     """
 
     levels: tuple[_SharedLevel, ...]
     item_levels: tuple[_SharedLevel, ...]
     item: Any
+    written: Any
 
     def option_names(self) -> set[str]:
         """Return the options the field's own shared types set."""
@@ -3876,8 +3893,10 @@ def _expand_field_type(
     base, item, item_levels = _expand_items(owner, name, base)
     if not levels and not item_levels:
         return annotation, None
-    field_type = base | None if optional else base
-    return field_type, _SharedUse(levels, item_levels, item)
+    if optional:
+        # ``type Name = "Address"`` has a string as its value, and a string has no ``|``.
+        base = (ForwardRef(base) if isinstance(base, str) else base) | None
+    return base, _SharedUse(levels, item_levels, item, annotation)
 
 
 def _expand_items(
@@ -5790,7 +5809,8 @@ def _check_each_annotation(
             ):
                 refuse_pydantic_default(owner.__name__, name, annotation)
             if _states_a_field_type(name, annotation, default):
-                _check_element_reference(cls, owner, name, annotation, reader)
+                written = _as_written(annotation, shared_uses.get(name))
+                _check_beside(cls, owner, name, written, reader)
             continue
         checked = _check_element_reference(cls, owner, name, annotation, reader)
         # Pydantic gives the owner's bare annotation none of the options that a
@@ -5800,6 +5820,13 @@ def _check_each_annotation(
         check_annotation(owner.__name__, name, checked, options, item_options)
         if isinstance(default, FieldInfo):
             refuse_pydantic_default(owner.__name__, name, annotation)
+
+
+def _as_written(annotation: Any, shared_use: _SharedUse | None) -> Any:
+    """Return the annotation of a field before its shared types were expanded."""
+    # The expansion drops the ``type`` statement, whose module gives its quoted
+    # names their meaning.
+    return annotation if shared_use is None else shared_use.written
 
 
 def _holds_before(cls: type, owner: type, name: str) -> bool:
@@ -5829,6 +5856,34 @@ def _check_element_reference(
         owner.__name__, getattr(cls, "element_type", None), name, checked
     )
     return checked
+
+
+def _check_beside(
+    cls: type, owner: type, name: str, annotation: Any, reader: _AnnotationReader
+) -> None:
+    """Raise when the annotation beside a field function, or the value of a ``type`` statement in it, names an entity or aggregate ``cls`` cannot hold.
+
+    The annotation, and the value of each statement, is judged on its own. A
+    value that does not evaluate passes. When one quoted name does not resolve,
+    every quoted name in the same annotation or value passes, and a quoted name
+    in the argument list of a ``Callable`` never resolves. A quoted name in the
+    base type of a ``NewType`` passes.
+
+    Raises:
+        IncorrectUsageError: As ``check_element_reference`` raises.
+    """
+    seen: set[TypeAliasType] = set()
+    parts = [(annotation, reader)]
+    # The loop also reads the values it appends to ``parts``.
+    for part, part_reader in parts:
+        checked = _check_element_reference(cls, owner, name, part, part_reader)
+        for alias in _type_statements_in(checked):
+            if alias in seen:
+                continue
+            seen.add(alias)
+            value = _alias_value(alias)
+            if value is not _UNRESOLVED:
+                parts.append((value, reader.inside(alias)))
 
 
 def _states_a_field_type(name: str, annotation: Any, default: Any) -> bool:
@@ -7297,6 +7352,30 @@ def _alias_value(alias: TypeAliasType) -> Any:
         return alias.__value__
     except Exception:  # noqa: BLE001 - the value is user code, such as a name declared later
         return _UNRESOLVED
+
+
+def _type_statements_in(annotation: Any) -> list[TypeAliasType]:
+    """Return the ``type`` statements written in ``annotation`` outside a ``NewType``, in the order written.
+
+    A statement inside another statement's value, ``Annotated`` metadata and
+    the content of a ``ClassVar`` are left out too.
+    """
+    if isinstance(annotation, TypeAliasType):
+        return [annotation]
+    args: list[Any] | tuple[Any, ...]
+    if isinstance(annotation, list):
+        # ``Callable[[A, B], C]`` keeps its parameter types in a list.
+        args = annotation
+    else:
+        origin = get_origin(annotation)
+        if origin is ClassVar:
+            return []
+        args = get_args(annotation)
+        if origin is Annotated:
+            args = args[:1]
+        elif isinstance(origin, TypeAliasType):
+            args = (origin, *args)
+    return [alias for arg in args for alias in _type_statements_in(arg)]
 
 
 def _holds_unresolved_alias(
