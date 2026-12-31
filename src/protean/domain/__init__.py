@@ -18,7 +18,6 @@ from typing import (
     Protocol,
     TypeVar,
     cast,
-    dataclass_transform,
     overload,
     override,
 )
@@ -76,28 +75,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import (
-    Auto,
-    Boolean,
-    Date,
-    DateTime,
-    Float,
-    HasMany,
-    HasOne,
-    Identifier,
-    Integer,
-    Reference,
-    Status,
-    String,
-    Text,
-    field,
-)
-from protean.fields import (
-    Dict as DictField,
-)
-from protean.fields import (
-    List as ListField,
-)
+from protean.fields import HasMany, HasOne, Reference
 from protean.fields.child import wire_child_links
 from protean.infra.broker import Brokers
 from protean.infra.causation import CausationNode
@@ -140,7 +118,7 @@ from protean.utils.class_form import (
     restore_class,
     snapshot_class,
 )
-from protean.utils.container import Element
+from protean.utils.container import Element, OptionsMixin
 from protean.utils.idempotency import IdempotencyStore
 from protean.utils.logging import (
     TailSamplingFilter,
@@ -176,10 +154,6 @@ from .type_manager import TypeManager
 from .validation import DomainValidator
 
 logger = logging.getLogger(__name__)
-
-# mypy requires the ``field_specifiers`` of ``@dataclass_transform()`` to be a
-# tuple literal at each decorator. Every element decorator below repeats the
-# tuple, because a module-level constant fails that check.
 
 _T = TypeVar("_T")
 
@@ -721,7 +695,7 @@ class Domain:
             traverse: Import every module in the domain file's folder and its
                 subfolders, so their elements register. With ``False``, the
                 domain claims no folder. A class then registers only through
-                ``domain=``, a decorator or ``register()``, when your code
+                ``domain=`` or ``register()``, when your code
                 imports its module, so import subscribers and event handlers
                 where the domain runs.
 
@@ -1211,8 +1185,8 @@ class Domain:
             for element_cls, holding in self._held.items()
             if id(element_cls) in registered
         ]
-        for element_cls, holding in held:
-            self._refuse_held_elsewhere(element_cls, holding.opts.get("part_of"))
+        for element_cls, _ in held:
+            self._refuse_held_elsewhere(element_cls)
 
         self._held = dict(held)
         self._preparing = True
@@ -1233,31 +1207,18 @@ class Domain:
         finally:
             self._preparing = False
 
-    def _refuse_held_elsewhere(self, element_cls: type, part_of: Any = None) -> None:
+    def _refuse_held_elsewhere(self, element_cls: type) -> None:
         """Raise when another live domain holds ``element_cls``.
 
         A value object outside every folder with no ``part_of`` raises nothing.
         Neither does one that the holder registered as such before this
-        domain's folder took it in, so it moves to this domain. A ``part_of``
-        option takes the value object out of that exception, because it
-        changes the class the other domain uses. It raises even when this
-        domain holds the value object and another live domain shares it.
+        domain's folder took it in, so it moves to this domain.
         """
         holder = element_cls.__dict__.get(HELD_BY)
-        if part_of is not None and (holder is None or holder is self or holder._closed):
-            holder = next(
-                (
-                    domain
-                    for domain in _shared_holders.get(element_cls, ())
-                    if domain is not self and not domain._closed
-                ),
-                holder,
-            )
         if holder is None or holder is self or holder._closed:
             return
-        if part_of is None and (
-            is_shared_value_object(element_cls)
-            or holder in _shared_holders.get(element_cls, ())
+        if is_shared_value_object(element_cls) or holder in _shared_holders.get(
+            element_cls, ()
         ):
             return
         raise IncorrectUsageError(
@@ -1382,8 +1343,7 @@ class Domain:
         """
         entity_key = fqn(model_cls.meta_.part_of)
         db_key = model_cls.meta_.database_type  # e.g., "postgresql", "sqlite", or None
-        # A decorator on a class whose class statement already registered it
-        # files the same class again.
+        # A class that registers again files the same model again.
         recorded = self._database_models[entity_key].get(db_key)
         if recorded is not None and recorded is not model_cls:
             raise IncorrectUsageError(
@@ -1404,23 +1364,22 @@ class Domain:
         framework: bool = False,
         **opts: Any,
     ) -> type[_T]:
-        """Build an element class from ``element_cls`` and register it.
+        """Set the options of ``element_cls`` and register it.
 
-        The class keywords of a class statement join ``opts``. A class that
-        registers after ``init()``, outside ``init()`` and not for the
-        framework, waits for the next ``init()``.
+        ``opts`` join the class keywords of the class statement and win over
+        them. A class that registers after ``init()``, outside ``init()`` and
+        not for the framework, waits for the next ``init()``.
 
         Raises:
             IncorrectUsageError: When the class statement gave ``element_cls``
                 another domain, or when another live domain holds it.
-            ConfigurationError: When an option in ``opts`` gives a class
-                keyword another value.
         """
         registered_opts = dict(opts)
-        opts = self._options_with_class_keywords(element_cls, opts)
+        self._refuse_class_domain(element_cls)
+        opts = {**element_cls.__dict__.get(CLASS_KEYWORDS, {}), **opts}
 
         if not framework:
-            self._refuse_held_elsewhere(element_cls, opts.get("part_of"))
+            self._refuse_held_elsewhere(element_cls)
             self._reopen()
         snapshot = None if framework else self._snapshot_for(element_cls)
 
@@ -1454,10 +1413,6 @@ class Domain:
             # validator would report the names that only it declared.
             _forget_pending_resolutions(self._pending_class_resolutions, replaced)
             self._replaced_classes.add(replaced)
-        if new_cls is not element_cls and snapshot is not None:
-            # The factory built a new class. Its values after the factory are
-            # the earliest ones it has.
-            snapshot = self._snapshot_for(new_cls)
         self._held[new_cls] = _Holding(
             element_type, internal, auto_generated, registered_opts, snapshot
         )
@@ -1480,17 +1435,8 @@ class Domain:
         if element_type in (DomainObjects.AGGREGATE, DomainObjects.ENTITY):
             self._wired_entities.clear()
 
-    def _options_with_class_keywords(
-        self, element_cls: type, opts: dict[str, Any]
-    ) -> dict[str, Any]:
-        """Return ``opts`` joined with the class keywords of ``element_cls``.
-
-        Raises:
-            IncorrectUsageError: When the class statement gave ``element_cls``
-                another domain.
-            ConfigurationError: When an option in ``opts`` gives a class
-                keyword another value.
-        """
+    def _refuse_class_domain(self, element_cls: type) -> None:
+        """Raise ``IncorrectUsageError`` when the class statement gave ``element_cls`` another domain."""
         class_domain = element_cls.__dict__.get(CLASS_DOMAIN)
         if class_domain is not None and class_domain is not self:
             raise IncorrectUsageError(
@@ -1499,19 +1445,6 @@ class Domain:
                 f"register it.",
                 location="Domain.register",
             )
-        class_keywords = element_cls.__dict__.get(CLASS_KEYWORDS, {})
-        conflicts = sorted(
-            name
-            for name in set(opts) & set(class_keywords)
-            if opts[name] != class_keywords[name]
-        )
-        if conflicts:
-            names = ", ".join(f"`{name}`" for name in conflicts)
-            raise ConfigurationError(
-                f"`{element_cls.__name__}` sets {names} as a class keyword and "
-                f"gets another value as an option. Set each option in one place."
-            )
-        return {**class_keywords, **opts}
 
     def _record_sharer(self, element_cls: type) -> None:
         """Record this domain as a holder of ``element_cls`` when it is a shared value object."""
@@ -1608,44 +1541,10 @@ class Domain:
         for record in self.registry.repositories.values():
             check_state_based_part_of(record.cls, location="Domain.init")
 
-    # _cls should never be specified by keyword, so start it with an
-    # underscore.  The presence of _cls is used to detect if this
-    # decorator is being called with parameters or not.
-    def _domain_element(
-        self,
-        element_type: DomainObjects,
-        _cls: type[_T] | None = None,
-        internal: bool = False,
-        **kwargs: Any,
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        def wrap(cls: type[_T]) -> type[_T]:
-            return self._register_element(element_type, cls, internal, **kwargs)
+    def register(self, element_cls: type[_T]) -> type[_T]:
+        """Register an element with the class keywords of its class statement.
 
-        if _cls is None:
-            return wrap
-
-        return wrap(_cls)
-
-    def register_database_model(
-        self, database_model_cls: type[_T], internal: bool = False, **kwargs: Any
-    ) -> type[_T]:
-        """Register a database model class, with ``kwargs`` as options."""
-        return self._register_element(
-            DomainObjects.DATABASE_MODEL, database_model_cls, internal, **kwargs
-        )
-
-    def register(
-        self,
-        element_cls: Any,
-        internal: bool = False,
-        auto_generated: bool = False,
-        **kwargs: Any,
-    ) -> Any:
-        """Register an element with the domain.
-
-        Returns the element class built from ``element_cls`` for its element type.
-        With no options, a class from a class statement registers with the
-        class keywords it was declared with.
+        Returns ``element_cls``.
 
         A class belongs to one live domain at a time. A domain is live from
         its first registration until ``close()``. A registration on a closed
@@ -1656,39 +1555,39 @@ class Domain:
 
         Raises:
             NotSupportedError: When ``element_cls`` is no element class.
-            IncorrectUsageError: When, with no options, ``element_cls`` is
-                abstract or its class statement already gave it a domain, or
-                when another live domain holds ``element_cls``. The message
-                names that domain. On a closed domain, it also raises when the
-                domain registers its classes and mappings again and one of them
-                is refused, such as a mapped event under a version of the type
-                string of a held class. The domain then stays closed.
+            IncorrectUsageError: When ``element_cls`` is abstract, when its
+                class statement already gave it a domain, or when another live
+                domain holds it. The message names that domain. On a closed
+                domain, it also raises when the domain registers its classes and
+                mappings again and one of them is refused, such as a mapped event
+                under a version of the type string of a held class. The domain
+                then stays closed.
         """
-        if getattr(element_cls, "element_type", None) not in list(DomainObjects):
+        element_type = getattr(element_cls, "element_type", None)
+        if element_type not in list(DomainObjects) or not issubclass(
+            element_cls, OptionsMixin
+        ):
             raise NotSupportedError(
                 f"Element `{element_cls.__name__}` is not a valid element class",
                 code=DiagnosticCode.UNSUPPORTED_ELEMENT_CLASS,
                 location="Domain.register",
             )
 
-        if not kwargs and not internal and not auto_generated:
-            if getattr(element_cls.__dict__.get("meta_"), "abstract", False):
-                raise IncorrectUsageError(
-                    f"`{element_cls.__name__}` is abstract. Register a concrete "
-                    f"subclass of it.",
-                    location="Domain.register",
-                )
-            class_domain = element_cls.__dict__.get(CLASS_DOMAIN)
-            if class_domain is not None:
-                raise IncorrectUsageError(
-                    f"`{element_cls.__name__}` already belongs to domain "
-                    f"`{class_domain.name}` through its class statement.",
-                    location="Domain.register",
-                )
+        if getattr(element_cls.__dict__.get("meta_"), "abstract", False):
+            raise IncorrectUsageError(
+                f"`{element_cls.__name__}` is abstract. Register a concrete "
+                f"subclass of it.",
+                location="Domain.register",
+            )
+        class_domain = element_cls.__dict__.get(CLASS_DOMAIN)
+        if class_domain is not None:
+            raise IncorrectUsageError(
+                f"`{element_cls.__name__}` already belongs to domain "
+                f"`{class_domain.name}` through its class statement.",
+                location="Domain.register",
+            )
 
-        return self._register_element(
-            element_cls.element_type, element_cls, internal, auto_generated, **kwargs
-        )
+        return self._register_element(element_type, element_cls)
 
     def fetch_element_cls_from_registry(
         self, element: str, element_types: tuple[DomainObjects, ...]
@@ -1882,673 +1781,6 @@ class Domain:
         Call ``init()`` first.
         """
         return IRBuilder(self).build()
-
-    # An ``@overload`` stub's ``...`` body is for type checkers and never runs,
-    # so the stubs that coverage would report as missed carry ``pragma: no cover``.
-    @overload
-    def aggregate(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def aggregate(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def aggregate(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as an aggregate, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.AGGREGATE,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def application_service(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def application_service(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def application_service(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as an application service, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.APPLICATION_SERVICE,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def command(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def command(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def command(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as a command, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.COMMAND,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def command_handler(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def command_handler(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def command_handler(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as a command handler, with ``kwargs`` as options."""
-        return self._domain_element(DomainObjects.COMMAND_HANDLER, _cls=_cls, **kwargs)
-
-    @overload
-    def event(self, _cls: type[_T], **kwargs: Any) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def event(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def event(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as an event, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.EVENT,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def event_handler(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def event_handler(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def event_handler(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as an event handler, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.EVENT_HANDLER,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def domain_service(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def domain_service(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def domain_service(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as a domain service, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.DOMAIN_SERVICE,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def entity(self, _cls: type[_T], **kwargs: Any) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def entity(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def entity(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as an entity, with ``kwargs`` as options."""
-        return self._domain_element(DomainObjects.ENTITY, _cls=_cls, **kwargs)
-
-    @overload
-    def database_model(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def database_model(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def database_model(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as a database model, with ``kwargs`` as options."""
-        return self._domain_element(DomainObjects.DATABASE_MODEL, _cls=_cls, **kwargs)
-
-    @overload
-    def repository(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def repository(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def repository(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as a repository, with ``kwargs`` as options."""
-        return self._domain_element(DomainObjects.REPOSITORY, _cls=_cls, **kwargs)
-
-    @overload
-    def subscriber(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def subscriber(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def subscriber(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as a subscriber, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.SUBSCRIBER,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def value_object(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def value_object(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def value_object(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as a value object, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.VALUE_OBJECT,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def projection(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def projection(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def projection(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as a projection, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.PROJECTION,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def projector(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def projector(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def projector(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as a projector, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.PROJECTOR,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def query(self, _cls: type[_T], **kwargs: Any) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def query(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def query(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as a query, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.QUERY,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def query_handler(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def query_handler(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def query_handler(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as a query handler, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.QUERY_HANDLER,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def process_manager(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def process_manager(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...
-    @dataclass_transform(
-        field_specifiers=(
-            Auto,
-            Boolean,
-            Date,
-            DateTime,
-            DictField,
-            Float,
-            HasMany,
-            HasOne,
-            Identifier,
-            Integer,
-            ListField,
-            Reference,
-            Status,
-            String,
-            Text,
-            field,
-        )
-    )
-    def process_manager(
-        self, _cls: type[_T] | None = None, **kwargs: Any
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as a process manager, with ``kwargs`` as options."""
-        return self._domain_element(
-            DomainObjects.PROCESS_MANAGER,
-            _cls=_cls,
-            **kwargs,
-        )
-
-    @overload
-    def upcaster(
-        self, _cls: type[_T], **kwargs: Any
-    ) -> type[_T]: ...  # pragma: no cover
-    @overload
-    def upcaster(
-        self, _cls: None = ..., **kwargs: Any
-    ) -> Callable[[type[_T]], type[_T]]: ...  # pragma: no cover
-    def upcaster(
-        self,
-        _cls: type[_T] | None = None,
-        **kwargs: Any,
-    ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register the class as an event upcaster.
-
-        An upcaster turns a raw event payload of an old schema version into a
-        newer one. Protean applies it lazily, during deserialization, so
-        ``@apply`` handlers and event handlers always see the current schema.
-
-        Args:
-            **kwargs: Upcaster options.
-
-                - ``event_type``: event class the upcaster targets, at its current
-                  version.
-                - ``from_version``: source version number, such as ``1``.
-                - ``to_version``: target version number, such as ``2``.
-
-        Example::
-
-            @domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-            class UpcastOrderPlacedV1ToV2(BaseUpcaster):
-                def upcast(self, data: dict) -> dict:
-                    data["currency"] = "USD"
-                    return data
-        """
-        return self._domain_element(
-            DomainObjects.UPCASTER,
-            _cls=_cls,
-            **kwargs,
-        )
 
     def register_event_enricher(self, fn: Callable[..., Any]) -> None:
         """Register a callable that adds metadata to every event.

@@ -1032,7 +1032,7 @@ class TestRewrittenCode:
             ("functions.py", FUNCTION + INTEGER, (), set()),
             ("arguments.py", STRING, (), {"Order", "EnumKey"}),
             ("kinds.py", STRING, (), set()),
-            ("inherited.py", STRING, (), set()),
+            ("inherited.py", STRING, (), {"ByDecorator"}),
             ("names.py", UUID, (), {"Kept"}),
             ("module_uuid.py", UUID, (), set()),
             ("enum_star.py", STRING, (), set()),
@@ -1041,7 +1041,7 @@ class TestRewrittenCode:
             ("sourced.py", STRING, (), set()),
             ("sourced_children.py", STRING, ("sourced.py",), set()),
             ("reexport_children.py", STRING, ("reexports.py", "sourced.py"), set()),
-            ("registrations.py", STRING, ("registered.py",), set()),
+            ("registered.py", STRING, ("registrations.py",), set()),
             ("times.py", STRING, (), {"Order", "OrderPlaced"}),
             ("scalars.py", STRING, (), {"Barcode"}),
             ("scalar_kinds.py", STRING, (), {"InValueObject"}),
@@ -1053,8 +1053,9 @@ class TestRewrittenCode:
     ):
         """``raising`` holds each class that the framework refuses.
 
-        ``OrderPlaced`` raises on its rewritten field. The others raise on the
-        old form too.
+        ``OrderPlaced`` raises on its rewritten field. ``ByDecorator`` keeps
+        its decorator, because the command cannot read the options. The others
+        raise on the old form too.
         """
         root = project(tmp_path, module, *others, config=config)
         before = snapshot(root)

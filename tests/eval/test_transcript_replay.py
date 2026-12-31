@@ -8,6 +8,7 @@ import pytest
 
 from protean.dx.pack import PACK_VERSION
 from tests.eval.runner import eval_root, read_task, replay
+from tests.eval.stale import replays_removed_decorators
 from tests.eval.tools import run_verify
 from tests.eval.transcript import (
     Transcript,
@@ -48,6 +49,7 @@ def test_transcript_pack_version_matches_its_directory(transcript_path: Path) ->
     assert not problems, "\n".join(problems)
 
 
+@replays_removed_decorators
 @pytest.mark.parametrize("transcript_path", _CURRENT_TRANSCRIPTS, ids=_IDS)
 def test_replay_is_deterministic_and_verifies_green(
     transcript_path: Path, tmp_path: Path

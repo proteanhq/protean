@@ -17,7 +17,7 @@ from protean import (
 )
 from protean.fields import auto
 from protean.ir.builder import IRBuilder
-from protean.utils import DomainObjects, fqn
+from protean.utils import fqn
 
 CODE = "POST_INIT_NEVER_CALLED"
 
@@ -457,11 +457,11 @@ class TestPostInitNotReported:
     def test_internal_element_not_reported(self):
         domain = Domain(name="PostInitInternal", root_path=".")
 
-        class Marker:
+        class Marker(ValueObject):
             label: str | None = None
             __post_init__ = _post_init
 
-        domain._register_element(DomainObjects.VALUE_OBJECT, Marker, internal=True)
+        domain._register_framework_element(Marker, internal=True)
         domain.init(traverse=False)
         assert _findings(IRBuilder(domain).build()) == []
 

@@ -24,7 +24,6 @@ from protean.fields.spec import (
     takes_plain_default,
 )
 from protean.utils.class_form import (
-    _COPIED_DECORATORS,
     BODY_DEFAULTS,
     FRAMEWORK_BUILT,
     BodyDefaults,
@@ -112,8 +111,6 @@ class ElementModelMetaclass(ModelMetaclass):
                 _create_model_module,
                 **kwargs,
             )
-        if "__pydantic_decorators__" in namespace:
-            setattr(cls, _COPIED_DECORATORS, namespace["__pydantic_decorators__"])
         # A class this refuses must neither register nor become a folder candidate.
         _check_pydantic_hooks(cls)
         register_class_statement(cls)

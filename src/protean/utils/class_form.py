@@ -20,8 +20,6 @@ from typing import TYPE_CHECKING, Any, get_args
 
 from pydantic import BaseModel, ConfigDict
 from pydantic._internal._decorators import (
-    DecoratorInfos,
-    ModelValidatorDecoratorInfo,
     PydanticDescriptorProxy,
 )
 from pydantic.fields import ComputedFieldInfo
@@ -151,10 +149,6 @@ _PYDANTIC_SETTINGS = frozenset(ConfigDict.__annotations__)
 # With another value than Protean's, each of these settings lets an element accept
 # undeclared values or hold unchecked ones.
 _GUARANTEE_SETTINGS = ("extra", "validate_assignment", "validate_default")
-
-# Holds the ``DecoratorInfos`` of the ``BaseModel`` class that the decorator form
-# copied into a class.
-_COPIED_DECORATORS = "__protean_copied_decorators__"
 
 
 def public_options(cls: "type[OptionsMixin]") -> list[str]:
@@ -925,27 +919,6 @@ def _without_shadow_warnings(names: set[str]) -> Iterator[None]:
         yield
 
 
-def refuse_plain_class_model_validators(cls: type) -> None:
-    """Raise when *cls*, a class on no Protean base, has a ``@model_validator``.
-
-    Raises:
-        IncorrectUsageError: When the class or a base of it declares one, and no
-            class before that base in the MRO replaces the name.
-    """
-    # The decorator form copies only the class's own body, so a plain base's
-    # validator would disappear with no error. A ``BaseModel`` class keeps its
-    # compiled schema, so its validators would run, but Pydantic lists none of
-    # them on the copy.
-    validators: list[str] = []
-    replaced: set[str] = set()
-    for held in cls.__mro__:
-        validators += [
-            name for name in _own_model_validators(held) if name not in replaced
-        ]
-        replaced.update(vars(held), validators)
-    _refuse_model_validators(cls, validators)
-
-
 def refuse_pydantic_computed_fields(
     cls_name: str, bodies: Iterable[Mapping[str, Any]], kind: Any
 ) -> None:
@@ -997,19 +970,6 @@ def _own_computed_fields(body: Mapping[str, Any]) -> list[str]:
 def _element_kind(bases: tuple[type[Any], ...]) -> Any:
     kinds = (vars(held).get("element_type") for base in bases for held in base.__mro__)
     return next((kind for kind in kinds if isinstance(kind, DomainObjects)), None)
-
-
-def _own_model_validators(cls: type) -> list[str]:
-    """Return the model validators in the body of *cls*, and those it inherits if Pydantic built it."""
-    built = vars(cls).get("__pydantic_decorators__")
-    if built is not None:
-        return list(built.model_validators)
-    return [
-        name
-        for name, value in vars(cls).items()
-        if isinstance(value, PydanticDescriptorProxy)
-        and isinstance(value.decorator_info, ModelValidatorDecoratorInfo)
-    ]
 
 
 def _refuse_model_validators(cls: type, validators: Collection[str]) -> None:
@@ -1082,16 +1042,13 @@ def _declaring_class(cls: type, name: str) -> type | None:
 
 def fields_by_validator(cls: type[BaseModel]) -> dict[str, tuple[str, ...]]:
     """Map each ``@field_validator`` and ``@validator`` that runs on *cls* to the fields it names."""
-    # The copy of a ``BaseModel`` class keeps its compiled schema, so the
-    # validators run, but Pydantic does not list them on the copy.
-    copied: DecoratorInfos | None = vars(cls).get(_COPIED_DECORATORS)
-    fields: dict[str, tuple[str, ...]] = {}
-    for decorators in (copied, cls.__pydantic_decorators__):
-        if decorators is not None:
-            # Pydantic records ``@validator`` in ``validators`` only.
-            for found in (decorators.field_validators, decorators.validators):
-                fields.update({name: held.info.fields for name, held in found.items()})
-    return fields
+    decorators = cls.__pydantic_decorators__
+    # Pydantic records ``@validator`` in ``validators`` only.
+    return {
+        name: held.info.fields
+        for found in (decorators.field_validators, decorators.validators)
+        for name, held in found.items()
+    }
 
 
 def _quoted(names: Iterable[str]) -> str:

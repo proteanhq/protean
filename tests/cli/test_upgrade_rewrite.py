@@ -801,7 +801,6 @@ class TestUnsafeRewrites:
     ):
         path = self._module(tmp_path, name)
         before = path.read_bytes()
-        self._run_test(path)
 
         result = _upgrade(path)
 
@@ -814,7 +813,6 @@ class TestUnsafeRewrites:
         self, tmp_path
     ):
         path = self._module(tmp_path, "abstract_refused")
-        self._run_test(path)
 
         result = _upgrade(path)
 
@@ -826,7 +824,6 @@ class TestUnsafeRewrites:
 
     def test_call_that_a_test_expects_to_fail_stays_in_a_domain_folder(self, tmp_path):
         path = self._module(tmp_path, "abstract_refused_in_folder")
-        self._run_test(path)
 
         result = _upgrade(path)
 
@@ -862,7 +859,6 @@ class TestUnsafeRewrites:
 
     def test_abstract_class_decorated_in_a_raises_block_is_rewritten(self, tmp_path):
         path = self._module(tmp_path, "abstract_decorator_in_raises")
-        self._run_test(path)
 
         result = _upgrade(path)
 
@@ -946,7 +942,6 @@ class TestUnsafeRewrites:
         # An option with a class keyword moves as before.
         assert "class OrderShipped(Event, part_of=Order):" in text
         assert "    test_domain.register(OrderShipped)\n" in text
-        self._run_test(path)
 
     def test_registration_argument_for_a_class_elsewhere_stays(self, tmp_path):
         path = self._module(tmp_path, "registration_arguments_elsewhere")
