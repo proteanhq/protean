@@ -144,21 +144,32 @@ def _imports(tree: ast.Module) -> Iterator[tuple[ast.stmt, _Key, str]]:
     """Yield each import of a removed name or module in ``tree``, with the name it binds."""
     top = set(map(id, tree.body))
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name in GONE_MODULES:
-                    local = alias.asname or alias.name.split(".")[0]
-                    yield node, (alias.name, "", id(node) in top), local
-        elif isinstance(node, ast.ImportFrom) and not node.level:
-            module = node.module or ""
-            for alias in node.names:
-                if (
-                    module in GONE_MODULES
-                    or f"{module}.{alias.name}" in GONE_MODULES
-                    or (module in FIELD_MODULES and alias.name in REMOVED)
-                ):
-                    key = (module, alias.name, id(node) in top)
-                    yield node, key, alias.asname or alias.name
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for module, name, local in _removed_bindings(node):
+                yield node, (module, name, id(node) in top), local
+
+
+def _removed_bindings(
+    node: ast.Import | ast.ImportFrom,
+) -> Iterator[tuple[str, str, str]]:
+    """Yield the module, the own name and the bound name of each removed import in ``node``."""
+    if isinstance(node, ast.Import):
+        for alias in node.names:
+            if alias.name in GONE_MODULES:
+                yield alias.name, "", alias.asname or alias.name.split(".")[0]
+    elif not node.level:
+        module = node.module or ""
+        for alias in node.names:
+            if _is_removed(module, alias.name):
+                yield module, alias.name, alias.asname or alias.name
+
+
+def _is_removed(module: str, name: str) -> bool:
+    return (
+        module in GONE_MODULES
+        or f"{module}.{name}" in GONE_MODULES
+        or (module in FIELD_MODULES and name in REMOVED)
+    )
 
 
 def _import_reason(names: list[tuple[_Key, bool]]) -> str:

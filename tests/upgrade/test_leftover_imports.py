@@ -1,7 +1,6 @@
 """``protean upgrade`` removes unused imports of a deleted module and lists the removed names that stay."""
 
 import importlib
-import runpy
 
 import pytest
 from typer.testing import CliRunner
@@ -56,12 +55,12 @@ def test_the_import_of_a_deleted_module_goes_with_its_last_use(
     result = _run(path)
 
     assert result.exit_code == 0, result.stdout
-    text = path.read_text()
-    assert "simple" not in text
-    assert "containers" not in text
-    assert "    name: str = field(max_length=5)\n" in text
-    assert [line for line in text.splitlines() if line in kept] == kept
-    runpy.run_path(str(path))
+    assert [line for line in path.read_text().splitlines() if line] == [
+        "from protean.fields import field",
+        *kept,
+        "class Order:",
+        "    name: str = field(max_length=5)",
+    ]
     assert _run("--check", path).stdout == "No old forms found.\n"
 
 

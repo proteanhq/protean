@@ -333,11 +333,12 @@ _OLD_FORMS = {
 @pytest.mark.parametrize("shape", list(_OLD_FORMS))
 def test_a_field_is_written_as_protean_upgrade_writes_it(project, tmp_path, shape):
     old, fields = _OLD_FORMS[shape]
+    old_import = "from protean.fields import String\n" if "String(" in old else ""
     module = tmp_path / "commands.py"
     module.write_text(
         "from datetime import date, datetime\n\n"
         "from protean import Command\n"
-        "from protean.fields import String\n\n\n"
+        f"{old_import}\n\n"
         'class CreateOrder(Command, part_of="Order"):\n'
         f"    {old}\n",
         encoding="utf-8",
