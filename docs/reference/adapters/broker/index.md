@@ -168,7 +168,7 @@ the DLQ stream, and `original_id` is the ID of the message that failed.
 | `dlq_replay(dlq_stream, dlq_id, target_stream)` | Publish the message to `target_stream` and remove the entry |
 | `dlq_replay_all(dlq_stream, target_stream)` | Replay every entry, and return how many |
 | `dlq_purge(dlq_stream)` | Remove every entry, and return how many |
-| `dlq_trim(dlq_stream, older_than)` | Remove the entries that failed before `older_than`, and return how many. Raises `TypeError` when `older_than` is not a `datetime`, and `ValueError` when it has no time zone |
+| `dlq_trim(dlq_stream, older_than)` | Remove the entries older than `older_than`, and return how many. The Redis Streams broker counts from the time the entry joined the DLQ stream, and the inline broker from the time the message failed. Raises `TypeError` when `older_than` is not a `datetime`, and `ValueError` when it has no time zone |
 | `dlq_depth(dlq_stream)` | Return the number of entries |
 
 ## Health Checks

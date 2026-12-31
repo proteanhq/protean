@@ -1,9 +1,22 @@
+import types
+from pathlib import Path
+
 import pytest
 
+from protean import Aggregate, Domain, Entity
+from protean.exceptions import ValidationError
+from protean.fields import HasMany, String
 from protean.utils.reflection import attributes, declared_fields
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
+
+# The page wraps its prose, so tests compare text with whitespace collapsed.
+FLAT_PAGE = " ".join(
+    (Path(__file__).parents[4] / "docs/reference/fields/association-fields.md")
+    .read_text(encoding="utf-8")
+    .split()
+)
 
 
 def test_has_one_author_is_linked_to_its_book_and_persisted_with_it():
@@ -139,3 +152,89 @@ def test_via_stores_the_product_id_in_product_sku():
     assert len(stored.reviews) == 1
     assert stored.reviews[0].content == "Bright"
     assert stored.reviews[0].product_sku == product.id
+
+
+def _writer_and_post(link, via):
+    """Return the classes of a parent whose child declares ``writer_ref`` or ``writer_id``."""
+    name = via or "writer_id"
+
+    class Writer(Aggregate):
+        posts = HasMany("Post", via=via) if via else HasMany("Post")
+
+    post = types.new_class(
+        "Post", (Entity,), {"part_of": Writer}, lambda ns: ns.update({name: link})
+    )
+    return Writer, post, name
+
+
+@pytest.fixture
+def blog():
+    domain = Domain(name="Blog")
+    yield domain
+    domain.close()
+
+
+def _build_post(domain, link, via):
+    writer_cls, post_cls, name = _writer_and_post(link, via)
+    domain.register(writer_cls)
+    domain.register(post_cls)
+    domain.init(traverse=False)
+    with domain.domain_context():
+        writer = writer_cls()
+        return writer, lambda **given: getattr(post_cls(writer=writer, **given), name)
+
+
+def test_a_declared_via_link_keeps_its_options(blog):
+    assert "The child can also declare the link that `via` names" in FLAT_PAGE
+
+    _, build = _build_post(blog, String(max_length=3), "writer_ref")
+    with blog.domain_context(), pytest.raises(ValidationError) as exc:
+        build()
+
+    assert list(exc.value.messages) == ["writer_ref"]
+
+
+def test_a_required_via_link_takes_the_parent_s_identifier(blog):
+    writer, build = _build_post(blog, String(required=True), "writer_ref")
+    with blog.domain_context():
+        assert build() == writer.id
+
+
+def test_a_required_default_link_that_the_child_declares_raises(blog):
+    assert "With no `via`, leave the link out of the child." in FLAT_PAGE
+
+    writer, build = _build_post(blog, String(required=True), None)
+    with blog.domain_context(), pytest.raises(ValidationError) as exc:
+        build(writer_id=writer.id)
+
+    assert exc.value.messages == {"writer_id": ["is required"]}
+
+
+def test_a_default_link_that_the_child_declares_skips_max_length(blog):
+    writer, build = _build_post(blog, String(max_length=3), None)
+    with blog.domain_context():
+        assert len(writer.id) > 3
+        assert build() == writer.id
+
+
+def test_assigning_an_equal_value_advances_the_version(blog):
+    assert "also when the field already holds an equal value" in FLAT_PAGE
+
+    class Writer(Aggregate):
+        level: int = 1
+
+    blog.register(Writer)
+    blog.init(traverse=False)
+    with blog.domain_context():
+        repo = blog.repository_for(Writer)
+        writer = Writer()
+        repo.add(writer)
+
+        untouched = repo.get(writer.id)
+        repo.add(untouched)
+        assert repo.get(writer.id)._version == 0
+
+        assigned = repo.get(writer.id)
+        assigned.level = 1
+        repo.add(assigned)
+        assert repo.get(writer.id)._version == 1

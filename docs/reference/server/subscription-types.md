@@ -142,9 +142,11 @@ default.
 
 #### Asynchronous commands {#stream-asynchronous-commands}
 
-With `default_subscription_type = "stream"`, `domain.process()` writes an
-asynchronous command to the event store and to the outbox, and the server runs
-its handler from the broker. When no Unit of Work is active and the outbox row
+The first command handler registered for a stream category decides the
+[subscription type](./configuration.md#streamsubscription-options) of that category.
+When the outbox is active and that type is `stream`, `domain.process()` writes an
+asynchronous command to the event store and to the outbox, and the server runs its
+handler from the broker. When no Unit of Work is active and the outbox row
 cannot be saved, `domain.process()` raises `TransactionError`. The command is
 then stored and never handled. A command whose `sequential_by` value cannot name
 a partition [raises `ValidationError`](sequential-by.md) and is not stored.
@@ -163,7 +165,7 @@ The broker trims below the lowest bound across all groups, so no group that
 exists at trim time loses an entry it still needs, and a pending entry is still
 there when a retry or a claim reads it. A handler added later starts at the
 oldest entry left in the stream, and does not see the entries already trimmed.
-The event store keeps the full history of domain events.
+The trim removes nothing from the event store.
 
 A consumer group that never reads keeps the whole stream. Its last-delivered
 position stays at `0-0`, so it always holds the lowest bound, and the stream

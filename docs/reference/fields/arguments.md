@@ -213,9 +213,15 @@ ERROR: Failed saving entity because {'email': ["Person with email 'john.doe@exam
 ValidationError: {'email': ["Person with email 'john.doe@example.com' is already present."]}
 ```
 
-The error is keyed on the field name on every provider, also when the column has a
-[stored name of its own](../domain-elements/element-bases.md#renamed-columns). The
-deprecated `DAO.update()` raises it too.
+A save of a new object raises this error on every provider. The deprecated query
+`update()` and `DAO.update()` raise it too. The error is keyed on the field name, also
+when the column has a
+[stored name of its own](../domain-elements/element-bases.md#renamed-columns).
+
+Protean does not check the value when you change the field on a loaded object and save
+the object. On a SQL database, the unique constraint refuses the row and the save raises
+`TransactionError`. The memory and Elasticsearch databases have no unique constraint, so
+they store both records.
 
 An event-sourced aggregate and its entities cannot declare `unique=True` on a
 field other than the identifier. The event store keeps one stream per
@@ -367,13 +373,15 @@ class Ticket(Aggregate):
 ```
 
 `Ticket(price="2.0")` holds `Decimal("2.00")`. Text that does not parse, and
-text of a value outside the choices, raises `ValidationError`. A number for a
+text of a value outside the choices, raises `ValidationError`. A fact event reads the
+text of a choice too. A number for a
 `time`, `date`, `datetime` or `timedelta` field with `choices` also raises
 `ValidationError`.
 
 On an element whose `model_config` sets `strict=True`, a `Decimal`, `date`,
-`timedelta`, `int`, `float`, `bool` or Enum field with `choices` refuses text. A
-`time` field still reads it. On any element, a field annotated with an Enum of
+`timedelta`, `int`, `float` or `bool` field with `choices` refuses text, and so does a
+field over an Enum of `int` values. A `time` field, a `datetime` field and a field over
+an Enum of `str` values still read it. On any element, a field annotated with an Enum of
 `int` values reads text only when the Enum subclasses `int`, as an `IntEnum` does.
 
 An `int` choice below `-2**63` or above `2**63 - 1` is an exception. When another
@@ -440,7 +448,8 @@ If the field value fails a validator, Protean raises a `ValidationError` with
 the validator's custom error message. A validator that raises a dict has its
 keys joined to the field name with a dot. The
 [error shape](../../guides/domain-behavior/validations.md#error-shape) section
-lists each form. On any field except a child entity field, Protean stops at the
+lists each form. A field built with `ValueObject(...)` or `Reference(...)`, and a child
+entity field, run every validator and report each failure. Any other field stops at the
 first validator that fails. A `ValueError` from a validator on a value object
 field is reported under the field name too.
 

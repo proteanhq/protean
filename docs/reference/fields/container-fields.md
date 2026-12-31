@@ -287,6 +287,8 @@ assignment to the field. `append()` on a `list` field, `d["key"] = value` on a
 `dict` field and `add()` on a `set` field are such changes. The change runs the
 field's rules and marks the element changed, so the next save stores it. On an
 aggregate, or on an entity that an aggregate holds, it also runs the invariants.
+A call that leaves the value equal, such as `add()` of an item that the set holds,
+counts as a change too. The exception is `setdefault()` with a key that the dict holds.
 A change to a list, dict or set nested inside the field's value counts the same
 way.
 

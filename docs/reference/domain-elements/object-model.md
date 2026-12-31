@@ -327,8 +327,9 @@ on each child entity in the value object:
   default. The added `id` and an `auto()` identifier are generated. An identifier
   with no default raises `ValidationError`.
 - **A `timestamp()` field that holds `None`:** The field takes the current time.
-  On an event-sourced aggregate, the event whose `@apply` method adds the entity
-  sets the field.
+  On an event-sourced aggregate, the field takes no value from the value object,
+  also when the value object holds a time. The event whose `@apply` method adds the
+  entity sets the field.
 
 `None` in any other field stays.
 

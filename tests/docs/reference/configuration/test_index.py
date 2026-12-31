@@ -4,7 +4,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from protean import Aggregate, Domain, Event, EventHandler, Projection, Projector
+from protean import (
+    Aggregate,
+    Command,
+    Domain,
+    Event,
+    EventHandler,
+    Projection,
+    Projector,
+)
 from protean.adapters.broker.redis import RedisBroker
 from protean.adapters.cache.redis import RedisCache
 from protean.adapters.database.sqlalchemy import SqliteDatabase
@@ -747,3 +755,30 @@ def test_a_config_dictionary_keeps_placeholders_as_text():
     domain = Domain(config={"custom": {"FOO": "${UNSET_NAME}"}})
 
     assert domain.config["custom"]["FOO"] == "${UNSET_NAME}"
+
+
+@pytest.mark.parametrize(
+    "arguments, stored_as_asynchronous",
+    [({}, False), ({"asynchronous": True}, True)],
+)
+def test_sync_leaves_an_unhandled_command_to_the_engine_only_when_asked(
+    arguments, stored_as_asynchronous
+):
+    class Product(Aggregate):
+        name: str | None = None
+
+    class Restock(Command, part_of=Product):
+        amount: int = 1
+
+    domain = Domain(name="Stock", config={"command_processing": "sync"})
+    domain.register(Product)
+    domain.register(Restock)
+    domain.init(traverse=False)
+    try:
+        with domain.domain_context():
+            domain.process(Restock(), **arguments)
+            (message,) = domain.event_store.read("$all")
+    finally:
+        domain.close()
+
+    assert message.metadata.domain.asynchronous is stored_as_asynchronous

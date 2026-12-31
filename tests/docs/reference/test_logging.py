@@ -23,7 +23,7 @@ from protean.integrations.logging import (
     protean_correlation_processor,
 )
 from protean.utils.globals import g
-from protean.utils.logging import TailSamplingFilter
+from protean.utils.logging import TailSamplingFilter, get_logger
 from tests.docs.support import DOCS_SRC, capture_logs_with_contextvars, load_example
 from tests.support.snippets import read_include
 
@@ -590,3 +590,65 @@ def test_redact_toml_extends_the_default_keys(
         "X-Internal-Token": "[REDACTED]",
         "Accept": "text/html",
     }
+
+
+class _AddTraceId(logging.Filter):
+    def filter(self, record):
+        record.trace_id = "T1"
+        return True
+
+
+@pytest.mark.parametrize(
+    "formatter, has_trace_id",
+    [
+        ({"format": "%(trace_id)s|%(message)s"}, True),
+        (
+            {
+                "()": structlog.stdlib.ProcessorFormatter,
+                "processor": structlog.processors.JSONRenderer(),
+            },
+            False,
+        ),
+        (
+            {
+                "()": structlog.stdlib.ProcessorFormatter,
+                "processors": [
+                    structlog.stdlib.ExtraAdder(),
+                    structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+                    structlog.processors.JSONRenderer(),
+                ],
+            },
+            True,
+        ),
+    ],
+)
+def test_which_dict_config_formatters_write_a_filter_s_field(
+    formatter, has_trace_id, no_env_hints, capsys
+):
+    _bare_root()
+    domain = Domain(name="Logging")
+    try:
+        domain.configure_logging(
+            dict_config={
+                "version": 1,
+                "disable_existing_loggers": False,
+                "filters": {"trace": {"()": _AddTraceId}},
+                "formatters": {"line": formatter},
+                "handlers": {
+                    "out": {
+                        "class": "logging.StreamHandler",
+                        "stream": "ext://sys.stdout",
+                        "formatter": "line",
+                        "filters": ["trace"],
+                    }
+                },
+                "root": {"handlers": ["out"], "level": "INFO"},
+            }
+        )
+        get_logger("shop.orders").info("order_placed")
+        line = capsys.readouterr().out
+    finally:
+        domain.close()
+
+    assert "order_placed" in line
+    assert ("T1" in line) is has_trace_id

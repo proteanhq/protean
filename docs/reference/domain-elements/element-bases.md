@@ -271,8 +271,15 @@ Protean also discards the events raised on the aggregate during the failed write
 The events stay when a `post` invariant saved the aggregate in that write and the
 save was not rolled back before the write failed.
 
-Two kinds of change stay: a change that the invariant made to another aggregate, and
-a change that a `pre` invariant made when an `atomic_change` block started.
+Protean does not restore a change that an invariant made in one of these ways:
+
+- An invariant changed another aggregate.
+- A `pre` invariant changed the aggregate, or raised an event on it, when an
+  `atomic_change` block started.
+- During a write to a field that holds no child entity, a `post` invariant changed a
+  child entity, or changed another list, dict or set field in place.
+- During an assignment to a field of a child entity, a `post` invariant changed the
+  aggregate or another child entity.
 
 ---
 
@@ -436,14 +443,14 @@ raises.
 
 | Message | ID |
 |---|---|
-| A command | A UUID4 |
+| A command, from the moment `domain.process()` takes it | A UUID4 |
 | An event of an event-sourced aggregate | `<stream>-<version>`, such as `myapp::order-abc123-0` |
 | An event of any other aggregate | `<stream>-<version>.<event_number>`, such as `myapp::order-abc123-0.1` |
 
 Protean stores the message that a command handler or an event handler handles in
 `g.message_in_context`, under synchronous and asynchronous processing. A message
 that the handler raises or dispatches takes the `headers.id` of the handled message
-as its `causation_id`, and takes its `correlation_id`.
+as its `causation_id`, and takes its `correlation_id` when the handled message has one.
 
 #### Errors { #event-errors }
 
@@ -638,7 +645,8 @@ A name that is neither a field of the element nor a stored attribute raises
 `IncorrectUsageError`. The model raises at registration, except in two cases that
 wait for the next `domain.init()` or `domain.check()`:
 
-- `part_of`, or a value object field of the element, names its class by a string.
+- `part_of` names its class by a string, or a field of the element is built with
+  `ValueObject("Address")`, which names its class by a string.
 - The model belongs to an entity, and Protean has not yet added the links of that
   entity.
 

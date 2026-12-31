@@ -696,7 +696,7 @@ Protean checks the declaration when it creates the class:
   annotation raises `IncorrectUsageError`.
 - Every key and every target must be a member of the annotated Enum. A string
   or a member of another Enum raises `IncorrectUsageError`.
-- The map must be a mapping from each state to a list of states. Any other value,
+- The map must be a mapping from each state to a list, tuple or set of states. Any other value,
   such as `[]`, raises `IncorrectUsageError`.
 
 ### Elements that refuse a transition map

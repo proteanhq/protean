@@ -187,9 +187,12 @@ Default: `async`
 The `asynchronous` argument of `domain.process()` changes the result as follows:
 
 - With `sync`, Protean itself handles every command that has a registered handler,
-  also one submitted with `asynchronous=True`. Inside a Unit of Work, such a command
-  runs after the commit and `process` returns `None`.
-- With `sync`, a command with no registered handler goes to the engine.
+  also one submitted with `asynchronous=True`. Inside a Unit of Work, a command
+  submitted with `asynchronous=True` runs after the commit and `process` returns
+  `None`.
+- With `sync`, a command with no registered handler goes to the engine only when you
+  submit it with `asynchronous=True`. Otherwise Protean stores the command, and the
+  engine skips it.
 - With `async`, `asynchronous=False` handles the command at once.
 
 ### `command_default_timeout`
@@ -669,7 +672,7 @@ entry's `status` is one of these:
 | --- | --- |
 | `accepted` | The command is stored and waits for a worker. The entry's result is the position that `domain.process()` returned. |
 | `success` | A handler handled the command. An `accepted` entry keeps its result when a worker's subscription records `success`. |
-| `error` | The handler failed. |
+| `error` | The handler failed, or the command expired before a handler ran. |
 
 When a worker handles a command whose key has no `accepted` entry, an event store
 subscription records the command's position in its stream as the result. A stream

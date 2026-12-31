@@ -241,7 +241,7 @@ on every provider:
 | `config` | The settings of the database from the domain configuration. On Elasticsearch, `database_uri` keeps the JSON string you configured. |
 | `capabilities` | The [capability flags](#capability-flags) of the provider |
 | `ping()` | Whether the database is reachable |
-| `health()` | A `DatabaseHealth`. Its `pool` holds `size`, `checked_out`, `overflow` and `checked_in`, and is `None` for a database without a pool |
+| `health()` | A `DatabaseHealth`. Its `pool` holds `size`, `checked_out`, `overflow` and `checked_in`, and is `None` for a database without a pool or with a SQLAlchemy pool other than a `QueuePool` |
 | `get_connection()` | The native handle, such as a SQLAlchemy session. `get_connection().get_bind()` returns the engine behind a session |
 | `clear()` | Removes every record of the domain's elements from the database |
 

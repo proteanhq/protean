@@ -486,6 +486,11 @@ method. Protean names both copies `abc.MoneyValueObject`. When their fields are 
 same, the file defines the type once, and both fields refer to that definition.
 When their fields differ, the generator raises `ValueError`.
 
+A value object that the domain registers can also share its name with one that Protean
+built and the domain does not register. A file that uses both defines the type itself, once,
+and does not refer to the file of the registered class. The generator raises `ValueError` when
+their fields differ.
+
 ##### Cycles
 
 Value objects or entities that refer to each other form a cycle, such as two

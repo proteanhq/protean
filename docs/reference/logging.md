@@ -369,10 +369,12 @@ handlers writes the event's fields at the top level of a JSON line. Other
 handlers differ:
 
 - **A `dict_config` handler with a plain `logging.Formatter`**: The line holds the
-  event dict's `repr`. Give the handler a `structlog.stdlib.ProcessorFormatter`
-  with a renderer.
-- **A field that a logging filter writes, such as `trace_id`, under a
-  `dict_config`**: The field is missing from `get_logger()` lines. Pass
+  event dict's `repr`. The format can name a field that a logging filter writes, as in
+  `%(trace_id)s`. To write the event's fields one by one, give the handler a
+  `structlog.stdlib.ProcessorFormatter` with a renderer.
+- **A `dict_config` handler with a `structlog.stdlib.ProcessorFormatter`**: A field that
+  a logging filter writes, such as `trace_id`, is missing from the line, unless the
+  formatter runs `structlog.stdlib.ExtraAdder`. Pass
   `extra_processors=[protean_otel_processor]` to `configure_logging()` to add the
   trace ids.
 - **A stock `QueueHandler` that code attaches in front of Protean's handlers**: The

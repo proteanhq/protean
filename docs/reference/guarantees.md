@@ -78,8 +78,7 @@ lock, so aggregate-level concurrency tests can run against it.
 
 ### No save inside an open change {#no-save-inside-an-open-change}
 
-A save writes only a state that the invariants have checked. While a change to
-an aggregate is open, a save of the aggregate or of one of its child entities
+While a change to an aggregate is open, a save of the aggregate or of one of its child entities
 raises `IncorrectUsageError` and writes no row or event. The rule covers
 `repository.add()` and the DAO methods `save()`, `save_if_absent()` and
 `update()`. `UnitOfWork.commit()` raises the same error for an aggregate it

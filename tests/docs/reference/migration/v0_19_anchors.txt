@@ -109,6 +109,7 @@ a-string-attribute-on-a-sqlalchemy-model-is-refused
 a-string-reference-that-names-two-registered-elements-raises-the-ambiguous-code
 a-subclass-replaces-an-inherited-invariant-only-with-an-invariant-method
 a-sync-handler-runs-with-its-event-as-the-current-message
+a-timedelta-field-refuses-text-with-a-negative-day-count-and-a-time
 a-unique-field-with-referenced_as-rejects-a-duplicate
 a-unique-value-object-gets-a-database-constraint
 a-unique-value-object-needs-required-plain-fields

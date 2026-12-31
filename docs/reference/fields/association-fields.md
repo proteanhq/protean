@@ -255,7 +255,8 @@ items accepts `order.items = [item_c]` and removes the two.
 
 A repository load builds the aggregate through its constructor, so a stored
 list that breaks a check raises `ValidationError` on load. A rebuild from
-events runs the checks once, after the last event. A rebuild from an event store
+events runs the checks once, after the last event. An entity that has not joined the
+aggregate during that rebuild runs them on each change. A rebuild from an event store
 snapshot runs them on the snapshot too. When the snapshot breaks a check, the event
 store discards the snapshot and replays the events.
 
@@ -369,7 +370,7 @@ When two fields of one parent hold the same child type through different links:
 
 Assigning `None` to the child's parent field, or deleting it with `del`, clears each link that holds an identifier.
 
-When the link refuses the parent's identifier, passing the parent object to the child's constructor raises `ValidationError` keyed by the link.
+When the child [declares the `via` field](#declared-link) and that field refuses the parent's identifier, passing the parent object to the child's constructor raises `ValidationError` keyed by the link.
 
 ### The name of a link in a query {#link-name-in-a-query}
 
@@ -384,18 +385,18 @@ A name that is neither a link nor a field of the child raises the same errors.
 
 ### A link that the child declares {#declared-link}
 
-A field built with `HasMany` or `HasOne` differs from an annotated one in two ways. With no `via`, it links through `<parent>_<identifier>`, such as `writer_code` when the identifier of `Writer` is `code`. The child can also declare the link itself, and the link keeps the options of that declaration.
+A field built with `HasMany` or `HasOne` differs from an annotated one in two ways. With no `via`, it links through `<parent>_<identifier>`, such as `writer_code` when the identifier of `Writer` is `code`. The child can also declare the link that `via` names, and the link keeps the options of that declaration. With no `via`, leave the link out of the child. The child's constructor raises `ValidationError` for a required one even when you pass its value, and it stores an identifier longer than its `max_length`.
 
 A declared link that is `frozen` or takes no `None` changes these results:
 
 - Adding the child to another field of the parent, or removing the child from its field, leaves the declared link as it was.
 - Assigning `None` to the child's parent field raises `ValidationError` when such a link holds an identifier, or when it is the link that assigning a parent object writes. Every link of the child then stays as it was.
 
-A SQLAlchemy model can give a column type to the default link that `via` replaced, such as `writer_id = sa.Column(sa.String)`. When only `HasMany` or `HasOne` fields hold the child and the model registers before `domain.init()`, Protean can raise no error. The table then has a column that Protean never fills. The [validation rules of a database model](../../guides/change-state/database-models.md#validation-rules) cover the annotated fields.
+A SQLAlchemy model can give a column type to the default link that `via` replaced, such as `writer_id = sa.Column(sa.String)`. When only `HasMany` or `HasOne` fields hold the child and the model registers before `domain.init()`, Protean can raise no error. The table then has a column that Protean never fills. When an annotated field sets `via`, such a column raises `IncorrectUsageError`. The [validation rules of a database model](../../guides/change-state/database-models.md#validation-rules) cover the annotated fields.
 
 ## Saving child entities {#saving-child-entities}
 
-A save of a state-stored aggregate writes the row of the aggregate first, and then its child entities. A save with no change, no added or removed child and no raised event writes nothing and leaves `_version` as it is.
+A save of a state-stored aggregate writes the row of the aggregate first, and then its child entities. A save with no change, no added or removed child and no raised event writes nothing and leaves `_version` as it is. Assigning a value to a field counts as a change, also when the field already holds an equal value.
 
 A change to a child at any depth, or adding or removing one, also writes the row of the aggregate. That save advances `_version`, refreshes the `timestamp(on="save")` fields of the aggregate, and raises a fact event when the aggregate sets `fact_events=True`. Two callers that load one aggregate and each add a child therefore [conflict](../guarantees.md#persistence-exceptions).
 
