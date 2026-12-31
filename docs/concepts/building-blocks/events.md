@@ -87,6 +87,22 @@ its own.
 Protean adds metadata such as timestamps, unique event identifiers, and version
 numbers to each event, so consumers can track and process events precisely.
 
+### Enrichers add metadata of your own. { data-toc-label="Enrichers" }
+A reader of an event often needs to know who made the change, or for which tenant.
+Those values describe the request, and the business fact is the same without them.
+Protean keeps them out of the payload, in `metadata.extensions`, a dict that your
+application fills.
+
+An event enricher is a function that you register on the domain. `raise_()` calls it
+after it builds the rest of the metadata and before it adds the event to the
+aggregate, so the enricher can read both. A command enricher does the same for each
+command that `domain.process()` receives. `extensions` is empty when no enricher
+adds a value.
+
+[Message Enrichment](../../guides/domain-behavior/message-enrichment.md) shows how to
+write one. The [pattern page](../../patterns/message-enrichment.md) discusses what
+belongs in the metadata.
+
 ### Events are **versioned**. { data-toc-label="Versioning" }
 Each event carries a schema version number, so producers and consumers can
 manage compatibility as the event's structure changes.
@@ -271,6 +287,7 @@ For practical details on defining and using events in Protean, see the guides:
 
 - [Events](../../guides/domain-definition/events.md): Defining events, setting when their handlers run, reading the payload and versioning.
 - [Raising Events](../../guides/domain-behavior/raising-events.md): Raising events from aggregates and entities, dispatching, and event sourcing patterns.
+- [Message Enrichment](../../guides/domain-behavior/message-enrichment.md): Adding metadata to every event and command.
 - [Event Handlers](../../guides/consume-state/event-handlers.md): Consuming events and performing side effects.
 
 For design guidance:

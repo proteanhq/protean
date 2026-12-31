@@ -19,4 +19,10 @@ See [Compose a Domain](../../guides/compose-a-domain/index.md) for a practical g
         - register
         - close
         - process
+        - register_event_enricher
+        - event_enricher
+        - register_command_enricher
+        - command_enricher
+        - register_aggregate_enricher
+        - aggregate_enricher
       filters: []

@@ -1785,12 +1785,20 @@ class Domain:
 
         `raise_` calls the enricher with ``(event, aggregate)``. The enricher
         returns a ``dict[str, Any]``, which is merged into ``metadata.extensions``.
+        A result of ``None`` or ``{}`` adds nothing.
 
         Enrichers run in registration order, and a later enricher can overwrite
         a key an earlier one set. An exception from an enricher propagates, and
         the event is not appended. A value in the dict that JSON cannot hold,
         such as a ``datetime``, makes ``raise_`` raise ``ValidationError`` keyed
         on ``extensions``.
+
+        Enrichers run on fact events too. A repository raises the fact event of a
+        state-stored aggregate after it saves the child entities. A change that
+        the enricher makes to a child entity is therefore not stored. When the
+        enricher raises, and the caller catches the error inside a Unit of Work
+        that commits, the child entities stay stored without a fact event. The
+        next ``add()`` of the same object that succeeds raises it.
 
         Args:
             fn: Callable with signature ``(event, aggregate) -> dict[str, Any]``.
@@ -1831,7 +1839,8 @@ class Domain:
         """Register a callable that adds metadata to every command.
 
         `process` calls the enricher with ``(command,)``. The enricher returns a
-        ``dict[str, Any]``, which is merged into ``metadata.extensions``.
+        ``dict[str, Any]``, which is merged into ``metadata.extensions``. A
+        result of ``None`` or ``{}`` adds nothing.
 
         Enrichers run in registration order, and a later enricher can overwrite
         a key an earlier one set. An exception from an enricher propagates, and
@@ -1882,12 +1891,20 @@ class Domain:
         acting user from ``g``. It runs on every create and update through a
         repository. It also runs for each row that ``query.update()`` saves. It
         does not run for event-sourced aggregates, for a save that passes
-        ``apply_hooks=False``, or for the framework's internal aggregates
-        (outbox rows and processed-message records).
+        ``apply_hooks=False``, for a child entity, or for the framework's
+        internal aggregates (outbox rows and processed-message records).
 
-        Enrichers run in registration order. If one raises, the exception
-        propagates and the save is aborted. On an update, the version is
-        rolled back.
+        Enrichers run in registration order. If one raises, its changes to the
+        aggregate are undone, the exception propagates and the save is aborted.
+        On an update, the version is rolled back.
+
+        The aggregate's ``pre`` invariants do not run on the changes of an
+        enricher. The ``post`` invariants and the transitions of each status
+        field are checked after each enricher. When a check fails, the changes of
+        that enricher are undone, and the save is aborted with a
+        ``ValidationError``. Its ``location`` names the enricher and the
+        aggregate, such as
+        ``aggregate enricher myapp.audit.stamp_audit on Account``.
 
         Use it only for lifecycle and audit fields such as ``updated_by`` and
         ``created_by``. Enforce invariants and raise events in the aggregate's
