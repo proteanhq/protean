@@ -4,18 +4,21 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from functools import partial
-from typing import TYPE_CHECKING, Any, cast, override
+from typing import TYPE_CHECKING, Any, NamedTuple, cast, override
 
 from protean._deprecation import deprecated_from_registry
 from protean.core.aggregate import BaseAggregate
 from protean.core.database_model import value_object_from_columns
 from protean.core.entity import (
     BaseEntity,
+    _EntitySnapshot,
+    _EventMark,
+    _post_invariants_off,
     _restore_entities,
     _snapshot_entity_trees,
-    _undo_on_failure,
+    _WriteUndo,
     raise_post_invariants,
     rebuild_without_invariants,
 )
@@ -231,8 +234,9 @@ def _try_claim(
     # A refusal after the write would leave a row that no longer loads. The
     # invariants run on ``entity`` itself, because inside a Unit of Work its
     # children can hold changes that the store does not have.
-    snapshots = _snapshot_entity_trees([entity])
-    with _undo_on_failure(snapshots):
+    undo = _WriteUndo(entity)
+    undo.add(_snapshot_entity_trees([entity]))
+    with undo.on_failure():
         _apply_values(dao.query_names, entity, copy, claim_fields)
         if isinstance(entity, BaseEntity):
             raise_post_invariants(entity)
@@ -240,13 +244,20 @@ def _try_claim(
         # not take it again: a custom adapter's lock need not be reentrant.
         claimed = dao._update_all_unlocked(guard, values) > 0
     if not claimed:
-        _restore_entities(snapshots)
+        undo.undo()
         return False
     if versioned:
+        _keep_version_for_rollback(dao, entity, entity._next_version - 1)
         # The next save of ``entity`` expects the claimed version.
         entity._version += 1
         entity._next_version = entity._version + 1
     return True
+
+
+def _keep_version_for_rollback(dao: DAO, aggregate: Any, version: int) -> None:
+    """Let a rollback of the Unit of Work put ``aggregate`` back at ``version``."""
+    if not dao.is_standalone:
+        current_uow._state_undo.record_version(dao.provider.name, aggregate, version)
 
 
 def _claim_held_back(
@@ -391,6 +402,132 @@ def _entity_id_name(dao: DAO) -> str:
     )
     assert entity_id_field.field_name is not None
     return entity_id_field.field_name
+
+
+class _HeldBefore(NamedTuple):
+    """The state of an aggregate the Unit of Work holds, from before a claim."""
+
+    aggregate: BaseAggregate
+    snapshots: list[_EntitySnapshot]
+    version: int
+    next_version: int
+    event_mark: _EventMark
+
+    def restore(self) -> None:
+        _restore_entities(self.snapshots)
+        # The savepoint undoes a save that an invariant made, so every event
+        # raised since the mark goes.
+        self.aggregate._rewind_events(self.event_mark)
+        self.aggregate._version = self.version
+        self.aggregate._next_version = self.next_version
+
+
+@contextmanager
+def _undo_held_on_failure() -> Iterator[list[_HeldBefore]]:
+    """Yield a list, and restore each aggregate in it when the block raises."""
+    before: list[_HeldBefore] = []
+    try:
+        yield before
+    except BaseException:
+        for held in before:
+            held.restore()
+        raise
+
+
+def _held_versions_match(dao: DAO) -> Q:
+    """Return a ``Q`` that leaves out each held aggregate's row at another version.
+
+    A row whose aggregate the Unit of Work does not hold matches.
+    """
+    id_name = _entity_id_name(dao)
+    held = current_uow._tracked_instances(cast("type[BaseAggregate]", dao.entity_cls))
+    return Q(
+        *(
+            ~_lookup(id_name, getattr(aggregate, id_name))
+            | Q(_version=aggregate._version)
+            for aggregate in held
+        )
+    )
+
+
+def _take_claim(
+    dao: DAO,
+    loaded: BaseAggregate,
+    claim_fields: Mapping[str, Any],
+    before: list[_HeldBefore],
+) -> BaseAggregate:
+    """Return the instance the Unit of Work holds for the claimed row ``loaded``.
+
+    A held aggregate takes ``claim_fields`` and the claimed version, and its
+    earlier state goes into ``before``. The Unit of Work tracks ``loaded`` when
+    it holds no instance of the aggregate. The post invariants have not run.
+
+    Raises:
+        ValidationError: A value object of the held aggregate refuses its new
+            value.
+    """
+    held = dao.tracked_instance(loaded)
+    if held is None:
+        # The claim added one to the version of the row.
+        _keep_version_for_rollback(dao, loaded, loaded._version - 1)
+        return cast(BaseAggregate, dao.track(loaded))
+    before.append(
+        _HeldBefore(
+            held,
+            _snapshot_entity_trees([held]),
+            held._version,
+            held._next_version,
+            held._event_mark(),
+        )
+    )
+    _keep_version_for_rollback(dao, held, held._next_version - 1)
+    # The copy comes from ``held``. ``loaded`` misses the unsaved attributes of
+    # a value object that the claim writes in part.
+    copy = _claimed_fields(
+        dao.query_names, held, dao.query._stored_form_values(claim_fields)
+    )
+    _apply_values(dao.query_names, held, copy, claim_fields)
+    held._version = loaded._version
+    held._next_version = loaded._version + 1
+    return held
+
+
+def _claim_in_savepoint(
+    dao: DAO,
+    savepoint: AbstractContextManager[object],
+    run_claim: Callable[[Q], list[Any]],
+    stored_criteria: Q,
+    claim_fields: Mapping[str, Any],
+) -> list[Any]:
+    """Run a native claim inside ``savepoint`` and return the Unit of Work's instances.
+
+    ``claim_fields`` is keyed by domain name and holds no iterator. The Unit of
+    Work tracks each aggregate that the claim loads first.
+
+    Raises:
+        ValidationError: An instance refuses ``claim_fields``. No row is
+            claimed, and each held instance that the claim took is as it was
+            before. The Unit of Work tracks no aggregate of the claim's
+            database that it did not hold before.
+    """
+    if dao.entity_cls.element_type != DomainObjects.AGGREGATE:
+        with savepoint:
+            return run_claim(stored_criteria)
+
+    guarded = stored_criteria & dao._stored_criteria(_held_versions_match(dao))
+    with (
+        current_uow._undo_tracking_on_failure(dao.provider.name),
+        _undo_held_on_failure() as before,
+        savepoint,
+    ):
+        with _post_invariants_off(dao.entity_cls):
+            rows = run_claim(guarded)
+        claimed = [_take_claim(dao, row, claim_fields, before) for row in rows]
+        # An invariant can load any of these aggregates, so the invariants run
+        # once the Unit of Work holds every claimed instance.
+        for aggregate in claimed:
+            raise_post_invariants(aggregate)
+    return claimed
 
 
 def portable_claim(
@@ -743,6 +880,16 @@ class DAO:
         one, the write waits for the Unit of Work to commit, and other workers
         do not see the claim until then.
 
+        Inside a Unit of Work, a claim returns the instance the Unit of Work
+        holds for an aggregate, and the Unit of Work tracks an aggregate the
+        claim loads first. A held aggregate's row is not claimed when its stored
+        ``_version`` differs from the held one. A claim on a DAO from
+        :meth:`outside_uow` returns new instances and skips that check, and so
+        does a custom adapter's native claim that has no ``_claim_savepoint``. The
+        PostgreSQL claim binds parameters for each aggregate of the class that
+        the Unit of Work holds, and PostgreSQL refuses a statement with more
+        than 65,535 parameters.
+
         Every implementation keeps these promises:
 
         - No two callers claim the same row. A caller that loses a race for a
@@ -756,7 +903,8 @@ class DAO:
           the repository's version check then refuses a save of the entity
           the earlier claim returned.
 
-        ``claim_fields`` must make a claimed row stop matching ``criteria``.
+        ``claim_fields`` must make a claimed row stop matching ``criteria``,
+        and must leave out the identifier.
         The call may wait briefly on a row another caller has locked. How a
         lost race shows up depends on the backend; see ADR-0013.
 
@@ -796,15 +944,24 @@ class DAO:
 
         if _uses_adapter_operation(self, DatabaseCapabilities.NATIVE_CLAIM):
             adapter = cast(NativeClaimPort, self._adapter)
-            values = names.stored_values(self.query._stored_form_values(claim_fields))
+            # The statement and each held instance read the values, and an
+            # iterator gives its items once.
+            fields = {name: _materialized(v) for name, v in claim_fields.items()}
+            values = names.stored_values(self.query._stored_form_values(fields))
             with self._write_scope() as session:
-                return adapter.claim(
-                    session,
-                    stored_criteria,
-                    values,
-                    limit,
-                    stored_order,
-                    stored_hold_back,
+
+                def run_claim(rows: Q) -> list[Any]:
+                    return adapter.claim(
+                        session, rows, values, limit, stored_order, stored_hold_back
+                    )
+
+                savepoint = (
+                    None if self.is_standalone else adapter._claim_savepoint(session)
+                )
+                if savepoint is None:
+                    return run_claim(stored_criteria)
+                return _claim_in_savepoint(
+                    self, savepoint, run_claim, stored_criteria, fields
                 )
         # The portable claim queries through this DAO, which translates again, so
         # it takes the domain names. It converts ``claim_fields`` when it

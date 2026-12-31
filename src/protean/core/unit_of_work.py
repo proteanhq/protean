@@ -3,6 +3,7 @@
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, Self, cast
 
@@ -88,7 +89,7 @@ logger = logging.getLogger(__name__)
 
 
 class _StateUndo:
-    """The state that the saves in one transaction changed on the objects they wrote.
+    """The state that the saves and claims in one transaction changed on the objects they wrote.
 
     Records are kept by provider, so a rollback restores only what a
     provider undid. Entities are keyed by object identity: two loaded copies
@@ -99,6 +100,7 @@ class _StateUndo:
         # Holding each object keeps it alive, so its ``id()`` is not reused.
         self._flags: dict[int, tuple[str, Any, tuple[bool, bool, bool, bool]]] = {}
         self._last_saves: dict[int, tuple[str, Any, int]] = {}
+        self._versions: dict[int, tuple[str, Any, int]] = {}
         self._trackers: dict[
             tuple[int, str], tuple[str, Any, list[HasManyChanges | HasOneChanges]]
         ] = {}
@@ -131,6 +133,13 @@ class _StateUndo:
                 (new, True, destroyed, due),
             )
 
+    def record_version(self, provider_name: str, aggregate: Any, version: int) -> None:
+        """Keep the ``version`` that ``aggregate`` had before this transaction.
+
+        The first record of an aggregate stays.
+        """
+        self._versions.setdefault(id(aggregate), (provider_name, aggregate, version))
+
     def record_tracker(
         self,
         provider_name: str,
@@ -159,21 +168,10 @@ class _StateUndo:
 
     def drop(self, provider_name: str) -> None:
         """Forget the records of ``provider_name``, whose writes are committed."""
-        self._flags = {
-            key: record
-            for key, record in self._flags.items()
-            if record[0] != provider_name
-        }
-        self._last_saves = {
-            key: record
-            for key, record in self._last_saves.items()
-            if record[0] != provider_name
-        }
-        self._trackers = {
-            key: record
-            for key, record in self._trackers.items()
-            if record[0] != provider_name
-        }
+        self._flags = _without_provider(self._flags, provider_name)
+        self._last_saves = _without_provider(self._last_saves, provider_name)
+        self._versions = _without_provider(self._versions, provider_name)
+        self._trackers = _without_provider(self._trackers, provider_name)
         self._fact_events = [
             record for record in self._fact_events if record[0] != provider_name
         ]
@@ -186,6 +184,11 @@ class _StateUndo:
         """
         self._restore_flags(undone)
         self._restore_trackers(undone)
+
+        for provider_name, aggregate, version in self._versions.values():
+            if undone(provider_name):
+                aggregate._version = version
+                aggregate._next_version = version + 1
 
         for provider_name, entity, field_name, children in self._loaded:
             if undone(provider_name):
@@ -221,6 +224,15 @@ class _StateUndo:
             changes = entity._temp_cache.get(field_name)
             if undone(provider_name) and isinstance(changes, HasManyChanges):
                 _settle_has_many(entity, field_name, changes)
+
+
+def _without_provider[K, R: tuple[Any, ...]](
+    records: dict[K, R], provider_name: str
+) -> dict[K, R]:
+    """Return ``records`` without those whose first item is ``provider_name``."""
+    return {
+        key: record for key, record in records.items() if record[0] != provider_name
+    }
 
 
 def _can_hold_edits(state: Any, was_destroyed: bool) -> bool:
@@ -455,12 +467,44 @@ class UnitOfWork:
         provider_map = self._identity_map.get(aggregate_cls.meta_.database, {})
         return provider_map.get((aggregate_cls, identifier))
 
+    def _tracked_instances(
+        self, aggregate_cls: "type[BaseAggregate]"
+    ) -> "list[BaseAggregate]":
+        provider_map = self._identity_map.get(aggregate_cls.meta_.database, {})
+        return [item for (cls, _), item in provider_map.items() if cls is aggregate_cls]
+
     def _add_to_identity_map(self, aggregate: Any, saved: bool = False) -> None:
         provider_name = aggregate.meta_.database
         key = self._identity_key(aggregate)
         self._identity_map[provider_name][key] = aggregate
         if saved:
             self._saved.add((provider_name, *key))
+            # An event-sourced aggregate moves its version with each event.
+            if not aggregate.meta_.is_event_sourced:
+                # A save leaves ``_next_version`` as it is until the commit.
+                self._state_undo.record_version(
+                    provider_name, aggregate, aggregate._next_version - 1
+                )
+
+    @contextmanager
+    def _undo_tracking_on_failure(self, provider_name: str) -> Iterator[None]:
+        """Restore the tracked and the saved aggregates of ``provider_name`` when the block raises.
+
+        A later load then reads an aggregate that the block loaded from the
+        store again. Another provider keeps its writes, so its aggregates stay
+        tracked and saved. A rollback of this UnitOfWork still puts back the
+        versions of an aggregate that the block saved.
+        """
+        tracked = dict(self._identity_map[provider_name])
+        saved = {key for key in self._saved if key[0] == provider_name}
+        try:
+            yield
+        except BaseException:
+            self._identity_map[provider_name] = tracked
+            self._saved = saved | {
+                key for key in self._saved if key[0] != provider_name
+            }
+            raise
 
     def _record_write(self, provider_name: str, entity_cls: type) -> None:
         """Record that a DAO wrote an ``entity_cls`` row on this transaction's ``provider_name`` session."""
@@ -578,20 +622,15 @@ class UnitOfWork:
             if item_provider == provider_name:
                 item._next_version = item._version + 1
 
-    def _settle_versions_on_rollback(self) -> None:
-        """Make each saved aggregate's versions match its store after a rollback.
-
-        Where the provider undoes the write, ``_version`` goes back to the
-        version the instance had before this transaction. ``_next_version``
-        only advances on commit, so it is still one past that version.
+    def _advance_kept_versions(self) -> None:
+        """Move each saved aggregate past its stored version where a rollback keeps the write.
 
         A provider without transactions has already kept the write, so its
-        aggregates advance as they would on commit.
+        aggregates advance as they would on commit. ``_StateUndo`` puts back
+        the versions of the other aggregates.
         """
         for provider_name, item in self._state_based_items():
-            if self._undoes_writes(provider_name):
-                item._version = item._next_version - 1
-            else:
+            if not self._undoes_writes(provider_name):
                 item._next_version = item._version + 1
 
     def _undoes_writes(self, provider_name: str) -> bool:
@@ -1172,7 +1211,7 @@ class UnitOfWork:
         # traceback it holds.
         self._rollback_cause = None
 
-        self._settle_versions_on_rollback()
+        self._advance_kept_versions()
         self._state_undo.restore(self._undoes_writes)
 
         try:

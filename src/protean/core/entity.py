@@ -717,16 +717,20 @@ class _WriteUndo:
     def on_failure(self) -> Iterator[None]:
         """Undo the write when the block raises, then re-raise."""
         try:
-            with _undo_on_failure(self.snapshots):
-                yield
+            yield
         except BaseException:
-            mark = self._event_mark
-            # A ``post`` invariant can save the aggregate. The events then belong to
-            # that save, and dropping them would leave its row without them. A
-            # rollback puts back the number of an earlier save, which is not higher.
-            if mark is not None and self._target._state.last_save <= self._last_save:
-                self._target._rewind_events(mark)
+            self.undo()
             raise
+
+    def undo(self) -> None:
+        """Put back what the write changed, and drop the events raised during it."""
+        _restore_entities(self.snapshots)
+        mark = self._event_mark
+        # A ``post`` invariant can save the aggregate. The events then belong to
+        # that save, and dropping them would leave its row without them. A
+        # rollback puts back the number of an earlier save, which is not higher.
+        if mark is not None and self._target._state.last_save <= self._last_save:
+            self._target._rewind_events(mark)
 
 
 class _FieldsCacheDescriptor:
@@ -2490,23 +2494,38 @@ def _raise_child_rule_errors(entity: BaseEntity) -> None:
         raise ValidationError(errors, location=type(entity).__qualname__)
 
 
-# The entity class that ``rebuild_without_invariants`` is constructing.
+# The entity class that ``_post_invariants_off`` names.
 _unchecked_cls: ContextVar[type[Any] | None] = ContextVar(
     "_unchecked_cls", default=None
 )
 
 
-def rebuild_without_invariants[T](element_cls: type[T], values: Mapping[str, Any]) -> T:
-    """Build an instance as ``from_dict`` does in rebuild mode, and skip its own ``post`` invariants.
+@contextmanager
+def _post_invariants_off(element_cls: type[Any]) -> Iterator[None]:
+    """Construct instances of ``element_cls`` in the block without the checks that follow construction.
 
-    The field checks of rebuild mode and the invariants of nested value objects
-    still run. The caller runs the invariants on the entity that takes the values.
+    For an aggregate, the skipped checks are the ``post`` invariants of the
+    instance and of its children, and the children are not marked as joined. For
+    a child entity, they are its child field checks. The caller runs the skipped
+    checks later. A subclass of ``element_cls`` still runs its checks, and a
+    nested value object still runs its invariants.
     """
     token = _unchecked_cls.set(element_cls)
     try:
-        return build_from_dict(element_cls, dict(values), rebuild=True)
+        yield
     finally:
         _unchecked_cls.reset(token)
+
+
+def rebuild_without_invariants[T](element_cls: type[T], values: Mapping[str, Any]) -> T:
+    """Build an instance as ``from_dict`` does in rebuild mode, without the checks that follow construction.
+
+    The field checks of rebuild mode and the invariants of nested value objects
+    still run. The caller runs the skipped checks on the entity that takes the
+    values.
+    """
+    with _post_invariants_off(element_cls):
+        return build_from_dict(element_cls, dict(values), rebuild=True)
 
 
 def _raise_post_init_invariants(

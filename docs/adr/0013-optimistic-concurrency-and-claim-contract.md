@@ -10,6 +10,9 @@
 > Amended December 2026, see the amendment on added and removed children in
 > Decision.
 
+> Amended December 2026, see
+[Amendment](#amendment-december-2026-a-native-claim-inside-a-unit-of-work) below.
+
 **Date:** June 2026
 
 ## Context
@@ -363,3 +366,42 @@ refused write. A claim lost at batch fetch still logs nothing.
 - **The claim's `locked_until` as the token:** rejected. A store that keeps
   dates at a coarser precision than the claim returned, as Elasticsearch does
   by default, would refuse the current worker's own writes.
+
+## Amendment (December 2026): a native claim inside a Unit of Work
+
+Before this decision, the PostgreSQL claim returned a new instance of an
+aggregate that the Unit of Work already held. ADR-0046 allows one instance of
+an aggregate in a Unit of Work. The held instance kept its old fields and its
+old `_version`. The invariants ran on the new instance, so they missed the
+child changes that the held instance had not saved.
+
+**Amended decision:** inside a Unit of Work, the PostgreSQL claim keeps its
+single `UPDATE ... RETURNING` statement and returns the instance the Unit of
+Work holds.
+
+- The statement claims the row of a held aggregate only when the stored
+  `_version` equals the held instance's `_version`. The portable claim makes
+  the same check. A row that another transaction has moved on stays unclaimed.
+  With `hold_back`, that row also holds the later rows of its group while its
+  stored values match `hold_back.holds`.
+- The claim writes `claim_fields` and the new `_version` onto the held
+  instance. A value object that the claim writes in part keeps the unsaved
+  changes to its other attributes.
+- The post-invariants run before the savepoint closes, once the Unit of Work
+  holds every claimed instance. A refusal rolls back the savepoint, restores
+  every held instance that the claim changed, and stops tracking each aggregate
+  of the same database loaded during the claim. Writes that an invariant made
+  to another database stay, and so do their events.
+- The claim builds an aggregate that the Unit of Work does not hold from its
+  row. The Unit of Work then tracks it, so a later load returns the same
+  instance.
+- A claim outside a Unit of Work stays one statement and tracks nothing.
+- A custom adapter's native claim takes part when its DAO supplies a savepoint
+  for the claim. Without one, the claim returns new instances and does not
+  compare the versions of held aggregates.
+
+**Alternative considered:**
+
+- **The portable claim inside a Unit of Work:** rejected. A refused native
+  claim claims no row. The portable claim keeps the rows it claimed before the
+  refusal.

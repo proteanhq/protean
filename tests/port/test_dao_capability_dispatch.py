@@ -14,6 +14,7 @@ from protean.adapters.database.sqlalchemy import (
     PostgresqlDatabase,
     SqliteDatabase,
 )
+from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ConfigurationError
 from protean.fields import field
 from protean.infra.dao import DAO, portable_claim, portable_delete_top
@@ -193,6 +194,25 @@ class TestMissingPortRaises:
         assert dao._adapter.claims == [
             (session, Q(status="ready"), {"status": "claimed"}, 2, (), None)
         ]
+
+    def test_a_native_claim_with_no_savepoint_runs_as_is_in_a_unit_of_work(
+        self, test_domain
+    ):
+        repo = test_domain.repository_for(Task)
+        task = Task(status="ready")
+        repo.add(task)
+        dao = _service(test_domain, NativeOnlyDAO, DatabaseCapabilities.NATIVE_CLAIM)
+        dao.provider.name = "default"
+
+        with UnitOfWork() as uow:
+            repo.get(task.id)
+            session = uow.get_session("default")
+
+            assert dao.claim(Q(status="ready"), {"status": "claimed"}, limit=2) == []
+
+        [(claim_session, *arguments)] = dao._adapter.claims
+        assert claim_session is session
+        assert arguments == [Q(status="ready"), {"status": "claimed"}, 2, (), None]
 
 
 class TestPortableClaimOrder:
