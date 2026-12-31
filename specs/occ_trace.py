@@ -53,10 +53,9 @@ def _record(out_path: Path, writers: int) -> int:
 
     domain = Domain(name="OCC trace", config={"identity_type": "uuid"})
 
-    class OCCCounter(Aggregate):
+    class OCCCounter(Aggregate, domain=domain):
         value = Integer(default=0)
 
-    domain.register(OCCCounter)
     domain.init(traverse=False)
 
     with domain.domain_context():
