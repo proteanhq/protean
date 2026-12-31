@@ -24,14 +24,6 @@ Collapsing to one mechanism is the wrong instinct, and prior art confirms it. Ax
 
 Protean's schema evolution is a ladder: an ordered set of mechanisms, from the lightest to the heaviest. Each rung covers one class of change, and you use the lightest rung that fits the change.
 
-```
-flowchart TD
-    change(["A change to a stored event"]) --> q1{"Can weak schema<br/>express it?"}
-    q1 -->|"add a defaulted field,<br/>rename or remove a field"| r1["<b>Rung 1 · Weak schema</b><br/>renamed_from, lenient<br/>no version bump, unless an event<br/>field's Protobuf number moves"]
-    q1 -->|"type change, newly required<br/>field, field split or merge"| r2["<b>Rung 2 · Versioning + upcaster</b><br/>bump the version<br/>transform on read, in memory<br/>(new event type if no value to supply)"]
-    r2 -->|"the upcaster chain<br/>grows too long"| r3["<b>Rung 3 · Operator migration</b><br/>in-place / copy-and-transform<br/>rewrites the store"]
-```
-
 ### Rung 1: weak schema, for additive and rename changes
 
 A field added with a default, or a field renamed, needs no version bump, except on an event when the change moves a Protobuf field number (see the amendment below). Add the field with a default and old payloads decode with the default filling the gap. When a renamed field declares `renamed_from`, Protean resolves the old key onto the new field on read. Protean also emits an Avro `aliases` entry, so an external consumer resolves the old key on the wire too. Lenient mode is the tolerant-reader half of this rung: turn it on to read a legacy payload that still carries a since-removed field.

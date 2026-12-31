@@ -4197,11 +4197,8 @@ create a new event type. The Decision Guide below lists the routes.</p>
 <hr />
 <h2 id="decision-guide">Decision Guide</h2>
 <p>This diagram shows the schema-evolution ladder:</p>
-<pre class="mermaid"><code>flowchart TD
-    change(["A change to a stored event"]) --&gt; q1{"Can weak schema&lt;br/&gt;express it?"}
-    q1 --&gt;|"add a defaulted field,&lt;br/&gt;rename or remove a field"| r1["&lt;b&gt;Rung 1 · Weak schema&lt;/b&gt;&lt;br/&gt;renamed_from, lenient&lt;br/&gt;no version bump, unless an event&lt;br/&gt;field's Protobuf number moves"]
-    q1 --&gt;|"type change, newly required&lt;br/&gt;field, field split or merge"| r2["&lt;b&gt;Rung 2 · Versioning + upcaster&lt;/b&gt;&lt;br/&gt;bump the version&lt;br/&gt;transform on read, in memory&lt;br/&gt;(new event type if no value to supply)"]
-    r2 --&gt;|"the upcaster chain&lt;br/&gt;grows too long"| r3["&lt;b&gt;Rung 3 · Operator migration&lt;/b&gt;&lt;br/&gt;in-place / copy-and-transform&lt;br/&gt;rewrites the store"]</code></pre>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../assets/diagrams/8d6e8618abe2b1da-light.svg" alt="Flowchart" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../assets/diagrams/8d6e8618abe2b1da-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
 <table>
 <thead>
 <tr>
