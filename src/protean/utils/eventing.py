@@ -171,14 +171,19 @@ class TraceParent(BaseValueObject):
 class MessageHeaders(BaseValueObject):
     """The transport headers of a message.
 
+    A process manager stores its state in transition events. Some attributes
+    differ on a transition event.
+
     Attributes:
         id: The unique identifier of the message. The ID of an event is its
             ``stream`` and its ``sequence_id`` joined by a hyphen, such as
             ``auth::user-1234-0.1``. The ID of a command is a UUID4.
         time: The time the message was created, in UTC. ``to_dict()`` writes it in
-            ISO 8601 format.
-        type: The type of the message, ``<DomainName>.<ClassName>.v<version>``,
-            such as ``Shipping.OrderShipped.v1``.
+            ISO 8601 format. It is ``None`` on a transition event.
+        type: The type of the message. A class of the domain has the type
+            ``<DomainName>.<ClassName>.v<version>``, such as
+            ``Shipping.OrderShipped.v1``. A class mapped with
+            ``domain.register_external_event()`` has the string given in that call.
         stream: The stream that holds the message. An event of the ``User``
             aggregate with identity ``1234`` in the ``Auth`` domain goes to
             ``auth::user-1234``, its fact event to ``auth::user-fact-1234``, and
@@ -187,8 +192,8 @@ class MessageHeaders(BaseValueObject):
             normalized, such as ``my_shop`` for ``My Shop``.
         traceparent: The W3C Trace Context of the request that led to the message.
             Protean takes it from the current OpenTelemetry span. It is ``None``
-            when no trace is active. A tracing backend uses it to connect the
-            processing that started from one request.
+            when no trace is active, and on a transition event. A tracing backend
+            uses it to connect the processing that started from one request.
         idempotency_key: The key a caller gives a command for deduplication.
         deadline: The absolute UTC time after which a command must not run.
             A command issued while another command is handled inherits its
@@ -232,7 +237,7 @@ class MessageHeaders(BaseValueObject):
 def new_correlation_id() -> str:
     """Return a new correlation id, a UUID4 hex string with no dashes.
 
-    ``domain.process()`` uses it when the caller gives no correlation id.
+    ``domain.process()`` uses it when it finds no correlation id for a command.
     """
     return uuid4().hex
 
@@ -240,10 +245,14 @@ def new_correlation_id() -> str:
 class DomainMeta(BaseValueObject):
     """The domain context of a message: its class, stream and causal chain.
 
+    A process manager stores its state in transition events. Some attributes
+    differ on a transition event.
+
     Attributes:
         fqn: The fully qualified name of the message class. Protean finds the class
             of a stored message by the ``type`` header instead.
-        kind: ``"EVENT"`` or ``"COMMAND"``.
+        kind: ``"EVENT"`` or ``"COMMAND"``. While a subscriber handles a message from
+            a broker, the message in context has ``"BROKER_MESSAGE"``.
         origin_stream: The stream of the event whose handler issued the command. An
             event raised while that command is handled carries the same value.
             Otherwise it is ``None``. Use it to find the aggregate whose event led
@@ -258,20 +267,23 @@ class DomainMeta(BaseValueObject):
             which can differ from the position in the fact event stream. On any
             other aggregate, it is the aggregate version that the next save stores
             and the number of the event within that save, such as ``"3.2"`` for the
-            second event. It is ``None`` on a command.
+            second event. On a transition event, it is the version of the process
+            manager. It is ``None`` on a command.
         asynchronous: Whether the Protean server handles the message later. An
-            event takes it from the domain's ``event_processing`` config. When
-            ``False``, the handlers run in the process that saved the aggregate.
+            event that an aggregate raises takes it from the domain's
+            ``event_processing`` config. When it is ``False`` on that event, the
+            handlers run in the process that saved the aggregate. A transition
+            event has ``True`` under either setting.
         expected_version: The stream version expected when the message is written.
         priority: The processing priority of a command. The engine rebuilds the
             ``processing_priority()`` context from it when it handles the command
             asynchronously.
-        correlation_id: The ID of the causal chain. A message created while another
-            message is handled copies that message's ID, unless the caller of
-            ``domain.process()`` passes one. The first command in a chain takes its
-            ID from the external caller, such as a frontend or an API gateway, or
-            gets a new UUID4 hex. An event raised while no message is handled has
-            ``None``. A command that its handler issues then starts a new ID.
+        correlation_id: The ID of the causal chain. A new event copies the ID of the
+            message being handled, and has ``None`` when no message is handled.
+            ``domain.process()`` gives a command the first ID it finds: its
+            ``correlation_id`` argument, the ID of the message being handled, or the
+            ID that ``DomainContextMiddleware`` set for the HTTP request. When it
+            finds none, it generates a UUID4 hex.
         causation_id: The message ID (``headers.id``) of the message that directly
             caused this one, such as ``testdomain::order-abc123-3``. It is ``None``
             for the first message in a chain.
