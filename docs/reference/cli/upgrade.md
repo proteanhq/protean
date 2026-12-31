@@ -716,8 +716,12 @@ same run leaves the field out.
   the parent holds that class, its link has the name with the identifier. This rule
   does not count a field of the parent that stands in an `if` block, takes its value
   from another name or names a class that the command cannot find. It also does not
-  count the attributes of a value object whose class the command cannot find. A field
-  of the child in an `if` block does not count either.
+  count the attributes of a value object whose class the command cannot find.
+  A field of the child counts only when it stands directly in the class body, outside
+  a block such as `if`. A name in `referenced_as` counts only when it is a string
+  literal. It does not count on a `HasMany`, `HasOne`, `ValueObject`,
+  `ValueObjectFromEntity` or `Custom` field. The attributes of a value object count only
+  when a `ValueObject` field or an annotation names its class.
 - A statement that the rewrite keeps, such as a method, has the name of the link, the
   name of the parent object or the name that a query gives the link. The command
   checks the body of the child and of each project class that the child extends.
@@ -726,7 +730,8 @@ same run leaves the field out.
   does not settle whether it does.
 - The source does not settle the parent's identifier, and a name in one of these class
   bodies starts with the parent's class name in snake case, followed by `_`. The name
-  of the link itself and the name of a field do not count.
+  of the link itself does not count. The name of a field does not count when the field
+  stands directly in the class body. The name of a field in a block such as `if` counts.
 - Another statement of the class body reads the name of the `Reference`, as
   `alias = buyer` does.
 - The target's identifier is a `field()` or an `auto()` with an annotation other than

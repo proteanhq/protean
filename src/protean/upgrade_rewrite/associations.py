@@ -638,7 +638,7 @@ class Links:
     ) -> str | None:
         """Return why a name of ``ref`` can be the query name of a link whose identifier is unsettled.
 
-        The name of a field does not count.
+        The name of a field declared directly in the class body does not count.
         """
         prefix = f"{underscore(owner.name)}_"
         found = [
@@ -701,13 +701,13 @@ class Links:
         return name == f"{field_name}_{identifier.attribute}"
 
     def _query_name(self, association: Association, owner: ClassRef) -> str | None:
-        """Return the name that a query gives the link to ``owner`` in the new form.
+        """Return the name that a query gives to the link of ``owner`` in the new form.
 
         That is the link's own name when the field states no ``via``, when
-        another listed field of ``owner`` holds the same child, or when the child
-        has another field, or stores another attribute, named
-        ``<parent>_<identifier>``. It is ``<parent>_<identifier>`` otherwise. The
-        name is ``None`` when the source does not settle it.
+        another listed field of ``owner`` holds the same child, or when
+        ``_child_has`` finds ``<parent>_<identifier>`` on the child. It is
+        ``<parent>_<identifier>`` otherwise. The name is ``None`` when the source
+        does not settle it.
         """
         if self._takes_default_link(association) or self._shares_child(
             association, owner
@@ -756,9 +756,11 @@ class Links:
         }
 
     def _field_names(self, ref: ClassRef, but: Collection[ast.stmt] = ()) -> set[str]:
-        """Return the name of each field in the body of ``ref``, and each name that ``referenced_as`` stores one under.
+        """Return the names that the fields declared directly in the body of ``ref`` take.
 
-        The statements in ``but`` do not count.
+        Each field gives its own name. A literal ``referenced_as`` gives a second
+        one, unless the kind of the field is in ``_NOT_ONE_ATTRIBUTE``. The
+        statements in ``but`` do not count.
         """
         found: set[str] = set()
         for statement, names, value in self._fields(ref):

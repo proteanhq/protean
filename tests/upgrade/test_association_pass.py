@@ -1186,24 +1186,15 @@ class TestAssociations:
     def test_a_value_object_attribute_can_have_the_default_name_of_the_link(
         self, tmp_path, attribute, own, index, inherited
     ):
+        held = f"note: str\n{attribute}"
         text = _case(
-            "pair.py",
+            "link_indexed.py",
+            mark=held if inherited else "pass",
+            badge="size: int" if inherited else held,
             items='items = HasMany("Item", via="oref")\n'
             "badge_code = String(identifier=True, max_length=5)",
             link=f"oref = String(max_length=5)\n{own}",
-        ).replace("import Domain", "import Domain, Index")
-        held = f"    note: str\n    {attribute}"
-        badge = f"@d.value_object\nclass Badge:\n{held}\n"
-        if inherited:
-            badge = (
-                f"@d.value_object(abstract=True)\nclass Mark:\n{held}\n\n\n"
-                "@d.value_object\nclass Badge(Mark):\n    size: int\n"
-            )
-        text = text.replace("d = Domain()\n", f"d = Domain()\n\n\n{badge}")
-        text = text.replace(
-            "part_of=Order", f'part_of=Order, indexes=[Index("{index}")]'
-        )
-        text = f"from typing import ClassVar\n{text}"
+        ).replace('Index("oref")', f'Index("{index}")')
 
         result = _run(tmp_path, {"shop.py": text}, STRING)
 
@@ -1220,6 +1211,7 @@ class TestAssociations:
             ('leaves = HasMany("Leaf", referenced_as="order_id")', False),
             ('leaf = HasOne("Leaf", referenced_as="order_id")', False),
             ('badge = ValueObject(Badge, referenced_as="order_id")', False),
+            ('badge = Custom(Badge, referenced_as="order_id")', False),
             ("badge = String(max_length=5, referenced_as=NAME)", False),
             ("if FLAG:\n    order_id: str", True),
             ("if FLAG:\n    order_id = String(max_length=5)", True),
@@ -1235,20 +1227,11 @@ class TestAssociations:
         self, tmp_path, own, clash
     ):
         text = _case(
-            "pair_and_customer.py",
+            "link_indexed.py",
+            mark="pass",
+            badge="code: str",
             items='items = HasMany("Item", via="oref")',
             link=f"oref = String(max_length=5)\n{own}",
-        ).replace("import Domain", "import Domain, Index")
-        text = text.replace("part_of=Order", 'part_of=Order, indexes=[Index("oref")]')
-        text = text.replace(
-            "d = Domain()\n",
-            'd = Domain()\nFLAG = False\nNAME = "ref"\n\n\n'
-            "@d.value_object\nclass Badge:\n    code: str\n",
-        )
-        text = (
-            "import typing\nfrom typing import ClassVar\n"
-            f"{text}"
-            "\n\n@d.entity(part_of=Item)\nclass Leaf:\n    size: int\n"
         )
 
         result = _run(tmp_path, {"shop.py": text}, STRING)
@@ -1265,19 +1248,15 @@ class TestAssociations:
         self, tmp_path, block
     ):
         own = "order_badge = ValueObject(Badge)"
+        option = "" if block else ", referenced_as=NAME"
         text = _case(
-            "pair.py",
+            "link_indexed.py",
+            mark="pass",
+            badge=f"code = String(max_length=5{option})",
             items='items = HasMany("Item", via="oref")\n'
             "badge_code = String(identifier=True, max_length=5)",
             link="oref = String(max_length=5)\n"
             + (f"if FLAG:\n    {own}" if block else own),
-        ).replace("import Domain", "import Domain, Index")
-        text = text.replace("part_of=Order", 'part_of=Order, indexes=[Index("oref")]')
-        option = "" if block else ", referenced_as=NAME"
-        text = text.replace(
-            "d = Domain()\n",
-            'd = Domain()\nFLAG = False\nNAME = "ref"\n\n\n'
-            f"@d.value_object\nclass Badge:\n    code = String(max_length=5{option})\n",
         )
 
         result = _run(tmp_path, {"shop.py": text}, STRING)
