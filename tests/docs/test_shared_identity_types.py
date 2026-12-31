@@ -385,6 +385,11 @@ def test_each_first_chapter_links_the_identity_guide(page):
             "patterns/projection-rebuilds-as-deployment/001/domain.py:identity",
             "patterns/projection-rebuilds-as-deployment/001/domain.py:before",
         ),
+        (
+            "guides/consume-state/rebuild-projections.md",
+            "guides/consume-state/rebuild-projections/001/domain.py:model",
+            "guides/consume-state/rebuild-projections/001/domain.py:before",
+        ),
     ],
 )
 def test_a_page_shows_an_identity_type_before_its_first_use(page, section, first_use):

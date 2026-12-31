@@ -150,11 +150,11 @@ If you are new to these patterns, these sequences build on each other:
   `metadata.extensions`.
 
 - **[Multi-Tenancy in Event-Driven Systems](multi-tenancy.md)**:
-  Row-level tenant isolation using `g.tenant_id`, enrichers,
-  `metadata.extensions`, and automatic context propagation through async
-  processing. Covers the end-to-end flow from middleware through event store
-  to async handlers, with future directions for schema-per-tenant and
+  Carry tenant context in `metadata.extensions` and keep it out of event
+  payloads. Compares row-level isolation with schema-per-tenant and
   database-per-tenant strategies.
+  [Isolate Tenants by Row](../guides/domain-behavior/multi-tenancy.md) gives
+  the steps.
 
 - **[CloudEvents as a Boundary Contract](cloudevents-interoperability.md)**:
   Serialize Protean events to the CloudEvents v1.0 standard at system
@@ -210,9 +210,9 @@ If you are new to these patterns, these sequences build on each other:
 
 - **[Treat Projection Rebuilds as a Deployment Strategy](projection-rebuilds-as-deployment.md)**:
   Rebuild projections from the event store instead of migrating database
-  schemas. Covers simple rebuilds, blue-green deployment with a new table,
-  monitoring progress with `RebuildResult`, and keeping large rebuilds away
-  from production traffic.
+  schemas, and test each rebuild in staging first.
+  [Rebuild a Projection](../guides/consume-state/rebuild-projections.md) gives
+  the steps.
 
 - **[Bridge the Eventual Consistency Gap in User Interfaces](eventual-consistency-in-uis.md)**:
   Three strategies for handling the delay between CQRS writes and reads:
@@ -285,6 +285,8 @@ If you are new to these patterns, these sequences build on each other:
 - **[Moving Between Event Stores](moving-between-event-stores.md)**: Copy an
   application's events and commands to a new event store at the same stream
   positions, then point every subscription at the end of the new store.
+  [Move to Another Event Store](../guides/change-state/move-event-store.md)
+  gives the steps.
 
 - **[Classify and Handle Async Processing Errors](classify-async-processing-errors.md)**:
   Override `handle_error()` in every production handler. Classify failures as

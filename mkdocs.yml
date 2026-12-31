@@ -405,6 +405,7 @@ nav:
       - guides/domain-behavior/status-transitions.md
       - guides/domain-behavior/raising-events.md
       - guides/domain-behavior/message-enrichment.md
+      - guides/domain-behavior/multi-tenancy.md
       - guides/domain-behavior/domain-services.md
       - guides/domain-behavior/error-handling.md
     - Change State:
@@ -420,12 +421,14 @@ nav:
       - guides/change-state/database-models.md
       - guides/change-state/event-store-setup.md
       - guides/change-state/snapshots.md
+      - guides/change-state/move-event-store.md
     - React to Changes:
       - guides/consume-state/index.md
       - guides/consume-state/event-handlers.md
       - guides/consume-state/process-managers.md
       - guides/consume-state/projections.md
       - guides/consume-state/projectors.md
+      - guides/consume-state/rebuild-projections.md
       - guides/consume-state/query-handlers.md
       - guides/consume-state/subscribers.md
       - guides/consume-state/cloudevents.md

@@ -1,4 +1,3 @@
-# --8<-- [start:model]
 from protean import Aggregate, Domain, Event, Projection, Projector, handle
 from protean.fields import auto, field
 from protean.utils.globals import current_domain
@@ -46,9 +45,6 @@ class OrderPlaced(Event, part_of=Order):
 
 class OrderShipped(Event, part_of=Order):
     order_id: OrderId
-
-
-# --8<-- [end:model]
 
 
 # --8<-- [start:before]

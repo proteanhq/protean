@@ -154,6 +154,7 @@ in detail.
 - [Status Transitions](../guides/domain-behavior/status-transitions.md): Enforce lifecycle state machines with an Enum field and its `transitions`.
 - [Raising Events](../guides/domain-behavior/raising-events.md): Notify other parts of the system through domain events.
 - [Message Enrichment](../guides/domain-behavior/message-enrichment.md): Register hooks that add custom metadata to every event and command.
+- [Isolate Tenants by Row](../guides/domain-behavior/multi-tenancy.md): Set the tenant per request, filter queries by it, and read it in async handlers.
 - [Correlation and Causation IDs](../guides/observability/correlation-and-causation.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
 - [Explore Your Domain in the Observatory](../guides/observability/exploring-your-domain.md): Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.
 - [Domain Services](../guides/domain-behavior/domain-services.md): Complex domain logic that spans multiple aggregates.
@@ -173,6 +174,7 @@ in detail.
 - [Custom Database Models](../guides/change-state/database-models.md): Override auto-generated storage schemas with adapter-specific tuning.
 - [Event Store Setup](../guides/change-state/event-store-setup.md): Choose, configure, and operate an event store.
 - [Snapshots](../guides/change-state/snapshots.md): Optimize event-sourced aggregate loading with periodic checkpoints.
+- [Move to Another Event Store](../guides/change-state/move-event-store.md): Copy events and commands to a new event store with a script, and move each subscription to the end of the new store.
 
 ### React to Changes
 
@@ -181,6 +183,7 @@ in detail.
 - [Process Managers](../guides/consume-state/process-managers.md): Coordinate multi-step processes across aggregates with stateful, event-sourced coordination.
 - [Projections](../guides/consume-state/projections.md): Create read-optimized views built from events.
 - [Projectors](../guides/consume-state/projectors.md): Define event handlers that maintain projections.
+- [Rebuild a Projection](../guides/consume-state/rebuild-projections.md): Rebuild a projection in place, or build a new one beside it and switch the readers.
 - [Query Handlers](../guides/consume-state/query-handlers.md): Process queries and return results from projections.
 - [Subscribers](../guides/consume-state/subscribers.md): Consume messages from external brokers.
 - [CloudEvents Interoperability](../guides/consume-state/cloudevents.md): Serialize events to CloudEvents v1.0 for external systems, and consume CloudEvents from external sources.
@@ -443,7 +446,7 @@ Protean supports but does not enforce.
 - [Coordinating Long-Running Processes](../patterns/coordinating-long-running-processes.md): Use a process manager to coordinate multi-step workflows across aggregates, with idempotent handlers, compensation, and timeout strategies.
 - [Message Tracing in Event-Driven Systems](../patterns/message-tracing.md): Correlation and causation IDs for end-to-end traceability across commands and events.
 - [Enrich Messages with Cross-Cutting Metadata](../patterns/message-enrichment.md): Inject tenant IDs, user context, and request trace IDs into events and commands via enrichment hooks, keeping the domain model clean.
-- [Multi-Tenancy in Event-Driven Systems](../patterns/multi-tenancy.md): Row-level tenant isolation using enrichers, `metadata.extensions`, and automatic context propagation through async processing.
+- [Multi-Tenancy in Event-Driven Systems](../patterns/multi-tenancy.md): Why tenant context travels in `metadata.extensions`, and how row-level, schema-per-tenant and database-per-tenant isolation compare.
 - [CloudEvents as a Boundary Contract](../patterns/cloudevents-interoperability.md): Serialize Protean events to the CloudEvents v1.0 standard at system boundaries; use `to_cloudevent()` and `from_cloudevent()` as an anti-corruption layer for interoperability.
 
 ### Architecture & Quality
@@ -456,7 +459,7 @@ Protean supports but does not enforce.
 - [Thin Handlers, Rich Domain](../patterns/thin-handlers-rich-domain.md): Handlers orchestrate; aggregates and domain services contain all logic.
 - [Choose Between Application Services and Command Handlers](../patterns/application-service-vs-command-handler.md): Decision tree for choosing synchronous application services vs async command handlers.
 - [Design Projection Granularity Around Consumer Needs](../patterns/projection-granularity.md): Shape projections around UI views and API resources, not domain entities or endpoints.
-- [Treat Projection Rebuilds as a Deployment Strategy](../patterns/projection-rebuilds-as-deployment.md): Rebuild projections from the event store instead of migrating database schemas.
+- [Treat Projection Rebuilds as a Deployment Strategy](../patterns/projection-rebuilds-as-deployment.md): Why to rebuild projections from the event store instead of migrating database schemas.
 - [Bridge the Eventual Consistency Gap in User Interfaces](../patterns/eventual-consistency-in-uis.md): Three strategies (optimistic UI, write-side result, version polling) to handle the CQRS read/write delay.
 - [Testing Domain Logic in Isolation](../patterns/testing-domain-logic-in-isolation.md): Test aggregates and value objects directly, without infrastructure.
 
@@ -478,7 +481,7 @@ Protean supports but does not enforce.
 ### Operations
 
 - [Running Data Migrations with Priority Lanes](../patterns/running-data-migrations-with-priority-lanes.md): Route migration events to a separate backfill lane so they do not block production event processing.
-- [Moving Between Event Stores](../patterns/moving-between-event-stores.md): Copy events and commands to a new event store at the same stream positions, and move each subscription to the end of the new store.
+- [Moving Between Event Stores](../patterns/moving-between-event-stores.md): Why a move copies messages at the same stream positions and rebuilds each subscription's position.
 - [Classify and Handle Async Processing Errors](../patterns/classify-async-processing-errors.md): Override `handle_error()` to classify failures as transient, data, or logic errors and route each to the right recovery path.
 - [Expiring Stale Commands](../patterns/expiring-stale-commands.md): Give a command a deadline so a handler skips it once the intent has lapsed.
 - [Temporal Queries for Audit, Debugging, and Compliance](../patterns/temporal-queries.md): Use `at_version` and `as_of` on event-sourced repositories for compliance audits, incident investigation, and customer support.

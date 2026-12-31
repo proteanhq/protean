@@ -97,171 +97,31 @@ Request Phase                        Async Processing Phase
 ```
 
 As a result, the enrichers and the server carry tenant context from the
-original HTTP request, through the event store, to every async handler. No
-handler has to extract it manually.
+original HTTP request, through the event store, to every async handler of an
+event or a command. None of these handlers has to extract it manually.
 
 ---
 
 ## Applying the Pattern
 
-### Step 1: Set Tenant Context in Middleware
+[Isolate Tenants by Row](../guides/domain-behavior/multi-tenancy.md) gives the steps:
 
-Every request arrives with a tenant identifier, from an auth token, a request
-header, a subdomain, or an API key. Extract it early and store it in `g`:
-
-```python
---8<-- "patterns/multi-tenancy/001/domain.py:middleware"
-```
-
-From this point forward, any code running in this request can access
-`g.tenant_id`.
-
-`g` exists only inside a domain context, so `TenantMiddleware` must run inside
-Protean's `DomainContextMiddleware`, which pushes a domain context for each
-request. You wire both into the app after defining the domain in Step 2.
-
-### Step 2: Register Enrichers
-
-Enrichers automatically inject `g.tenant_id` into every event and command's
-`metadata.extensions`. Register them during domain setup:
-
-```python
---8<-- "patterns/multi-tenancy/001/domain.py:domain"
-```
-
-Now every event raised by any aggregate automatically carries `tenant_id` in
-its metadata, without the aggregate knowing about tenants.
-
-Then add both middlewares to the FastAPI app. Starlette runs the middleware
-added last first, so add `TenantMiddleware` before `DomainContextMiddleware`:
-
-```python
-# fragment
---8<-- "patterns/multi-tenancy/001/domain.py:app"
-```
-
-The endpoint reads `g.tenant_id` and stores it on the new order. `Order` is
-defined in Step 3.
-
-### Step 3: Model Tenant ID on Aggregates
-
-The `tenant_id` field on aggregates is a **domain modeling decision**. It's how
-you ensure data belongs to the right tenant:
-
-```python
---8<-- "patterns/multi-tenancy/001/domain.py:aggregate"
-```
-
-Notice: `place()` does not mention tenants. The tenant enricher writes the
-tenant ID into `metadata.extensions`. The aggregate's `tenant_id` field is for
-storage and query filtering, set once when the aggregate is created, never
-touched by business methods.
-
-### Step 4: Filter Queries by Tenant
-
-Every repository query should include the tenant filter. This is the
-developer's responsibility. Protean does not auto-inject query filters.
-`find_by` takes field values as keyword arguments. `find` takes a `Q`
-expression:
-
-```python
---8<-- "patterns/multi-tenancy/001/domain.py:queries"
-```
-
-!!! warning "No automatic query scoping"
-    Protean does not automatically add `tenant_id` filters to queries. Every
-    repository call must explicitly include the tenant filter. This is a
-    conscious design choice. Automatic scoping hides behavior and makes
-    debugging harder. The developer is responsible for correct filtering.
-
-    If you want a convenience wrapper, create a base class or helper. The
-    helper below returns a query that is already filtered to the current
-    tenant, so callers can add more filters, such as
-    `tenant_query(Order).filter(status="placed").all()`:
-
-    ```python
-    --8<-- "patterns/multi-tenancy/001/domain.py:tenant_query"
-    ```
-
-### Step 5: Access Tenant in Async Handlers
-
-When the server processes async events, it propagates `metadata.extensions`
-into `g` automatically. Handlers see the same `g.tenant_id` that was present
-in the original request:
-
-```python
---8<-- "patterns/multi-tenancy/001/domain.py:handler"
-```
-
-You can also access extensions directly from the message:
-
-```python
-# fragment
-tenant_id = g.message_in_context.metadata.extensions.get("tenant_id")
-```
-
-Both approaches work. Using `g.tenant_id` is cleaner when you only need one
-value. Using `g.message_in_context.metadata.extensions` is useful when you need
-to inspect the full set of enriched metadata.
-
----
-
-## End-to-End Flow
-
-Here is the complete lifecycle for a multi-tenant order placement:
-
-```
-1. HTTP Request arrives
-   ├── TenantMiddleware extracts tenant_id from auth token
-   └── Stores g.tenant_id = "acme"
-
-2. API endpoint calls domain.process(PlaceOrder(...))
-   ├── Command enricher runs → extensions: {"tenant_id": "acme"}
-   ├── Command written to event store with extensions
-   └── Command handler invoked (sync or async)
-
-3. Command handler creates Order(tenant_id="acme", ...)
-   ├── order.place() raises OrderPlaced
-   ├── Event enricher runs → extensions: {"tenant_id": "acme"}
-   └── Event stored in aggregate._events
-
-4. UoW commits
-   ├── Order persisted with tenant_id column
-   ├── Events written to event store (with extensions in metadata)
-   └── Outbox records created
-
-5. Server picks up OrderPlaced from event store
-   ├── Reads metadata.extensions: {"tenant_id": "acme"}
-   ├── Creates domain_context(tenant_id="acme")
-   ├── g.tenant_id is now "acme" inside handler
-   └── Event handler runs with full tenant context
-
-6. Event handler (e.g., InventoryEventHandler)
-   ├── Reads g.tenant_id → "acme"
-   ├── Queries repo with tenant_id filter
-   └── Updates inventory for the correct tenant
-```
-
----
-
-## Testing
-
-Because enrichers read from `g`, tests that need tenant context must set it up.
-Tests that only care about business logic can ignore tenants. Without a tenant
-in `g`, enrichers produce `None` values, which do no harm:
-
-```python
---8<-- "patterns/multi-tenancy/001/domain.py:tests"
-```
-
-For testing async handlers with tenant context, raise the event under a
-tenant context, build a message from it, and hand the message to the engine.
-The message carries the tenant in `metadata.extensions`, and the engine
-restores it into `g` before the handler runs:
-
-```python
---8<-- "patterns/multi-tenancy/001/domain.py:handler_test"
-```
+- **Middleware:** Store the tenant of each request in `g` in
+  [Set the tenant in middleware](../guides/domain-behavior/multi-tenancy.md#set-the-tenant-in-middleware).
+- **Enrichers:** Copy the tenant into every event and command in
+  [Register enrichers](../guides/domain-behavior/multi-tenancy.md#register-enrichers).
+- **App:** Order the two middlewares in
+  [Add the middleware to the app](../guides/domain-behavior/multi-tenancy.md#add-the-middleware-to-the-app).
+- **Aggregates:** Add the `tenant_id` field in
+  [Store the tenant on aggregates](../guides/domain-behavior/multi-tenancy.md#store-the-tenant-on-aggregates).
+- **Queries:** Add the tenant filter to every repository call in
+  [Filter queries by tenant](../guides/domain-behavior/multi-tenancy.md#filter-queries-by-tenant).
+- **Async handlers:** Use the tenant the server restored in
+  [Read the tenant in async handlers](../guides/domain-behavior/multi-tenancy.md#read-the-tenant-in-async-handlers).
+- **Lifecycle:** Trace the tenant from the HTTP request to the event handler in
+  [Follow a request end to end](../guides/domain-behavior/multi-tenancy.md#follow-a-request-end-to-end).
+- **Tests:** Set the tenant in `g` for a test in
+  [Test with a tenant](../guides/domain-behavior/multi-tenancy.md#test-with-a-tenant).
 
 ---
 
@@ -505,5 +365,6 @@ but domain logic never reaches into `g` itself.
 
     **Guides:**
 
+    - [Isolate Tenants by Row](../guides/domain-behavior/multi-tenancy.md): Setting up row-level tenancy step by step.
     - [Message Enrichment](../guides/domain-behavior/message-enrichment.md): Setting up enrichers step by step.
     - [Raising Events](../guides/domain-behavior/raising-events.md): How events are raised and enriched.

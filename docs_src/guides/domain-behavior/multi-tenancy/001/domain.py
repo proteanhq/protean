@@ -197,6 +197,14 @@ class InventoryEventHandler(
 # --8<-- [end:handler]
 
 
+# --8<-- [start:message_tenant]
+def tenant_of_current_message():
+    return g.message_in_context.metadata.extensions.get("tenant_id")
+
+
+# --8<-- [end:message_tenant]
+
+
 # --8<-- [start:tests]
 class TestOrderPlacement:
     def test_business_logic_without_tenant(self, test_domain):

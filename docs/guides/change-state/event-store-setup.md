@@ -103,7 +103,7 @@ migration that Alembic writes for the `default` database creates them.
 See [SQL event store](../../reference/adapters/eventstore/sql.md) for the
 options, and [`protean eventstore ddl`](../../reference/cli/data/eventstore.md#protean-eventstore-ddl)
 for the command's options. To copy an application's events from one store to
-another, see [Moving Between Event Stores](../../patterns/moving-between-event-stores.md).
+another, see [Move to Another Event Store](move-event-store.md).
 
 ---
 

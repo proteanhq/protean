@@ -8,6 +8,10 @@ from protean import Domain
 # position streams in the target and leaves the others behind.
 SUBSCRIPTION_STREAM_PREFIXES = ("position-", "failed-", "recovery-")
 
+# The registered ``meta_.source_stream`` of each handler that sets one, by
+# position stream.
+SOURCE_STREAMS: dict[str, str] = {}
+
 
 def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
     """Return the last ``Read`` message of each position stream in ``source``.
@@ -17,19 +21,32 @@ def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
 
     Raises:
         RuntimeError: A subscription reads a single stream, or its stored
-            position is before the last message in the stream it reads.
+            position is before the last message it has to process.
+        ValueError: A value in ``SOURCE_STREAMS`` has no domain prefix.
     """
+    for stream, source_stream in SOURCE_STREAMS.items():
+        # No message matches a value without the prefix, so a lag would pass.
+        if "::" not in source_stream:
+            raise ValueError(
+                f"SOURCE_STREAMS holds {source_stream!r} for {stream}, without "
+                "the domain prefix. Use the handler's meta_.source_stream"
+            )
+
     positions: dict[str, dict[str, Any]] = {}
     # The global position of the last event or command, by category and for $all.
-    last_message: dict[str, int] = {}
+    # The second part of the key is the source category, or None for any source.
+    last_message: dict[tuple[str, str | None], int] = {}
     for message in source.event_store.read_all("$all"):
         stream = message.metadata.headers.stream
         if stream.startswith("position-"):
             positions[stream] = message.to_dict()
         elif not stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
             global_position = message.metadata.event_store.global_position
-            last_message[source.event_store.category(stream)] = global_position
-            last_message["$all"] = global_position
+            origin_stream = message.metadata.domain.origin_stream or ""
+            came_from = source.event_store.category(origin_stream)
+            for category in (source.event_store.category(stream), "$all"):
+                last_message[category, None] = global_position
+                last_message[category, came_from] = global_position
 
     for stream, last_read in positions.items():
         origin = last_read["metadata"]["domain"]["origin_stream"]
@@ -39,15 +56,41 @@ def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
         if origin != "$all" and source.event_store.category(origin) != origin:
             raise RuntimeError(f"{stream} reads the single stream {origin}")
         stored = last_read["data"]["position"]
-        if stored < last_message.get(origin, 0):
+        last = last_message.get((origin, SOURCE_STREAMS.get(stream)), 0)
+        if stored < last:
             raise RuntimeError(
                 f"{stream} stopped at global position {stored}, before the "
-                f"last message in {origin} at {last_message[origin]}"
+                f"last message in {origin} at {last}"
             )
     return positions
 
 
 # --8<-- [end:check]
+
+
+# --8<-- [start:check_failures]
+def check_failed_messages(source: Domain) -> None:
+    """Check that every failed message has been resolved or purged.
+
+    Raises:
+        RuntimeError: The last record of a failed message is neither
+            ``Resolved`` nor ``Purged``.
+    """
+    # The last record of a failed message holds its status.
+    statuses: dict[tuple[str, int], str] = {}
+    for message in source.event_store.read_all("$all"):
+        headers = message.metadata.headers
+        if headers.stream.startswith("failed-"):
+            statuses[headers.stream, message.data["position"]] = headers.type
+
+    for (stream, position), status in statuses.items():
+        if status not in ("Resolved", "Purged"):
+            raise RuntimeError(
+                f"{stream} holds a failed message at global position {position}"
+            )
+
+
+# --8<-- [end:check_failures]
 
 
 # --8<-- [start:copy]
@@ -105,8 +148,29 @@ def move_event_store(source: Domain, target: Domain) -> int:
     # stamps each row with the target's clock.
     with target.domain_context():
         positions = read_positions(source)
+        check_failed_messages(source)
         copy_messages(source, target)
         return move_subscriptions_to_the_end(target, positions)
 
 
 # --8<-- [end:run]
+
+
+# --8<-- [start:move_my_app]
+def move_my_app(old_store: dict[str, str], new_store: dict[str, str]) -> int:
+    """Move the events between two stores, each given as an ``event_store`` table."""
+    source = Domain(name="MyApp", config={"event_store": old_store})
+    target = Domain(name="MyApp", config={"event_store": new_store})
+    source.init(traverse=False)
+    target.init(traverse=False)
+    return move_event_store(source, target)
+
+
+def move_sqlite_to_message_db(sqlite_uri: str, message_db_uri: str) -> int:
+    return move_my_app(
+        {"provider": "sql", "database_uri": sqlite_uri},
+        {"provider": "message_db", "database_uri": message_db_uri},
+    )
+
+
+# --8<-- [end:move_my_app]

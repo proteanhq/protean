@@ -190,6 +190,7 @@ the cache client.
     **Related guides:**
 
     - [Projectors](./projectors.md): How to define and configure projectors that maintain projections.
+    - [Rebuild a Projection](./rebuild-projections.md): How to rebuild a projection in place or without downtime.
     - [Query Handlers](./query-handlers.md): How to dispatch structured read intents via `domain.dispatch()`.
     - [Monitor the System](../../guides/server/monitoring.md#monitoring-projection-staleness): Check projection staleness, lag, and row counts.
 

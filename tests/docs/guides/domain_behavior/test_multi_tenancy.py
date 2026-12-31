@@ -23,7 +23,7 @@ def other(tenant):
 
 @pytest.fixture
 def example():
-    module = load_example("patterns/multi-tenancy/001/domain.py")
+    module = load_example("guides/domain-behavior/multi-tenancy/001/domain.py")
     with module.domain.domain_context():
         yield module
 
@@ -173,6 +173,18 @@ def test_handler_without_tenant_in_extensions_reserves_nothing(example, stock):
         assert stock.find_by(product_id="sku-1", tenant_id=tenant).reserved == 0
 
 
+@pytest.mark.parametrize("tenant", [*TENANTS, None])
+def test_the_message_in_context_holds_the_events_tenant(example, tenant):
+    with example.domain.domain_context(tenant_id=tenant):
+        order = example.Order(tenant_id="acme", customer_id="cust-1")
+        order.place()
+    message = Message.from_domain_object(order._events[0])
+
+    with example.domain.domain_context():
+        g.message_in_context = message
+        assert example.tenant_of_current_message() == tenant
+
+
 def test_page_tests_pass_under_pytest():
     # Run the tests the page shows the way a reader would: as a pytest module.
     result = subprocess.run(
@@ -180,7 +192,7 @@ def test_page_tests_pass_under_pytest():
             sys.executable,
             "-m",
             "pytest",
-            str(DOCS_SRC / "patterns/multi-tenancy/001/domain.py"),
+            str(DOCS_SRC / "guides/domain-behavior/multi-tenancy/001/domain.py"),
             "-p",
             "no:cacheprovider",
             "-p",
