@@ -24,6 +24,7 @@ from protean.fields.tempdata import (
     child_key,
     given_children,
     has_row,
+    only_loaded,
     put_back_loaded,
     stored_children,
     take_loaded,
@@ -1050,13 +1051,14 @@ def _stored_outside_field(entity: Any, field: HasMany | HasOne, child: Any) -> b
 def _refuse_partial_replacement(repo: Repository, item: Any) -> None:
     """Refuse a new ``HasOne`` child while another ``HasOne`` holds the stored child it replaces.
 
-    Every entity in the loaded tree under ``item`` is checked.
+    Every loaded entity under ``item`` is checked, except the ones that
+    ``_drop_loaded_children`` takes out.
 
     Raises:
         ValidationError: Two ``HasOne`` fields of one entity hold a new object and a
             stored child of the same class and identity.
     """
-    for entity in _loaded_tree(item):
+    for entity in _tree_to_save(item):
         for name, field in association_fields(entity).items():
             new = entity.state_.fields_cache.get(name)
             if not isinstance(field, HasOne) or not _is_new(new):
@@ -1070,14 +1072,28 @@ def _refuse_partial_replacement(repo: Repository, item: Any) -> None:
                     )
 
 
-def _loaded_tree(entity: Any) -> Iterator[Any]:
-    """Yield ``entity`` and each entity under it that is loaded."""
+def _tree_to_save(entity: Any, *, replaces: bool = False) -> Iterator[Any]:
+    """Yield ``entity`` and each loaded entity under it that ``_take_loaded_children`` leaves in place.
+
+    ``replaces`` has the same meaning as in ``_take_loaded_children``.
+    """
     yield entity
-    for name in association_fields(entity):
-        held = entity.state_.fields_cache.get(name)
-        for child in held if isinstance(held, list) else [held]:
-            if child is not None:
-                yield from _loaded_tree(child)
+    for name, field in association_fields(entity).items():
+        dropped = only_loaded(entity, name).values() if replaces else ()
+        dropped_ids = {id(child) for child in dropped}
+        for child in _loaded_children(entity, name):
+            if id(child) not in dropped_ids:
+                yield from _tree_to_save(
+                    child, replaces=_in_replacement(field, child, replaces)
+                )
+
+
+def _in_replacement(field: Any, child: Any, replaces: bool) -> bool:
+    """Return whether ``child`` of ``field`` is a new ``HasOne`` child, or a new entity under one.
+
+    ``replaces`` is the answer for the parent of ``child``.
+    """
+    return _is_new(child) and (replaces or isinstance(field, HasOne))
 
 
 def _holds_stored(
@@ -1166,9 +1182,7 @@ def _take_loaded_children(
         for child in held if isinstance(held, list) else [held]:
             if child is not None:
                 yield from _take_loaded_children(
-                    child,
-                    replaces=child.state_.is_new
-                    and (replaces or isinstance(field, HasOne)),
+                    child, replaces=_in_replacement(field, child, replaces)
                 )
 
 

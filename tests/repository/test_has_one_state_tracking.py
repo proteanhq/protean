@@ -1131,6 +1131,42 @@ class TestNewObjectInTwoFieldsOfAnEnclosedEntity:
         assert getattr(office, other) is None
         assert _stored(Clerk) == ["n2"]
 
+    @pytest.mark.parametrize("assigned, other", [("main", "spare"), ("spare", "main")])
+    def test_loaded_child_that_the_save_drops_is_not_checked(self, assigned, other):
+        key = Key(name="k")
+        company = Company(office=Office(first=Clerk(main=key, spare=key)))
+        repo = current_domain.repository_for(Company)
+        repo.add(company)
+        company = repo.get(company.id)
+        company.office = Office(id=company.office.id, name="o2")
+        # The read loads the clerk of the stored office, which the save deletes.
+        setattr(company.office.first, assigned, Key(id=key.id, name="k2"))
+        repo.add(company)
+
+        office = repo.get(company.id).office
+        assert (office.name, office.first) == ("o2", None)
+        assert (_stored(Clerk), _stored(Key)) == ([], [])
+
+    @pytest.mark.parametrize("assigned, other", [("main", "spare"), ("spare", "main")])
+    def test_save_refuses_it_in_a_stored_child_given_to_a_new_parent(
+        self, assigned, other
+    ):
+        key = Key(name="k")
+        company = Company(office=Office(first=Clerk(main=key, spare=key)))
+        repo = current_domain.repository_for(Company)
+        repo.add(company)
+        company = repo.get(company.id)
+        clerk = company.office.first
+        company.office = Office(id=company.office.id, name="o2")
+        company.office.first = clerk
+        setattr(clerk, assigned, Key(id=key.id, name="k2"))
+
+        with pytest.raises(ValidationError) as error:
+            repo.add(company)
+        [message] = error.value.messages[assigned]
+        assert f"`{other}`" in message
+        assert (_stored(Office), _stored(Key)) == (["o"], ["k"])
+
     @pytest.mark.parametrize(
         "assigned, other", [("first", "second"), ("second", "first")]
     )
