@@ -3,9 +3,11 @@
 import pytest
 
 import protean
-from protean import Aggregate, Domain, Entity
+from protean import Aggregate, Domain, Entity, Event
 from protean.exceptions import NotSupportedError
+from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import DomainObjects
+from protean.utils.container import OptionsMixin
 from protean.utils.reflection import declared_fields, id_field
 from tests.support.user_named_elements import Entity as UserEntity
 from tests.support.user_named_elements import Event as UserEvent
@@ -91,6 +93,30 @@ def test_register_refuses_a_plain_class_with_an_element_type(domain):
         domain.register(Customer)
 
     assert "meta_" not in vars(Customer)
+    assert not domain.registry.aggregates
+
+
+def test_register_refuses_an_element_type_of_another_kind(domain):
+    class OrderPlaced(Event, part_of=Order):
+        element_type = DomainObjects.COMMAND
+
+    with pytest.raises(
+        NotSupportedError, match="needs the base class `Command`"
+    ) as exc:
+        domain.register(OrderPlaced)
+
+    assert exc.value.code == DiagnosticCode.UNSUPPORTED_ELEMENT_CLASS
+    assert not domain.registry.commands
+    assert not domain.registry.events
+
+
+def test_register_refuses_a_class_directly_on_the_options_mixin(domain):
+    class Customer(OptionsMixin):
+        element_type = DomainObjects.AGGREGATE
+
+    with pytest.raises(NotSupportedError, match="needs the base class `Aggregate`"):
+        domain.register(Customer)
+
     assert not domain.registry.aggregates
 
 

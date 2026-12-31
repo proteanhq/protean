@@ -222,9 +222,9 @@ class TypeManager:
 
         for element_type in [DomainObjects.EVENT, DomainObjects.COMMAND]:
             for record in registry._elements[element_type.value].values():
-                # A fact event stays in the registry after its aggregate is
-                # registered again with ``fact_events=False``, and ``init()``
-                # still gives it its type string.
+                # A fact event stays in the registry after a class of the same
+                # name with ``fact_events=False`` replaces its aggregate, and
+                # ``init()`` still gives it its type string.
                 add(record.cls.__name__, _owner(record.cls))
 
         for record in registry._elements[DomainObjects.AGGREGATE.value].values():
@@ -238,7 +238,8 @@ class TypeManager:
 
     def _has_fact_events(self, aggregate_cls: type[Aggregate]) -> bool:
         # ``close()`` gives the class back its options before registration, so
-        # an option passed to ``register()`` is read from the saved holding.
+        # an option the framework registered it with is read from the saved
+        # holding.
         holding = self._domain._held.get(aggregate_cls)
         if holding is not None and "fact_events" in holding.opts:
             return bool(holding.opts["fact_events"])

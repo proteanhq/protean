@@ -31,7 +31,12 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
-from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    NotSupportedError,
+)
+from protean.ir.diagnostics import DiagnosticCode
 from protean.utils.container import Options, OptionsMixin
 from protean.utils.globals import current_domain
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
@@ -900,6 +905,15 @@ def _derive_element_class[T](
     base_cls: type[OptionsMixin],
     **opts: Any,
 ) -> type[T]:
+    # A class body can set ``element_type`` to the type of another kind.
+    if not issubclass(element_cls, base_cls):
+        raise NotSupportedError(
+            f"Element `{element_cls.__name__}` is not a valid element class: "
+            f"its `element_type` needs the base class `{base_cls.__name__}`",
+            code=DiagnosticCode.UNSUPPORTED_ELEMENT_CLASS,
+            location="Domain._register_element",
+        )
+
     # Extract and normalize the universal `deprecated` option before
     # checking against element-specific known options.
     raw_deprecated = opts.pop("deprecated", None)
