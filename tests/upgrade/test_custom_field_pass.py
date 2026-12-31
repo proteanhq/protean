@@ -726,6 +726,38 @@ def build():
         assert result.has(NAMED)
         assert set(result.listed("at = ")) == {"SERIALIZER_FORM_CHANGED"}
 
+    @pytest.mark.parametrize(
+        "declared",
+        ["dump = lambda color: color.hex", "def dump(color):\n    return color.hex"],
+    )
+    @pytest.mark.parametrize(
+        "bound",
+        [
+            "if True:\n    def dump(color) -> str:\n        return color.hex",
+            "try:\n    dump = dump_color\nfinally:\n    pass",
+        ],
+    )
+    def test_a_name_that_a_block_of_a_class_in_a_function_binds_gives_no_finding(
+        self, tmp_path, declared, bound
+    ):
+        around = f"""{declared}
+
+def build():
+    @d.aggregate
+    class Built:
+{indent(bound, " " * 8)}
+
+        at = Custom(Color, {PARSE}, serializers=[PlainSerializer(dump)])
+
+build()
+"""
+
+        result = _case(tmp_path, "field.py", module=around)
+
+        assert result.has(NAMED)
+        assert set(result.listed("at = ")) == {"SERIALIZER_FORM_CHANGED"}
+        assert "has no return annotation" not in _run(result.path).stderr
+
     def test_a_named_lambda_with_two_arguments_is_still_rewritten(self, tmp_path):
         result = _named(tmp_path, "dump = lambda color, info: color.hex")
 

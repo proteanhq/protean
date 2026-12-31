@@ -2011,8 +2011,10 @@ class _CustomStatement(_Statement):
         an ``async def``.
         """
         assert self.site.cls is not None
-        if not self.type.needs_functions or shadows(
-            self.module, self.site.cls, serializer.id
+        if (
+            not self.type.needs_functions
+            or shadows(self.module, self.site.cls, serializer.id)
+            or self.module.scope.class_around_binds(serializer.id, self.site.statement)
         ):
             return None
         assigned = self.defaults.assigned.get(serializer.id)
