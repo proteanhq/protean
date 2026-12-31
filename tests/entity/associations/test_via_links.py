@@ -1,11 +1,21 @@
 """A child that names its foreign key with ``via`` stores one identifier per association (#2863)."""
 
 import datetime
+from collections import Counter
 from contextlib import nullcontext
+from itertools import permutations
 
 import pytest
 
-from protean import Aggregate, DatabaseModel, Entity, Event, UnitOfWork, invariant
+from protean import (
+    Aggregate,
+    DatabaseModel,
+    Entity,
+    Event,
+    Repository,
+    UnitOfWork,
+    invariant,
+)
 from protean.core.aggregate import apply, atomic_change
 from protean.exceptions import (
     IncorrectUsageError,
@@ -2284,3 +2294,251 @@ class TestRemovalFromOneOfTwoFields:
 
         assert _titles(loaded.shown) == ["edited"]
         assert _titles(loaded.stored) == ["edited"]
+
+
+class Billboard(Aggregate):
+    # An annotated field refuses a child that another field holds, so these fields
+    # use ``HasMany`` and ``HasOne``.
+    notices = HasMany("Notice")
+    notice_of_the_day = HasOne("Notice", via="daily_for")
+
+
+class Notice(Entity, part_of=Billboard):
+    title: str | None = None
+    daily_for: str | None = None
+
+
+class Festival(Aggregate):
+    name: str | None = None
+    # The ``HasOne`` comes before the lists on purpose.
+    headliner = HasOne("Act", via="headlines")
+    acts = HasMany("Act")
+    encores = HasMany("Act", via="encore_for")
+
+
+class Act(Entity, part_of=Festival):
+    name: str | None = None
+    headlines: str | None = None
+    encore_for: str | None = None
+    members = HasMany("Member")
+
+
+class Member(Entity, part_of=Act):
+    name: str | None = None
+
+
+def _by_append(parent, name, child):
+    getattr(parent, name).append(child)
+
+
+def _by_extend(parent, name, child):
+    getattr(parent, name).extend([child])
+
+
+def _by_assignment(parent, name, child):
+    setattr(parent, name, [child])
+
+
+def _held(parent, name):
+    """Return the children that ``name`` holds as a list, for either kind of field."""
+    value = getattr(parent, name)
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def _put(parent, name, child):
+    if name == "headliner":
+        parent.headliner = child
+    else:
+        getattr(parent, name).append(child)
+
+
+def _rows(test_domain, element):
+    return test_domain.repository_for(element)._dao.query.all().items
+
+
+@pytest.fixture
+def writes(monkeypatch):
+    """Count the writes of each child, by the child's title or name."""
+    counts = Counter()
+    persist_child = Repository._persist_child
+
+    def record(repo, child_cls, item):
+        counts[getattr(item, "title", None) or item.name] += 1
+        persist_child(repo, child_cls, item)
+
+    monkeypatch.setattr(Repository, "_persist_child", record)
+    return counts
+
+
+BOTH_ORDERS = pytest.mark.parametrize(
+    ("first", "second"),
+    [("posts_default", "posts_custom"), ("posts_custom", "posts_default")],
+)
+
+
+class TestSaveOfAChildInTwoFields:
+    """A child that two fields of its parent hold has one row, written once (#3170)."""
+
+    def _assert_in_both(self, test_domain, loaded):
+        for name in ("posts_default", "posts_custom"):
+            [post] = getattr(loaded, name)
+            assert post.title == "p"
+            assert post.author_id == post.author_uuid == loaded.id
+        assert len(_rows(test_domain, BlogPost)) == 1
+
+    @BOTH_ORDERS
+    def test_a_new_child_is_inserted_once(self, test_domain, writes, first, second):
+        author = Author(name="a")
+        post = BlogPost(title="p")
+        getattr(author, first).append(post)
+        getattr(author, second).append(post)
+
+        loaded = _stored(test_domain, author)
+
+        self._assert_in_both(test_domain, loaded)
+        assert writes == {"p": 1}
+
+    @BOTH_ORDERS
+    @pytest.mark.parametrize("put", [_by_append, _by_extend, _by_assignment])
+    def test_a_stored_child_is_updated_once(
+        self, test_domain, writes, put, first, second
+    ):
+        author = _stored(
+            test_domain, Author(name="a", **{first: [BlogPost(title="p")]})
+        )
+        version = author._version
+        writes.clear()
+
+        put(author, second, getattr(author, first)[0])
+        loaded = _stored(test_domain, author)
+
+        self._assert_in_both(test_domain, loaded)
+        assert writes == {"p": 1}
+        assert loaded._version == version + 1
+
+    def test_a_later_save_writes_nothing(self, test_domain, writes):
+        author = Author(name="a", posts_default=[BlogPost(title="p")])
+        author.posts_custom.append(author.posts_default[0])
+        _stored(test_domain, author)
+        writes.clear()
+
+        loaded = _stored(test_domain, author)
+
+        self._assert_in_both(test_domain, loaded)
+        assert writes == {}
+
+    def test_a_child_in_a_list_and_a_has_one_is_inserted_once(
+        self, test_domain, writes
+    ):
+        test_domain.register(Billboard)
+        test_domain.register(Notice)
+        test_domain.init(traverse=False)
+        billboard = Billboard(notices=[Notice(title="p")])
+        billboard.notice_of_the_day = billboard.notices[0]
+
+        loaded = _stored(test_domain, billboard)
+
+        assert _titles(loaded.notices) == ["p"]
+        assert loaded.notice_of_the_day.title == "p"
+        assert len(_rows(test_domain, Notice)) == 1
+        assert writes == {"p": 1}
+
+    @pytest.mark.parametrize("stored", [False, True], ids=["new", "stored"])
+    @pytest.mark.parametrize(
+        ("first", "second"), list(permutations(["headliner", "acts", "encores"], 2))
+    )
+    def test_every_pair_of_fields_writes_the_child_and_its_own_child_once(
+        self, test_domain, writes, first, second, stored
+    ):
+        for element in (Festival, Act, Member):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+        festival = Festival(name="f")
+        _put(festival, first, Act(name="act", members=[Member(name="member")]))
+        if stored:
+            festival = _stored(test_domain, festival)
+            writes.clear()
+
+        _put(festival, second, _held(festival, first)[0])
+        loaded = _stored(test_domain, festival)
+
+        for name in ("headliner", "acts", "encores"):
+            expected = ["act"] if name in (first, second) else []
+            assert [act.name for act in _held(loaded, name)] == expected
+        assert [m.name for m in _held(loaded, second)[0].members] == ["member"]
+        assert len(_rows(test_domain, Act)) == 1
+        assert len(_rows(test_domain, Member)) == 1
+        assert writes == ({"act": 1} if stored else {"act": 1, "member": 1})
+
+    @BOTH_ORDERS
+    def test_an_edit_made_with_the_add_is_stored(self, test_domain, first, second):
+        author = _stored(
+            test_domain, Author(name="a", **{first: [BlogPost(title="old")]})
+        )
+        post = getattr(author, first)[0]
+
+        getattr(author, second).append(post)
+        post.title = "p"
+
+        self._assert_in_both(test_domain, _stored(test_domain, author))
+
+    @BOTH_ORDERS
+    def test_a_child_then_removed_from_the_first_field_loads_in_the_second_only(
+        self, test_domain, first, second
+    ):
+        author = _stored(
+            test_domain, Author(name="a", **{first: [BlogPost(title="p")]})
+        )
+        post = getattr(author, first)[0]
+
+        getattr(author, second).append(post)
+        getattr(author, first).remove(post)
+        loaded = _stored(test_domain, author)
+
+        assert getattr(loaded, first) == []
+        assert _titles(getattr(loaded, second)) == ["p"]
+        assert len(_rows(test_domain, BlogPost)) == 1
+
+    @BOTH_ORDERS
+    def test_another_object_with_the_identity_of_a_held_child_is_refused(
+        self, test_domain, first, second
+    ):
+        author = _stored(
+            test_domain, Author(name="a", **{first: [BlogPost(title="p")]})
+        )
+        copy = BlogPost(id=getattr(author, first)[0].id, title="other")
+        getattr(author, second).append(copy)
+
+        with pytest.raises(ValidationError, match="is already present"):
+            test_domain.repository_for(Author).add(author)
+
+        assert _titles(_rows(test_domain, BlogPost)) == ["p"]
+
+    @pytest.mark.parametrize("stored", [False, True], ids=["new", "stored"])
+    def test_a_retry_after_a_failed_save_writes_the_child_once(
+        self, test_domain, monkeypatch, stored
+    ):
+        author = Author(name="a", posts_default=[BlogPost(title="p")])
+        if stored:
+            author = _stored(test_domain, author)
+        author.posts_custom.append(author.posts_default[0])
+        author.posts_custom.append(BlogPost(title="last"))
+        persist_child = Repository._persist_child
+
+        def fail_on_last(repo, child_cls, item):
+            if item.title == "last":
+                raise RuntimeError("save failed")
+            persist_child(repo, child_cls, item)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Repository, "_persist_child", fail_on_last)
+            with pytest.raises(RuntimeError, match="save failed"):
+                test_domain.repository_for(Author).add(author)
+
+        loaded = _stored(test_domain, author)
+
+        assert _titles(loaded.posts_default) == ["p"]
+        assert sorted(_titles(loaded.posts_custom)) == ["last", "p"]
+        assert len(_rows(test_domain, BlogPost)) == 2

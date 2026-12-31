@@ -348,7 +348,8 @@ class Repository(Element, OptionsMixin):
         ``rows`` collects the key of each row this save deletes, so a row
         reached twice is deleted once. A child that moved from one field of
         ``entity`` to another keeps its row. So does a child that moved to
-        another entity of the aggregate and back.
+        another entity of the aggregate and back. A child that two fields of
+        ``entity`` hold is inserted once.
 
         The association temp caches of ``entity`` are cleared after its DAO
         operations succeed. A child added to a ``HasMany`` field leaves its cache
@@ -373,18 +374,22 @@ class Repository(Element, OptionsMixin):
         # A child that one field removed and another field holds keeps its
         # row, and the field that holds it now updates the row.
         rows.kept |= moved
+        placed = _stored_in_place(entity)
 
         for field_name, field in association_fields(entity).items():
             if isinstance(field, HasMany):
-                _sync_has_many(self, entity, field_name, field, rows, moved)
+                _sync_has_many(self, entity, field_name, field, rows, moved, placed)
                 cache_clears.append((entity, field_name))
                 _sync_grandchildren(self, entity, field_name, field, rows)
             else:
                 # ``HasOne`` and ``HasMany`` are the only association fields.
                 assert isinstance(field, HasOne)
-                if _sync_has_one(self, entity, field_name, field, rows):
+                if _sync_has_one(self, entity, field_name, field, rows, placed):
                     cache_clears.append((entity, field_name))
                 _sync_grandchildren(self, entity, field_name, field, rows)
+            # A ``HasOne`` tracker still says "ADDED" here, so the trackers do not
+            # tell the next field which rows this one wrote.
+            placed |= _object_keys(field, _loaded_children(entity, field_name))
 
         _clear_caches(self._provider.name, cache_clears)
 
@@ -592,10 +597,12 @@ def _sync_has_many(
     field: HasMany,
     rows: _SavedRows,
     moved: set[tuple[type[Any], Any]],
+    placed: set[tuple[type[Any], int]],
 ) -> None:
     """Write the removals, updates and additions of one ``HasMany``, in that order.
 
-    An added child in ``moved`` already has a row, so the write updates it. A held
+    An added child in ``moved`` already has a row, so the write updates it. An
+    added child in ``placed`` that has a row is updated when it changed. A held
     child whose row an earlier save deleted is inserted.
     """
     # Associations resolve ``to_cls`` to a class when the domain initializes.
@@ -622,7 +629,7 @@ def _sync_has_many(
 
     # The loop takes each child out of ``cache.added``, so it reads a copy.
     for key, item in list(cache.added.items()):
-        _write_added(repo, child_cls, item, rows, moved)
+        _write_added(repo, child_cls, item, rows, moved, placed)
         # A later write can fail on a provider that keeps this row. The next ``add``
         # would then insert the row again, and would not delete it when the caller
         # had removed ``item``.
@@ -666,12 +673,21 @@ def _write_added(
     item: Any,
     rows: _SavedRows,
     moved: set[tuple[type[Any], Any]],
+    placed: set[tuple[type[Any], int]],
 ) -> None:
-    """Update the row of an added ``item`` in ``moved``, and insert any other ``item``."""
+    """Write the row of an added ``item``.
+
+    An ``item`` in ``moved`` is updated. An ``item`` in ``placed`` that has a row is
+    updated when it changed, and is otherwise left as it is. Any other ``item`` is
+    inserted.
+    """
     key = (child_cls, _identity_of(item))
     if key in moved:
         if not item.state_.is_changed:
             item.state_.mark_changed()
+    elif _has_placed_row(child_cls, item, placed):
+        if not item.state_.is_changed:
+            return
     else:
         _mark_for_insert(repo, item)
         if key in rows.deleted:
@@ -733,14 +749,11 @@ def _kept_rows(entity: Any) -> set[tuple[type[Any], Any]]:
     kept: set[tuple[type[Any], Any]] = set()
     moved = _moved_children(entity) if entity._temp_cache else set()
     for field_name, field in association_fields(entity).items():
-        held = entity.state_.fields_cache.get(field_name)
         stored = stored_children(entity, field_name)
         # ``HasOne`` and ``HasMany`` are the only association fields.
         assert isinstance(field, (HasMany, HasOne))
         child_cls = cast("type[Any]", field.to_cls)
-        for child in held if isinstance(held, list) else [held]:
-            if child is None:
-                continue
+        for child in _loaded_children(entity, field_name):
             key = (child_cls, _identity_of(child))
             if stored.get(child_key(child)) is child:
                 kept.add(key)
@@ -750,6 +763,43 @@ def _kept_rows(entity: Any) -> set[tuple[type[Any], Any]]:
                 continue
             kept |= _kept_rows(child)
     return kept
+
+
+def _loaded_children(entity: Any, field_name: str) -> list[Any]:
+    """Return the children that one field of ``entity`` holds, without loading the field."""
+    held = entity.state_.fields_cache.get(field_name)
+    children = held if isinstance(held, list) else [held]
+    return [child for child in children if child is not None]
+
+
+def _stored_in_place(entity: Any) -> set[tuple[type[Any], int]]:
+    """Return the ``(class, id())`` of each child that is stored under the field of ``entity`` that holds it."""
+    placed: set[tuple[type[Any], int]] = set()
+    for field_name, field in association_fields(entity).items():
+        stored = stored_children(entity, field_name)
+        placed |= _object_keys(
+            field,
+            [
+                child
+                for child in _loaded_children(entity, field_name)
+                if stored.get(child_key(child)) is child
+            ],
+        )
+    return placed
+
+
+def _object_keys(field: Any, children: list[Any]) -> set[tuple[type[Any], int]]:
+    """Return the ``(class, id())`` of each child in ``children``, which ``field`` holds."""
+    # Another object with the same identity can hold other values, so the identity
+    # does not show that this object was written.
+    return {(field.to_cls, id(child)) for child in children}
+
+
+def _has_placed_row(
+    child_cls: type[Any], item: Any, placed: set[tuple[type[Any], int]]
+) -> bool:
+    """Return whether ``item`` is in ``placed`` and has a row."""
+    return (child_cls, id(item)) in placed and has_row(item)
 
 
 def _identity_of(entity: Any) -> Any:
@@ -793,6 +843,7 @@ def _sync_has_one(
     field_name: str,
     field: HasOne,
     rows: _SavedRows,
+    placed: set[tuple[type[Any], int]],
 ) -> bool:
     """Write the change of one ``HasOne``, and return whether its cache needs clearing.
 
@@ -826,7 +877,7 @@ def _sync_has_one(
             repo._persist_child(child_cls, item)
         return False
 
-    _sync_has_one_change(repo, child_cls, item, cache.change, replaced, rows)
+    _sync_has_one_change(repo, child_cls, item, cache.change, replaced, rows, placed)
     return True
 
 
@@ -837,13 +888,16 @@ def _sync_has_one_change(
     change: str,
     replaced: Any,
     rows: _SavedRows,
+    placed: set[tuple[type[Any], int]],
 ) -> None:
     """Write the ``change`` a ``HasOne`` recorded: an add, an update or a delete.
 
-    ``replaced`` is the stored child to delete, or ``None``.
+    ``replaced`` is the stored child to delete, or ``None``. An added ``item`` in
+    ``placed`` that has a row is written only when it changed.
     """
     if change == "ADDED":
-        repo._persist_child(child_cls, item)
+        if item.state_.is_changed or not _has_placed_row(child_cls, item, placed):
+            repo._persist_child(child_cls, item)
     elif change == "UPDATED":
         if replaced is not None:
             _replace_child(repo, child_cls, item, replaced, rows)
