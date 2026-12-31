@@ -15,6 +15,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
     ObjectNotFoundError,
+    ValidationError,
 )
 from protean.fields import HasMany, HasOne
 from protean.fields.tempdata import (
@@ -237,7 +238,9 @@ class Repository(Element, OptionsMixin):
                 assignment or a change to a child list runs. No row is written.
             ValidationError: A new object in a ``HasOne`` field has the identity of
                 the stored child, and an invariant fails without the stored
-                entities that the save deletes. No row is written.
+                entities that the save deletes. Also raised when another ``HasOne``
+                field of the same entity still holds that stored child. No row is
+                written.
             TransactionError: The active Unit of Work started in another
                 domain, or no Unit of Work is active and another domain's
                 context is. No row is written.
@@ -275,9 +278,10 @@ class Repository(Element, OptionsMixin):
             own_current_uow.start()
 
         try:
-            # This can raise on a failed invariant, so it runs before any row is
-            # written.
+            # Both calls can raise, so they run before any row is written. The
+            # first one changes nothing, so its error leaves nothing to put back.
             if has_association_fields(item):
+                _refuse_partial_replacement(item)
                 _drop_loaded_children(self, item)
 
             # The root save clears the flags that ``changed`` is computed from.
@@ -817,7 +821,13 @@ def _identity_of(entity: Any) -> Any:
 
 
 def _moved_children(entity: Any) -> set[tuple[type[Any], Any]]:
-    """Return the ``(class, identity)`` of each child that one field of ``entity`` removed and another field holds."""
+    """Return the ``(class, identity)`` of each child that one field of ``entity`` removed and another field holds.
+
+    A new object in a ``HasOne`` field replaces the stored child of its identity that
+    another ``HasOne`` field removed, so that child is left out.
+    """
+    new: set[tuple[type[Any], Any]] = set()
+    replaceable: set[tuple[type[Any], Any]] = set()
     held: dict[tuple[type[Any], Any], str] = {}
     removed: dict[tuple[type[Any], Any], str] = {}
     for field_name, field in association_fields(entity).items():
@@ -828,7 +838,15 @@ def _moved_children(entity: Any) -> set[tuple[type[Any], Any]]:
         current, gone = _held_and_removed(entity, field_name, field)
         held.update(dict.fromkeys(_keys(child_cls, current), field_name))
         removed.update(dict.fromkeys(_keys(child_cls, gone), field_name))
-    return {key for key, name in removed.items() if held.get(key, name) != name}
+        if isinstance(field, HasOne):
+            new.update(_keys(child_cls, [c for c in current if _is_new(c)]))
+            replaceable.update(_keys(child_cls, gone))
+    moved = {key for key, name in removed.items() if held.get(key, name) != name}
+    return moved - (new & replaceable)
+
+
+def _is_new(child: Any) -> bool:
+    return child is not None and child.state_.is_new
 
 
 def _held_and_removed(
@@ -870,6 +888,9 @@ def _sync_has_one(
         replaced = None
 
     item = getattr(entity, field_name)
+    if cache.change == "ADDED" and _is_new(item):
+        replaced = _removed_by_another_has_one(entity, field_name, item)
+
     if item is not None and item.state_.is_destroyed:
         # ``item`` can hold a stored entity of the child it replaces. Marking ``item``
         # first would mark that entity deleted while it still has its row.
@@ -891,6 +912,29 @@ def _sync_has_one(
     return True
 
 
+def _removed_by_another_has_one(entity: Any, field_name: str, item: Any) -> Any:
+    """Return the stored child with the identity of ``item`` that another ``HasOne`` of ``entity`` removed, or ``None``."""
+    for name, field in _has_one_beside(entity, field_name):
+        cache = entity._temp_cache.get(name)
+        child = cache.old_value if cache is not None else None
+        if (
+            child is not None
+            and _identity_of(child) == _identity_of(item)
+            and not _stored_outside_field(entity, field, child)
+        ):
+            return child
+    return None
+
+
+def _has_one_beside(entity: Any, field_name: str) -> Iterator[tuple[str, HasOne]]:
+    """Yield ``(name, field)`` for each other ``HasOne`` of ``entity`` with the target class of ``field_name``."""
+    fields = association_fields(entity)
+    target = cast("HasOne", fields[field_name]).to_cls
+    for name, field in fields.items():
+        if name != field_name and isinstance(field, HasOne) and field.to_cls is target:
+            yield name, field
+
+
 def _sync_has_one_change(
     repo: Repository,
     child_cls: type[Any],
@@ -905,19 +949,17 @@ def _sync_has_one_change(
     ``replaced`` is the stored child to delete, or ``None``. An ``item`` that an
     earlier field wrote is not written again.
     """
-    if change == "ADDED":
-        _persist_unless_written(repo, child_cls, item, held)
-    elif change == "UPDATED":
+    if change == "DELETED":
         if replaced is not None:
-            _replace_child(repo, child_cls, item, replaced, rows, held)
-        elif not held.is_written(child_cls, item):
-            # A prior save can clear the entity's ``is_changed`` flag after
-            # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
-            if not item.state_.is_changed:
-                item.state_.mark_changed()
-            repo._persist_child(child_cls, item)
-    elif replaced is not None:  # "DELETED"
-        _remove_with_descendants(repo, child_cls, replaced, rows)
+            _remove_with_descendants(repo, child_cls, replaced, rows)
+    elif replaced is not None:
+        _replace_child(repo, child_cls, item, replaced, rows, held)
+    elif not held.is_written(child_cls, item):
+        # A prior save can clear the entity's ``is_changed`` flag after
+        # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
+        if change == "UPDATED" and not item.state_.is_changed:
+            item.state_.mark_changed()
+        repo._persist_child(child_cls, item)
 
 
 def _persist_unless_written(
@@ -973,6 +1015,63 @@ def _stored_outside_field(entity: Any, field: HasMany | HasOne, child: Any) -> b
     own = _identity_of(entity)
     # The link can hold the text form of the parent's identity.
     return str(getattr(child, field._linked_attribute(type(entity)), own)) != str(own)
+
+
+def _refuse_partial_replacement(item: Any) -> None:
+    """Refuse a new ``HasOne`` child while another ``HasOne`` holds the stored child it replaces.
+
+    Every entity in the loaded tree under ``item`` is checked.
+
+    Raises:
+        ValidationError: Two ``HasOne`` fields of one entity hold a new object and a
+            stored child of the same class and identity.
+    """
+    for entity in _loaded_tree(item):
+        for name, field in association_fields(entity).items():
+            new = entity.state_.fields_cache.get(name)
+            if not isinstance(field, HasOne) or not _is_new(new):
+                continue
+            for other_name, _ in _has_one_beside(entity, name):
+                if _holds_stored(entity, other_name, new):
+                    raise _partial_replacement_error(entity, name, other_name, new)
+
+
+def _loaded_tree(entity: Any) -> Iterator[Any]:
+    """Yield ``entity`` and each entity under it that is loaded."""
+    yield entity
+    for name in association_fields(entity):
+        held = entity.state_.fields_cache.get(name)
+        for child in held if isinstance(held, list) else [held]:
+            if child is not None:
+                yield from _loaded_tree(child)
+
+
+def _holds_stored(entity: Any, field_name: str, new: Any) -> bool:
+    """Return whether a ``HasOne`` field of ``entity`` holds the stored child with the identity of ``new``."""
+    if entity.state_.is_new:
+        # A read could load the child of the stored entity that ``entity`` replaces,
+        # and the save deletes that child.
+        children = given_children(entity, field_name)
+    else:
+        children = [getattr(entity, field_name)]
+    return any(
+        child is not None
+        and has_row(child)
+        and _identity_of(child) == _identity_of(new)
+        for child in children
+    )
+
+
+def _partial_replacement_error(
+    entity: Any, field_name: str, other_name: str, new: Any
+) -> ValidationError:
+    child = type(new).__name__
+    message = (
+        f"`{field_name}` holds a new {child} with the identity of the stored {child} "
+        f"that `{other_name}` holds on {type(entity).__name__}. Assign the new {child} "
+        f"to both `{field_name}` and `{other_name}`, or set `{other_name}` to `None`."
+    )
+    return ValidationError({field_name: [message]})
 
 
 def _drop_loaded_children(repo: Repository, item: Any) -> None:

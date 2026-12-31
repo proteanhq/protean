@@ -186,6 +186,14 @@ carries the same identity, also when you set the field to `None` first. The save
 deletes the stored entity and the entities enclosed in it, and then stores the new
 object with the entities you gave it.
 
+Two fields declared with `HasOne(...)` can hold the same stored entity, such as the
+`head` and `deputy` of a `Department`. While `deputy` holds the stored entity, a new
+object with the same identity in `head` makes the save raise `ValidationError` and
+write nothing. Do one of these before you save:
+
+- Assign the new object to `deputy` too.
+- Set `deputy` to `None`.
+
 To keep an entity enclosed in the stored entity, such as a `Mark` in the `marks` list
 of a `Note`:
 
