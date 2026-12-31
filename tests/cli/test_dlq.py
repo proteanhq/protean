@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import click
 import pytest
 import rich
 from typer.testing import CliRunner
@@ -956,8 +957,11 @@ class TestEachDLQStreamIsReachedOnItsBroker:
 
         result = dlq(command, "--yes")
 
+        # Current Typer reports "Missing option '--subscription'". The lowest
+        # supported Typer runs the option callback instead, which reports
+        # "Invalid value for '--subscription'". Both name the option.
         assert result.exit_code == EXIT_USAGE
-        assert "Missing option" in result.output
+        assert "'--subscription'" in click.unstyle(result.output)
         assert len(_messages(broker, "dlqcli::order:dlq")) == 1
 
     def test_list_aborts_when_the_only_broker_has_no_dlqs(self, monkeypatch):
