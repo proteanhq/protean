@@ -906,16 +906,17 @@ class TestUnsafeRewrites:
         lines = before.decode().splitlines()
         by_line = {lines[number - 1].strip(): fix for number, fix in fixes.items()}
         decorated = by_line["@test_domain.aggregate(internal=True)"]
-        assert "Make Order subclass `Aggregate`, and pass `internal` in a" in decorated
+        assert "Make Order subclass `Aggregate`." in decorated
+        assert "Drop `internal`, because `register()` takes no options." in decorated
         both = by_line[
             "test_domain.register(Payment, internal=True, auto_generated=True)"
         ]
         assert "no keyword for `internal` and `auto_generated`" in both
-        assert "also removes `internal` and `auto_generated` from" in both
+        assert "Drop `internal` and `auto_generated`, because" in both
         assert "subclass" not in both
         unset = by_line["test_domain.register(Refund, internal=False)"]
         assert "Drop `internal=False`, which changes nothing." in unset
-        assert "The release that removes" not in unset
+        assert "takes no options" not in unset
         framework = by_line["test_domain.register(Invoice, framework=True)"]
         assert "no keyword for `framework`" in framework
         beside = by_line["@test_domain.aggregate"]

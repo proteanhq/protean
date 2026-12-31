@@ -368,14 +368,10 @@ def left_registration(form: Form) -> str:
         return f"{reason} Then run the command again."
     kept = " and ".join(f"`{k.arg}`" for k in arguments if k not in unset)
     if form.kind is not None:
-        reason += (
-            f" Make {name} subclass `{form.kind}`, and pass {kept} in a "
-            f"`register({name}, ...)` call."
-        )
+        reason += f" Make {name} subclass `{form.kind}`."
     return (
         f"{reason} Write each other option on the class statement of {name}. "
-        f"The release that removes the old forms also removes {kept} from "
-        "`register()`, so drop it before you move to that release."
+        f"Drop {kept}, because `register()` takes no options."
     )
 
 
