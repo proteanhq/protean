@@ -90,7 +90,7 @@ from protean.upgrade_rewrite.indexes import indexed
 from protean.upgrade_rewrite.model_text import quoted
 from protean.upgrade_rewrite.moved_names import FIELD
 from protean.upgrade_rewrite.project import Project
-from protean.upgrade_rewrite.scope import _walk_scope, dotted
+from protean.upgrade_rewrite.scope import FUNCTIONS, dotted
 from protean.upgrade_rewrite.source import Edit
 from protean.upgrade_rewrite.written_value_objects import (
     FUNCTION,
@@ -2049,10 +2049,29 @@ _FORMS: dict[str, type[_Statement]] = {
 
 
 def _is_generator(function: ast.Lambda | ast.FunctionDef) -> bool:
-    """Return whether ``function`` yields in its own body, outside the functions nested in it."""
-    return any(
-        isinstance(node, (ast.Yield, ast.YieldFrom)) for node in _walk_scope(function)
+    """Return whether ``function`` is a generator function.
+
+    A ``yield`` in the body of a nested function does not count. One in the defaults or
+    the decorators of that function, or in the source of a comprehension, does.
+    """
+    stack: list[ast.AST] = (
+        [function.body] if isinstance(function, ast.Lambda) else [*function.body]
     )
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.Yield, ast.YieldFrom)):
+            return True
+        if isinstance(node, ast.Lambda):
+            stack.append(node.args)
+        elif isinstance(node, FUNCTIONS):
+            stack.extend(
+                part
+                for part in ast.iter_child_nodes(node)
+                if not isinstance(part, ast.stmt)
+            )
+        else:
+            stack.extend(ast.iter_child_nodes(node))
+    return False
 
 
 def _call(site: FieldCall | ast.Call) -> ast.Call:
