@@ -42,6 +42,7 @@ from protean.adapters.database.sqlalchemy import (
 from protean.core.index import RENDERED_INDEX_DIALECTS
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import (
+    List,
     String,
     Text,
     ValueObjectList,
@@ -290,8 +291,8 @@ class Item(ValueObject):
     sku: str | None = field(max_length=20, default=None)
 
 
-class CartWithUniqueItems(Aggregate):
-    items = ValueObjectList(str, pickled=True, unique=True)
+class CartKeyedByItems(Aggregate, auto_add_id_field=False):
+    items = ValueObjectList(str, pickled=True, identifier=True)
 
 
 class Basket(Aggregate):
@@ -334,14 +335,14 @@ class TestKeyColumnGuards:
     def test_a_string_at_the_key_limit_is_accepted(self):
         assert table_for(AtLimit).c["slug"].type.length == 768
 
-    def test_a_unique_pickled_value_object_list_is_rejected(self):
+    def test_a_pickled_value_object_list_identifier_is_rejected(self):
         """A pickled ``ValueObjectList`` maps to ``PickleType``, which is a BLOB.
 
         ``ValueObjectList`` keeps a live ``pickled`` flag. Without this guard, a
-        unique constraint on the BLOB reaches ``create_all()`` and fails with
+        primary key on the BLOB reaches ``create_all()`` and fails with
         error 1170. The width guard has no declared ``Index`` to catch.
         """
-        exc = model_error(host_domain([Item, CartWithUniqueItems]), CartWithUniqueItems)
+        exc = model_error(host_domain([Item, CartKeyedByItems]), CartKeyedByItems)
 
         assert "items" in str(exc.value)
         assert "BLOB" in str(exc.value)
@@ -717,7 +718,7 @@ def json_holder(*indexes):
 
 
 class Tagged(Aggregate):
-    labels: list[Any] = field(unique=True, default_factory=list)
+    labels: List(identifier=True)
 
 
 def cart_indexed_on_items(pickled):
@@ -736,11 +737,11 @@ class TestJsonKeyColumns:
     """MySQL indexes a JSON column only through a generated column on a JSON path.
 
     Protean emits no such generated column. Without these guards,
-    ``create_all()`` fails with MySQL's error 3152 for a unique JSON field and
+    ``create_all()`` fails with MySQL's error 3152 for a JSON identifier and
     for an index over a JSON field.
     """
 
-    def test_a_unique_json_field_is_rejected(self):
+    def test_a_json_identifier_is_rejected(self):
         with pytest.raises(IncorrectUsageError) as exc:
             table_for(Tagged)
 

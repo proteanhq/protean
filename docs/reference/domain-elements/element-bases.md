@@ -335,7 +335,7 @@ Guide: [Aggregates](../../guides/domain-definition/aggregates.md) ·
 | `IncorrectUsageError` | An event-sourced aggregate raises or replays an event with no matching `@apply` handler. |
 | `IncorrectUsageError` | An event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier. |
 | `IncorrectUsageError` | An event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. `domain.init()` raises it. |
-| `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a field that can hold a dict, or names one as a key in `Index(..., unique=True)`. `domain.init()` raises it. See [`unique`](../fields/arguments.md#unique). |
+| `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a field that can hold a dict, a list or a set, or names one as a key in `Index(..., unique=True)`. `domain.init()` raises it. See [`unique`](../fields/arguments.md#unique). |
 | `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a value object field, and a field of the value object that is not `@computed` accepts `None`, holds another value object, a dict, a list or a set, or is annotated `str` with no `max_length` or with a class whose `serializer` returns `str`. `domain.init()` raises it. See [`unique`](../fields/arguments.md#unique). |
 
 ### `Entity` { #entity }

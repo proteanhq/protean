@@ -41,7 +41,7 @@ class Line(Entity, domain=d, part_of=Order):
 
 class Tag(Entity, domain=d, part_of=Order):
     name: str = field(identifier=True, max_length=9)
-    sizes: 'list["kinds.Size"]' = field(unique=True)
+    sizes: 'list["kinds.Size"]' = field()
     size: (kinds
         .Size) = field(unique=True)
 # fmt: on

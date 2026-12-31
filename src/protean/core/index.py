@@ -2,8 +2,8 @@
 
 The module also holds the length rule for key columns: a ``str`` field that is
 unique, an identifier or an index key needs a ``max_length``. It also holds
-the rules that refuse uniqueness over a dict field, and over a value object
-with a field that a unique constraint cannot cover.
+the rules that refuse uniqueness over a dict, list or set field, and over a
+value object with a field that a unique constraint cannot cover.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from protean.exceptions import IncorrectUsageError
+from protean.fields.basic import ValueObjectList
 from protean.fields.conversion import callable_name
 from protean.fields.embedded import (
     _ShadowField,
@@ -404,46 +405,44 @@ def refuse_unique_indexes_under_event_sourcing(
         )
 
 
-def refuse_unique_dicts(element_cls: type, *, event_sourced: bool) -> None:
-    """Raise when ``element_cls`` declares a dict field unique.
+def refuse_unique_collections(element_cls: type, *, event_sourced: bool) -> None:
+    """Raise when ``element_cls`` declares a dict, list or set field unique.
 
     ``event_sourced`` says whether an event-sourced cluster holds
     ``element_cls``. The event-sourcing checks refuse every unique index there,
     and every unique field except an identifier, so only a unique identifier
-    is checked.
+    is checked. An identifier counts as unique when it also sets
+    ``unique=True``.
 
     Call it after the element's string references are resolved, as
-    ``Domain.init()`` does. A dict in the ``include`` of a unique
+    ``Domain.init()`` does. A collection in the ``include`` of a unique
     :class:`Index` passes, because it is no part of the key. A malformed
     ``indexes`` option and an unknown name pass too, because
     :func:`validate_indexes` reports them.
 
     Raises:
-        IncorrectUsageError: A field that can hold a dict sets
+        IncorrectUsageError: A field that can hold a dict, a list or a set sets
             ``unique=True``, or an :class:`Index` with ``unique=True`` names in
-            ``fields`` one, or a nested value object that holds one. The
+            ``fields`` one, or a nested value object that holds a dict. The
             message names the element and the field.
     """
-    label = _element_label(element_cls)
     for name, field_obj in declared_fields(element_cls).items():
-        if not is_dict_field(field_obj) or not field_obj._declared_unique:
+        kind = _collection_kind(field_obj)
+        if kind is None or not field_obj._declared_unique:
             continue
         if event_sourced and not field_obj.identifier:
             continue
         raise IncorrectUsageError(
-            f"{label} declares the dict field `{name}` with `unique=True`. "
-            f"{_UNIQUE_DICT_REASON} {_unique_dict_advice(element_cls)}."
+            f"{_element_label(element_cls)} declares the {kind} field `{name}` "
+            f"with `unique=True`. {_unique_collection_advice(element_cls, kind)}"
         )
     if not event_sourced:
-        _refuse_unique_dict_indexes(element_cls)
+        _refuse_unique_collection_indexes(element_cls)
 
 
-def _refuse_unique_dict_indexes(element_cls: type) -> None:
-    """Raise when a key column of a unique :class:`Index` on ``element_cls`` holds a dict."""
-    indexes = getattr(getattr(element_cls, "meta_", None), "indexes", ()) or ()
-    if not isinstance(indexes, (list, tuple)):
-        return
-    unique_indexes = [i for i in indexes if isinstance(i, Index) and i.unique]
+def _refuse_unique_collection_indexes(element_cls: type) -> None:
+    """Raise when a key column of a unique :class:`Index` on ``element_cls`` holds a dict, a list or a set."""
+    unique_indexes = _unique_indexes(element_cls)
     if not unique_indexes:
         return
 
@@ -454,50 +453,86 @@ def _refuse_unique_dict_indexes(element_cls: type) -> None:
                 field_obj, _, shown = _index_key(element_cls, name, names)
             except KeyError:
                 continue
-            held = _held_dict(field_obj)
-            if held is not None:
-                raise IncorrectUsageError(
-                    f"Index {_index_label(index)} on {_element_label(element_cls)} sets "
-                    f"`unique=True` and names {shown}, {held}. {_UNIQUE_DICT_REASON} "
-                    f"{_unique_dict_advice(element_cls)}, or name its attributes in "
-                    f"the index."
-                )
+            kind = _collection_kind(field_obj)
+            held = f"a {kind} field" if kind else _nested_dict(field_obj)
+            if held is None:
+                continue
+            advice = _unique_collection_advice(
+                element_cls, kind or "dict", names_index=True
+            )
+            raise IncorrectUsageError(
+                f"Index {_index_label(index)} on {_element_label(element_cls)} sets "
+                f"`unique=True` and names {shown}, {held}. {advice}"
+            )
 
 
-def _held_dict(field_obj: Any, seen: frozenset[type] = frozenset()) -> str | None:
-    """Return text for the dict that the column of ``field_obj`` holds, or ``None``.
+def _unique_indexes(element_cls: type) -> list[Index]:
+    """Return each unique :class:`Index` of ``element_cls``, and none for a malformed ``indexes`` option."""
+    indexes = getattr(getattr(element_cls, "meta_", None), "indexes", ()) or ()
+    if not isinstance(indexes, (list, tuple)):
+        return []
+    return [i for i in indexes if isinstance(i, Index) and i.unique]
+
+
+def _collection_kind(field_obj: Any) -> str | None:
+    """Return ``"dict"``, ``"list"`` or ``"set"`` for a field whose column can hold one, else ``None``.
+
+    A field that can hold a dict or a list gives ``"dict"``.
+    """
+    if isinstance(field_obj, ValueObjectList):
+        return "list"
+    if not isinstance(field_obj, ResolvedField):
+        return None
+    members = stored_type_members(field_obj)
+    for collection in (dict, list, set):
+        if collection in members:
+            return collection.__name__
+    return None
+
+
+def _nested_dict(field_obj: Any, seen: frozenset[type] = frozenset()) -> str | None:
+    """Return text for the dict that the value object of ``field_obj`` holds, or ``None``.
 
     A value object nested in another one is stored in one JSON column, so a
-    dict field of any value object on the way down counts. A dict inside a list
-    does not. ``seen`` holds the value object classes already entered, because a
-    value object can embed itself.
+    dict field of any value object on the way down counts. A list or a set
+    does not, whatever its items. ``seen`` holds the value object classes
+    already entered, because a value object can embed itself.
     """
-    if is_dict_field(field_obj):
-        return "a dict field"
     nested_cls = embedded_value_object_cls(field_obj)
     if nested_cls is None or nested_cls in seen:
         return None
     for name, inner_obj in declared_fields(nested_cls).items():
         if is_dict_field(inner_obj):
             return f"a value object that holds the dict field `{nested_cls.__name__}.{name}`"
-        held = _held_dict(inner_obj, seen | {nested_cls})
+        held = _nested_dict(inner_obj, seen | {nested_cls})
         if held is not None:
             return held
     return None
 
 
-_UNIQUE_DICT_REASON = (
-    "The column that Protean creates for a dict cannot enforce uniqueness by "
-    "the dict's value on any SQL database."
-)
-
-
-def _unique_dict_advice(element_cls: type) -> str:
+def _unique_collection_advice(
+    element_cls: type, kind: str, *, names_index: bool = False
+) -> str:
+    """Return why a ``kind`` field cannot be unique on ``element_cls``, and what to declare instead."""
     # A value object takes no unique field, so the advice names the element.
+    value_object = (
+        f"in a value object with required fields, and declare the value object "
+        f"field on `{element_cls.__name__}` itself with `unique=True`"
+    )
+    if names_index:
+        value_object += ", or name its attributes in the index"
+    if kind == "dict":
+        return (
+            f"The column that Protean creates for a dict cannot enforce uniqueness "
+            f"by the dict's value on any SQL database. Hold the keys that must be "
+            f"unique {value_object}."
+        )
     return (
-        f"Hold the keys that must be unique in a value object with required "
-        f"fields, and declare the value object field on `{element_cls.__name__}` "
-        f"itself with `unique=True`"
+        f"MySQL, MariaDB and SQL Server cannot index the column that Protean "
+        f"creates for a {kind}. When the value has a fixed number of parts, hold "
+        f"them {value_object}. To refuse a repeated member, store one record per "
+        f"member with a composite unique index, such as "
+        f'`Index("team_id", "user_id", unique=True)`.'
     )
 
 
@@ -566,11 +601,8 @@ def _held_structure(inner_obj: Any) -> str | None:
         or embedded_value_object_cls(inner_obj) is not None
     ):
         return "another value object"
-    members = stored_type_members(inner_obj)
-    for collection in (dict, list, set):
-        if collection in members:
-            return f"a {collection.__name__}"
-    return None
+    kind = _collection_kind(inner_obj)
+    return f"a {kind}" if kind else None
 
 
 def _identifying_parts_advice(owner: type, lead: str = "Move") -> str:

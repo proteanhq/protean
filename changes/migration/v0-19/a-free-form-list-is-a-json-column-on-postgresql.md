@@ -28,8 +28,9 @@ A `JSON` column on PostgreSQL has no equality or ordering operator. On a
 free-form list, `exact` with a collection and `in` with a list of collections
 now raise `NotImplementedError` on PostgreSQL. The comparison lookups, every
 text lookup except `contains`, and `order_by` raise a database error. A
-free-form list with `unique=True` or in an `Index` fails `setup_database()` on
-PostgreSQL, because PostgreSQL cannot index a `JSON` column.
+free-form list in an `Index` fails `setup_database()` on PostgreSQL, because
+PostgreSQL cannot index a `JSON` column. On every database,
+[a list field cannot be unique](#a-list-or-set-field-cannot-be-unique).
 
 A list field with a default, such as `list[Any] | None = None`, set to `None`
 is now saved as SQL `NULL` wherever the adapter stores the list as JSON:
@@ -49,8 +50,8 @@ find it.
 - **A filter or sort on a free-form list on PostgreSQL**: `exact` with a
   collection and `in` with a list of collections raise `NotImplementedError`.
   Comparisons and `order_by` raise a database error.
-- **A free-form list with `unique=True` or in an `Index` on PostgreSQL**:
-  Creating the table fails, and so does converting the column.
+- **A free-form list in an `Index` on PostgreSQL**: Creating the table fails, and
+  so does converting the column.
 - **An `isnull=True` filter on a list saved as `None` on SQLite, MySQL or
   MariaDB**: Rows saved before the upgrade do not match.
 
@@ -74,11 +75,10 @@ list of strings. Rows saved after the conversion keep their item types.
 
 PostgreSQL rebuilds each index on the column during `ALTER COLUMN TYPE`, and
 `json` has no B-tree operator class. Drop each index on the column, including
-the one `unique=True` creates, before you convert it.
+the one that `unique=True` created in 0.18, before you convert it.
 
 When a filter uses `any`, `overlap` or `contains` on the field, or the field
-needs `unique=True` or an `Index`, declare the item type the list holds, such
-as `list[str]`. The field then keeps its `ARRAY` column on PostgreSQL, and
+needs an `Index`, declare the item type the list holds, such as `list[str]`. The field then keeps its `ARRAY` column on PostgreSQL, and
 needs no conversion.
 
 On SQLite, MySQL and MariaDB, set the column to SQL `NULL` in each row that

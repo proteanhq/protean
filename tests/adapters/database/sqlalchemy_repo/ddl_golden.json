@@ -331,6 +331,12 @@
       "version_id_col": "_version"
     }
   },
+  "mariadb/keys/KeyedByLabels": {
+    "model": {
+      "error": "IncorrectUsageError",
+      "message": "Field 'labels' on 'KeyedByLabels' is a primary key or unique column holding JSON. MySQL indexes a JSON column only through a generated column on a JSON path, which Protean does not emit, so the constraint cannot be created."
+    }
+  },
   "mariadb/keys/KeyedByString": {
     "model": {
       "indexes": [],
@@ -348,12 +354,6 @@
     "model": {
       "error": "IncorrectUsageError",
       "message": "Field 'handle' on 'UnboundedUnique' is a primary key or unique column with no max_length. MySQL cannot index a TEXT column without a prefix length, so declare one (e.g. max_length=255)."
-    }
-  },
-  "mariadb/keys/UniqueLabels": {
-    "model": {
-      "error": "IncorrectUsageError",
-      "message": "Field 'labels' on 'UniqueLabels' is a primary key or unique column holding JSON. MySQL indexes a JSON column only through a generated column on a JSON path, which Protean does not emit, so the constraint cannot be created."
     }
   },
   "mariadb/keys/WideUnique": {
@@ -823,6 +823,13 @@
       "version_id_col": "_version"
     }
   },
+  "mssql/keys/KeyedByLabels": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE dbo.keyed_by_labels (\n\tlabels NVARCHAR(max) NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (labels), \n\tUNIQUE (labels)\n)",
+      "version_id_col": "_version"
+    }
+  },
   "mssql/keys/KeyedByString": {
     "model": {
       "indexes": [],
@@ -833,7 +840,7 @@
   "mssql/keys/PickledKey": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.pickled_key (\n\tid UNIQUEIDENTIFIER NOT NULL, \n\tmeasures IMAGE NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (measures)\n)",
+      "table": "CREATE TABLE dbo.pickled_key (\n\tmeasures IMAGE NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (measures), \n\tUNIQUE (measures)\n)",
       "version_id_col": "_version"
     }
   },
@@ -841,13 +848,6 @@
     "model": {
       "error": "IncorrectUsageError",
       "message": "Field 'handle' on 'UnboundedUnique' is mapped to a VARCHAR column and marked as unique. MSSQL requires an explicit max_length for indexed/unique string columns (e.g. max_length=255)."
-    }
-  },
-  "mssql/keys/UniqueLabels": {
-    "model": {
-      "indexes": [],
-      "table": "CREATE TABLE dbo.unique_labels (\n\tlabels NVARCHAR(max) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (labels), \n\tUNIQUE (id)\n)",
-      "version_id_col": "_version"
     }
   },
   "mssql/keys/WideUnique": {
@@ -1311,6 +1311,12 @@
       "version_id_col": "_version"
     }
   },
+  "mysql/keys/KeyedByLabels": {
+    "model": {
+      "error": "IncorrectUsageError",
+      "message": "Field 'labels' on 'KeyedByLabels' is a primary key or unique column holding JSON. MySQL indexes a JSON column only through a generated column on a JSON path, which Protean does not emit, so the constraint cannot be created."
+    }
+  },
   "mysql/keys/KeyedByString": {
     "model": {
       "indexes": [],
@@ -1328,12 +1334,6 @@
     "model": {
       "error": "IncorrectUsageError",
       "message": "Field 'handle' on 'UnboundedUnique' is a primary key or unique column with no max_length. MySQL cannot index a TEXT column without a prefix length, so declare one (e.g. max_length=255)."
-    }
-  },
-  "mysql/keys/UniqueLabels": {
-    "model": {
-      "error": "IncorrectUsageError",
-      "message": "Field 'labels' on 'UniqueLabels' is a primary key or unique column holding JSON. MySQL indexes a JSON column only through a generated column on a JSON path, which Protean does not emit, so the constraint cannot be created."
     }
   },
   "mysql/keys/WideUnique": {
@@ -1803,6 +1803,13 @@
       "version_id_col": "_version"
     }
   },
+  "postgresql/keys/KeyedByLabels": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE public.keyed_by_labels (\n\tlabels JSON NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (labels), \n\tUNIQUE (labels)\n)",
+      "version_id_col": "_version"
+    }
+  },
   "postgresql/keys/KeyedByString": {
     "model": {
       "indexes": [],
@@ -1813,7 +1820,7 @@
   "postgresql/keys/PickledKey": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.pickled_key (\n\tid UUID NOT NULL, \n\tmeasures BYTEA, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (measures)\n)",
+      "table": "CREATE TABLE public.pickled_key (\n\tmeasures BYTEA NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (measures), \n\tUNIQUE (measures)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1821,13 +1828,6 @@
     "model": {
       "indexes": [],
       "table": "CREATE TABLE public.unbounded_unique (\n\thandle VARCHAR, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (handle), \n\tUNIQUE (id)\n)",
-      "version_id_col": "_version"
-    }
-  },
-  "postgresql/keys/UniqueLabels": {
-    "model": {
-      "indexes": [],
-      "table": "CREATE TABLE public.unique_labels (\n\tlabels JSON, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (labels), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2310,6 +2310,13 @@
       "version_id_col": "_version"
     }
   },
+  "sqlite/keys/KeyedByLabels": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE keyed_by_labels (\n\tlabels JSON NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (labels), \n\tUNIQUE (labels)\n)",
+      "version_id_col": "_version"
+    }
+  },
   "sqlite/keys/KeyedByString": {
     "model": {
       "indexes": [],
@@ -2320,7 +2327,7 @@
   "sqlite/keys/PickledKey": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE pickled_key (\n\tid CHAR(32) NOT NULL, \n\tmeasures BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (measures)\n)",
+      "table": "CREATE TABLE pickled_key (\n\tmeasures BLOB NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (measures), \n\tUNIQUE (measures)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2328,13 +2335,6 @@
     "model": {
       "indexes": [],
       "table": "CREATE TABLE unbounded_unique (\n\thandle VARCHAR, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (handle), \n\tUNIQUE (id)\n)",
-      "version_id_col": "_version"
-    }
-  },
-  "sqlite/keys/UniqueLabels": {
-    "model": {
-      "indexes": [],
-      "table": "CREATE TABLE unique_labels (\n\tlabels JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (labels), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },

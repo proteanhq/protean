@@ -54,11 +54,6 @@ Two databases cannot compare every collection, and now raise
   The filter raises `IncorrectUsageError`.
 - **A filter by a whole collection or `None` with `exact` or `in` on a list or
   set field on Elasticsearch**: The filter raises `NotImplementedError`.
-- **An aggregate on Elasticsearch with a `unique=True` list or set field**:
-  Creating the aggregate raises `NotImplementedError` when the list holds items,
-  or when the set field holds any set, an empty one included. Updating such an
-  aggregate with the `update` method of a query or a DAO raises the same error.
-  The uniqueness check filters by the whole value.
 - **A filter with `in` on a list, set or `dict` field on SQL Server**: The
   filter no longer matches text that differs only in case.
 - **Code that catches a database error from `exact` or `in` on a `JSON` column

@@ -1148,7 +1148,13 @@ class TestMovedNames:
         assert json.loads(printed) == [9, []]
 
     def test_a_copied_annotation_made_optional_stays_valid(self, tmp_path):
-        result = self._run(tmp_path, tree="moved_spellings")
+        # 0.18 accepted a unique list. The tree declares none, because
+        # `domain.init()` refuses it.
+        result = self._run(
+            tmp_path,
+            ("names", """Size"]' = field()""", """Size"]' = field(unique=True)"""),
+            tree="moved_spellings",
+        )
 
         assert _class(result, "TagValueObject", "use.py")[1:] == [
             "name: str | None = field(max_length=9, min_length=1, default=None)",
@@ -1160,7 +1166,11 @@ class TestMovedNames:
         result = self._run(
             tmp_path,
             ("names", "import kinds", "from typing import Literal; import kinds"),
-            ("names", 'list["kinds.Size"]\' =', 'Literal["new", "old"]\' ='),
+            (
+                "names",
+                'list["kinds.Size"]\' = field()',
+                'Literal["new", "old"]\' = field(unique=True)',
+            ),
             tree="moved_spellings",
         )
 

@@ -84,11 +84,6 @@ text. A row saved before the upgrade can hold a `datetime` there with no offset,
 or with an offset other than UTC. The row loads in UTC, but an `exact` or `in`
 filter on the list, set or dict field does not find it.
 
-The check of a `unique=True` field compares the same text, so it does not find
-the row either. A new row with the same instants then saves as a duplicate.
-Rewrite the rows of a unique field before the upgraded application writes to the
-table.
-
 A stored `datetime` that falls outside the supported range in UTC, such as
 `9999-12-31T23:59:59-05:00`, fails to load. Correct its text in the database
 before you rewrite the rows.
@@ -99,45 +94,25 @@ value. It also fails to load when a set field has fewer items than its
 its checksum, as [the entry on boolean values](#float-and-integer-fields-reject-a-boolean)
 describes.
 
-To rewrite the text of a `slots` list:
+To rewrite the text of a `slots` list, assign the field a copy of its value and
+save each row. The script skips a row that holds the JSON value `null`, which
+loads as `None`.
 
-1. If the field is unique, list the rows that hold the same instants. The
-   database refuses the second row of such a group when the script in step 2
-   saves it. Change or delete the extra rows first.
+```python
+# fragment
+with domain.domain_context():
+    repository = domain.repository_for(Meeting)
+    for meeting in repository.query.filter(slots__isnull=False).limit(None):
+        if meeting.slots is None:
+            continue
+        meeting.slots = list(meeting.slots)
+        repository.add(meeting)
+```
 
-    ```python
-    # fragment
-    from collections import defaultdict
-
-    with domain.domain_context():
-        ids = defaultdict(list)
-        for meeting in domain.repository_for(Meeting).query.limit(None):
-            if meeting.slots is not None:
-                ids[tuple(meeting.slots)].append(meeting.id)
-        print([group for group in ids.values() if len(group) > 1])
-    ```
-
-    For a set field, use `frozenset(meeting.slots)` as the key. For a dict
-    field, use `frozenset(meeting.slots.items())`.
-
-2. Assign the field a copy of its value and save each row. The script skips a
-   row that holds the JSON value `null`, which loads as `None`.
-
-    ```python
-    # fragment
-    with domain.domain_context():
-        repository = domain.repository_for(Meeting)
-        for meeting in repository.query.filter(slots__isnull=False).limit(None):
-            if meeting.slots is None:
-                continue
-            meeting.slots = list(meeting.slots)
-            repository.add(meeting)
-    ```
-
-    For a set field, use `set(meeting.slots)`. For a dict field, use
-    `dict(meeting.slots)`. A value object is immutable, so for a collection
-    inside one, build a new value object from its values and assign it to the
-    aggregate's field.
+For a set field, use `set(meeting.slots)`. For a dict field, use
+`dict(meeting.slots)`. A value object is immutable, so for a collection inside
+one, build a new value object from its values and assign it to the aggregate's
+field.
 
 Python raises `TypeError` when it compares a naive `datetime` with an aware one
 using `<` or `>`. Code that compares a field with a naive value, such as

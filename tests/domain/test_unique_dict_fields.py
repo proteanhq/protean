@@ -305,16 +305,8 @@ class TestAnAcceptedDict:
 
 
 class TestAFieldOutsideTheRule:
-    @pytest.mark.parametrize(
-        "declared",
-        [
-            (list[str] | None, field(default=None, unique=True)),
-            (Dict(identifier=True),),
-        ],
-        ids=["unique list", "dict identifier"],
-    )
-    def test_init_accepts_it(self, test_domain, declared):
-        Shop = register_aggregate(test_domain, *declared)
+    def test_a_dict_identifier(self, test_domain):
+        Shop = register_aggregate(test_domain, Dict(identifier=True))
 
         test_domain.init(traverse=False)
 

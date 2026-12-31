@@ -379,10 +379,9 @@ when `protean db setup` creates the indexes:
   without them and a warning is logged.
 - A `dict` or `list` field maps to a `JSON` column, and MySQL indexes one only
   through a generated column on a JSON path. Protean does not emit generated
-  columns, so an `Index` over such a field raises `IncorrectUsageError`, as
-  does `unique=True` on a `list` field. Index a scalar field instead. On every
-  database, `domain.init()` refuses
-  [`unique=True` on a dict field](../../fields/arguments.md#unique).
+  columns, so an `Index` over such a field raises `IncorrectUsageError`. Index a
+  scalar field instead. On every database, `domain.init()` refuses
+  [`unique=True` on a dict, list or set field](../../fields/arguments.md#unique).
 
 `protean schema render --indexes --dialects mysql` (or `mariadb`) writes the
 `CREATE INDEX` statements to `.sql` files without touching a database.

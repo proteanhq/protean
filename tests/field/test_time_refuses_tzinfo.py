@@ -639,16 +639,18 @@ class TestAListOfATypeStatementThatResolvesAtInit:
             Shelf(slots=[Slot(9, tzinfo=UTC)])
         assert exc.value.messages == {"slots": [MESSAGE]}
 
-    @pytest.mark.parametrize("unique", [False, True])
+    @pytest.mark.parametrize("identifier", [False, True])
     @pytest.mark.parametrize("registered", [False, True])
     @pytest.mark.parametrize("named_by_text", [False, True])
     def test_a_copy_made_before_init(
-        self, test_domain, named_by_text, registered, unique
+        self, test_domain, named_by_text, registered, identifier
     ):
         type Slots = Unready
 
         class Shelf(Aggregate):
-            slots = List(content_type="time" if named_by_text else Slots, unique=unique)
+            slots = List(
+                content_type="time" if named_by_text else Slots, identifier=identifier
+            )
 
         Unready = time
         ShelfCopy = _value_object_from_entity(Shelf)
@@ -661,10 +663,10 @@ class TestAListOfATypeStatementThatResolvesAtInit:
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError) as exc:
-            ShelfCopy(id="s-1", slots=[Unready(9, tzinfo=UTC)])
+            ShelfCopy(slots=[Unready(9, tzinfo=UTC)])
         assert exc.value.messages == {"slots": [MESSAGE]}
-        assert ShelfCopy(id="s-1", slots=[NINE]).slots == [NINE]
-        assert ShelfCopy(id="s-1").slots == (None if unique else [])
+        assert ShelfCopy(slots=[NINE]).slots == [NINE]
+        assert ShelfCopy().slots == (None if identifier else [])
 
     def test_a_string_content_type(self, test_domain):
         class Shelf(ValueObject):

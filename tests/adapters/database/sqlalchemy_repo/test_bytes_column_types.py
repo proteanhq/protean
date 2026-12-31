@@ -71,8 +71,8 @@ class UniqueBlob(Aggregate):
     digest: bytes = field(unique=True)
 
 
-class PickledKey(Aggregate):
-    seals = ValueObjectList(content_type=str, pickled=True, unique=True)
+class PickledKey(Aggregate, auto_add_id_field=False):
+    seals = ValueObjectList(content_type=str, pickled=True, identifier=True)
 
 
 class Vault(Aggregate):
