@@ -35,18 +35,22 @@ from protean.upgrade_rewrite.field_names import (
     element_expression,
     field_calls,
     field_value,
+    is_class_variable,
     quoted_expression,
 )
 from protean.upgrade_rewrite.field_values import FieldValue, Other, Reading
 from protean.upgrade_rewrite.findings import display_path
 from protean.upgrade_rewrite.indexes import indexed
 from protean.upgrade_rewrite.project import Project
-from protean.upgrade_rewrite.scope import class_bindings, dotted, is_class_variable
+from protean.upgrade_rewrite.scope import class_bindings, dotted
 from protean.upgrade_rewrite.source import SourceFile
 from protean.utils.inflection import underscore
 
 # Returns why the field pass cannot write one association, or ``None``.
 Check = Callable[["Links", ModuleContext, FieldCall], str | None]
+
+# The old fields that store no attribute of their own, or whose call does not show that they do.
+_NOT_ONE_ATTRIBUTE = {*ASSOCIATIONS, "Custom", "ValueObject", "ValueObjectFromEntity"}
 
 # Names that the pass can write into a new field statement of any module. A field that
 # takes one hides it from the statements that follow.
@@ -719,7 +723,9 @@ class Links:
 
         These declarations do not count, because the new form replaces them: a
         ``Reference`` to ``owner``, and a link that a base class declares. A class
-        does not inherit the link that Protean adds to its base class.
+        does not inherit the link that Protean adds to its base class. A
+        declaration that the source does not settle, such as one in an ``if``
+        block, does not count either.
         """
         child = association.child
         if name in self._link_names(child, association):
@@ -733,7 +739,7 @@ class Links:
                 self._stores(ref, call, name)
                 for call in self.calls(ref.module)
                 if call.kind == "Reference"
-                and call.owner is ref.cls
+                and call.statement in ref.cls.body
                 and call.statement not in replaced
             ):
                 return True
@@ -750,46 +756,63 @@ class Links:
         }
 
     def _field_names(self, ref: ClassRef, but: Collection[ast.stmt] = ()) -> set[str]:
-        """Return the name and the literal ``referenced_as`` of each field in the body of ``ref``.
+        """Return the name of each field in the body of ``ref``, and each name that ``referenced_as`` stores one under.
 
         The statements in ``but`` do not count.
         """
         found: set[str] = set()
         for statement, names, value in self._fields(ref):
-            if statement not in but:
-                found |= {*names, _stored_as(value)}
-        return found - {""}
+            if statement in but:
+                continue
+            found |= names
+            stored = _stored_as(value)
+            if stored and value is not None and value.kind not in _NOT_ONE_ATTRIBUTE:
+                found.add(stored)
+        return found
 
     def _fields(
         self, ref: ClassRef
     ) -> Iterator[tuple[ast.stmt, frozenset[str], FieldValue | None]]:
-        """Yield each statement in the body of ``ref`` that declares a field, its names and its field call."""
+        """Yield each statement in the body of ``ref`` that declares a field, its names and its field call.
+
+        A statement in a nested block, such as an ``if``, may not run and is left out.
+        """
         for statement, names in class_bindings(ref.cls):
+            annotation = (
+                statement.annotation if isinstance(statement, ast.AnnAssign) else None
+            )
+            if statement not in ref.cls.body or (
+                annotation is not None and is_class_variable(annotation)
+            ):
+                continue
             value = self.classes.fields.statement(ref.module, statement)
             if isinstance(value, FieldValue):
                 yield statement, names, value
-            elif isinstance(statement, ast.AnnAssign) and not is_class_variable(
-                statement.annotation
-            ):
+            elif annotation is not None:
                 yield statement, names, None
 
     def _embedded_names(self, ref: ClassRef) -> set[str]:
         """Return each attribute that a value object field in the body of ``ref`` stores.
 
-        A value object that the source does not settle gives none.
+        A value object, or a ``referenced_as``, that the source does not settle
+        gives none.
         """
         found: set[str] = set()
         for statement, names, value in self._fields(ref):
             target = self._value_object(ref, statement, value)
             if target is None:
                 continue
-            stored: dict[str, str] = {}
+            stored: dict[str, str | None] = {}
             for each in [target, *self.classes.ancestors(target)]:
                 for _statement, inner_names, inner in self._fields(each):
                     for name in inner_names:
                         stored.setdefault(name, _stored_as(inner))
             for name in names:
-                found |= {own or f"{name}_{inner}" for inner, own in stored.items()}
+                found |= {
+                    own or f"{name}_{inner}"
+                    for inner, own in stored.items()
+                    if own is not None
+                }
         return found
 
     def _value_object(
@@ -1136,12 +1159,12 @@ def _quoted_or_named(expression: ast.expr) -> ast.expr | None:
     )
 
 
-def _stored_as(value: FieldValue | None) -> str:
-    """Return the literal ``referenced_as`` of a field call, or ``""`` when it states none."""
+def _stored_as(value: FieldValue | None) -> str | None:
+    """Return the literal ``referenced_as`` of a field call, ``""`` for none and ``None`` when unsettled."""
     if value is None:
         return ""
     options = {keyword.arg: keyword.value for keyword in value.call.keywords}
-    return literal_name(options.get("referenced_as")) or ""
+    return None if None in options else literal_name(options.get("referenced_as"))
 
 
 def _stored_name_reason(

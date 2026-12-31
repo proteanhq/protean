@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.field_types import class_binds
-from protean.upgrade_rewrite.scope import FUNCTIONS, dotted
+from protean.upgrade_rewrite.scope import FUNCTIONS, class_bindings, dotted
 
 SCALARS = {
     "String",
@@ -168,6 +168,29 @@ def quoted_expression(text: str) -> ast.expr | None:
     # A lone surrogate raises ``UnicodeEncodeError``, which is a ``ValueError``.
     except (SyntaxError, ValueError):
         return None
+
+
+def is_class_variable(annotation: ast.expr) -> bool:
+    """Return whether ``annotation``, quoted or not, is ``ClassVar``, with or without a type."""
+    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+        parsed = quoted_expression(annotation.value)
+        return parsed is not None and is_class_variable(parsed)
+    head = annotation.value if isinstance(annotation, ast.Subscript) else annotation
+    return dotted(head)[-1:] == ["ClassVar"]
+
+
+def assigned_names(cls: ast.ClassDef) -> set[str]:
+    """Return the names that assignments in the class body bind, except a ``ClassVar``."""
+    return {
+        name
+        for statement, names in class_bindings(cls)
+        if isinstance(statement, ast.Assign)
+        or (
+            isinstance(statement, ast.AnnAssign)
+            and not is_class_variable(statement.annotation)
+        )
+        for name in names
+    }
 
 
 def quoted_text(text: str) -> str:

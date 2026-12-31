@@ -1214,6 +1214,77 @@ class TestAssociations:
         assert not result.has("oref = String(max_length=5)")
         _imports(tmp_path, result.after["shop.py"])
 
+    @pytest.mark.parametrize(
+        ("own", "clash"),
+        [
+            ('leaves = HasMany("Leaf", referenced_as="order_id")', False),
+            ('leaf = HasOne("Leaf", referenced_as="order_id")', False),
+            ('badge = ValueObject(Badge, referenced_as="order_id")', False),
+            ("badge = String(max_length=5, referenced_as=NAME)", False),
+            ("if FLAG:\n    order_id: str", True),
+            ("if FLAG:\n    order_id = String(max_length=5)", True),
+            (
+                'if FLAG:\n    buyer = Reference(Customer, referenced_as="order_id")',
+                True,
+            ),
+            ('order_id: "ClassVar[int]" = 5', True),
+            ("order_id: 'typing.ClassVar[int]' = 5", True),
+        ],
+    )
+    def test_a_name_that_the_child_may_not_hold_keeps_the_link_field(
+        self, tmp_path, own, clash
+    ):
+        text = _case(
+            "pair_and_customer.py",
+            items='items = HasMany("Item", via="oref")',
+            link=f"oref = String(max_length=5)\n{own}",
+        ).replace("import Domain", "import Domain, Index")
+        text = text.replace("part_of=Order", 'part_of=Order, indexes=[Index("oref")]')
+        text = text.replace(
+            "d = Domain()\n",
+            'd = Domain()\nFLAG = False\nNAME = "ref"\n\n\n'
+            "@d.value_object\nclass Badge:\n    code: str\n",
+        )
+        text = (
+            "import typing\nfrom typing import ClassVar\n"
+            f"{text}"
+            "\n\n@d.entity(part_of=Item)\nclass Leaf:\n    size: int\n"
+        )
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.has("oref = String(max_length=5)")
+        assert result.has('items = HasMany("Item", via="oref")')
+        if clash:
+            assert "`order_id`" in result.left("items = ")
+        else:
+            assert "Name `order_id` in the index" in result.left("oref = ")
+
+    @pytest.mark.parametrize("block", [False, True])
+    def test_a_value_object_attribute_that_may_be_absent_keeps_the_link_field(
+        self, tmp_path, block
+    ):
+        own = "order_badge = ValueObject(Badge)"
+        text = _case(
+            "pair.py",
+            items='items = HasMany("Item", via="oref")\n'
+            "badge_code = String(identifier=True, max_length=5)",
+            link="oref = String(max_length=5)\n"
+            + (f"if FLAG:\n    {own}" if block else own),
+        ).replace("import Domain", "import Domain, Index")
+        text = text.replace("part_of=Order", 'part_of=Order, indexes=[Index("oref")]')
+        option = "" if block else ", referenced_as=NAME"
+        text = text.replace(
+            "d = Domain()\n",
+            'd = Domain()\nFLAG = False\nNAME = "ref"\n\n\n'
+            f"@d.value_object\nclass Badge:\n    code = String(max_length=5{option})\n",
+        )
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.has("oref = String(max_length=5)")
+        assert "Name `order_badge_code` in the index" in result.left("oref = ")
+
     def test_an_index_on_the_default_name_that_a_child_field_holds_is_kept(
         self, tmp_path
     ):
