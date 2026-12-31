@@ -172,18 +172,21 @@ processed:
 --8<-- "guides/consume-state/rebuild-projections/003/domain.py:monitor"
 ```
 
-Check `events_skipped` first. A skipped event means either:
+Check `events_skipped` first. The rebuild skips an event in two cases:
 
-- The event type could not be resolved (a deprecated event without an upcaster
-  chain). This is expected if you have retired old event types.
-- A projector handler raised an exception. This usually indicates a bug in the
-  projector or an upcaster.
+- **Failed conversion:** The rebuild cannot turn the stored message into an
+  event. The type may no longer be registered, the stored payload may not fit
+  the current fields, or an upcaster may have raised an exception. Expect this
+  case for an event type you removed without an upcaster.
+- **Failed handler:** A projector handler raised an exception. The usual cause
+  is a bug in the projector.
 
 !!! tip "Log skipped events"
     `rebuild_projection()` logs each skipped event with its global position. It
-    logs an event type it cannot resolve at `WARNING` level, with the type. It
-    logs a handler exception at `ERROR` level, with the traceback. Review these
-    logs after every rebuild.
+    logs a failed conversion at `ERROR` level, with the traceback. A failed
+    handler gets the same record, unless the handler raised
+    `ConfigurationError`. The rebuild logs that error at `WARNING` level, with
+    the event type. Review these logs after every rebuild.
 
 ---
 

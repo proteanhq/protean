@@ -40,8 +40,8 @@ positions in the new store.
    worker. On a clean stop, the server writes each subscription's position.
 3. Check that `protean subscriptions status` shows a lag of 0 for every
    event-store subscription to a category that holds messages. A subscription
-   to `$all` shows a higher lag when it has caught up, so the script checks its
-   position.
+   to `$all` can show a higher lag when it has caught up, and so can one whose
+   handler sets `source_stream`. The script checks the position of both.
 4. Read the old store in global order, and write each event and command to the
    same stream in the new store, at the same stream position.
 5. Point every subscription at the last message in the new store.

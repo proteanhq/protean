@@ -1,12 +1,16 @@
+import logging
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
 from protean import Engine
+from protean.exceptions import ConfigurationError, DeserializationError
 from protean.utils import fqn
 from protean.utils.dlq import failed_positions_stream
 from tests.docs.support import (
@@ -232,6 +236,72 @@ def test_rebuild_result_reports_volume_and_infrastructure(blue_green, capsys):
     out = capsys.readouterr().out
     assert "Projection:   OrderSummaryV2" in out
     assert "ERROR" not in out
+
+
+def _store_copy(example, message_type, data):
+    """Store the first event again, with another type and payload."""
+    store = example.domain.event_store
+    first = store.read("ordering::order")[0]
+    metadata = first.metadata.to_dict()
+    metadata.pop("event_store")
+    # The checksum covers the original payload.
+    metadata.pop("envelope")
+    metadata["headers"] |= {"id": str(uuid4()), "type": message_type}
+    store._write_message(first.metadata.headers.stream, message_type, data, metadata)
+
+
+def _skip_records(caplog):
+    return [
+        record
+        for record in caplog.records
+        if record.name == "protean.utils.projection_rebuilder"
+        and record.levelno >= logging.WARNING
+    ]
+
+
+@pytest.mark.parametrize(
+    ("message_type", "data"),
+    [
+        ("Ordering.OrderArchived.v1", {}),
+        ("Ordering.OrderPlaced.v1", {"unknown_field": 1}),
+    ],
+    ids=["unregistered type", "payload that does not fit"],
+)
+def test_a_failed_conversion_is_skipped_and_logged_as_an_error(
+    after, caplog, message_type, data
+):
+    _place_orders(after)
+    _store_copy(after, message_type, data)
+
+    result = after.domain.rebuild_projection(after.OrderSummary)
+
+    assert (result.events_dispatched, result.events_skipped) == (len(ORDERS), 1)
+    [record] = _skip_records(caplog)
+    assert record.levelname == "ERROR"
+    assert isinstance(record.exc_info[1], DeserializationError)
+
+
+@pytest.mark.parametrize(
+    ("error", "level"), [(ValueError, "ERROR"), (ConfigurationError, "WARNING")]
+)
+def test_a_failed_handler_is_skipped_and_logged(
+    after, caplog, monkeypatch, error, level
+):
+    _place_orders(after)
+
+    def fail(projection_cls):
+        raise error("no repository")
+
+    monkeypatch.setattr(after, "current_domain", SimpleNamespace(repository_for=fail))
+    result = after.domain.rebuild_projection(after.OrderSummary)
+
+    assert (result.events_dispatched, result.events_skipped) == (0, len(ORDERS))
+    records = _skip_records(caplog)
+    assert [record.levelname for record in records] == [level] * len(ORDERS)
+    if level == "ERROR":
+        assert all(record.exc_info for record in records)
+    else:
+        assert all("Ordering.OrderPlaced.v1" in r.getMessage() for r in records)
 
 
 def _deploy(version, folder):

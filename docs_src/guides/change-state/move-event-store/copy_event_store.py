@@ -8,6 +8,9 @@ from protean import Domain
 # position streams in the target and leaves the others behind.
 SUBSCRIPTION_STREAM_PREFIXES = ("position-", "failed-", "recovery-")
 
+# The ``source_stream`` of each handler that sets one, by position stream.
+SOURCE_STREAMS: dict[str, str] = {}
+
 
 def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
     """Return the last ``Read`` message of each position stream in ``source``.
@@ -17,19 +20,23 @@ def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
 
     Raises:
         RuntimeError: A subscription reads a single stream, or its stored
-            position is before the last message in the stream it reads.
+            position is before the last message it has to process.
     """
     positions: dict[str, dict[str, Any]] = {}
     # The global position of the last event or command, by category and for $all.
-    last_message: dict[str, int] = {}
+    # The second part of the key is the source category, or None for any source.
+    last_message: dict[tuple[str, str | None], int] = {}
     for message in source.event_store.read_all("$all"):
         stream = message.metadata.headers.stream
         if stream.startswith("position-"):
             positions[stream] = message.to_dict()
         elif not stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
             global_position = message.metadata.event_store.global_position
-            last_message[source.event_store.category(stream)] = global_position
-            last_message["$all"] = global_position
+            origin_stream = message.metadata.domain.origin_stream or ""
+            came_from = source.event_store.category(origin_stream)
+            for category in (source.event_store.category(stream), "$all"):
+                last_message[category, None] = global_position
+                last_message[category, came_from] = global_position
 
     for stream, last_read in positions.items():
         origin = last_read["metadata"]["domain"]["origin_stream"]
@@ -39,10 +46,11 @@ def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
         if origin != "$all" and source.event_store.category(origin) != origin:
             raise RuntimeError(f"{stream} reads the single stream {origin}")
         stored = last_read["data"]["position"]
-        if stored < last_message.get(origin, 0):
+        last = last_message.get((origin, SOURCE_STREAMS.get(stream)), 0)
+        if stored < last:
             raise RuntimeError(
                 f"{stream} stopped at global position {stored}, before the "
-                f"last message in {origin} at {last_message[origin]}"
+                f"last message in {origin} at {last}"
             )
     return positions
 

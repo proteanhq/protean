@@ -7,6 +7,7 @@ recovery streams. The target numbers its messages from global position 2.
 """
 
 import json
+import re
 import shutil
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -18,9 +19,20 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import create_engine, text
 
-from protean import Aggregate, Command, CommandHandler, Domain, Event, apply, handle
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    apply,
+    handle,
+)
 from protean.exceptions import ExpectedVersionError, ObjectNotFoundError
 from protean.server import Engine
+from protean.server.subscription_status import collect_subscription_statuses
+from protean.utils import fqn
 from protean.utils.eventing import MessageType
 from tests.docs.support import (
     domain_from_config,
@@ -342,6 +354,119 @@ def test_a_subscription_to_all_moves_when_only_position_records_follow(script, s
     script.move_event_store(source, target)
 
     assert [message[2] for message in _streams(target)[stream]] == [{"position": 7}]
+
+
+@pytest.fixture
+def filtered(tmp_path):
+    """Return a shop whose ``Notify`` handler takes only orders placed by a cart.
+
+    ``Notify`` has caught up, and the last event in its stream has no cart as
+    its source.
+    """
+    uri = f"sqlite:///{tmp_path / 'filtered.db'}"
+    domain = Domain(
+        name="Shop", config={"event_store": {"provider": "sql", "database_uri": uri}}
+    )
+
+    class CheckedOut(Event, part_of="Cart"):
+        order_id: str
+
+    domain.register(CheckedOut)
+
+    class Cart(Aggregate):
+        is_open: bool = True
+
+    domain.register(Cart)
+
+    class Placed(Event, part_of="Order"):
+        order_id: str
+
+    domain.register(Placed)
+
+    class Order(Aggregate):
+        is_open: bool = True
+
+    domain.register(Order)
+
+    class Place(Command, part_of="Order"):
+        order_id: str
+
+    domain.register(Place)
+
+    def place_order(order_id: str) -> None:
+        order = Order(id=order_id)
+        order.raise_(Placed(order_id=order_id))
+        domain.repository_for(Order).add(order)
+
+    class OrderCommands(CommandHandler, part_of="Order"):
+        @handle(Place)
+        def place(self, command: Place) -> None:
+            place_order(command.order_id)
+
+    domain.register(OrderCommands)
+
+    class PlaceOnCheckout(EventHandler, part_of="Cart"):
+        @handle(CheckedOut)
+        def place(self, event: CheckedOut) -> None:
+            domain.process(Place(order_id=event.order_id), asynchronous=False)
+
+    domain.register(PlaceOnCheckout)
+
+    seen: list[str] = []
+
+    class Notify(EventHandler, part_of="Order", source_stream="shop::cart"):
+        @handle(Placed)
+        def notify(self, event: Placed) -> None:
+            seen.append(event.order_id)
+
+    domain.register(Notify)
+
+    domain.init(traverse=False)
+    with domain.domain_context():
+        domain.event_store._adapter.create_schema()
+        cart = Cart()
+        cart.raise_(CheckedOut(order_id="from-cart"))
+        domain.repository_for(Cart).add(cart)
+        Engine(domain, test_mode=True).run()
+        place_order("by-phone")
+        Engine(domain, test_mode=True).run()
+    assert seen == ["from-cart"]
+
+    yield domain, f"position-{fqn(Notify)}-shop::order"
+    with domain.domain_context():
+        domain.event_store._adapter.drop_schema()
+    domain.event_store.close()
+
+
+def test_a_named_source_stream_lets_a_filtered_subscription_move(script, filtered):
+    domain, stream = filtered
+    [notify] = [
+        status
+        for status in collect_subscription_statuses(domain)
+        if status.handler_name == "Notify"
+    ]
+    assert notify.lag > 0
+    with pytest.raises(RuntimeError, match=re.escape(stream)):
+        script.read_positions(domain)
+
+    script.SOURCE_STREAMS[stream] = "shop::cart"
+
+    assert stream in script.read_positions(domain)
+
+
+def test_a_lag_on_the_named_source_stream_stops_the_move(script, filtered):
+    domain, stream = filtered
+    script.SOURCE_STREAMS[stream] = "shop::cart"
+    with domain.domain_context():
+        domain.event_store._write_message(
+            stream,
+            "Read",
+            {"position": 0},
+            _subscription_metadata(stream, "Read", "shop::order"),
+        )
+
+    with pytest.raises(RuntimeError, match=re.escape(stream)):
+        script.read_positions(domain)
 
 
 def test_a_target_stream_that_holds_a_message_stops_the_copy(script, stores):

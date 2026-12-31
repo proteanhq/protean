@@ -40,12 +40,19 @@ shows a lag of 0:
 --8<-- "guides/change-state/move-event-store/commands.sh:lag"
 ```
 
-Two kinds of subscription show another value when they have caught up:
+A subscription of one of these kinds can show another value when it has caught
+up:
 
 - **A subscription whose stream holds no messages:** It shows `-`.
 - **A subscription to `$all`:** It shows a lag above 0, because the count
   includes the position records that subscriptions write. The script leaves
   those records out, so its own check decides for this subscription.
+- **A subscription of a handler that sets `source_stream`:** It shows a lag
+  above 0 when the last messages in its stream came from another source. The
+  subscription drops those messages and does not record a position past them.
+  Name its source stream in the script, as
+  [Check that every subscription has caught up](#check-that-every-subscription-has-caught-up)
+  describes.
 
 When any other subscription shows a lag above 0, start the server again and let
 the subscription catch up.
@@ -97,6 +104,11 @@ the application's elements registered.
 `read_positions` keeps the last `Read` message of each `position-*` stream.
 It raises `RuntimeError` when a subscription's position is before the last
 message in the stream it reads, and the move then writes nothing.
+
+When a handler sets `source_stream`, add its position stream and that value to
+`SOURCE_STREAMS`. The name of a position stream is `position-`, the handler's
+full name, `-` and the stream category. `read_positions` then compares the
+position with the last message from that source.
 
 It also raises `RuntimeError` for a subscription to a single stream, such as
 `bank::account-acc-1`. That subscription saves the global position of each
