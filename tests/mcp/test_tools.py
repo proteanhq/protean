@@ -629,31 +629,21 @@ def install_package(request):
 def split_package(install_package, monkeypatch):
     """Return a function that installs a package whose ``__init__.py`` adds a folder.
 
-    *init_head* and *init_tail* are the code before and after the line that adds the
-    folder. The function returns the package's first folder and the added second
-    folder.
+    *source* names the folder in ``domains`` that holds the ``__init__.py``. The
+    function returns the package's first folder and the added second folder.
     """
 
-    def install(
-        name: str, extend: str = "by hand", init_head: str = "", init_tail: str = ""
-    ) -> tuple[Path, Path]:
+    def install(name: str, source: str = "split_by_hand") -> tuple[Path, Path]:
         first = install_package(name)
+        shutil.copyfile(DOMAINS / source / "__init__.py", first / "__init__.py")
+        # The copied ``__init__.py`` finds the second folder by this name.
         container = install_package(f"{name}_second")
         (container / "__init__.py").unlink()
         second = container / name
         second.mkdir()
-        if extend == "extend_path":
+        if source == "split_extend_path":
             # The child process gets a copy of this ``sys.path``.
             monkeypatch.setattr(sys, "path", [*sys.path, str(container)])
-            init = (
-                "from pkgutil import extend_path\n"
-                "__path__ = extend_path(__path__, __name__)\n"
-            )
-        else:
-            init = f"__path__.append({str(second)!r})\n"
-        (first / "__init__.py").write_text(
-            init_head + init + init_tail, encoding="utf-8"
-        )
         return first, second
 
     return install
@@ -931,10 +921,10 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
         assert 50 in code.co_consts
         assert 90 not in code.co_consts
 
-    @pytest.mark.parametrize("extend", ["extend_path", "by hand"])
-    def test_an_edit_in_a_folder_the_package_adds_is_seen(self, split_package, extend):
-        name = f"mcp_split_{extend.replace(' ', '_')}_3150"
-        _, second = split_package(name, extend)
+    @pytest.mark.parametrize("source", ["split_extend_path", "split_by_hand"])
+    def test_an_edit_in_a_folder_the_package_adds_is_seen(self, split_package, source):
+        name = f"mcp_{source}_3150"
+        _, second = split_package(name, source)
         module = second / "domain.py"
         shutil.copyfile(DOMAINS / "edited_account.py", module)
         _edit_behind_the_cache(
@@ -949,7 +939,7 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
         self, split_package
     ):
         name = "mcp_split_eager_3150"
-        _, second = split_package(name, init_tail="from .domain import domain\n")
+        _, second = split_package(name, "split_imports_domain")
         module = second / "domain.py"
         shutil.copyfile(DOMAINS / "edited_account.py", module)
         _edit_behind_the_cache(
@@ -964,9 +954,9 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
         self, install_package, split_package
     ):
         # The library loads before the package adds its second folder.
-        library = install_package("mcp_split_early_library_3150")
+        install_package("mcp_split_early_library_3150")
         name = "mcp_split_late_3150"
-        _, second = split_package(name, init_head=f"import {library.name}\n")
+        _, second = split_package(name, "split_imports_library")
         module = second / "domain.py"
         shutil.copyfile(DOMAINS / "edited_account.py", module)
         _edit_behind_the_cache(
@@ -981,16 +971,7 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
         self, split_package
     ):
         name = "mcp_split_wrapped_3150"
-        wrapper = (
-            "import sys\n"
-            "class Wrapper:\n"
-            "    def __init__(self, module):\n"
-            "        self.module = module\n"
-            "    def __getattr__(self, name):\n"
-            "        return getattr(self.module, name)\n"
-            "sys.modules[__name__] = Wrapper(sys.modules[__name__])\n"
-        )
-        _, second = split_package(name, init_tail=wrapper)
+        _, second = split_package(name, "split_replaces_module")
         module = second / "domain.py"
         shutil.copyfile(DOMAINS / "edited_account.py", module)
         _edit_behind_the_cache(
@@ -1030,12 +1011,12 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
 
         assert _aggregate_names(ir) == {"Invoice"}
 
-    @pytest.mark.parametrize("extend", ["extend_path", "by hand"])
+    @pytest.mark.parametrize("source", ["split_extend_path", "split_by_hand"])
     def test_an_edit_to_the_init_of_a_split_package_is_seen(
-        self, split_package, extend
+        self, split_package, source
     ):
-        name = f"mcp_split_init_{extend.replace(' ', '_')}_3150"
-        first, second = split_package(name, extend, init_tail="NAME_LENGTH = 50\n")
+        name = f"mcp_init_{source}_3150"
+        first, second = split_package(name, source)
         init = first / "__init__.py"
         _edit_behind_the_cache(
             init, init.read_bytes().replace(b"NAME_LENGTH = 50", b"NAME_LENGTH = 90")
