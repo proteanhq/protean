@@ -140,6 +140,15 @@ See [StreamSubscription
 Options](./configuration.md#streamsubscription-options) for each option and its
 default.
 
+#### Asynchronous commands {#stream-asynchronous-commands}
+
+With `default_subscription_type = "stream"`, `domain.process()` writes an
+asynchronous command to the event store and to the outbox, and the server runs
+its handler from the broker. When no Unit of Work is active and the outbox row
+cannot be saved, `domain.process()` raises `TransactionError`. The command is
+then stored and never handled. A command whose `sequential_by` value cannot name
+a partition [raises `ValidationError`](sequential-by.md) and is not stored.
+
 #### Stream retention {#stream-retention}
 
 After each batch, a StreamSubscription trims the stream it just read from. The
@@ -153,7 +162,8 @@ after it.
 The broker trims below the lowest bound across all groups, so no group that
 exists at trim time loses an entry it still needs, and a pending entry is still
 there when a retry or a claim reads it. A handler added later starts at the
-oldest entry left in the stream.
+oldest entry left in the stream, and does not see the entries already trimmed.
+The event store keeps the full history of domain events.
 
 A consumer group that never reads keeps the whole stream. Its last-delivered
 position stays at `0-0`, so it always holds the lowest bound, and the stream

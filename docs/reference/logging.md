@@ -36,6 +36,11 @@ page.
     that output stays safe to pipe. Container runtimes capture stderr alongside
     stdout, so server log collection is unaffected.
 
+The three slow-handler and slow-query keys come from the domain of the active
+domain context. When no domain context is active, a query handler that
+`domain.dispatch()` runs uses the keys of the domain it is called on. Any other
+code there uses the defaults.
+
 ### `[logging.sampling]`
 
 Opt-in tail sampling for `protean.access` wide events. Disabled by default, so
@@ -132,6 +137,9 @@ Under `"server"`, these handler runs log no INFO line:
 
 - A run that a WebSocket endpoint starts. `DomainContextMiddleware` covers HTTP
   requests only.
+- A run that a script starts with `domain.process()` or `domain.dispatch()`.
+- A projector run in a rebuild, from `protean projection rebuild` or
+  `domain.rebuild_projection()`.
 - A run in a thread that your code starts with `threading.Thread` or
   `loop.run_in_executor()`, even during a request or an engine run. Neither call
   copies context variables to the new thread. `asyncio.to_thread()` copies them,
@@ -352,6 +360,29 @@ attach it.
 
 Returns a `structlog.stdlib.BoundLogger` wrapping the stdlib logger of the
 given name.
+
+#### Event dicts in log records {#event-dicts-in-log-records}
+
+The `LogRecord` of a `get_logger()` event holds the event dict in `record.msg`,
+so a `caplog` test reads `record.msg["event"]`. The formatter on Protean's
+handlers writes the event's fields at the top level of a JSON line. Other
+handlers differ:
+
+- **A `dict_config` handler with a plain `logging.Formatter`**: The line holds the
+  event dict's `repr`. Give the handler a `structlog.stdlib.ProcessorFormatter`
+  with a renderer.
+- **A field that a logging filter writes, such as `trace_id`, under a
+  `dict_config`**: The field is missing from `get_logger()` lines. Pass
+  `extra_processors=[protean_otel_processor]` to `configure_logging()` to add the
+  trace ids.
+- **A stock `QueueHandler` that code attaches in front of Protean's handlers**: The
+  queue carries rendered text, so the event's fields are inside the line's
+  `event` string. Override `prepare()` to return a copy of the record that keeps
+  the event dict in `record.msg`.
+- **A stock `QueueHandler` that a `dict_config` declares**: With no formatter,
+  `prepare()` or `format()` of its own, it keeps the event dict in `record.msg`
+  and does not set `record.message`. In an `enqueue()` override or a handler
+  behind the queue, call `record.getMessage()` to get the text.
 
 ### `bind_event_context` / `unbind_event_context`
 
@@ -886,8 +917,12 @@ password, token, secret, api_key, authorization, cookie, session, csrf
 
 The `[logging].redact` list is **unioned** with these defaults. Operators
 cannot disable a core protection by supplying their own list, even an empty
-one. `protean.utils.logging.configure_logging()` adds no redaction when you
-call it without `redact`.
+one, or `redact = false`. `protean.utils.logging.configure_logging()` adds no
+redaction when you call it without `redact`.
+
+To turn redaction off in your own process, call
+`domain.configure_logging(redact=None)` before `domain.init()`. Commands that
+apply `[logging]`, such as `protean server`, still mask the default keys.
 
 ### Extending the list
 

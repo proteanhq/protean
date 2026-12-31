@@ -29,6 +29,10 @@ rows. It repairs every such event in the scan window that is inside the
 cleanup retention, including one whose row was lost in a crash after which
 another process committed its own events.
 
+`reconcile_outbox(domain, provider_name)` from `protean.utils.outbox` runs the
+same scan from code. It raises `ConfigurationError` when the domain has an outbox
+and the provider has none.
+
 Only events raised by this domain's event-sourced aggregates on the given
 provider are repaired. For a state-based aggregate the relational row is the
 state, and on a transactional provider that row commits or rolls back together

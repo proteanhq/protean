@@ -93,7 +93,10 @@ This includes:
 - **Message ordering** preservation within streams
 - **Pending messages first**: `read()` returns this consumer's pending
   messages before new ones, oldest first. A nacked message comes back ahead
-  of every new message. Pending messages can fill a whole batch.
+  of every new message. Pending messages can fill a whole batch, so code that
+  reads and never acks gets the same messages again once `limit` or more are
+  pending. A subscription handles no new message while `messages_per_tick` or
+  more are pending, for example when the dead-letter publish keeps failing.
 - **Dead letter queue management**: List, inspect, replay, and purge failed messages via
   [`protean dlq`](../../cli/data/dlq.md) CLI or the
   [Observatory dashboard](../../server/observability.md)
