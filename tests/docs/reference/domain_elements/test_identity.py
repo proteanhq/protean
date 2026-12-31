@@ -216,7 +216,13 @@ def visits(make_domain):
 
 def test_every_registered_lookup_is_sorted_into_one_group():
     assert not OTHER_LOOKUPS & set(CONVERTING_LOOKUPS)
-    assert OTHER_LOOKUPS | set(CONVERTING_LOOKUPS) == set(MemoryDatabase.get_lookups())
+    # Another test module can register a lookup of its own on the same class.
+    built_in = {
+        name
+        for name, lookup in MemoryDatabase.get_lookups().items()
+        if lookup.__module__.startswith("protean.")
+    }
+    assert OTHER_LOOKUPS | set(CONVERTING_LOOKUPS) == built_in
 
 
 def test_the_page_lists_the_lookups_that_convert_digit_text():
