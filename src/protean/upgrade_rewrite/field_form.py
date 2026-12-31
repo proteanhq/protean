@@ -90,7 +90,7 @@ from protean.upgrade_rewrite.indexes import indexed
 from protean.upgrade_rewrite.model_text import quoted
 from protean.upgrade_rewrite.moved_names import FIELD
 from protean.upgrade_rewrite.project import Project
-from protean.upgrade_rewrite.scope import dotted
+from protean.upgrade_rewrite.scope import FUNCTIONS, dotted
 from protean.upgrade_rewrite.source import Edit
 from protean.upgrade_rewrite.written_value_objects import (
     FUNCTION,
@@ -1974,18 +1974,62 @@ class _CustomStatement(_Statement):
                 f"The stored and published value is now what the function in `serializer=` returns. Protean 0.18 wrote {old}. Rows and events written before the upgrade keep the old form.{self._type_notes()}",
             )
         ]
-        if isinstance(serializer, ast.Lambda):
-            assert self.site.cls is not None
-            annotation = return_annotation_to_add(
-                self.module, self.functions.return_type, self.site.cls
-            )
-            found.append(
-                (
-                    codes.SERIALIZER_RETURN_UNANNOTATED,
-                    f"The class raises, because a lambda cannot state its return type. Replace it with a function that has {annotation}.",
-                )
-            )
+        unannotated = self._unannotated_fix(serializer)
+        if unannotated is not None:
+            found.append((codes.SERIALIZER_RETURN_UNANNOTATED, unannotated))
         return found
+
+    def _unannotated_fix(self, serializer: ast.expr) -> str | None:
+        """Return the text of ``SERIALIZER_RETURN_UNANNOTATED``, or ``None`` when it does not apply."""
+        assert self.site.cls is not None
+        stated = self.functions.return_type
+        if isinstance(serializer, ast.Lambda):
+            annotation = return_annotation_to_add(self.module, stated, self.site.cls)
+            return f"The class raises, because a lambda cannot state its return type. Replace it with a function that has {annotation}."
+        if not isinstance(serializer, ast.Name):
+            return None
+        function = self._unannotated_function(serializer)
+        if function is None:
+            return None
+        parts = dotted(stated) if stated is not None else []
+        if parts and self.module.scope.is_local(parts[0], self.site.cls):
+            # A module-level function cannot read a name of the function around the class.
+            stated = None
+        annotation = return_annotation_to_add(self.module, stated, self.site.cls)
+        name = serializer.id
+        if isinstance(function, ast.Lambda):
+            return f"The class raises, because `{name}` is a lambda, which cannot state its return type. Replace it with a function that has {annotation}."
+        return f"The class raises, because the function `{name}` has no return annotation. Declare `{name}` with {annotation}."
+
+    def _unannotated_function(
+        self, serializer: ast.Name
+    ) -> ast.Lambda | ast.FunctionDef | None:
+        """Return the module-level lambda or unannotated function that ``serializer`` names.
+
+        ``None`` means that the source does not show one, or that the class raises for
+        another reason: the type takes no serializer, or the function is a generator or
+        an ``async def``.
+        """
+        assert self.site.cls is not None
+        if (
+            not self.type.needs_functions
+            or shadows(self.module, self.site.cls, serializer.id)
+            or self.module.scope.class_around_binds(serializer.id, self.site.statement)
+        ):
+            return None
+        assigned = self.defaults.assigned.get(serializer.id)
+        function = (
+            assigned if isinstance(assigned, ast.Lambda) else self._function(serializer)
+        )
+        if function is None or (
+            isinstance(function, ast.FunctionDef) and function.returns is not None
+        ):
+            return None
+        # A star import below the function can bind the name again.
+        stars = self.module.scope.bindings("*", self.site.cls)
+        if any(star.lineno > function.lineno for star in stars):
+            return None
+        return None if _is_generator(function) else function
 
     def _on_message(self) -> bool:
         assert self.site.cls is not None
@@ -2002,6 +2046,32 @@ _FORMS: dict[str, type[_Statement]] = {
     "ValueObject": _ValueObjectStatement,
     "ValueObjectFromEntity": _ValueObjectStatement,
 }
+
+
+def _is_generator(function: ast.Lambda | ast.FunctionDef) -> bool:
+    """Return whether ``function`` is a generator function.
+
+    A ``yield`` in the body of a nested function does not count. One in the defaults or
+    the decorators of that function, or in the source of a comprehension, does.
+    """
+    stack: list[ast.AST] = (
+        [function.body] if isinstance(function, ast.Lambda) else [*function.body]
+    )
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.Yield, ast.YieldFrom)):
+            return True
+        if isinstance(node, ast.Lambda):
+            stack.append(node.args)
+        elif isinstance(node, FUNCTIONS):
+            stack.extend(
+                part
+                for part in ast.iter_child_nodes(node)
+                if not isinstance(part, ast.stmt)
+            )
+        else:
+            stack.extend(ast.iter_child_nodes(node))
+    return False
 
 
 def _call(site: FieldCall | ast.Call) -> ast.Call:

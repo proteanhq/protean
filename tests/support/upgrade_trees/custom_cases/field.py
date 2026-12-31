@@ -139,6 +139,8 @@ def parse_status(value: object) -> Status:
 
 VALIDATORS = [PlainValidator(parse_color)]
 
+slot = "module"
+
 
 @d.value_object
 class Addr:
