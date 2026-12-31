@@ -8679,6 +8679,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Save the aggregate with <code>repo.add()</code> inside the Unit of Work when the Unit of Work must store its events.</td>
 </tr>
 <tr>
+<td><strong id="a-postgresql-claim-inside-a-unit-of-work-changes-the-held-aggregate">A PostgreSQL claim inside a Unit of Work changes the held aggregate</strong></td>
+<td>On PostgreSQL, <code>DAO.claim()</code> inside a Unit of Work returns the instance the Unit of Work holds, with <code>claim_fields</code> and the claimed <code>_version</code> written to it. In 0.18, <code>_claim()</code> returned a new instance. The claim leaves out the row of a held aggregate whose stored <code>_version</code> differs from the held one.</td>
+<td>Remove code that copies the claimed values to the held instance. Claim through <code>repo._dao.outside_uow()</code> to get new instances in a claim that commits on its own.</td>
+</tr>
+<tr>
 <td><strong id="a-providers-is_alive-is-now-ping">A provider's <code>is_alive()</code> is now <code>ping()</code></strong></td>
 <td>Calling <code>is_alive()</code> on a provider raises <code>AttributeError</code>.</td>
 <td>Call <code>ping()</code>, as in <code>domain.databases["default"].ping()</code>. A custom provider renames its method. <code>is_alive()</code> on a process or a thread is unchanged.</td>

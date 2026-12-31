@@ -1637,7 +1637,7 @@ Bases: `Protocol`
 
 A DAO that claims rows in one statement.
 
-A DAO class subclasses this port when it implements :meth:`claim`. :meth:`protean.infra.dao.DAO.claim` calls it when the provider declares `DatabaseCapabilities.NATIVE_CLAIM`, and calls the portable claim otherwise.
+A DAO class subclasses this port when it implements :meth:`claim`. :meth:`protean.infra.dao.DAO.claim` calls it when the provider declares `DatabaseCapabilities.NATIVE_CLAIM`, and calls the portable claim otherwise. A DAO class that also overrides `_claim_savepoint` lets a claim inside a Unit of Work return the aggregates the Unit of Work holds.
 
 ## claim
 
@@ -1649,9 +1649,9 @@ Claim rows as :meth:`protean.infra.dao.DAO.claim` promises.
 
 Returns the claimed entities. `limit` is at least 1.
 
-| RAISES            | DESCRIPTION                                                                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `ValidationError` | A row's entity refuses claim_fields. Every row is unchanged, also when a caller inside a Unit of Work catches the error and commits. |
+| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValidationError` | A row's entity refuses claim_fields. Every row is unchanged, also when a caller inside a Unit of Work catches the error and commits. Outside a Unit of Work, the DAO service rolls back the session to undo the claim. Inside one, it rolls back the savepoint from \_claim_savepoint. When that method returns None, this method undoes the claim itself. |
 
 Source code in `src/protean/port/dao.py`
 
@@ -1673,7 +1673,11 @@ def claim(
     Raises:
         ValidationError: A row's entity refuses ``claim_fields``. Every row
             is unchanged, also when a caller inside a Unit of Work catches
-            the error and commits.
+            the error and commits. Outside a Unit of Work, the ``DAO``
+            service rolls back the session to undo the claim. Inside one,
+            it rolls back the savepoint from ``_claim_savepoint``. When
+            that method returns ``None``, this method undoes the claim
+            itself.
     """
 ```
 
@@ -2206,13 +2210,15 @@ Claim up to `limit` rows that match `criteria` and return them.
 
 Each claimed row gets `claim_fields` written to it, and the returned entities show that post-claim state. The claim is committed before the method returns, so call it **outside** an active Unit of Work. Inside one, the write waits for the Unit of Work to commit, and other workers do not see the claim until then.
 
+Inside a Unit of Work, a claim returns the instance the Unit of Work holds for an aggregate, and the Unit of Work tracks an aggregate the claim loads first. A held aggregate's row is not claimed when its stored `_version` differs from the held one. A claim on a DAO from :meth:`outside_uow` returns new instances and skips that check, and so does a custom adapter's native claim that has no `_claim_savepoint`. The PostgreSQL claim binds parameters for each aggregate of the class that the Unit of Work holds, and PostgreSQL refuses a statement with more than 65,535 parameters.
+
 Every implementation keeps these promises:
 
 - No two callers claim the same row. A caller that loses a race for a row does not get it.
 - With `hold_back`, a grouped row is claimed only when every earlier row of its group that matches `hold_back.holds` is claimed by the same call. A row locked by another caller holds the rows behind it.
 - On an aggregate, each claimed row's `_version` advances by one, and the returned entity carries the new version, so it can be saved as it is. A later claim of the row advances the version again, and the repository's version check then refuses a save of the entity the earlier claim returned.
 
-`claim_fields` must make a claimed row stop matching `criteria`. The call may wait briefly on a row another caller has locked. How a lost race shows up depends on the backend; see ADR-0013.
+`claim_fields` must make a claimed row stop matching `criteria`, and must leave out the identifier. The call may wait briefly on a row another caller has locked. How a lost race shows up depends on the backend; see ADR-0013.
 
 | PARAMETER      | DESCRIPTION                                                                                                                                       |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2250,6 +2256,16 @@ def claim(
     one, the write waits for the Unit of Work to commit, and other workers
     do not see the claim until then.
 
+    Inside a Unit of Work, a claim returns the instance the Unit of Work
+    holds for an aggregate, and the Unit of Work tracks an aggregate the
+    claim loads first. A held aggregate's row is not claimed when its stored
+    ``_version`` differs from the held one. A claim on a DAO from
+    :meth:`outside_uow` returns new instances and skips that check, and so
+    does a custom adapter's native claim that has no ``_claim_savepoint``. The
+    PostgreSQL claim binds parameters for each aggregate of the class that
+    the Unit of Work holds, and PostgreSQL refuses a statement with more
+    than 65,535 parameters.
+
     Every implementation keeps these promises:
 
     - No two callers claim the same row. A caller that loses a race for a
@@ -2263,7 +2279,8 @@ def claim(
       the repository's version check then refuses a save of the entity
       the earlier claim returned.
 
-    ``claim_fields`` must make a claimed row stop matching ``criteria``.
+    ``claim_fields`` must make a claimed row stop matching ``criteria``,
+    and must leave out the identifier.
     The call may wait briefly on a row another caller has locked. How a
     lost race shows up depends on the backend; see ADR-0013.
 
@@ -2303,15 +2320,24 @@ def claim(
 
     if _uses_adapter_operation(self, DatabaseCapabilities.NATIVE_CLAIM):
         adapter = cast(NativeClaimPort, self._adapter)
-        values = names.stored_values(self.query._stored_form_values(claim_fields))
+        # The statement and each held instance read the values, and an
+        # iterator gives its items once.
+        fields = {name: _materialized(v) for name, v in claim_fields.items()}
+        values = names.stored_values(self.query._stored_form_values(fields))
         with self._write_scope() as session:
-            return adapter.claim(
-                session,
-                stored_criteria,
-                values,
-                limit,
-                stored_order,
-                stored_hold_back,
+
+            def run_claim(rows: Q) -> list[Any]:
+                return adapter.claim(
+                    session, rows, values, limit, stored_order, stored_hold_back
+                )
+
+            savepoint = (
+                None if self.is_standalone else adapter._claim_savepoint(session)
+            )
+            if savepoint is None:
+                return run_claim(stored_criteria)
+            return _claim_in_savepoint(
+                self, savepoint, run_claim, stored_criteria, fields
             )
     # The portable claim queries through this DAO, which translates again, so
     # it takes the domain names. It converts ``claim_fields`` when it

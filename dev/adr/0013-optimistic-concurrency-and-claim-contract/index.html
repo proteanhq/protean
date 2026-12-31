@@ -2017,6 +2017,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#amendment-december-2026-a-native-claim-inside-a-unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Amendment (December 2026): a native claim inside a Unit of Work
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3292,6 +3303,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#amendment-december-2026-a-native-claim-inside-a-unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Amendment (December 2026): a native claim inside a Unit of Work
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3369,6 +3391,8 @@
 <a href="#amendment-october-2026-hold-back">Amendment</a> below.</p>
 <p>Amended December 2026, see the amendment on added and removed children in
 Decision.</p>
+<p>Amended December 2026, see
+<a href="#amendment-december-2026-a-native-claim-inside-a-unit-of-work">Amendment</a> below.</p>
 </blockquote>
 <p><strong>Date:</strong> June 2026</p>
 <h2 id="context">Context</h2>
@@ -3695,6 +3719,43 @@ refused write. A claim lost at batch fetch still logs nothing.</p>
 <li><strong>The claim's <code>locked_until</code> as the token:</strong> rejected. A store that keeps
   dates at a coarser precision than the claim returned, as Elasticsearch does
   by default, would refuse the current worker's own writes.</li>
+</ul>
+<h2 id="amendment-december-2026-a-native-claim-inside-a-unit-of-work">Amendment (December 2026): a native claim inside a Unit of Work</h2>
+<p>Before this decision, the PostgreSQL claim returned a new instance of an
+aggregate that the Unit of Work already held. ADR-0046 allows one instance of
+an aggregate in a Unit of Work. The held instance kept its old fields and its
+old <code>_version</code>. The invariants ran on the new instance, so they missed the
+child changes that the held instance had not saved.</p>
+<p><strong>Amended decision:</strong> inside a Unit of Work, the PostgreSQL claim keeps its
+single <code>UPDATE ... RETURNING</code> statement and returns the instance the Unit of
+Work holds.</p>
+<ul>
+<li>The statement claims the row of a held aggregate only when the stored
+  <code>_version</code> equals the held instance's <code>_version</code>. The portable claim makes
+  the same check. A row that another transaction has moved on stays unclaimed.
+  With <code>hold_back</code>, that row also holds the later rows of its group while its
+  stored values match <code>hold_back.holds</code>.</li>
+<li>The claim writes <code>claim_fields</code> and the new <code>_version</code> onto the held
+  instance. A value object that the claim writes in part keeps the unsaved
+  changes to its other attributes.</li>
+<li>The post-invariants run before the savepoint closes, once the Unit of Work
+  holds every claimed instance. A refusal rolls back the savepoint, restores
+  every held instance that the claim changed, and stops tracking each aggregate
+  of the same database loaded during the claim. Writes that an invariant made
+  to another database stay, and so do their events.</li>
+<li>The claim builds an aggregate that the Unit of Work does not hold from its
+  row. The Unit of Work then tracks it, so a later load returns the same
+  instance.</li>
+<li>A claim outside a Unit of Work stays one statement and tracks nothing.</li>
+<li>A custom adapter's native claim takes part when its DAO supplies a savepoint
+  for the claim. Without one, the claim returns new instances and does not
+  compare the versions of held aggregates.</li>
+</ul>
+<p><strong>Alternative considered:</strong></p>
+<ul>
+<li><strong>The portable claim inside a Unit of Work:</strong> rejected. A refused native
+  claim claims no row. The portable claim keeps the rows it claimed before the
+  refusal.</li>
 </ul>
 
 

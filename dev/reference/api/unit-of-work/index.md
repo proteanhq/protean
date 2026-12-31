@@ -363,7 +363,7 @@ def rollback(self) -> None:
     # traceback it holds.
     self._rollback_cause = None
 
-    self._settle_versions_on_rollback()
+    self._advance_kept_versions()
     self._state_undo.restore(self._undoes_writes)
 
     try:
