@@ -272,8 +272,8 @@ def _import_sources_without_bytecode_cache(domain: str) -> None:
     match. An edit that keeps the size and lands in the same second as the
     last write would then load the old code. Modules under ``_cached_roots``
     keep their cache, except every module under ``_source_roots`` or in a folder
-    that the domain's loaded top-level package has in its ``__path__``. A
-    ``__path__`` folder that is a cached root or contains one does not count.
+    that ``_loaded_package_folders`` returns for the domain's top-level package. A
+    returned folder that is a cached root or contains one does not count.
     Compiling every module under ``_cached_roots`` from source costs about a
     second per call.
     ``PROTEAN_DOMAIN`` selects the domain when it is set, and ``domain``

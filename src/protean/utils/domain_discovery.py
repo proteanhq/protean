@@ -277,8 +277,8 @@ def _find_module_paths(domain_path: str) -> list[tuple[Path, Path]]:
 
     A top-level package that is already loaded gives the folders in its ``__path__``.
     Otherwise the list leaves out a folder that the top-level package adds to its
-    ``__path__`` when it runs, and the bytecode patch in ``protean.mcp.tools`` reads
-    that folder after the package loads. Neither reads the ``__path__`` of a
+    ``__path__`` when it runs. The bytecode patch in ``protean.mcp.tools`` looks for
+    that folder in the loaded package. Neither reads the ``__path__`` of a
     subpackage.
 
     The list is empty when both sources are empty, when the lookup raises, or when
@@ -309,8 +309,7 @@ def _find_module_paths(domain_path: str) -> list[tuple[Path, Path]]:
         return [(folder, folder.joinpath(*rest)) for folder in folders]
     except Exception:
         # The import in ``derive_domain`` reports a bad path to the user. An error
-        # that only this lookup meets appears in the debug log alone, and an
-        # installed domain then loads from its bytecode cache.
+        # that only this lookup meets appears in the debug log alone.
         logger.debug("Found no module path for %s", domain_path, exc_info=True)
         return []
 
