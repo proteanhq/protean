@@ -404,27 +404,27 @@ class TestBeforeInit:
         )
         assert VanModel.stored_names() == expected
 
-    def test_an_unknown_name_waits_for_init_and_is_refused_there(self, fresh_domain):
+    def test_a_name_no_later_value_object_can_add_is_refused_at_registration(
+        self, fresh_domain
+    ):
         class CourierModel(DatabaseModel, part_of=Courier, database_type="memory"):
             nickname = "nick"
 
         fresh_domain.register(Courier)
-        fresh_domain.register(DropAddress)
-        fresh_domain.register(CourierModel)
 
         with pytest.raises(IncorrectUsageError, match="nickname"):
-            fresh_domain.init(traverse=False)
+            fresh_domain.register(CourierModel)
 
     def test_an_unknown_name_beside_a_known_value_object_is_refused_at_registration(
         self, fresh_domain
     ):
-        class ShopModel(DatabaseModel, part_of=Shop, database_type="memory"):
+        class ContactModel(DatabaseModel, part_of=Contact, database_type="memory"):
             nickname = "nick"
 
-        fresh_domain.register(Shop)
+        fresh_domain.register(Contact)
 
         with pytest.raises(IncorrectUsageError, match="nickname"):
-            fresh_domain.register(ShopModel)
+            fresh_domain.register(ContactModel)
 
     def test_a_rename_under_typing_optional_is_read_at_init(self, fresh_domain):
         # Python resolves the name at once in a class body of this module.
@@ -448,17 +448,15 @@ class TestBeforeInit:
 
         assert VanModel.stored_names() == {"id": "id", "drop__city": "town"}
 
-    def test_a_referenced_as_name_of_a_later_value_object_waits_for_init(
-        self, fresh_domain
-    ):
+    def test_a_column_of_a_later_value_object_waits_for_init(self, fresh_domain):
         class Van(Aggregate):
             drop: "Depot | None" = None
 
         class Depot(ValueObject):
-            zip = String(max_length=10, referenced_as="postal")
+            zip: str | None = field(max_length=10, default=None)
 
         class VanModel(DatabaseModel, part_of=Van, database_type="sqlite"):
-            postal = sa.Column(sa.String(10))
+            drop_zip = sa.Column("postal", sa.String(10))
 
         fresh_domain.register(Van)
         fresh_domain.register(VanModel)

@@ -450,19 +450,23 @@ def _may_name_a_later_attribute(model_cls: type[BaseDatabaseModel]) -> bool:
 
     ``domain.init()`` adds the links of a parent's fields to child entities
     only. It also resolves each annotation that names a class with no definition
-    yet, and a field that holds one value object adds attributes to the target.
+    yet. When that class is a value object, the target gains the attribute
+    ``<field>_<attribute>`` for each of its fields.
     """
-    if not _undeclared_names(model_cls):
+    undeclared = _undeclared_names(model_cls)
+    if not undeclared:
         return False
     part_of = model_cls.meta_.part_of
     if part_of.element_type == DomainObjects.ENTITY:
         return True
-    # ``referenced_as`` can give a value object's attribute any name, so no
-    # prefix tells which declared names such a class can add.
-    return any(
-        isinstance(_sole_member(getattr(field_obj, "_python_type", None)), ForwardRef)
-        for field_obj in declared_fields(part_of).values()
+    prefixes = tuple(
+        f"{field_name}_"
+        for field_name, field_obj in declared_fields(part_of).items()
+        if isinstance(
+            _sole_member(getattr(field_obj, "_python_type", None)), ForwardRef
+        )
     )
+    return any(name.startswith(prefixes) for name in undeclared)
 
 
 def _forward_reference_fields(part_of: Any) -> list[str]:
