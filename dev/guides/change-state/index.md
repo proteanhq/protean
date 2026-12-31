@@ -77,3 +77,9 @@ Choose, configure, and operate an event store for event-sourced aggregates. Read
 Optimize event-sourced aggregate loading with periodic state checkpoints. Configure thresholds and manage snapshots via CLI or API.
 
 [Learn more about snapshots →](https://docs.proteanhq.com/dev/guides/change-state/snapshots/index.md)
+
+### Move to Another Event Store ES
+
+Copy an application's events and commands from one event store to another with a script, and point every subscription at the end of the new store.
+
+[Learn more about moving to another event store →](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md)

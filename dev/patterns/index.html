@@ -2957,11 +2957,11 @@ them, while a system that only uses DDD terminology does not.</p>
 </li>
 <li>
 <p><strong><a href="multi-tenancy/">Multi-Tenancy in Event-Driven Systems</a></strong>:
-  Row-level tenant isolation using <code>g.tenant_id</code>, enrichers,
-  <code>metadata.extensions</code>, and automatic context propagation through async
-  processing. Covers the end-to-end flow from middleware through event store
-  to async handlers, with future directions for schema-per-tenant and
-  database-per-tenant strategies.</p>
+  Carry tenant context in <code>metadata.extensions</code> and keep it out of event
+  payloads. Compares row-level isolation with schema-per-tenant and
+  database-per-tenant strategies.
+  <a href="../guides/domain-behavior/multi-tenancy/">Isolate Tenants by Row</a> gives
+  the steps.</p>
 </li>
 <li>
 <p><strong><a href="cloudevents-interoperability/">CloudEvents as a Boundary Contract</a></strong>:
@@ -3028,9 +3028,9 @@ them, while a system that only uses DDD terminology does not.</p>
 <li>
 <p><strong><a href="projection-rebuilds-as-deployment/">Treat Projection Rebuilds as a Deployment Strategy</a></strong>:
   Rebuild projections from the event store instead of migrating database
-  schemas. Covers simple rebuilds, blue-green deployment with a new table,
-  monitoring progress with <code>RebuildResult</code>, and keeping large rebuilds away
-  from production traffic.</p>
+  schemas, and test each rebuild in staging first.
+  <a href="../guides/consume-state/rebuild-projections/">Rebuild a Projection</a> gives
+  the steps.</p>
 </li>
 <li>
 <p><strong><a href="eventual-consistency-in-uis/">Bridge the Eventual Consistency Gap in User Interfaces</a></strong>:
@@ -3117,7 +3117,9 @@ them, while a system that only uses DDD terminology does not.</p>
 <li>
 <p><strong><a href="moving-between-event-stores/">Moving Between Event Stores</a></strong>: Copy an
   application's events and commands to a new event store at the same stream
-  positions, then point every subscription at the end of the new store.</p>
+  positions, then point every subscription at the end of the new store.
+  <a href="../guides/change-state/move-event-store/">Move to Another Event Store</a>
+  gives the steps.</p>
 </li>
 <li>
 <p><strong><a href="classify-async-processing-errors/">Classify and Handle Async Processing Errors</a></strong>:

@@ -44,6 +44,12 @@ Protean tracks causal chains across commands and events, propagating correlation
 
 [Learn more about message tracing →](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md)  |  [Learn more about message enrichment →](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md)
 
+### Isolate Tenants by Row
+
+A multi-tenant application stores a `tenant_id` on every row. Set the tenant once per request, filter queries by it, and read it in async handlers.
+
+[Learn more about isolating tenants →](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md)
+
 ### Domain Services
 
 Some business logic does not belong to any single aggregate. A domain service holds that logic: stateless operations across several aggregates, workflows that span them, and rules that involve more than one object.

@@ -232,6 +232,7 @@ See also
 **Related guides:**
 
 - [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md): How to define and configure projectors that maintain projections.
+- [Rebuild a Projection](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md): How to rebuild a projection in place or without downtime.
 - [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md): How to dispatch structured read intents via `domain.dispatch()`.
 - [Monitor the System](https://docs.proteanhq.com/dev/guides/server/monitoring/#monitoring-projection-staleness): Check projection staleness, lag, and row counts.
 

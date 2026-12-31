@@ -150,6 +150,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforce lifecycle state machines with an Enum field and its `transitions`.
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Notify other parts of the system through domain events.
 - [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): Register hooks that add custom metadata to every event and command.
+- [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md): Set the tenant per request, filter queries by it, and read it in async handlers.
 - [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
 - [Explore Your Domain in the Observatory](https://docs.proteanhq.com/dev/guides/observability/exploring-your-domain/index.md): Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.
 - [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md): Complex domain logic that spans multiple aggregates.
@@ -169,6 +170,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Custom Database Models](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md): Override auto-generated storage schemas with adapter-specific tuning.
 - [Event Store Setup](https://docs.proteanhq.com/dev/guides/change-state/event-store-setup/index.md): Choose, configure, and operate an event store.
 - [Snapshots](https://docs.proteanhq.com/dev/guides/change-state/snapshots/index.md): Optimize event-sourced aggregate loading with periodic checkpoints.
+- [Move to Another Event Store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md): Copy events and commands to a new event store with a script, and move each subscription to the end of the new store.
 
 ### React to Changes
 
@@ -177,6 +179,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md): Coordinate multi-step processes across aggregates with stateful, event-sourced coordination.
 - [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Create read-optimized views built from events.
 - [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md): Define event handlers that maintain projections.
+- [Rebuild a Projection](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md): Rebuild a projection in place, or build a new one beside it and switch the readers.
 - [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md): Process queries and return results from projections.
 - [Subscribers](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md): Consume messages from external brokers.
 - [CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/index.md): Serialize events to CloudEvents v1.0 for external systems, and consume CloudEvents from external sources.
@@ -436,7 +439,7 @@ In-depth guides for recurring patterns in domain-driven applications. These span
 - [Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md): Use a process manager to coordinate multi-step workflows across aggregates, with idempotent handlers, compensation, and timeout strategies.
 - [Message Tracing in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/message-tracing/index.md): Correlation and causation IDs for end-to-end traceability across commands and events.
 - [Enrich Messages with Cross-Cutting Metadata](https://docs.proteanhq.com/dev/patterns/message-enrichment/index.md): Inject tenant IDs, user context, and request trace IDs into events and commands via enrichment hooks, keeping the domain model clean.
-- [Multi-Tenancy in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md): Row-level tenant isolation using enrichers, `metadata.extensions`, and automatic context propagation through async processing.
+- [Multi-Tenancy in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md): Why tenant context travels in `metadata.extensions`, and how row-level, schema-per-tenant and database-per-tenant isolation compare.
 - [CloudEvents as a Boundary Contract](https://docs.proteanhq.com/dev/patterns/cloudevents-interoperability/index.md): Serialize Protean events to the CloudEvents v1.0 standard at system boundaries; use `to_cloudevent()` and `from_cloudevent()` as an anti-corruption layer for interoperability.
 
 ### Architecture & Quality
@@ -449,7 +452,7 @@ In-depth guides for recurring patterns in domain-driven applications. These span
 - [Thin Handlers, Rich Domain](https://docs.proteanhq.com/dev/patterns/thin-handlers-rich-domain/index.md): Handlers orchestrate; aggregates and domain services contain all logic.
 - [Choose Between Application Services and Command Handlers](https://docs.proteanhq.com/dev/patterns/application-service-vs-command-handler/index.md): Decision tree for choosing synchronous application services vs async command handlers.
 - [Design Projection Granularity Around Consumer Needs](https://docs.proteanhq.com/dev/patterns/projection-granularity/index.md): Shape projections around UI views and API resources, not domain entities or endpoints.
-- [Treat Projection Rebuilds as a Deployment Strategy](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md): Rebuild projections from the event store instead of migrating database schemas.
+- [Treat Projection Rebuilds as a Deployment Strategy](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md): Why to rebuild projections from the event store instead of migrating database schemas.
 - [Bridge the Eventual Consistency Gap in User Interfaces](https://docs.proteanhq.com/dev/patterns/eventual-consistency-in-uis/index.md): Three strategies (optimistic UI, write-side result, version polling) to handle the CQRS read/write delay.
 - [Testing Domain Logic in Isolation](https://docs.proteanhq.com/dev/patterns/testing-domain-logic-in-isolation/index.md): Test aggregates and value objects directly, without infrastructure.
 
@@ -471,7 +474,7 @@ In-depth guides for recurring patterns in domain-driven applications. These span
 ### Operations
 
 - [Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md): Route migration events to a separate backfill lane so they do not block production event processing.
-- [Moving Between Event Stores](https://docs.proteanhq.com/dev/patterns/moving-between-event-stores/index.md): Copy events and commands to a new event store at the same stream positions, and move each subscription to the end of the new store.
+- [Moving Between Event Stores](https://docs.proteanhq.com/dev/patterns/moving-between-event-stores/index.md): Why a move copies messages at the same stream positions and rebuilds each subscription's position.
 - [Classify and Handle Async Processing Errors](https://docs.proteanhq.com/dev/patterns/classify-async-processing-errors/index.md): Override `handle_error()` to classify failures as transient, data, or logic errors and route each to the right recovery path.
 - [Expiring Stale Commands](https://docs.proteanhq.com/dev/patterns/expiring-stale-commands/index.md): Give a command a deadline so a handler skips it once the intent has lapsed.
 - [Temporal Queries for Audit, Debugging, and Compliance](https://docs.proteanhq.com/dev/patterns/temporal-queries/index.md): Use `at_version` and `as_of` on event-sourced repositories for compliance audits, incident investigation, and customer support.

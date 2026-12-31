@@ -2474,89 +2474,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Applying the Pattern">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#check-that-every-subscription-has-caught-up" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Check that every subscription has caught up
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#copy-the-events-and-commands" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Copy the events and commands
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#move-each-subscription-to-the-end" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Move each subscription to the end
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#run-the-move" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Run the move
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#before-you-run-it" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Before you run it
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#when-a-run-fails-partway" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        When a run fails partway
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#snapshots-after-the-move" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Snapshots after the move
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -2999,89 +2916,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Applying the Pattern">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#check-that-every-subscription-has-caught-up" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Check that every subscription has caught up
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#copy-the-events-and-commands" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Copy the events and commands
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#move-each-subscription-to-the-end" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Move each subscription to the end
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#run-the-move" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Run the move
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#before-you-run-it" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Before you run it
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#when-a-run-fails-partway" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        When a run fails partway
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#snapshots-after-the-move" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Snapshots after the move
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -3254,12 +3088,14 @@ script cannot read them, so this pattern does not move a <code>memory</code> sto
 positions in the new store.</p>
 <ol>
 <li>Keep the server running until every subscription has processed every
-   message, and every failed message has succeeded on a retry or reached the
-   dead letter queue.</li>
+   message, and every failed message has succeeded on a retry or has been
+   replayed or purged from the dead letter queue.</li>
 <li>Stop every process that writes to the store: the server, the API and any
    worker. On a clean stop, the server writes each subscription's position.</li>
 <li>Check that <code>protean subscriptions status</code> shows a lag of 0 for every
-   event-store subscription.</li>
+   event-store subscription to a category that holds messages. A subscription
+   to <code>$all</code> can show a higher lag when it has caught up, and so can one whose
+   handler sets <code>source_stream</code>. The script checks the position of both.</li>
 <li>Read the old store in global order, and write each event and command to the
    same stream in the new store, at the same stream position.</li>
 <li>Point every subscription at the last message in the new store.</li>
@@ -3291,172 +3127,32 @@ no events before the move, and it returns an aggregate's full state for any
 time after the move.</p>
 <hr />
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
-<p>The script takes two domains: <code>source</code>, configured with the old store, and
-<code>target</code>, configured with the new store. The script copies stored messages
-as they are, so neither domain needs the application's elements registered.</p>
-<h3 id="check-that-every-subscription-has-caught-up">Check that every subscription has caught up</h3>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">uuid4</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
-
-<span class="c1"># Streams that hold a subscription's own state. The script rebuilds the</span>
-<span class="c1"># position streams in the target and leaves the others behind.</span>
-<span class="n">SUBSCRIPTION_STREAM_PREFIXES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"position-"</span><span class="p">,</span> <span class="s2">"failed-"</span><span class="p">,</span> <span class="s2">"recovery-"</span><span class="p">)</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">read_positions</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="n">Domain</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]:</span>
-<span class="w">    </span><span class="sd">"""Return the last ``Read`` message of each position stream in ``source``.</span>
-
-<span class="sd">    Each value holds the message's ``data`` and ``metadata``, keyed by stream</span>
-<span class="sd">    name.</span>
-
-<span class="sd">    Raises:</span>
-<span class="sd">        RuntimeError: A subscription reads a single stream, or its stored</span>
-<span class="sd">            position is before the last message in the stream it reads.</span>
-<span class="sd">    """</span>
-    <span class="n">positions</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="c1"># The global position of the last event or command, by category and for $all.</span>
-    <span class="n">last_message</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">read_all</span><span class="p">(</span><span class="s2">"$all"</span><span class="p">):</span>
-        <span class="n">stream</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">stream</span>
-        <span class="k">if</span> <span class="n">stream</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"position-"</span><span class="p">):</span>
-            <span class="n">positions</span><span class="p">[</span><span class="n">stream</span><span class="p">]</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
-        <span class="k">elif</span> <span class="ow">not</span> <span class="n">stream</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">SUBSCRIPTION_STREAM_PREFIXES</span><span class="p">):</span>
-            <span class="n">global_position</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">global_position</span>
-            <span class="n">last_message</span><span class="p">[</span><span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">category</span><span class="p">(</span><span class="n">stream</span><span class="p">)]</span> <span class="o">=</span> <span class="n">global_position</span>
-            <span class="n">last_message</span><span class="p">[</span><span class="s2">"$all"</span><span class="p">]</span> <span class="o">=</span> <span class="n">global_position</span>
-
-    <span class="k">for</span> <span class="n">stream</span><span class="p">,</span> <span class="n">last_read</span> <span class="ow">in</span> <span class="n">positions</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="n">origin</span> <span class="o">=</span> <span class="n">last_read</span><span class="p">[</span><span class="s2">"metadata"</span><span class="p">][</span><span class="s2">"domain"</span><span class="p">][</span><span class="s2">"origin_stream"</span><span class="p">]</span>
-        <span class="c1"># A single-stream subscription saves global positions but reads its</span>
-        <span class="c1"># stream from the saved value as a stream position, so a rewritten</span>
-        <span class="c1"># global position cannot keep its place in the target.</span>
-        <span class="k">if</span> <span class="n">origin</span> <span class="o">!=</span> <span class="s2">"$all"</span> <span class="ow">and</span> <span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">category</span><span class="p">(</span><span class="n">origin</span><span class="p">)</span> <span class="o">!=</span> <span class="n">origin</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">stream</span><span class="si">}</span><span class="s2"> reads the single stream </span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="n">stored</span> <span class="o">=</span> <span class="n">last_read</span><span class="p">[</span><span class="s2">"data"</span><span class="p">][</span><span class="s2">"position"</span><span class="p">]</span>
-        <span class="k">if</span> <span class="n">stored</span> <span class="o">&lt;</span> <span class="n">last_message</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">origin</span><span class="p">,</span> <span class="mi">0</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">stream</span><span class="si">}</span><span class="s2"> stopped at global position </span><span class="si">{</span><span class="n">stored</span><span class="si">}</span><span class="s2">, before the "</span>
-                <span class="sa">f</span><span class="s2">"last message in </span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">last_message</span><span class="p">[</span><span class="n">origin</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
-            <span class="p">)</span>
-    <span class="k">return</span> <span class="n">positions</span>
-</code></pre></div>
-<p><code>read_positions</code> keeps the last <code>Read</code> message of each <code>position-*</code> stream.
-It raises <code>RuntimeError</code> when a subscription's position is before the last
-message in the stream it reads, and the move then writes nothing. It also
-raises <code>RuntimeError</code> for a subscription to a single stream, such as
-<code>bank::account-acc-1</code>. That subscription saves the global position of each
-message it handles, but it reads its stream from that value as a stream
-position, so no rewritten global position keeps its place in the new store. A
-subscription with no <code>position-*</code> stream in the old store has no record for
-the script to check. In the new store it processes every copied message again.</p>
-<h3 id="copy-the-events-and-commands">Copy the events and commands</h3>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">copy_messages</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">target</span><span class="p">:</span> <span class="n">Domain</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Copy every event and command from ``source`` to ``target``."""</span>
-    <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">read_all</span><span class="p">(</span><span class="s2">"$all"</span><span class="p">):</span>
-        <span class="n">headers</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span>
-        <span class="k">if</span> <span class="n">headers</span><span class="o">.</span><span class="n">stream</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">SUBSCRIPTION_STREAM_PREFIXES</span><span class="p">):</span>
-            <span class="k">continue</span>
-
-        <span class="n">metadata</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
-        <span class="c1"># The target assigns its own positions.</span>
-        <span class="n">metadata</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"event_store"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-        <span class="n">target</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">_write_message</span><span class="p">(</span>
-            <span class="n">headers</span><span class="o">.</span><span class="n">stream</span><span class="p">,</span>
-            <span class="n">headers</span><span class="o">.</span><span class="n">type</span><span class="p">,</span>
-            <span class="n">message</span><span class="o">.</span><span class="n">data</span><span class="p">,</span>
-            <span class="n">metadata</span><span class="p">,</span>
-            <span class="n">expected_version</span><span class="o">=</span><span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">position</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span>
-        <span class="p">)</span>
-</code></pre></div>
-<p><code>copy_messages</code> skips the <code>position-*</code>, <code>failed-*</code> and <code>recovery-*</code> streams.
-The message ids in the metadata carry over, so idempotency checks and
-causation chains still match.</p>
-<h3 id="move-each-subscription-to-the-end">Move each subscription to the end</h3>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">move_subscriptions_to_the_end</span><span class="p">(</span>
-    <span class="n">target</span><span class="p">:</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">positions</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Point every subscription at the last message in ``target``.</span>
-
-<span class="sd">    Returns the global position the subscriptions resume after.</span>
-<span class="sd">    """</span>
-    <span class="n">last</span> <span class="o">=</span> <span class="n">target</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">read_last_message</span><span class="p">(</span><span class="s2">"$all"</span><span class="p">)</span>
-    <span class="n">end</span> <span class="o">=</span> <span class="n">last</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">global_position</span> <span class="k">if</span> <span class="n">last</span> <span class="k">else</span> <span class="mi">0</span>
-    <span class="k">for</span> <span class="n">stream</span><span class="p">,</span> <span class="n">last_read</span> <span class="ow">in</span> <span class="n">positions</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="n">metadata</span> <span class="o">=</span> <span class="n">last_read</span><span class="p">[</span><span class="s2">"metadata"</span><span class="p">]</span>
-        <span class="n">metadata</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"event_store"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-        <span class="n">metadata</span><span class="p">[</span><span class="s2">"headers"</span><span class="p">][</span><span class="s2">"id"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">uuid4</span><span class="p">())</span>
-        <span class="n">metadata</span><span class="p">[</span><span class="s2">"headers"</span><span class="p">][</span><span class="s2">"time"</span><span class="p">]</span> <span class="o">=</span> <span class="n">target</span><span class="o">.</span><span class="n">clock</span><span class="o">.</span><span class="n">now</span><span class="p">()</span><span class="o">.</span><span class="n">isoformat</span><span class="p">()</span>
-        <span class="n">target</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">_write_message</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="s2">"Read"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"position"</span><span class="p">:</span> <span class="n">end</span><span class="p">},</span> <span class="n">metadata</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">end</span>
-</code></pre></div>
-<p><code>move_subscriptions_to_the_end</code> writes one <code>Read</code> message to each position
-stream. The message holds the global position of the last message in the new
-store, and reuses the metadata of the old store's last <code>Read</code> message with a
-new id and time.</p>
-<h3 id="run-the-move">Run the move</h3>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">move_event_store</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">target</span><span class="p">:</span> <span class="n">Domain</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Copy ``source`` into ``target`` and move the subscriptions to its end.</span>
-
-<span class="sd">    Run it with every process that writes to ``source`` stopped.</span>
-<span class="sd">    """</span>
-    <span class="c1"># The writes run in the target's context, so a memory or sql target</span>
-    <span class="c1"># stamps each row with the target's clock.</span>
-    <span class="k">with</span> <span class="n">target</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-        <span class="n">positions</span> <span class="o">=</span> <span class="n">read_positions</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
-        <span class="n">copy_messages</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">move_subscriptions_to_the_end</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">positions</span><span class="p">)</span>
-</code></pre></div>
-<p>Run it from a one-off script or a shell. This run moves a SQLite <code>sql</code> store
-to Message DB:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">myapp.migrate</span><span class="w"> </span><span class="kn">import</span> <span class="n">move_event_store</span>
-
-<span class="n">source</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span>
-    <span class="n">name</span><span class="o">=</span><span class="s2">"MyApp"</span><span class="p">,</span>
-    <span class="n">config</span><span class="o">=</span><span class="p">{</span><span class="s2">"event_store"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"sql"</span><span class="p">,</span> <span class="s2">"database_uri"</span><span class="p">:</span> <span class="s2">"sqlite:///myapp.db"</span><span class="p">}},</span>
-<span class="p">)</span>
-<span class="n">target</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span>
-    <span class="n">name</span><span class="o">=</span><span class="s2">"MyApp"</span><span class="p">,</span>
-    <span class="n">config</span><span class="o">=</span><span class="p">{</span>
-        <span class="s2">"event_store"</span><span class="p">:</span> <span class="p">{</span>
-            <span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"message_db"</span><span class="p">,</span>
-            <span class="s2">"database_uri"</span><span class="p">:</span> <span class="s2">"postgresql://message_store@localhost:5433/message_store"</span><span class="p">,</span>
-        <span class="p">}</span>
-    <span class="p">},</span>
-<span class="p">)</span>
-<span class="n">source</span><span class="o">.</span><span class="n">init</span><span class="p">(</span><span class="n">traverse</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-<span class="n">target</span><span class="o">.</span><span class="n">init</span><span class="p">(</span><span class="n">traverse</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-<span class="n">move_event_store</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
-</code></pre></div>
-<p>Then change the application's <code>[event_store]</code> configuration to the new store
-and start the server.</p>
-<h3 id="before-you-run-it">Before you run it</h3>
+<p><a href="../../guides/change-state/move-event-store/">Move to Another Event Store</a> gives the
+steps and the script:</p>
 <ul>
-<li><strong>Create the new store's tables.</strong> For the <code>sql</code> store, run
-  <code>protean db setup</code> or apply the DDL from <code>protean eventstore ddl</code>. For
-  <code>message_db</code>, install Message DB first.</li>
-<li><strong>Start from an empty store.</strong> A stream that already holds messages fails
-  the copy with <code>ExpectedVersionError</code>.</li>
-<li><strong>Clear the dead letter queue.</strong> The script leaves <code>failed-*</code> streams behind.
-  Replay or purge each message that <code>protean eventstore dlq list</code> shows. See
-  <a href="../../reference/cli/data/eventstore-dlq/"><code>protean eventstore dlq</code></a>. The list
-  shows only messages with no retries left, so step 1 waits for the retries to
-  finish.</li>
+<li><strong>Pending work:</strong> Clear the dead letter queue in
+  <a href="../../guides/change-state/move-event-store/#finish-the-pending-work">Finish the pending work</a>.</li>
+<li><strong>Configuration:</strong> Name the new store in <code>[event_store]</code> in
+  <a href="../../guides/change-state/move-event-store/#point-the-configuration-at-the-new-store">Point the configuration at the new store</a>.</li>
+<li><strong>New store:</strong> Create the tables in
+  <a href="../../guides/change-state/move-event-store/#prepare-the-new-store">Prepare the new store</a>.</li>
+<li><strong>Lag check:</strong> Stop the move when a subscription has messages left to process, in
+  <a href="../../guides/change-state/move-event-store/#check-that-every-subscription-has-caught-up">Check that every subscription has caught up</a>.</li>
+<li><strong>Failed messages:</strong> Stop the move while a failed message is not resolved or purged, in
+  <a href="../../guides/change-state/move-event-store/#check-that-no-failed-message-is-left">Check that no failed message is left</a>.</li>
+<li><strong>Messages:</strong> Write each message at its old stream position in
+  <a href="../../guides/change-state/move-event-store/#copy-the-events-and-commands">Copy the events and commands</a>.</li>
+<li><strong>Subscriptions:</strong> Write the new subscription positions in
+  <a href="../../guides/change-state/move-event-store/#move-each-subscription-to-the-end">Move each subscription to the end</a>.</li>
+<li><strong>Run:</strong> Move a SQLite <code>sql</code> store to Message DB in
+  <a href="../../guides/change-state/move-event-store/#run-the-move">Run the move</a>.</li>
+<li><strong>Pending work after the switch:</strong> Return to the old store and clear it in
+  <a href="../../guides/change-state/move-event-store/#clear-pending-work-the-script-finds">Clear pending work the script finds</a>.</li>
+<li><strong>Failed run:</strong> Clear the new store before a second run in
+  <a href="../../guides/change-state/move-event-store/#run-the-move-again-after-a-failure">Run the move again after a failure</a>.</li>
+<li><strong>Snapshots:</strong> Create snapshots in the new store in
+  <a href="../../guides/change-state/move-event-store/#write-the-snapshots">Write the snapshots</a>.</li>
 </ul>
-<h3 id="when-a-run-fails-partway">When a run fails partway</h3>
-<p>The messages copied before the failure stay in the new store, and a second run
-stops at the first of them with <code>ExpectedVersionError</code>. Delete every row of
-the new store's <code>messages</code> table before the next run. Message DB keeps the
-table in its <code>message_store</code> schema.</p>
-<h3 id="snapshots-after-the-move">Snapshots after the move</h3>
-<p>The new store holds no snapshots. The first load of an aggregate past
-<code>snapshot_threshold</code> writes a new snapshot. To write them all at once, run
-<code>protean snapshot create</code> against the new store. See
-<a href="../../reference/cli/data/snapshot/"><code>protean snapshot</code></a>.</p>
 <hr />
 <h2 id="anti-patterns">Anti-Patterns</h2>
 <h3 id="copying-the-subscription-position-streams">Copying the subscription position streams</h3>
@@ -3511,7 +3207,7 @@ messages it could not process. Those messages stay unprocessed.</p>
 </tr>
 <tr>
 <td><code>failed-*</code> and <code>recovery-*</code> streams</td>
-<td>Leaves them behind. Clear the dead letter queue first</td>
+<td>Leaves them behind. Stops the move while a failed message is not resolved or purged</td>
 </tr>
 </tbody>
 </table>

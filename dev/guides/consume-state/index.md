@@ -30,6 +30,12 @@ Projectors are specialized event handlers responsible for maintaining projection
 
 [Learn more about projectors →](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md)
 
+### Rebuild a Projection CQRS ES
+
+Replay the stored events through a changed projector. Rebuild the projection in place, or build a new one beside it and switch the readers.
+
+[Learn more about rebuilding a projection →](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md)
+
 ### Query Handlers CQRS ES
 
 Query handlers process named read intents (queries) and return results from projections. They are the read-side counterpart of command handlers, dispatched via `domain.dispatch(query)`.

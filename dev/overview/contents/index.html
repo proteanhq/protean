@@ -2326,6 +2326,7 @@ in detail.</p>
 <li><a href="../../guides/domain-behavior/status-transitions/">Status Transitions</a>: Enforce lifecycle state machines with an Enum field and its <code>transitions</code>.</li>
 <li><a href="../../guides/domain-behavior/raising-events/">Raising Events</a>: Notify other parts of the system through domain events.</li>
 <li><a href="../../guides/domain-behavior/message-enrichment/">Message Enrichment</a>: Register hooks that add custom metadata to every event and command.</li>
+<li><a href="../../guides/domain-behavior/multi-tenancy/">Isolate Tenants by Row</a>: Set the tenant per request, filter queries by it, and read it in async handlers.</li>
 <li><a href="../../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a>: Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.</li>
 <li><a href="../../guides/observability/exploring-your-domain/">Explore Your Domain in the Observatory</a>: Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.</li>
 <li><a href="../../guides/domain-behavior/domain-services/">Domain Services</a>: Complex domain logic that spans multiple aggregates.</li>
@@ -2345,6 +2346,7 @@ in detail.</p>
 <li><a href="../../guides/change-state/database-models/">Custom Database Models</a>: Override auto-generated storage schemas with adapter-specific tuning.</li>
 <li><a href="../../guides/change-state/event-store-setup/">Event Store Setup</a>: Choose, configure, and operate an event store.</li>
 <li><a href="../../guides/change-state/snapshots/">Snapshots</a>: Optimize event-sourced aggregate loading with periodic checkpoints.</li>
+<li><a href="../../guides/change-state/move-event-store/">Move to Another Event Store</a>: Copy events and commands to a new event store with a script, and move each subscription to the end of the new store.</li>
 </ul>
 <h3 id="react-to-changes">React to Changes</h3>
 <ul>
@@ -2353,6 +2355,7 @@ in detail.</p>
 <li><a href="../../guides/consume-state/process-managers/">Process Managers</a>: Coordinate multi-step processes across aggregates with stateful, event-sourced coordination.</li>
 <li><a href="../../guides/consume-state/projections/">Projections</a>: Create read-optimized views built from events.</li>
 <li><a href="../../guides/consume-state/projectors/">Projectors</a>: Define event handlers that maintain projections.</li>
+<li><a href="../../guides/consume-state/rebuild-projections/">Rebuild a Projection</a>: Rebuild a projection in place, or build a new one beside it and switch the readers.</li>
 <li><a href="../../guides/consume-state/query-handlers/">Query Handlers</a>: Process queries and return results from projections.</li>
 <li><a href="../../guides/consume-state/subscribers/">Subscribers</a>: Consume messages from external brokers.</li>
 <li><a href="../../guides/consume-state/cloudevents/">CloudEvents Interoperability</a>: Serialize events to CloudEvents v1.0 for external systems, and consume CloudEvents from external sources.</li>
@@ -2607,7 +2610,7 @@ Protean supports but does not enforce.</p>
 <li><a href="../../patterns/coordinating-long-running-processes/">Coordinating Long-Running Processes</a>: Use a process manager to coordinate multi-step workflows across aggregates, with idempotent handlers, compensation, and timeout strategies.</li>
 <li><a href="../../patterns/message-tracing/">Message Tracing in Event-Driven Systems</a>: Correlation and causation IDs for end-to-end traceability across commands and events.</li>
 <li><a href="../../patterns/message-enrichment/">Enrich Messages with Cross-Cutting Metadata</a>: Inject tenant IDs, user context, and request trace IDs into events and commands via enrichment hooks, keeping the domain model clean.</li>
-<li><a href="../../patterns/multi-tenancy/">Multi-Tenancy in Event-Driven Systems</a>: Row-level tenant isolation using enrichers, <code>metadata.extensions</code>, and automatic context propagation through async processing.</li>
+<li><a href="../../patterns/multi-tenancy/">Multi-Tenancy in Event-Driven Systems</a>: Why tenant context travels in <code>metadata.extensions</code>, and how row-level, schema-per-tenant and database-per-tenant isolation compare.</li>
 <li><a href="../../patterns/cloudevents-interoperability/">CloudEvents as a Boundary Contract</a>: Serialize Protean events to the CloudEvents v1.0 standard at system boundaries; use <code>to_cloudevent()</code> and <code>from_cloudevent()</code> as an anti-corruption layer for interoperability.</li>
 </ul>
 <h3 id="architecture-quality">Architecture &amp; Quality</h3>
@@ -2620,7 +2623,7 @@ Protean supports but does not enforce.</p>
 <li><a href="../../patterns/thin-handlers-rich-domain/">Thin Handlers, Rich Domain</a>: Handlers orchestrate; aggregates and domain services contain all logic.</li>
 <li><a href="../../patterns/application-service-vs-command-handler/">Choose Between Application Services and Command Handlers</a>: Decision tree for choosing synchronous application services vs async command handlers.</li>
 <li><a href="../../patterns/projection-granularity/">Design Projection Granularity Around Consumer Needs</a>: Shape projections around UI views and API resources, not domain entities or endpoints.</li>
-<li><a href="../../patterns/projection-rebuilds-as-deployment/">Treat Projection Rebuilds as a Deployment Strategy</a>: Rebuild projections from the event store instead of migrating database schemas.</li>
+<li><a href="../../patterns/projection-rebuilds-as-deployment/">Treat Projection Rebuilds as a Deployment Strategy</a>: Why to rebuild projections from the event store instead of migrating database schemas.</li>
 <li><a href="../../patterns/eventual-consistency-in-uis/">Bridge the Eventual Consistency Gap in User Interfaces</a>: Three strategies (optimistic UI, write-side result, version polling) to handle the CQRS read/write delay.</li>
 <li><a href="../../patterns/testing-domain-logic-in-isolation/">Testing Domain Logic in Isolation</a>: Test aggregates and value objects directly, without infrastructure.</li>
 </ul>
@@ -2642,7 +2645,7 @@ Protean supports but does not enforce.</p>
 <h3 id="operations">Operations</h3>
 <ul>
 <li><a href="../../patterns/running-data-migrations-with-priority-lanes/">Running Data Migrations with Priority Lanes</a>: Route migration events to a separate backfill lane so they do not block production event processing.</li>
-<li><a href="../../patterns/moving-between-event-stores/">Moving Between Event Stores</a>: Copy events and commands to a new event store at the same stream positions, and move each subscription to the end of the new store.</li>
+<li><a href="../../patterns/moving-between-event-stores/">Moving Between Event Stores</a>: Why a move copies messages at the same stream positions and rebuilds each subscription's position.</li>
 <li><a href="../../patterns/classify-async-processing-errors/">Classify and Handle Async Processing Errors</a>: Override <code>handle_error()</code> to classify failures as transient, data, or logic errors and route each to the right recovery path.</li>
 <li><a href="../../patterns/expiring-stale-commands/">Expiring Stale Commands</a>: Give a command a deadline so a handler skips it once the intent has lapsed.</li>
 <li><a href="../../patterns/temporal-queries/">Temporal Queries for Audit, Debugging, and Compliance</a>: Use <code>at_version</code> and <code>as_of</code> on event-sourced repositories for compliance audits, incident investigation, and customer support.</li>

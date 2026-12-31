@@ -8,7 +8,7 @@ All commands accept a `--domain` option to specify the domain module path (defau
 
 Warning
 
-Stop the Protean server before rebuilding projections. Concurrent event processing during a rebuild can cause data inconsistencies because the rebuild truncates projection data before replaying events. To rebuild without downtime, follow [Blue-green deployment for zero-downtime rebuilds](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/#blue-green-deployment-for-zero-downtime-rebuilds).
+Stop the Protean server before rebuilding projections. Concurrent event processing during a rebuild can cause data inconsistencies because the rebuild truncates projection data before replaying events. To rebuild without downtime, follow [Rebuild without downtime](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/#rebuild-without-downtime).
 
 ## Commands
 
@@ -68,21 +68,21 @@ Rebuilt 2 projection(s), 60 total events processed.
 
 The rebuild marks an event as "skipped" in two cases:
 
-- **Unresolvable event**: The rebuild cannot resolve the event to a domain object. Such an event is typically of a deprecated type that was removed from the codebase without an upcaster chain. The rebuild logs it as a warning.
-- **Handler exception**: The projector's handler raises while processing the event. The rebuild logs the exception at ERROR level with its traceback.
+- **Unresolvable event**: The rebuild cannot turn the stored message into an event. The type may have been removed from the codebase without an upcaster chain, the stored payload may not fit the current fields, or an upcaster may have raised an exception. The rebuild logs the exception at ERROR level with its traceback.
+- **Handler exception**: The projector's handler raises while processing the event. The rebuild logs the exception at ERROR level with its traceback. It logs a `ConfigurationError` at WARNING level with the event type.
 
 A skipped event does not cause the rebuild to fail. A skipped handler failure leaves the projection incomplete, without the changes from that event.
 
 ## Error handling
 
-| Condition                        | Behavior                                          |
-| -------------------------------- | ------------------------------------------------- |
-| Invalid domain path              | Aborts with "Error loading Protean domain"        |
-| Projection not found in registry | Aborts with "Projection 'X' not found"            |
-| No projectors for projection     | Aborts with error message                         |
-| No projections in domain         | Prints "No projections found in domain."          |
-| Unresolvable event type          | Logs warning, skips event, continues              |
-| Projector handler raises         | Logs error with traceback, skips event, continues |
+| Condition                        | Behavior                                                                               |
+| -------------------------------- | -------------------------------------------------------------------------------------- |
+| Invalid domain path              | Aborts with "Error loading Protean domain"                                             |
+| Projection not found in registry | Aborts with "Projection 'X' not found"                                                 |
+| No projectors for projection     | Aborts with error message                                                              |
+| No projections in domain         | Prints "No projections found in domain."                                               |
+| Unresolvable event               | Logs error with traceback, skips event, continues                                      |
+| Projector handler raises         | Logs error with traceback (a warning for `ConfigurationError`), skips event, continues |
 
 ## `protean projection status`
 

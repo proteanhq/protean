@@ -92,7 +92,7 @@ protean eventstore ddl --domain=myapp > event_store.sql
 
 In shared mode, the `default` provider's metadata also holds both tables, so a migration that Alembic writes for the `default` database creates them.
 
-See [SQL event store](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md) for the options, and [`protean eventstore ddl`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-ddl) for the command's options. To copy an application's events from one store to another, see [Moving Between Event Stores](https://docs.proteanhq.com/dev/patterns/moving-between-event-stores/index.md).
+See [SQL event store](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md) for the options, and [`protean eventstore ddl`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-ddl) for the command's options. To copy an application's events from one store to another, see [Move to Another Event Store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md).
 
 ______________________________________________________________________
 

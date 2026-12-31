@@ -19,9 +19,9 @@ ______________________________________________________________________
 
 Copy the events and commands stream by stream, and rebuild the subscription positions in the new store.
 
-1. Keep the server running until every subscription has processed every message, and every failed message has succeeded on a retry or reached the dead letter queue.
+1. Keep the server running until every subscription has processed every message, and every failed message has succeeded on a retry or has been replayed or purged from the dead letter queue.
 1. Stop every process that writes to the store: the server, the API and any worker. On a clean stop, the server writes each subscription's position.
-1. Check that `protean subscriptions status` shows a lag of 0 for every event-store subscription.
+1. Check that `protean subscriptions status` shows a lag of 0 for every event-store subscription to a category that holds messages. A subscription to `$all` can show a higher lag when it has caught up, and so can one whose handler sets `source_stream`. The script checks the position of both.
 1. Read the old store in global order, and write each event and command to the same stream in the new store, at the same stream position.
 1. Point every subscription at the last message in the new store.
 
@@ -45,165 +45,19 @@ ______________________________________________________________________
 
 ## Applying the Pattern
 
-The script takes two domains: `source`, configured with the old store, and `target`, configured with the new store. The script copies stored messages as they are, so neither domain needs the application's elements registered.
+[Move to Another Event Store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md) gives the steps and the script:
 
-### Check that every subscription has caught up
-
-```
-from typing import Any
-from uuid import uuid4
-
-from protean import Domain
-
-# Streams that hold a subscription's own state. The script rebuilds the
-# position streams in the target and leaves the others behind.
-SUBSCRIPTION_STREAM_PREFIXES = ("position-", "failed-", "recovery-")
-
-
-def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
-    """Return the last ``Read`` message of each position stream in ``source``.
-
-    Each value holds the message's ``data`` and ``metadata``, keyed by stream
-    name.
-
-    Raises:
-        RuntimeError: A subscription reads a single stream, or its stored
-            position is before the last message in the stream it reads.
-    """
-    positions: dict[str, dict[str, Any]] = {}
-    # The global position of the last event or command, by category and for $all.
-    last_message: dict[str, int] = {}
-    for message in source.event_store.read_all("$all"):
-        stream = message.metadata.headers.stream
-        if stream.startswith("position-"):
-            positions[stream] = message.to_dict()
-        elif not stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
-            global_position = message.metadata.event_store.global_position
-            last_message[source.event_store.category(stream)] = global_position
-            last_message["$all"] = global_position
-
-    for stream, last_read in positions.items():
-        origin = last_read["metadata"]["domain"]["origin_stream"]
-        # A single-stream subscription saves global positions but reads its
-        # stream from the saved value as a stream position, so a rewritten
-        # global position cannot keep its place in the target.
-        if origin != "$all" and source.event_store.category(origin) != origin:
-            raise RuntimeError(f"{stream} reads the single stream {origin}")
-        stored = last_read["data"]["position"]
-        if stored < last_message.get(origin, 0):
-            raise RuntimeError(
-                f"{stream} stopped at global position {stored}, before the "
-                f"last message in {origin} at {last_message[origin]}"
-            )
-    return positions
-```
-
-`read_positions` keeps the last `Read` message of each `position-*` stream. It raises `RuntimeError` when a subscription's position is before the last message in the stream it reads, and the move then writes nothing. It also raises `RuntimeError` for a subscription to a single stream, such as `bank::account-acc-1`. That subscription saves the global position of each message it handles, but it reads its stream from that value as a stream position, so no rewritten global position keeps its place in the new store. A subscription with no `position-*` stream in the old store has no record for the script to check. In the new store it processes every copied message again.
-
-### Copy the events and commands
-
-```
-def copy_messages(source: Domain, target: Domain) -> None:
-    """Copy every event and command from ``source`` to ``target``."""
-    for message in source.event_store.read_all("$all"):
-        headers = message.metadata.headers
-        if headers.stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
-            continue
-
-        metadata = message.metadata.to_dict()
-        # The target assigns its own positions.
-        metadata.pop("event_store", None)
-        target.event_store._write_message(
-            headers.stream,
-            headers.type,
-            message.data,
-            metadata,
-            expected_version=message.metadata.event_store.position - 1,
-        )
-```
-
-`copy_messages` skips the `position-*`, `failed-*` and `recovery-*` streams. The message ids in the metadata carry over, so idempotency checks and causation chains still match.
-
-### Move each subscription to the end
-
-```
-def move_subscriptions_to_the_end(
-    target: Domain, positions: dict[str, dict[str, Any]]
-) -> int:
-    """Point every subscription at the last message in ``target``.
-
-    Returns the global position the subscriptions resume after.
-    """
-    last = target.event_store.read_last_message("$all")
-    end = last.metadata.event_store.global_position if last else 0
-    for stream, last_read in positions.items():
-        metadata = last_read["metadata"]
-        metadata.pop("event_store", None)
-        metadata["headers"]["id"] = str(uuid4())
-        metadata["headers"]["time"] = target.clock.now().isoformat()
-        target.event_store._write_message(stream, "Read", {"position": end}, metadata)
-    return end
-```
-
-`move_subscriptions_to_the_end` writes one `Read` message to each position stream. The message holds the global position of the last message in the new store, and reuses the metadata of the old store's last `Read` message with a new id and time.
-
-### Run the move
-
-```
-def move_event_store(source: Domain, target: Domain) -> int:
-    """Copy ``source`` into ``target`` and move the subscriptions to its end.
-
-    Run it with every process that writes to ``source`` stopped.
-    """
-    # The writes run in the target's context, so a memory or sql target
-    # stamps each row with the target's clock.
-    with target.domain_context():
-        positions = read_positions(source)
-        copy_messages(source, target)
-        return move_subscriptions_to_the_end(target, positions)
-```
-
-Run it from a one-off script or a shell. This run moves a SQLite `sql` store to Message DB:
-
-```
-# fragment
-from protean import Domain
-
-from myapp.migrate import move_event_store
-
-source = Domain(
-    name="MyApp",
-    config={"event_store": {"provider": "sql", "database_uri": "sqlite:///myapp.db"}},
-)
-target = Domain(
-    name="MyApp",
-    config={
-        "event_store": {
-            "provider": "message_db",
-            "database_uri": "postgresql://message_store@localhost:5433/message_store",
-        }
-    },
-)
-source.init(traverse=False)
-target.init(traverse=False)
-move_event_store(source, target)
-```
-
-Then change the application's `[event_store]` configuration to the new store and start the server.
-
-### Before you run it
-
-- **Create the new store's tables.** For the `sql` store, run `protean db setup` or apply the DDL from `protean eventstore ddl`. For `message_db`, install Message DB first.
-- **Start from an empty store.** A stream that already holds messages fails the copy with `ExpectedVersionError`.
-- **Clear the dead letter queue.** The script leaves `failed-*` streams behind. Replay or purge each message that `protean eventstore dlq list` shows. See [`protean eventstore dlq`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore-dlq/index.md). The list shows only messages with no retries left, so step 1 waits for the retries to finish.
-
-### When a run fails partway
-
-The messages copied before the failure stay in the new store, and a second run stops at the first of them with `ExpectedVersionError`. Delete every row of the new store's `messages` table before the next run. Message DB keeps the table in its `message_store` schema.
-
-### Snapshots after the move
-
-The new store holds no snapshots. The first load of an aggregate past `snapshot_threshold` writes a new snapshot. To write them all at once, run `protean snapshot create` against the new store. See [`protean snapshot`](https://docs.proteanhq.com/dev/reference/cli/data/snapshot/index.md).
+- **Pending work:** Clear the dead letter queue in [Finish the pending work](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#finish-the-pending-work).
+- **Configuration:** Name the new store in `[event_store]` in [Point the configuration at the new store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#point-the-configuration-at-the-new-store).
+- **New store:** Create the tables in [Prepare the new store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#prepare-the-new-store).
+- **Lag check:** Stop the move when a subscription has messages left to process, in [Check that every subscription has caught up](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#check-that-every-subscription-has-caught-up).
+- **Failed messages:** Stop the move while a failed message is not resolved or purged, in [Check that no failed message is left](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#check-that-no-failed-message-is-left).
+- **Messages:** Write each message at its old stream position in [Copy the events and commands](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#copy-the-events-and-commands).
+- **Subscriptions:** Write the new subscription positions in [Move each subscription to the end](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#move-each-subscription-to-the-end).
+- **Run:** Move a SQLite `sql` store to Message DB in [Run the move](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#run-the-move).
+- **Pending work after the switch:** Return to the old store and clear it in [Clear pending work the script finds](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#clear-pending-work-the-script-finds).
+- **Failed run:** Clear the new store before a second run in [Run the move again after a failure](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#run-the-move-again-after-a-failure).
+- **Snapshots:** Create snapshots in the new store in [Write the snapshots](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#write-the-snapshots).
 
 ______________________________________________________________________
 
@@ -239,4 +93,4 @@ ______________________________________________________________________
 | Row write times                     | The new store stamps each row with the time of the copy                                  |
 | Snapshots                           | Leaves them behind. The new store writes them on load, or with `protean snapshot create` |
 | `position-*` streams                | Writes one new `Read` message at the new store's last global position                    |
-| `failed-*` and `recovery-*` streams | Leaves them behind. Clear the dead letter queue first                                    |
+| `failed-*` and `recovery-*` streams | Leaves them behind. Stops the move while a failed message is not resolved or purged      |

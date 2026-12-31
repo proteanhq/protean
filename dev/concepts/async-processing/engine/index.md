@@ -243,7 +243,7 @@ class TenantAuditHandler(EventHandler, part_of=Order):
 
 After the handler completes (or fails), the domain context is torn down and `g` is cleaned up. Extensions do not leak between messages.
 
-For a complete worked example of context propagation in a multi-tenant application, see [Multi-Tenancy in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md).
+For a complete worked example of context propagation in a multi-tenant application, see [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md).
 
 ______________________________________________________________________
 

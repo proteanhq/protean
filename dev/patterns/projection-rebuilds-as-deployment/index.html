@@ -1941,56 +1941,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Applying the Pattern">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#simple-rebuild-after-a-schema-change" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Simple rebuild after a schema change
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#blue-green-deployment-for-zero-downtime-rebuilds" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Blue-green deployment for zero-downtime rebuilds
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#monitoring-rebuild-progress-with-rebuildresult" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Monitoring rebuild progress with RebuildResult
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#keeping-a-large-rebuild-away-from-production-traffic" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Keeping a large rebuild away from production traffic
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -2944,56 +2894,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Applying the Pattern">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#simple-rebuild-after-a-schema-change" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Simple rebuild after a schema change
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#blue-green-deployment-for-zero-downtime-rebuilds" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Blue-green deployment for zero-downtime rebuilds
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#monitoring-rebuild-progress-with-rebuildresult" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Monitoring rebuild progress with RebuildResult
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#keeping-a-large-rebuild-away-from-production-traffic" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Keeping a large rebuild away from production traffic
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -3233,307 +3133,18 @@ test in staging, monitor progress, and have a rollback strategy.</p>
 </ol>
 <hr />
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
-<h3 id="simple-rebuild-after-a-schema-change">Simple rebuild after a schema change</h3>
-<p>The most common scenario: you add, rename, or remove fields on a projection.
-Deploy the updated projector, then rebuild.</p>
-<p>The examples use this <code>Order</code> aggregate. Its <code>OrderPlaced</code> event already
-carries the subtotal, tax, and shipping:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">Projection</span><span class="p">,</span> <span class="n">Projector</span><span class="p">,</span> <span class="n">handle</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Ordering"</span><span class="p">)</span>
-
-
-<span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">subtotal</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
-    <span class="n">tax</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
-    <span class="n">shipping</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
-    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"draft"</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"placed"</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
-            <span class="n">OrderPlaced</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
-                <span class="n">customer_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">customer_name</span><span class="p">,</span>
-                <span class="n">subtotal</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">subtotal</span><span class="p">,</span>
-                <span class="n">tax</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">tax</span><span class="p">,</span>
-                <span class="n">shipping</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">shipping</span><span class="p">,</span>
-            <span class="p">)</span>
-        <span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">ship</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"shipped"</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">OrderShipped</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
-    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-    <span class="n">subtotal</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">tax</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">shipping</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderShipped</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
-</code></pre></div>
-<p><strong>Before</strong>, original projection:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderSummary</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-</code></pre></div>
-<p><strong>After</strong>: the updated projection, with the total decomposed:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderSummary</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-    <span class="n">subtotal</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">tax</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">shipping</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-</code></pre></div>
-<p>The projector is updated to populate the new fields:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderSummaryProjector</span><span class="p">(</span><span class="n">Projector</span><span class="p">,</span> <span class="n">projector_for</span><span class="o">=</span><span class="n">OrderSummary</span><span class="p">,</span> <span class="n">aggregates</span><span class="o">=</span><span class="p">[</span><span class="n">Order</span><span class="p">]):</span>
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">on_order_placed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderPlaced</span><span class="p">):</span>
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">OrderSummary</span><span class="p">)</span>
-        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span>
-            <span class="n">OrderSummary</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
-                <span class="n">customer_name</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">customer_name</span><span class="p">,</span>
-                <span class="n">subtotal</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">subtotal</span><span class="p">,</span>
-                <span class="n">tax</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">tax</span><span class="p">,</span>
-                <span class="n">shipping</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">shipping</span><span class="p">,</span>
-                <span class="n">total</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">subtotal</span> <span class="o">+</span> <span class="n">event</span><span class="o">.</span><span class="n">tax</span> <span class="o">+</span> <span class="n">event</span><span class="o">.</span><span class="n">shipping</span><span class="p">,</span>
-                <span class="n">status</span><span class="o">=</span><span class="s2">"placed"</span><span class="p">,</span>
-            <span class="p">)</span>
-        <span class="p">)</span>
-</code></pre></div>
-<p>Deploy the code, then rebuild:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># CLI: rebuild a specific projection</span>
-protean<span class="w"> </span>projection<span class="w"> </span>rebuild<span class="w"> </span>--domain<span class="o">=</span>my_app.ordering<span class="w"> </span>--projection<span class="o">=</span>OrderSummary
-</code></pre></div>
-<p>Or from within a script:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rebuild_order_summary</span><span class="p">():</span>
-    <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-        <span class="n">result</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">rebuild_projection</span><span class="p">(</span><span class="n">OrderSummary</span><span class="p">)</span>
-
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Events dispatched: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">events_dispatched</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Events skipped:    </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">events_skipped</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Errors:            </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">errors</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Success:           </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">success</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">result</span>
-</code></pre></div>
-<div class="admonition note">
-<p class="admonition-title">Rebuild is idempotent</p>
-<p><code>rebuild_projection()</code> truncates existing data before replaying. Running it
-twice produces the same result. There is no need to "undo" a failed rebuild. Fix
-the cause and rebuild again.</p>
-</div>
-<hr />
-<h3 id="blue-green-deployment-for-zero-downtime-rebuilds">Blue-green deployment for zero-downtime rebuilds</h3>
-<p>For projections that serve live traffic (e.g. an API endpoint backed by
-<code>OrderSummary</code>), you cannot truncate and rebuild in place without a period
-where the projection is empty or incomplete. Blue-green deployment solves this.</p>
-<p><strong>Step 1: Deploy a new projection class with a different table name.</strong></p>
-<p>Keep the old <code>OrderSummary</code> running. Deploy a new class alongside it. Its
-database model sets <code>schema_name</code>, which names the new table:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># The existing projection -- still serving traffic</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderSummary</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-
-
-<span class="c1"># The new projection. Its database model names a new table for the same data.</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderSummaryV2</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-    <span class="n">subtotal</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">tax</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">shipping</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderSummaryV2Model</span><span class="p">(</span>
-    <span class="n">DatabaseModel</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">OrderSummaryV2</span><span class="p">,</span> <span class="n">schema_name</span><span class="o">=</span><span class="s2">"order_summary_v2"</span>
-<span class="p">):</span>
-    <span class="k">pass</span>
-</code></pre></div>
-<p><strong>Step 2: Deploy a projector for the new projection.</strong></p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderSummaryV2Projector</span><span class="p">(</span>
-    <span class="n">Projector</span><span class="p">,</span>
-    <span class="n">projector_for</span><span class="o">=</span><span class="n">OrderSummaryV2</span><span class="p">,</span>
-    <span class="n">aggregates</span><span class="o">=</span><span class="p">[</span><span class="n">Order</span><span class="p">],</span>
-<span class="p">):</span>
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">on_order_placed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderPlaced</span><span class="p">):</span>
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">OrderSummaryV2</span><span class="p">)</span>
-        <span class="c1"># A rebuild may already hold this row: the new projector's first Engine</span>
-        <span class="c1"># run starts at the beginning of the event store and replays it</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>
-            <span class="k">return</span>
-        <span class="k">except</span> <span class="n">ObjectNotFoundError</span><span class="p">:</span>
-            <span class="k">pass</span>
-        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span>
-            <span class="n">OrderSummaryV2</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
-                <span class="n">customer_name</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">customer_name</span><span class="p">,</span>
-                <span class="n">subtotal</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">subtotal</span><span class="p">,</span>
-                <span class="n">tax</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">tax</span><span class="p">,</span>
-                <span class="n">shipping</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">shipping</span><span class="p">,</span>
-                <span class="n">total</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">subtotal</span> <span class="o">+</span> <span class="n">event</span><span class="o">.</span><span class="n">tax</span> <span class="o">+</span> <span class="n">event</span><span class="o">.</span><span class="n">shipping</span><span class="p">,</span>
-                <span class="n">status</span><span class="o">=</span><span class="s2">"placed"</span><span class="p">,</span>
-            <span class="p">)</span>
-        <span class="p">)</span>
-
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderShipped</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">on_order_shipped</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderShipped</span><span class="p">):</span>
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">OrderSummaryV2</span><span class="p">)</span>
-        <span class="n">summary</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>
-        <span class="n">summary</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"shipped"</span>
-        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">summary</span><span class="p">)</span>
-</code></pre></div>
-<p><strong>Step 3: Rebuild the new projection in the background.</strong></p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rebuild_v2</span><span class="p">():</span>
-    <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-        <span class="n">result</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">rebuild_projection</span><span class="p">(</span><span class="n">OrderSummaryV2</span><span class="p">)</span>
-
-        <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">success</span><span class="p">:</span>
-            <span class="nb">print</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"OrderSummaryV2 rebuilt: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">events_dispatched</span><span class="si">}</span><span class="s2"> events processed"</span>
-            <span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Rebuild failed: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">errors</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">result</span>
-</code></pre></div>
-<p>During the rebuild, the old <code>OrderSummary</code> continues serving traffic. The new
-<code>order_summary_v2</code> table fills from the event store.</p>
-<p>A rebuild empties the projection's table, reads the events, and then replays
-them. The Engine may write a row for the same projection during the rebuild,
-from an event the rebuild did not read. The rebuild can then erase that row.
-That is why <code>protean projection rebuild</code> asks you to stop the server first.
-Stop the Engine for the rebuild, or rebuild before the Engine starts with the
-new projector. Reads do not go through the Engine, so the old projection keeps
-answering queries. Its updates wait until the Engine starts again.</p>
-<p>A rebuild does not move the new projector's subscription position. When the
-Engine first runs the new projector, it starts at the beginning of the event
-store and delivers the events the rebuild already replayed. That is why the
-<code>OrderPlaced</code> handler in Step 2 skips an order whose row already exists. A
-handler that inserts without that check fails on the second delivery with a
-uniqueness error.</p>
-<p><strong>Step 4: Switch traffic.</strong></p>
-<p>Once the rebuild completes and you have verified the data, update the API or
-query layer to read from <code>OrderSummaryV2</code> instead of <code>OrderSummary</code>. This can
-be a feature flag, a configuration change, or a code deployment.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
-
-<span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">()</span>
-
-
-<span class="c1"># Before: reading from the old projection</span>
-<span class="nd">@app</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/orders/</span><span class="si">{order_id}</span><span class="s2">/summary"</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">get_order_summary</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
-    <span class="k">return</span> <span class="n">domain</span><span class="o">.</span><span class="n">view_for</span><span class="p">(</span><span class="n">OrderSummary</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order_id</span><span class="p">)</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
-
-
-<span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">()</span>
-
-
-<span class="c1"># After: reading from the new projection</span>
-<span class="nd">@app</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/orders/</span><span class="si">{order_id}</span><span class="s2">/summary"</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">get_order_summary_v2</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
-    <span class="k">return</span> <span class="n">domain</span><span class="o">.</span><span class="n">view_for</span><span class="p">(</span><span class="n">OrderSummaryV2</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order_id</span><span class="p">)</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
-</code></pre></div>
-<p><strong>Step 5: Clean up.</strong></p>
-<p>After you confirm the switch is stable, remove the old <code>OrderSummary</code> class and
-its projector. Then drop the <code>order_summary</code> table. Optionally rename
-<code>OrderSummaryV2</code> to <code>OrderSummary</code>. Keep <code>schema_name="order_summary_v2"</code> on
-its database model to preserve the table name.</p>
-<div class="admonition warning">
-<p class="admonition-title">Keep both projectors running during the transition</p>
-<p>While both projections are live, both projectors must be processing events.
-Once the rebuild finishes and the Engine runs again, new events must be
-applied to both the old and new projections. The Engine handles this
-automatically since both projectors are registered in the domain.</p>
-</div>
-<hr />
-<h3 id="monitoring-rebuild-progress-with-rebuildresult">Monitoring rebuild progress with RebuildResult</h3>
-<p>The <code>RebuildResult</code> dataclass provides all the information you need to assess
-a rebuild:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.projection_rebuilder</span><span class="w"> </span><span class="kn">import</span> <span class="n">RebuildResult</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">rebuild_and_report</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">RebuildResult</span><span class="p">:</span>
-    <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-        <span class="n">result</span><span class="p">:</span> <span class="n">RebuildResult</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">rebuild_projection</span><span class="p">(</span><span class="n">OrderSummaryV2</span><span class="p">)</span>
-
-        <span class="c1"># Basic outcome</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Projection:   </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">projection_name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Success:      </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">success</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-
-        <span class="c1"># Volume stats</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Dispatched:   </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">events_dispatched</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Skipped:      </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">events_skipped</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-
-        <span class="c1"># Infrastructure stats</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Projectors:   </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">projectors_processed</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Categories:   </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">categories_processed</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-
-        <span class="c1"># Errors (empty list on success)</span>
-        <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">errors</span><span class="p">:</span>
-            <span class="k">for</span> <span class="n">error</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">errors</span><span class="p">:</span>
-                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  ERROR: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">result</span>
-</code></pre></div>
-<p><code>events_skipped</code> is the critical metric. A skipped event means either:</p>
+<p><a href="../../guides/consume-state/rebuild-projections/">Rebuild a Projection</a> gives the steps:</p>
 <ul>
-<li>The event type could not be resolved (a deprecated event without an upcaster
-  chain). This is expected if you have retired old event types.</li>
-<li>A projector handler raised an exception. This usually indicates a bug in the
-  projector or an upcaster.</li>
+<li><strong>Schema change:</strong> Add fields to <code>OrderSummary</code> and rebuild it in place in
+  <a href="../../guides/consume-state/rebuild-projections/#rebuild-after-a-schema-change">Rebuild after a schema change</a>.</li>
+<li><strong>Live traffic:</strong> Build a second projection beside the live one and switch the
+  readers in
+  <a href="../../guides/consume-state/rebuild-projections/#rebuild-without-downtime">Rebuild without downtime</a>.</li>
+<li><strong>Monitoring:</strong> Read the <code>RebuildResult</code> and find the cause of a skipped event in
+  <a href="../../guides/consume-state/rebuild-projections/#check-the-rebuild-result">Check the rebuild result</a>.</li>
+<li><strong>Large rebuilds:</strong> Run the rebuild in its own process in
+  <a href="../../guides/consume-state/rebuild-projections/#keep-a-large-rebuild-away-from-production-traffic">Keep a large rebuild away from production traffic</a>.</li>
 </ul>
-<div class="admonition tip">
-<p class="admonition-title">Log skipped events</p>
-<p>The <code>rebuild_projection()</code> function logs each skipped event at <code>WARNING</code>
-level with the event type and global position. Review these logs after
-every rebuild to ensure no important events were silently dropped.</p>
-</div>
-<hr />
-<h3 id="keeping-a-large-rebuild-away-from-production-traffic">Keeping a large rebuild away from production traffic</h3>
-<p>A rebuild does not go through the broker. <code>rebuild_projection()</code> reads events
-from the event store and calls the projector's handlers in the same process.
-It writes no outbox rows and publishes nothing to a broker stream, so it never
-sits in the queue ahead of production events. For the same reason,
-<code>processing_priority()</code> and priority lanes have no effect on a rebuild.</p>
-<p>The load a large rebuild adds falls on the event store and on the projection's
-database. To keep it away from production:</p>
-<ul>
-<li>Run the rebuild in its own process, with <code>protean projection rebuild</code> or a
-  script like the one above. Do not run it in a web worker.</li>
-<li>Rebuild into a new <code>schema_name</code> with the blue-green steps above, so readers
-  never see a half-built table.</li>
-<li>Use <code>batch_size</code> to set how many events each round trip to the event store
-  reads: <code>domain.rebuild_projection(OrderSummaryV2, batch_size=200)</code>. It does
-  not lower the total. The rebuild still reads every event in the projector's
-  stream categories and holds them in memory before it replays them.</li>
-</ul>
-<p>Priority lanes help when a backfill sends commands through <code>domain.process()</code>,
-because those commands raise events that go through the outbox and the broker.
-See <a href="../running-data-migrations-with-priority-lanes/">Running Data Migrations with Priority
-Lanes</a>.</p>
 <hr />
 <h2 id="anti-patterns">Anti-Patterns</h2>
 <h3 id="alter-table-on-a-projection-instead-of-rebuilding">ALTER TABLE on a projection instead of rebuilding</h3>
@@ -3607,8 +3218,8 @@ protean<span class="w"> </span>projection<span class="w"> </span>rebuild<span cl
 <p><code>rebuild_projection()</code> truncates all existing data before replaying events.
 During the replay, the projection is incomplete. Any API endpoint reading from
 it will return partial or empty results.</p>
-<p><strong>Instead:</strong> Use the blue-green deployment pattern described above. Deploy a
-new projection class whose database model sets a different <code>schema_name</code>,
+<p><strong>Instead:</strong> <a href="../../guides/consume-state/rebuild-projections/#rebuild-without-downtime">Rebuild without downtime</a>.
+Deploy a new projection class whose database model sets a different <code>schema_name</code>,
 rebuild in the background, then switch traffic once the rebuild completes.</p>
 <hr />
 <h3 id="skipping-the-rebuild-after-deploying-new-projector-logic">Skipping the rebuild after deploying new projector logic</h3>
@@ -3699,6 +3310,7 @@ schema migration.</p>
 </ul>
 <p><strong>Guides:</strong></p>
 <ul>
+<li><a href="../../guides/consume-state/rebuild-projections/">Rebuild a Projection</a>: Rebuilding in place, or beside the live projection.</li>
 <li><a href="../../guides/consume-state/projections/">Projections</a>: Defining projections.</li>
 <li><a href="../../reference/cli/data/projection/"><code>protean projection rebuild</code></a>: CLI command for projection rebuilds.</li>
 <li><a href="../../guides/consume-state/event-upcasting/">Event Upcasting</a>: Transforming old event schemas during replay.</li>

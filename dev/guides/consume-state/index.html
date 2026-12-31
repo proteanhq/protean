@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://docs.proteanhq.com/dev/guides/consume-state/">
       
       
-        <link rel="prev" href="../change-state/snapshots/">
+        <link rel="prev" href="../change-state/move-event-store/">
       
       
         <link rel="next" href="event-handlers/">
@@ -1608,6 +1608,8 @@
       
         
       
+        
+      
     
     
     
@@ -1842,6 +1844,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../domain-behavior/multi-tenancy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Isolate Tenants by Row
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../domain-behavior/domain-services/" class="md-nav__link">
         
   
@@ -1910,6 +1940,8 @@
       
         
           
+        
+      
         
       
         
@@ -2301,6 +2333,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../change-state/move-event-store/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Move to Another Event Store
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2322,6 +2382,8 @@
       
         
           
+        
+      
         
       
         
@@ -2498,6 +2560,34 @@
     
   
     Projectors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="rebuild-projections/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rebuild a Projection
   
 
     
@@ -4703,6 +4793,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#rebuild-a-projection-cqrs-es" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rebuild a Projection CQRS ES
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#query-handlers-cqrs-es" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4842,6 +4943,9 @@ transaction boundaries.</p>
 <h3 id="projectors-cqrs-es">Projectors <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></h3>
 <p>Projectors are specialized event handlers responsible for maintaining projections. They listen to domain events and update projection data, so the read side of CQRS reflects the changes made on the write side.</p>
 <p><a href="projectors/">Learn more about projectors →</a></p>
+<h3 id="rebuild-a-projection-cqrs-es">Rebuild a Projection <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></h3>
+<p>Replay the stored events through a changed projector. Rebuild the projection in place, or build a new one beside it and switch the readers.</p>
+<p><a href="rebuild-projections/">Learn more about rebuilding a projection →</a></p>
 <h3 id="query-handlers-cqrs-es">Query Handlers <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></h3>
 <p>Query handlers process named read intents (queries) and return results from projections. They are the read-side counterpart of command handlers, dispatched via <code>domain.dispatch(query)</code>.</p>
 <p><a href="query-handlers/">Learn more about query handlers →</a></p>
@@ -4899,7 +5003,7 @@ how messages are organized and routed through named streams.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../change-state/snapshots/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Snapshots">
+          <a href="../change-state/move-event-store/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Move to Another Event Store">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -4909,7 +5013,7 @@ how messages are organized and routed through named streams.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Snapshots
+                Move to Another Event Store
               </div>
             </div>
           </a>

@@ -1610,6 +1610,8 @@
       
         
       
+        
+      
     
     
     
@@ -1844,6 +1846,34 @@
   
   
     <li class="md-nav__item">
+      <a href="multi-tenancy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Isolate Tenants by Row
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="domain-services/" class="md-nav__link">
         
   
@@ -1912,6 +1942,8 @@
       
         
           
+        
+      
         
       
         
@@ -2303,6 +2335,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../change-state/move-event-store/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Move to Another Event Store
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2322,6 +2382,8 @@
       
         
           
+        
+      
         
       
         
@@ -2498,6 +2560,34 @@
     
   
     Projectors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../consume-state/rebuild-projections/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rebuild a Projection
   
 
     
@@ -4725,6 +4815,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#isolate-tenants-by-row" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Isolate Tenants by Row
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#domain-services" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4868,6 +4969,10 @@ causation tree in code. Enrichment hooks let you attach your own metadata, such
 as user context, tenant ID, or audit data, to every message. The event store
 persists this metadata in a <code>metadata.extensions</code> dict.</p>
 <p><a href="../observability/correlation-and-causation/">Learn more about message tracing →</a> &nbsp;|&nbsp; <a href="message-enrichment/">Learn more about message enrichment →</a></p>
+<h3 id="isolate-tenants-by-row">Isolate Tenants by Row</h3>
+<p>A multi-tenant application stores a <code>tenant_id</code> on every row. Set the tenant
+once per request, filter queries by it, and read it in async handlers.</p>
+<p><a href="multi-tenancy/">Learn more about isolating tenants →</a></p>
 <h3 id="domain-services">Domain Services</h3>
 <p>Some business logic does not belong to any single aggregate. A domain service
 holds that logic: stateless operations across several aggregates, workflows

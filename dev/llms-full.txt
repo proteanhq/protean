@@ -527,6 +527,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforce lifecycle state machines with an Enum field and its `transitions`.
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Notify other parts of the system through domain events.
 - [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): Register hooks that add custom metadata to every event and command.
+- [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md): Set the tenant per request, filter queries by it, and read it in async handlers.
 - [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
 - [Explore Your Domain in the Observatory](https://docs.proteanhq.com/dev/guides/observability/exploring-your-domain/index.md): Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.
 - [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md): Complex domain logic that spans multiple aggregates.
@@ -546,6 +547,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Custom Database Models](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md): Override auto-generated storage schemas with adapter-specific tuning.
 - [Event Store Setup](https://docs.proteanhq.com/dev/guides/change-state/event-store-setup/index.md): Choose, configure, and operate an event store.
 - [Snapshots](https://docs.proteanhq.com/dev/guides/change-state/snapshots/index.md): Optimize event-sourced aggregate loading with periodic checkpoints.
+- [Move to Another Event Store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md): Copy events and commands to a new event store with a script, and move each subscription to the end of the new store.
 
 ### React to Changes
 
@@ -554,6 +556,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md): Coordinate multi-step processes across aggregates with stateful, event-sourced coordination.
 - [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Create read-optimized views built from events.
 - [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md): Define event handlers that maintain projections.
+- [Rebuild a Projection](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md): Rebuild a projection in place, or build a new one beside it and switch the readers.
 - [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md): Process queries and return results from projections.
 - [Subscribers](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md): Consume messages from external brokers.
 - [CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/index.md): Serialize events to CloudEvents v1.0 for external systems, and consume CloudEvents from external sources.
@@ -813,7 +816,7 @@ In-depth guides for recurring patterns in domain-driven applications. These span
 - [Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md): Use a process manager to coordinate multi-step workflows across aggregates, with idempotent handlers, compensation, and timeout strategies.
 - [Message Tracing in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/message-tracing/index.md): Correlation and causation IDs for end-to-end traceability across commands and events.
 - [Enrich Messages with Cross-Cutting Metadata](https://docs.proteanhq.com/dev/patterns/message-enrichment/index.md): Inject tenant IDs, user context, and request trace IDs into events and commands via enrichment hooks, keeping the domain model clean.
-- [Multi-Tenancy in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md): Row-level tenant isolation using enrichers, `metadata.extensions`, and automatic context propagation through async processing.
+- [Multi-Tenancy in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md): Why tenant context travels in `metadata.extensions`, and how row-level, schema-per-tenant and database-per-tenant isolation compare.
 - [CloudEvents as a Boundary Contract](https://docs.proteanhq.com/dev/patterns/cloudevents-interoperability/index.md): Serialize Protean events to the CloudEvents v1.0 standard at system boundaries; use `to_cloudevent()` and `from_cloudevent()` as an anti-corruption layer for interoperability.
 
 ### Architecture & Quality
@@ -826,7 +829,7 @@ In-depth guides for recurring patterns in domain-driven applications. These span
 - [Thin Handlers, Rich Domain](https://docs.proteanhq.com/dev/patterns/thin-handlers-rich-domain/index.md): Handlers orchestrate; aggregates and domain services contain all logic.
 - [Choose Between Application Services and Command Handlers](https://docs.proteanhq.com/dev/patterns/application-service-vs-command-handler/index.md): Decision tree for choosing synchronous application services vs async command handlers.
 - [Design Projection Granularity Around Consumer Needs](https://docs.proteanhq.com/dev/patterns/projection-granularity/index.md): Shape projections around UI views and API resources, not domain entities or endpoints.
-- [Treat Projection Rebuilds as a Deployment Strategy](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md): Rebuild projections from the event store instead of migrating database schemas.
+- [Treat Projection Rebuilds as a Deployment Strategy](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md): Why to rebuild projections from the event store instead of migrating database schemas.
 - [Bridge the Eventual Consistency Gap in User Interfaces](https://docs.proteanhq.com/dev/patterns/eventual-consistency-in-uis/index.md): Three strategies (optimistic UI, write-side result, version polling) to handle the CQRS read/write delay.
 - [Testing Domain Logic in Isolation](https://docs.proteanhq.com/dev/patterns/testing-domain-logic-in-isolation/index.md): Test aggregates and value objects directly, without infrastructure.
 
@@ -848,7 +851,7 @@ In-depth guides for recurring patterns in domain-driven applications. These span
 ### Operations
 
 - [Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md): Route migration events to a separate backfill lane so they do not block production event processing.
-- [Moving Between Event Stores](https://docs.proteanhq.com/dev/patterns/moving-between-event-stores/index.md): Copy events and commands to a new event store at the same stream positions, and move each subscription to the end of the new store.
+- [Moving Between Event Stores](https://docs.proteanhq.com/dev/patterns/moving-between-event-stores/index.md): Why a move copies messages at the same stream positions and rebuilds each subscription's position.
 - [Classify and Handle Async Processing Errors](https://docs.proteanhq.com/dev/patterns/classify-async-processing-errors/index.md): Override `handle_error()` to classify failures as transient, data, or logic errors and route each to the right recovery path.
 - [Expiring Stale Commands](https://docs.proteanhq.com/dev/patterns/expiring-stale-commands/index.md): Give a command a deadline so a handler skips it once the intent has lapsed.
 - [Temporal Queries for Audit, Debugging, and Compliance](https://docs.proteanhq.com/dev/patterns/temporal-queries/index.md): Use `at_version` and `as_of` on event-sourced repositories for compliance audits, incident investigation, and customer support.
@@ -18142,8 +18145,8 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Raise domain events from an aggregate                                | [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md)                         |
 | Trace the full causal chain of commands and events                   | [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) |
 | Inject tenant, user, or request context into every event and command | [Message Enrichment](https://docs.proteanhq.com/dev/patterns/message-enrichment/index.md)                               |
-| Implement multi-tenancy in an event-driven system                    | [Multi-Tenancy](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md)                                         |
-| Isolate data by tenant with row-level filtering                      | [Multi-Tenancy](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md)                                         |
+| Implement multi-tenancy in an event-driven system                    | [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md)                  |
+| Isolate data by tenant with row-level filtering                      | [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md)                  |
 | Coordinate logic across multiple aggregates                          | [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md)                       |
 | Handle domain exceptions in endpoints and handlers                   | [Error Handling](https://docs.proteanhq.com/dev/guides/domain-behavior/error-handling/index.md)                         |
 | Look up what raises an exception and what to do                      | [Exceptions](https://docs.proteanhq.com/dev/reference/exceptions/index.md)                                              |
@@ -18177,29 +18180,29 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 
 ## React to State Changes
 
-| I want to...                                                           | Guide                                                                                                                                                 |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Run side effects when an event fires                                   | [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md)                                                         |
-| Call an external system from a handler without holding the transaction | [Calling External Systems from Handlers](https://docs.proteanhq.com/dev/patterns/calling-external-systems-from-handlers/index.md)                     |
-| Coordinate a multi-step process across aggregates                      | [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md)                                                     |
-| Correlate events to a running process                                  | [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md)                                                     |
-| Design a PM for production (idempotency, compensation, timeouts)       | [Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md)                           |
-| Build a read-optimized view from events                                | [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md)                                                               |
-| Decide how many projections to create and what each should contain     | [Projection Granularity](https://docs.proteanhq.com/dev/patterns/projection-granularity/index.md)                                                     |
-| Handle the delay between writing and reading in CQRS                   | [Eventual Consistency in UIs](https://docs.proteanhq.com/dev/patterns/eventual-consistency-in-uis/index.md)                                           |
-| Define an event handler that maintains a projection                    | [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md)                                                                 |
-| Process a query and return results                                     | [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md)                                                         |
-| Dispatch a named read intent                                           | [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md)                                                         |
-| Treat projection rebuilds as a deployment operation                    | [Projection Rebuilds as Deployment](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md)                               |
-| Rebuild a projection from historical events                            | [`protean projection rebuild`](https://docs.proteanhq.com/dev/reference/cli/data/projection/index.md)                                                 |
-| Check whether a projection is up to date (staleness, lag)              | [`protean projection status`](https://docs.proteanhq.com/dev/reference/cli/data/projection/#protean-projection-status)                                |
-| Listen to messages from an external broker                             | [Subscribers](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md)                                                               |
-| Use fact events for cross-context integration                          | [Fact Events as Integration Contracts](https://docs.proteanhq.com/dev/patterns/fact-events-as-integration-contracts/index.md)                         |
-| Publish events to external brokers for other bounded contexts          | [External Event Dispatch](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md)                                              |
-| Follow the causal chain of a business operation                        | [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md)                               |
-| Traverse causation chains programmatically                             | [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#traversing-the-chain-programmatically) |
-| Serialize events to CloudEvents v1.0 for external systems              | [CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/index.md)                                              |
-| Consume CloudEvents from external systems                              | [CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/#consuming-cloudevents)                                |
+| I want to...                                                           | Guide                                                                                                                                                                                                           |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run side effects when an event fires                                   | [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md)                                                                                                                   |
+| Call an external system from a handler without holding the transaction | [Calling External Systems from Handlers](https://docs.proteanhq.com/dev/patterns/calling-external-systems-from-handlers/index.md)                                                                               |
+| Coordinate a multi-step process across aggregates                      | [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md)                                                                                                               |
+| Correlate events to a running process                                  | [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md)                                                                                                               |
+| Design a PM for production (idempotency, compensation, timeouts)       | [Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md)                                                                                     |
+| Build a read-optimized view from events                                | [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md)                                                                                                                         |
+| Decide how many projections to create and what each should contain     | [Projection Granularity](https://docs.proteanhq.com/dev/patterns/projection-granularity/index.md)                                                                                                               |
+| Handle the delay between writing and reading in CQRS                   | [Eventual Consistency in UIs](https://docs.proteanhq.com/dev/patterns/eventual-consistency-in-uis/index.md)                                                                                                     |
+| Define an event handler that maintains a projection                    | [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md)                                                                                                                           |
+| Process a query and return results                                     | [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md)                                                                                                                   |
+| Dispatch a named read intent                                           | [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md)                                                                                                                   |
+| Treat projection rebuilds as a deployment operation                    | [Projection Rebuilds as Deployment](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md)                                                                                         |
+| Rebuild a projection from historical events                            | [Rebuild a Projection](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md), [`protean projection rebuild`](https://docs.proteanhq.com/dev/reference/cli/data/projection/index.md) |
+| Check whether a projection is up to date (staleness, lag)              | [`protean projection status`](https://docs.proteanhq.com/dev/reference/cli/data/projection/#protean-projection-status)                                                                                          |
+| Listen to messages from an external broker                             | [Subscribers](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md)                                                                                                                         |
+| Use fact events for cross-context integration                          | [Fact Events as Integration Contracts](https://docs.proteanhq.com/dev/patterns/fact-events-as-integration-contracts/index.md)                                                                                   |
+| Publish events to external brokers for other bounded contexts          | [External Event Dispatch](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md)                                                                                                        |
+| Follow the causal chain of a business operation                        | [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md)                                                                                         |
+| Traverse causation chains programmatically                             | [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#traversing-the-chain-programmatically)                                                           |
+| Serialize events to CloudEvents v1.0 for external systems              | [CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/index.md)                                                                                                        |
+| Consume CloudEvents from external systems                              | [CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/#consuming-cloudevents)                                                                                          |
 
 ## Set Up and Configure
 
@@ -18290,7 +18293,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Use priority lanes for event processing                               | [Priority Lanes](https://docs.proteanhq.com/dev/concepts/async-processing/priority-lanes/index.md)                                                              |
 | Use priority lanes for background workloads                           | [Using Priority Lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md)                                                              |
 | Run a bulk migration with priority lanes                              | [Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md)                     |
-| Move an application's events to another event store                   | [Moving Between Event Stores](https://docs.proteanhq.com/dev/patterns/moving-between-event-stores/index.md)                                                     |
+| Move an application's events to another event store                   | [Move to Another Event Store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md)                                                     |
 | Classify and handle errors in async handlers                          | [Classify Async Processing Errors](https://docs.proteanhq.com/dev/patterns/classify-async-processing-errors/index.md)                                           |
 | Handle message processing failures                                    | [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/index.md)                                                                          |
 | Inspect and replay dead letter queue messages                         | [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md)                                                                  |
@@ -18328,27 +18331,27 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 
 ## Use the CLI
 
-| I want to...                                   | Guide                                                                                                                |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Scaffold a new Protean project                 | [`protean new`](https://docs.proteanhq.com/dev/reference/cli/project/new/index.md)                                   |
-| Validate a domain and see fitness diagnostics  | [`protean check`](https://docs.proteanhq.com/dev/reference/cli/check/index.md)                                       |
-| Understand domain and element discovery        | [`protean` discovery](https://docs.proteanhq.com/dev/reference/cli/project/discovery/index.md)                       |
-| Open an interactive shell                      | [`protean shell`](https://docs.proteanhq.com/dev/reference/cli/project/shell/index.md)                               |
-| Run the async background server                | [`protean server`](https://docs.proteanhq.com/dev/reference/cli/runtime/server/index.md)                             |
-| Run the observability dashboard                | [`protean observatory`](https://docs.proteanhq.com/dev/reference/cli/runtime/observatory/index.md)                   |
-| Give a coding agent framework tools over MCP   | [`protean mcp`](https://docs.proteanhq.com/dev/reference/cli/runtime/mcp/index.md)                                   |
-| Install agent instructions into a project      | [`protean dx`](https://docs.proteanhq.com/dev/reference/cli/project/dx/index.md)                                     |
-| Manage database schemas                        | [`protean db`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md)                                  |
-| Create and manage snapshots                    | [`protean snapshot`](https://docs.proteanhq.com/dev/reference/cli/data/snapshot/index.md)                            |
-| Rebuild projections from events                | [`protean projection`](https://docs.proteanhq.com/dev/reference/cli/data/projection/index.md)                        |
-| Inspect events in the event store              | [`protean events`](https://docs.proteanhq.com/dev/reference/cli/data/events/index.md)                                |
-| Check event-store integrity                    | [`protean eventstore verify`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/index.md)                 |
-| Print the SQL for the event store's tables     | [`protean eventstore ddl`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-ddl)     |
-| Delete event-store events that snapshots cover | [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) |
-| Generate JSON Schemas for domain elements      | [Schema Generation](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-generation/index.md)               |
-| Render index DDL to `.sql` files               | [`protean schema render`](https://docs.proteanhq.com/dev/reference/cli/schema/#protean-schema-render)                |
-| View the event history of an aggregate         | [`protean events history`](https://docs.proteanhq.com/dev/reference/cli/data/events/index.md)                        |
-| Follow a causal chain by correlation ID        | [`protean events trace`](https://docs.proteanhq.com/dev/reference/cli/data/events/index.md)                          |
+| I want to...                                   | Guide                                                                                                                                                                                                   |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scaffold a new Protean project                 | [`protean new`](https://docs.proteanhq.com/dev/reference/cli/project/new/index.md)                                                                                                                      |
+| Validate a domain and see fitness diagnostics  | [`protean check`](https://docs.proteanhq.com/dev/reference/cli/check/index.md)                                                                                                                          |
+| Understand domain and element discovery        | [`protean` discovery](https://docs.proteanhq.com/dev/reference/cli/project/discovery/index.md)                                                                                                          |
+| Open an interactive shell                      | [`protean shell`](https://docs.proteanhq.com/dev/reference/cli/project/shell/index.md)                                                                                                                  |
+| Run the async background server                | [`protean server`](https://docs.proteanhq.com/dev/reference/cli/runtime/server/index.md)                                                                                                                |
+| Run the observability dashboard                | [`protean observatory`](https://docs.proteanhq.com/dev/reference/cli/runtime/observatory/index.md)                                                                                                      |
+| Give a coding agent framework tools over MCP   | [`protean mcp`](https://docs.proteanhq.com/dev/reference/cli/runtime/mcp/index.md)                                                                                                                      |
+| Install agent instructions into a project      | [`protean dx`](https://docs.proteanhq.com/dev/reference/cli/project/dx/index.md)                                                                                                                        |
+| Manage database schemas                        | [`protean db`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md)                                                                                                                     |
+| Create and manage snapshots                    | [`protean snapshot`](https://docs.proteanhq.com/dev/reference/cli/data/snapshot/index.md)                                                                                                               |
+| Rebuild projections from events                | [Rebuild a Projection](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md), [`protean projection`](https://docs.proteanhq.com/dev/reference/cli/data/projection/index.md) |
+| Inspect events in the event store              | [`protean events`](https://docs.proteanhq.com/dev/reference/cli/data/events/index.md)                                                                                                                   |
+| Check event-store integrity                    | [`protean eventstore verify`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/index.md)                                                                                                    |
+| Print the SQL for the event store's tables     | [`protean eventstore ddl`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-ddl)                                                                                        |
+| Delete event-store events that snapshots cover | [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune)                                                                                    |
+| Generate JSON Schemas for domain elements      | [Schema Generation](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-generation/index.md)                                                                                                  |
+| Render index DDL to `.sql` files               | [`protean schema render`](https://docs.proteanhq.com/dev/reference/cli/schema/#protean-schema-render)                                                                                                   |
+| View the event history of an aggregate         | [`protean events history`](https://docs.proteanhq.com/dev/reference/cli/data/events/index.md)                                                                                                           |
+| Follow a causal chain by correlation ID        | [`protean events trace`](https://docs.proteanhq.com/dev/reference/cli/data/events/index.md)                                                                                                             |
 
 ## Evolve and Maintain
 
@@ -19474,6 +19477,12 @@ Choose, configure, and operate an event store for event-sourced aggregates. Read
 Optimize event-sourced aggregate loading with periodic state checkpoints. Configure thresholds and manage snapshots via CLI or API.
 
 [Learn more about snapshots →](https://docs.proteanhq.com/dev/guides/change-state/snapshots/index.md)
+
+### Move to Another Event Store ES
+
+Copy an application's events and commands from one event store to another with a script, and point every subscription at the end of the new store.
+
+[Learn more about moving to another event store →](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md)
 
 # Application Services
 
@@ -20759,7 +20768,7 @@ protean eventstore ddl --domain=myapp > event_store.sql
 
 In shared mode, the `default` provider's metadata also holds both tables, so a migration that Alembic writes for the `default` database creates them.
 
-See [SQL event store](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md) for the options, and [`protean eventstore ddl`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-ddl) for the command's options. To copy an application's events from one store to another, see [Moving Between Event Stores](https://docs.proteanhq.com/dev/patterns/moving-between-event-stores/index.md).
+See [SQL event store](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md) for the options, and [`protean eventstore ddl`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-ddl) for the command's options. To copy an application's events from one store to another, see [Move to Another Event Store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md).
 
 ______________________________________________________________________
 
@@ -20875,6 +20884,292 @@ See also
 - [Causation Tracing](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Tracing causal chains through the event store.
 - [Temporal Queries](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/index.md): Loading an aggregate at a past version or time.
 - [Snapshots](https://docs.proteanhq.com/dev/guides/change-state/snapshots/index.md): Storing aggregate state so that a load replays fewer events.
+
+# Move to Another Event Store
+
+ES
+
+A script copies an application's events and commands from one event store to another, and points every subscription at the end of the new store. The examples move `my_app` from a `sql` store in a SQLite file to Message DB. See [Moving Between Event Stores](https://docs.proteanhq.com/dev/patterns/moving-between-event-stores/index.md) for the reasons behind the script, what it leaves behind, and when to use a database tool.
+
+______________________________________________________________________
+
+## Finish the pending work
+
+Keep the server running until every subscription has processed every message and every retry has finished. Then list the messages in the dead letter queue:
+
+```
+protean eventstore dlq list --domain=my_app
+```
+
+Replay or purge each message the command lists, because the script leaves the `failed-*` streams behind. The list shows only messages with no retries left. See [`protean eventstore dlq`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore-dlq/index.md) for the commands. A replayed message can raise new events, so let the server process those too. When a replay fails again, restart the server. A running server retries that message only after a restart.
+
+The script refuses to move a store that still holds a failed message, with or without retries left.
+
+## Stop every process that writes to the store
+
+Stop the server, the API and every worker. On a clean stop, the server writes each subscription's position. Then check that every event-store subscription shows a lag of 0:
+
+```
+protean subscriptions status --domain=my_app
+```
+
+A subscription of one of these kinds can show another value when it has caught up:
+
+- **A subscription whose stream holds no messages:** It shows `-`.
+- **A subscription to `$all`:** It shows a lag above 0, because the count includes the position records that subscriptions write. The script leaves those records out, so its own check decides for this subscription.
+- **A subscription to a stream category, of a handler that sets `source_stream`:** It shows a lag above 0 when the last messages in its stream came from another source. The subscription drops those messages and does not record a position past them. Name its source stream in the script, as [Check that every subscription has caught up](#check-that-every-subscription-has-caught-up) describes. A subscription to `$all` records a position past the messages it drops, so it needs no entry in the script.
+
+When any other subscription shows a lag above 0, start the server again and let the subscription catch up.
+
+## Point the configuration at the new store
+
+Change `[event_store]` in `domain.toml`, and keep every process stopped:
+
+```
+[event_store]
+provider = "message_db"
+database_uri = "postgresql://message_store@localhost:5433/message_store"
+```
+
+The commands that prepare the new store read this configuration. The script names both stores itself.
+
+## Prepare the new store
+
+For `message_db`, [install Message DB](https://docs.proteanhq.com/dev/guides/change-state/event-store-setup/#message-db-production) in the new database.
+
+For the `sql` store, create the tables:
+
+```
+protean db setup --domain=my_app
+```
+
+In production, print the SQL and apply it with your database tooling:
+
+```
+protean eventstore ddl --domain=my_app
+```
+
+Start from an empty store. A stream that already holds messages fails the copy with `ExpectedVersionError`.
+
+## Add the script
+
+Put the functions below in one module of your application. They take two domains: `source`, configured with the old store, and `target`, configured with the new store. The script copies stored messages as they are, so neither domain needs the application's elements registered.
+
+### Check that every subscription has caught up
+
+```
+from typing import Any
+from uuid import uuid4
+
+from protean import Domain
+
+# Streams that hold a subscription's own state. The script rebuilds the
+# position streams in the target and leaves the others behind.
+SUBSCRIPTION_STREAM_PREFIXES = ("position-", "failed-", "recovery-")
+
+# The registered ``meta_.source_stream`` of each handler that sets one, by
+# position stream.
+SOURCE_STREAMS: dict[str, str] = {}
+
+
+def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
+    """Return the last ``Read`` message of each position stream in ``source``.
+
+    Each value holds the message's ``data`` and ``metadata``, keyed by stream
+    name.
+
+    Raises:
+        RuntimeError: A subscription reads a single stream, or its stored
+            position is before the last message it has to process.
+        ValueError: A value in ``SOURCE_STREAMS`` has no domain prefix.
+    """
+    for stream, source_stream in SOURCE_STREAMS.items():
+        # No message matches a value without the prefix, so a lag would pass.
+        if "::" not in source_stream:
+            raise ValueError(
+                f"SOURCE_STREAMS holds {source_stream!r} for {stream}, without "
+                "the domain prefix. Use the handler's meta_.source_stream"
+            )
+
+    positions: dict[str, dict[str, Any]] = {}
+    # The global position of the last event or command, by category and for $all.
+    # The second part of the key is the source category, or None for any source.
+    last_message: dict[tuple[str, str | None], int] = {}
+    for message in source.event_store.read_all("$all"):
+        stream = message.metadata.headers.stream
+        if stream.startswith("position-"):
+            positions[stream] = message.to_dict()
+        elif not stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
+            global_position = message.metadata.event_store.global_position
+            origin_stream = message.metadata.domain.origin_stream or ""
+            came_from = source.event_store.category(origin_stream)
+            for category in (source.event_store.category(stream), "$all"):
+                last_message[category, None] = global_position
+                last_message[category, came_from] = global_position
+
+    for stream, last_read in positions.items():
+        origin = last_read["metadata"]["domain"]["origin_stream"]
+        # A single-stream subscription saves global positions but reads its
+        # stream from the saved value as a stream position, so a rewritten
+        # global position cannot keep its place in the target.
+        if origin != "$all" and source.event_store.category(origin) != origin:
+            raise RuntimeError(f"{stream} reads the single stream {origin}")
+        stored = last_read["data"]["position"]
+        last = last_message.get((origin, SOURCE_STREAMS.get(stream)), 0)
+        if stored < last:
+            raise RuntimeError(
+                f"{stream} stopped at global position {stored}, before the "
+                f"last message in {origin} at {last}"
+            )
+    return positions
+```
+
+`read_positions` keeps the last `Read` message of each `position-*` stream. It raises `RuntimeError` when a subscription's position is before the last message in the stream it reads, and the move then writes nothing.
+
+When a handler that reads a stream category sets `source_stream`, add its position stream and its registered source stream to `SOURCE_STREAMS`. The name of a position stream is `position-`, the handler's full name, `-` and the stream category. Read the source stream from the handler's `meta_.source_stream` after `domain.init()`, because registration adds the domain's prefix. In a domain named `shop`, `source_stream="cart"` becomes `shop::cart`. `read_positions` then compares the position with the last message from that source. It raises `ValueError` for a value without a prefix.
+
+`read_positions` also raises `RuntimeError` for a subscription to a single stream, such as `bank::account-acc-1`. That subscription saves the global position of each message it handles, but it reads its stream from that value as a stream position. No rewritten global position keeps its place in the new store.
+
+A subscription with no `position-*` stream in the old store has no record for the script to check. In the new store it processes every copied message again.
+
+### Check that no failed message is left
+
+```
+def check_failed_messages(source: Domain) -> None:
+    """Check that every failed message has been resolved or purged.
+
+    Raises:
+        RuntimeError: The last record of a failed message is neither
+            ``Resolved`` nor ``Purged``.
+    """
+    # The last record of a failed message holds its status.
+    statuses: dict[tuple[str, int], str] = {}
+    for message in source.event_store.read_all("$all"):
+        headers = message.metadata.headers
+        if headers.stream.startswith("failed-"):
+            statuses[headers.stream, message.data["position"]] = headers.type
+
+    for (stream, position), status in statuses.items():
+        if status not in ("Resolved", "Purged"):
+            raise RuntimeError(
+                f"{stream} holds a failed message at global position {position}"
+            )
+```
+
+`check_failed_messages` reads the last record of each failed message in the `failed-*` streams. It raises `RuntimeError` unless that record is `Resolved` or `Purged`.
+
+### Copy the events and commands
+
+```
+def copy_messages(source: Domain, target: Domain) -> None:
+    """Copy every event and command from ``source`` to ``target``."""
+    for message in source.event_store.read_all("$all"):
+        headers = message.metadata.headers
+        if headers.stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
+            continue
+
+        metadata = message.metadata.to_dict()
+        # The target assigns its own positions.
+        metadata.pop("event_store", None)
+        target.event_store._write_message(
+            headers.stream,
+            headers.type,
+            message.data,
+            metadata,
+            expected_version=message.metadata.event_store.position - 1,
+        )
+```
+
+`copy_messages` skips the `position-*`, `failed-*` and `recovery-*` streams. The message ids in the metadata carry over, so idempotency checks and causation chains still match.
+
+### Move each subscription to the end
+
+```
+def move_subscriptions_to_the_end(
+    target: Domain, positions: dict[str, dict[str, Any]]
+) -> int:
+    """Point every subscription at the last message in ``target``.
+
+    Returns the global position the subscriptions resume after.
+    """
+    last = target.event_store.read_last_message("$all")
+    end = last.metadata.event_store.global_position if last else 0
+    for stream, last_read in positions.items():
+        metadata = last_read["metadata"]
+        metadata.pop("event_store", None)
+        metadata["headers"]["id"] = str(uuid4())
+        metadata["headers"]["time"] = target.clock.now().isoformat()
+        target.event_store._write_message(stream, "Read", {"position": end}, metadata)
+    return end
+```
+
+`move_subscriptions_to_the_end` writes one `Read` message to each position stream. The message holds the global position of the last message in the new store. It reuses the metadata of the old store's last `Read` message with a new id and time.
+
+### Combine the steps
+
+```
+def move_event_store(source: Domain, target: Domain) -> int:
+    """Copy ``source`` into ``target`` and move the subscriptions to its end.
+
+    Run it with every process that writes to ``source`` stopped.
+    """
+    # The writes run in the target's context, so a memory or sql target
+    # stamps each row with the target's clock.
+    with target.domain_context():
+        positions = read_positions(source)
+        check_failed_messages(source)
+        copy_messages(source, target)
+        return move_subscriptions_to_the_end(target, positions)
+```
+
+## Run the move
+
+Build the two domains and pass them to `move_event_store`:
+
+```
+def move_my_app(old_store: dict[str, str], new_store: dict[str, str]) -> int:
+    """Move the events between two stores, each given as an ``event_store`` table."""
+    source = Domain(name="MyApp", config={"event_store": old_store})
+    target = Domain(name="MyApp", config={"event_store": new_store})
+    source.init(traverse=False)
+    target.init(traverse=False)
+    return move_event_store(source, target)
+
+
+def move_sqlite_to_message_db(sqlite_uri: str, message_db_uri: str) -> int:
+    return move_my_app(
+        {"provider": "sql", "database_uri": sqlite_uri},
+        {"provider": "message_db", "database_uri": message_db_uri},
+    )
+```
+
+Call `move_sqlite_to_message_db` once, from a one-off script or a Python shell. Its first argument is the old store's URI, such as `sqlite:///myapp.db`. Its second argument is the `database_uri` from the new `[event_store]` table.
+
+For another pair of `sql` or `message_db` stores, call `move_my_app` with their two `event_store` tables. Give each table its own `database_uri`. The two domains have no `[databases]` configuration, so a `sql` table cannot take its URI from there. A `memory` store cannot be the source, because its events exist only in the process that wrote them.
+
+When the function returns, start the server, the API and the workers. Each subscription with a `position-*` stream in the old store processes only the messages written after the move. A subscription without one processes every copied message again.
+
+## Clear pending work the script finds
+
+The script checks the old store before it writes to the new one. When it raises `RuntimeError` for a lagging subscription or a failed message, clear that work in the old store:
+
+1. Point `[event_store]` back at the old store. A server that starts with the new configuration does not read the old store's messages.
+1. Start the server, and repeat [Finish the pending work](#finish-the-pending-work) and [Stop every process that writes to the store](#stop-every-process-that-writes-to-the-store).
+1. Point `[event_store]` at the new store, and run the script again.
+
+## Run the move again after a failure
+
+When the copy itself fails, the messages copied before the failure stay in the new store. A second run stops at the first of them with `ExpectedVersionError`. Delete every row of the new store's `messages` table before the next run. Message DB keeps the table in its `message_store` schema.
+
+## Write the snapshots
+
+The new store holds no snapshots. The first load of an aggregate past `snapshot_threshold` writes a new snapshot. To write them all at once, run this command against the new store:
+
+```
+protean snapshot create --domain=my_app
+```
+
+See [`protean snapshot`](https://docs.proteanhq.com/dev/reference/cli/data/snapshot/index.md) for its options.
 
 # Persist Aggregates
 
@@ -24596,6 +24891,12 @@ Projectors are specialized event handlers responsible for maintaining projection
 
 [Learn more about projectors →](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md)
 
+### Rebuild a Projection CQRS ES
+
+Replay the stored events through a changed projector. Rebuild the projection in place, or build a new one beside it and switch the readers.
+
+[Learn more about rebuilding a projection →](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md)
+
 ### Query Handlers CQRS ES
 
 Query handlers process named read intents (queries) and return results from projections. They are the read-side counterpart of command handlers, dispatched via `domain.dispatch(query)`.
@@ -26445,6 +26746,7 @@ See also
 **Related guides:**
 
 - [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md): How to define and configure projectors that maintain projections.
+- [Rebuild a Projection](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md): How to rebuild a projection in place or without downtime.
 - [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md): How to dispatch structured read intents via `domain.dispatch()`.
 - [Monitor the System](https://docs.proteanhq.com/dev/guides/server/monitoring/#monitoring-projection-staleness): Check projection staleness, lag, and row counts.
 
@@ -27780,6 +28082,360 @@ See also
 - [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): The read models that query handlers operate on.
 - [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md): The write-side consumer counterpart.
 
+# Rebuild a Projection
+
+CQRS ES
+
+A rebuild empties a projection and replays the stored events through its projectors. Run one after you change a projection's fields or its projector. See [Treat Projection Rebuilds as a Deployment Strategy](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md) for the reasons to rebuild a projection and to test the rebuild in staging.
+
+______________________________________________________________________
+
+## Rebuild after a schema change
+
+When you add, rename, or remove fields on a projection, deploy the updated projector and then rebuild.
+
+The examples use this `Order` aggregate. Its `OrderPlaced` event already carries the subtotal, tax, and shipping:
+
+```
+from protean import Aggregate, Domain, Event, Projection, Projector, handle
+from protean.fields import auto, field
+from protean.utils.globals import current_domain
+
+domain = Domain(name="Ordering")
+
+
+type OrderId = str
+
+
+class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    customer_name: str = field(max_length=100)
+    subtotal: float = 0.0
+    tax: float = 0.0
+    shipping: float = 0.0
+    status: str = field(max_length=20, default="draft")
+
+    def place(self) -> None:
+        self.status = "placed"
+        self.raise_(
+            OrderPlaced(
+                order_id=self.order_id,
+                customer_name=self.customer_name,
+                subtotal=self.subtotal,
+                tax=self.tax,
+                shipping=self.shipping,
+            )
+        )
+
+    def ship(self) -> None:
+        self.status = "shipped"
+        self.raise_(OrderShipped(order_id=self.order_id))
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id: OrderId
+    customer_name: str | None = field(max_length=100, default=None)
+    subtotal: float | None = None
+    tax: float | None = None
+    shipping: float | None = None
+
+
+class OrderShipped(Event, part_of=Order):
+    order_id: OrderId
+```
+
+The original projection holds only the total:
+
+```
+class OrderSummary(Projection):
+    order_id: OrderId = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    total: float | None = None
+    status: str | None = field(max_length=20, default=None)
+```
+
+Add the new fields to the projection:
+
+```
+class OrderSummary(Projection):
+    order_id: OrderId = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    subtotal: float | None = None
+    tax: float | None = None
+    shipping: float | None = None
+    total: float | None = None
+    status: str | None = field(max_length=20, default=None)
+```
+
+Update the projector to populate them:
+
+```
+from protean.exceptions import ObjectNotFoundError
+
+
+class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
+    @handle(OrderPlaced)
+    def on_order_placed(self, event: OrderPlaced):
+        repo = current_domain.repository_for(OrderSummary)
+        # A rebuild may already hold this row: the server also delivers the
+        # events that were written while it was stopped
+        try:
+            repo.get(event.order_id)
+            return
+        except ObjectNotFoundError:
+            pass
+        repo.add(
+            OrderSummary(
+                order_id=event.order_id,
+                customer_name=event.customer_name,
+                subtotal=event.subtotal,
+                tax=event.tax,
+                shipping=event.shipping,
+                total=event.subtotal + event.tax + event.shipping,
+                status="placed",
+            )
+        )
+```
+
+A rebuild replaces rows and never changes the table. On a SQL database, write a migration on the dev box and commit it with the code:
+
+```
+protean db migrate --domain=my_app.ordering -m "change order summary"
+```
+
+See [Run Schema Migrations](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/index.md) to create the migrations folder and review the migration. Before you rename or remove a field, read [Keep the schema compatible with the running code](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/#keep-the-schema-compatible-with-the-running-code).
+
+Stop the server and deploy the code. Then apply the migration:
+
+```
+protean db upgrade --domain=my_app.ordering
+```
+
+Apply the migration before the rebuild
+
+Without the new columns, the rebuild empties the projection and skips every event. `protean projection rebuild` still exits with code 0.
+
+Rebuild the projection from the command line:
+
+```
+protean projection rebuild --domain=my_app.ordering --projection=OrderSummary
+```
+
+Or rebuild it from a script:
+
+```
+def rebuild_order_summary():
+    with domain.domain_context():
+        result = domain.rebuild_projection(OrderSummary)
+
+        print(f"Events dispatched: {result.events_dispatched}")
+        print(f"Events skipped:    {result.events_skipped}")
+        print(f"Errors:            {result.errors}")
+        print(f"Success:           {result.success}")
+    return result
+```
+
+When the rebuild finishes, start the server. The server delivers the events that were written while it was stopped, and the rebuild has already replayed them. That is why the `OrderPlaced` handler skips an order whose row already exists. A second insert would fail with a uniqueness error.
+
+Rebuild is idempotent
+
+`rebuild_projection()` truncates existing data before replaying. Running it twice produces the same result. There is no need to "undo" a failed rebuild. Fix the cause and rebuild again.
+
+______________________________________________________________________
+
+## Rebuild without downtime
+
+A rebuild in place leaves the projection empty or incomplete until it finishes. For a projection that serves live traffic, such as an API endpoint backed by `OrderSummary`, build a second projection beside it and then switch the readers. This is a blue-green deployment.
+
+### Deploy a new projection class with a different table name
+
+Keep the old `OrderSummary` running. Deploy a new class alongside it. Its database model sets `schema_name`, which names the new table:
+
+```
+from protean import DatabaseModel
+
+
+# The existing projection -- still serving traffic
+class OrderSummary(Projection):
+    order_id: OrderId = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    total: float | None = None
+    status: str | None = field(max_length=20, default=None)
+
+
+# The new projection. Its database model names a new table for the same data.
+class OrderSummaryV2(Projection):
+    order_id: OrderId = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    subtotal: float | None = None
+    tax: float | None = None
+    shipping: float | None = None
+    total: float | None = None
+    status: str | None = field(max_length=20, default=None)
+
+
+class OrderSummaryV2Model(
+    DatabaseModel, part_of=OrderSummaryV2, schema_name="order_summary_v2"
+):
+    pass
+```
+
+The rebuild needs the `order_summary_v2` table. On a SQL database, write and apply a migration with the two `protean db` commands from [Rebuild after a schema change](#rebuild-after-a-schema-change). The migration creates the new table and leaves `order_summary` unchanged.
+
+### Deploy a projector for the new projection
+
+```
+from protean.exceptions import ObjectNotFoundError
+
+
+class OrderSummaryV2Projector(
+    Projector,
+    projector_for=OrderSummaryV2,
+    aggregates=[Order],
+):
+    @handle(OrderPlaced)
+    def on_order_placed(self, event: OrderPlaced):
+        repo = current_domain.repository_for(OrderSummaryV2)
+        # A rebuild may already hold this row: the new projector's first Engine
+        # run starts at the beginning of the event store and replays it
+        try:
+            repo.get(event.order_id)
+            return
+        except ObjectNotFoundError:
+            pass
+        repo.add(
+            OrderSummaryV2(
+                order_id=event.order_id,
+                customer_name=event.customer_name,
+                subtotal=event.subtotal,
+                tax=event.tax,
+                shipping=event.shipping,
+                total=event.subtotal + event.tax + event.shipping,
+                status="placed",
+            )
+        )
+
+    @handle(OrderShipped)
+    def on_order_shipped(self, event: OrderShipped):
+        repo = current_domain.repository_for(OrderSummaryV2)
+        summary = repo.get(event.order_id)
+        summary.status = "shipped"
+        repo.add(summary)
+```
+
+A rebuild does not move the new projector's subscription position. When the Engine first runs the new projector, it starts at the beginning of the event store and delivers the events the rebuild already replayed. That is why the `OrderPlaced` handler skips an order whose row already exists. A handler that inserts without that check fails on the second delivery with a uniqueness error.
+
+Keep both projectors running during the transition
+
+While both projections are live, both projectors must be processing events. Once the rebuild finishes and the Engine runs again, new events must be applied to both the old and new projections. The Engine handles this automatically since both projectors are registered in the domain.
+
+### Rebuild the new projection in the background
+
+Once the new table exists, stop the Engine for the rebuild, or rebuild before the Engine starts with the new projector:
+
+```
+def rebuild_v2():
+    with domain.domain_context():
+        result = domain.rebuild_projection(OrderSummaryV2)
+
+        if result.success:
+            print(
+                f"OrderSummaryV2 rebuilt: {result.events_dispatched} events processed"
+            )
+        else:
+            print(f"Rebuild failed: {result.errors}")
+    return result
+```
+
+During the rebuild, the old `OrderSummary` continues serving traffic. The new `order_summary_v2` table fills from the event store.
+
+A rebuild empties the projection's table, reads the events, and then replays them. The Engine may write a row for the same projection during the rebuild, from an event the rebuild did not read. The rebuild can then erase that row. That is why `protean projection rebuild` asks you to stop the server first. Reads do not go through the Engine, so the old projection keeps answering queries. Its updates wait until you start the Engine after the rebuild.
+
+### Switch the traffic
+
+Once the rebuild completes and you have verified the data, update the API or query layer to read from `OrderSummaryV2` instead of `OrderSummary`. This can be a feature flag, a configuration change, or a code deployment.
+
+```
+from fastapi import FastAPI
+
+app = FastAPI()
+
+
+# Before: reading from the old projection
+@app.get("/orders/{order_id}/summary")
+def get_order_summary(order_id: str):
+    return domain.view_for(OrderSummary).get(order_id).to_dict()
+
+
+app = FastAPI()
+
+
+# After: reading from the new projection
+@app.get("/orders/{order_id}/summary")
+def get_order_summary_v2(order_id: str):
+    return domain.view_for(OrderSummaryV2).get(order_id).to_dict()
+```
+
+### Remove the old projection
+
+After you confirm the switch is stable, remove the old `OrderSummary` class and its projector. Then drop the `order_summary` table. Optionally rename `OrderSummaryV2` to `OrderSummary`. Keep `schema_name="order_summary_v2"` on its database model to preserve the table name.
+
+______________________________________________________________________
+
+## Check the rebuild result
+
+`rebuild_projection()` returns a `RebuildResult`, which reports what the rebuild processed:
+
+```
+from protean.utils.projection_rebuilder import RebuildResult
+
+
+def rebuild_and_report() -> RebuildResult:
+    with domain.domain_context():
+        result: RebuildResult = domain.rebuild_projection(OrderSummaryV2)
+
+        # Basic outcome
+        print(f"Projection:   {result.projection_name}")
+        print(f"Success:      {result.success}")
+
+        # Volume stats
+        print(f"Dispatched:   {result.events_dispatched}")
+        print(f"Skipped:      {result.events_skipped}")
+
+        # Infrastructure stats
+        print(f"Projectors:   {result.projectors_processed}")
+        print(f"Categories:   {result.categories_processed}")
+
+        # Errors (empty list on success)
+        if result.errors:
+            for error in result.errors:
+                print(f"  ERROR: {error}")
+    return result
+```
+
+Check `events_skipped` first. The rebuild skips an event in two cases:
+
+- **Failed conversion:** The rebuild cannot turn the stored message into an event. The type may no longer be registered, the stored payload may not fit the current fields, or an upcaster may have raised an exception. Expect this case for an event type you removed without an upcaster.
+- **Failed handler:** A projector handler raised an exception. The usual cause is a bug in the projector.
+
+Log skipped events
+
+`rebuild_projection()` logs each skipped event with its global position. It logs a failed conversion at `ERROR` level, with the traceback. A failed handler gets the same record, unless the handler raised `ConfigurationError`. The rebuild logs that error at `WARNING` level, with the event type. Review these logs after every rebuild.
+
+______________________________________________________________________
+
+## Keep a large rebuild away from production traffic
+
+A rebuild does not go through the broker. `rebuild_projection()` reads events from the event store and calls the projector's handlers in the same process. It writes no outbox rows and publishes nothing to a broker stream, so it never sits in the queue ahead of production events. For the same reason, `processing_priority()` and priority lanes have no effect on a rebuild.
+
+The load a large rebuild adds falls on the event store and on the projection's database. To keep it away from production:
+
+- **Use a separate process:** Run `protean projection rebuild` or a script like the ones above in its own process. Do not run it in a web worker.
+- **Use a new table:** Rebuild into a new `schema_name` with the steps in [Rebuild without downtime](#rebuild-without-downtime), so readers never see a half-built table.
+- **Set the batch size:** Use `batch_size` to set how many events each round trip to the event store reads: `domain.rebuild_projection(OrderSummaryV2, batch_size=200)`. It does not lower the total. The rebuild still reads every event in the projector's stream categories and holds them in memory before it replays them.
+
+Priority lanes help when a backfill sends commands through `domain.process()`, because those commands raise events that go through the outbox and the broker. See [Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md).
+
 # Subscribers
 
 DDD CQRS ES
@@ -28299,6 +28955,12 @@ Domain events record state changes worth telling the rest of the system about. A
 Protean tracks causal chains across commands and events, propagating correlation and causation IDs through each command-to-event chain. You can walk up to the root command, down to all its effects, or build the full causation tree in code. Enrichment hooks let you attach your own metadata, such as user context, tenant ID, or audit data, to every message. The event store persists this metadata in a `metadata.extensions` dict.
 
 [Learn more about message tracing →](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md)  |  [Learn more about message enrichment →](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md)
+
+### Isolate Tenants by Row
+
+A multi-tenant application stores a `tenant_id` on every row. Set the tenant once per request, filter queries by it, and read it in async handlers.
+
+[Learn more about isolating tenants →](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md)
 
 ### Domain Services
 
@@ -29728,6 +30390,314 @@ See also
 - [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Trace causal chains in code, HTTP headers, OTEL spans, the Observatory and logs
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): How aggregates raise domain events
 - [Commands](https://docs.proteanhq.com/dev/guides/change-state/commands/index.md): Command processing via `domain.process()`
+
+# Isolate Tenants by Row
+
+DDD CQRS ES
+
+In row-level multi-tenancy, all tenants share the same tables and each row stores its `tenant_id`. You set the tenant once per request, and Protean carries it to every async handler of an event or a command. A subscriber to a broker stream does not receive it. See [Multi-Tenancy in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md) for the reasons, the anti-patterns, and the other isolation strategies.
+
+______________________________________________________________________
+
+## Set the tenant in middleware
+
+Every request arrives with a tenant identifier, from an auth token, a request header, a subdomain, or an API key. Extract it early and store it in `g`:
+
+```
+# middleware.py
+
+from protean.utils.globals import g
+
+
+class TenantMiddleware:
+    """Extract tenant_id from the auth token and store it in g."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            headers = dict(scope.get("headers", []))
+            token = headers.get(b"authorization", b"").decode()
+
+            g.tenant_id = decode_tenant_from_token(token)
+            g.user_id = decode_user_from_token(token)
+
+        await self.app(scope, receive, send)
+```
+
+From this point forward, any code running in this request can access `g.tenant_id`.
+
+`g` exists only inside a domain context, so `TenantMiddleware` must run inside Protean's `DomainContextMiddleware`, which pushes a domain context for each request. You add both to the app after you define the domain.
+
+## Register enrichers
+
+Enrichers automatically inject `g.tenant_id` into every event and command's `metadata.extensions`. Register them during domain setup:
+
+```
+# domain.py
+
+from protean import Aggregate, Domain, Event, EventHandler
+from protean.utils.globals import g
+
+domain = Domain(name="SaasApp")
+
+
+@domain.event_enricher
+def enrich_event_with_tenant(event, aggregate):
+    return {"tenant_id": getattr(g, "tenant_id", None)}
+
+
+@domain.command_enricher
+def enrich_command_with_tenant(command):
+    return {"tenant_id": getattr(g, "tenant_id", None)}
+```
+
+Now every event raised by any aggregate automatically carries `tenant_id` in its metadata, without the aggregate knowing about tenants.
+
+## Add the middleware to the app
+
+Starlette runs the middleware added last first, so add `TenantMiddleware` before `DomainContextMiddleware`:
+
+```
+# fragment
+# main.py
+
+from fastapi import FastAPI
+
+from protean import current_domain
+from protean.integrations.fastapi import DomainContextMiddleware
+
+app = FastAPI()
+
+# The middleware added last runs first, so DomainContextMiddleware pushes
+# the domain context before TenantMiddleware writes to g.
+app.add_middleware(TenantMiddleware)
+app.add_middleware(DomainContextMiddleware, route_domain_map={"/": domain})
+
+
+@app.post("/orders")
+async def place_order(customer_id: str, product_id: str, quantity: int = 1):
+    order = Order(
+        tenant_id=g.tenant_id,
+        customer_id=customer_id,
+        product_id=product_id,
+        quantity=quantity,
+    )
+    order.place()
+    current_domain.repository_for(Order).add(order)
+    return {"order_id": order.order_id, "tenant_id": order.tenant_id}
+```
+
+The endpoint reads `g.tenant_id` and stores it on the new order. The next section defines `Order`.
+
+## Store the tenant on aggregates
+
+The `tenant_id` field on aggregates is a **domain modeling decision**. It's how you ensure data belongs to the right tenant:
+
+```
+from protean.fields import auto
+
+type OrderId = str
+
+
+class OrderPlaced(Event, part_of="Order"):
+    order_id: OrderId
+    customer_id: str
+    product_id: str | None = None
+    quantity: int = 1
+    total: float | None = None
+
+
+class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    tenant_id: str
+    customer_id: str
+    product_id: str | None = None
+    quantity: int = 1
+    status: str = "draft"
+    total: float = 0.0
+
+    def place(self):
+        self.status = "placed"
+        self.raise_(
+            OrderPlaced(
+                order_id=self.order_id,
+                customer_id=self.customer_id,
+                product_id=self.product_id,
+                quantity=self.quantity,
+                total=self.total,
+            )
+        )
+```
+
+`place()` does not mention tenants. The tenant enricher writes the tenant ID into `metadata.extensions`. The aggregate's `tenant_id` field is for storage and query filtering. Set it once when you create the aggregate, and never change it in a business method.
+
+## Filter queries by tenant
+
+Every repository query should include the tenant filter. This is the developer's responsibility. Protean does not auto-inject query filters. `find_by` takes field values as keyword arguments. `find` takes a `Q` expression:
+
+```
+# In a command handler or application service
+
+from protean.utils.query import Q
+
+
+def get_order(order_id):
+    repo = current_domain.repository_for(Order)
+
+    # Always filter by tenant
+    return repo.find_by(order_id=order_id, tenant_id=g.tenant_id)
+
+
+def placed_orders():
+    repo = current_domain.repository_for(Order)
+
+    # For listing
+    return repo.find(Q(tenant_id=g.tenant_id, status="placed"))
+```
+
+No automatic query scoping
+
+Protean does not automatically add `tenant_id` filters to queries. Every repository call must explicitly include the tenant filter. This is a conscious design choice. Automatic scoping hides behavior and makes debugging harder. The developer is responsible for correct filtering.
+
+If you want a convenience wrapper, create a base class or helper. The helper below returns a query that is already filtered to the current tenant, so callers can add more filters, such as `tenant_query(Order).filter(status="placed").all()`:
+
+```
+def tenant_query(aggregate_cls):
+    """Return a query pre-filtered to the current tenant."""
+    repo = current_domain.repository_for(aggregate_cls)
+    return repo.query.filter(tenant_id=g.tenant_id)
+```
+
+## Read the tenant in async handlers
+
+When the server processes async events, it propagates `metadata.extensions` into `g` automatically. Handlers see the same `g.tenant_id` that was present in the original request:
+
+```
+from protean import handle
+
+
+class Inventory(Aggregate):
+    tenant_id: str
+    product_id: str
+    available: int = 0
+    reserved: int = 0
+
+    def reserve(self, order_id, quantity):
+        self.available -= quantity
+        self.reserved += quantity
+
+
+class InventoryEventHandler(
+    EventHandler,
+    part_of=Inventory,
+    stream_category="saasapp::order",
+):
+    @handle(OrderPlaced)
+    def reserve_stock(self, event: OrderPlaced):
+        # g.tenant_id is restored from metadata.extensions
+        tenant_id = g.tenant_id
+
+        repo = current_domain.repository_for(Inventory)
+        inventory = repo.find_by(
+            product_id=event.product_id,
+            tenant_id=tenant_id,
+        )
+        inventory.reserve(event.order_id, event.quantity)
+        repo.add(inventory)
+```
+
+A handler can also read the extensions directly from the message:
+
+```
+def tenant_of_current_message():
+    return g.message_in_context.metadata.extensions.get("tenant_id")
+```
+
+Both approaches work. Using `g.tenant_id` is cleaner when you only need one value. Using `g.message_in_context.metadata.extensions` is useful when you need to inspect the full set of enriched metadata.
+
+______________________________________________________________________
+
+## Follow a request end to end
+
+This is the complete lifecycle of an order placed for the tenant `acme`, in an application that places orders with a `PlaceOrder` command:
+
+1. **The HTTP request arrives:** `TenantMiddleware` extracts the tenant from the auth token and stores `g.tenant_id = "acme"`.
+1. **The endpoint calls `domain.process(PlaceOrder(...))`:** The command enricher sets the extensions to `{"tenant_id": "acme"}`. Protean writes the command to the event store with the extensions, and invokes the command handler synchronously or asynchronously.
+1. **The command handler creates `Order(tenant_id="acme", ...)`:** `order.place()` raises `OrderPlaced`. The event enricher sets the extensions to `{"tenant_id": "acme"}`, and the aggregate holds the event in `_events`.
+1. **The Unit of Work commits:** Protean saves the order with its `tenant_id` column, writes the events to the event store with the extensions in their metadata, and creates the outbox records when the domain has an outbox.
+1. **The server picks up `OrderPlaced` from the event store:** It reads `{"tenant_id": "acme"}` from `metadata.extensions` and creates `domain_context(tenant_id="acme")`. Inside the handler, `g.tenant_id` is `"acme"`.
+1. **`InventoryEventHandler` runs:** It reads `g.tenant_id`, queries the repository with the `tenant_id` filter, and updates the inventory of the correct tenant.
+
+______________________________________________________________________
+
+## Test with a tenant
+
+Because enrichers read from `g`, tests that need tenant context must set it up. Tests that only care about business logic can ignore tenants. Without a tenant in `g`, enrichers produce `None` values, which do no harm:
+
+```
+class TestOrderPlacement:
+    def test_business_logic_without_tenant(self, test_domain):
+        """Business logic works without tenant context."""
+        order = Order(
+            tenant_id="test-tenant",
+            customer_id="cust-1",
+            total=99.99,
+        )
+        order.place()
+        assert order.status == "placed"
+
+    def test_enrichment_with_tenant_context(self, test_domain):
+        """Enrichers populate extensions when g.tenant_id is set."""
+        g.tenant_id = "acme-corp"
+
+        order = Order(
+            tenant_id="acme-corp",
+            customer_id="cust-1",
+            total=99.99,
+        )
+        order.place()
+
+        event = order._events[0]
+        assert event._metadata.extensions["tenant_id"] == "acme-corp"
+        # Business payload is clean
+        assert not hasattr(event, "tenant_id")
+```
+
+To test an async handler, raise the event under a tenant context, build a message from it, and hand the message to the engine. The message carries the tenant in `metadata.extensions`, and the engine restores it into `g` before the handler runs:
+
+```
+import pytest
+
+from protean.server import Engine
+from protean.utils.eventing import Message
+
+
+@pytest.mark.asyncio
+async def test_handler_sees_tenant_from_extensions(test_domain):
+    """Event handler receives tenant context from metadata.extensions."""
+    repo = test_domain.repository_for(Inventory)
+    repo.add(Inventory(tenant_id="acme-corp", product_id="sku-1", available=10))
+
+    # Raise the event under a tenant, so the enricher records it
+    with test_domain.domain_context(tenant_id="acme-corp"):
+        order = Order(
+            tenant_id="acme-corp",
+            customer_id="cust-1",
+            product_id="sku-1",
+            quantity=2,
+        )
+        order.place()
+    message = Message.from_domain_object(order._events[0])
+
+    engine = Engine(domain=test_domain, test_mode=True)
+    await engine.handle_message(InventoryEventHandler, message)
+
+    # The handler found the stock through g.tenant_id
+    inventory = repo.find_by(product_id="sku-1", tenant_id="acme-corp")
+    assert inventory.reserved == 2
+```
 
 # Raising Events
 
@@ -54342,7 +55312,7 @@ class TenantAuditHandler(EventHandler, part_of=Order):
 
 After the handler completes (or fails), the domain context is torn down and `g` is cleaned up. Extensions do not leak between messages.
 
-For a complete worked example of context propagation in a multi-tenant application, see [Multi-Tenancy in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md).
+For a complete worked example of context propagation in a multi-tenant application, see [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md).
 
 ______________________________________________________________________
 
@@ -60034,7 +61004,7 @@ ______________________________________________________________________
 - **[Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md)**: Use a process manager to coordinate multi-step workflows that span multiple aggregates. Covers declarative correlation, lifecycle management, idempotent handlers via status guards, explicit compensation for every forward step, out-of-order event handling, external timeout strategies, and minimal state fields.
 - **[Message Tracing in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/message-tracing/index.md)**: Thread `correlation_id` and `causation_id` through every command and event in a causal chain. Enables end-to-end debugging, auditing, and cross-service traceability.
 - **[Enrich Messages with Cross-Cutting Metadata](https://docs.proteanhq.com/dev/patterns/message-enrichment/index.md)**: Inject tenant IDs, user context, request trace IDs, and feature flags into every event and command via enrichment hooks. Keeps the domain model clean while ensuring all messages carry operational context in `metadata.extensions`.
-- **[Multi-Tenancy in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md)**: Row-level tenant isolation using `g.tenant_id`, enrichers, `metadata.extensions`, and automatic context propagation through async processing. Covers the end-to-end flow from middleware through event store to async handlers, with future directions for schema-per-tenant and database-per-tenant strategies.
+- **[Multi-Tenancy in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md)**: Carry tenant context in `metadata.extensions` and keep it out of event payloads. Compares row-level isolation with schema-per-tenant and database-per-tenant strategies. [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md) gives the steps.
 - **[CloudEvents as a Boundary Contract](https://docs.proteanhq.com/dev/patterns/cloudevents-interoperability/index.md)**: Serialize Protean events to the CloudEvents v1.0 standard at system boundaries. Keep internal metadata DDD-native; use `to_cloudevent()` and `from_cloudevent()` as an anti-corruption layer for interoperability with external systems, Kafka topics, and webhooks.
 
 ## Architecture & Quality
@@ -60047,7 +61017,7 @@ ______________________________________________________________________
 - **[Thin Handlers, Rich Domain](https://docs.proteanhq.com/dev/patterns/thin-handlers-rich-domain/index.md)**: Handlers orchestrate (load, call, save). Aggregates and domain services contain all business logic. Prevents the anemic domain model anti-pattern and makes domain logic directly testable.
 - **[Choose Between Application Services and Command Handlers](https://docs.proteanhq.com/dev/patterns/application-service-vs-command-handler/index.md)**: Application services for synchronous, API-facing operations that return results. Command handlers for async, event-driven processing via `domain.process()`. Never both for the same aggregate operation.
 - **[Design Projection Granularity Around Consumer Needs](https://docs.proteanhq.com/dev/patterns/projection-granularity/index.md)**: Shape each projection around a UI view or API resource, not around domain entities or API endpoints. Use cross-aggregate projectors, cache-backed projections for volatile data, and shared projections with optional fields to avoid both the mirror-the-aggregate and per-endpoint anti-patterns.
-- **[Treat Projection Rebuilds as a Deployment Strategy](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md)**: Rebuild projections from the event store instead of migrating database schemas. Covers simple rebuilds, blue-green deployment with a new table, monitoring progress with `RebuildResult`, and keeping large rebuilds away from production traffic.
+- **[Treat Projection Rebuilds as a Deployment Strategy](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md)**: Rebuild projections from the event store instead of migrating database schemas, and test each rebuild in staging first. [Rebuild a Projection](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md) gives the steps.
 - **[Bridge the Eventual Consistency Gap in User Interfaces](https://docs.proteanhq.com/dev/patterns/eventual-consistency-in-uis/index.md)**: Three strategies for handling the delay between CQRS writes and reads: optimistic UI for immediate local display, returning write-side results for post-write detail pages, and version polling for critical confirmations.
 - **[Testing Domain Logic in Isolation](https://docs.proteanhq.com/dev/patterns/testing-domain-logic-in-isolation/index.md)**: Test aggregates, value objects, and domain services directly, without handlers, repositories, or infrastructure. Domain model tests should be the majority of your test suite.
 - **[Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md)**: Run the same test suite against in-memory adapters for fast feedback and real infrastructure for final validation. Switch modes with a single configuration flag, zero code changes.
@@ -60066,7 +61036,7 @@ ______________________________________________________________________
 ## Operations
 
 - **[Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md)**: Route migration events to a separate backfill lane so they do not block production event processing. Covers the migration script pattern, monitoring, and anti-patterns for data backfills.
-- **[Moving Between Event Stores](https://docs.proteanhq.com/dev/patterns/moving-between-event-stores/index.md)**: Copy an application's events and commands to a new event store at the same stream positions, then point every subscription at the end of the new store.
+- **[Moving Between Event Stores](https://docs.proteanhq.com/dev/patterns/moving-between-event-stores/index.md)**: Copy an application's events and commands to a new event store at the same stream positions, then point every subscription at the end of the new store. [Move to Another Event Store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md) gives the steps.
 - **[Classify and Handle Async Processing Errors](https://docs.proteanhq.com/dev/patterns/classify-async-processing-errors/index.md)**: Override `handle_error()` in every production handler. Classify failures as transient (let outbox retry), data errors (route to DLQ), or logic errors (alert immediately). Prevent silent read-model drift.
 - **[Expiring Stale Commands](https://docs.proteanhq.com/dev/patterns/expiring-stale-commands/index.md)**: Attach a deadline to commands whose intent has a validity window. Covers why expiry is a delivery concern (not a domain rule), the sync-vs-async asymmetry, making async expiry observable, and why deadlines stay opt-in.
 - **[Temporal Queries for Audit, Debugging, and Compliance](https://docs.proteanhq.com/dev/patterns/temporal-queries/index.md)**: Use `at_version` and `as_of` on event-sourced repositories as ordinary operations for compliance audits, incident investigation, and customer support. Returned aggregates are read-only, safe to expose through API endpoints.
@@ -72726,9 +73696,9 @@ ______________________________________________________________________
 
 Copy the events and commands stream by stream, and rebuild the subscription positions in the new store.
 
-1. Keep the server running until every subscription has processed every message, and every failed message has succeeded on a retry or reached the dead letter queue.
+1. Keep the server running until every subscription has processed every message, and every failed message has succeeded on a retry or has been replayed or purged from the dead letter queue.
 1. Stop every process that writes to the store: the server, the API and any worker. On a clean stop, the server writes each subscription's position.
-1. Check that `protean subscriptions status` shows a lag of 0 for every event-store subscription.
+1. Check that `protean subscriptions status` shows a lag of 0 for every event-store subscription to a category that holds messages. A subscription to `$all` can show a higher lag when it has caught up, and so can one whose handler sets `source_stream`. The script checks the position of both.
 1. Read the old store in global order, and write each event and command to the same stream in the new store, at the same stream position.
 1. Point every subscription at the last message in the new store.
 
@@ -72752,165 +73722,19 @@ ______________________________________________________________________
 
 ## Applying the Pattern
 
-The script takes two domains: `source`, configured with the old store, and `target`, configured with the new store. The script copies stored messages as they are, so neither domain needs the application's elements registered.
+[Move to Another Event Store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md) gives the steps and the script:
 
-### Check that every subscription has caught up
-
-```
-from typing import Any
-from uuid import uuid4
-
-from protean import Domain
-
-# Streams that hold a subscription's own state. The script rebuilds the
-# position streams in the target and leaves the others behind.
-SUBSCRIPTION_STREAM_PREFIXES = ("position-", "failed-", "recovery-")
-
-
-def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
-    """Return the last ``Read`` message of each position stream in ``source``.
-
-    Each value holds the message's ``data`` and ``metadata``, keyed by stream
-    name.
-
-    Raises:
-        RuntimeError: A subscription reads a single stream, or its stored
-            position is before the last message in the stream it reads.
-    """
-    positions: dict[str, dict[str, Any]] = {}
-    # The global position of the last event or command, by category and for $all.
-    last_message: dict[str, int] = {}
-    for message in source.event_store.read_all("$all"):
-        stream = message.metadata.headers.stream
-        if stream.startswith("position-"):
-            positions[stream] = message.to_dict()
-        elif not stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
-            global_position = message.metadata.event_store.global_position
-            last_message[source.event_store.category(stream)] = global_position
-            last_message["$all"] = global_position
-
-    for stream, last_read in positions.items():
-        origin = last_read["metadata"]["domain"]["origin_stream"]
-        # A single-stream subscription saves global positions but reads its
-        # stream from the saved value as a stream position, so a rewritten
-        # global position cannot keep its place in the target.
-        if origin != "$all" and source.event_store.category(origin) != origin:
-            raise RuntimeError(f"{stream} reads the single stream {origin}")
-        stored = last_read["data"]["position"]
-        if stored < last_message.get(origin, 0):
-            raise RuntimeError(
-                f"{stream} stopped at global position {stored}, before the "
-                f"last message in {origin} at {last_message[origin]}"
-            )
-    return positions
-```
-
-`read_positions` keeps the last `Read` message of each `position-*` stream. It raises `RuntimeError` when a subscription's position is before the last message in the stream it reads, and the move then writes nothing. It also raises `RuntimeError` for a subscription to a single stream, such as `bank::account-acc-1`. That subscription saves the global position of each message it handles, but it reads its stream from that value as a stream position, so no rewritten global position keeps its place in the new store. A subscription with no `position-*` stream in the old store has no record for the script to check. In the new store it processes every copied message again.
-
-### Copy the events and commands
-
-```
-def copy_messages(source: Domain, target: Domain) -> None:
-    """Copy every event and command from ``source`` to ``target``."""
-    for message in source.event_store.read_all("$all"):
-        headers = message.metadata.headers
-        if headers.stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
-            continue
-
-        metadata = message.metadata.to_dict()
-        # The target assigns its own positions.
-        metadata.pop("event_store", None)
-        target.event_store._write_message(
-            headers.stream,
-            headers.type,
-            message.data,
-            metadata,
-            expected_version=message.metadata.event_store.position - 1,
-        )
-```
-
-`copy_messages` skips the `position-*`, `failed-*` and `recovery-*` streams. The message ids in the metadata carry over, so idempotency checks and causation chains still match.
-
-### Move each subscription to the end
-
-```
-def move_subscriptions_to_the_end(
-    target: Domain, positions: dict[str, dict[str, Any]]
-) -> int:
-    """Point every subscription at the last message in ``target``.
-
-    Returns the global position the subscriptions resume after.
-    """
-    last = target.event_store.read_last_message("$all")
-    end = last.metadata.event_store.global_position if last else 0
-    for stream, last_read in positions.items():
-        metadata = last_read["metadata"]
-        metadata.pop("event_store", None)
-        metadata["headers"]["id"] = str(uuid4())
-        metadata["headers"]["time"] = target.clock.now().isoformat()
-        target.event_store._write_message(stream, "Read", {"position": end}, metadata)
-    return end
-```
-
-`move_subscriptions_to_the_end` writes one `Read` message to each position stream. The message holds the global position of the last message in the new store, and reuses the metadata of the old store's last `Read` message with a new id and time.
-
-### Run the move
-
-```
-def move_event_store(source: Domain, target: Domain) -> int:
-    """Copy ``source`` into ``target`` and move the subscriptions to its end.
-
-    Run it with every process that writes to ``source`` stopped.
-    """
-    # The writes run in the target's context, so a memory or sql target
-    # stamps each row with the target's clock.
-    with target.domain_context():
-        positions = read_positions(source)
-        copy_messages(source, target)
-        return move_subscriptions_to_the_end(target, positions)
-```
-
-Run it from a one-off script or a shell. This run moves a SQLite `sql` store to Message DB:
-
-```
-# fragment
-from protean import Domain
-
-from myapp.migrate import move_event_store
-
-source = Domain(
-    name="MyApp",
-    config={"event_store": {"provider": "sql", "database_uri": "sqlite:///myapp.db"}},
-)
-target = Domain(
-    name="MyApp",
-    config={
-        "event_store": {
-            "provider": "message_db",
-            "database_uri": "postgresql://message_store@localhost:5433/message_store",
-        }
-    },
-)
-source.init(traverse=False)
-target.init(traverse=False)
-move_event_store(source, target)
-```
-
-Then change the application's `[event_store]` configuration to the new store and start the server.
-
-### Before you run it
-
-- **Create the new store's tables.** For the `sql` store, run `protean db setup` or apply the DDL from `protean eventstore ddl`. For `message_db`, install Message DB first.
-- **Start from an empty store.** A stream that already holds messages fails the copy with `ExpectedVersionError`.
-- **Clear the dead letter queue.** The script leaves `failed-*` streams behind. Replay or purge each message that `protean eventstore dlq list` shows. See [`protean eventstore dlq`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore-dlq/index.md). The list shows only messages with no retries left, so step 1 waits for the retries to finish.
-
-### When a run fails partway
-
-The messages copied before the failure stay in the new store, and a second run stops at the first of them with `ExpectedVersionError`. Delete every row of the new store's `messages` table before the next run. Message DB keeps the table in its `message_store` schema.
-
-### Snapshots after the move
-
-The new store holds no snapshots. The first load of an aggregate past `snapshot_threshold` writes a new snapshot. To write them all at once, run `protean snapshot create` against the new store. See [`protean snapshot`](https://docs.proteanhq.com/dev/reference/cli/data/snapshot/index.md).
+- **Pending work:** Clear the dead letter queue in [Finish the pending work](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#finish-the-pending-work).
+- **Configuration:** Name the new store in `[event_store]` in [Point the configuration at the new store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#point-the-configuration-at-the-new-store).
+- **New store:** Create the tables in [Prepare the new store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#prepare-the-new-store).
+- **Lag check:** Stop the move when a subscription has messages left to process, in [Check that every subscription has caught up](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#check-that-every-subscription-has-caught-up).
+- **Failed messages:** Stop the move while a failed message is not resolved or purged, in [Check that no failed message is left](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#check-that-no-failed-message-is-left).
+- **Messages:** Write each message at its old stream position in [Copy the events and commands](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#copy-the-events-and-commands).
+- **Subscriptions:** Write the new subscription positions in [Move each subscription to the end](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#move-each-subscription-to-the-end).
+- **Run:** Move a SQLite `sql` store to Message DB in [Run the move](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#run-the-move).
+- **Pending work after the switch:** Return to the old store and clear it in [Clear pending work the script finds](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#clear-pending-work-the-script-finds).
+- **Failed run:** Clear the new store before a second run in [Run the move again after a failure](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#run-the-move-again-after-a-failure).
+- **Snapshots:** Create snapshots in the new store in [Write the snapshots](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/#write-the-snapshots).
 
 ______________________________________________________________________
 
@@ -72946,7 +73770,7 @@ ______________________________________________________________________
 | Row write times                     | The new store stamps each row with the time of the copy                                  |
 | Snapshots                           | Leaves them behind. The new store writes them on load, or with `protean snapshot create` |
 | `position-*` streams                | Writes one new `Read` message at the new store's last global position                    |
-| `failed-*` and `recovery-*` streams | Leaves them behind. Clear the dead letter queue first                                    |
+| `failed-*` and `recovery-*` streams | Leaves them behind. Stops the move while a failed message is not resolved or purged      |
 
 # Multi-Tenancy in Event-Driven Systems
 
@@ -73022,334 +73846,22 @@ Request Phase                        Async Processing Phase
                                      └──────────────────────┘
 ```
 
-As a result, the enrichers and the server carry tenant context from the original HTTP request, through the event store, to every async handler. No handler has to extract it manually.
+As a result, the enrichers and the server carry tenant context from the original HTTP request, through the event store, to every async handler of an event or a command. None of these handlers has to extract it manually.
 
 ______________________________________________________________________
 
 ## Applying the Pattern
 
-### Step 1: Set Tenant Context in Middleware
-
-Every request arrives with a tenant identifier, from an auth token, a request header, a subdomain, or an API key. Extract it early and store it in `g`:
-
-```
-# middleware.py
-
-from protean.utils.globals import g
-
-
-class TenantMiddleware:
-    """Extract tenant_id from the auth token and store it in g."""
-
-    def __init__(self, app):
-        self.app = app
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] == "http":
-            headers = dict(scope.get("headers", []))
-            token = headers.get(b"authorization", b"").decode()
-
-            g.tenant_id = decode_tenant_from_token(token)
-            g.user_id = decode_user_from_token(token)
-
-        await self.app(scope, receive, send)
-```
-
-From this point forward, any code running in this request can access `g.tenant_id`.
-
-`g` exists only inside a domain context, so `TenantMiddleware` must run inside Protean's `DomainContextMiddleware`, which pushes a domain context for each request. You wire both into the app after defining the domain in Step 2.
-
-### Step 2: Register Enrichers
-
-Enrichers automatically inject `g.tenant_id` into every event and command's `metadata.extensions`. Register them during domain setup:
-
-```
-# domain.py
-
-from protean import Aggregate, Domain, Event, EventHandler
-from protean.utils.globals import g
-
-domain = Domain(name="SaasApp")
-
-
-@domain.event_enricher
-def enrich_event_with_tenant(event, aggregate):
-    return {"tenant_id": getattr(g, "tenant_id", None)}
-
-
-@domain.command_enricher
-def enrich_command_with_tenant(command):
-    return {"tenant_id": getattr(g, "tenant_id", None)}
-```
-
-Now every event raised by any aggregate automatically carries `tenant_id` in its metadata, without the aggregate knowing about tenants.
-
-Then add both middlewares to the FastAPI app. Starlette runs the middleware added last first, so add `TenantMiddleware` before `DomainContextMiddleware`:
-
-```
-# fragment
-# main.py
-
-from fastapi import FastAPI
-
-from protean import current_domain
-from protean.integrations.fastapi import DomainContextMiddleware
-
-app = FastAPI()
-
-# The middleware added last runs first, so DomainContextMiddleware pushes
-# the domain context before TenantMiddleware writes to g.
-app.add_middleware(TenantMiddleware)
-app.add_middleware(DomainContextMiddleware, route_domain_map={"/": domain})
-
-
-@app.post("/orders")
-async def place_order(customer_id: str, product_id: str, quantity: int = 1):
-    order = Order(
-        tenant_id=g.tenant_id,
-        customer_id=customer_id,
-        product_id=product_id,
-        quantity=quantity,
-    )
-    order.place()
-    current_domain.repository_for(Order).add(order)
-    return {"order_id": order.order_id, "tenant_id": order.tenant_id}
-```
-
-The endpoint reads `g.tenant_id` and stores it on the new order. `Order` is defined in Step 3.
-
-### Step 3: Model Tenant ID on Aggregates
-
-The `tenant_id` field on aggregates is a **domain modeling decision**. It's how you ensure data belongs to the right tenant:
-
-```
-from protean.fields import auto
-
-type OrderId = str
-
-
-class OrderPlaced(Event, part_of="Order"):
-    order_id: OrderId
-    customer_id: str
-    product_id: str | None = None
-    quantity: int = 1
-    total: float | None = None
-
-
-class Order(Aggregate):
-    order_id: OrderId = auto(identifier=True)
-    tenant_id: str
-    customer_id: str
-    product_id: str | None = None
-    quantity: int = 1
-    status: str = "draft"
-    total: float = 0.0
-
-    def place(self):
-        self.status = "placed"
-        self.raise_(
-            OrderPlaced(
-                order_id=self.order_id,
-                customer_id=self.customer_id,
-                product_id=self.product_id,
-                quantity=self.quantity,
-                total=self.total,
-            )
-        )
-```
-
-Notice: `place()` does not mention tenants. The tenant enricher writes the tenant ID into `metadata.extensions`. The aggregate's `tenant_id` field is for storage and query filtering, set once when the aggregate is created, never touched by business methods.
-
-### Step 4: Filter Queries by Tenant
-
-Every repository query should include the tenant filter. This is the developer's responsibility. Protean does not auto-inject query filters. `find_by` takes field values as keyword arguments. `find` takes a `Q` expression:
-
-```
-# In a command handler or application service
-
-from protean.utils.query import Q
-
-
-def get_order(order_id):
-    repo = current_domain.repository_for(Order)
-
-    # Always filter by tenant
-    return repo.find_by(order_id=order_id, tenant_id=g.tenant_id)
-
-
-def placed_orders():
-    repo = current_domain.repository_for(Order)
-
-    # For listing
-    return repo.find(Q(tenant_id=g.tenant_id, status="placed"))
-```
-
-No automatic query scoping
-
-Protean does not automatically add `tenant_id` filters to queries. Every repository call must explicitly include the tenant filter. This is a conscious design choice. Automatic scoping hides behavior and makes debugging harder. The developer is responsible for correct filtering.
-
-If you want a convenience wrapper, create a base class or helper. The helper below returns a query that is already filtered to the current tenant, so callers can add more filters, such as `tenant_query(Order).filter(status="placed").all()`:
-
-```
-def tenant_query(aggregate_cls):
-    """Return a query pre-filtered to the current tenant."""
-    repo = current_domain.repository_for(aggregate_cls)
-    return repo.query.filter(tenant_id=g.tenant_id)
-```
-
-### Step 5: Access Tenant in Async Handlers
-
-When the server processes async events, it propagates `metadata.extensions` into `g` automatically. Handlers see the same `g.tenant_id` that was present in the original request:
-
-```
-from protean import handle
-
-
-class Inventory(Aggregate):
-    tenant_id: str
-    product_id: str
-    available: int = 0
-    reserved: int = 0
-
-    def reserve(self, order_id, quantity):
-        self.available -= quantity
-        self.reserved += quantity
-
-
-class InventoryEventHandler(
-    EventHandler,
-    part_of=Inventory,
-    stream_category="saasapp::order",
-):
-    @handle(OrderPlaced)
-    def reserve_stock(self, event: OrderPlaced):
-        # g.tenant_id is restored from metadata.extensions
-        tenant_id = g.tenant_id
-
-        repo = current_domain.repository_for(Inventory)
-        inventory = repo.find_by(
-            product_id=event.product_id,
-            tenant_id=tenant_id,
-        )
-        inventory.reserve(event.order_id, event.quantity)
-        repo.add(inventory)
-```
-
-You can also access extensions directly from the message:
-
-```
-# fragment
-tenant_id = g.message_in_context.metadata.extensions.get("tenant_id")
-```
-
-Both approaches work. Using `g.tenant_id` is cleaner when you only need one value. Using `g.message_in_context.metadata.extensions` is useful when you need to inspect the full set of enriched metadata.
-
-______________________________________________________________________
-
-## End-to-End Flow
-
-Here is the complete lifecycle for a multi-tenant order placement:
-
-```
-1. HTTP Request arrives
-   ├── TenantMiddleware extracts tenant_id from auth token
-   └── Stores g.tenant_id = "acme"
-
-2. API endpoint calls domain.process(PlaceOrder(...))
-   ├── Command enricher runs → extensions: {"tenant_id": "acme"}
-   ├── Command written to event store with extensions
-   └── Command handler invoked (sync or async)
-
-3. Command handler creates Order(tenant_id="acme", ...)
-   ├── order.place() raises OrderPlaced
-   ├── Event enricher runs → extensions: {"tenant_id": "acme"}
-   └── Event stored in aggregate._events
-
-4. UoW commits
-   ├── Order persisted with tenant_id column
-   ├── Events written to event store (with extensions in metadata)
-   └── Outbox records created
-
-5. Server picks up OrderPlaced from event store
-   ├── Reads metadata.extensions: {"tenant_id": "acme"}
-   ├── Creates domain_context(tenant_id="acme")
-   ├── g.tenant_id is now "acme" inside handler
-   └── Event handler runs with full tenant context
-
-6. Event handler (e.g., InventoryEventHandler)
-   ├── Reads g.tenant_id → "acme"
-   ├── Queries repo with tenant_id filter
-   └── Updates inventory for the correct tenant
-```
-
-______________________________________________________________________
-
-## Testing
-
-Because enrichers read from `g`, tests that need tenant context must set it up. Tests that only care about business logic can ignore tenants. Without a tenant in `g`, enrichers produce `None` values, which do no harm:
-
-```
-class TestOrderPlacement:
-    def test_business_logic_without_tenant(self, test_domain):
-        """Business logic works without tenant context."""
-        order = Order(
-            tenant_id="test-tenant",
-            customer_id="cust-1",
-            total=99.99,
-        )
-        order.place()
-        assert order.status == "placed"
-
-    def test_enrichment_with_tenant_context(self, test_domain):
-        """Enrichers populate extensions when g.tenant_id is set."""
-        g.tenant_id = "acme-corp"
-
-        order = Order(
-            tenant_id="acme-corp",
-            customer_id="cust-1",
-            total=99.99,
-        )
-        order.place()
-
-        event = order._events[0]
-        assert event._metadata.extensions["tenant_id"] == "acme-corp"
-        # Business payload is clean
-        assert not hasattr(event, "tenant_id")
-```
-
-For testing async handlers with tenant context, raise the event under a tenant context, build a message from it, and hand the message to the engine. The message carries the tenant in `metadata.extensions`, and the engine restores it into `g` before the handler runs:
-
-```
-import pytest
-
-from protean.server import Engine
-from protean.utils.eventing import Message
-
-
-@pytest.mark.asyncio
-async def test_handler_sees_tenant_from_extensions(test_domain):
-    """Event handler receives tenant context from metadata.extensions."""
-    repo = test_domain.repository_for(Inventory)
-    repo.add(Inventory(tenant_id="acme-corp", product_id="sku-1", available=10))
-
-    # Raise the event under a tenant, so the enricher records it
-    with test_domain.domain_context(tenant_id="acme-corp"):
-        order = Order(
-            tenant_id="acme-corp",
-            customer_id="cust-1",
-            product_id="sku-1",
-            quantity=2,
-        )
-        order.place()
-    message = Message.from_domain_object(order._events[0])
-
-    engine = Engine(domain=test_domain, test_mode=True)
-    await engine.handle_message(InventoryEventHandler, message)
-
-    # The handler found the stock through g.tenant_id
-    inventory = repo.find_by(product_id="sku-1", tenant_id="acme-corp")
-    assert inventory.reserved == 2
-```
+[Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md) gives the steps:
+
+- **Middleware:** Store the tenant of each request in `g` in [Set the tenant in middleware](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/#set-the-tenant-in-middleware).
+- **Enrichers:** Copy the tenant into every event and command in [Register enrichers](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/#register-enrichers).
+- **App:** Order the two middlewares in [Add the middleware to the app](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/#add-the-middleware-to-the-app).
+- **Aggregates:** Add the `tenant_id` field in [Store the tenant on aggregates](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/#store-the-tenant-on-aggregates).
+- **Queries:** Add the tenant filter to every repository call in [Filter queries by tenant](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/#filter-queries-by-tenant).
+- **Async handlers:** Use the tenant the server restored in [Read the tenant in async handlers](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/#read-the-tenant-in-async-handlers).
+- **Lifecycle:** Trace the tenant from the HTTP request to the event handler in [Follow a request end to end](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/#follow-a-request-end-to-end).
+- **Tests:** Set the tenant in `g` for a test in [Test with a tenant](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/#test-with-a-tenant).
 
 ______________________________________________________________________
 
@@ -73555,6 +74067,7 @@ Related reading
 
 **Guides:**
 
+- [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md): Setting up row-level tenancy step by step.
 - [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): Setting up enrichers step by step.
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): How events are raised and enriched.
 
@@ -75702,312 +76215,12 @@ ______________________________________________________________________
 
 ## Applying the Pattern
 
-### Simple rebuild after a schema change
-
-The most common scenario: you add, rename, or remove fields on a projection. Deploy the updated projector, then rebuild.
-
-The examples use this `Order` aggregate. Its `OrderPlaced` event already carries the subtotal, tax, and shipping:
-
-```
-from protean import Aggregate, Domain, Event, Projection, Projector, handle
-from protean.fields import auto, field
-from protean.utils.globals import current_domain
-
-domain = Domain(name="Ordering")
-
-
-type OrderId = str
-
-
-class Order(Aggregate):
-    order_id: OrderId = auto(identifier=True)
-    customer_name: str = field(max_length=100)
-    subtotal: float = 0.0
-    tax: float = 0.0
-    shipping: float = 0.0
-    status: str = field(max_length=20, default="draft")
-
-    def place(self) -> None:
-        self.status = "placed"
-        self.raise_(
-            OrderPlaced(
-                order_id=self.order_id,
-                customer_name=self.customer_name,
-                subtotal=self.subtotal,
-                tax=self.tax,
-                shipping=self.shipping,
-            )
-        )
-
-    def ship(self) -> None:
-        self.status = "shipped"
-        self.raise_(OrderShipped(order_id=self.order_id))
-
-
-class OrderPlaced(Event, part_of=Order):
-    order_id: OrderId
-    customer_name: str | None = field(max_length=100, default=None)
-    subtotal: float | None = None
-    tax: float | None = None
-    shipping: float | None = None
-
-
-class OrderShipped(Event, part_of=Order):
-    order_id: OrderId
-```
-
-**Before**, original projection:
-
-```
-class OrderSummary(Projection):
-    order_id: OrderId = auto(identifier=True)
-    customer_name: str | None = field(max_length=100, default=None)
-    total: float | None = None
-    status: str | None = field(max_length=20, default=None)
-```
-
-**After**: the updated projection, with the total decomposed:
-
-```
-class OrderSummary(Projection):
-    order_id: OrderId = auto(identifier=True)
-    customer_name: str | None = field(max_length=100, default=None)
-    subtotal: float | None = None
-    tax: float | None = None
-    shipping: float | None = None
-    total: float | None = None
-    status: str | None = field(max_length=20, default=None)
-```
-
-The projector is updated to populate the new fields:
-
-```
-class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
-    @handle(OrderPlaced)
-    def on_order_placed(self, event: OrderPlaced):
-        repo = current_domain.repository_for(OrderSummary)
-        repo.add(
-            OrderSummary(
-                order_id=event.order_id,
-                customer_name=event.customer_name,
-                subtotal=event.subtotal,
-                tax=event.tax,
-                shipping=event.shipping,
-                total=event.subtotal + event.tax + event.shipping,
-                status="placed",
-            )
-        )
-```
-
-Deploy the code, then rebuild:
-
-```
-# CLI: rebuild a specific projection
-protean projection rebuild --domain=my_app.ordering --projection=OrderSummary
-```
-
-Or from within a script:
-
-```
-def rebuild_order_summary():
-    with domain.domain_context():
-        result = domain.rebuild_projection(OrderSummary)
-
-        print(f"Events dispatched: {result.events_dispatched}")
-        print(f"Events skipped:    {result.events_skipped}")
-        print(f"Errors:            {result.errors}")
-        print(f"Success:           {result.success}")
-    return result
-```
-
-Rebuild is idempotent
-
-`rebuild_projection()` truncates existing data before replaying. Running it twice produces the same result. There is no need to "undo" a failed rebuild. Fix the cause and rebuild again.
-
-______________________________________________________________________
-
-### Blue-green deployment for zero-downtime rebuilds
-
-For projections that serve live traffic (e.g. an API endpoint backed by `OrderSummary`), you cannot truncate and rebuild in place without a period where the projection is empty or incomplete. Blue-green deployment solves this.
-
-**Step 1: Deploy a new projection class with a different table name.**
-
-Keep the old `OrderSummary` running. Deploy a new class alongside it. Its database model sets `schema_name`, which names the new table:
-
-```
-# The existing projection -- still serving traffic
-class OrderSummary(Projection):
-    order_id: OrderId = auto(identifier=True)
-    customer_name: str | None = field(max_length=100, default=None)
-    total: float | None = None
-    status: str | None = field(max_length=20, default=None)
-
-
-# The new projection. Its database model names a new table for the same data.
-class OrderSummaryV2(Projection):
-    order_id: OrderId = auto(identifier=True)
-    customer_name: str | None = field(max_length=100, default=None)
-    subtotal: float | None = None
-    tax: float | None = None
-    shipping: float | None = None
-    total: float | None = None
-    status: str | None = field(max_length=20, default=None)
-
-
-class OrderSummaryV2Model(
-    DatabaseModel, part_of=OrderSummaryV2, schema_name="order_summary_v2"
-):
-    pass
-```
-
-**Step 2: Deploy a projector for the new projection.**
-
-```
-class OrderSummaryV2Projector(
-    Projector,
-    projector_for=OrderSummaryV2,
-    aggregates=[Order],
-):
-    @handle(OrderPlaced)
-    def on_order_placed(self, event: OrderPlaced):
-        repo = current_domain.repository_for(OrderSummaryV2)
-        # A rebuild may already hold this row: the new projector's first Engine
-        # run starts at the beginning of the event store and replays it
-        try:
-            repo.get(event.order_id)
-            return
-        except ObjectNotFoundError:
-            pass
-        repo.add(
-            OrderSummaryV2(
-                order_id=event.order_id,
-                customer_name=event.customer_name,
-                subtotal=event.subtotal,
-                tax=event.tax,
-                shipping=event.shipping,
-                total=event.subtotal + event.tax + event.shipping,
-                status="placed",
-            )
-        )
-
-    @handle(OrderShipped)
-    def on_order_shipped(self, event: OrderShipped):
-        repo = current_domain.repository_for(OrderSummaryV2)
-        summary = repo.get(event.order_id)
-        summary.status = "shipped"
-        repo.add(summary)
-```
-
-**Step 3: Rebuild the new projection in the background.**
-
-```
-def rebuild_v2():
-    with domain.domain_context():
-        result = domain.rebuild_projection(OrderSummaryV2)
-
-        if result.success:
-            print(
-                f"OrderSummaryV2 rebuilt: {result.events_dispatched} events processed"
-            )
-        else:
-            print(f"Rebuild failed: {result.errors}")
-    return result
-```
-
-During the rebuild, the old `OrderSummary` continues serving traffic. The new `order_summary_v2` table fills from the event store.
-
-A rebuild empties the projection's table, reads the events, and then replays them. The Engine may write a row for the same projection during the rebuild, from an event the rebuild did not read. The rebuild can then erase that row. That is why `protean projection rebuild` asks you to stop the server first. Stop the Engine for the rebuild, or rebuild before the Engine starts with the new projector. Reads do not go through the Engine, so the old projection keeps answering queries. Its updates wait until the Engine starts again.
-
-A rebuild does not move the new projector's subscription position. When the Engine first runs the new projector, it starts at the beginning of the event store and delivers the events the rebuild already replayed. That is why the `OrderPlaced` handler in Step 2 skips an order whose row already exists. A handler that inserts without that check fails on the second delivery with a uniqueness error.
-
-**Step 4: Switch traffic.**
-
-Once the rebuild completes and you have verified the data, update the API or query layer to read from `OrderSummaryV2` instead of `OrderSummary`. This can be a feature flag, a configuration change, or a code deployment.
-
-```
-from fastapi import FastAPI
-
-app = FastAPI()
-
-
-# Before: reading from the old projection
-@app.get("/orders/{order_id}/summary")
-def get_order_summary(order_id: str):
-    return domain.view_for(OrderSummary).get(order_id).to_dict()
-
-
-app = FastAPI()
-
-
-# After: reading from the new projection
-@app.get("/orders/{order_id}/summary")
-def get_order_summary_v2(order_id: str):
-    return domain.view_for(OrderSummaryV2).get(order_id).to_dict()
-```
-
-**Step 5: Clean up.**
-
-After you confirm the switch is stable, remove the old `OrderSummary` class and its projector. Then drop the `order_summary` table. Optionally rename `OrderSummaryV2` to `OrderSummary`. Keep `schema_name="order_summary_v2"` on its database model to preserve the table name.
-
-Keep both projectors running during the transition
-
-While both projections are live, both projectors must be processing events. Once the rebuild finishes and the Engine runs again, new events must be applied to both the old and new projections. The Engine handles this automatically since both projectors are registered in the domain.
-
-______________________________________________________________________
-
-### Monitoring rebuild progress with RebuildResult
-
-The `RebuildResult` dataclass provides all the information you need to assess a rebuild:
-
-```
-from protean.utils.projection_rebuilder import RebuildResult
-
-
-def rebuild_and_report() -> RebuildResult:
-    with domain.domain_context():
-        result: RebuildResult = domain.rebuild_projection(OrderSummaryV2)
-
-        # Basic outcome
-        print(f"Projection:   {result.projection_name}")
-        print(f"Success:      {result.success}")
-
-        # Volume stats
-        print(f"Dispatched:   {result.events_dispatched}")
-        print(f"Skipped:      {result.events_skipped}")
-
-        # Infrastructure stats
-        print(f"Projectors:   {result.projectors_processed}")
-        print(f"Categories:   {result.categories_processed}")
-
-        # Errors (empty list on success)
-        if result.errors:
-            for error in result.errors:
-                print(f"  ERROR: {error}")
-    return result
-```
-
-`events_skipped` is the critical metric. A skipped event means either:
-
-- The event type could not be resolved (a deprecated event without an upcaster chain). This is expected if you have retired old event types.
-- A projector handler raised an exception. This usually indicates a bug in the projector or an upcaster.
-
-Log skipped events
-
-The `rebuild_projection()` function logs each skipped event at `WARNING` level with the event type and global position. Review these logs after every rebuild to ensure no important events were silently dropped.
-
-______________________________________________________________________
-
-### Keeping a large rebuild away from production traffic
-
-A rebuild does not go through the broker. `rebuild_projection()` reads events from the event store and calls the projector's handlers in the same process. It writes no outbox rows and publishes nothing to a broker stream, so it never sits in the queue ahead of production events. For the same reason, `processing_priority()` and priority lanes have no effect on a rebuild.
-
-The load a large rebuild adds falls on the event store and on the projection's database. To keep it away from production:
-
-- Run the rebuild in its own process, with `protean projection rebuild` or a script like the one above. Do not run it in a web worker.
-- Rebuild into a new `schema_name` with the blue-green steps above, so readers never see a half-built table.
-- Use `batch_size` to set how many events each round trip to the event store reads: `domain.rebuild_projection(OrderSummaryV2, batch_size=200)`. It does not lower the total. The rebuild still reads every event in the projector's stream categories and holds them in memory before it replays them.
-
-Priority lanes help when a backfill sends commands through `domain.process()`, because those commands raise events that go through the outbox and the broker. See [Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md).
+[Rebuild a Projection](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md) gives the steps:
+
+- **Schema change:** Add fields to `OrderSummary` and rebuild it in place in [Rebuild after a schema change](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/#rebuild-after-a-schema-change).
+- **Live traffic:** Build a second projection beside the live one and switch the readers in [Rebuild without downtime](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/#rebuild-without-downtime).
+- **Monitoring:** Read the `RebuildResult` and find the cause of a skipped event in [Check the rebuild result](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/#check-the-rebuild-result).
+- **Large rebuilds:** Run the rebuild in its own process in [Keep a large rebuild away from production traffic](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/#keep-a-large-rebuild-away-from-production-traffic).
 
 ______________________________________________________________________
 
@@ -76085,7 +76298,7 @@ with domain.domain_context():
 
 `rebuild_projection()` truncates all existing data before replaying events. During the replay, the projection is incomplete. Any API endpoint reading from it will return partial or empty results.
 
-**Instead:** Use the blue-green deployment pattern described above. Deploy a new projection class whose database model sets a different `schema_name`, rebuild in the background, then switch traffic once the rebuild completes.
+**Instead:** [Rebuild without downtime](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/#rebuild-without-downtime). Deploy a new projection class whose database model sets a different `schema_name`, rebuild in the background, then switch traffic once the rebuild completes.
 
 ______________________________________________________________________
 
@@ -76129,6 +76342,7 @@ Related reading
 
 **Guides:**
 
+- [Rebuild a Projection](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md): Rebuilding in place, or beside the live projection.
 - [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Defining projections.
 - [`protean projection rebuild`](https://docs.proteanhq.com/dev/reference/cli/data/projection/index.md): CLI command for projection rebuilds.
 - [Event Upcasting](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md): Transforming old event schemas during replay.
@@ -107922,7 +108136,7 @@ All commands accept a `--domain` option to specify the domain module path (defau
 
 Warning
 
-Stop the Protean server before rebuilding projections. Concurrent event processing during a rebuild can cause data inconsistencies because the rebuild truncates projection data before replaying events. To rebuild without downtime, follow [Blue-green deployment for zero-downtime rebuilds](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/#blue-green-deployment-for-zero-downtime-rebuilds).
+Stop the Protean server before rebuilding projections. Concurrent event processing during a rebuild can cause data inconsistencies because the rebuild truncates projection data before replaying events. To rebuild without downtime, follow [Rebuild without downtime](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/#rebuild-without-downtime).
 
 ## Commands
 
@@ -107982,21 +108196,21 @@ Rebuilt 2 projection(s), 60 total events processed.
 
 The rebuild marks an event as "skipped" in two cases:
 
-- **Unresolvable event**: The rebuild cannot resolve the event to a domain object. Such an event is typically of a deprecated type that was removed from the codebase without an upcaster chain. The rebuild logs it as a warning.
-- **Handler exception**: The projector's handler raises while processing the event. The rebuild logs the exception at ERROR level with its traceback.
+- **Unresolvable event**: The rebuild cannot turn the stored message into an event. The type may have been removed from the codebase without an upcaster chain, the stored payload may not fit the current fields, or an upcaster may have raised an exception. The rebuild logs the exception at ERROR level with its traceback.
+- **Handler exception**: The projector's handler raises while processing the event. The rebuild logs the exception at ERROR level with its traceback. It logs a `ConfigurationError` at WARNING level with the event type.
 
 A skipped event does not cause the rebuild to fail. A skipped handler failure leaves the projection incomplete, without the changes from that event.
 
 ## Error handling
 
-| Condition                        | Behavior                                          |
-| -------------------------------- | ------------------------------------------------- |
-| Invalid domain path              | Aborts with "Error loading Protean domain"        |
-| Projection not found in registry | Aborts with "Projection 'X' not found"            |
-| No projectors for projection     | Aborts with error message                         |
-| No projections in domain         | Prints "No projections found in domain."          |
-| Unresolvable event type          | Logs warning, skips event, continues              |
-| Projector handler raises         | Logs error with traceback, skips event, continues |
+| Condition                        | Behavior                                                                               |
+| -------------------------------- | -------------------------------------------------------------------------------------- |
+| Invalid domain path              | Aborts with "Error loading Protean domain"                                             |
+| Projection not found in registry | Aborts with "Projection 'X' not found"                                                 |
+| No projectors for projection     | Aborts with error message                                                              |
+| No projections in domain         | Prints "No projections found in domain."                                               |
+| Unresolvable event               | Logs error with traceback, skips event, continues                                      |
+| Projector handler raises         | Logs error with traceback (a warning for `ConfigurationError`), skips event, continues |
 
 ## `protean projection status`
 

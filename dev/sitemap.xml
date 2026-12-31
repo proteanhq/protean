@@ -489,6 +489,10 @@
          <lastmod>2026-12-31</lastmod>
     </url>
     <url>
+         <loc>https://docs.proteanhq.com/dev/guides/change-state/move-event-store/</loc>
+         <lastmod>2026-12-31</lastmod>
+    </url>
+    <url>
          <loc>https://docs.proteanhq.com/dev/guides/change-state/persist-aggregates/</loc>
          <lastmod>2026-12-31</lastmod>
     </url>
@@ -585,6 +589,10 @@
          <lastmod>2026-12-31</lastmod>
     </url>
     <url>
+         <loc>https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/</loc>
+         <lastmod>2026-12-31</lastmod>
+    </url>
+    <url>
          <loc>https://docs.proteanhq.com/dev/guides/consume-state/subscribers/</loc>
          <lastmod>2026-12-31</lastmod>
     </url>
@@ -610,6 +618,10 @@
     </url>
     <url>
          <loc>https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/</loc>
+         <lastmod>2026-12-31</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/</loc>
          <lastmod>2026-12-31</lastmod>
     </url>
     <url>
