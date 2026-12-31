@@ -512,10 +512,10 @@ such a field is `items: list[OrderItem]`.
 to a list of message strings, on every field that runs validators. A validator
 that raises a string or a list of strings puts them under the field name.
 
-On a simple field and on a value object field, a validator that raises a dict has each of its keys joined to the field name with a dot. A dict
-nested inside it, or inside a list, is joined the same way. An empty dict or list
-goes under the field name as its string form, so the field still fails. For a field
-named `address`:
+On a simple field and on a value object field, a validator that raises a dict has each
+of its keys joined to the field name with a dot. A dict nested inside it, or inside a
+list, is joined the same way. An empty dict or list goes under the field name as its
+string form, so the field still fails. For a field named `address`:
 
 | The validator raises | `e.messages` |
 |---|---|

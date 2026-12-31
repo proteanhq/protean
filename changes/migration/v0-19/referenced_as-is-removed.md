@@ -12,10 +12,7 @@ No field takes `referenced_as`. `field()`, `auto()` and `timestamp()` raise
 `HasMany`, `HasOne` and a `ValueObject(...)` field took no stored name from the
 keyword in 0.18. Deleting it there changes no stored name.
 [Value objects and links](#stored-names-of-value-objects-and-links) shows how to rename
-an attribute of a value object and the link of a `Reference`.
-
-`Field` takes its options as keywords only, and so do your own subclasses of `Field`.
-Pass each positional option by name.
+an attribute of a value object and a link.
 
 !!! warning "Deleting the keyword alone changes the stored name"
 
@@ -66,9 +63,9 @@ class CustomerElasticsearchModel(
   an attribute that set `referenced_as`, and two fields of one value object shared its
   column. Each field now has its own column. To name that column, rename it on the
   model of each element, as in `home_city = sa.Column("town")`.
-- **A `Reference`** stores its link as the field name followed by the target's
-  identifier. To keep a stored name, rename the link, as in
-  `order_id = sa.Column("parent_ref")`.
+- **A `Reference` to another aggregate** becomes a plain field when you run
+  `protean upgrade`. The field takes the stored name of the link, such as
+  `parent_ref`, so the column keeps its name.
 - **A link to an identifier that set `referenced_as`** took the stored name of the
   identifier. With `code = String(identifier=True, referenced_as="ref")` on
   `Basket`, the link `basket_ref` becomes `basket_code`. To keep the column, rename
@@ -84,21 +81,18 @@ name that a query or an index used in 0.18:
 | Declaration in the 0.18 code | Name in 0.18 | Name in 0.19 |
 | --- | --- | --- |
 | A field `reference` with `referenced_as="ref"` | `reference` or `ref` | `reference` |
-| A `Reference` field `order` with `referenced_as="parent_ref"`, when the identifier of `Order` is `id` and you keep the `Reference` | `order` or `parent_ref` | `order_id` |
-| The same field, when `protean upgrade` replaces the `Reference` with a plain field `parent_ref` | `order` or `parent_ref` | `parent_ref` |
+| A `Reference` field `order` with `referenced_as="parent_ref"`, which `protean upgrade` replaces with a plain field `parent_ref` | `order` or `parent_ref` | `parent_ref` |
 | An attribute `city` of the value object field `destination`, with `referenced_as="town"` | `town` | `destination__city` |
 
 A [`Record` from `only()`](#queries-and-indexes-take-domain-names) holds the value under the
 field name. In 0.18, the field came back under its stored name, such as `ref`.
 
-These declarations change the default name of the index. The second row applies when
-you keep the `Reference`. After `protean upgrade` replaces it with the plain field
-`parent_ref`, `Index("parent_ref")` and its default name stay the same.
+These declarations change the default name of the index. `Index("parent_ref")` and its
+default name stay the same, because the plain field is named `parent_ref`.
 
 | Index in 0.18 | Index in 0.19 | Default name in 0.18 | Default name in 0.19 |
 | --- | --- | --- | --- |
 | `Index("ref")` | `Index("reference")` | `ix_shipment_ref` | `ix_shipment_reference` |
-| `Index("parent_ref")` | `Index("order_id")` | `ix_shipment_parent_ref` | `ix_shipment_order_id` |
 | `Index("town")` | `Index("destination__city")` | `ix_shipment_town` | `ix_shipment_destination_city` |
 
 To keep the existing index, pass its name, as in

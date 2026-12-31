@@ -177,12 +177,21 @@ def _is_removed(module: str, name: str) -> bool:
 def _import_reason(names: list[tuple[_Key, bool]]) -> str:
     """Return the fix for one import statement, given its removed names and whether each has a use."""
     gone = dict.fromkeys(_removed_text(key) for key, _ in names)
-    fix = (
-        "Change each use by hand, then remove the import."
-        if any(used for _, used in names)
-        else "Remove the import."
+    return f"Left unchanged: this import raises `ImportError`, because Protean 0.19 removes {', '.join(gone)}. {_import_fix(names)}"
+
+
+def _import_fix(names: list[tuple[_Key, bool]]) -> str:
+    used = {name for (_, name, _), has_use in names if has_use}
+    if not used:
+        return "Remove the import."
+    if "auto" not in used:
+        return "Change each use by hand, then remove the import."
+    if used == {"auto"}:
+        return f"Import `auto` from `{_FIELDS}`, then remove this import."
+    return (
+        f"Import `auto` from `{_FIELDS}` and change each other use by hand, "
+        "then remove this import."
     )
-    return f"Left unchanged: this import raises `ImportError`, because Protean 0.19 removes {', '.join(gone)}. {fix}"
 
 
 def _removed_text(key: _Key) -> str:

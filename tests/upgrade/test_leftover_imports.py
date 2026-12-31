@@ -235,6 +235,47 @@ def test_an_import_whose_only_use_is_a_listed_call_gets_no_finding_of_its_own(tm
     assert result.stdout.endswith("1 old form(s) found\n")
 
 
+def test_an_import_with_one_listed_and_one_unlisted_use_is_listed(tmp_path):
+    path = _module(
+        tmp_path,
+        "from protean.fields import String\n\nEmail = String(max_length=254)\n\n"
+        "KINDS = (String,)\n",
+    )
+
+    result = _run("--check", path)
+
+    assert "module.py:3: OLD_FIELD_FUNCTION Left unchanged" in result.stdout
+    assert _import_lines(result) == [
+        "1: OLD_FIELD_IMPORT Left unchanged: this import raises `ImportError`, because Protean 0.19 removes `String`. Change each use by hand, then remove the import."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("source", "fix"),
+    [
+        (
+            "from protean.fields.simple import auto\n\nmake = auto\n",
+            "Import `auto` from `protean.fields`, then remove this import.",
+        ),
+        (
+            "from protean.fields.simple import String, auto\n\nKINDS = (String, auto)\n",
+            "Import `auto` from `protean.fields` and change each other use by hand, then remove this import.",
+        ),
+        ("from protean.fields.simple import auto\n", "Remove the import."),
+        ("from protean.fields import simple\n", "Remove the import."),
+    ],
+)
+def test_an_import_from_a_deleted_module_is_listed_with_its_fix(tmp_path, source, fix):
+    path = _module(tmp_path, source)
+
+    result = _run("--check", path)
+
+    assert result.exit_code == 1
+    assert _import_lines(result) == [
+        f"1: OLD_FIELD_IMPORT Left unchanged: this import raises `ImportError`, because Protean 0.19 removes the module `protean.fields.simple`. {fix}"
+    ]
+
+
 @pytest.mark.parametrize(
     "source",
     [

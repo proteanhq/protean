@@ -67,6 +67,7 @@ from protean.utils.mixins import handle
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
 from protean.utils.reflection import fields
 from tests.docs.support import DOCS_SRC, load_example
+from tests.field.test_removed_names import REMOVED
 from tests.shared import MSSQL_URI, POSTGRES_URI, provider_adapter
 from tests.support.anchors import anchors, declared_ids, headings, slug, unfenced_lines
 from tests.support.migrations import (
@@ -2576,6 +2577,33 @@ class TestPageShape:
                 mismatched[row_id] = title.strip().strip("*")
 
         assert mismatched == self.RENAMED
+
+
+class TestRemovedFieldNames:
+    """Each removed field form has its old form on the page."""
+
+    @staticmethod
+    def _section() -> str:
+        _, _, rest = _page().partition(
+            "\n## The type-named field functions are removed\n"
+        )
+        return rest.partition("\n## ")[0]
+
+    def _before_cells(self) -> list[str]:
+        table = [
+            _cells(line)[0]
+            for line in self._section().splitlines()
+            if line.startswith("| `")
+        ]
+        assert table
+        return table
+
+    @pytest.mark.parametrize("form", [*REMOVED, "auto_now", "auto_now_add", "pickled"])
+    def test_the_table_maps_the_removed_form(self, form):
+        assert any(re.search(rf"\b{form}\b", cell) for cell in self._before_cells())
+
+    def test_the_section_gives_the_upgrade_command(self):
+        assert "\nprotean upgrade src/\n" in self._section()
 
 
 class TestRewriteOfDatetimeText:

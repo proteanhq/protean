@@ -88,8 +88,8 @@ shows [which rules belong in Layer 4](../../patterns/validation-layering.md#laye
 ## How it works
 
 Protean enforces the always-valid guarantee by intercepting every
-field assignment. Two kinds of write
-[run no invariant](../foundations/invariants.md#writes-that-run-no-invariant).
+field assignment. A `del` of a field
+[runs no invariant](../foundations/invariants.md#writes-that-run-no-invariant).
 
 When you write `order.status = "confirmed"`, Protean's `__setattr__`
 implementation does more than set a field:

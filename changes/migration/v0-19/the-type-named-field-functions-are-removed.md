@@ -67,8 +67,9 @@ Change these uses by hand:
 - **Any other use of a removed name, such as `isinstance(value, HasMany)`**: Remove the
   use and the import. The command lists the import. For a module that the file imports
   at its top level, it lists each use through the module, such as `fields.HasMany`.
-  Search for a module import inside a function yourself, because the command does not
-  list its uses.
+  Search for the uses that
+  [the command does not list](../../reference/cli/upgrade.md#limits-of-old_field_import),
+  such as a use through a module that a function imports.
 - **A field function outside a class body, such as `KEY = String(max_length=36)`**:
   Declare a [shared field type](../../reference/fields/defining-fields.md#shared-field-types) and annotate
   each field with it. The command lists the call as left unchanged.

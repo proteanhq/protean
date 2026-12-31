@@ -5,7 +5,6 @@ order: 210
 **A field default of the wrong type raises**
 
 A default that the field rejects raises `IncorrectUsageError` when Protean creates the class.
-Protean does not check the default of a field function, such as `Integer(default="zz")`.
 A `default_factory` that returns such a value raises `ValidationError` keyed on the field name when the object is created.
 A `str` field with `sanitize=True` stores its default sanitized.
 

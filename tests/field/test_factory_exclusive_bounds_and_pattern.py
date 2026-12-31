@@ -19,46 +19,46 @@ class TestAMisfitRaises:
         [
             pytest.param(
                 lambda: FieldSpec(str, greater_than=5),
-                "`String` declares `greater_than`, which fits only `Integer`, "
-                "`Float` and `Decimal`.",
+                "`FieldSpec(str)` declares `greater_than`, which fits only `int`, "
+                "`float` and `Decimal`.",
                 id="greater-than-on-string",
             ),
             pytest.param(
                 lambda: FieldSpec(bool, greater_than=0),
-                "`Boolean` declares `greater_than`, which fits only `Integer`, "
-                "`Float` and `Decimal`.",
+                "`FieldSpec(bool)` declares `greater_than`, which fits only `int`, "
+                "`float` and `Decimal`.",
                 id="greater-than-on-boolean",
             ),
             pytest.param(
                 lambda: FieldSpec(datetime.date, less_than=1),
-                "`Date` declares `less_than`, which fits only `Integer`, "
-                "`Float` and `Decimal`.",
+                "`FieldSpec(date)` declares `less_than`, which fits only `int`, "
+                "`float` and `Decimal`.",
                 id="less-than-on-date",
             ),
             pytest.param(
                 lambda: FieldSpec(int, pattern="x"),
-                "`Integer` declares `pattern`, which fits only `String`.",
+                "`FieldSpec(int)` declares `pattern`, which fits only a `str` of kind `standard`.",
                 id="pattern-on-integer",
             ),
             pytest.param(
                 lambda: FieldSpec(str, field_kind="text", pattern="x"),
-                "`Text` declares `pattern`, which fits only `String`.",
+                "`FieldSpec(str, field_kind='text')` declares `pattern`, which fits only a `str` of kind `standard`.",
                 id="pattern-on-text",
             ),
             pytest.param(
                 lambda: FieldSpec(str, field_kind="identifier", pattern="x"),
-                "`Identifier` declares `pattern`, which fits only `String`.",
+                "`FieldSpec(str, field_kind='identifier')` declares `pattern`, which fits only a `str` of kind `standard`.",
                 id="pattern-on-identifier",
             ),
             pytest.param(
                 lambda: FieldSpec(int, min_value=1, greater_than=0),
-                "`Integer` declares both `min_value` and `greater_than`, which "
+                "`FieldSpec(int)` declares both `min_value` and `greater_than`, which "
                 "bound the same side of the value. Keep one.",
                 id="min-value-and-greater-than",
             ),
             pytest.param(
                 lambda: FieldSpec(float, max_value=1.0, less_than=2.0),
-                "`Float` declares both `max_value` and `less_than`, which "
+                "`FieldSpec(float)` declares both `max_value` and `less_than`, which "
                 "bound the same side of the value. Keep one.",
                 id="max-value-and-less-than",
             ),
@@ -75,7 +75,7 @@ class TestAMisfitRaises:
             FieldSpec(str, pattern="[")
 
         assert str(exc.value).startswith(
-            "`String` declares `pattern` as '[', which is not a valid regular "
+            "`FieldSpec(str)` declares `pattern` as '[', which is not a valid regular "
             "expression"
         )
 
@@ -84,7 +84,7 @@ class TestAMisfitRaises:
             FieldSpec(str, pattern=re.compile(r"\d+"))
 
         assert str(exc.value) == (
-            "`String` declares `pattern` as re.compile('\\\\d+'). `pattern` takes "
+            "`FieldSpec(str)` declares `pattern` as re.compile('\\\\d+'). `pattern` takes "
             "the regular expression as a string."
         )
 

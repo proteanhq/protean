@@ -489,6 +489,28 @@ class TestOpportunitiesCLI:
         assert "SANITIZE_DEFAULT_CHANGED" in result.stdout
         assert "READY" not in result.stdout
 
+    def test_a_plain_check_of_that_domain_prints_no_opportunity(self, tmp_path):
+        package = self._old_project(tmp_path)
+        domain = f"{package / 'domain.py'}:domain"
+
+        result = runner.invoke(app, ["upgrade", "--check", str(tmp_path), "-d", domain])
+
+        assert result.exit_code == 1
+        assert "OLD_FIELD_FUNCTION" in result.stdout
+        assert "SANITIZE_DEFAULT_CHANGED" not in result.stdout
+
+    def test_a_file_that_does_not_parse_leaves_the_opportunity_report_whole(
+        self, tmp_path
+    ):
+        package = self._old_project(tmp_path)
+        (package / "broken.py").write_text("class Order(:\n")
+
+        found = self._old_project_findings(tmp_path, package)
+
+        assert found["SANITIZE_DEFAULT_CHANGED"]["detail"].endswith(
+            f"are at: {package / 'domain.py'}:8."
+        )
+
     def test_the_config_file_of_that_domain_can_restore_the_old_default(self, tmp_path):
         package = self._old_project(tmp_path)
         (package / "domain.toml").write_text("[field_defaults]\nsanitize = true\n")

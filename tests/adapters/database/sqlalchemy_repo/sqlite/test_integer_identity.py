@@ -90,6 +90,11 @@ class Late(Aggregate):
     title: str | None = field(max_length=50, default=None)
 
 
+class TicketOfAutoKind(Aggregate):
+    ticket_id = FieldSpec(str, field_kind="auto", identifier=True)
+    title: str | None = field(max_length=50, default=None)
+
+
 class TicketWithIntegerFactory(Aggregate):
     ticket_id: int = field(identifier=True, default_factory=next_int)
     title: str | None = field(max_length=50, default=None)
@@ -232,6 +237,20 @@ class TestIntegerIdentityUnderFunctionStrategy:
 
         assert loaded.ticket_id == ticket.ticket_id
         assert loaded.title == "first"
+
+    def test_a_field_spec_of_kind_auto_gets_an_integer_column(self, domain):
+        domain.register(TicketOfAutoKind)
+
+        domain.init(traverse=False)
+        ticket, loaded = round_trip(domain, TicketOfAutoKind, title="first")
+        with domain.domain_context():
+            dao = domain.repository_for(TicketOfAutoKind)._dao
+            column = dao.database_model_cls.__table__.columns["ticket_id"]
+            dialect = provider_adapter(domain, "default")._engine.dialect
+
+        assert column.type.compile(dialect=dialect) == "INTEGER"
+        assert loaded.ticket_id == ticket.ticket_id
+        assert type(loaded.ticket_id) is str
 
 
 def _assert_refused(exc, element_name, provider_name="default", kind="Aggregate"):

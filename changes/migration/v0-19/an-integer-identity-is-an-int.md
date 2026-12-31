@@ -21,8 +21,8 @@ Customer(id="legacy-1")
 
 The same rule covers the value an `identity_function` returns, the copy of the
 `id` in a fact event, and the identifier passed to a repository's `get()`. In a
-filter on the `id`, or on the link that a `Reference` adds for it, such as
-`customer_id`, a lookup that compares values also converts digit text.
+filter on the `id`, or on the link that Protean adds to a child, such as
+`order_id`, a lookup that compares values also converts digit text.
 [Automatic identity field](../../reference/domain-elements/identity.md#automatic-identity-field)
 states what each identity type accepts and which lookups convert.
 

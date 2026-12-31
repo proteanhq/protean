@@ -399,7 +399,7 @@ class FieldSpec:
         annotation is Optional when the annotation has ``| None``. For any other
         spec, a field that is not required, has no default and is not an
         identifier becomes Optional. A field declared with ``FieldSpec``, such as
-        ``FieldSpec(int, default=None)`` is Optional when its default is ``None``, so
+        ``FieldSpec(int, default=None)``, is Optional when its default is ``None``, so
         the validated default passes.
         """
         resolved: Any = _with_item_floor(self)
@@ -623,16 +623,17 @@ def _check_new_rules(spec: FieldSpec) -> None:
         IncorrectUsageError: An exclusive bound is set on a type other than
             ``int``, ``float`` or ``Decimal``, it shares a side with
             ``min_value`` or ``max_value``, or ``pattern`` is set on a field
-            other than ``String``, is not a string or does not compile.
+            other than a ``str`` of kind ``standard``, is not a string or does
+            not compile.
     """
-    factory = _factory_name(spec)
+    declarer = _declarer(spec)
     for exclusive in ("greater_than", "less_than"):
         if getattr(spec, exclusive) is not None and not any(
             _bounded_type(spec) is tp for tp in _NUMERIC_TYPES
         ):
             raise IncorrectUsageError(
-                f"`{factory}` declares `{exclusive}`, which fits only `Integer`, "
-                f"`Float` and `Decimal`."
+                f"{declarer} declares `{exclusive}`, which fits only `int`, "
+                f"`float` and `Decimal`."
             )
     for inclusive, exclusive in _ONE_SIDE_BOUNDS:
         if (
@@ -640,16 +641,23 @@ def _check_new_rules(spec: FieldSpec) -> None:
             and getattr(spec, exclusive) is not None
         ):
             raise IncorrectUsageError(
-                f"`{factory}` declares both `{inclusive}` and `{exclusive}`, which "
+                f"{declarer} declares both `{inclusive}` and `{exclusive}`, which "
                 f"bound the same side of the value. Keep one."
             )
     if spec.pattern is None:
         return
-    if factory != "String":
+    if spec.python_type is not str or spec.field_kind != "standard":
         raise IncorrectUsageError(
-            f"`{factory}` declares `pattern`, which fits only `String`."
+            f"{declarer} declares `pattern`, which fits only a `str` of kind "
+            f"`standard`."
         )
-    _check_pattern(f"`{factory}`", spec.pattern)
+    _check_pattern(declarer, spec.pattern)
+
+
+def _declarer(spec: FieldSpec) -> str:
+    """Return the ``FieldSpec`` call that an error message names, with its type and kind."""
+    kind = "" if spec.field_kind == "standard" else f", field_kind={spec.field_kind!r}"
+    return f"`FieldSpec({_type_name(spec.python_type)}{kind})`"
 
 
 def _check_bounds(spec: FieldSpec) -> None:

@@ -1,11 +1,12 @@
 """``protean.fields`` exports the annotation form and no type-named function."""
 
+import datetime
 import importlib.util
 
 import pytest
 
 import protean.fields
-from protean.fields import auto, basic, field
+from protean.fields import FieldSpec, auto, basic, field
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -90,3 +91,5 @@ def test_a_star_import_of_basic_binds_the_value_object_list():
 def test_field_refuses_the_removed_time_options(option):
     with pytest.raises(TypeError, match=rf"'{option}'"):
         field(**{option: True})
+    with pytest.raises(TypeError, match=rf"'{option}'"):
+        FieldSpec(datetime.datetime, **{option: True})

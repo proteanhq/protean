@@ -174,9 +174,12 @@ leaves them unchanged:
 - a removed name read through a module that the file imports at its top level, such as
   `fields.HasMany`
 - a removed name read through a star import, when every star import in the file is from
-  one of the modules above or `protean.fields.base`
+  `protean.fields` or from its `association`, `base`, `basic`, `containers`, `embedded`
+  or `simple` module
 
 An import gets no finding of its own when other findings already list its every use.
+[Limits of `OLD_FIELD_IMPORT`](#limits-of-old_field_import) lists the uses that the
+command misses.
 
 The call must assign one name directly in a class body. The pass accepts an
 assignment, an annotated assignment, or a call used as the annotation:
@@ -362,6 +365,33 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   `timestamp()`.
 - The class, a function around it or the module rebinds a builtin name that the
   new statement needs, such as `str` or `list`.
+
+### Limits of `OLD_FIELD_IMPORT` { #limits-of-old_field_import }
+
+The command gives no finding for these uses. Search for them yourself:
+
+- a use through a module that a function imports, such as `fields.HasMany` after
+  `from protean import fields` in the function body
+- a removed name in `__all__` that the file takes from a star import, as in
+  `__all__ = ["HasMany"]` after `from protean.fields import *`
+- a removed module read through its package, such as `fields.containers` after
+  `from protean import fields`
+- an import of a field name from another module of your project, such as
+  `from shop.types import Integer`, when `shop/types.py` imported `Integer` from
+  `protean.fields`. When the command rewrites the fields of `shop/types.py`, it removes
+  that import, and the other module then raises `ImportError`.
+
+The command reports these uses, which need no change, and exits `1`:
+
+- a string in a `Literal` that has the text of a removed name, such as
+  `Literal["Text", "Date"]`, in a file with `from protean.fields import *` and no star
+  import from another package
+- an attribute of a comprehension variable that has the name of an imported module, as in
+  `[fields.Text for fields in rows]` after `from protean import fields`
+
+When a file imports a removed module twice, as in `import protean.fields.simple` and
+`import protean.fields.simple as s`, the command can remove one import and still list it.
+Run `protean upgrade --check` again to see the imports that are left.
 
 ## Identifiers and time roles
 
@@ -2183,8 +2213,14 @@ if a detector cannot complete, that is a `warning`, and any warning exits `1`.
 An old form can keep the domain from loading. The detectors then read the `.py` files
 under `<path>`, and each site has the path of its file, such as
 `src/my_app/orders.py:12`. The report comes after the old forms. The `sanitize`
-default comes from the domain's config file, and a `config=` argument on
-`Domain(...)` has no effect on the report.
+default comes from a config file, and a `config=` argument on `Domain(...)` has no
+effect on the report.
+
+The command searches for the config file from the folder of the module that `--domain`
+names, and from the folder itself when `--domain` names a package. When the package
+imports the domain from another folder, such as `shop/core/`, pass the module that
+defines the domain, as in `--domain shop.core.domain`. The report then uses
+`shop/core/domain.toml`.
 
 ### The pinned version
 
