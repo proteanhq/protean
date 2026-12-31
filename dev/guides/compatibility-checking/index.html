@@ -5471,22 +5471,21 @@ compatibility verdict, and the same section defines each verdict.</p>
 <h4 id="rename-a-field-of-a-saved-aggregate-entity-or-projection">Rename a field of a saved aggregate, entity or projection</h4>
 <p>A repository reads each saved record by its stored names. When you rename a
 field that has a column, the column gets the new name too, unless a database
-model or the field's <code>referenced_as</code> keeps the old one. When the column changes,
-<code>protean ir diff</code> reports a breaking <code>stored_name_changed</code> for a field with
-<code>renamed_from</code>. Without <code>renamed_from</code>, the command reports a breaking
-<code>field_removed</code> when no database model keeps a column of the field. When a
-database model keeps one and another column of the field changes, the command
-reports a breaking <code>stored_name_changed</code>. That happens when the element has two
-database models and only one keeps the old name, or when a model keeps only some
-columns of a value object field.</p>
+model keeps the old one. When the column changes, <code>protean ir diff</code> reports a
+breaking <code>stored_name_changed</code> for a field with <code>renamed_from</code>. Without
+<code>renamed_from</code>, the command reports a breaking <code>field_removed</code> when no database
+model keeps a column of the field. When a database model keeps one and another
+column of the field changes, the command reports a breaking
+<code>stored_name_changed</code>. That happens when the element has two database models and
+only one keeps the old name, or when a model keeps only some columns of a value
+object field.</p>
 <p>You can clear a reported <code>stored_name_changed</code> in one of two ways:</p>
 <ul>
 <li><strong>Keep the old column.</strong> Give the renamed field its old stored name in every
   <a href="../change-state/database-models/#renaming-a-stored-column">database model</a> of
-  the element.
-  The command then reports a safe <code>field_renamed</code>. It can still report a breaking
-  <code>stored_name_changed</code> for a database model that only one IR holds, because it
-  compares that model with the field's
+  the element. The command then reports a safe <code>field_renamed</code>. It can still
+  report a breaking <code>stored_name_changed</code> for a database model that only one IR
+  holds, because it compares that model with the field's
   <a href="../../reference/compatibility/#stored-names">default stored name</a> in the
   other IR. That can happen when you remove a database model or rename its
   class. It can also happen when you add one and the baseline stored the old

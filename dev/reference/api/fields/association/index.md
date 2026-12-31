@@ -20,10 +20,10 @@ The parent's `_temp_cache` records the change as `ADDED`, `UPDATED` or `DELETED`
 
 The save that deletes a removed child also deletes the entities stored under it. The aggregate checks its invariants after the assignment. A shallow copy of an entity that has joined an aggregate checks its own invariants. Any other parent that has never joined an aggregate checks only the rules of its child fields. Inside an `@apply` method of an event-sourced aggregate, an assigned child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
 
-| PARAMETER  | DESCRIPTION                                                                                                                                                                       |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `to_cls`   | The target entity class, or its name. **TYPE:** \`str                                                                                                                             |
-| `**kwargs` | description, referenced_as, and via: the attribute on the target entity that holds the parent's identifier, in place of <parent>\_<identifier>. **TYPE:** `Any` **DEFAULT:** `{}` |
+| PARAMETER  | DESCRIPTION                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `to_cls`   | The target entity class, or its name. **TYPE:** \`str                                                                                                              |
+| `**kwargs` | description, and via: the attribute on the target entity that holds the parent's identifier, in place of <parent>\_<identifier>. **TYPE:** `Any` **DEFAULT:** `{}` |
 
 | RAISES                | DESCRIPTION                                                                                           |
 | --------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -34,6 +34,7 @@ Source code in `src/protean/fields/association.py`
 
 ```
 def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
+    refuse_referenced_as(kwargs)
     super().__init__(**kwargs)
 
     self._to_cls = to_cls
@@ -61,10 +62,10 @@ Reading the field returns a list that records its changes. `append`, `extend`, `
 
 Assigning a list, as in `order.items = [item1, item2]`, replaces the children. It adds each new child, removes each child missing from the list and leaves a child that is in both alone. Each item is an object of the target entity, and the field refuses a dict. Assigning the field the list it holds changes nothing.
 
-| PARAMETER  | DESCRIPTION                                                                                                                                                                       |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `to_cls`   | The target entity class, or its name. **TYPE:** \`str                                                                                                                             |
-| `**kwargs` | description, referenced_as, and via: the attribute on the target entity that holds the parent's identifier, in place of <parent>\_<identifier>. **TYPE:** `Any` **DEFAULT:** `{}` |
+| PARAMETER  | DESCRIPTION                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `to_cls`   | The target entity class, or its name. **TYPE:** \`str                                                                                                              |
+| `**kwargs` | description, and via: the attribute on the target entity that holds the parent's identifier, in place of <parent>\_<identifier>. **TYPE:** `Any` **DEFAULT:** `{}` |
 
 | RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                            |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,6 +76,7 @@ Source code in `src/protean/fields/association.py`
 
 ```
 def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
+    refuse_referenced_as(kwargs)
     super().__init__(**kwargs)
 
     self._to_cls = to_cls
@@ -98,7 +100,7 @@ Bases: `FieldCacheMixin`, `Field`
 
 A field that refers to another entity, the reverse side of an association.
 
-The entity holds the referenced entity's identifier in an attribute named `referenced_as` when set, else `<field>_<identifier field>`. The attribute is a shadow attribute, or a field the entity declares when the `via` of a parent's `HasMany` or `HasOne` names it.
+The entity holds the referenced entity's identifier in an attribute named `<field>_<identifier field>`, unless a field of the parent links the entity through another name. The attribute is a shadow attribute, or a field the entity declares when the `via` of a parent's field names it.
 
 Assigning an unsaved entity, whose identifier is `None`, raises `ValueError`. Assigning an object that is not an instance of the resolved `to_cls`, or passing one to the entity's constructor, raises `ValidationError`.
 
@@ -113,6 +115,9 @@ Source code in `src/protean/fields/association.py`
 def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
     super().__init__(**kwargs)
     self._to_cls = to_cls
+    #: The attribute name that a field of the parent gives the link, in place
+    #: of ``<field>_<linked attribute>``.
+    self._link_name: str | None = None
 
     self.relation = _ReferenceField(self)
     #: The links to the same parent that other fields of the parent read,

@@ -231,7 +231,7 @@ The CLI reference lists the [exit codes](https://docs.proteanhq.com/dev/referenc
 
 #### Rename a field of a saved aggregate, entity or projection
 
-A repository reads each saved record by its stored names. When you rename a field that has a column, the column gets the new name too, unless a database model or the field's `referenced_as` keeps the old one. When the column changes, `protean ir diff` reports a breaking `stored_name_changed` for a field with `renamed_from`. Without `renamed_from`, the command reports a breaking `field_removed` when no database model keeps a column of the field. When a database model keeps one and another column of the field changes, the command reports a breaking `stored_name_changed`. That happens when the element has two database models and only one keeps the old name, or when a model keeps only some columns of a value object field.
+A repository reads each saved record by its stored names. When you rename a field that has a column, the column gets the new name too, unless a database model keeps the old one. When the column changes, `protean ir diff` reports a breaking `stored_name_changed` for a field with `renamed_from`. Without `renamed_from`, the command reports a breaking `field_removed` when no database model keeps a column of the field. When a database model keeps one and another column of the field changes, the command reports a breaking `stored_name_changed`. That happens when the element has two database models and only one keeps the old name, or when a model keeps only some columns of a value object field.
 
 You can clear a reported `stored_name_changed` in one of two ways:
 

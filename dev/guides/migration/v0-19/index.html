@@ -4360,6 +4360,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#referenced_as-is-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        referenced_as is removed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="referenced_as is removed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#stored-names-of-value-objects-and-links" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value objects and links
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#query-and-index-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Query and index names
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#outbox-claim-order" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6716,6 +6755,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#referenced_as-is-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        referenced_as is removed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="referenced_as is removed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#stored-names-of-value-objects-and-links" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value objects and links
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#query-and-index-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Query and index names
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#outbox-claim-order" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8531,6 +8609,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
    for existing tables, indexes, streams or stored messages in some
    deployments. Run the steps of each one that applies before you deploy:</p>
 <ul>
+<li><a href="#referenced_as-is-removed"><code>referenced_as</code> is removed</a></li>
 <li><a href="#outbox-claim-order">Outbox claim order</a></li>
 <li><a href="#outbox-rows-wait-for-their-partition-keys-earlier-rows">Outbox rows wait for their partition key's earlier rows</a></li>
 <li><a href="#event-sourced-commits-on-an-own-connection-event-store">Event-sourced commits on an own-connection event store</a></li>
@@ -8649,9 +8728,9 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Call <code>limit()</code> with a number where code relied on the default limit after <code>limit(None)</code>. Call <code>limit(None)</code> to fetch every record where code chained a call after <code>limit(0)</code>.</td>
 </tr>
 <tr>
-<td><strong id="a-unique-field-with-referenced_as-rejects-a-duplicate">A unique field with <code>referenced_as</code> rejects a duplicate</strong></td>
-<td>Adding a second aggregate with a taken value in a <code>unique=True</code> field that sets <code>referenced_as</code> raises <code>ValidationError</code> keyed on the field name, on every provider. The deprecated <code>DAO.update()</code> raises it too.</td>
-<td>Catch <code>ValidationError</code> in place of <code>TransactionError</code> to detect such a duplicate. Expect <code>ValidationError</code> on the second save in tests on the memory and Elasticsearch providers.</td>
+<td><strong id="a-unique-field-with-referenced_as-rejects-a-duplicate">A unique field with a stored name rejects a duplicate</strong></td>
+<td>Adding a second aggregate with a taken value in a <code>unique=True</code> field with a stored name of its own, such as <code>email = sa.Column("email_address")</code> on its <a href="../../change-state/database-models/#renaming-a-stored-column">database model</a>, raises <code>ValidationError</code> keyed on the field name, on every provider. The deprecated <code>DAO.update()</code> raises it too. In 0.18, when the field set <code>referenced_as</code>, SQL databases raised <code>TransactionError</code>, and the memory and Elasticsearch providers stored the duplicate.</td>
+<td>For a field that set <code>referenced_as</code> in 0.18, catch <code>ValidationError</code> in place of <code>TransactionError</code> to detect a duplicate, and expect <code>ValidationError</code> on the second save in tests on the memory and Elasticsearch providers.</td>
 </tr>
 <tr>
 <td><strong id="deleting-an-absent-cache-or-provider-raises-keyerror">Deleting an absent cache or database raises <code>KeyError</code></strong></td>
@@ -9017,7 +9096,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="new-in-ir-diff-stored-name-and-none-changes-are-breaking">New in <code>ir diff</code>: stored name and <code>None</code> changes are breaking</strong></td>
-<td>When both IRs are v0.5.0 or later, <code>ir diff</code> checks the stored names of an aggregate that is not event-sourced, of its entities and of a projection. It reports a breaking <code>stored_name_changed</code> when a field there keeps its name and gets another column or document key, or when the table gets another name. It reads <code>referenced_as</code> only on an element with a database model, so on any other element it does not report a <code>referenced_as</code> that you add or change. A rename there with <code>renamed_from</code> was a safe <code>field_renamed</code>. Between two such IRs, the rename of a field with a column is now breaking unless the element has a database model and each of its database models keeps the old stored name. <code>ir diff</code> compares a database model that only one IR holds with the field's default stored name in the other IR. So the rename can also be breaking when you remove a database model or rename its class, or when you add one and the baseline stored the old field under another name than its default, such as a <code>referenced_as</code>. Between two such IRs, when a single value object field of a saved element gets another value object class, <code>ir diff</code> compares the attributes of the two classes. It reports a lost attribute as a breaking <code>field_removed</code>, an added required attribute with no default as a breaking <code>required_field_added</code>, and an attribute of another type as a breaking <code>field_type_changed</code>. <code>ir diff</code> also reports a breaking <code>field_made_non_nullable</code> when a field, or the items of a collection, stop accepting <code>None</code> and the type, value type and <code>Decimal</code> shape stay the same. It makes no such report for a field of the IR kind <code>reference</code>, such as a child's link to its parent, or for a field that is <code>@computed</code> in the newer IR. A published event gets a <code>contract_field_made_non_nullable</code> entry. When either IR is older than v0.5.0, <code>ir diff</code> compares no stored names and no table names, and it checks <code>None</code> by the rules in <a href="../../../reference/compatibility/#comparing-with-an-older-ir">Comparing with an older IR</a>. Under <code>strictness = "strict"</code>, <code>ir diff</code> exits 1 and the <code>protean-check-compat</code> hook fails.</td>
+<td>When both IRs are v0.5.0 or later, <code>ir diff</code> checks the stored names of an aggregate that is not event-sourced, of its entities and of a projection. It reports a breaking <code>stored_name_changed</code> when a field there keeps its name and gets another column or document key, or when the table gets another name. A rename there with <code>renamed_from</code> was a safe <code>field_renamed</code>. Between two such IRs, the rename of a field with a column is now breaking unless the element has a database model and each of its database models keeps the old stored name. <code>ir diff</code> compares a database model that only one IR holds with the field's default stored name in the other IR. So the rename can also be breaking when you remove a database model or rename its class. Between two such IRs, when a single value object field of a saved element gets another value object class, <code>ir diff</code> compares the attributes of the two classes. It reports a lost attribute as a breaking <code>field_removed</code>, an added required attribute with no default as a breaking <code>required_field_added</code>, and an attribute of another type as a breaking <code>field_type_changed</code>. <code>ir diff</code> also reports a breaking <code>field_made_non_nullable</code> when a field, or the items of a collection, stop accepting <code>None</code> and the type, value type and <code>Decimal</code> shape stay the same. It makes no such report for a field of the IR kind <code>reference</code>, such as a child's link to its parent, or for a field that is <code>@computed</code> in the newer IR. A published event gets a <code>contract_field_made_non_nullable</code> entry. When either IR is older than v0.5.0, <code>ir diff</code> compares no stored names and no table names, and it checks <code>None</code> by the rules in <a href="../../../reference/compatibility/#comparing-with-an-older-ir">Comparing with an older IR</a>. Under <code>strictness = "strict"</code>, <code>ir diff</code> exits 1 and the <code>protean-check-compat</code> hook fails.</td>
 <td>Give the renamed field its old stored name in every <a href="../../change-state/database-models/#renaming-a-stored-column">database model</a> of the element, or rename the column in a database migration. Fill stored <code>None</code> values before you deploy a field that refuses them. See <a href="../../../reference/compatibility/#stored-names">Stored names</a> and <a href="../../../reference/compatibility/#fields-that-accept-none">Fields that accept <code>None</code></a>.</td>
 </tr>
 <tr>
@@ -9122,7 +9201,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="the-ir-records-the-stored-names-of-a-database-model">The IR records the stored names of a database model</strong></td>
-<td><code>protean ir check</code> reports a committed <code>.protean/ir.json</code> as stale, and the <code>protean-check-staleness</code> hook fails, when the domain has a database model, or a child entity whose parent link Protean adds. The IR entry of each database model gains an <code>element</code> key that names the aggregate, entity or projection it stores. The entry also gains a <code>stored_names</code> map of domain name to stored name in any of these cases: the model renames a field, a field of its aggregate, entity or projection that is not a value object sets <code>referenced_as</code>, an attribute of a value object in a single value object field sets <code>referenced_as</code>, or a child field, such as <code>items: list[Item] = field(via="parent_ref")</code>, is the only field that holds the child and sets a <code>via</code> other than <code>&lt;parent&gt;_&lt;identifier&gt;</code>, such as <code>order_id</code>. When several fields hold one child, the map holds a link only when the model renames it or the child declares it as a field with <code>referenced_as</code>. The generated <code>reference</code> entry of a child entity gains a <code>links</code> map, with or without a database model. The map gives the attribute that holds each link, such as <code>{"order_id": "order_id"}</code> for <code>items: list[Item]</code>.</td>
+<td><code>protean ir check</code> reports a committed <code>.protean/ir.json</code> as stale, and the <code>protean-check-staleness</code> hook fails, when the domain has a database model, or a child entity whose parent link Protean adds. The IR entry of each database model gains an <code>element</code> key that names the aggregate, entity or projection it stores. The entry also gains a <code>stored_names</code> map of domain name to stored name in either of these cases: the model renames a field, or a child field, such as <code>items: list[Item] = field(via="parent_ref")</code>, is the only field that holds the child and sets a <code>via</code> other than <code>&lt;parent&gt;_&lt;identifier&gt;</code>, such as <code>order_id</code>. When several fields hold one child, the map holds a link only when the model renames it. The generated <code>reference</code> entry of a child entity gains a <code>links</code> map, with or without a database model. The map gives the attribute that holds each link, such as <code>{"order_id": "order_id"}</code> for <code>items: list[Item]</code>.</td>
 <td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>).</td>
 </tr>
 <tr>
@@ -10351,25 +10430,8 @@ names. The examples use PostgreSQL.</p>
 projection under the project root holds it in a field of its own. The project root is the
 nearest folder at or above <code>&lt;path&gt;</code> that holds <code>pyproject.toml</code>. When no folder holds
 one, pass the folder that holds every module of the project.</p>
-<p>A stored name becomes a column on the model for the database:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># Before</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">referenced_as</span><span class="o">=</span><span class="s2">"full_name"</span><span class="p">)</span>
-
-
-<span class="c1"># After</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">CustomerPostgresqlModel</span><span class="p">(</span>
-    <span class="n">DatabaseModel</span><span class="p">,</span>
-    <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">,</span>
-    <span class="n">database_type</span><span class="o">=</span><span class="s2">"postgresql"</span><span class="p">,</span>
-<span class="p">):</span>
-    <span class="n">name</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"full_name"</span><span class="p">)</span>
-</code></pre></div>
+<p><a href="#referenced_as-is-removed"><code>referenced_as</code> is removed</a> shows the new form of a stored
+name.</p>
 <p>A table name becomes an option of the model with no <code>database_type</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Before</span>
@@ -10417,6 +10479,141 @@ one, pass the folder that holds every module of the project.</p>
    <code>test_domain.register(Customer)</code>, register each new model there too.</li>
 <li>Run <code>protean db check</code> against a database that holds the old tables.</li>
 </ol>
+<h2 id="referenced_as-is-removed"><code>referenced_as</code> is removed</h2>
+<p>No field takes <code>referenced_as</code>. <code>field()</code>, <code>auto()</code>, <code>timestamp()</code>, each field
+function such as <code>String(...)</code>, and each association raise <code>TypeError</code> for the
+keyword. A stored name goes on the element's
+<a href="../../change-state/database-models/#renaming-a-stored-column">database model</a>.</p>
+<p><code>HasMany</code>, <code>HasOne</code> and a <code>ValueObject(...)</code> field took no stored name from the
+keyword in 0.18. Deleting it there changes no stored name.
+<a href="#stored-names-of-value-objects-and-links">Value objects and links</a> shows how to rename
+an attribute of a value object and the link of a <code>Reference</code>.</p>
+<p><code>Field</code> takes its options as keywords only, and so do <code>ValueObject(...)</code> and your own
+subclasses of <code>Field</code>. Pass each positional option by name. The value object class can
+stay positional.</p>
+<div class="admonition warning">
+<p class="admonition-title">Deleting the keyword alone changes the stored name</p>
+<p>In the example below, Protean then reads and writes the column <code>name</code>, and the
+saved values stay in <code>full_name</code>. Add the rename to a database model in the same change.</p>
+</div>
+<p><code>protean upgrade &lt;path&gt;</code> moves the <code>referenced_as</code> of a field function to the database
+models. Run it, then <a href="#check-the-result">check the result</a>.</p>
+<p>On PostgreSQL, MySQL, SQL Server and SQLite, the rename is a column:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">referenced_as</span><span class="o">=</span><span class="s2">"full_name"</span><span class="p">)</span>
+
+
+<span class="c1"># After</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CustomerPostgresqlModel</span><span class="p">(</span>
+    <span class="n">DatabaseModel</span><span class="p">,</span>
+    <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">,</span>
+    <span class="n">database_type</span><span class="o">=</span><span class="s2">"postgresql"</span><span class="p">,</span>
+<span class="p">):</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"full_name"</span><span class="p">)</span>
+</code></pre></div>
+<p>On the memory and Elasticsearch adapters, the rename is a string:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">CustomerElasticsearchModel</span><span class="p">(</span>
+    <span class="n">DatabaseModel</span><span class="p">,</span>
+    <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">,</span>
+    <span class="n">database_type</span><span class="o">=</span><span class="s2">"elasticsearch"</span><span class="p">,</span>
+<span class="p">):</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="s2">"full_name"</span>
+</code></pre></div>
+<h3 id="stored-names-of-value-objects-and-links">Value objects and links</h3>
+<ul>
+<li><strong>An attribute of a value object</strong> is stored as <code>&lt;field&gt;_&lt;attribute&gt;</code> in each
+  element that embeds the value object. In 0.18, a save stored no value for
+  an attribute that set <code>referenced_as</code>, and two fields of one value object shared its
+  column. Each field now has its own column. To name that column, rename it on the
+  model of each element, as in <code>home_city = sa.Column("town")</code>.</li>
+<li><strong>A <code>Reference</code></strong> stores its link as the field name followed by the target's
+  identifier. To keep a stored name, rename the link, as in
+  <code>order_id = sa.Column("parent_ref")</code>.</li>
+<li><strong>A link to an identifier that set <code>referenced_as</code></strong> took the stored name of the
+  identifier. With <code>code = String(identifier=True, referenced_as="ref")</code> on
+  <code>Basket</code>, the link <code>basket_ref</code> becomes <code>basket_code</code>. To keep the column, rename
+  the link, as in <code>basket_code = sa.Column("basket_ref")</code>.</li>
+<li><strong>The link of a child</strong> takes the name in <code>via</code>, as in
+  <code>items: list["Item"] = field(via="basket_ref", default_factory=list)</code>.</li>
+</ul>
+<h3 id="query-and-index-names">Query and index names</h3>
+<p>Queries and indexes take the domain name, whatever the stored name is. Change each
+name that a query or an index used in 0.18:</p>
+<table>
+<thead>
+<tr>
+<th>Declaration in the 0.18 code</th>
+<th>Name in 0.18</th>
+<th>Name in 0.19</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A field <code>reference</code> with <code>referenced_as="ref"</code></td>
+<td><code>reference</code> or <code>ref</code></td>
+<td><code>reference</code></td>
+</tr>
+<tr>
+<td>A <code>Reference</code> field <code>order</code> with <code>referenced_as="parent_ref"</code>, when the identifier of <code>Order</code> is <code>id</code> and you keep the <code>Reference</code></td>
+<td><code>order</code> or <code>parent_ref</code></td>
+<td><code>order_id</code></td>
+</tr>
+<tr>
+<td>The same field, when <code>protean upgrade</code> replaces the <code>Reference</code> with a plain field <code>parent_ref</code></td>
+<td><code>order</code> or <code>parent_ref</code></td>
+<td><code>parent_ref</code></td>
+</tr>
+<tr>
+<td>An attribute <code>city</code> of the value object field <code>destination</code>, with <code>referenced_as="town"</code></td>
+<td><code>town</code></td>
+<td><code>destination__city</code></td>
+</tr>
+</tbody>
+</table>
+<p>A <a href="#queries-and-indexes-take-domain-names"><code>Record</code> from <code>only()</code></a> holds the value under the
+field name. In 0.18, the field came back under its stored name, such as <code>ref</code>.</p>
+<p>These declarations change the default name of the index. The second row applies when
+you keep the <code>Reference</code>. After <code>protean upgrade</code> replaces it with the plain field
+<code>parent_ref</code>, <code>Index("parent_ref")</code> and its default name stay the same.</p>
+<table>
+<thead>
+<tr>
+<th>Index in 0.18</th>
+<th>Index in 0.19</th>
+<th>Default name in 0.18</th>
+<th>Default name in 0.19</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Index("ref")</code></td>
+<td><code>Index("reference")</code></td>
+<td><code>ix_shipment_ref</code></td>
+<td><code>ix_shipment_reference</code></td>
+</tr>
+<tr>
+<td><code>Index("parent_ref")</code></td>
+<td><code>Index("order_id")</code></td>
+<td><code>ix_shipment_parent_ref</code></td>
+<td><code>ix_shipment_order_id</code></td>
+</tr>
+<tr>
+<td><code>Index("town")</code></td>
+<td><code>Index("destination__city")</code></td>
+<td><code>ix_shipment_town</code></td>
+<td><code>ix_shipment_destination_city</code></td>
+</tr>
+</tbody>
+</table>
+<p>To keep the existing index, pass its name, as in
+<code>Index("reference", name="ix_shipment_ref")</code>.</p>
 <h2 id="outbox-claim-order">Outbox claim order</h2>
 <p>The outbox processor used to claim rows by priority alone. Rows of the same
 priority came back in whatever order the database returned them, so on
@@ -13856,11 +14053,6 @@ raises an error, on every adapter:</p>
 <td><code>destination__city</code></td>
 </tr>
 <tr>
-<td>A field with <code>referenced_as="ref"</code></td>
-<td>The field name or <code>ref</code></td>
-<td>The field name</td>
-</tr>
-<tr>
 <td>A <code>Reference</code> field <code>order</code>, when the identifier of <code>Order</code> is <code>id</code></td>
 <td><code>order</code> or <code>order_id</code></td>
 <td><code>order_id</code></td>
@@ -13871,25 +14063,17 @@ raises an error, on every adapter:</p>
 <td><code>order_order_code</code></td>
 </tr>
 <tr>
-<td>A <code>Reference</code> field <code>order</code> with <code>referenced_as="parent_ref"</code>, when the identifier of <code>Order</code> is <code>id</code></td>
-<td><code>order</code> or <code>parent_ref</code></td>
-<td><code>order_id</code></td>
-</tr>
-<tr>
 <td>The link of a child, when the identifier of <code>Order</code> is <code>order_code</code> and you change <code>items = HasMany(Item)</code> to <code>items: list[Item]</code> with no <code>via</code></td>
 <td><code>order</code> or <code>order_order_code</code></td>
 <td><code>order_id</code></td>
 </tr>
-<tr>
-<td>An attribute <code>city</code> of a value object, with <code>referenced_as="town"</code></td>
-<td><code>town</code></td>
-<td><code>destination__city</code></td>
-</tr>
 </tbody>
 </table>
-<p>A plain field keeps its name. When two fields of a parent reach one child class
-through separate links, a query names each link by its own name, such as
-<code>lead_id</code> and <code>backup_id</code>. <code>raw()</code> queries still name the stored columns.</p>
+<p><a href="#query-and-index-names">Query and index names</a> lists the names of a field that set
+<code>referenced_as</code>. A query still names every other plain field by its field name. When
+two fields of a parent reach one child class through separate links, a query names
+each link by its own name, such as <code>lead_id</code> and <code>backup_id</code>. <code>raw()</code> queries still
+name the stored columns.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Before</span>
 <span class="n">shipments</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">destination_city__startswith</span><span class="o">=</span><span class="s2">"Pu"</span><span class="p">)</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="s2">"-destination_city"</span><span class="p">)</span>
@@ -13924,8 +14108,7 @@ through separate links, a query names each link by its own name, such as
   a database model, raises <code>IncorrectUsageError</code>. A leading <code>-</code> in a sort key means
   descending order.</li>
 <li><strong>A <code>Record</code> from <code>only()</code></strong> holds each value under its domain name, on every
-  adapter. In 0.18, a field with <code>referenced_as="ref"</code> came back as <code>ref</code>. Read
-  it by the field name.</li>
+  adapter.</li>
 <li><strong>Elasticsearch fields with another stored name</strong> get one correction.
   <code>delete_all()</code> on the field deletes the matching documents. In 0.18, it matched
   nothing.</li>
@@ -13936,7 +14119,7 @@ through separate links, a query names each link by its own name, such as
 needs no change. When another attribute has the default stored name
 <code>destination_city</code>, the index name keeps both underscores, as in
 <code>ix_shipment_destination__city</code>.</p>
-<p>These declarations change the default name of the index:</p>
+<p>This declaration changes the default name of the index:</p>
 <table>
 <thead>
 <tr>
@@ -13948,33 +14131,15 @@ needs no change. When another attribute has the default stored name
 </thead>
 <tbody>
 <tr>
-<td><code>Index("ref")</code>, for a field <code>reference</code> with <code>referenced_as="ref"</code></td>
-<td><code>Index("reference")</code></td>
-<td><code>ix_shipment_ref</code></td>
-<td><code>ix_shipment_reference</code></td>
-</tr>
-<tr>
 <td><code>Index("order")</code>, for a <code>Reference</code> field, when the identifier of <code>Order</code> is <code>id</code></td>
 <td><code>Index("order_id")</code></td>
 <td><code>ix_shipment_order</code></td>
 <td><code>ix_shipment_order_id</code></td>
 </tr>
-<tr>
-<td><code>Index("parent_ref")</code>, for a <code>Reference</code> field <code>order</code> with <code>referenced_as="parent_ref"</code>, when the identifier of <code>Order</code> is <code>id</code></td>
-<td><code>Index("order_id")</code></td>
-<td><code>ix_shipment_parent_ref</code></td>
-<td><code>ix_shipment_order_id</code></td>
-</tr>
-<tr>
-<td><code>Index("town")</code>, for the attribute <code>city</code> with <code>referenced_as="town"</code></td>
-<td><code>Index("destination__city")</code></td>
-<td><code>ix_shipment_town</code></td>
-<td><code>ix_shipment_destination_city</code></td>
-</tr>
 </tbody>
 </table>
 <p>To keep the existing index, pass its name, as in
-<code>Index("reference", name="ix_shipment_ref")</code>.</p>
+<code>Index("order_id", name="ix_shipment_order")</code>.</p>
 <p><code>protean upgrade --check</code> reads the literal keys of <code>filter</code>, <code>exclude</code>, <code>Q</code>, <code>find_by</code>,
 <code>order_by</code> and <code>only</code> calls. It reports a flattened name such as <code>destination_city</code> as
 <code>STORED_NAME_QUERY_KEY</code>. It gives the same code to the <code>referenced_as</code> name of a field,
@@ -13988,7 +14153,7 @@ queries and indexes in the code for each of these names, then run the tests:</p>
 <ul>
 <li>each value object field name followed by one underscore, such as
   <code>destination_</code>;</li>
-<li>each <code>referenced_as</code> name;</li>
+<li>each stored name that a <code>referenced_as</code> set;</li>
 <li>each <code>Reference</code> field name used as a query name, such as <code>filter(order=...)</code>.</li>
 </ul>
 <hr />

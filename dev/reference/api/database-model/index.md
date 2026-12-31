@@ -74,7 +74,7 @@ stored_names() -> dict[str, str]
 
 Return the stored name of each attribute the model stores, keyed by domain name.
 
-A field is keyed by its name, and a value object's attribute by `<field>__<attribute>`. A `Reference` that holds one link keys it by `<field>_<linked attribute>`, such as `order_id`, even when `referenced_as`, or `via` on the parent's field, names it otherwise. The link of a parent's annotated field with no `via` is keyed `<parent>_id`, whatever the parent's identifier is called. A `Reference` that holds more than one link keys each by the link's own name. A `via` link that the child declares as a field is keyed by that field's name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the field's `referenced_as`, else the attribute name. The method opens no connection.
+A field is keyed by its name, and a value object's attribute by `<field>__<attribute>`. A `Reference` that holds one link keys it by `<field>_<linked attribute>`, such as `order_id`, even when `via` on the parent's field names it otherwise. The link of a parent's annotated field with no `via` is keyed `<parent>_id`, whatever the parent's identifier is called. A `Reference` that holds more than one link keys each by the link's own name. A `via` link that the child declares as a field is keyed by that field's name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the attribute name. The method opens no connection.
 
 | RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                  |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -91,15 +91,14 @@ def stored_names(cls) -> dict[str, str]:
     A field is keyed by its name, and a value object's attribute by
     ``<field>__<attribute>``. A ``Reference`` that holds one link keys it by
     ``<field>_<linked attribute>``, such as ``order_id``, even when
-    ``referenced_as``, or ``via`` on the parent's field, names it
-    otherwise. The link of a parent's annotated field with no ``via`` is
-    keyed ``<parent>_id``, whatever the parent's identifier is called. A
-    ``Reference`` that holds more than one link keys each by the link's own
-    name. A ``via`` link that the child declares as a field is keyed by
-    that field's name. ``_version`` has no entry.
+    ``via`` on the parent's field names it otherwise. The link of a parent's
+    annotated field with no ``via`` is keyed ``<parent>_id``, whatever the
+    parent's identifier is called. A ``Reference`` that holds more than one
+    link keys each by the link's own name. A ``via`` link that the child
+    declares as a field is keyed by that field's name. ``_version`` has no
+    entry.
     Each value is the rename the model declares in its adapter's form,
-    else the field's ``referenced_as``, else the attribute name. The
-    method opens no connection.
+    else the attribute name. The method opens no connection.
 
     Raises:
         IncorrectUsageError: ``part_of``, or the value object of one of

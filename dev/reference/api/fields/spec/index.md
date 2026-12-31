@@ -19,7 +19,6 @@ Declaring `required=True` together with a default emits a warning: the field kee
 | `unique`          | Whether the value must be unique in the repository. **TYPE:** `bool` **DEFAULT:** `False`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `choices`         | An Enum class, or a list or tuple, of the allowed values. Each value must be of exactly python_type, except on a status field. The class that holds the field checks it when it is created. **TYPE:** \`type[Enum]                                                                                                                                                                                                                                                                                                                                                                            |
 | `description`     | A description of the field. **TYPE:** `str` **DEFAULT:** `''`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `referenced_as`   | The name of the attribute in the data store. **TYPE:** \`str                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `max_length`      | The most characters a string allows, the most items a list or set holds, or the most keys a dict holds. **TYPE:** \`int                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `min_length`      | The fewest characters a string allows, the fewest items a list or set holds, or the fewest keys a dict holds. **TYPE:** \`int                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `max_value`       | The highest value allowed. **TYPE:** \`float                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -47,6 +46,7 @@ Declaring `required=True` together with a default emits a warning: the field kee
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ValidationError`     | auto_now or auto_now_add is set on a field that is not a date or datetime, both are set, auto_now is set with frozen, or the field is also required. min_value, max_value, greater_than or less_than is NaN or infinite, a decimal.Decimal or numeric string too large for a float where the IR writes it as one, or an integer with more digits than Python writes as text. |
 | `IncorrectUsageError` | Both default and default_factory are passed, or default_factory is not callable.                                                                                                                                                                                                                                                                                             |
+| `TypeError`           | A removed or unknown keyword is passed.                                                                                                                                                                                                                                                                                                                                      |
 
 Source code in `src/protean/fields/spec.py`
 
@@ -63,7 +63,6 @@ def __init__(
     unique: bool = False,
     choices: type[Enum] | list[Any] | tuple[Any, ...] | None = None,
     description: str = "",
-    referenced_as: str | None = None,
     max_length: int | None = None,
     min_length: int | None = None,
     max_value: float | decimal.Decimal | None = None,
@@ -86,7 +85,9 @@ def __init__(
     frozen: bool = False,
     time_role: TimeRole | None = None,
     conversion: Conversion | None = None,
+    **unknown: Any,
 ) -> None:
+    refuse_unknown_options("FieldSpec", unknown)
     self.python_type = python_type
     self.conversion = conversion
     self.field_kind = field_kind
@@ -102,7 +103,6 @@ def __init__(
         choices = tuple(choices)
     self.choices = _utc_datetime_choices(python_type, choices)
     self.description = description
-    self.referenced_as = referenced_as
     self.max_length = max_length
     self.min_length = min_length
     self.max_value = max_value

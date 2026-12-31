@@ -6,12 +6,11 @@ Bases: `Field`
 
 A field that embeds a value object in an entity.
 
-The entity holds the value object itself. The database stores each field of the value object in its own column, named `<field>_<value object field>` unless the value object field sets `referenced_as`.
+The entity holds the value object itself. The database stores each field of the value object in its own column, named `<field>_<value object field>` unless the database model renames it.
 
 | PARAMETER          | DESCRIPTION                                                                                      |
 | ------------------ | ------------------------------------------------------------------------------------------------ |
 | `value_object_cls` | The value object class, or its name as a string for the domain to resolve later. **TYPE:** \`str |
-| `*args`            | Options passed on to Field. **TYPE:** `Any` **DEFAULT:** `()`                                    |
 | `**kwargs`         | Options passed on to Field. **TYPE:** `Any` **DEFAULT:** `{}`                                    |
 
 | RAISES                | DESCRIPTION                                   |
@@ -24,10 +23,9 @@ Source code in `src/protean/fields/embedded.py`
 def __init__(
     self,
     value_object_cls: "str | type",
-    *args: Any,
     **kwargs: Any,
 ) -> None:
-    super().__init__(*args, **kwargs)
+    super().__init__(**kwargs)
 
     self._value_object_cls: type[BaseValueObject] | str = (
         value_object_cls
