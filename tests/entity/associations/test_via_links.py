@@ -16,14 +16,16 @@ from protean import (
     UnitOfWork,
     invariant,
 )
+from protean.adapters.database.memory import MemorySession
 from protean.core.aggregate import apply, atomic_change
 from protean.exceptions import (
     IncorrectUsageError,
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import DateTime, HasMany, HasOne, auto, field, timestamp
+from protean.fields import DateTime, HasMany, HasOne, Reference, auto, field, timestamp
 from protean.infra.dao import DAO
+from protean.port.database import DatabaseCapabilities
 from protean.utils.reflection import attributes
 
 REFUSED = "refused-writer"
@@ -2314,17 +2316,52 @@ class Festival(Aggregate):
     headliner = HasOne("Act", via="headlines")
     acts = HasMany("Act")
     encores = HasMany("Act", via="encore_for")
+    extras = HasMany("Act", via="extra_for")
+    closer = HasOne("Act", via="closes")
 
 
 class Act(Entity, part_of=Festival):
     name: str | None = None
     headlines: str | None = None
     encore_for: str | None = None
+    extra_for: str | None = None
+    closes: str | None = None
     members = HasMany("Member")
 
 
 class Member(Entity, part_of=Act):
     name: str | None = None
+
+
+class Marina(Aggregate):
+    vessels = HasMany("Vessel")
+    yachts = HasMany("Yacht", via="yacht_marina")
+
+
+class Vessel(Entity, part_of=Marina):
+    marina_id: str | None = None
+    name: str | None = None
+
+
+class Yacht(Vessel, part_of=Marina):
+    yacht_marina: str | None = None
+
+
+class Recipe(Aggregate):
+    steps = HasMany("Step")
+    first_step = HasOne("Step", via="first_of")
+
+
+class Step(Entity, part_of=Recipe):
+    name: str | None = None
+    first_of: str | None = None
+    variant = Reference("Variant")
+    alternative = HasOne("Variant")
+
+
+class Variant(Entity, part_of=Step):
+    name: str | None = None
+    first = HasOne("Step")
 
 
 def _by_append(parent, name, child):
@@ -2379,7 +2416,21 @@ BOTH_ORDERS = pytest.mark.parametrize(
 
 
 class TestSaveOfAChildInTwoFields:
-    """A child that two fields of its parent hold has one row, written once (#3170)."""
+    """A child object that two fields of its parent hold has one row, written once (#3170)."""
+
+    def _register_festival(self, test_domain):
+        for element in (Festival, Act, Member):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    def _festival_with_an_act_in_two_lists(self, test_domain):
+        """Return a stored festival whose lists ``acts`` and ``encores`` each hold their own object of one act."""
+        self._register_festival(test_domain)
+        act = Act(name="act")
+        festival = _stored(test_domain, Festival(acts=[act], encores=[act]))
+        assert festival.acts[0] is not festival.encores[0]
+        assert festival.acts[0].id == festival.encores[0].id
+        return festival
 
     def _assert_in_both(self, test_domain, loaded):
         for name in ("posts_default", "posts_custom"):
@@ -2452,9 +2503,7 @@ class TestSaveOfAChildInTwoFields:
     def test_every_pair_of_fields_writes_the_child_and_its_own_child_once(
         self, test_domain, writes, first, second, stored
     ):
-        for element in (Festival, Act, Member):
-            test_domain.register(element)
-        test_domain.init(traverse=False)
+        self._register_festival(test_domain)
         festival = Festival(name="f")
         _put(festival, first, Act(name="act", members=[Member(name="member")]))
         if stored:
@@ -2517,7 +2566,7 @@ class TestSaveOfAChildInTwoFields:
         assert _titles(_rows(test_domain, BlogPost)) == ["p"]
 
     @pytest.mark.parametrize("stored", [False, True], ids=["new", "stored"])
-    def test_a_retry_after_a_failed_save_writes_the_child_once(
+    def test_a_retry_after_a_failed_save_stores_one_row_and_both_links(
         self, test_domain, monkeypatch, stored
     ):
         author = Author(name="a", posts_default=[BlogPost(title="p")])
@@ -2542,3 +2591,203 @@ class TestSaveOfAChildInTwoFields:
         assert _titles(loaded.posts_default) == ["p"]
         assert sorted(_titles(loaded.posts_custom)) == ["last", "p"]
         assert len(_rows(test_domain, BlogPost)) == 2
+
+    @pytest.mark.parametrize(
+        ("added", "edited"), [("acts", "encores"), ("encores", "acts")]
+    )
+    def test_an_add_of_one_object_keeps_the_edit_of_the_other_object(
+        self, test_domain, added, edited
+    ):
+        festival = self._festival_with_an_act_in_two_lists(test_domain)
+
+        festival.extras.append(getattr(festival, added)[0])
+        getattr(festival, edited)[0].name = "edited"
+        loaded = _stored(test_domain, festival)
+
+        for name in ("acts", "encores", "extras"):
+            assert [act.name for act in getattr(loaded, name)] == ["edited"]
+        assert len(_rows(test_domain, Act)) == 1
+
+    def test_an_add_of_one_object_keeps_the_removal_of_the_other_object(
+        self, test_domain
+    ):
+        festival = self._festival_with_an_act_in_two_lists(test_domain)
+
+        festival.extras.append(festival.encores[0])
+        festival.acts.remove(festival.acts[0])
+        loaded = _stored(test_domain, festival)
+
+        assert loaded.acts == []
+        assert [act.name for act in loaded.encores] == ["act"]
+        assert [act.name for act in loaded.extras] == ["act"]
+
+    @pytest.mark.parametrize(
+        ("name", "other"), [("acts", "encores"), ("encores", "acts")]
+    )
+    def test_a_child_removed_and_saved_can_be_added_to_the_same_field_again(
+        self, test_domain, name, other
+    ):
+        festival = self._festival_with_an_act_in_two_lists(test_domain)
+        act = getattr(festival, name)[0]
+        getattr(festival, name).remove(act)
+        test_domain.repository_for(Festival).add(festival)
+
+        getattr(festival, name).append(act)
+        loaded = _stored(test_domain, festival)
+
+        assert [act.name for act in getattr(loaded, name)] == ["act"]
+        assert [act.name for act in getattr(loaded, other)] == ["act"]
+        assert len(_rows(test_domain, Act)) == 1
+
+    @pytest.mark.parametrize("stored", [False, True], ids=["new", "stored"])
+    def test_a_child_that_replaces_a_has_one_child_is_written_once(
+        self, test_domain, writes, stored
+    ):
+        self._register_festival(test_domain)
+        festival = Festival(closer=Act(name="old"))
+        if stored:
+            festival.encores.append(Act(name="act"))
+        festival = _stored(test_domain, festival)
+        writes.clear()
+
+        act = festival.encores[0] if stored else Act(name="act")
+        festival.acts.append(act)
+        festival.closer = act
+        loaded = _stored(test_domain, festival)
+
+        assert [act.name for act in loaded.acts] == ["act"]
+        assert loaded.closer.name == "act"
+        assert [act.name for act in _rows(test_domain, Act)] == ["act"]
+        assert writes == {"act": 1}
+
+    def test_a_child_moved_from_one_list_to_two_is_written_once(
+        self, test_domain, writes
+    ):
+        self._register_festival(test_domain)
+        festival = _stored(test_domain, Festival(acts=[Act(name="act")]))
+        writes.clear()
+
+        act = festival.acts[0]
+        festival.acts.remove(act)
+        festival.encores.append(act)
+        festival.extras.append(act)
+        loaded = _stored(test_domain, festival)
+
+        assert loaded.acts == []
+        assert [act.name for act in loaded.encores] == ["act"]
+        assert [act.name for act in loaded.extras] == ["act"]
+        assert writes == {"act": 1}
+
+    @pytest.mark.parametrize("stored", [False, True], ids=["new", "stored"])
+    def test_a_child_in_two_fields_of_a_nested_entity_is_written_once(
+        self, test_domain, writes, stored
+    ):
+        for element in (Machine, Part, Bolt):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+        machine = Machine(parts=[Part(name="part", a=[Bolt(title="bolt")])])
+        if stored:
+            machine = _stored(test_domain, machine)
+            writes.clear()
+
+        machine.parts[0].b.append(machine.parts[0].a[0])
+        loaded = _stored(test_domain, machine)
+
+        assert _titles(loaded.parts[0].a) == _titles(loaded.parts[0].b) == ["bolt"]
+        assert writes["bolt"] == 1
+        assert len(_rows(test_domain, Bolt)) == 1
+
+    def test_a_child_that_another_entity_still_holds_is_refused(self, test_domain):
+        self._register_festival(test_domain)
+        first = Act(name="first", members=[Member(name="member")])
+        festival = Festival(acts=[first, Act(name="second")])
+        festival = _stored(test_domain, festival)
+        acts = {act.name: act for act in festival.acts}
+
+        acts["second"].members.append(acts["first"].members[0])
+
+        with pytest.raises(ValidationError, match="is already present"):
+            test_domain.repository_for(Festival).add(festival)
+
+    def test_a_child_in_fields_of_two_classes_is_stored_in_each_table(
+        self, test_domain
+    ):
+        for element in (Marina, Vessel, Yacht):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+        yacht = Yacht(name="yacht")
+
+        loaded = _stored(test_domain, Marina(vessels=[yacht], yachts=[yacht]))
+
+        assert [vessel.name for vessel in loaded.vessels] == ["yacht"]
+        assert [yacht.name for yacht in loaded.yachts] == ["yacht"]
+
+    def test_a_has_one_child_that_a_failed_save_stored_can_be_added_to_a_list(
+        self, test_domain, monkeypatch
+    ):
+        """The provider keeps the rows it wrote before the failure."""
+        self._register_festival(test_domain)
+        closer = Act(name="act", members=[Member(name="last")])
+        festival = Festival(closer=closer)
+        provider_cls = type(test_domain.databases["default"])
+        persist_child = Repository._persist_child
+
+        def fail_on_member(repo, child_cls, item):
+            if item.name == "last":
+                raise RuntimeError("save failed")
+            persist_child(repo, child_cls, item)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                provider_cls, "capabilities", DatabaseCapabilities.BASIC_STORAGE
+            )
+            patch.setattr(MemorySession, "rollback", MemorySession.commit)
+            patch.setattr(Repository, "_persist_child", fail_on_member)
+            with pytest.raises(RuntimeError, match="save failed"):
+                test_domain.repository_for(Festival).add(festival)
+        assert [act.name for act in _rows(test_domain, Act)] == ["act"]
+
+        festival.acts.append(festival.closer)
+        loaded = _stored(test_domain, festival)
+
+        assert loaded.closer.name == "act"
+        assert [act.name for act in loaded.acts] == ["act"]
+        assert len(_rows(test_domain, Act)) == 1
+
+    def test_a_has_one_child_assigned_again_with_the_add_is_written_once(
+        self, test_domain, writes
+    ):
+        self._register_festival(test_domain)
+        festival = _stored(test_domain, Festival(closer=Act(name="act")))
+        writes.clear()
+
+        act = festival.closer
+        festival.acts.append(act)
+        act.name = "edited"
+        festival.closer = act
+        assert festival._temp_cache["closer"].change == "UPDATED"
+        loaded = _stored(test_domain, festival)
+
+        assert [act.name for act in loaded.acts] == ["edited"]
+        assert loaded.closer.name == "edited"
+        assert writes == {"edited": 1}
+
+    def test_a_child_from_inside_the_has_one_child_it_replaces_is_written_once(
+        self, test_domain, writes
+    ):
+        for element in (Recipe, Step, Variant):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+        variant = Variant(name="variant", first=Step(name="inner"))
+        recipe = Recipe(first_step=Step(name="outer", alternative=variant))
+        recipe = _stored(test_domain, recipe)
+        writes.clear()
+
+        inner = recipe.first_step.alternative.first
+        recipe.steps.append(inner)
+        recipe.first_step = inner
+        loaded = _stored(test_domain, recipe)
+
+        assert [step.name for step in loaded.steps] == ["inner"]
+        assert loaded.first_step.name == "inner"
+        assert writes == {"inner": 1}
