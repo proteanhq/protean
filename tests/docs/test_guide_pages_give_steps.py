@@ -17,6 +17,13 @@ pytestmark = pytest.mark.no_test_domain
 
 # Each guide page, with the concept page its opener links.
 PAGES = {
+    "guides/domain-behavior/aggregate-mutation.md": "concepts/building-blocks/aggregates.md",
+    "guides/domain-behavior/domain-services.md": "concepts/building-blocks/domain-services.md",
+    "guides/domain-behavior/invariants.md": "concepts/foundations/invariants.md",
+    "guides/domain-behavior/message-enrichment.md": "concepts/building-blocks/events.md",
+    "guides/domain-behavior/raising-events.md": "concepts/building-blocks/events.md",
+    "guides/domain-behavior/status-transitions.md": "concepts/building-blocks/aggregates.md",
+    "guides/domain-behavior/validations.md": "concepts/philosophy/always-valid.md",
     "guides/domain-definition/aggregates.md": "concepts/building-blocks/aggregates.md",
     "guides/domain-definition/entities.md": "concepts/building-blocks/entities.md",
     "guides/domain-definition/events.md": "concepts/building-blocks/events.md",
