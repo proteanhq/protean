@@ -3041,8 +3041,9 @@ class Domain:
             ValidationError: If the identifier field holds a ``UUID`` and
                 ``identifier`` is not a UUID, or if it is the added ``id`` on an
                 ``integer`` domain and ``identifier`` is neither an ``int`` nor
-                digit text. Also if the rebuilt aggregate fails a field check or
-                a ``post`` invariant.
+                digit text. An ``identifier`` of ``None`` does not raise it. Also
+                if the rebuilt aggregate fails a field check or a ``post``
+                invariant.
         """
         if (
             fqn(aggregate_cls)

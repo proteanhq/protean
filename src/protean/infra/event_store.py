@@ -757,8 +757,9 @@ class EventStore:
             ValidationError: If the identifier field holds a ``UUID`` and
                 ``identifier`` is not a UUID, or if it is the added ``id`` on an
                 ``integer`` domain and ``identifier`` is neither an ``int`` nor
-                digit text. Also if the rebuilt aggregate fails a field check or
-                a ``post`` invariant. The load then writes no snapshot.
+                digit text. An ``identifier`` of ``None`` does not raise it. Also
+                if the rebuilt aggregate fails a field check or a ``post``
+                invariant. The load then writes no snapshot.
         """
         # The stream name carries the identity's canonical text, so upper-case
         # UUID text finds the same stream.
@@ -982,8 +983,9 @@ class EventStore:
             ValidationError: If the identifier field holds a ``UUID`` and
                 ``identifier`` is not a UUID, or if it is the added ``id`` on an
                 ``integer`` domain and ``identifier`` is neither an ``int`` nor
-                digit text. Also if the rebuilt aggregate fails a field check or
-                a ``post`` invariant. No snapshot is then written.
+                digit text. An ``identifier`` of ``None`` does not raise it. Also
+                if the rebuilt aggregate fails a field check or a ``post``
+                invariant. No snapshot is then written.
         """
         self._require_adapter()
         if not part_of.meta_.is_event_sourced:

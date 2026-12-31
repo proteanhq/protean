@@ -408,7 +408,7 @@ class BaseRepository(Element, OptionsMixin):
             ValidationError: When the identifier field holds a ``UUID`` and
                 ``identifier`` is not a UUID, or when it is the added ``id`` on
                 an ``integer`` domain and ``identifier`` is neither an ``int``
-                nor digit text.
+                nor digit text. ``None`` does not raise it.
         """
         if has_domain_context():
             g._access_log_repo_loads = getattr(g, "_access_log_repo_loads", 0) + 1

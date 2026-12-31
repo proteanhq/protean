@@ -94,7 +94,7 @@ class ReadView(Generic[_ProjectionT]):
             ValidationError: The identifier field holds a ``UUID`` and
                 ``identifier`` is not a UUID, or it is the added ``id`` on an
                 ``integer`` domain and ``identifier`` is neither an ``int`` nor
-                digit text.
+                digit text. ``None`` does not raise it.
         """
         if self._is_cache_backed:
             cache = self._cache()

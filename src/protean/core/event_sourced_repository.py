@@ -186,7 +186,7 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
             ValidationError: When the identifier field holds a ``UUID`` and
                 ``identifier`` is not a UUID, or when it is the added ``id`` on
                 an ``integer`` domain and ``identifier`` is neither an ``int``
-                nor digit text.
+                nor digit text. ``None`` does not raise it.
             TransactionError: When the active Unit of Work started in another
                 domain.
         """
