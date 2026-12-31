@@ -667,6 +667,24 @@ In [3]: order.status = "SHIPPED"
 ValidationError: {'status': ["Invalid status transition from 'PLACED' to 'SHIPPED'. Allowed transitions: CONFIRMED, CANCELLED"]}
 ```
 
+A refused move raises `ValidationError` with one of three messages, unless
+[`error_messages`](./arguments.md#error_messages) replaces the text:
+
+| Move | Message |
+|---|---|
+| To a state outside the target list | `Invalid status transition from 'PLACED' to 'SHIPPED'. Allowed transitions: CONFIRMED, CANCELLED` |
+| Out of a terminal state | `Invalid status transition from 'DELIVERED'. 'DELIVERED' is a terminal state with no allowed transitions` |
+| To the current state, when the state has targets and is not one of them | `Re-entry into 'DRAFT' is not allowed. If this operation should be idempotent, add 'DRAFT' to its own target list in transitions` |
+
+Three paths differ from a single assignment:
+
+- **First value.** A move from `None` is always allowed.
+- **`atomic_change` block.** Protean checks one move for each status field when the
+  block ends. See
+  [Transitions in an `atomic_change` block](#transitions-in-atomic-change).
+- **Replay of stored events.** Protean checks no move. After the last event it checks
+  the aggregate's fields and `post` invariants once.
+
 ### Transitions in an `atomic_change` block {#transitions-in-atomic-change}
 
 An `atomic_change` block checks the move from the state at entry to the state at
@@ -675,6 +693,9 @@ exit, and leaves the states between them unchecked. The check covers the fields 
 removed inside the block. For a child added inside the block, the check starts from
 its state when it was added. An illegal move raises `ValidationError` and restores the
 aggregate and its children to their state at entry.
+
+A field with the same value at both ends passes. An `@apply` method that `raise_()`
+calls runs in such a block.
 
 ### Programmatic checking
 
@@ -712,8 +733,7 @@ are built. A repository load, and a process manager rebuilt from its
 transition events, restore the stored state without the check.
 
 Refer to the [Status Transitions](../../guides/domain-behavior/status-transitions.md)
-guide for detailed usage patterns including `atomic_change` and event-sourced
-aggregates.
+guide for the steps to declare a map and change a status.
 
 ## JSON forms
 

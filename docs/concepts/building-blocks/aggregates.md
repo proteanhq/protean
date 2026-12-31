@@ -97,6 +97,27 @@ explains why a live command and a replay run the same methods.
 [Mutating Aggregates](../../guides/domain-behavior/aggregate-mutation.md) shows the
 code.
 
+### Aggregates move through a lifecycle. { data-toc-label="Lifecycle" }
+
+Many aggregates are state machines. An order goes from draft to placed, confirmed,
+shipped and delivered. The rules on which state can follow which are business rules,
+so the aggregate holds them as a map on its status field. Protean then refuses a
+move that the map does not list.
+
+Setting a state that is already set is a case of its own, and you decide it for each
+state:
+
+- **An error.** Approving a review twice points to a mistake in the caller. Protean
+  refuses the second move by default.
+- **A repeat that changes nothing.** Two requests can cancel the same order at the
+  same time, and both can succeed. The map lists the state among its own targets.
+- **A final state.** The map has no entry for the state, so every move out of it is
+  refused, a move to itself included.
+
+[Status Transitions](../../guides/domain-behavior/status-transitions.md) shows the
+code. [Model Aggregate Lifecycle as a State Machine](../../patterns/aggregate-state-machines.md)
+covers the design of the states.
+
 ### Aggregates declare their own indexes. { data-toc-label="Indexes" }
 
 An aggregate knows how it will be queried, so it declares the indexes those
