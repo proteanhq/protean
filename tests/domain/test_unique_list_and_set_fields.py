@@ -82,6 +82,19 @@ on_each_element = pytest.mark.parametrize(
 on_each_collection = pytest.mark.parametrize("collection", [list, set])
 
 
+def advice(collection, *, in_index: bool = False) -> str:
+    """Return the advice for ``Team``. A set has no fixed parts to name."""
+    parts = (
+        "When the value has a fixed number of parts, hold them in a value object "
+        "with required fields, and declare the value object field on `Team` itself "
+        f"with `unique=True`{', or name its attributes in the index' * in_index}. "
+    )
+    return (parts if collection is list else "") + (
+        "To refuse a repeated member, store one record per member with a composite "
+        'unique index, such as `Index("team_id", "user_id", unique=True)`.'
+    )
+
+
 def refusal(domain) -> str:
     with pytest.raises(IncorrectUsageError) as exc:
         domain.init(traverse=False)
@@ -97,12 +110,8 @@ class TestARefusedField:
         assert refusal(test_domain) == (
             f"{element} `Team` declares the {collection.__name__} field `members` "
             "with `unique=True`. MySQL, MariaDB and SQL Server cannot index the "
-            f"column that Protean creates for a {collection.__name__}. When the value "
-            "has a fixed number of parts, hold them in a value object with required "
-            "fields, and declare the value object field on `Team` itself with "
-            "`unique=True`. To refuse a repeated member, store one record per member "
-            "with a composite unique index, such as "
-            '`Index("team_id", "user_id", unique=True)`.'
+            f"column that Protean creates for a {collection.__name__}. "
+            f"{advice(collection)}"
         )
 
     @on_each_element
@@ -197,12 +206,7 @@ class TestARefusedIndex:
             f"Index `Index('members')` on {element} `Team` sets `unique=True` and "
             f"names `members`, a {collection.__name__} field. MySQL, MariaDB and SQL "
             "Server cannot index the column that Protean creates for a "
-            f"{collection.__name__}. When the value has a fixed number of parts, hold "
-            "them in a value object with required fields, and declare the value "
-            "object field on `Team` itself with `unique=True`, or name its attributes "
-            "in the index. To refuse a repeated member, store one record per member "
-            "with a composite unique index, such as "
-            '`Index("team_id", "user_id", unique=True)`.'
+            f"{collection.__name__}. {advice(collection, in_index=True)}"
         )
 
     @pytest.mark.parametrize(
@@ -241,6 +245,57 @@ class TestARefusedIndex:
             "names `info__tags`, which stores the value object field `Info.tags`, "
             f"a {collection.__name__} field."
         ) in refusal(test_domain)
+
+    @on_each_collection
+    @pytest.mark.parametrize("levels", [1, 2])
+    def test_a_collection_inside_a_nested_value_object(
+        self, test_domain, collection, levels
+    ):
+        class Geo(ValueObject):
+            code: str = field(max_length=5)
+            tags: collection[str]
+
+        class Berth(ValueObject):
+            geo: Geo
+
+        nested = Geo if levels == 1 else Berth
+
+        class Ship(ValueObject):
+            place: nested
+
+        class Team(Aggregate, indexes=[Index("ship__place", unique=True)]):
+            ship: Ship
+
+        for element in (Geo, Berth, Ship, Team):
+            test_domain.register(element)
+
+        kind = collection.__name__
+        assert refusal(test_domain) == (
+            "Index `Index('ship__place')` on Aggregate `Team` sets `unique=True` and "
+            "names `ship__place`, which stores the value object field `Ship.place`, a "
+            f"value object that holds the {kind} field `Geo.tags`. The column that "
+            "Protean creates for a nested value object cannot enforce uniqueness by "
+            f"the value of a {kind} inside it on any SQL database. "
+            f"{advice(collection, in_index=True)}"
+        )
+
+    @on_each_collection
+    def test_a_plain_index_on_a_nested_value_object_is_accepted(
+        self, test_domain, collection
+    ):
+        class Geo(ValueObject):
+            tags: collection[str]
+
+        class Ship(ValueObject):
+            place: Geo
+
+        class Team(Aggregate, indexes=[Index("ship__place")]):
+            ship: Ship
+
+        for element in (Geo, Ship, Team):
+            test_domain.register(element)
+
+        assert test_domain.check(traverse=False)["errors"] == []
 
 
 @pytest.fixture(params=["memory", pytest.param("sqlite", marks=pytest.mark.sqlite)])
@@ -320,21 +375,21 @@ class TestAFieldOutsideTheRule:
 
         assert test_domain.check(traverse=False)["errors"] == []
 
-    @on_each_collection
-    def test_a_unique_index_on_a_nested_value_object_with_a_collection(
-        self, test_domain, collection
-    ):
-        class Geo(ValueObject):
-            tags: collection[str]
+    def test_a_value_object_list_that_sets_no_field_options(self, test_domain):
+        class Seats(ValueObjectList):
+            def __init__(self) -> None:
+                self.content_type = str
+                self.pickled = False
+                self.identifier = self.unique = self.required = False
+                self.default = self.deprecated = self.description = None
+                self.renamed_from = self.choices = None
+                self._validators = []
+                self.error_messages = {}
 
-        class Ship(ValueObject):
-            place: Geo
+        class Team(Aggregate):
+            seats = Seats()
 
-        class Team(Aggregate, indexes=[Index("ship__place", unique=True)]):
-            ship: Ship
-
-        for element in (Geo, Ship, Team):
-            test_domain.register(element)
+        test_domain.register(Team)
 
         assert test_domain.check(traverse=False)["errors"] == []
 
@@ -385,7 +440,10 @@ class TestAnEventSourcedElement:
 
         test_domain.register(Team)
 
-        assert "declares the list field `members`" in refusal(test_domain)
+        assert refusal(test_domain) == (
+            "Aggregate `Team` declares the list field `members` with `unique=True`. "
+            "An identifier is unique without it, so remove `unique=True`."
+        )
 
     def test_a_list_identifier_is_accepted(self, test_domain):
         class Team(Aggregate, event_sourced=True):

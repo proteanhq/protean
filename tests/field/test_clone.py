@@ -1,7 +1,9 @@
 import copy
 from unittest.mock import MagicMock
 
-from protean.fields import Text
+import pytest
+
+from protean.fields import Text, ValueObjectList
 
 
 class TestFieldSpecCopy:
@@ -86,3 +88,11 @@ class TestFieldSpecCopy:
         assert cloned.default is field.default, (
             "Default callable should be identical in the copy"
         )
+
+
+@pytest.mark.parametrize("unique", [False, True])
+def test_a_clone_keeps_whether_the_author_wrote_unique(unique):
+    cloned = ValueObjectList(content_type=str, identifier=True, unique=unique)._clone()
+
+    assert cloned.unique is True
+    assert cloned._declared_unique is unique

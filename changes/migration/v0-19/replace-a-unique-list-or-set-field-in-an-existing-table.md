@@ -18,10 +18,8 @@ field's column until you migrate it.
   [the steps below](#copy-the-list-into-a-value-object) show.
 - **List or set replaced by one record per member**: Declare the new aggregate, as
   [`unique`](../../reference/fields/arguments.md#unique) shows, and remove the list
-  or set field. Run `protean db migrate`. The generated revision creates the new
-  table and drops the old column. Edit `upgrade()` to insert one row for each
-  distinct member of each stored value, after it creates the new table and before
-  it drops the old column. Give each row an `id` of its own and a `_version` of `0`.
+  or set field. Copy the stored members before the upgrade drops the old column, as
+  [the last steps below](#copy-each-member-into-a-record-of-its-own) show.
 
 A project with no `migrations/` folder runs `protean db init` first, as
 [Adopt migrations on an existing database](../compose-a-domain/schema-migrations.md#adopt-migrations-on-an-existing-database)
@@ -85,6 +83,47 @@ fields `low: int` and `high: int`.
     `sa.column("hours", sa.ARRAY(sa.Integer()))` there in place of `sa.JSON`.
 
     For an optional value object, such as `hours: Span | None`, leave out the two
-    `alter_column()` calls. Keep every other change that the generated revision
-    makes to the table.
+    `alter_column()` calls.
+
+    The block replaces only the operations on the `hours` columns and their unique
+    constraints. Keep every other operation in the generated `upgrade()`, such as a
+    change to the `id` column or to another table.
 4. Run `protean db upgrade`.
+
+### Copy each member into a record of its own
+
+These steps replace `members: list[str] = field(unique=True)` on a `Team` aggregate
+with the `Membership` aggregate that
+[`unique`](../../reference/fields/arguments.md#unique) shows.
+
+1. Run `protean db migrate -m "one record per member"`. The generated revision
+   creates the `membership` table and then drops the `members` column, which loses
+   the stored values.
+2. Edit `upgrade()` in the revision. After the `membership` table is created and
+   before the `members` column is dropped, insert one row for each distinct member:
+
+    ```python
+    # fragment
+    from uuid import uuid4
+
+    team = sa.table("team", sa.column("id"), sa.column("members", sa.JSON))
+    membership = sa.table(
+        "membership",
+        sa.column("id"),
+        sa.column("team_id"),
+        sa.column("user_id"),
+        sa.column("_version"),
+    )
+    connection = op.get_bind()
+    for row in connection.execute(sa.select(team.c.id, team.c.members)).all():
+        for member in set(row.members or []):
+            connection.execute(
+                membership.insert().values(
+                    id=str(uuid4()), team_id=row.id, user_id=member, _version=0
+                )
+            )
+    ```
+
+    On PostgreSQL, write `sa.column("members", sa.ARRAY(sa.String()))` in place of
+    `sa.JSON`.
+3. Run `protean db upgrade`.

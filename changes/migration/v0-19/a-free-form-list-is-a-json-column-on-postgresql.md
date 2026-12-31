@@ -78,8 +78,8 @@ PostgreSQL rebuilds each index on the column during `ALTER COLUMN TYPE`, and
 the one that `unique=True` created in 0.18, before you convert it.
 
 When a filter uses `any`, `overlap` or `contains` on the field, or the field
-needs an `Index`, declare the item type the list holds, such as `list[str]`. The field then keeps its `ARRAY` column on PostgreSQL, and
-needs no conversion.
+needs an `Index`, declare the item type the list holds, such as `list[str]`. The
+field then keeps its `ARRAY` column on PostgreSQL, and needs no conversion.
 
 On SQLite, MySQL and MariaDB, set the column to SQL `NULL` in each row that
 holds the JSON value `null`, so that `isnull=True` finds the row.

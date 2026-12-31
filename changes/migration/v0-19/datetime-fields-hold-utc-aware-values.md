@@ -98,6 +98,11 @@ To rewrite the text of a `slots` list, assign the field a copy of its value and
 save each row. The script skips a row that holds the JSON value `null`, which
 loads as `None`.
 
+When the field was unique in 0.18, drop its constraint first, as
+[Replace a unique list or set field in an existing table](#replace-a-unique-list-or-set-field-in-an-existing-table)
+shows. With the constraint in place, the save fails for the second of two rows that
+hold the same instants.
+
 ```python
 # fragment
 with domain.domain_context():

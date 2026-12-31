@@ -113,6 +113,10 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
 
     empty_values: tuple[Any, ...] = EMPTY_VALUES
 
+    # Whether the author wrote ``unique=True``, which an identifier implies. A
+    # subclass that skips ``Field.__init__`` keeps this default.
+    _declared_unique: bool = False
+
     def __init__(
         self,
         *,
@@ -135,7 +139,6 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
         self.default = default
         self.deprecated = _normalize_deprecated(deprecated)
         self.renamed_from = normalize_field_renamed_from(renamed_from)
-        # Whether the author wrote ``unique=True``, which an identifier implies.
         self._declared_unique = unique
         self.unique = True if self.identifier else unique
         self.required = True if self.identifier else required

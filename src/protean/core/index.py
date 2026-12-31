@@ -24,7 +24,6 @@ from protean.fields.resolved import (
     ResolvedField,
     accepts_none,
     generated_uuid_text_length,
-    is_dict_field,
     is_mixin_field,
     is_unbounded_annotated_str,
     stored_type_members,
@@ -423,8 +422,8 @@ def refuse_unique_collections(element_cls: type, *, event_sourced: bool) -> None
     Raises:
         IncorrectUsageError: A field that can hold a dict, a list or a set sets
             ``unique=True``, or an :class:`Index` with ``unique=True`` names in
-            ``fields`` one, or a nested value object that holds a dict. The
-            message names the element and the field.
+            ``fields`` one, or a nested value object that holds one. The message
+            names the element and the field.
     """
     for name, field_obj in declared_fields(element_cls).items():
         kind = _collection_kind(field_obj)
@@ -432,9 +431,16 @@ def refuse_unique_collections(element_cls: type, *, event_sourced: bool) -> None
             continue
         if event_sourced and not field_obj.identifier:
             continue
+        # An event-sourced aggregate takes no unique value object and no unique
+        # index, so neither replacement fits there.
+        advice = (
+            "An identifier is unique without it, so remove `unique=True`."
+            if event_sourced
+            else _unique_field_advice(element_cls, kind)
+        )
         raise IncorrectUsageError(
             f"{_element_label(element_cls)} declares the {kind} field `{name}` "
-            f"with `unique=True`. {_unique_collection_advice(element_cls, kind)}"
+            f"with `unique=True`. {advice}"
         )
     if not event_sourced:
         _refuse_unique_collection_indexes(element_cls)
@@ -453,16 +459,19 @@ def _refuse_unique_collection_indexes(element_cls: type) -> None:
                 field_obj, _, shown = _index_key(element_cls, name, names)
             except KeyError:
                 continue
-            kind = _collection_kind(field_obj)
-            held = f"a {kind} field" if kind else _nested_dict(field_obj)
+            own_kind = _collection_kind(field_obj)
+            held = (
+                (own_kind, f"a {own_kind} field")
+                if own_kind
+                else _nested_collection(field_obj)
+            )
             if held is None:
                 continue
-            advice = _unique_collection_advice(
-                element_cls, kind or "dict", names_index=True
-            )
+            kind, text = held
+            advice = _unique_index_advice(element_cls, kind, nested=own_kind is None)
             raise IncorrectUsageError(
                 f"Index {_index_label(index)} on {_element_label(element_cls)} sets "
-                f"`unique=True` and names {shown}, {held}. {advice}"
+                f"`unique=True` and names {shown}, {text}. {advice}"
             )
 
 
@@ -490,47 +499,88 @@ def _collection_kind(field_obj: Any) -> str | None:
     return None
 
 
-def _nested_dict(field_obj: Any, seen: frozenset[type] = frozenset()) -> str | None:
-    """Return text for the dict that the value object of ``field_obj`` holds, or ``None``.
+def _nested_collection(
+    field_obj: Any, seen: frozenset[type] = frozenset()
+) -> tuple[str, str] | None:
+    """Return the kind of a collection that the value object of ``field_obj`` holds, and text for it.
 
-    A value object nested in another one is stored in one JSON column, so a
-    dict field of any value object on the way down counts. A list or a set
-    does not, whatever its items. ``seen`` holds the value object classes
-    already entered, because a value object can embed itself.
+    A value object nested in another one is stored in one column, so a dict, list
+    or set field of any value object on the way down counts. ``seen`` holds the
+    value object classes already entered, because a value object can embed itself.
     """
     nested_cls = embedded_value_object_cls(field_obj)
     if nested_cls is None or nested_cls in seen:
         return None
     for name, inner_obj in declared_fields(nested_cls).items():
-        if is_dict_field(inner_obj):
-            return f"a value object that holds the dict field `{nested_cls.__name__}.{name}`"
-        held = _nested_dict(inner_obj, seen | {nested_cls})
+        kind = _collection_kind(inner_obj)
+        if kind is not None:
+            return kind, (
+                f"a value object that holds the {kind} field "
+                f"`{nested_cls.__name__}.{name}`"
+            )
+        held = _nested_collection(inner_obj, seen | {nested_cls})
         if held is not None:
             return held
     return None
 
 
-def _unique_collection_advice(
-    element_cls: type, kind: str, *, names_index: bool = False
-) -> str:
+def _unique_field_advice(element_cls: type, kind: str) -> str:
     """Return why a ``kind`` field cannot be unique on ``element_cls``, and what to declare instead."""
     # A value object takes no unique field, so the advice names the element.
-    value_object = (
+    return _unique_collection_advice(
+        kind,
+        _column_reason(kind),
         f"in a value object with required fields, and declare the value object "
-        f"field on `{element_cls.__name__}` itself with `unique=True`"
+        f"field on `{element_cls.__name__}` itself with `unique=True`",
     )
-    if names_index:
-        value_object += ", or name its attributes in the index"
+
+
+def _unique_index_advice(element_cls: type, kind: str, *, nested: bool) -> str:
+    """Return why a unique index cannot cover a ``kind``, and what to declare instead.
+
+    ``nested`` says whether the key column stores a value object that holds the
+    ``kind``.
+    """
+    reason = _column_reason(kind)
+    if nested and kind != "dict":
+        reason = (
+            f"The column that Protean creates for a nested value object cannot "
+            f"enforce uniqueness by the value of a {kind} inside it on any SQL "
+            f"database."
+        )
+    return _unique_collection_advice(
+        kind,
+        reason,
+        f"in a value object with required fields, and declare the value object "
+        f"field on `{element_cls.__name__}` itself with `unique=True`, or name its "
+        f"attributes in the index",
+    )
+
+
+def _column_reason(kind: str) -> str:
     if kind == "dict":
         return (
-            f"The column that Protean creates for a dict cannot enforce uniqueness "
-            f"by the dict's value on any SQL database. Hold the keys that must be "
-            f"unique {value_object}."
+            "The column that Protean creates for a dict cannot enforce uniqueness "
+            "by the dict's value on any SQL database."
         )
     return (
         f"MySQL, MariaDB and SQL Server cannot index the column that Protean "
-        f"creates for a {kind}. When the value has a fixed number of parts, hold "
-        f"them {value_object}. To refuse a repeated member, store one record per "
+        f"creates for a {kind}."
+    )
+
+
+def _unique_collection_advice(kind: str, reason: str, value_object: str) -> str:
+    if kind == "dict":
+        return f"{reason} Hold the keys that must be unique {value_object}."
+    # The fields of a value object have an order and the members of a set have
+    # none, so a value object replaces only a list.
+    parts = (
+        f"When the value has a fixed number of parts, hold them {value_object}. "
+        if kind == "list"
+        else ""
+    )
+    return (
+        f"{reason} {parts}To refuse a repeated member, store one record per "
         f"member with a composite unique index, such as "
         f'`Index("team_id", "user_id", unique=True)`.'
     )

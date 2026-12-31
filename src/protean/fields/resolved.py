@@ -472,17 +472,6 @@ def accepts_none(field: ResolvedField) -> bool:
     return type(None) in (*typing.get_args(python_type), *stored_type_members(field))
 
 
-def is_dict_field(field: Any) -> typing.TypeGuard[ResolvedField]:
-    """Return ``True`` when ``field`` can hold a dict.
-
-    ``dict[str, int] | None``, ``dict[str, Any] | list[Any]`` and a class whose
-    serializer returns a dict qualify. A list of dicts does not. A field that
-    is not a ``ResolvedField``, such as a value object or an association,
-    returns ``False``.
-    """
-    return isinstance(field, ResolvedField) and dict in stored_type_members(field)
-
-
 def is_converted_instance(field: ResolvedField, value: Any) -> bool:
     """Return ``True`` when ``value`` is an instance of the class that the serializer of ``field`` or of its items takes."""
     conversion = field._conversion or field._item_conversion

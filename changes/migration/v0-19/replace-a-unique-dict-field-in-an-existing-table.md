@@ -80,6 +80,9 @@ with the required fields `mon: int` and `tue: int`.
     ```
 
     For an optional value object, such as `opens: Hours | None`, leave out the two
-    `alter_column()` calls. Keep every other change that the generated revision
-    makes to the table.
+    `alter_column()` calls.
+
+    The block replaces only the operations on the `opens` columns and their unique
+    constraints. Keep every other operation in the generated `upgrade()`, such as a
+    change to the `id` column or to another table.
 4. Run `protean db upgrade`.

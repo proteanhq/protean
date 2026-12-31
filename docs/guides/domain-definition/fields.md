@@ -197,10 +197,12 @@ its identifier. See [`unique`](../../reference/fields/arguments.md#unique) for
 the reason.
 
 A concrete aggregate, entity or projection cannot declare `unique=True` on a
-field that can hold a dict. Hold the keys that must be unique in a value object,
-as [`unique`](../../reference/fields/arguments.md#unique) shows. Every field of
-that value object that is not `@computed` must refuse `None` and hold one plain
-value.
+field that can hold a dict, a list or a set. For a dict, hold the keys that must be
+unique in a value object. Do the same for a list with a fixed number of parts. Every
+field of that value object that is not `@computed` must refuse `None` and hold one
+plain value. To refuse a repeated member of a list or a set, store one record per
+member with a composite unique index. [`unique`](../../reference/fields/arguments.md#unique)
+shows both.
 
 For multi-field uniqueness, conditional (partial) uniqueness, or non-unique
 indexes that speed up queries, declare an
