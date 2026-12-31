@@ -1,12 +1,14 @@
 import re
 import types
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
 import protean
 from protean import (
     Aggregate,
+    Command,
     CommandHandler,
     Domain,
     Entity,
@@ -14,11 +16,18 @@ from protean import (
     ProcessManager,
     Projection,
     Projector,
+    Query,
     Subscriber,
     Upcaster,
     ValueObject,
+    invariant,
 )
-from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    ValidationError,
+)
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from protean.utils.class_form import CLASS_DOMAIN, public_options
 from protean.utils.container import Options
@@ -477,3 +486,167 @@ def test_event_sourced_is_stored_as_is_event_sourced():
 
     assert Ledger.meta_.is_event_sourced is True
     assert "event_sourced" not in Ledger.meta_
+
+
+@pytest.mark.parametrize(
+    "base, options",
+    [
+        (Command, {"part_of": "Order"}),
+        (Event, {"part_of": "Order"}),
+        (Query, {"part_of": "Order"}),
+        (Projection, {}),
+    ],
+)
+def test_an_invariant_on_a_message_or_projection_raises(base, options):
+    assert (
+        "a command, event, query or projection declares or inherits an "
+        "`@invariant` method"
+    ) in ERRORS_SECTION
+
+    def body(namespace):
+        namespace["never_runs"] = invariant.post(lambda self: None)
+
+    with pytest.raises(IncorrectUsageError, match="invariants run only on"):
+        types.new_class("Ruled", (base,), options, body)
+
+
+def test_part_of_with_the_wrong_kind_raises_at_registration():
+    assert "The message names the kinds that `part_of` accepts." in ERRORS_SECTION
+
+    class Money(ValueObject):
+        amount: int = 0
+
+    class Line(Entity, part_of=Money):
+        quantity: int = 1
+
+    ordering = Domain(name="Ordering")
+    try:
+        with pytest.raises(IncorrectUsageError) as exc:
+            ordering.register(Line)
+
+        assert "can only be associated with an Aggregate or an Entity" in str(exc.value)
+    finally:
+        ordering.close()
+
+
+def test_part_of_with_an_abstract_aggregate_raises():
+    assert "whose `part_of` names an abstract aggregate raises too" in ERRORS_SECTION
+
+    class BaseOrder(Aggregate, abstract=True):
+        note: str | None = None
+
+    class Line(Entity, part_of=BaseOrder):
+        quantity: int = 1
+
+    ordering = Domain(name="Ordering")
+    try:
+        with pytest.raises(IncorrectUsageError, match="`BaseOrder` is abstract"):
+            ordering.register(Line)
+    finally:
+        ordering.close()
+
+
+def test_a_part_of_string_with_the_wrong_kind_raises_at_init():
+    assert "The error reports the reference as unresolved" in ERRORS_SECTION
+
+    class Money(ValueObject):
+        amount: int = 0
+
+    class Line(Entity, part_of="Money"):
+        quantity: int = 1
+
+    ordering = Domain(name="Ordering")
+    try:
+        ordering.register(Money)
+        ordering.register(Line)
+        with pytest.raises(ConfigurationError, match="Unresolved references"):
+            ordering.init(traverse=False)
+    finally:
+        ordering.close()
+
+
+def test_a_chain_of_entities_that_loops_back_raises_at_init():
+    assert "A chain of entities loops back on itself." in ERRORS_SECTION
+
+    class Shelf(Entity, part_of="Box"):
+        label: str | None = None
+
+    class Box(Entity, part_of="Shelf"):
+        label: str | None = None
+
+    storage = Domain(name="Storage")
+    try:
+        storage.register(Shelf)
+        storage.register(Box)
+        with pytest.raises(ConfigurationError, match="loops back on itself"):
+            storage.init(traverse=False)
+    finally:
+        storage.close()
+
+
+class TestFailedWrites:
+    """The changes of a `post` invariant that a failed write keeps and undoes."""
+
+    @pytest.fixture
+    def order(self):
+        class Line(Entity, part_of="Order"):
+            quantity: int = 1
+
+        class Order(Aggregate):
+            total: int = 0
+            note: str | None = None
+            tags: list[str] = field(default_factory=list)
+            lines: list[Line] = field(default_factory=list)
+            changes: ClassVar[list] = []
+
+            @invariant.post
+            def change_and_refuse(self):
+                if self.changes:
+                    self.changes.pop()(self)
+                    raise ValidationError({"total": ["is refused"]})
+
+        ordering = Domain(name="Ordering")
+        ordering.register(Line)
+        ordering.register(Order)
+        ordering.init(traverse=False)
+        with ordering.domain_context():
+            yield Order(lines=[Line()])
+        ordering.close()
+
+    def test_an_in_place_change_stays_after_a_failed_simple_assignment(self, order):
+        assert "changed another list, dict or set field in place" in FLAT_PAGE
+        order.changes.append(lambda self: self.tags.append("late"))
+
+        with pytest.raises(ValidationError):
+            order.total = 1
+
+        assert order.total == 0
+        assert order.tags == ["late"]
+
+    def test_a_child_change_stays_after_a_failed_simple_assignment(self, order):
+        order.changes.append(lambda self: setattr(self.lines[0], "quantity", 5))
+
+        with pytest.raises(ValidationError):
+            order.total = 1
+
+        assert order.total == 0
+        assert order.lines[0].quantity == 5
+
+    def test_an_aggregate_change_stays_after_a_failed_child_assignment(self, order):
+        assert "During an assignment to a field of a child entity" in FLAT_PAGE
+        order.changes.append(lambda self: setattr(self, "note", "late"))
+
+        with pytest.raises(ValidationError):
+            order.lines[0].quantity = 7
+
+        assert order.lines[0].quantity == 1
+        assert order.note == "late"
+
+    def test_a_failed_list_call_undoes_the_invariant_s_changes(self, order):
+        order.changes.append(lambda self: self.tags.append("late"))
+
+        with pytest.raises(ValidationError):
+            order.lines.append(type(order.lines[0])())
+
+        assert len(order.lines) == 1
+        assert order.tags == []

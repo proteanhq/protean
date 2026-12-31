@@ -12,7 +12,7 @@ import pytest
 from protean import Aggregate, Entity, Projection, Projector, ValueObject
 from protean.domain.validation import _reference_text
 from protean.exceptions import ConfigurationError, NotSupportedError
-from protean.fields import HasMany, field
+from protean.fields import HasMany, HasOne, Reference, field
 from protean.utils import DomainObjects
 from protean.utils.reflection import fields
 
@@ -276,6 +276,49 @@ def test_part_of_naming_two_aggregates_raises_the_ambiguous_code(test_domain):
     assert exc.value.code == AMBIGUOUS
     message = str(exc.value)
     assert "`Part` references `Dup` via part_of" in message
+    assert "`mod_a.Dup`, `mod_b.Dup`" in message
+
+
+@pytest.mark.parametrize(
+    ("base", "options", "attrs", "reference"),
+    [
+        (Entity, {"part_of": "Dup"}, {}, "`Holder.dup` references `Dup` via Reference"),
+        (
+            Aggregate,
+            {},
+            {"items": HasMany("Dup")},
+            "`Holder.items` references `Dup` via HasMany",
+        ),
+        (
+            Aggregate,
+            {},
+            {"item": HasOne("Dup")},
+            "`Holder.item` references `Dup` via HasOne",
+        ),
+        (
+            Aggregate,
+            {},
+            {"other": Reference("Dup")},
+            "`Holder.other` references `Dup` via Reference",
+        ),
+    ],
+    ids=["part_of", "HasMany", "HasOne", "Reference"],
+)
+def test_a_name_shared_by_an_aggregate_and_an_entity_raises_the_ambiguous_code(
+    test_domain, base, options, attrs, reference
+):
+    """``part_of`` itself takes the aggregate. The link it adds to the entity raises."""
+    root = test_domain.register(_cls("Root", "mod_a", Aggregate))
+    test_domain.register(_cls("Dup", "mod_a", Aggregate))
+    test_domain.register(_cls("Dup", "mod_b", Entity, {"part_of": root}))
+    test_domain.register(_cls("Holder", "mod_c", base, options, **attrs))
+
+    with pytest.raises(ConfigurationError) as exc:
+        test_domain.init(traverse=False)
+
+    assert exc.value.code == AMBIGUOUS
+    message = str(exc.value)
+    assert reference in message
     assert "`mod_a.Dup`, `mod_b.Dup`" in message
 
 

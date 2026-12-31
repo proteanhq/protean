@@ -71,6 +71,10 @@ A clean store prints a one-line summary and exits 0:
 Event store is consistent: 42 message(s) across 7 stream(s), 0 violations.
 ```
 
+Both counts leave out snapshots, on every event store. The same holds for
+`message_count` and `stream_count` in the JSON output and in the `IntegrityReport` that
+`domain.event_store.verify()` returns.
+
 When `verify` finds a violation, it prints a table naming each violation and
 exits 1:
 

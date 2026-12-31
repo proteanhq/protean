@@ -76,6 +76,24 @@ writers, and a contended write raises `SQLITE_BUSY`. On Memory, commit
 re-checks each aggregate's version against the live store under the provider
 lock, so aggregate-level concurrency tests can run against it.
 
+### No save inside an open change {#no-save-inside-an-open-change}
+
+While a change to an aggregate is open, a save of the aggregate or of one of its child entities
+raises `IncorrectUsageError` and writes no row or event. The rule covers
+`repository.add()` and the DAO methods `save()`, `save_if_absent()` and
+`update()`. `UnitOfWork.commit()` raises the same error for an aggregate it
+saved, and the Unit of Work stays in progress.
+
+A change is open in these places:
+
+- Inside an `atomic_change` block. Protean runs aggregate enrichers inside one.
+  When an aggregate raises an event, `raise_()` runs the `@apply` method inside
+  one too. A replay, such as the load of an event-sourced aggregate, opens no block.
+- Inside an `@invariant.pre` method that a field assignment, or a list call on a
+  child list field, runs.
+- Inside an `@invariant.post` method that a list call on a child list field, or an
+  assignment to a child list field or a single child field, runs.
+
 ### No double claim
 
 For queue-style claiming, such as the outbox, every backend claims each row

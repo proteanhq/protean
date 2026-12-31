@@ -184,6 +184,17 @@ Default: `async`
     `command_processing = "sync"`, so a new project processes commands
     synchronously. The framework default is `async`.
 
+The `asynchronous` argument of `domain.process()` changes the result as follows:
+
+- With `sync`, Protean itself handles every command that has a registered handler,
+  also one submitted with `asynchronous=True`. Inside a Unit of Work, a command
+  submitted with `asynchronous=True` runs after the commit and `process` returns
+  `None`.
+- With `sync`, a command with no registered handler goes to the engine only when you
+  submit it with `asynchronous=True`. Otherwise Protean stores the command, and the
+  engine skips it.
+- With `async`, `asynchronous=False` handles the command at once.
+
 ### `command_default_timeout`
 
 Default validity window, in seconds, applied to every command when no
@@ -455,7 +466,8 @@ See [Transient retry](../../guides/server/error-handling.md#transient-retry).
 The `[server.dlq]` section configures a periodic maintenance task that
 trims old DLQ entries and alerts when DLQ streams grow deep. It is
 **disabled by default**, set `enabled = true` to activate it. Requires a broker that
-implements the DLQ contract (such as the inline and Redis Streams brokers). With
+implements the DLQ contract (such as the inline and Redis Streams brokers). The
+Redis PubSub broker does not. With
 `enabled = true`, the engine raises `ConfigurationError` at startup when no
 configured broker supports dead-letter queues. The Redis broker trims with
 `XTRIM MINID`. The inline broker reads the failure time stored on each entry.
@@ -479,6 +491,11 @@ With `enabled = true`, the engine raises `ConfigurationError` when it starts if:
 
 With `enabled = false`, the engine does not check these values. A `dlq` value
 that is not a table, such as `dlq = "on"`, always raises `ConfigurationError`.
+`protean eventstore dlq replay` and `protean.testing.drain()` each build an
+engine, so they raise the same errors.
+
+Write `enabled` as a boolean without quotes. A `"${VAR}"` reference gives a
+string, and any non-empty string, `"false"` included, turns the task on.
 
 When the import of the `alert_callback` module raises `ImportError` or
 `AttributeError`, the task runs without a callback and logs
@@ -547,6 +564,11 @@ delivery. The outbox is automatically enabled when
 `server.default_subscription_type` is set to `"stream"`. The legacy
 `enable_outbox = true` flag still works for backward compatibility.
 
+With the outbox on, the server raises `ConfigurationError` at startup when a
+managed database provider has no outbox table. The check includes a provider
+that stores no aggregate. [`protean db setup`](../cli/data/database.md) creates
+the table.
+
 ```toml
 --8<-- "reference/configuration/index/outbox.toml"
 ```
@@ -578,6 +600,11 @@ After failed publish `n`, the processor waits
 factor between `1 - jitter_factor` and `1 + jitter_factor`. The result never
 exceeds `max_backoff_seconds`. With the defaults, the two retries wait about 1
 and 2 seconds.
+
+The outbox processor raises `ConfigurationError` at startup for an unknown key
+under `[outbox.retry]` and for a value of the wrong type or out of range.
+`max_attempts` is a whole number of at least 1. Each delay is a finite number of
+at least 0.
 
 `[outbox.cleanup]` keys:
 
@@ -637,6 +664,22 @@ command submissions using caller-provided idempotency keys.
 
 Without `redis_url` configured, idempotency deduplication is disabled and
 `domain.process()` works normally with no errors.
+
+`domain.idempotency_store.check(key)` returns the entry of a key, or `None`. The
+entry's `status` is one of these:
+
+| Status | Meaning |
+| --- | --- |
+| `accepted` | The command is stored and waits for a worker. The entry's result is the position that `domain.process()` returned. |
+| `success` | A handler handled the command. An `accepted` entry keeps its result when a worker's subscription records `success`. |
+| `error` | The handler failed, or the command expired before a handler ran. |
+
+When a worker handles a command whose key has no `accepted` entry, an event store
+subscription records the command's position in its stream as the result. A stream
+subscription records no result.
+
+`domain.idempotency_store.flush()` deletes the keys under the `idempotency:`
+prefix and keeps every other key in the Redis database.
 
 Read more in [Command Idempotency](../../patterns/command-idempotency.md).
 

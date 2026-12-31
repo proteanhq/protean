@@ -66,7 +66,8 @@ field annotated `str | None` has none by default. `code: str` and
 The rule skips these entity fields:
 
 - the `id` that Protean adds to a class with no identifier, or an `auto()` field.
-- a `timestamp()` field.
+- a `timestamp()` field, or a `Date` or `DateTime` field with `auto_now` or
+  `auto_now_add`.
 - a [`@computed`](../../guides/domain-definition/fields.md#storing-a-computed-value) field.
 - the link from a child entity to its parent.
 

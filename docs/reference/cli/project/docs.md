@@ -47,6 +47,9 @@ protean docs generate --ir=domain-ir.json --type=event-model
   fresh render, write nothing, and exit non-zero on drift. See
   [Checking a committed snapshot for drift](#checking-a-committed-snapshot-for-drift).
 
+When the domain or the IR file fails to load, the command writes the error to
+stderr, leaves stdout empty and exits 1.
+
 ### The event model slice timeline
 
 `--type=event-model` renders the domain as an

@@ -387,7 +387,8 @@ value type under `additionalProperties`:
 }
 ```
 
-A dict value gets the same schema as a list item of that type. The Avro and
+A dict value gets the same schema as a list item of that type. The value that
+`to_dict()` writes for the field validates against this schema. The Avro and
 Protobuf schemas write a `dict` whose values are a scalar type as a map of that
 type's Avro or Protobuf type: `dict[str, int]` is
 `{"type": "map", "values": "long"}` in Avro and `map<string, int64>` in Protobuf.
@@ -485,6 +486,11 @@ method. Protean names both copies `abc.MoneyValueObject`. When their fields are 
 same, the file defines the type once, and both fields refer to that definition.
 When their fields differ, the generator raises `ValueError`.
 
+A value object that the domain registers can also share its name with one that Protean
+built and the domain does not register. A file that uses both defines the type itself, once,
+and does not refer to the file of the registered class. The generator raises `ValueError` when
+their fields differ.
+
 ##### Cycles
 
 Value objects or entities that refer to each other form a cycle, such as two
@@ -502,6 +508,54 @@ Load one file per cycle into an Avro parser, and skip the other files of that
 cycle. That one file defines every member, so it serves each file that names
 any member. With a Confluent Schema Registry, list that one file once in the
 `references` of a schema that names any member.
+
+#### Protobuf names that end in `Entry`
+
+`protoc` defines a hidden message for each `map` field, such as `LedgerEntry` for a
+field `ledger`. So a field that refers to a value object or entity whose name ends in
+`Entry` names it by its full name, with a leading dot. When a nested message has the
+name of a hidden message in the same message, its name gets a trailing underscore,
+such as `LedgerEntry_`.
+
+#### Scalar types
+
+The type of a field sets its type in each format. An `Enum` field has the type of the
+enum's values.
+
+| Python type | JSON Schema | Avro | Protobuf |
+|-------------|-------------|------|----------|
+| `str` | `string` | `string` | `string` |
+| `int` | `integer` | `long` | `int64` |
+| `float` | `number` | `double` | `double` |
+| `bool` | `boolean` | `boolean` | `bool` |
+| `Decimal` | `string` with a [pattern](#decimal-fields) | `bytes` with the `decimal` logical type when `precision` is positive and no smaller than `scale`, otherwise `string` | `string` |
+| `date` | `string`, format `date` | `int` with the `date` logical type | `string` |
+| `datetime` | `string`, format `date-time` | `string` | `.google.protobuf.Timestamp` |
+| `time`, `timedelta` | `string` | `string` | `string` |
+| `uuid.UUID` | `string`, format `uuid` | `string` with the `uuid` logical type | `string` |
+| `bytes` | `string`, content encoding `base64` | `string` | `bytes` |
+
+A list item, a set item and a `dict` value take the same types, except that a
+`Decimal` there is a `string` in Avro. A set is an array with `uniqueItems` in JSON
+Schema, an `array` in Avro and a `repeated` field in Protobuf.
+
+`to_dict()` writes a `date` or `datetime` as an ISO 8601 string. A JSON Schema
+validator refuses a malformed UUID, date or datetime string only when it checks
+formats.
+
+A field that an element inherits from a Pydantic model outside Protean can hold items
+or values of more than one type, such as `dict[str, int | str]`. Its JSON Schema lists
+each type under `anyOf`.
+
+The `id` that Protean adds takes the type that the domain's
+[`identity_type`](../configuration/index.md#identity_type) gives. An identifier of an
+aggregate, an entity or a projection that holds generated UUID text and declares no
+`max_length` has `maxLength` 36 in JSON Schema.
+
+An Avro `long` and a Protobuf `int64` hold 64 bits. With the `identity_type` `integer`
+and the `identity_strategy` `uuid`, a generated identifier has up to 128 bits and does
+not encode in either format. Use an identity function that returns integers of at most
+64 bits.
 
 #### Optional fields
 
@@ -553,7 +607,9 @@ A static default that the field's Avro type cannot hold counts as no static defa
 The default of a value object counts only when the Avro type of each value inside it can
 hold that value. The value of a field that accepts `None` must match the first type of
 that field's union. So `geo: Geo = Geo(lat=1.0)` counts as no static default, because
-`lat: float | None = None` is written as `["null", "double"]`.
+`lat: float | None = None` is written as `["null", "double"]`. An item
+that accepts `None` follows the same rule. So the default of a value object whose
+`list[str | None]` attribute holds `["x"]` counts as no static default.
 
 The Avro schema holds a `date` default as the number of days since 1970-01-01, and a
 `datetime` default as the ISO 8601 string in UTC that `to_dict()` writes.
@@ -647,6 +703,10 @@ aggregate, so its schema has no `x-precision` or `x-scale` for that field.
 | IR file not found or invalid JSON | Aborts with descriptive error |
 | One schema would define two value objects with the same fully qualified name and different fields, and Protean built one of them from an entity or another value object | Fails with a `ValueError` that names the element and the shared name. The files of the last run stay in place |
 | Element not found (for `show`) | Lists all available elements and aborts |
+
+When the domain fails to load, `generate`, `show` and `render` write the error to
+stderr, leave stdout empty and exit 1. `generate` and `show` do the same when the file
+given to `--ir` fails to load.
 
 ---
 

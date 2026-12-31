@@ -211,8 +211,9 @@ does not parse, and text of a value outside the choices, raises
 `ValidationError` keyed on the field. The exception for a large `int` in
 [`choices`](./arguments.md#choices) applies to items too.
 
-A list of Enum items refuses the text of an `int` value. `list[Priority]`, where
-`Priority` has the values 1 and 2, accepts `1` and refuses `"1"`.
+A list of Enum items with `int` values reads text only when the Enum subclasses
+`int`. When `Priority` is a plain `Enum` with the values 1 and 2, `list[Priority]`
+accepts `1` and refuses `"1"`. When `Priority` is an `IntEnum`, it accepts both.
 
 ### List of Value Objects
 
@@ -286,6 +287,8 @@ assignment to the field. `append()` on a `list` field, `d["key"] = value` on a
 `dict` field and `add()` on a `set` field are such changes. The change runs the
 field's rules and marks the element changed, so the next save stores it. On an
 aggregate, or on an entity that an aggregate holds, it also runs the invariants.
+A call that leaves the value equal, such as `add()` of an item that the set holds,
+counts as a change too. The exception is `setdefault()` with a key that the dict holds.
 A change to a list, dict or set nested inside the field's value counts the same
 way.
 
@@ -344,6 +347,21 @@ class Basket(Aggregate):
 basket = Basket(items=["apple", "pear"])
 basket.items.append("plum")  # raises ValidationError, items stays two long
 ```
+
+The field holds a subclass of `list`, `dict` or `set`, so test it with
+`isinstance()`. `type(order.tags) is list` returns `False`.
+
+On an event-sourced aggregate, or an entity in its cluster, an in-place change
+outside an `@apply` method raises `IncorrectUsageError`.
+
+After construction, an in-place change inside an invariant runs the invariants
+again. An invariant that makes such a change on every run repeats until Python's
+recursion limit stops it, also when the change leaves the value equal.
+
+A copy of a projection, from `copy.copy(view)` or `view.model_copy()`, has its own
+changed state, as a [copy of an aggregate or an entity](../domain-elements/object-model.md#copies) does.
+A change to the copy does not mark `view` changed, and a save of the copy does not
+mark `view` saved.
 
 An invariant or a validator can change another field's list, dict or set in
 place and then refuse the value. The change to the other field stays, and it

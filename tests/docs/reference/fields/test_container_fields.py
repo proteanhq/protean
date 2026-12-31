@@ -1,7 +1,8 @@
 import pytest
 
+from protean import Aggregate, Domain
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Decimal, Dict, List
+from protean.fields import Auto, Decimal, Dict, List, field
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -173,3 +174,33 @@ def test_dict_of_value_objects_rebuilds_addresses_on_load():
     assert isinstance(stored.addresses["home"], example.Address)
     assert stored.addresses["home"].city == "Anytown"
     assert "addresses" in exc.value.messages
+
+
+@pytest.mark.parametrize(
+    "call, changed",
+    [
+        (lambda order: order.labels.add("rush"), True),
+        (lambda order: order.counts.setdefault("a", 9), False),
+    ],
+)
+def test_a_call_that_leaves_the_value_equal_counts_except_setdefault(call, changed):
+    class Order(Aggregate):
+        labels: set[str] = field(default_factory=set)
+        counts: dict[str, int] = field(default_factory=dict)
+
+    domain = Domain(name="Ordering")
+    domain.register(Order)
+    domain.init(traverse=False)
+    try:
+        with domain.domain_context():
+            repo = domain.repository_for(Order)
+            order = Order(labels={"rush"}, counts={"a": 1})
+            repo.add(order)
+            loaded = repo.get(order.id)
+            call(loaded)
+
+            assert loaded.labels == {"rush"}
+            assert loaded.counts == {"a": 1}
+            assert loaded.state_.is_changed is changed
+    finally:
+        domain.close()

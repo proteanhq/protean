@@ -1,13 +1,42 @@
+from contextlib import contextmanager
 from datetime import datetime
+from enum import Enum, IntEnum
+from pathlib import Path
 
 import pytest
 
+from protean import Aggregate, Domain, Entity, ValueObject
+from protean._deprecation import (
+    RemovedInProtean020Warning,
+    RemovedInProtean021Warning,
+)
 from protean.exceptions import ValidationError
+from protean.fields import Reference, field
 from protean.utils.eventing import Message
 from protean.utils.reflection import attributes, declared_fields
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
+
+# The page wraps its prose, so tests compare text with whitespace collapsed.
+FLAT_PAGE = " ".join(
+    (Path(__file__).parents[4] / "docs/reference/fields/arguments.md")
+    .read_text(encoding="utf-8")
+    .split()
+)
+
+
+@contextmanager
+def _domain_of(*elements):
+    domain = Domain(name="Library")
+    for element in elements:
+        domain.register(element)
+    domain.init(traverse=False)
+    try:
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
 
 
 def test_required_name_rejects_a_missing_value():
@@ -270,3 +299,135 @@ def test_init_false_field_is_refused_by_the_constructor():
     assert "Order" in message
     assert "`status`" in message
     assert "init=False" in message
+
+
+class _StrSize(Enum):
+    SMALL = "S"
+
+
+class _IntSize(IntEnum):
+    SMALL = 1
+
+
+def test_a_strict_model_refuses_text_for_int_enum_choices_only():
+    assert (
+        "field over an Enum of `int` values. A `time` field, a `datetime` field and a "
+        "field over an Enum of `str` values still read it."
+    ) in FLAT_PAGE
+
+    with pytest.warns(RemovedInProtean021Warning, match="`strict`"):
+
+        class Shirt(Aggregate):
+            model_config = {"strict": True}
+            size: _StrSize | None = field(choices=[_StrSize.SMALL], default=None)
+            number: _IntSize | None = field(choices=[_IntSize.SMALL], default=None)
+
+    with _domain_of(Shirt):
+        assert Shirt(size="S").size is _StrSize.SMALL
+        with pytest.raises(ValidationError) as exc:
+            Shirt(number="1")
+
+    assert list(exc.value.messages) == ["number"]
+
+
+def test_a_changed_unique_value_is_not_checked_on_the_memory_database():
+    assert "they store both records" in FLAT_PAGE
+
+    class Member(Aggregate):
+        email: str = field(unique=True, max_length=50)
+
+    with _domain_of(Member) as domain:
+        repo = domain.repository_for(Member)
+        repo.add(Member(email="a@example.com"))
+        second = Member(email="b@example.com")
+        repo.add(second)
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(Member(email="a@example.com"))
+        with (
+            pytest.warns(RemovedInProtean020Warning),
+            pytest.raises(ValidationError) as update_exc,
+        ):
+            repo.query.filter(id=second.id).update(email="a@example.com")
+
+        loaded = repo.get(second.id)
+        loaded.email = "a@example.com"
+        repo.add(loaded)
+        stored = repo.query.filter(email="a@example.com").all()
+
+    assert list(exc.value.messages) == ["email"]
+    assert list(update_exc.value.messages) == ["email"]
+    assert len(stored.items) == 2
+
+
+def test_a_changed_unique_value_object_is_checked_on_the_memory_database():
+    assert (
+        "Protean checks the value, and the save raises `ValidationError` on every "
+        "provider."
+    ) in FLAT_PAGE
+
+    class Seat(ValueObject):
+        row: str = field(max_length=5)
+        number: int
+
+    class Ticket(Aggregate):
+        seat: Seat = field(unique=True)
+
+    with _domain_of(Seat, Ticket) as domain:
+        repo = domain.repository_for(Ticket)
+        repo.add(Ticket(seat=Seat(row="A", number=1)))
+        second = Ticket(seat=Seat(row="A", number=2))
+        repo.add(second)
+
+        loaded = repo.get(second.id)
+        loaded.seat = Seat(row="A", number=1)
+        with pytest.raises(ValidationError) as exc:
+            repo.add(loaded)
+        stored_seat = repo.get(second.id).seat
+
+    assert list(exc.value.messages) == ["seat"]
+    assert stored_seat == Seat(row="A", number=2)
+
+
+def _refuse_with(text):
+    def validator(value):
+        raise ValueError(text)
+
+    return validator
+
+
+def test_the_fields_that_report_every_failing_validator():
+    assert (
+        "A field built with `Reference(...)` and a child entity field run every "
+        "validator and report each failure."
+    ) in FLAT_PAGE
+    both = [_refuse_with("one"), _refuse_with("two")]
+
+    class Address(ValueObject):
+        city: str = "Pune"
+
+    class Author(Aggregate):
+        name: str = "Ada"
+
+    class Page(Entity, part_of="Book"):
+        number: int = 1
+
+    class Book(Aggregate):
+        author = Reference(Author, validators=both)
+        pages: list[Page] = field(default_factory=list, validators=both)
+        annotated: Address | None = field(default=None, validators=both)
+        title: str | None = field(default=None, validators=both)
+
+    values = {
+        "author": (Author, ["one", "two"]),
+        "pages": (lambda: [Page()], ["one", "two"]),
+        "annotated": (Address, ["one"]),
+        "title": (lambda: "Notes", ["one"]),
+    }
+    with _domain_of(Address, Author, Page, Book):
+        for name, (make, expected) in values.items():
+            # With `pages` left out, its validators still see the empty list.
+            given = {name: make()}
+            with pytest.raises(ValidationError) as exc:
+                Book(**given)
+            assert exc.value.messages[name] == expected, name

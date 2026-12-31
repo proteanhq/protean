@@ -182,7 +182,8 @@ For one event handler, projector or process manager, set them under
 `[server.subscriptions.<HandlerName>]` or in the handler's `subscription_config`
 keyword. See [Configuration Methods](#configuration-methods).
 
-The command handlers of one aggregate share a subscription, so a
+The command handlers of one stream category share a subscription. It takes its
+settings, such as `subscription_type`, from the first handler registered. A
 `[server.subscriptions.<HandlerName>]` block has no effect for a command
 handler.
 

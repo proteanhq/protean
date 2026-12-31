@@ -137,8 +137,9 @@ the broker:
 
 Here `error` is `{"message": ["Message cannot be empty"]}`.
 
-When the broker's client library raises a connection error, Protean tries to
-reconnect. If it reconnects, it retries the operation once. If it cannot
+When the broker's client library raises a connection error in `publish`, `read`,
+`get_next`, `ack`, `nack`, `read_blocking` or `read_blocking_streams`, Protean
+tries to reconnect. If it reconnects, it retries the operation once. If it cannot
 reconnect, or the retry fails, Protean raises the client library's error (for
 Redis, a `redis.exceptions.ConnectionError`).
 
@@ -147,6 +148,28 @@ adapter can catch errors itself: the Redis broker's `get_next`, `ack` and
 `nack` log any error and return `None` or `False`. Inside a Unit of Work,
 `publish` does not contact the broker at all. It records the message, which is
 sent when the Unit of Work commits.
+
+## Native client
+
+`domain.brokers[name].get_connection()` returns the Redis client on the two Redis
+brokers, and `None` on the inline broker. `domain.brokers.close()` closes every
+broker.
+
+## Dead-letter queues
+
+On a broker that declares `DEAD_LETTER_QUEUE`, the `Broker` service reads and
+changes the entries of a `{stream}:dlq` stream. An entry's `dlq_id` is its ID on
+the DLQ stream, and `original_id` is the ID of the message that failed.
+
+| Method | Effect |
+|--------|--------|
+| `dlq_list(dlq_streams, limit=100)` | Return the entries |
+| `dlq_get(dlq_stream, dlq_id)` | Return one entry, or `None` |
+| `dlq_replay(dlq_stream, dlq_id, target_stream)` | Publish the message to `target_stream` and remove the entry |
+| `dlq_replay_all(dlq_stream, target_stream)` | Replay every entry, and return how many |
+| `dlq_purge(dlq_stream)` | Remove every entry, and return how many |
+| `dlq_trim(dlq_stream, older_than)` | Remove the entries older than `older_than`, and return how many. The Redis Streams broker counts from the time the entry joined the DLQ stream, and the inline broker from the time the message failed. Raises `TypeError` when `older_than` is not a `datetime`, and `ValueError` when it has no time zone |
+| `dlq_depth(dlq_stream)` | Return the number of entries |
 
 ## Health Checks
 

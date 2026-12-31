@@ -213,6 +213,20 @@ ERROR: Failed saving entity because {'email': ["Person with email 'john.doe@exam
 ValidationError: {'email': ["Person with email 'john.doe@example.com' is already present."]}
 ```
 
+A save of a new object raises this error on every provider. The deprecated query
+`update()` and `DAO.update()` raise it too. The error is keyed on the field name, also
+when the column has a
+[stored name of its own](../domain-elements/element-bases.md#renamed-columns).
+
+When you change the field on a loaded object and save the object, the result depends on
+what the field holds:
+
+- **A value object:** Protean checks the value, and the save raises `ValidationError` on
+  every provider.
+- **Any other value:** Protean does not check the value. On a SQL database, the unique
+  constraint refuses the row and the save raises `TransactionError`. The memory and
+  Elasticsearch databases have no unique constraint, so they store both records.
+
 An event-sourced aggregate and its entities cannot declare `unique=True` on a
 field other than the identifier. The event store keeps one stream per
 aggregate. It has no lookup across streams, so it cannot check that a value
@@ -363,9 +377,16 @@ class Ticket(Aggregate):
 ```
 
 `Ticket(price="2.0")` holds `Decimal("2.00")`. Text that does not parse, and
-text of a value outside the choices, raises `ValidationError`. A number for a
+text of a value outside the choices, raises `ValidationError`. A fact event reads the
+text of a choice too. A number for a
 `time`, `date`, `datetime` or `timedelta` field with `choices` also raises
 `ValidationError`.
+
+On an element whose `model_config` sets `strict=True`, a `Decimal`, `date`,
+`timedelta`, `int`, `float` or `bool` field with `choices` refuses text, and so does a
+field over an Enum of `int` values. A `time` field, a `datetime` field and a field over
+an Enum of `str` values still read it. On any element, a field annotated with an Enum of
+`int` values reads text only when the Enum subclasses `int`, as an `IntEnum` does.
 
 An `int` choice below `-2**63` or above `2**63 - 1` is an exception. When another
 choice of the field is within that range, the field refuses the large `int`, as a
@@ -431,7 +452,10 @@ If the field value fails a validator, Protean raises a `ValidationError` with
 the validator's custom error message. A validator that raises a dict has its
 keys joined to the field name with a dot. The
 [error shape](../../guides/domain-behavior/validations.md#error-shape) section
-lists each form.
+lists each form. A field built with `Reference(...)` and a child entity field
+run every validator and report each failure. Any other field stops at the
+first validator that fails. A `ValueError` from a validator on a value object
+field is reported under the field name too.
 
 ```shell hl_lines="8"
 In [1]: e = Employee(email="john@mydomain.com")
@@ -782,7 +806,7 @@ passes a value with a match anywhere in it.
 Cleans HTML markup in a `str` value: Protean escapes each tag outside its
 allowed list, such as `<script>`, and keeps allowed tags such as `<b>`. Left unset, the domain's
 [`[field_defaults] sanitize`](../configuration/index.md#field_defaults) setting
-decides. `sanitize=False` turns sanitizing off for the field even when the
+decides. Protean also sanitizes the field's default. `sanitize=False` turns sanitizing off for the field even when the
 domain turns it on. See [`str`](./simple-fields.md#string) for how
 sanitizing changes length bounds.
 

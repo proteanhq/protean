@@ -44,6 +44,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Remove an invariant | Safe (`invariant_removed`) |
 | Remove an element | **Breaking** |
 | Add a new element | Safe |
+| Move a value object to another cluster, or between a cluster and the IR's [`value_objects`](../ir-specification.md#unplaced-value-objects) section | **Breaking** (`element_removed`, beside a safe `element_added`) |
 | Visibility public to internal | **Breaking** |
 | Visibility internal to public | Safe |
 | Change `__type__` string | **Breaking** |
@@ -337,6 +338,10 @@ applies these rules:
   compares as the type that the domain's `identity_type` gives.
 - The type `Auto` compares as `String`. On the `id` that Protean adds, it compares
   as the type that the domain's `identity_type` gives.
+- Any other type or value type that names another value reports a breaking
+  `field_type_changed`. Examples are a `uuid.UUID` field that the older IR records as
+  `String`, a `list[datetime.time]` field whose value type it records as `time`, and a
+  field that holds a value object and that it records as `String`.
 - An identifier of type `Auto` with no `max_length` compares as one with a
   `max_length` of 36 when the newer IR records 36. This rule needs an older IR
   whose domain has the `identity_strategy` `uuid` and the `identity_type`
