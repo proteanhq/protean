@@ -10,7 +10,13 @@ from datetime import timedelta
 from typing import Annotated
 
 import pytest
-from pydantic import BaseModel, BeforeValidator, ConfigDict, field_validator
+from pydantic import (
+    VERSION,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    field_validator,
+)
 
 from protean import (
     Aggregate,
@@ -27,6 +33,8 @@ from protean.fields import List, field
 from protean.fields.spec import FieldSpec
 from protean.utils.query import Q
 from tests.field.late_timedelta_shift import LateChildShift, LateShift
+
+PYDANTIC = tuple(int(part) for part in VERSION.split(".")[:2])
 
 MESSAGE = (
     "Text with a negative day count and a time has two readings. Write the "
@@ -465,12 +473,12 @@ def offset_checks(cls):
 class TestAFieldThatABaseDeclares:
     """The field keeps the check when Pydantic rebuilds it from the annotation of a base."""
 
-    def refuses(self, cls):
+    def refuses(self, cls, checks=1):
         with pytest.raises(ValidationError) as exc:
             cls(offset=AMBIGUOUS)
         assert exc.value.messages == {"offset": [MESSAGE]}
         assert cls(offset="-PT23H").offset == LATE
-        assert len(offset_checks(cls)) == 1
+        assert len(offset_checks(cls)) == checks
 
     def test_text_in_the_class_body_is_the_default(self):
         class Break(BareOffset, ValueObject):
@@ -498,8 +506,10 @@ class TestAFieldThatABaseDeclares:
         class LongBreak(Break):
             pass
 
+        # Pydantic 2.12 also keeps the check of a base listed before the mixin.
+        checks = 2 if PYDANTIC < (2, 13) else 1
         for cls in (Break, LongBreak):
-            self.refuses(cls)
+            self.refuses(cls, checks)
             assert cls().offset == HOUR
 
     def test_a_mixin_before_the_element_gives_the_default(self):
