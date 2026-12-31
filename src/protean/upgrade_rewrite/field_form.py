@@ -1974,18 +1974,30 @@ class _CustomStatement(_Statement):
                 f"The stored and published value is now what the function in `serializer=` returns. Protean 0.18 wrote {old}. Rows and events written before the upgrade keep the old form.{self._type_notes()}",
             )
         ]
-        if isinstance(serializer, ast.Lambda):
-            assert self.site.cls is not None
-            annotation = return_annotation_to_add(
-                self.module, self.functions.return_type, self.site.cls
-            )
-            found.append(
-                (
-                    codes.SERIALIZER_RETURN_UNANNOTATED,
-                    f"The class raises, because a lambda cannot state its return type. Replace it with a function that has {annotation}.",
-                )
-            )
+        unannotated = self._unannotated_fix(serializer)
+        if unannotated is not None:
+            found.append((codes.SERIALIZER_RETURN_UNANNOTATED, unannotated))
         return found
+
+    def _unannotated_fix(self, serializer: ast.expr) -> str | None:
+        """Return the fix for a serializer that the module shows has no return annotation, or ``None``."""
+        assert self.site.cls is not None
+        annotation = return_annotation_to_add(
+            self.module, self.functions.return_type, self.site.cls
+        )
+        if isinstance(serializer, ast.Lambda):
+            return f"The class raises, because a lambda cannot state its return type. Replace it with a function that has {annotation}."
+        if not isinstance(serializer, ast.Name) or shadows(
+            self.module, self.site.cls, serializer.id
+        ):
+            return None
+        name = serializer.id
+        if isinstance(self.defaults.assigned.get(name), ast.Lambda):
+            return f"The class raises, because `{name}` is a lambda, which cannot state its return type. Replace it with a function that has {annotation}."
+        function = self._function(serializer)
+        if isinstance(function, ast.FunctionDef) and function.returns is None:
+            return f"The class raises, because the function `{name}` has no return annotation. Add {annotation} to it."
+        return None
 
     def _on_message(self) -> bool:
         assert self.site.cls is not None

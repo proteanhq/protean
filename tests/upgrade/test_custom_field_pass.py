@@ -26,6 +26,8 @@ CASES = TREES / "custom_cases"
 
 PARSE = "validators=[PlainValidator(parse_color)]"
 DUMP = "serializers=[PlainSerializer(dump_color)]"
+# The statement that the pass writes for ``at`` with a serializer named ``dump``.
+NAMED = "at: Color | None = field(converter=parse_color, serializer=dump, default=None)"
 CUSTOM_CODES = {
     "CUSTOM_OPTION_MISSING",
     "SERIALIZER_RETURN_UNANNOTATED",
@@ -103,6 +105,12 @@ def _case(tmp_path: Path, name: str, **slots: str) -> Result:
 
 def _field(tmp_path: Path, statement: str, slot: str = "field") -> Result:
     return _case(tmp_path, "field.py", **{slot: statement})
+
+
+def _named(tmp_path: Path, declared: str, passed: str = "dump") -> Result:
+    """Rewrite a field whose ``PlainSerializer`` takes ``passed``, in a module that holds ``declared``."""
+    statement = f"at = Custom(Color, {PARSE}, serializers=[PlainSerializer({passed})])"
+    return _case(tmp_path, "field.py", module=declared, field=statement)
 
 
 def _aggregate(annotation: str, value: str) -> type[Aggregate]:
@@ -515,6 +523,156 @@ class TestConverterAndSerializer:
             "SERIALIZER_RETURN_UNANNOTATED",
         }
         assert named in found["SERIALIZER_RETURN_UNANNOTATED"]
+
+    def test_the_fix_for_an_inline_lambda(self, tmp_path):
+        result = _field(
+            tmp_path,
+            f"at = Custom(Color, {PARSE}, serializers=[PlainSerializer(lambda color: color.hex, return_type=str)])",
+        )
+
+        assert result.listed("at")["SERIALIZER_RETURN_UNANNOTATED"] == (
+            "The class raises, because a lambda cannot state its return type. "
+            "Replace it with a function that has the return annotation `str`."
+        )
+
+    @pytest.mark.parametrize(
+        ("passed", "annotation"),
+        [
+            (
+                "dump",
+                "a return annotation that names the stored type, such as `str` or `dict[str, Any]`",
+            ),
+            ("dump, return_type=str", "the return annotation `str`"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("declared", "fix"),
+        [
+            (
+                "dump = lambda color: color.hex",
+                "`dump` is a lambda, which cannot state its return type. Replace it with a function that has {}.",
+            ),
+            (
+                "dump: typing.Callable[..., str] = lambda color: color.hex",
+                "`dump` is a lambda, which cannot state its return type. Replace it with a function that has {}.",
+            ),
+            (
+                "def dump(color):\n    return color.hex",
+                "the function `dump` has no return annotation. Add {} to it.",
+            ),
+        ],
+    )
+    def test_a_named_serializer_needs_an_annotation(
+        self, tmp_path, declared, fix, passed, annotation
+    ):
+        result = _named(tmp_path, declared, passed)
+
+        assert result.exit_code == 0
+        assert result.has(NAMED)
+        found = result.listed("at = ")
+        assert set(found) == {
+            "SERIALIZER_FORM_CHANGED",
+            "SERIALIZER_RETURN_UNANNOTATED",
+        }
+        assert found["SERIALIZER_RETURN_UNANNOTATED"] == (
+            f"The class raises, because {fix.format(annotation)}"
+        )
+
+    @pytest.mark.parametrize(
+        "declared",
+        [
+            "def dump(color) -> str:\n    return color.hex",
+            "@typing.no_type_check\ndef dump(color):\n    return color.hex",
+            "from colors import dump",
+            "dump = lambda color: color.hex\ndump = dump_color",
+            "dump = lambda color: color.hex\nif d.debug:\n    dump = dump_color",
+            "dump = dump_color",
+        ],
+    )
+    def test_a_named_serializer_with_no_finding(self, tmp_path, declared):
+        (tmp_path / "colors.py").write_text("def dump(color):\n    return color.hex\n")
+
+        result = _named(tmp_path, declared)
+
+        assert result.has(NAMED)
+        assert set(result.listed("at = ")) == {"SERIALIZER_FORM_CHANGED"}
+
+    @pytest.mark.parametrize(
+        "declared",
+        ["dump = lambda color: color.hex", "def dump(color):\n    return color.hex"],
+    )
+    def test_a_name_that_the_class_body_binds_gives_no_finding(
+        self, tmp_path, declared
+    ):
+        result = _case(
+            tmp_path,
+            "field.py",
+            module=declared,
+            field=f"def dump(color) -> str:\n    return color.hex\n\nat = Custom(Color, {PARSE}, serializers=[PlainSerializer(dump)])",
+        )
+
+        assert result.has(NAMED)
+        assert set(result.listed("at = ")) == {"SERIALIZER_FORM_CHANGED"}
+
+    @pytest.mark.parametrize(
+        "declared",
+        ["dump = lambda color: color.hex", "def dump(color):\n    return color.hex"],
+    )
+    def test_a_name_that_a_function_around_the_class_binds_gives_no_finding(
+        self, tmp_path, declared
+    ):
+        around = f"""{declared}
+
+def build():
+    def dump(color) -> str:
+        return color.hex
+
+    @d.aggregate
+    class Built:
+        at = Custom(Color, {PARSE}, serializers=[PlainSerializer(dump)])
+"""
+
+        result = _case(tmp_path, "field.py", module=around)
+
+        assert result.has(NAMED)
+        assert set(result.listed("at = ")) == {"SERIALIZER_FORM_CHANGED"}
+
+    def test_a_named_lambda_with_two_arguments_is_still_rewritten(self, tmp_path):
+        result = _named(tmp_path, "dump = lambda color, info: color.hex")
+
+        assert result.exit_code == 0
+        assert result.has(NAMED)
+        assert "SERIALIZER_RETURN_UNANNOTATED" in result.listed("at = ")
+
+    def test_a_unique_field_with_a_named_lambda(self, tmp_path):
+        result = _case(
+            tmp_path,
+            "field.py",
+            module="dump = lambda color: 1",
+            field=f"at = Custom(Color, {PARSE}, serializers=[PlainSerializer(dump, return_type=int)], unique=True)",
+        )
+
+        assert result.has(
+            "at: Color | None = field(converter=parse_color, serializer=dump, unique=True, default=None)"
+        )
+        fix = result.listed("at = ")["SERIALIZER_RETURN_UNANNOTATED"]
+        assert "the return annotation `int`" in fix
+
+    @pytest.mark.parametrize(
+        "declared",
+        ["dump = lambda color: color.hex", "def dump(color):\n    return color.hex"],
+    )
+    def test_a_class_with_a_reported_named_serializer_raises(self, tmp_path, declared):
+        result = _named(tmp_path, declared)
+
+        done = _run(result.path)
+
+        assert "SERIALIZER_RETURN_UNANNOTATED" in result.listed("at = ")
+        assert done.returncode == 1
+        error = done.stderr.strip().splitlines()[-1]
+        assert "IncorrectUsageError" in error
+        assert "Field `at` of `Order`" in error
+        assert "has no return annotation" in error
 
     def test_a_lambda_over_two_lines_still_parses(self, tmp_path):
         lines = "at = Custom(\n    Color,\n    validators=[PlainValidator(lambda v:\n        parse_color(v))],\n)"

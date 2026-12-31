@@ -1166,17 +1166,21 @@ findings needs. One case under `CUSTOM_OPTION_MISSING` needs no change:
     - For any other class, add the option that the finding names.
 - `CONVERTER_ON_LEGAL_TYPE`: Remove `converter=` and `serializer=`, and check the
   value with `validators=[...]`.
-- `SERIALIZER_RETURN_UNANNOTATED`: Replace the lambda with a function that has a
-  return annotation. The finding names that annotation when the old `return_type=`
-  is a type in the first row of the table, a bare `dict` or `list`, or one of
-  `dict[str, Any]`, `list[Any]`, `list[dict[str, Any]]` and
-  `dict[str, Any] | list[Any]`. For any other `return_type=`, or none, it asks for an
-  annotation that names the stored type.
+- `SERIALIZER_RETURN_UNANNOTATED`: The serializer has no return annotation. The finding
+  covers a lambda written in the call, a lambda assigned to a module-level name, and an
+  undecorated module-level function. The pass follows a name only when one module-level
+  statement binds it. A class body in the module, or a function around the class, that
+  binds the name again stops the finding. Replace a lambda with a function that has a
+  return annotation. Add a return annotation to a function that has none. The finding
+  names that annotation when the old `return_type=` is a type in the first row of the
+  table, a bare `dict` or `list`, or one of `dict[str, Any]`, `list[Any]`,
+  `list[dict[str, Any]]` and `dict[str, Any] | list[Any]`. For any other
+  `return_type=`, or none, it asks for an annotation that names the stored type.
 
 No finding reports these errors, which the class raises when it loads:
 
-- A named serializer function has no return annotation, or has one that Protean cannot
-  store.
+- A serializer that is decorated or comes from another module has no return annotation.
+- A named serializer function has a return annotation that Protean cannot store.
 - A bound, such as `min_value`, does not fit the return type of the serializer.
 - An Enum has no members, or has values that are not all `str` or all `int`. The
   command [leaves an Enum unchanged](#custom-fields-left-unchanged) when one of the two
@@ -1947,7 +1951,7 @@ behaviour findings, and the JSON list includes them. `DEFAULTS_HOOK_REMOVED` has
 | `FIELD_TIME_NOW_FILLED` | Time field now filled at construction | Review code that expects no time in the field. The finding names a default that the rewrite drops. |
 | `REFERENCE_ATTRIBUTE_REMOVED` | Reference attribute and keyword removed | Use the new field, which holds the identifier. Declare a shared identifier type to state the aggregate it names. |
 | `CUSTOM_OPTION_MISSING` | Custom type lacks a converter or a serializer | Add the option that the finding names. A new serializer that returns what `to_dict()` returns keeps the stored form. On an Enum or a value object from another package, remove `converter=` and `serializer=` instead. Replace a type that [no field takes](#custom-types). |
-| `SERIALIZER_RETURN_UNANNOTATED` | Serializer has no return annotation | Replace the lambda with a function that has the return annotation. |
+| `SERIALIZER_RETURN_UNANNOTATED` | Serializer has no return annotation | Replace a lambda, written in the call or assigned to a module-level name, with a function that has the return annotation. Add the annotation to a module-level function that has none. |
 | `CONVERTER_ON_LEGAL_TYPE` | Converter or serializer on a type that needs neither | Remove `converter=` and `serializer=`, and check the value with `validators=[...]`. |
 | `SERIALIZER_FORM_CHANGED` | Stored value now comes from the serializer | Make the converter accept the old stored form, or convert the stored values. |
 | `CUSTOM_VALUE_OBJECT_EMBEDDED` | Value object field now stored embedded | Move the values from the one column that Protean 0.18 wrote to one column for each field of the value object. On a SQL database, the old column holds a pickled dictionary. |
