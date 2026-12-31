@@ -22,6 +22,7 @@ from typer.testing import CliRunner
 from protean import (
     Aggregate,
     Command,
+    CommandHandler,
     DatabaseModel,
     Event,
     EventHandler,
@@ -287,9 +288,6 @@ class TestElementDecoratorsAreRemoved:
         assert example.Order.meta_.stream_category == "shop::orders"
 
     def test_each_old_form_raises_the_error_in_the_table(self):
-        class PlainOrder:
-            pass
-
         class Order(Aggregate):
             customer_name: str | None = None
 
@@ -305,7 +303,6 @@ class TestElementDecoratorsAreRemoved:
             "`domain.register(Order, event_sourced=True)`": lambda: domain.register(
                 Order, event_sourced=True
             ),
-            "no Protean base class": lambda: domain.register(PlainOrder),
             "`BaseAggregate`": import_the_old_name,
         }
         rows = [
@@ -318,6 +315,23 @@ class TestElementDecoratorsAreRemoved:
             with pytest.raises(Exception) as exc:
                 use()
             assert row.endswith(f"| `{type(exc.value).__name__}` |")
+        domain.close()
+
+    def test_register_raises_for_each_class_whose_call_the_steps_delete(self):
+        domain = Domain(name="Shop")
+
+        class BaseOrder(Aggregate, abstract=True):
+            customer_name: str | None = None
+
+        class Order(BaseOrder, domain=domain):
+            pass
+
+        class OrderCommandHandler(CommandHandler, part_of=Order):
+            pass
+
+        for element in (BaseOrder, OrderCommandHandler):
+            with pytest.raises(IncorrectUsageError):
+                domain.register(element)
         domain.close()
 
     def test_protean_upgrade_rewrites_the_before_block(self, tmp_path):

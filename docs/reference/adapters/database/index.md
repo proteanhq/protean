@@ -376,7 +376,7 @@ The property holds:
   [`sql` event store](../eventstore/sql.md) that shares this provider.
 
 It holds no table for an event-sourced aggregate or its entities, a projection
-stored in a cache, an element registered with `abstract=True`, or an element
+stored in a cache, an element declared with `abstract=True`, or an element
 assigned to another provider. A `sql` event store with its own
 `database_uri` keeps its tables out of it. A provider with
 `managed = false` has no `outbox` or `processed_message` table in it, because
