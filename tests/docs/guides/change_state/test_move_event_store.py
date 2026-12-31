@@ -361,7 +361,7 @@ def filtered(tmp_path):
     """Return a shop whose ``Notify`` handler takes only orders placed by a cart.
 
     ``Notify`` has caught up, and the last event in its stream has no cart as
-    its source.
+    its source. ``NotifyFromAll`` applies the same filter to ``$all``.
     """
     uri = f"sqlite:///{tmp_path / 'filtered.db'}"
     domain = Domain(
@@ -421,6 +421,13 @@ def filtered(tmp_path):
 
     domain.register(Notify)
 
+    class NotifyFromAll(EventHandler, stream_category="$all", source_stream="cart"):
+        @handle(Placed)
+        def notify(self, event: Placed) -> None:
+            pass
+
+    domain.register(NotifyFromAll)
+
     domain.init(traverse=False)
     with domain.domain_context():
         domain.event_store._adapter.create_schema()
@@ -452,6 +459,20 @@ def test_a_named_source_stream_lets_a_filtered_subscription_move(script, filtere
     script.SOURCE_STREAMS[stream] = "shop::cart"
 
     assert stream in script.read_positions(domain)
+
+
+def test_a_filtered_subscription_to_all_moves_past_other_sources(script, filtered):
+    domain, stream = filtered
+    script.SOURCE_STREAMS[stream] = "shop::cart"
+
+    positions = script.read_positions(domain)
+
+    [from_all] = [name for name in positions if name.endswith("-$all")]
+    last_order = max(
+        message.metadata.event_store.global_position
+        for message in domain.event_store.read_all("shop::order")
+    )
+    assert positions[from_all]["data"]["position"] >= last_order
 
 
 def test_a_lag_on_the_named_source_stream_stops_the_move(script, filtered):

@@ -47,12 +47,14 @@ up:
 - **A subscription to `$all`:** It shows a lag above 0, because the count
   includes the position records that subscriptions write. The script leaves
   those records out, so its own check decides for this subscription.
-- **A subscription of a handler that sets `source_stream`:** It shows a lag
-  above 0 when the last messages in its stream came from another source. The
-  subscription drops those messages and does not record a position past them.
+- **A subscription to a stream category, of a handler that sets
+  `source_stream`:** It shows a lag above 0 when the last messages in its
+  stream came from another source. The subscription drops those messages and
+  does not record a position past them.
   Name its source stream in the script, as
   [Check that every subscription has caught up](#check-that-every-subscription-has-caught-up)
-  describes.
+  describes. A subscription to `$all` records a position past the messages it
+  drops, so it needs no entry in the script.
 
 When any other subscription shows a lag above 0, start the server again and let
 the subscription catch up.
@@ -105,8 +107,8 @@ the application's elements registered.
 It raises `RuntimeError` when a subscription's position is before the last
 message in the stream it reads, and the move then writes nothing.
 
-When a handler sets `source_stream`, add its position stream and its registered
-source stream to `SOURCE_STREAMS`. The name of a position stream is `position-`,
+When a handler that reads a stream category sets `source_stream`, add its
+position stream and its registered source stream to `SOURCE_STREAMS`. The name of a position stream is `position-`,
 the handler's full name, `-` and the stream category. Read the source stream
 from the handler's `meta_.source_stream` after `domain.init()`, because
 registration adds the domain's prefix. In a domain named `shop`,
