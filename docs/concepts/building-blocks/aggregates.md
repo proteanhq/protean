@@ -60,6 +60,43 @@ Invariants can be specified at the level of an aggregate's fields, the entire
 aggregate cluster, individual [entities](./entities.md), or
 [domain services](./domain-services.md) that operate on multiple aggregates.
 
+### Aggregates change state through their own methods. { data-toc-label="State Changes" }
+
+Each business operation is a method on the aggregate, such as `account.withdraw()`.
+The method holds the business logic, changes the state and raises the events that
+record the change. Code outside the aggregate calls the method and sets no field
+itself.
+
+When the fields are set from outside, the aggregate becomes a passive data
+container. This is the **anemic domain model** anti-pattern. The business logic
+is then spread over the callers, and each of them has to raise the right event.
+[Encapsulate State Changes](../../patterns/encapsulate-state-changes.md) shows the
+problem and the fix in code.
+
+An element of the application layer, such as a
+[command handler](./command-handlers.md), an
+[application service](./application-services.md) or an
+[event handler](./event-handlers.md), loads the aggregate, calls the method and
+saves the aggregate:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  ApplicationService->>Repository: Fetch Aggregate
+  Repository-->>ApplicationService: Aggregate
+  ApplicationService->>Aggregate: Call state change
+  Aggregate->>Aggregate: Mutate
+  Aggregate-->>ApplicationService: Done
+  ApplicationService->>Repository: Persist Aggregate
+```
+
+An event-sourced aggregate changes its fields only in its `@apply` methods. The
+repository stores only the events, so a load would lose a change that no event
+records. [The Single Source of Truth](../internals/event-sourcing.md#the-single-source-of-truth)
+explains why a live command and a replay run the same methods.
+[Mutating Aggregates](../../guides/domain-behavior/aggregate-mutation.md) shows the
+code.
+
 ### Aggregates declare their own indexes. { data-toc-label="Indexes" }
 
 An aggregate knows how it will be queried, so it declares the indexes those
@@ -262,9 +299,11 @@ to promote the underlying entity to an aggregate by itself. You can also set
 
 ## Next steps
 
-For practical details on defining and using aggregates in Protean, see the guide:
+For practical details on defining and using aggregates in Protean, see the guides:
 
 - [Aggregates](../../guides/domain-definition/aggregates.md): Declaring aggregates, adding fields and child entities, and choosing how Protean stores them.
+- [Mutating Aggregates](../../guides/domain-behavior/aggregate-mutation.md): Changing state in a method, and changing an event-sourced aggregate.
+- [Status Transitions](../../guides/domain-behavior/status-transitions.md): Declaring the states a field may move between.
 
 Not sure whether your concept should be an aggregate, entity, or value object?
 

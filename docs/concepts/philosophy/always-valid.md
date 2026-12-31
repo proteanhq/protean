@@ -110,6 +110,11 @@ Protean also walks all the child entities that it holds and
 runs their invariants too. A child entity deep within the cluster cannot
 silently violate its own rules.
 
+An assignment on a child entity starts the same cycle on the aggregate root. A
+rule that spans several entities therefore holds after a change at any depth.
+Adding a child to a list, removing one and assigning a new list run the
+invariants of the root too.
+
 ```
 order.status = "confirmed"
     │

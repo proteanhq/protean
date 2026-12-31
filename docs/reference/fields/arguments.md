@@ -80,6 +80,20 @@ picks how Protean generates the value, and
 [`identity_type`](../configuration/index.md#identity_type) picks its type.
 With the default settings, the value is a UUID string.
 
+An identifier cannot change once it is set. Assigning another value raises
+`InvalidOperationError`:
+
+```shell
+In [1]: p = Person(email='john.doe@example.com', name='John Doe')
+
+In [2]: p.email = 'jane.doe@example.com'
+...
+InvalidOperationError: Identifiers cannot be changed once set
+```
+
+On an event-sourced aggregate, an assignment to the identifier outside an `@apply`
+method raises `IncorrectUsageError`, as an assignment to any other field does.
+
 ### Identifiers declared with `field()`
 
 Protean checks each identifier declared with `field(identifier=True)` or

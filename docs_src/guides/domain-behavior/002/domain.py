@@ -11,7 +11,6 @@ class AccountWithdrawn(Event, part_of="Account"):
     amount: float
 
 
-# --8<-- [start:account]
 class Account(Aggregate):
     account_number: str = field(max_length=50, unique=True)
     balance: float | None = None
@@ -30,7 +29,6 @@ class Account(Aggregate):
         self.raise_(AccountWithdrawn(account_number=self.account_number, amount=amount))
 
 
-# --8<-- [end:account]
 # --8<-- [end:full]
 
 banking.init()

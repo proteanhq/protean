@@ -2,51 +2,30 @@
 
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-In DDD, aggregates are not passive data containers. Aggregates enforce business
-rules. If external code could freely set fields on an aggregate (the "anemic
-domain model" anti-pattern), that code would bypass invariants and could leave
-the aggregate in an invalid state without any error. Instead, state changes
-happen through **methods on the aggregate** that encapsulate the business
-logic, enforce invariants, and raise events.
+Here is how to change an aggregate's state in a method, change several fields
+together, and change an event-sourced aggregate. To learn why state changes go
+through methods, see
+[Aggregates](../../concepts/building-blocks/aggregates.md#aggregates-change-state-through-their-own-methods).
 
-## Typical Workflow
+## Change state in a method
 
-A typical workflow of a state change is depicted below:
+1. Add a method to the aggregate, and name it after the business operation.
+2. Update the attributes in the method.
+3. [Raise an event](raising-events.md) that records the change.
 
-```mermaid
-sequenceDiagram
-  autonumber
-  ApplicationService->>Repository: Fetch Aggregate
-  Repository-->>ApplicationService: Aggregate
-  ApplicationService->>Aggregate: Call state change
-  Aggregate->>Aggregate: Mutate
-  Aggregate-->>ApplicationService: Done
-  ApplicationService->>Repository: Persist Aggregate
-```
-
-An Application Service (or another element from the Application Layer, like
-[Command Handler](../change-state/command-handlers.md) or
-[Event Handler](../consume-state/event-handlers.md)) loads the aggregate from
-the repository. It then invokes a method on the aggregate that mutates state.
-Below is the aggregate method that mutates state:
+Here `withdraw()` lowers the balance and raises `AccountWithdrawn`. The invariant
+refuses a balance below the overdraft limit:
 
 ```python hl_lines="18-23 25-28"
 --8<-- "guides/domain-behavior/002/domain.py:full"
 ```
 
-Also visible is the invariant (business rule) that the balance should never
-be below the overdraft limit.
+Call the method from a [command handler](../change-state/command-handlers.md), an
+[application service](../change-state/application-services.md) or an
+[event handler](../consume-state/event-handlers.md). The handler loads the
+aggregate from its repository, calls the method and saves the aggregate.
 
-## Mutating State
-
-You change state within an aggregate by updating its attributes.
-
-```python hl_lines="14"
---8<-- "guides/domain-behavior/002/domain.py:account"
-```
-
-If the state change satisfies all invariants defined on the model, the
-aggregate immediately reflects the changes.
+A change that satisfies every invariant shows on the aggregate at once:
 
 ```shell hl_lines="8"
 In [1]: account = Account(account_number="1234", balance=1000.0, overdraft_limit=50.0)
@@ -62,9 +41,9 @@ Out[3]:
  '_version': -1}
 ```
 
-If the change does not satisfy an invariant, Protean raises a `ValidationError`
-that carries the invariant's message under the key the invariant raises it
-with. The invariant on `Account` raises its message under `_entity`.
+A change that breaks an invariant raises `ValidationError`, and the balance stays
+as it was. The error carries the invariant's message under the key that the
+invariant raises it with, here `_entity`:
 
 ```shell hl_lines="3 7"
 In [1]: account = Account(account_number="1234", balance=1000.0, overdraft_limit=50.0)
@@ -76,64 +55,34 @@ ValidationError                           Traceback (most recent call last)
 ValidationError: {'_entity': ['Balance cannot be below overdraft limit']}
 ```
 
-## How It Works {#how-it-works}
+[How it works](../../concepts/philosophy/always-valid.md#how-it-works) lists the
+checks that each assignment runs. An
+[identifier](../../reference/fields/arguments.md#identifier) cannot change once it
+is set.
 
-Every field assignment on an aggregate or entity (`self.x = value`) runs the full
-cycle of checks that
-[The Always-Valid Domain](../../concepts/philosophy/always-valid.md#how-it-works)
-describes. To change several fields whose intermediate states would be invalid,
-use [`atomic_change`](invariants.md#atomic-changes).
+## Change several fields together
 
-### Identifier Immutability
+When the state between two assignments would break an invariant, make both
+assignments in one [`atomic_change`](invariants.md#atomic-changes) block.
 
-Identifier fields (marked with `identifier=True`) cannot be changed once set. Attempting to reassign
-an identifier raises `InvalidOperationError`:
+## Change an event-sourced aggregate
 
-```shell
-In [1]: account.id = "new-id"
-...
-InvalidOperationError: Identifiers cannot be changed once set
-```
-
-On an event-sourced aggregate, the reassignment raises `IncorrectUsageError`
-outside an `@apply` method, before the identifier check runs.
-
-### Child Entity Mutations
-
-When a child entity in an aggregate changes an attribute, the **root
-aggregate's** invariants fire, not just the entity's own. As a result, Protean
-always enforces cross-entity business rules, including for mutations to nested
-entities in the aggregate cluster.
-
-## Event-Sourced Aggregates
-
-For **event-sourced aggregates**, state is never mutated directly in
-business methods. Instead, business methods raise events via `raise_()`,
-and the framework automatically invokes the corresponding `@apply`
-handler to perform the state change:
+Raise an event in the business method, and change the fields in the event's
+`@apply` method. `raise_()` calls the `@apply` method:
 
 ```python
 --8<-- "guides/domain-behavior/aggregate-mutation/001/domain.py:es_order"
 ```
 
-With `@apply` handlers, the aggregate runs the **same code path** for a live
-command and for reconstruction from stored events.
-
-A field change outside an `@apply` handler raises `IncorrectUsageError`, on
-the aggregate and on each of its entities. The repository stores only the
-events, so a load would lose a change that no event records.
-
-The `raise_()` method wraps the `@apply` call inside `atomic_change()`. As a
-result, Protean checks invariants before and after the state change and
-preserves the "always valid" guarantee.
-
-See [Raising Events](raising-events.md#es-raise-apply) for full
-details on the `raise_()` + `@apply` integration.
+A field change outside an `@apply` method raises `IncorrectUsageError`, on
+the aggregate and on each of its entities.
+[Change state with `@apply`](raising-events.md#es-raise-apply) gives the rules for
+the first event and for a failed check.
 
 ---
 
 !!! seealso "See also"
-    **Concept overview:** [Aggregates](../../concepts/building-blocks/aggregates.md): Aggregate consistency, invariants, and state management.
+    **Concept overview:** [Aggregates](../../concepts/building-blocks/aggregates.md): Aggregate consistency, invariants, and state changes.
 
     **Related guides:**
 
