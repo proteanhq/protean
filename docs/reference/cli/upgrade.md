@@ -670,8 +670,11 @@ same run leaves the field out.
 - A quoted `HasMany`, `HasOne` or `ValueObject` name is a dotted path.
 - A `ValueObjectList` call holds the `ValueObject` call. Write a list annotation, such as
   `list[Address] = field(default_factory=list)`, by hand.
-- A line reads the `ValueObject` field without calling it, as in `KIND = ValueObject`.
-  Use the value object class in its place.
+- A line reads the `ValueObject` field without calling it, as in `KIND = ValueObject`,
+  or in an argument that the new field keeps, such as `error_messages`. Use the value
+  object class in its place.
+- A class extends the `ValueObject` field. Remove the class, and annotate each field
+  that uses it with the value object class.
 - A quoted name is an import alias of a class with another name. Protean looks a
   quoted name up among the class names.
 - `HasMany` or `HasOne` names a class that the source does not declare as an

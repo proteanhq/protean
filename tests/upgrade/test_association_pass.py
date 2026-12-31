@@ -282,7 +282,7 @@ class TestValueObjects:
         result = _shop(tmp_path, "value_object_unused.py", use="KIND = ValueObject")
 
         reason = result.left("KIND = ValueObject")
-        assert "reads the removed `ValueObject` field without calling it" in reason
+        assert "still reads the removed `ValueObject` field" in reason
         assert result.exit_code == 1
         assert result.has("KIND = ValueObjectField")
         assert result.has("from protean.fields import ValueObject as ValueObjectField")
@@ -304,6 +304,46 @@ class TestValueObjects:
         assert set(result.at(use)) == {"OLD_FIELD_FUNCTION"}
         assert result.exit_code == 1
         assert result.after["shop.py"] == text
+
+    @pytest.mark.parametrize(
+        ("imported", "base"),
+        [
+            ("from protean.fields import ValueObject as VO", "VO"),
+            ("from protean.fields import ValueObject", "ValueObject"),
+            ("from protean import fields", "fields.ValueObject"),
+        ],
+    )
+    def test_a_class_that_extends_the_field_is_listed(self, tmp_path, imported, base):
+        line = f"class CustomField({base}):"
+        text = f"{imported}\n\n\n{line}\n    pass\n"
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        reason = result.at(line)["OLD_FIELD_FUNCTION"]
+        assert "this class extends the removed `ValueObject` field" in reason
+        assert result.exit_code == 1
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            "String(required=True, error_messages={'required': VO.__name__})",
+            "String(required=True, error_messages={'required': str(VO(Address))})",
+            "List(content_type=VO(Address), description=VO.__name__)",
+            "VO(Address, description=VO.__name__)",
+        ],
+    )
+    def test_a_read_that_the_rewrite_of_a_field_copies_is_listed(self, tmp_path, call):
+        text = _case("value_object_import.py", imported="", home=f"a = {call}")
+        imports = "from protean.fields import List, String, ValueObject as VO\n"
+
+        result = _run(tmp_path, {"shop.py": imports + text}, STRING)
+
+        assert not result.has(f"a = {call}")
+        assert "ValueObject as VO" in result.after["shop.py"]
+        listed = [entry for entry in result.findings if entry["detail"] == "VO"]
+        assert [entry["code"] for entry in listed] == ["OLD_FIELD_FUNCTION"]
+        assert "still reads the removed" in listed[0]["remediation"]
+        assert result.exit_code == 1
 
     def test_the_base_named_without_a_call_is_not_listed(self, tmp_path):
         text = "from protean import ValueObject\n\nKIND = ValueObject\n"

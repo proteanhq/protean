@@ -52,6 +52,7 @@ from protean.upgrade_rewrite.field_names import (
     element_expression,
     entity_projections,
     error_messages_text,
+    extends,
     field_value,
     quoted_annotations,
     quoted_calls,
@@ -320,7 +321,7 @@ class _Rewriter:
             code = self._code(quoted_site, result)
             self._form(quoted_site.statement, code, result.reason or "", left=True)
         for read in value_object_reads(self.module):
-            reason = _value_object_read_reason()
+            reason = _value_object_read_reason(extends(self.module, read))
             self._form(read, codes.OLD_FIELD_FUNCTION, reason, left=True)
         if "written" in self.__dict__:
             self._write_classes()
@@ -2111,8 +2112,10 @@ def _value_object_list_reason() -> str:
     return "Left unchanged: `ValueObjectList` no longer holds value objects. Write a list annotation, such as `list[Address] = field(default_factory=list)`, by hand."
 
 
-def _value_object_read_reason() -> str:
-    return "Left unchanged: this line reads the removed `ValueObject` field without calling it. Use the value object class in its place."
+def _value_object_read_reason(extended: bool) -> str:
+    if extended:
+        return "Left unchanged: this class extends the removed `ValueObject` field. Remove the class, and annotate each field that uses it with the value object class."
+    return "Left unchanged: this name still reads the removed `ValueObject` field. Use the value object class in its place."
 
 
 def _unsettled_transitions_reason(enum: EnumInfo) -> str:
