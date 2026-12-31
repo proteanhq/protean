@@ -381,8 +381,8 @@ A query and an `Index` name a link as follows:
 
 | The link | Name in a query or an `Index` |
 |---|---|
-| An annotated field names it with `via`, and it is the only link of the child | `<parent>_<identifier>`, such as `writer_id`. The `via` name raises `KeyError` in a query and `IncorrectUsageError` in an `Index`. |
-| Any other link: one with no `via`, one that the child declares, or one of several links | The name of the link itself |
+| An annotated field names it with `via`, it is the only link of the child, and the child has no other field or attribute named `<parent>_<identifier>` | `<parent>_<identifier>`, such as `writer_id`. The `via` name raises `KeyError` in a query and `IncorrectUsageError` in an `Index`. |
+| Any other link: one with no `via`, one that the child declares, one of several links, or a `via` link of a child that has its own field or attribute named `<parent>_<identifier>` | The name of the link itself |
 
 A name that is neither a link nor a field of the child raises the same errors.
 
@@ -395,7 +395,7 @@ A declared link that is `frozen` or takes no `None` changes these results:
 - Adding the child to another field of the parent, or removing the child from its field, leaves the declared link as it was.
 - Assigning `None` to the child's parent field raises `ValidationError` when such a link holds an identifier, or when it is the link that assigning a parent object writes. Every link of the child then stays as it was.
 
-A SQLAlchemy model can give a column type to the default link that `via` replaced, such as `writer_id = sa.Column(sa.String)`. When only `HasMany` or `HasOne` fields hold the child and the model registers before `domain.init()`, Protean can raise no error. The table then has a column that Protean never fills. When an annotated field sets `via`, such a column raises `IncorrectUsageError`. The [validation rules of a database model](../../guides/change-state/database-models.md#validation-rules) cover the annotated fields.
+A SQLAlchemy model can give a column type to the default link that `via` replaced, such as `writer_id = sa.Column(sa.String)`. When only `HasMany` or `HasOne` fields hold the child and the model registers before `domain.init()`, Protean can raise no error. The table then has a column that Protean never fills. When an annotated field sets `via`, such a column raises `IncorrectUsageError`, unless the child has another field or attribute named `writer_id`. When the child stores its own field under that name, the type applies to the field. When that field is a value object, the table gets a column that Protean never fills. The [validation rules of a database model](../../guides/change-state/database-models.md#validation-rules) cover the annotated fields.
 
 ## Saving child entities {#saving-child-entities}
 
