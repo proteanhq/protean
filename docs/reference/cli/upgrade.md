@@ -676,9 +676,10 @@ same run leaves the field out.
 - A class extends the `ValueObject` field. Remove the class, and annotate each field
   that uses it with the value object class.
   A module can also hold a star import from outside `protean.fields`, such as
-  `from protean import *`, which can bind `ValueObject` to the base class. The command
-  then leaves out a class that extends the bare name `ValueObject`, and a line that
-  reads it without calling it. Check those by hand.
+  `from protean import *`, which can bind `ValueObject` to the base class. When that
+  module does not import `ValueObject` by name, the command leaves out a class that
+  extends the bare name `ValueObject`, and a line that reads it without calling it.
+  Check those by hand.
 - A quoted name is an import alias of a class with another name. Protean looks a
   quoted name up among the class names.
 - `HasMany` or `HasOne` names a class that the source does not declare as an
