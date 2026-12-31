@@ -1,4 +1,4 @@
-# Chapter 20: Rebuilding the World
+# Chapter 16: Rebuilding the World
 
 The finance team changes their regulatory reporting requirements. The
 `AccountSummary` projection needs new fields and different aggregation
@@ -31,7 +31,7 @@ docker run -d --name fidelis-message-db -p 5433:5432 ethangarofolo/message-db:1.
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch20/domain.py:rebuild"
+--8<-- "guides/getting-started/es-tutorial/ch16/domain.py:rebuild"
 ```
 
 The `RebuildResult` contains:
@@ -139,12 +139,12 @@ time.
 
 ## Full Source
 
-??? example "fidelis.py after chapter 20"
+??? example "fidelis.py after chapter 16"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch20/domain.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch16/domain.py:full"
     ```
 
 ## Next
 
-[Chapter 21: The Event Store as a Database →](21-event-store-database.md)
+[Chapter 17: The Event Store as a Database →](17-event-store-database.md)

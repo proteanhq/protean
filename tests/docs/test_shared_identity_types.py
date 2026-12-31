@@ -64,7 +64,7 @@ OTHER_NAMES: dict[str, dict[str, str]] = {
         "FundsTransferPM.destination_account_id": "Account",
         "FundsTransferPM.source_account_id": "Account",
     },
-    "guides/getting-started/es-tutorial/ch22/domain.py": {
+    "guides/getting-started/es-tutorial/ch18/domain.py": {
         "Transfer.destination_account_id": "Account",
         "Transfer.source_account_id": "Account",
         "InitiateTransfer.destination_account_id": "Account",
@@ -77,7 +77,7 @@ OTHER_NAMES: dict[str, dict[str, str]] = {
     "guides/getting-started/tutorial/ch13/domain.py": {
         "Inventory.reserved_order_ids": "Order"
     },
-    "guides/getting-started/tutorial/ch20/domain.py": {
+    "guides/getting-started/tutorial/ch16/domain.py": {
         "Inventory.released_order_ids": "Order",
         "Inventory.reserved_order_ids": "Order",
     },
@@ -300,7 +300,7 @@ def test_the_walk_finds_known_examples():
     known = {
         "guides/getting-started/hello/domain.py",
         "guides/getting-started/tutorial/bookshelf",
-        "guides/getting-started/es-tutorial/ch22/domain.py",
+        "guides/getting-started/es-tutorial/ch18/domain.py",
         "patterns/command-idempotency/006/domain.py",
     }
     assert known <= set(EXAMPLES)

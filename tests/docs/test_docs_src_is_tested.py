@@ -152,7 +152,7 @@ def test_the_loaded_set_is_read_from_real_tests():
     # pass. Pin known loads: tutorial chapters, a package import, load_example.
     loaded = _real_loaded()
     assert "guides/getting-started/tutorial/ch01/domain.py" in loaded
-    assert "guides/getting-started/es-tutorial/ch22/domain.py" in loaded
+    assert "guides/getting-started/es-tutorial/ch18/domain.py" in loaded
     assert "guides/getting-started/tutorial/bookshelf/models.py" in loaded
     assert "guides/getting-started/hello/domain.py" in loaded
 

@@ -15,7 +15,7 @@ browser's search (`Ctrl+F` / `Cmd+F`) to find any topic.
 
 A guided, hands-on tutorial building a complete online bookstore.
 
-- [Tutorial: Building Bookshelf](../tutorials/bookshelf/index.md): What the Bookshelf tutorial builds and how its five parts are organized.
+- [Tutorial: Building Bookshelf](../tutorials/bookshelf/index.md): What the Bookshelf tutorial builds and how its four parts are organized.
 
 **Part I: Building the Domain**
 
@@ -43,24 +43,17 @@ A guided, hands-on tutorial building a complete online bookstore.
 - [14. Subscribers](../tutorials/bookshelf/14-subscribers.md): Consume messages from external systems.
 - [15. Fact Events](../tutorials/bookshelf/15-fact-events.md): Auto-generated snapshots for reporting pipelines.
 
-**Part IV: Production Operations**
+**Part IV: System Mastery**
 
-- [16. Message Tracing](../tutorials/bookshelf/16-message-tracing.md): Track commands and events with correlation and causation IDs.
-- [17. Dead Letter Queues](../tutorials/bookshelf/17-dead-letter-queues.md): Inspect, replay, and purge failed messages.
-- [18. Monitoring Subscription Health](../tutorials/bookshelf/18-monitoring.md): Monitor subscription health with the Observatory dashboard.
-- [19. Priority Lanes](../tutorials/bookshelf/19-priority-lanes.md): Bulk imports without starving production traffic.
-
-**Part V: System Mastery**
-
-- [20. Process Managers](../tutorials/bookshelf/20-process-managers.md): Orchestrate multi-step workflows with compensation.
-- [21. Advanced Query Patterns](../tutorials/bookshelf/21-query-patterns.md): Filtering, sorting, pagination, and cross-aggregate projections.
-- [22. The Full Picture](../tutorials/bookshelf/22-full-picture.md): Complete architecture reference and where to go next.
+- [16. Process Managers](../tutorials/bookshelf/16-process-managers.md): Orchestrate multi-step workflows with compensation.
+- [17. Advanced Query Patterns](../tutorials/bookshelf/17-query-patterns.md): Filtering, sorting, pagination, and cross-aggregate projections.
+- [18. The Full Picture](../tutorials/bookshelf/18-full-picture.md): Complete architecture reference and where to go next.
 
 ### Tutorial: Building Fidelis
 
 A guided, hands-on tutorial building an event-sourced digital banking ledger.
 
-- [Tutorial: Building Fidelis](../tutorials/fidelis/index.md): What the Fidelis tutorial builds and how its five parts are organized.
+- [Tutorial: Building Fidelis](../tutorials/fidelis/index.md): What the Fidelis tutorial builds and how its four parts are organized.
 
 **Part I: Building the Foundation**
 
@@ -84,20 +77,13 @@ A guided, hands-on tutorial building an event-sourced digital banking ledger.
 - [12. Snapshots](../tutorials/fidelis/12-snapshots.md): Load high-volume aggregates from a snapshot plus the events after it.
 - [13. Temporal Queries](../tutorials/fidelis/13-temporal-queries.md): Reconstruct an aggregate at a past version or point in time.
 - [14. External Integrations](../tutorials/fidelis/14-connecting-outside-world.md): Consume external messages with a subscriber and add metadata with enrichers.
-
-**Part IV: Production Operations**
-
 - [15. Fact Events](../tutorials/fidelis/15-fact-events.md): Emit the complete current state of an aggregate on every change.
-- [16. Message Tracing](../tutorials/fidelis/16-message-tracing.md): Follow the causal chain of a command through correlation and causation IDs.
-- [17. Dead Letter Queues](../tutorials/fidelis/17-dead-letter-queues.md): Find, diagnose, and replay messages that failed after retries.
-- [18. Monitoring Subscription Health](../tutorials/fidelis/18-monitoring-health.md): Watch subscription lag and failures before users report them.
-- [19. Priority Lanes](../tutorials/fidelis/19-priority-lanes.md): Run a bulk migration without starving production traffic.
 
-**Part V: Mastery**
+**Part IV: Mastery**
 
-- [20. Rebuilding Projections](../tutorials/fidelis/20-rebuilding-projections.md): Truncate a projection and rebuild it by replaying events.
-- [21. The Event Store as a Database](../tutorials/fidelis/21-event-store-database.md): Read, search, and count events directly in the event store.
-- [22. The Full Picture](../tutorials/fidelis/22-the-full-picture.md): Review the full architecture, a multi-aggregate projection, and the production configuration.
+- [16. Rebuilding Projections](../tutorials/fidelis/16-rebuilding-projections.md): Truncate a projection and rebuild it by replaying events.
+- [17. The Event Store as a Database](../tutorials/fidelis/17-event-store-database.md): Read, search, and count events directly in the event store.
+- [18. The Full Picture](../tutorials/fidelis/18-the-full-picture.md): Review the full architecture, a multi-aggregate projection, and the production configuration.
 
 ---
 

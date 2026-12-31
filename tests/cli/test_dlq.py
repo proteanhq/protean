@@ -4,13 +4,16 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import click
 import pytest
 import rich
+import typer
 from typer.testing import CliRunner
 
 from protean import Aggregate, Domain, Event, EventHandler, Subscriber
 from protean.cli import app
-from protean.cli.dlq import _format_time
+from protean.cli.dlq import _format_time, _require_subscription
+from protean.cli.result import EXIT_USAGE
 from protean.exceptions import NoDomainException
 from protean.port.broker import BrokerCapabilities, DLQEntry
 from protean.utils.mixins import handle
@@ -445,6 +448,19 @@ class TestDlqPurge:
             )
             assert result.exit_code == 0
             assert "Replayed" in result.output
+
+
+class TestRequireSubscription:
+    # Current Typer stops on a missing required option before it runs the option
+    # callback, so only a direct call reaches the ``None`` case on every version.
+    def test_a_missing_subscription_is_a_usage_error(self):
+        with pytest.raises(typer.BadParameter, match="stream category") as exc_info:
+            _require_subscription(None)
+
+        assert exc_info.value.exit_code == EXIT_USAGE
+
+    def test_a_given_subscription_is_returned_unchanged(self):
+        assert _require_subscription("dlqcli::order") == "dlqcli::order"
 
 
 class TestFormatTime:
@@ -947,6 +963,20 @@ class TestEachDLQStreamIsReachedOnItsBroker:
             in result.output
         )
         assert "Skipped" not in result.output
+
+    @pytest.mark.parametrize("command", ["replay-all", "purge"])
+    def test_a_bulk_command_needs_a_subscription(self, domain, dlq, command):
+        broker = domain.brokers["default"]
+        _fail(broker, "dlqcli::order:dlq")
+
+        result = dlq(command, "--yes")
+
+        # Current Typer reports "Missing option '--subscription'". The lowest
+        # supported Typer runs the option callback instead, which reports
+        # "Invalid value for '--subscription'". Both name the option.
+        assert result.exit_code == EXIT_USAGE
+        assert "'--subscription'" in click.unstyle(result.output)
+        assert len(_messages(broker, "dlqcli::order:dlq")) == 1
 
     def test_list_aborts_when_the_only_broker_has_no_dlqs(self, monkeypatch):
         domain = Domain(name="DLQCli")

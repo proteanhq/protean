@@ -108,8 +108,8 @@ understand the internal event schema. They just consume fact events.
 
 That completes Part III. The bookstore now runs asynchronously, validates
 inventory before shipping, integrates with external suppliers, and
-feeds a marketing dashboard. In the next chapter, we will enter
-production operations, starting with message tracing.
+feeds a marketing dashboard. In the next chapter, we will coordinate order
+fulfillment across several aggregates with a process manager.
 
 ## Full Source
 
@@ -121,4 +121,4 @@ production operations, starting with message tracing.
 
 ## Next
 
-[Chapter 16: Following the Trail with Message Tracing →](16-message-tracing.md)
+[Chapter 16: Orchestrating Multi-Step Workflows with Process Managers →](16-process-managers.md)

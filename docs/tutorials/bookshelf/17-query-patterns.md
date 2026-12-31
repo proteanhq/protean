@@ -1,4 +1,4 @@
-# Chapter 21: Advanced Query Patterns
+# Chapter 17: Advanced Query Patterns
 
 The storefront needs rich browsing capabilities: filter books by author,
 sort by price, paginate results, and show inventory availability
@@ -18,28 +18,28 @@ rest take that view as `catalog`. To try them, put them in a new module,
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21/domain.py:filtering"
+--8<-- "guides/getting-started/tutorial/ch17/domain.py:filtering"
 ```
 
 ### Excluding
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21/domain.py:excluding"
+--8<-- "guides/getting-started/tutorial/ch17/domain.py:excluding"
 ```
 
 ### Ordering
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21/domain.py:ordering"
+--8<-- "guides/getting-started/tutorial/ch17/domain.py:ordering"
 ```
 
 ### Pagination
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21/domain.py:pagination"
+--8<-- "guides/getting-started/tutorial/ch17/domain.py:pagination"
 ```
 
 ### Chaining
@@ -48,7 +48,7 @@ All methods can be chained:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21/domain.py:chaining"
+--8<-- "guides/getting-started/tutorial/ch17/domain.py:chaining"
 ```
 
 ### Read-Only Enforcement
@@ -58,7 +58,7 @@ All methods can be chained:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21/domain.py:read_only"
+--8<-- "guides/getting-started/tutorial/ch17/domain.py:read_only"
 ```
 
 This enforces the CQRS principle: read models are read-only. You change data by
@@ -75,7 +75,7 @@ Add the projection to `bookshelf/projections.py`:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21/domain.py:projection"
+--8<-- "guides/getting-started/tutorial/ch17/domain.py:projection"
 ```
 
 ### The StorefrontProjector
@@ -86,7 +86,7 @@ in `bookshelf/events.py` names the price field `price_amount`, so read
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21/domain.py:projector"
+--8<-- "guides/getting-started/tutorial/ch17/domain.py:projector"
 ```
 
 The projector subscribes to events from *both* Book and Inventory
@@ -101,7 +101,7 @@ function directly. Remove the `#` in your module:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch21/domain.py:api_endpoints"
+--8<-- "guides/getting-started/tutorial/ch17/domain.py:api_endpoints"
 ```
 
 Now the storefront can browse with filtering, sorting, and pagination:
@@ -130,12 +130,12 @@ architecture.
 
 ## Full Source
 
-??? example "bookshelf.py after chapter 21"
+??? example "bookshelf.py after chapter 17"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch21/domain.py:full"
+    --8<-- "guides/getting-started/tutorial/ch17/domain.py:full"
     ```
 
 ## Next
 
-[Chapter 22: The Full Picture →](22-full-picture.md)
+[Chapter 18: The Full Picture →](18-full-picture.md)

@@ -94,6 +94,15 @@ def _print_field(label: str, value: str) -> None:
     print(Text.assemble((f"{label}:".ljust(17), "bold"), value))
 
 
+def _require_subscription(value: str | None) -> str:
+    # Older Typer releases do not stop on a missing required option: they pass
+    # ``None`` to this callback and then run the command with it. ``None`` selects
+    # every DLQ stream, so the command would replay or purge all of them.
+    if value is None:
+        raise typer.BadParameter("give the stream category of the subscription")
+    return value
+
+
 def _resolve_target_stream(subscription: str) -> str:
     return subscription
 
@@ -243,7 +252,7 @@ def replay(
 def replay_all(
     subscription: Annotated[
         str,
-        typer.Option(help="Stream category (required)"),
+        typer.Option(help="Stream category (required)", callback=_require_subscription),
     ],
     domain: Annotated[str, typer.Option(help="Domain module path")] = ".",
     yes: Annotated[
@@ -280,7 +289,7 @@ def replay_all(
 def purge(
     subscription: Annotated[
         str,
-        typer.Option(help="Stream category (required)"),
+        typer.Option(help="Stream category (required)", callback=_require_subscription),
     ],
     domain: Annotated[str, typer.Option(help="Domain module path")] = ".",
     yes: Annotated[
