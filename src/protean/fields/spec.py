@@ -5826,7 +5826,7 @@ def _check_element_reference(
 def _check_beside(
     cls: type, owner: type, name: str, annotation: Any, reader: _AnnotationReader
 ) -> None:
-    """Raise when the annotation beside a field function, or the value of a ``type`` statement in it, names an entity or aggregate ``cls`` cannot hold.
+    """Raise when the annotation beside a field declaration, such as ``FieldSpec(str)``, or the value of a ``type`` statement in it, names an entity or aggregate ``cls`` cannot hold.
 
     The annotation, and the value of each statement, is judged on its own. A
     value that does not evaluate passes. When one quoted name does not resolve,
@@ -6976,11 +6976,12 @@ def _stored_choice_validators(spec: FieldSpec) -> list[Any]:
 
 
 def _item_choice_validators(spec: FieldSpec) -> list[Any]:
-    """Return the before-validators that read the items of a list field whose ``content_type`` has ``choices``.
+    """Return the before-validator that reads the items of a list field annotated with a ``Literal`` item type.
 
-    The ``content_type`` of an inner ``FieldSpec(list[...])`` counts too. Returns an
-    empty list for ``status`` or datetime items, and when ``_literal_reader`` has no
-    reader for the type of the list, such as ``list[date]``.
+    Returns an empty list when ``_literal_reader`` has no reader for the type of the
+    list, such as ``list[date]`` or ``list[Literal["a"]]``. Returns one too when no
+    ``content_type`` declares ``choices``, and for ``status`` or datetime items. The
+    ``content_type`` of an inner ``FieldSpec(list[...])`` counts.
     """
     content = _innermost_content(spec)
     if (

@@ -177,7 +177,8 @@ leaves them unchanged:
   `protean.fields` or from its `association`, `base`, `basic`, `containers`, `embedded`
   or `simple` module
 
-An import gets no finding of its own when other findings already list its every use.
+An import gets no finding of its own when each of its uses is in a form that the command
+lists as left unchanged.
 [Limits of `OLD_FIELD_IMPORT`](#limits-of-old_field_import) lists the uses that the
 command misses.
 
