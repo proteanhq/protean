@@ -30,21 +30,6 @@ OLD_FORM = re.compile(
     r"|\.register\([A-Za-z_<>][A-Za-z0-9_.<>]*, *[a-z_]+="
 )
 
-# This table row of v0-19.md names the 0.18 base class a reader
-# annotated a model with before the upgrade.
-KEPT_IN_V0_19 = (
-    "| **A provider's model class is typed as "
-    "`DatabaseModelPort`**{#a-providers-model-class-is-typed-as-databasemodelport}"
-    " | mypy reports an incompatible override on a `dao_for()` typed with "
-    "`type[BaseDatabaseModel]`, `has no attribute` on a DAO that reads `meta_` "
-    "through `self.database_model_cls`, and `[arg-type]` or `[union-attr]` on "
-    "code that assumes an entity. | Annotate `model_cls` as "
-    "`type[DatabaseModelPort]`. Declare the concrete model class on the DAO "
-    "(`database_model_cls: type[MyModel]`). Type `from_entity()` as taking "
-    "<code>Entity &#124; Projection</code>, and narrow the result of "
-    "`to_entity()` with `isinstance()`. |"
-)
-
 # The section on the removal shows each removed form beside its error or its
 # class statement.
 KEPT_IN_THE_REMOVAL_SECTION = (
@@ -67,7 +52,7 @@ KEPT_IN_THE_REMOVAL_SECTION = (
 )
 
 KEPT_LINES = {
-    "guides/migration/v0-19.md": (KEPT_IN_V0_19, *KEPT_IN_THE_REMOVAL_SECTION),
+    "guides/migration/v0-19.md": KEPT_IN_THE_REMOVAL_SECTION,
 }
 
 
