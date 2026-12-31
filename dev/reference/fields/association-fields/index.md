@@ -160,6 +160,8 @@ A child list loads at most as many rows as the `limit` of its child entity, 100 
 
 A database stores no order for the entities. `insert()`, `sort()`, `reverse()`, `*=` and an assignment to an index or a slice raise `NotSupportedError`. Add an entity with `append()`, and read the entities in order with `sorted(post.comments, key=...)`.
 
+A loop that adds or removes entities reads a copy, such as `list(post.comments)`.
+
 `append()`, `extend()` and `+=` raise `IncorrectUsageError` for an entity that the list holds. Those three and an assignment raise it for another object with the identity of an entity in the list. Change the entity in the list instead. They also raise it for an entity given twice.
 
 ## Entities of another aggregate
@@ -220,13 +222,15 @@ Before an entity first joins an aggregate, a change to it runs these four checks
 
 Assigning a whole list replaces the children, so the checks count only the children in the assigned list. An `Order` with `max_length=2` that holds two items accepts `order.items = [item_c]` and removes the two.
 
-A repository load builds the aggregate through its constructor, so a stored list that breaks a check raises `ValidationError` on load. A rebuild from events runs the checks once, after the last event. A rebuild from an event store snapshot runs them on the snapshot too. When the snapshot breaks a check, the event store discards the snapshot and replays the events.
+A repository load builds the aggregate through its constructor, so a stored list that breaks a check raises `ValidationError` on load. A rebuild from events runs the checks once, after the last event. An entity that has not joined the aggregate during that rebuild runs them on each change. A rebuild from an event store snapshot runs them on the snapshot too. When the snapshot breaks a check, the event store discards the snapshot and replays the events.
 
 A child sits in one field of its parent, once. When a list given to the constructor holds one child twice, the constructor raises `ValidationError` under the field. An assignment, `append`, `extend` or `+=` that would put a child in the list twice raises `IncorrectUsageError`. The checks raise `ValidationError` under the field when a child is in a second field of the parent. Moving a child from one field to another keeps its row and updates its link on save.
 
 ### Children given as dicts
 
 A child entity field takes entity objects. A dict raises `ValidationError` under the field, on construction, on assignment and on `append`, `extend` and `+=`. Build one child with `OrderItem.from_dict(...)`. Build the parent and its children from one nested dict with [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict) on the parent.
+
+Text, a number or an object of another class raises `ValidationError` keyed `_entity` in the same places.
 
 ### Link to the parent
 
@@ -257,6 +261,12 @@ class Post(Aggregate):
     title: str | None = field(max_length=100, default=None)
     comments: list[Comment] = field(default_factory=list)
 ```
+
+The parent field takes an object of the parent's class. Any other value raises `ValidationError` keyed `_entity`, in the constructor and on assignment. `None` and the empty values `""`, `[]`, `()` and `{}` set the field to `None`.
+
+### Loaded parent
+
+The parent field of a child that loads with its aggregate holds the loaded parent object. After `post = repository.get(post_id)`, `post.comments[0].post is post` is true, and the field shows the unsaved changes of `post`. A child invariant that reads its parent sees that object during the load. A child that you load through its own repository has no loaded parent, so its parent field fetches the parent on first read.
 
 ### Shadow Fields
 
@@ -316,3 +326,96 @@ When two fields of one parent hold the same child type through different links:
 - Assigning a parent object to the child's parent field writes the link of the field declared first, even if that field sets `via`. A child held through the other link then holds two identifiers and loads under both parents. To move the child to another parent in the same aggregate, remove it from one parent and add it to the other. A move into a child list needs [a save between the two steps](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/#entities-saved-under-another-parent).
 
 Assigning `None` to the child's parent field, or deleting it with `del`, clears each link that holds an identifier.
+
+When the child [declares the `via` field](#declared-link) and that field refuses the parent's identifier, passing the parent object to the child's constructor raises `ValidationError` keyed by the link.
+
+### The name of a link in a query
+
+A query and an `Index` name a link as follows:
+
+| The link                                                                                                                                                                           | Name in a query or an `Index`                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| An annotated field names it with `via`, it is the only link of the child, and the child has no other field or attribute named `<parent>_<identifier>`                              | `<parent>_<identifier>`, such as `writer_id`. The `via` name raises `KeyError` in a query and `IncorrectUsageError` in an `Index`. |
+| Any other link: one with no `via`, one that the child declares, one of several links, or a `via` link of a child that has its own field or attribute named `<parent>_<identifier>` | The name of the link itself                                                                                                        |
+
+A name that is neither a link nor a field of the child raises the same errors.
+
+### A link that the child declares
+
+A field built with `HasMany` or `HasOne` differs from an annotated one in two ways. With no `via`, it links through `<parent>_<identifier>`, such as `writer_code` when the identifier of `Writer` is `code`. With `via`, the child must declare the link that `via` names, and the link keeps the options of that declaration. When the child does not declare it, passing children to the parent's constructor raises `ValidationError` for a `HasMany` field. For a `HasOne` field, the constructor and the save raise nothing, and loading the parent raises `KeyError`. With no `via`, leave the link out of the child. The child's constructor raises `ValidationError` for a required one even when you pass its value, and it stores an identifier longer than its `max_length`.
+
+A declared link that is `frozen` or takes no `None` changes these results:
+
+- Adding the child to another field of the parent, or removing the child from its field, leaves the declared link as it was.
+- Assigning `None` to the child's parent field raises `ValidationError` when such a link holds an identifier, or when it is the link that assigning a parent object writes. Every link of the child then stays as it was.
+
+A SQLAlchemy model can give a column type to the default link that `via` replaced, such as `writer_id = sa.Column(sa.String)`. When only `HasMany` or `HasOne` fields hold the child and the model registers before `domain.init()`, Protean can raise no error. The table then has a column that Protean never fills. When an annotated field sets `via`, such a column raises `IncorrectUsageError`, unless the child has another field or attribute named `writer_id`. When the child stores its own field under that name, the type applies to the field. When that field is a value object, the table gets a column that Protean never fills. The [validation rules of a database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#validation-rules) cover the annotated fields.
+
+## Saving child entities
+
+A save of a state-stored aggregate writes the row of the aggregate first, and then its child entities. A save with no change, no added or removed child and no raised event writes nothing and leaves `_version` as it is. Assigning a value to a field counts as a change, also when the field already holds an equal value.
+
+A change to a child at any depth, or adding or removing one, also writes the row of the aggregate. That save advances `_version`, refreshes the `timestamp(on="save")` fields of the aggregate, and raises a fact event when the aggregate sets `fact_events=True`. Two callers that load one aggregate and each add a child therefore [conflict](https://docs.proteanhq.com/dev/reference/guarantees/#persistence-exceptions).
+
+### Order of writes in a list
+
+For each child list field of one parent object, a save makes its writes in this order:
+
+1. It deletes the removed children, each after the entities stored under it.
+1. It writes the edited children, in the order the field holds them.
+1. It writes the added children.
+
+A child that you edit and also assign again to its field is written once.
+
+The order decides which child can take a value of a `unique=True` field that the same save frees:
+
+| The value is freed by                                                                         | Result for the child that takes it                                               |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| A child removed from the same field of the same parent object                                 | The save stores it.                                                              |
+| An edited child earlier in the field, or any edited child when an added child takes the value | The save stores it.                                                              |
+| An edited child later in the field, on a SQL database                                         | The database raises its unique-constraint error.                                 |
+| An edited child later in the field, on the memory or Elasticsearch database                   | The save stores both changes, because these databases have no unique constraint. |
+| An edited child later in the field, when the unique field holds a value object                | The save raises `ValidationError` on every database.                             |
+
+When the save raises, change the later child and save the aggregate, then change the other child and save again.
+
+### Removed and replaced children
+
+A save deletes a child that you remove from a list, and a single child that you replace or set to `None`. It deletes the entities enclosed in that child too, at every depth.
+
+| Change before the save                                                                                      | Result of the save                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| A stored child moves from one field of its parent to another                                                | The child keeps its row and its enclosed entities. A child that a single child field held before is deleted with its enclosed entities. |
+| A removed child goes back to the same field                                                                 | The child keeps its row and its enclosed entities.                                                                                      |
+| A new object with the identity of the stored child goes into a single child field, directly or after `None` | The save deletes the stored child and its enclosed entities, and stores the new object with the entities you gave it.                   |
+| A new object with the identity of a removed child goes into the same list field                             | The same.                                                                                                                               |
+
+Until the save, a child entity field that you leave out of the new object shows the entities of the stored child. The save deletes them. For a new object in a single child field, the save checks the invariants without them and raises `ValidationError` when one fails. For a new object in a list field of a stored parent, the save does not make this check. When an invariant fails without them, the save succeeds and the next `get()` raises `ValidationError`.
+
+The [aggregates page](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/#aggregates-save-their-entities-with-them) covers copies, and the [relationships guide](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/#entities-saved-under-another-parent) covers children saved under another parent.
+
+### Child entities in a fact event
+
+The repository raises the fact event of a state-stored aggregate after it saves the child entities, so the event holds the stored timestamps of each child. Event enrichers run on the fact event at that point. The save does not store a change that an enricher makes to a child entity.
+
+When the save of a child or an enricher raises, the aggregate holds no fact event for that save. When the caller catches the error inside a `UnitOfWork` that commits, the children already saved stay stored. The next `add()` of the same object that succeeds raises the fact event.
+
+### Foreign keys you add between children
+
+Protean creates no foreign keys. You can add one from a child of a list field to another child of the same field, or to an entity stored under that child. A save can then remove a child and also change an edited child's link to it. The delete runs while the stored link still refers to the removed row, so the action of the constraint decides the result:
+
+| Constraint                                                                | Result of the save                                                                               |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| No `ON DELETE` action                                                     | The database raises its foreign key error.                                                       |
+| `ON DELETE CASCADE`                                                       | The database deletes the row of the edited child too, and the save raises `ObjectNotFoundError`. |
+| `ON DELETE SET NULL`                                                      | The save stores both changes.                                                                    |
+| `DEFERRABLE INITIALLY DEFERRED` with no `ON DELETE` action, on PostgreSQL | The save stores both changes.                                                                    |
+
+With the first two, change the link and save the aggregate, then remove the child and save again.
+
+## Children passed to a constructor that raises
+
+When the constructor of an aggregate or an entity raises, Protean restores each child entity passed to it as a field value, and each loaded child below it. The child gets back the root, owner, parent identifier and field values it had before the call. A child that another aggregate holds stays with that aggregate. Two things stay as the call left them:
+
+- The identifier of a child that was saved during the call.
+- A change that your own constructor code makes to the other aggregate: a new value in one of its fields, or a child added or removed.

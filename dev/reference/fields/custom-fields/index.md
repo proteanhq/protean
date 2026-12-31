@@ -92,7 +92,7 @@ The serializer takes an instance and returns the value to store. Its return anno
 
 Protean raises `IncorrectUsageError` if the serializer has no return annotation or names another type. Declare every type that the serializer's annotations name before the class that holds the field.
 
-Protean checks each value the serializer returns against the annotation, when it saves a record, writes an event or runs `to_dict()`. A value that does not fit the annotation raises `IncorrectUsageError`, which names the serializer. A `-> str` serializer that returns `None` raises it, and so does a `-> int` serializer that returns `"5"`. A `-> float` serializer can return an `int` or a `Decimal`, and Protean stores it as a `float`. When the field sets `min_value`, `max_value`, `greater_than` or `less_than`, the check also runs when the field takes a value.
+Protean checks each value the serializer returns against the annotation, when it saves a record, runs `update_all()`, writes an event or runs `to_dict()`. A value that does not fit the annotation raises `IncorrectUsageError`, which names the serializer. A `-> str` serializer that returns `None` raises it, and so does a `-> int` serializer that returns `"5"`. A `-> float` serializer can return an `int` or a `Decimal`, and Protean stores it as a `float`. When the field sets `min_value`, `max_value`, `greater_than` or `less_than`, the check also runs when the field takes a value.
 
 Some return types have a further rule or limit:
 

@@ -2323,6 +2323,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#protobuf-names-that-end-in-entry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protobuf names that end in Entry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scalar-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scalar types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#optional-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4782,6 +4804,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#protobuf-names-that-end-in-entry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protobuf names that end in Entry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scalar-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scalar types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#optional-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5375,7 +5419,8 @@ value type under <code>additionalProperties</code>:</p>
 <span class="w">  </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>A dict value gets the same schema as a list item of that type. The Avro and
+<p>A dict value gets the same schema as a list item of that type. The value that
+<code>to_dict()</code> writes for the field validates against this schema. The Avro and
 Protobuf schemas write a <code>dict</code> whose values are a scalar type as a map of that
 type's Avro or Protobuf type: <code>dict[str, int]</code> is
 <code>{"type": "map", "values": "long"}</code> in Avro and <code>map&lt;string, int64&gt;</code> in Protobuf.</p>
@@ -5455,6 +5500,10 @@ both classes have a <a href="../../fields/defining-fields/#computed-fields"><cod
 method. Protean names both copies <code>abc.MoneyValueObject</code>. When their fields are the
 same, the file defines the type once, and both fields refer to that definition.
 When their fields differ, the generator raises <code>ValueError</code>.</p>
+<p>A value object that the domain registers can also share its name with one that Protean
+built and the domain does not register. A file that uses both defines the type itself, once,
+and does not refer to the file of the registered class. The generator raises <code>ValueError</code> when
+their fields differ.</p>
 <h5 id="cycles">Cycles</h5>
 <p>Value objects or entities that refer to each other form a cycle, such as two
 entities that hold each other as child entities. A JSON Schema
@@ -5469,6 +5518,104 @@ nested <code>X</code>. A file outside the cycle names any member by its full nam
 cycle. That one file defines every member, so it serves each file that names
 any member. With a Confluent Schema Registry, list that one file once in the
 <code>references</code> of a schema that names any member.</p>
+<h4 id="protobuf-names-that-end-in-entry">Protobuf names that end in <code>Entry</code></h4>
+<p><code>protoc</code> defines a hidden message for each <code>map</code> field, such as <code>LedgerEntry</code> for a
+field <code>ledger</code>. So a field that refers to a value object or entity whose name ends in
+<code>Entry</code> names it by its full name, with a leading dot. When a nested message has the
+name of a hidden message in the same message, its name gets a trailing underscore,
+such as <code>LedgerEntry_</code>.</p>
+<h4 id="scalar-types">Scalar types</h4>
+<p>The type of a field sets its type in each format. An <code>Enum</code> field has the type of the
+enum's values.</p>
+<table>
+<thead>
+<tr>
+<th>Python type</th>
+<th>JSON Schema</th>
+<th>Avro</th>
+<th>Protobuf</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>str</code></td>
+<td><code>string</code></td>
+<td><code>string</code></td>
+<td><code>string</code></td>
+</tr>
+<tr>
+<td><code>int</code></td>
+<td><code>integer</code></td>
+<td><code>long</code></td>
+<td><code>int64</code></td>
+</tr>
+<tr>
+<td><code>float</code></td>
+<td><code>number</code></td>
+<td><code>double</code></td>
+<td><code>double</code></td>
+</tr>
+<tr>
+<td><code>bool</code></td>
+<td><code>boolean</code></td>
+<td><code>boolean</code></td>
+<td><code>bool</code></td>
+</tr>
+<tr>
+<td><code>Decimal</code></td>
+<td><code>string</code> with a <a href="#decimal-fields">pattern</a></td>
+<td><code>bytes</code> with the <code>decimal</code> logical type when <code>precision</code> is positive and no smaller than <code>scale</code>, otherwise <code>string</code></td>
+<td><code>string</code></td>
+</tr>
+<tr>
+<td><code>date</code></td>
+<td><code>string</code>, format <code>date</code></td>
+<td><code>int</code> with the <code>date</code> logical type</td>
+<td><code>string</code></td>
+</tr>
+<tr>
+<td><code>datetime</code></td>
+<td><code>string</code>, format <code>date-time</code></td>
+<td><code>string</code></td>
+<td><code>.google.protobuf.Timestamp</code></td>
+</tr>
+<tr>
+<td><code>time</code>, <code>timedelta</code></td>
+<td><code>string</code></td>
+<td><code>string</code></td>
+<td><code>string</code></td>
+</tr>
+<tr>
+<td><code>uuid.UUID</code></td>
+<td><code>string</code>, format <code>uuid</code></td>
+<td><code>string</code> with the <code>uuid</code> logical type</td>
+<td><code>string</code></td>
+</tr>
+<tr>
+<td><code>bytes</code></td>
+<td><code>string</code>, content encoding <code>base64</code></td>
+<td><code>string</code></td>
+<td><code>bytes</code></td>
+</tr>
+</tbody>
+</table>
+<p>A list item, a set item and a <code>dict</code> value take the same types, except that a
+<code>Decimal</code> there is a <code>string</code> in Avro. A set is an array with <code>uniqueItems</code> in JSON
+Schema, an <code>array</code> in Avro and a <code>repeated</code> field in Protobuf.</p>
+<p><code>to_dict()</code> writes a <code>date</code> or <code>datetime</code> as an ISO 8601 string. A JSON Schema
+validator refuses a malformed UUID, date or datetime string only when it checks
+formats.</p>
+<p>A field that an element inherits from a Pydantic model outside Protean can hold items
+or values of more than one type, such as <code>dict[str, int | str]</code>. Its JSON Schema lists
+each type under <code>anyOf</code>.</p>
+<p>The <code>id</code> that Protean adds takes the type that the domain's
+<a href="../../configuration/#identity_type"><code>identity_type</code></a> gives. An identifier of an
+aggregate, an entity or a projection that holds generated UUID text and declares no
+<code>max_length</code> has <code>maxLength</code> 36 in JSON Schema.</p>
+<p>An Avro <code>long</code> and a Protobuf <code>int64</code> hold 64 bits. With the <code>identity_type</code> <code>integer</code>
+and the <code>identity_strategy</code> <code>uuid</code>, a generated identifier has up to 128 bits and does
+not encode in either format. Use an identity function that returns integers of at most
+64 bits.</p>
 <h4 id="optional-fields">Optional fields</h4>
 <p>A field accepts <code>null</code> in the generated schemas when the IR marks it <code>nullable</code>,
 or when its IR kind is <code>reference</code>, such as the link that Protean adds to a child
@@ -5544,7 +5691,9 @@ generated value of an <code>auto()</code> or <code>timestamp()</code> field.</p>
 The default of a value object counts only when the Avro type of each value inside it can
 hold that value. The value of a field that accepts <code>None</code> must match the first type of
 that field's union. So <code>geo: Geo = Geo(lat=1.0)</code> counts as no static default, because
-<code>lat: float | None = None</code> is written as <code>["null", "double"]</code>.</p>
+<code>lat: float | None = None</code> is written as <code>["null", "double"]</code>. An item
+that accepts <code>None</code> follows the same rule. So the default of a value object whose
+<code>list[str | None]</code> attribute holds <code>["x"]</code> counts as no static default.</p>
 <p>The Avro schema holds a <code>date</code> default as the number of days since 1970-01-01, and a
 <code>datetime</code> default as the ISO 8601 string in UTC that <code>to_dict()</code> writes.</p>
 <p>An IR older than schema v0.5.0 does not record which fields accept <code>None</code>. From such
@@ -5643,6 +5792,9 @@ aggregate, so its schema has no <code>x-precision</code> or <code>x-scale</code>
 </tr>
 </tbody>
 </table>
+<p>When the domain fails to load, <code>generate</code>, <code>show</code> and <code>render</code> write the error to
+stderr, leave stdout empty and exit 1. <code>generate</code> and <code>show</code> do the same when the file
+given to <code>--ir</code> fails to load.</p>
 <hr />
 <h2 id="domain-discovery">Domain discovery</h2>
 <p>The <code>--domain</code> option uses the same domain discovery mechanism as other

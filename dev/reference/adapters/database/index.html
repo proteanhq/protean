@@ -4738,6 +4738,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#database-service" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The database service
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The database service">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#outside-the-unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Work outside the Unit of Work
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adapter-registry" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5247,6 +5275,9 @@ such as Elasticsearch, raises <code>NotSupportedError</code> from <code>provider
 You only need to check capabilities explicitly when writing code that
 adapts its behavior based on what is available.</p>
 </div>
+<p><code>domain.init()</code> raises <code>ConfigurationError</code> for an adapter that declares
+<code>RAW_QUERIES</code> and does not subclass <code>RawQueryDatabasePort</code>. The same holds for
+<code>SCHEMA_MIGRATIONS</code> and <code>SchemaMigrationDatabasePort</code>.</p>
 <h3 id="provider-capability-matrix">Provider Capability Matrix</h3>
 <p>|  | Memory | SQLite | PostgreSQL | MSSQL | MySQL | Elasticsearch |
 |— |:------:|:------:|:----------:|:-----:|:-----:|:-------------:|
@@ -5267,6 +5298,52 @@ adapts its behavior based on what is available.</p>
 | BOUNDED_DELETE | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> |  | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> |
 | FILTERED_CLAIM_CANDIDATES |  | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> |  |
 | INSERT_IF_ABSENT | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> | <img alt="✅" class="twemoji" src="../../../assets/external/cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"> |  |</p>
+<h2 id="database-service">The database service</h2>
+<p><code>domain.databases[name]</code> returns a <code>Database</code> service, which works the same way
+on every provider:</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>What it gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>config</code></td>
+<td>The settings of the database from the domain configuration. On Elasticsearch, <code>database_uri</code> keeps the JSON string you configured.</td>
+</tr>
+<tr>
+<td><code>capabilities</code></td>
+<td>The <a href="#capability-flags">capability flags</a> of the provider</td>
+</tr>
+<tr>
+<td><code>ping()</code></td>
+<td>Whether the database is reachable</td>
+</tr>
+<tr>
+<td><code>health()</code></td>
+<td>A <code>DatabaseHealth</code>. Its <code>pool</code> holds <code>size</code>, <code>checked_out</code>, <code>overflow</code> and <code>checked_in</code>, and is <code>None</code> for a database without a pool or with a SQLAlchemy pool other than a <code>QueuePool</code></td>
+</tr>
+<tr>
+<td><code>get_connection()</code></td>
+<td>The native handle, such as a SQLAlchemy session. <code>get_connection().get_bind()</code> returns the engine behind a session</td>
+</tr>
+<tr>
+<td><code>clear()</code></td>
+<td>Removes every record of the domain's elements from the database</td>
+</tr>
+</tbody>
+</table>
+<p>A name that is not configured raises <code>KeyError</code> on a read and on <code>del</code>.</p>
+<h3 id="outside-the-unit-of-work">Work outside the Unit of Work</h3>
+<p><code>dao.outside_uow()</code> returns a new DAO on the same provider. Each operation of the
+new DAO runs in its own session, which it commits and closes. The DAO you call it
+on still joins the active Unit of Work.</p>
+<p>A save through the new DAO writes the row at once. The active Unit of Work keeps
+the instance it tracks, and its commit
+<a href="../../../guides/change-state/unit-of-work/#a-unit-of-work-holds-the-work-of-one-domain">does not store the events</a>
+of the saved aggregate.</p>
 <h2 id="adapter-registry">Adapter registry</h2>
 <p>Database adapters register themselves through Python
 <a href="https://packaging.python.org/en/latest/specifications/entry-points/">entry points</a>

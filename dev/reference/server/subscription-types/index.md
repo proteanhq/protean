@@ -120,11 +120,15 @@ class OrderEventHandler(
 
 See [StreamSubscription Options](https://docs.proteanhq.com/dev/reference/server/configuration/#streamsubscription-options) for each option and its default.
 
+#### Asynchronous commands
+
+The first command handler registered for a stream category decides the [subscription type](https://docs.proteanhq.com/dev/reference/server/configuration/#streamsubscription-options) of that category. When the outbox is active and that type is `stream`, `domain.process()` writes an asynchronous command to the event store and to the outbox, and the server runs its handler from the broker. When no Unit of Work is active and the outbox row cannot be saved, `domain.process()` raises `TransactionError`. The command is then stored and never handled. A command whose `sequential_by` value cannot name a partition [raises `ValidationError`](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md) and is not stored.
+
 #### Stream retention
 
 After each batch, a StreamSubscription trims the stream it just read from. The broker removes only the entries that every consumer group on the stream has read and acknowledged. No setting controls the trim.
 
-Each consumer group sets a bound. A group with pending entries (delivered but not yet acknowledged) keeps its oldest pending entry and everything after it. A group with no pending entries keeps the last entry it read and everything after it. The broker trims below the lowest bound across all groups, so no group that exists at trim time loses an entry it still needs, and a pending entry is still there when a retry or a claim reads it. A handler added later starts at the oldest entry left in the stream.
+Each consumer group sets a bound. A group with pending entries (delivered but not yet acknowledged) keeps its oldest pending entry and everything after it. A group with no pending entries keeps the last entry it read and everything after it. The broker trims below the lowest bound across all groups, so no group that exists at trim time loses an entry it still needs, and a pending entry is still there when a retry or a claim reads it. A handler added later starts at the oldest entry left in the stream, and does not see the entries already trimmed. The trim removes nothing from the event store.
 
 A consumer group that never reads keeps the whole stream. Its last-delivered position stays at `0-0`, so it always holds the lowest bound, and the stream grows until you delete that group. This happens with a consumer that died before its first read. A handler you removed without deleting its group stops trimming in the same way, from the last entry that group read.
 

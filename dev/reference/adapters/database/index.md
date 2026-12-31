@@ -217,9 +217,32 @@ Note
 
 `QuerySet.raw()` reads through the `DAO` service's `raw()`, which checks for `RAW_QUERIES` and raises `NotSupportedError` when the provider does not declare it. A provider without its own `raw()`, such as Elasticsearch, raises `NotSupportedError` from `provider.raw()`. You only need to check capabilities explicitly when writing code that adapts its behavior based on what is available.
 
+`domain.init()` raises `ConfigurationError` for an adapter that declares `RAW_QUERIES` and does not subclass `RawQueryDatabasePort`. The same holds for `SCHEMA_MIGRATIONS` and `SchemaMigrationDatabasePort`.
+
 ### Provider Capability Matrix
 
 | | Memory | SQLite | PostgreSQL | MSSQL | MySQL | Elasticsearch | |— |:------:|:------:|:----------:|:-----:|:-----:|:-------------:| | CRUD | | | | | | | | FILTER | | | | | | | | BULK_OPERATIONS | | | | | | | | ORDERING | | | | | | | | TRANSACTIONS | | | | | | | | SIMULATED_TRANSACTIONS | | | | | | | | OPTIMISTIC_LOCKING | | | | | | | | RAW_QUERIES | | | | | | | | SCHEMA_MANAGEMENT | | | | | | | | CONNECTION_POOLING | | | | | | | | SCHEMA_MIGRATIONS | | | | | | | | NATIVE_JSON | | | | | | | | NATIVE_ARRAY | | | | | | | | NATIVE_CLAIM | | | | | | | | BOUNDED_DELETE | | | | | | | | FILTERED_CLAIM_CANDIDATES | | | | | | | | INSERT_IF_ABSENT | | | | | | |
+
+## The database service
+
+`domain.databases[name]` returns a `Database` service, which works the same way on every provider:
+
+| Member             | What it gives                                                                                                                                                                           |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config`           | The settings of the database from the domain configuration. On Elasticsearch, `database_uri` keeps the JSON string you configured.                                                      |
+| `capabilities`     | The [capability flags](#capability-flags) of the provider                                                                                                                               |
+| `ping()`           | Whether the database is reachable                                                                                                                                                       |
+| `health()`         | A `DatabaseHealth`. Its `pool` holds `size`, `checked_out`, `overflow` and `checked_in`, and is `None` for a database without a pool or with a SQLAlchemy pool other than a `QueuePool` |
+| `get_connection()` | The native handle, such as a SQLAlchemy session. `get_connection().get_bind()` returns the engine behind a session                                                                      |
+| `clear()`          | Removes every record of the domain's elements from the database                                                                                                                         |
+
+A name that is not configured raises `KeyError` on a read and on `del`.
+
+### Work outside the Unit of Work
+
+`dao.outside_uow()` returns a new DAO on the same provider. Each operation of the new DAO runs in its own session, which it commits and closes. The DAO you call it on still joins the active Unit of Work.
+
+A save through the new DAO writes the row at once. The active Unit of Work keeps the instance it tracks, and its commit [does not store the events](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#a-unit-of-work-holds-the-work-of-one-domain) of the saved aggregate.
 
 ## Adapter registry
 

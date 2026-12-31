@@ -176,7 +176,7 @@ Each default below is the value a handler gets in a domain with no `[server]` se
 
 Set these options for the whole domain under `[server.stream_subscription]`, except the two `dlq_` overrides, whose domain-wide values are in `[server.dlq]`. For one event handler, projector or process manager, set them under `[server.subscriptions.<HandlerName>]` or in the handler's `subscription_config` keyword. See [Configuration Methods](#configuration-methods).
 
-The command handlers of one aggregate share a subscription, so a `[server.subscriptions.<HandlerName>]` block has no effect for a command handler.
+The command handlers of one stream category share a subscription. It takes its settings, such as `subscription_type`, from the first handler registered. A `[server.subscriptions.<HandlerName>]` block has no effect for a command handler.
 
 See [Server Hardening → Circuit breaker](https://docs.proteanhq.com/dev/reference/server/hardening/#circuit-breaker) for the state machine, the metric, and the trace events. See [Tuning subscriptions](https://docs.proteanhq.com/dev/guides/server/tuning-subscriptions/index.md) for how to choose values for the subscription options on this page.
 

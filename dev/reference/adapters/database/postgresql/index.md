@@ -108,6 +108,15 @@ PostgreSQL supports every option of [`Index`](https://docs.proteanhq.com/dev/ref
 - Covering columns (`include=`) via `INCLUDE (...)`.
 - Storage-specific indexes (GIN, GiST, BRIN, expression) via `Index.from_sql("postgresql", ddl)` in the `indexes` of a database model.
 
+## Claims in a Unit of Work
+
+`DAO.claim()` commits before it returns when no Unit of Work is active. Inside a Unit of Work, the claim waits for the commit, and it treats the aggregates that the Unit of Work holds as follows:
+
+- The claim returns the held instance, with `claim_fields` and the claimed `_version` written to it.
+- The claim leaves out the row of a held aggregate when the stored `_version` differs from the held one.
+
+A claim through `repo._dao.outside_uow()` commits on its own and returns new instances.
+
 ## SQLAlchemy Model
 
 You can supply a custom SQLAlchemy Model in place of the one that Protean generates internally, allowing you full customization.

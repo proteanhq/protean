@@ -4977,6 +4977,10 @@ cache, you see that warning instead of getting a silent partial read.</p>
 </tr>
 </tbody>
 </table>
+<p><code>domain.caches.get_connection(name)</code> and <code>domain.connection_for(projection_cls)</code>
+also return the underlying connection. Both raise <code>ConfigurationError</code> when no
+cache with that name is configured. An adapter's own <code>KeyError</code> reaches the
+caller unchanged.</p>
 <h3 id="key-format">Key Format</h3>
 <p>The <code>Cache</code> service builds every key. Get a key from <code>key_for</code> and a pattern
 from <code>pattern_for</code>:</p>

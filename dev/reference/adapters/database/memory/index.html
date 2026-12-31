@@ -2995,6 +2995,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#conflicts-at-commit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Conflicts at commit
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#datetime-lookups" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4818,6 +4829,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#conflicts-at-commit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Conflicts at commit
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#datetime-lookups" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5037,9 +5059,11 @@ declarations and validates them for shape at <code>Domain.init()</code>. Non-uni
 indexes are <strong>advisory</strong>, because the in-memory store performs no index-backed
 lookups. <strong>Unique</strong> indexes (<code>Index(..., unique=True)</code>), however, are
 <strong>enforced</strong>: a duplicate insert or update that violates a single-column or
-composite unique index raises <code>ValidationError</code>. Protean raises the same error
-for a field-level <code>unique=True</code>. A SQL backend rejects the duplicate at the
-database instead. NULLs are treated as distinct (PostgreSQL/SQLite semantics).
+composite unique index raises <code>ValidationError</code>. A SQL backend rejects the
+duplicate at the database instead. For a field-level <code>unique=True</code>, Protean raises
+<code>ValidationError</code> when you save a new object, and
+<a href="../../../fields/arguments/#unique"><code>unique</code></a> describes the save of a changed one.
+NULLs are treated as distinct (PostgreSQL/SQLite semantics).
 Because the memory provider accepts these index declarations, you can declare
 the indexes your aggregates need, develop against the memory provider, and
 switch to a SQL backend without changing the domain.</p>
@@ -5074,6 +5098,22 @@ same lookup syntax as the QuerySet API.</p>
 <p>The JSON query has no placeholders, so <code>raw(query, data)</code> raises
 <code>NotSupportedError</code> when <code>data</code> is not empty. <code>None</code> and an empty mapping run
 the query.</p>
+<h2 id="conflicts-at-commit">Conflicts at commit</h2>
+<p>The memory provider compares the changes of a Unit of Work with the stored
+records when the Unit of Work flushes or commits. Besides a stale aggregate
+version, two conflicts raise <code>ExpectedVersionError</code>:</p>
+<ul>
+<li><strong>A changed row:</strong> another session deleted or changed a row that <code>update_all()</code>
+  wrote inside the Unit of Work. <code>claim()</code> writes through <code>update_all()</code>.</li>
+<li><strong>A taken key:</strong> another session took the unique key of a row that
+  <code>save_if_absent()</code> staged, and the aggregate of the row holds events. The Unit of Work
+  rolls back and appends no events. When the aggregate holds no events, the commit
+  drops the row and lists it in the session's <code>dropped_rows</code>.</li>
+</ul>
+<p>A <code>@handle</code> method that opens its own Unit of Work
+<a href="../../../configuration/#version-retry">re-runs on this error</a> under <code>server.version_retry</code>.
+The second run reads the change of the other session, and its <code>save_if_absent()</code>
+returns <code>None</code> for the taken key.</p>
 <h2 id="datetime-lookups">Datetime lookups</h2>
 <p><code>exact</code>, <code>in</code>, <code>lt</code>, <code>lte</code>, <code>gt</code>, <code>gte</code>, <code>any</code> and <code>overlap</code> compare two
 datetimes as UTC instants, so <code>12:00+00:00</code> equals <code>14:00+02:00</code>. A naive

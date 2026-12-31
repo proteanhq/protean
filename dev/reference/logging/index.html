@@ -1866,6 +1866,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="get_logger">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#event-dicts-in-log-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Event dicts in log records
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -5221,6 +5238,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="get_logger">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#event-dicts-in-log-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Event dicts in log records
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -5818,6 +5852,10 @@ example the JSON from <code>protean ir show</code> and <code>protean schema show
 that output stays safe to pipe. Container runtimes capture stderr alongside
 stdout, so server log collection is unaffected.</p>
 </div>
+<p>The three slow-handler and slow-query keys come from the domain of the active
+domain context. When no domain context is active, a query handler that
+<code>domain.dispatch()</code> runs uses the keys of the domain it is called on. Any other
+code there uses the defaults.</p>
 <h3 id="loggingsampling"><code>[logging.sampling]</code></h3>
 <p>Opt-in tail sampling for <code>protean.access</code> wide events. Disabled by default, so
 Protean keeps every wide event that <a href="#loggingaccess"><code>scope</code></a> lets through. When
@@ -5983,6 +6021,9 @@ calls <code>drain()</code> from <code>protean.testing</code>, and its handlers l
 <ul>
 <li>A run that a WebSocket endpoint starts. <code>DomainContextMiddleware</code> covers HTTP
   requests only.</li>
+<li>A run that a script starts with <code>domain.process()</code> or <code>domain.dispatch()</code>.</li>
+<li>A projector run in a rebuild, from <code>protean projection rebuild</code> or
+  <code>domain.rebuild_projection()</code>.</li>
 <li>A run in a thread that your code starts with <code>threading.Thread</code> or
   <code>loop.run_in_executor()</code>, even during a request or an engine run. Neither call
   copies context variables to the new thread. <code>asyncio.to_thread()</code> copies them,
@@ -6341,6 +6382,30 @@ attach it.</p>
 </code></pre></div>
 <p>Returns a <code>structlog.stdlib.BoundLogger</code> wrapping the stdlib logger of the
 given name.</p>
+<h4 id="event-dicts-in-log-records">Event dicts in log records</h4>
+<p>The <code>LogRecord</code> of a <code>get_logger()</code> event holds the event dict in <code>record.msg</code>,
+so a <code>caplog</code> test reads <code>record.msg["event"]</code>. The formatter on Protean's
+handlers writes the event's fields at the top level of a JSON line. Other
+handlers differ:</p>
+<ul>
+<li><strong>A <code>dict_config</code> handler with a plain <code>logging.Formatter</code></strong>: The line holds the
+  event dict's <code>repr</code>. The format can name a field that a logging filter writes, as in
+  <code>%(trace_id)s</code>. To write the event's fields one by one, give the handler a
+  <code>structlog.stdlib.ProcessorFormatter</code> with a renderer.</li>
+<li><strong>A <code>dict_config</code> handler with a <code>structlog.stdlib.ProcessorFormatter</code></strong>: A field that
+  a logging filter writes, such as <code>trace_id</code>, is missing from the line, unless the
+  formatter runs <code>structlog.stdlib.ExtraAdder</code>. Pass
+  <code>extra_processors=[protean_otel_processor]</code> to <code>configure_logging()</code> to add the
+  trace ids.</li>
+<li><strong>A stock <code>QueueHandler</code> that code attaches in front of Protean's handlers</strong>: The
+  queue carries rendered text, so the event's fields are inside the line's
+  <code>event</code> string. Override <code>prepare()</code> to return a copy of the record that keeps
+  the event dict in <code>record.msg</code>.</li>
+<li><strong>A stock <code>QueueHandler</code> that a <code>dict_config</code> declares</strong>: With no formatter,
+  <code>prepare()</code> or <code>format()</code> of its own, it keeps the event dict in <code>record.msg</code>
+  and does not set <code>record.message</code>. In an <code>enqueue()</code> override or a handler
+  behind the queue, call <code>record.getMessage()</code> to get the text.</li>
+</ul>
 <h3 id="bind_event_context-unbind_event_context"><code>bind_event_context</code> / <code>unbind_event_context</code></h3>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">bind_event_context</span><span class="p">,</span> <span class="n">unbind_event_context</span>
 
@@ -7386,8 +7451,11 @@ left untouched.</p>
 </code></pre></div>
 <p>The <code>[logging].redact</code> list is <strong>unioned</strong> with these defaults. Operators
 cannot disable a core protection by supplying their own list, even an empty
-one. <code>protean.utils.logging.configure_logging()</code> adds no redaction when you
-call it without <code>redact</code>.</p>
+one, or <code>redact = false</code>. <code>protean.utils.logging.configure_logging()</code> adds no
+redaction when you call it without <code>redact</code>.</p>
+<p>To turn redaction off in your own process, call
+<code>domain.configure_logging(redact=None)</code> before <code>domain.init()</code>. Commands that
+apply <code>[logging]</code>, such as <code>protean server</code>, still mask the default keys.</p>
 <h3 id="extending-the-list">Extending the list</h3>
 <div class="highlight"><pre><span></span><code><span class="k">[logging]</span>
 <span class="n">redact</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"x-internal-token"</span><span class="p">,</span><span class="w"> </span><span class="s2">"customer_ssn"</span><span class="p">]</span>

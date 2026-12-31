@@ -1461,6 +1461,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Annotations and field()">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#plain-values-over-inherited-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plain values over inherited fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4556,6 +4573,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Annotations and field()">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#plain-values-over-inherited-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plain values over inherited fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4898,6 +4932,10 @@ in these cases:</p>
   the same name. Creating the element without <code>note</code> then raises
   <code>ValidationError</code>.</li>
 </ul>
+<p>A plain mixin can give a field a default with no <code>field()</code>, as in
+<code>note: str = "hi"</code>. When the element class declares <code>note</code> again, its own default
+applies, as in <code>note: str | None = None</code>. With <code>note: str = field()</code> the field is
+required. A bare <code>note: str</code> sets no default, so the field keeps <code>"hi"</code>.</p>
 <p>Do not apply <code>@dataclass</code> to a mixin that holds a <code>field()</code>. A dataclass treats
 the field as one with no default. Python raises <code>TypeError</code> when a field with a
 default comes before it.</p>
@@ -4932,8 +4970,8 @@ child entities. See
 start of its message. A list item is named by its position, as in
 <code>item 1: String should have at least 1 character</code>. A set item is named by its
 value, as in <code>item '': String should have at least 1 character</code>. A dict value
-is named by its key, as in <code>item 'home': String should have at least 1
-character</code>. A field
+is named by the <code>repr</code> of its key, as in <code>item 'home': String should have at
+least 1 character</code>. An error on a <code>dict</code> key names no item. A field
 validator's error, such as the boolean check on a <code>list[int]</code>, sits on the
 whole field and names no item.</p>
 <p>A <code>str</code> field with no <code>| None</code> and the default <code>""</code> raises
@@ -5003,6 +5041,37 @@ lists when each one raises.</p>
 has a positional or keyword parameter with no default. A function that takes
 only <code>*args</code> or <code>**kwargs</code> passes. Protean never calls the factory at class
 creation. It validates the factory's return value when it builds an instance.</p>
+<h3 id="plain-values-over-inherited-fields">Plain values over inherited fields</h3>
+<p>A plain value with no annotation, such as <code>label = "x"</code>, over a field inherited
+from another Protean element replaces only the default. The field keeps its other
+options. The value can come from the class body, from a plain mixin or from another
+element class that the class lists as a base. With <code>label: str = field(max_length=3)</code>
+on <code>Base</code>, a subclass that sets <code>label = "x"</code> still refuses <code>Child(label="abcdef")</code>.</p>
+<p>Protean raises <code>IncorrectUsageError</code> for these values:</p>
+<ul>
+<li>a value that the field rejects, such as <code>label = "abcdef"</code></li>
+<li>a function or a class with the name of the field</li>
+<li>a <code>list</code>, <code>dict</code> or <code>set</code> in the class body. A plain mixin can hold one, and each
+  instance gets its own copy</li>
+<li>a Pydantic <code>Field(...)</code> on a plain mixin</li>
+<li>any value over an inherited <code>timestamp()</code> field</li>
+<li>any value other than <code>...</code> over an inherited identifier declared with <code>field()</code> or
+  <code>auto()</code></li>
+<li>on an aggregate or an entity, any value over an inherited field that holds a child
+  entity or links to another element</li>
+</ul>
+<p>The error comes when Protean creates the class. For a child entity class that is not
+defined at that point, a value such as <code>None</code> raises at <code>domain.init()</code>. When the
+field's annotation holds another name that does not resolve yet,
+<a href="../../../concepts/internals/field-system/#timing-of-the-default-checks">Timing of the default checks</a>
+lists when a refused value raises. On a field with a <code>before</code>, <code>wrap</code> or <code>plain</code>
+Pydantic validator, a rejected value raises <code>ValidationError</code> when an instance takes
+the default.</p>
+<p>A mixin listed after a base also replaces the default. With
+<code>class Shop(ShortLabels, Base)</code> and <code>class Branch(Shop, LongLabels)</code>, <code>Branch</code> takes
+the value of <code>LongLabels</code>.</p>
+<p>To change another option, declare the field on the subclass with its annotation, as
+in <code>label: str = field(default="abcdef", max_length=6)</code>.</p>
 <h2 id="shared-field-types">Shared field types</h2>
 <p>A <code>type</code> statement declares a field type that several fields share. Its value
 is <code>Annotated[T, field(...)]</code>, where <code>T</code> is a type that <code>field()</code> takes. The
@@ -5037,6 +5106,9 @@ highlighted lines declare three shared types:</p>
 <code>__protean_field_meta__</code> holds the shared type's name in <code>shared_type</code>. A
 collection field holds its item's shared type name in <code>content_shared_type</code>. A <code>type</code> statement with no <code>field()</code>, such as
 <code>type CustomerId = str</code>, declares the plain type.</p>
+<p>A SQL column and an Elasticsearch mapping follow the value of the <code>type</code> statement, so
+a <code>type Moment = datetime</code> field gets a datetime column. A value object
+gets one column for each of its fields.</p>
 <p>A field can use a shared type in these positions:</p>
 <ul>
 <li>alone, as in <code>buyer_email: Email</code>,</li>
@@ -5048,7 +5120,8 @@ collection field holds its item's shared type name in <code>content_shared_type<
 <code>IncorrectUsageError</code>.</p>
 <p>A plain mixin that uses a shared type gives the field its own <code>field()</code>. With no
 <code>field()</code>, as in <code>buyer_email: Email</code> on the mixin, Protean raises
-<code>IncorrectUsageError</code>.</p>
+<code>IncorrectUsageError</code>. The error comes when Python creates the element class, or at
+<code>domain.init()</code> when the <code>type</code> statement comes after that class.</p>
 <p>Declare a shared type that has a <code>field()</code> before each class that uses it.
 Under <code>from __future__ import annotations</code>, Python also accepts one declared
 after the class. Protean then raises <code>IncorrectUsageError</code> at the first instance
@@ -5282,6 +5355,48 @@ names the class, the field and the form to write:</p>
 </tr>
 </tbody>
 </table>
+<p>The element that declares the field decides what an entity class or an aggregate
+class does:</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>Entity class</th>
+<th>Aggregate class</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Aggregate, entity</td>
+<td>Declares a <a href="../association-fields/#child-entity-annotations">child entity field</a></td>
+<td>Refused. Hold the aggregate's identifier</td>
+</tr>
+<tr>
+<td>Process manager</td>
+<td>Refused. Use a value object</td>
+<td>Refused. Hold the aggregate's identifier</td>
+</tr>
+<tr>
+<td>Command, event, value object, projection, query</td>
+<td>Refused. Use a value object</td>
+<td>Refused. Use a value object</td>
+</tr>
+</tbody>
+</table>
+<p>The check finds the class inside a union, a type argument such as <code>list[Item]</code>, an
+<code>Annotated[...]</code> and a type alias. It also reads the value of a <code>type</code> statement,
+such as <code>type Buyers = list["Customer"]</code>, with the name quoted or not. A
+<a href="../container-fields/#annotation-form">quoted name</a> in a field's own type raises once
+it resolves, when the class statement runs or at <code>domain.init()</code>.</p>
+<p>The class statement also checks the annotation beside a field function, such as
+<code>String()</code>, and the value of a <code>type</code> statement in that annotation. It finds a class
+declared before the element. A quoted name passes there in these places:</p>
+<ul>
+<li>beside another name that does not resolve, in the same annotation or <code>type</code>
+  statement value,</li>
+<li>inside a <code>NewType</code>,</li>
+<li>in the argument list of a <code>Callable</code>.</li>
+</ul>
 <p>Protean checks the annotations a class declares. It also checks the
 annotations of a base class that is not a Pydantic model, such as a mixin, and
 the message then names the mixin. For a field that the mixin declares with

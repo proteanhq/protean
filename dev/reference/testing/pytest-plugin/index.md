@@ -21,7 +21,7 @@ A blank `--protean-env=` counts as not passed. An empty `PROTEAN_ENV` in the she
 
 In a project that turns off plugin autoloading, load the plugin with `-p protean`. When a `conftest.py` registers it through `pytest_plugins` instead, pytest loads the plugin after that file. A domain the same `conftest.py` imports at module level then applies the overlay that the shell's `PROTEAN_ENV` names, or the base configuration when the shell sets none.
 
-A `conftest.py` that assigns `os.environ["PROTEAN_ENV"]` replaces the value the plugin set.
+A `conftest.py` that assigns `os.environ["PROTEAN_ENV"]` replaces the value the plugin set. `os.environ.setdefault("PROTEAN_ENV", ...)` there has no effect when the plugin loads first, because the plugin has already set the variable. In a `conftest.py` that registers the plugin through `pytest_plugins`, `setdefault` sets the variable when the shell sets none. The plugin keeps a value that this `conftest.py` sets or assigns, unless you pass `--protean-env`. The option then replaces the value.
 
 ## Registered markers
 

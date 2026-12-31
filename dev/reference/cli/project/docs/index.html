@@ -5051,6 +5051,8 @@ protean<span class="w"> </span>docs<span class="w"> </span>generate<span class="
   fresh render, write nothing, and exit non-zero on drift. See
   <a href="#checking-a-committed-snapshot-for-drift">Checking a committed snapshot for drift</a>.</li>
 </ul>
+<p>When the domain or the IR file fails to load, the command writes the error to
+stderr, leaves stdout empty and exits 1.</p>
 <h3 id="the-event-model-slice-timeline">The event model slice timeline</h3>
 <p><code>--type=event-model</code> renders the domain as an
 <a href="https://eventmodeling.org">EventModeling</a> slice timeline. Each aggregate

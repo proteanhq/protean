@@ -3101,6 +3101,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#claims-in-a-unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Claims in a Unit of Work
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sqlalchemy-model" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4918,6 +4929,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#claims-in-a-unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Claims in a Unit of Work
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sqlalchemy-model" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5210,6 +5232,18 @@ during <code>protean db setup</code>:</p>
 <li>Storage-specific indexes (GIN, GiST, BRIN, expression) via
   <code>Index.from_sql("postgresql", ddl)</code> in the <code>indexes</code> of a database model.</li>
 </ul>
+<h2 id="claims-in-a-unit-of-work">Claims in a Unit of Work</h2>
+<p><code>DAO.claim()</code> commits before it returns when no Unit of Work is active. Inside a
+Unit of Work, the claim waits for the commit, and it treats the aggregates that
+the Unit of Work holds as follows:</p>
+<ul>
+<li>The claim returns the held instance, with <code>claim_fields</code> and the claimed
+  <code>_version</code> written to it.</li>
+<li>The claim leaves out the row of a held aggregate when the stored <code>_version</code>
+  differs from the held one.</li>
+</ul>
+<p>A claim through <code>repo._dao.outside_uow()</code> commits on its own and returns new
+instances.</p>
 <h2 id="sqlalchemy-model">SQLAlchemy Model</h2>
 <p>You can supply a custom SQLAlchemy Model in place of the one that Protean
 generates internally, allowing you full customization.</p>

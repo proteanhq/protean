@@ -573,6 +573,10 @@ In [3]: order.status = "SHIPPED"
 ValidationError: {'status': ["Invalid status transition from 'PLACED' to 'SHIPPED'. Allowed transitions: CONFIRMED, CANCELLED"]}
 ```
 
+### Transitions in an `atomic_change` block
+
+An `atomic_change` block checks the move from the state at entry to the state at exit, and leaves the states between them unchecked. The check covers the fields with `transitions` of the aggregate and of its child entities, including a child added or removed inside the block. For a child added inside the block, the check starts from its state when it was added. An illegal move raises `ValidationError` and restores the aggregate and its children to their state at entry.
+
 ### Programmatic checking
 
 Use `can_transition_to()` to check whether a transition is valid without raising `ValidationError`:
@@ -595,6 +599,8 @@ Protean checks the declaration when it creates the class:
 
 - The annotation must be an Enum class, alone or with `| None`. Any other annotation raises `IncorrectUsageError`.
 - Every key and every target must be a member of the annotated Enum. A string or a member of another Enum raises `IncorrectUsageError`.
+- The declaration must be a mapping. Any other value, such as `[]`, raises `IncorrectUsageError`.
+- Each value in the map must be an iterable of states, such as a list, tuple or set. A `str`, a `bytes` value or a value that is not iterable raises `IncorrectUsageError`.
 
 ### Elements that refuse a transition map
 
@@ -606,7 +612,7 @@ Refer to the [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-b
 
 ## JSON forms
 
-`to_dict()` writes each type in one JSON form. The form is the same for a field value, a list item, a set item, a dict value and a value object's field. Event and command payloads carry the same forms. A SQL database stores each value of a `dict[str, T]` field in the same form.
+`to_dict()` writes each type in one JSON form. The form is the same for a field value, a list item, a set item, a dict value and a value object's field. Event and command payloads carry the same forms. A SQL database stores each value of a `dict[str, T]` field in the same form. When a custom database model maps a list field or a `dict[str, T]` field to its own column type, such as a `TypeDecorator`, the column type receives the JSON form on a save, in `update_all()` and in `claim()`.
 
 On an element that keeps the [default model configuration](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#pydantic-validators-and-settings), the constructor reads the JSON form of each type in the table below. When each value object and entity that `Order` holds also keeps that configuration, `Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values, with the exceptions listed below.
 

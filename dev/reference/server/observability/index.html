@@ -5856,7 +5856,8 @@ curl<span class="w"> </span>-N<span class="w"> </span><span class="s2">"http://l
 curl<span class="w"> </span>-N<span class="w"> </span><span class="s2">"http://localhost:9000/stream?domain=identity&amp;stream=identity::customer"</span>
 </code></pre></div>
 <p>Each SSE message has <code>event: trace</code> and a JSON <code>data</code> payload matching the
-<code>MessageTrace</code> structure.</p>
+<code>MessageTrace</code> structure. When a Redis call raises a <code>ConnectionError</code>, the endpoint sends one
+<code>event: error</code> message with <code>{"error": "Redis not available"}</code> and ends the body.</p>
 <h4 id="health-get-apihealth">Health: <code>GET /api/health</code></h4>
 <p>Infrastructure health check returning broker connectivity, version, memory
 usage, and throughput:</p>
@@ -5906,6 +5907,11 @@ stream.</p>
 <h4 id="trace-history-get-apitraces">Trace history: <code>GET /api/traces</code></h4>
 <p>Query persisted trace history from the Redis Stream. Returns traces in
 reverse chronological order (newest first).</p>
+<p>Every <code>/api/traces</code> endpoint returns status 503 with <code>"error": "Redis not
+available"</code> in the body when a Redis call raises a <code>ConnectionError</code>. The statistics,
+timeline and overview endpoints return a <a href="#trace-overview-get-apitracesoverview">cached result</a>
+for up to 3 seconds before they read Redis again. Any other Redis error, such as a
+<code>TimeoutError</code>, gives status 500.</p>
 <table>
 <thead>
 <tr>
@@ -6256,7 +6262,9 @@ infrastructure directly, so it works without the engine running.</p>
 sorted by failure time (newest first).</p>
 <p>The <code>/api/dlq</code> endpoints cover the first domain passed to <code>Observatory</code>. They
 read and write each of its DLQ streams on the broker that holds the stream. A
-subscriber's DLQ stream is on the broker its <code>broker=</code> option names. Every other DLQ stream is on the <code>default</code> broker.</p>
+subscriber's DLQ stream is on the broker its <code>broker=</code> option names. Every other
+DLQ stream is on the <code>default</code> broker. When handlers share a stream on one
+broker, the endpoints read its entries once.</p>
 <p>When only some of the selected streams are on a broker with dead letter queue
 support, an endpoint serves those streams and leaves out the others. For each
 stream it leaves out, it logs a warning, <code>observatory.dlq_stream_skipped</code>, with

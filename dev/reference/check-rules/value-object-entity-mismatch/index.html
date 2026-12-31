@@ -4769,7 +4769,8 @@ field annotated <code>str | None</code> has none by default. <code>code: str</co
 <p>The rule skips these entity fields:</p>
 <ul>
 <li>the <code>id</code> that Protean adds to a class with no identifier, or an <code>auto()</code> field.</li>
-<li>a <code>timestamp()</code> field.</li>
+<li>a <code>timestamp()</code> field, or a <code>Date</code> or <code>DateTime</code> field with <code>auto_now</code> or
+  <code>auto_now_add</code>.</li>
 <li>a <a href="../../../guides/domain-definition/fields/#storing-a-computed-value"><code>@computed</code></a> field.</li>
 <li>the link from a child entity to its parent.</li>
 </ul>

@@ -5744,7 +5744,8 @@ except the two <code>dlq_</code> overrides, whose domain-wide values are in <cod
 For one event handler, projector or process manager, set them under
 <code>[server.subscriptions.&lt;HandlerName&gt;]</code> or in the handler's <code>subscription_config</code>
 keyword. See <a href="#configuration-methods">Configuration Methods</a>.</p>
-<p>The command handlers of one aggregate share a subscription, so a
+<p>The command handlers of one stream category share a subscription. It takes its
+settings, such as <code>subscription_type</code>, from the first handler registered. A
 <code>[server.subscriptions.&lt;HandlerName&gt;]</code> block has no effect for a command
 handler.</p>
 <p>See <a href="../hardening/#circuit-breaker">Server Hardening → Circuit breaker</a> for

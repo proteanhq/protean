@@ -4,6 +4,8 @@ Applies to: DDD · CQRS · Event Sourcing
 
 Domain elements in Protean have a common structure and share a few behavioral traits.
 
+An element with fields takes keyword arguments only. A positional argument raises `TypeError`.
+
 ## Meta Options
 
 Protean elements have a `meta_` attribute that holds the configuration options specified for the element.
@@ -45,6 +47,8 @@ Out[1]:
 
 Every element kind takes the `abstract` class keyword. A class declared with `abstract=True` registers in no domain. Use it as a base that subclasses share. Creating an instance of an abstract aggregate, entity, value object, command, event, projection or process manager raises `NotSupportedError`.
 
+Reading a stored event of a class with `abstract=True` and `part_of` raises `DeserializationError`. An event-sourced aggregate with such an event in its stream fails to load.
+
 Note
 
 Field orders are preserved in container elements.
@@ -56,6 +60,7 @@ An aggregate, entity, value object, command, event, query, projection or process
 | On the class                                                                                                                              | Result                       | Replacement                                                                                                                                       |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@model_validator`, in any mode                                                                                                           | `IncorrectUsageError`        | An `@invariant` on an aggregate, an entity or a value object, or a factory method that reshapes the input                                         |
+| `@computed_field`, declared or inherited                                                                                                  | `IncorrectUsageError`        | [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) from `protean.fields`                             |
 | `model_config` with a value of `extra`, `validate_assignment` or `validate_default` that differs from the one the Protean base class sets | `IncorrectUsageError`        | None. Remove the setting                                                                                                                          |
 | `@field_validator` or `@validator`, declared on the class or taken from a mixin                                                           | `RemovedInProtean021Warning` | [`field(validators=[...])`](https://docs.proteanhq.com/dev/reference/fields/arguments/#validators), or a factory method that normalizes the value |
 | `model_config` with any other setting that differs from the base class                                                                    | `RemovedInProtean021Warning` | `field(validators=[...])`, or a factory method that normalizes the value                                                                          |
@@ -163,6 +168,8 @@ ValidationError: {
 }
 ```
 
+When two nested objects fail under one key, the key holds the messages of both. A message with the same text appears once.
+
 A nested value object runs its `post` invariants when `from_dict` builds it, so the one error also holds their failures. When the input has no failed key, nested build or field check, an outer aggregate runs its `post` invariants and those of its nested entities. The `min_length`, `max_length` and `validators` rules of the aggregate's own child entity fields run with them, and one error holds both failures. In create mode, an omitted required child entity field is reported with failed field checks too. An outer entity runs no invariants. A nested entity's invariant error keeps the key that the invariant raises.
 
 ### Refused input
@@ -224,6 +231,65 @@ Order.from_dict({"customer": "Jane"}, rebuild=True)
 ```
 ValidationError: {'id': ['is required'], 'placed_at': ['is required']}
 ```
+
+## Building from a value object
+
+`OrderItem.from_value_object(item)` builds an aggregate or entity from a value object that declares the same fields. It fills these values, on the entity and on each child entity in the value object:
+
+- **An identifier or unique field that holds `None`:** The field takes its default. The added `id` and an `auto()` identifier are generated. An identifier with no default raises `ValidationError`.
+- **A `timestamp()` field that holds `None`:** The field takes the current time. On an event-sourced aggregate, the field takes no value from the value object, also when the value object holds a time. The event whose `@apply` method adds the entity sets the field.
+
+`None` in any other field stays.
+
+## Copies
+
+`copy.copy(order)` and `order.model_copy()` make a shallow copy. `copy.deepcopy(order)` and `order.model_copy(deep=True)` make a deep copy.
+
+| Copy                           | Aggregate it belongs to            | Child entities                                             |
+| ------------------------------ | ---------------------------------- | ---------------------------------------------------------- |
+| Shallow copy of an aggregate   | Itself                             | The same objects, which belong to the original             |
+| Shallow copy of a child entity | None                               | The same objects, which belong to the original's aggregate |
+| Deep copy of an aggregate      | Itself                             | Copies, which belong to the copy                           |
+| Deep copy of a child entity    | A copy of the original's aggregate | Copies, which belong to that copied aggregate              |
+
+[Entities of another aggregate](https://docs.proteanhq.com/dev/reference/fields/association-fields/#entities-of-another-aggregate) lists the parents that refuse a copy or its children.
+
+### Shallow copy of an aggregate
+
+The copy has its own field values, changed state and list of raised events. An assignment to a simple field of the copy runs the copy's invariants and marks only the copy changed. An open `atomic_change(order)` block does not cover the copy. Wrap changes that pass only as a whole in `atomic_change(copied)`.
+
+A list call on the copy, such as `copied.items.append(item)`, leaves the children that `order` holds in memory as they are. The copy and `order` share each child object:
+
+- A change to a shared child shows on both, and runs the invariants of `order`.
+- An event raised through a shared child goes to `order`. A save of the copy does not store it.
+- Adding or assigning a shared child to the copy raises `IncorrectUsageError`.
+- On an event-sourced aggregate, an `@apply` method that runs on the copy and changes a field of a shared child raises `IncorrectUsageError`.
+- Removing a shared child from the copy can clear the child's link to `order`. This happens when two fields of the aggregate hold that child class and one of them sets `via`. The next save of `order` stores the cleared link.
+
+Use a deep copy to change or remove children, or to raise events through them.
+
+### Shallow copy of a child entity
+
+The copy belongs to no aggregate until you add it to one, so its `_owner` is `None`. When the original has joined an aggregate, an assignment to a simple field of the copy runs the invariants of the entity, also in an `@apply` method and during replay. It does not run the invariants of the aggregate, and `atomic_change(order)` does not defer the checks. To set values that pass only together, pass them in one call, such as `item.model_copy(update={"low": 10, "high": 20})`.
+
+`raise_()` on the copy raises `ConfigurationError`. On a copy of an entity of an event-sourced aggregate, an assignment outside an `@apply` method raises `IncorrectUsageError`.
+
+### Copies with `update`
+
+`model_copy(update={...})` writes the values to the copy without a check, and the copy is not marked changed. It raises `IncorrectUsageError` in these cases:
+
+- `update` names a child entity field, in a shallow or a deep copy.
+- The object is an event-sourced aggregate or one of its entities, and the call runs outside an `@apply` method.
+
+To change the children of a copy, assign the field on the copy or call `append` on its child list. These copies refuse the change:
+
+| Copy                                                                                  | Refused change                                                     |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Copy of an aggregate that is not event-sourced, or of one of its entities             | A change to a `frozen` child entity field raises `ValidationError` |
+| Copy of an event-sourced aggregate or one of its entities, outside an `@apply` method | Every change raises `IncorrectUsageError`                          |
+| In an `@apply` method, a deep copy of an entity and every copy of the aggregate       | Every change raises `IncorrectUsageError`                          |
+
+In an `@apply` method, a shallow copy of a child entity accepts new children, also in a `frozen` field. Assigning a list that holds a child of the original raises `IncorrectUsageError`. To keep the existing children, call `append` for the new ones.
 
 ## Reflection
 

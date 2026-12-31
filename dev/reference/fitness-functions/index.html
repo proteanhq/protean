@@ -5653,6 +5653,11 @@ a public identifier you can rely on in CI gates, suppression lists, and SARIF
 consumers: renaming or removing one is a breaking change. Every code and its
 metadata live in one place, <code>protean.ir.diagnostics</code>, so what you match on here
 is what the tool emits.</p>
+<p>A rule that reads method bodies resolves a name that a top-level import, class or function
+statement of the module binds, and a name that an import inside the method binds before its
+use. The rule skips a name that it cannot resolve to one import or definition. Examples are
+a name from a <code>*</code> import, a name that only an import inside a module-level <code>try</code> or <code>if</code>
+binds, and a name that the module later reassigns.</p>
 <h2 id="severity-levels">Severity levels</h2>
 <table>
 <thead>

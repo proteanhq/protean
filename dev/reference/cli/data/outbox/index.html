@@ -5009,6 +5009,9 @@ in the store but have no internal-broker outbox row, and creates the missing
 rows. It repairs every such event in the scan window that is inside the
 cleanup retention, including one whose row was lost in a crash after which
 another process committed its own events.</p>
+<p><code>reconcile_outbox(domain, provider_name)</code> from <code>protean.utils.outbox</code> runs the
+same scan from code. It raises <code>ConfigurationError</code> when the domain has an outbox
+and the provider has none.</p>
 <p>Only events raised by this domain's event-sourced aggregates on the given
 provider are repaired. For a state-based aggregate the relational row is the
 state, and on a transactional provider that row commits or rolls back together

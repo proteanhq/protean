@@ -5161,6 +5161,17 @@ loads back as a string. The rule does not apply to either provider.</p>
 <code>command_processing = "sync"</code>, so a new project processes commands
 synchronously. The framework default is <code>async</code>.</p>
 </div>
+<p>The <code>asynchronous</code> argument of <code>domain.process()</code> changes the result as follows:</p>
+<ul>
+<li>With <code>sync</code>, Protean itself handles every command that has a registered handler,
+  also one submitted with <code>asynchronous=True</code>. Inside a Unit of Work, a command
+  submitted with <code>asynchronous=True</code> runs after the commit and <code>process</code> returns
+  <code>None</code>.</li>
+<li>With <code>sync</code>, a command with no registered handler goes to the engine only when you
+  submit it with <code>asynchronous=True</code>. Otherwise Protean stores the command, and the
+  engine skips it.</li>
+<li>With <code>async</code>, <code>asynchronous=False</code> handles the command at once.</li>
+</ul>
 <h3 id="command_default_timeout"><code>command_default_timeout</code></h3>
 <p>Default validity window, in seconds, applied to every command when no
 explicit <code>deadline</code>/<code>timeout</code> is passed to <code>domain.process()</code> and the
@@ -5569,7 +5580,8 @@ retry on for that handler, and <code>0</code> turns it off.</p>
 <p>The <code>[server.dlq]</code> section configures a periodic maintenance task that
 trims old DLQ entries and alerts when DLQ streams grow deep. It is
 <strong>disabled by default</strong>, set <code>enabled = true</code> to activate it. Requires a broker that
-implements the DLQ contract (such as the inline and Redis Streams brokers). With
+implements the DLQ contract (such as the inline and Redis Streams brokers). The
+Redis PubSub broker does not. With
 <code>enabled = true</code>, the engine raises <code>ConfigurationError</code> at startup when no
 configured broker supports dead-letter queues. The Redis broker trims with
 <code>XTRIM MINID</code>. The inline broker reads the failure time stored on each entry.</p>
@@ -5625,7 +5637,11 @@ configured broker supports dead-letter queues. The Redis broker trims with
 <li><code>alert_callback</code> is set to a value that is not a string.</li>
 </ul>
 <p>With <code>enabled = false</code>, the engine does not check these values. A <code>dlq</code> value
-that is not a table, such as <code>dlq = "on"</code>, always raises <code>ConfigurationError</code>.</p>
+that is not a table, such as <code>dlq = "on"</code>, always raises <code>ConfigurationError</code>.
+<code>protean eventstore dlq replay</code> and <code>protean.testing.drain()</code> each build an
+engine, so they raise the same errors.</p>
+<p>Write <code>enabled</code> as a boolean without quotes. A <code>"${VAR}"</code> reference gives a
+string, and any non-empty string, <code>"false"</code> included, turns the task on.</p>
 <p>When the import of the <code>alert_callback</code> module raises <code>ImportError</code> or
 <code>AttributeError</code>, the task runs without a callback and logs
 <code>dlq.callback_import_failed</code> at <code>WARNING</code>. When the import raises any other
@@ -5733,6 +5749,10 @@ and <a href="../../guides/server/using-priority-lanes/">Using Priority Lanes</a>
 delivery. The outbox is automatically enabled when
 <code>server.default_subscription_type</code> is set to <code>"stream"</code>. The legacy
 <code>enable_outbox = true</code> flag still works for backward compatibility.</p>
+<p>With the outbox on, the server raises <code>ConfigurationError</code> at startup when a
+managed database provider has no outbox table. The check includes a provider
+that stores no aggregate. <a href="../cli/data/database/"><code>protean db setup</code></a> creates
+the table.</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span><span class="w">  </span><span class="c1"># Turns the outbox on</span>
 
@@ -5856,6 +5876,10 @@ delivery. The outbox is automatically enabled when
 factor between <code>1 - jitter_factor</code> and <code>1 + jitter_factor</code>. The result never
 exceeds <code>max_backoff_seconds</code>. With the defaults, the two retries wait about 1
 and 2 seconds.</p>
+<p>The outbox processor raises <code>ConfigurationError</code> at startup for an unknown key
+under <code>[outbox.retry]</code> and for a value of the wrong type or out of range.
+<code>max_attempts</code> is a whole number of at least 1. Each delay is a finite number of
+at least 0.</p>
 <p><code>[outbox.cleanup]</code> keys:</p>
 <table>
 <thead>
@@ -5994,6 +6018,35 @@ command submissions using caller-provided idempotency keys.</p>
 </table>
 <p>Without <code>redis_url</code> configured, idempotency deduplication is disabled and
 <code>domain.process()</code> works normally with no errors.</p>
+<p><code>domain.idempotency_store.check(key)</code> returns the entry of a key, or <code>None</code>. The
+entry's <code>status</code> is one of these:</p>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>accepted</code></td>
+<td>The command is stored and waits for a worker. The entry's result is the position that <code>domain.process()</code> returned.</td>
+</tr>
+<tr>
+<td><code>success</code></td>
+<td>A handler handled the command. An <code>accepted</code> entry keeps its result when a worker's subscription records <code>success</code>.</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>The handler failed, or the command expired before a handler ran.</td>
+</tr>
+</tbody>
+</table>
+<p>When a worker handles a command whose key has no <code>accepted</code> entry, an event store
+subscription records the command's position in its stream as the result. A stream
+subscription records no result.</p>
+<p><code>domain.idempotency_store.flush()</code> deletes the keys under the <code>idempotency:</code>
+prefix and keeps every other key in the Redis database.</p>
 <p>Read more in <a href="../../patterns/command-idempotency/">Command Idempotency</a>.</p>
 <h3 id="consume_idempotency"><code>consume_idempotency</code></h3>
 <p>This section configures cleanup of the consume-side idempotency markers used

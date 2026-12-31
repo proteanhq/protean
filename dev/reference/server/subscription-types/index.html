@@ -2708,6 +2708,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#stream-asynchronous-commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asynchronous commands
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#stream-retention" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4912,6 +4923,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#stream-asynchronous-commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asynchronous commands
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#stream-retention" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5389,6 +5411,15 @@ steps.</p>
 <p>See <a href="../configuration/#streamsubscription-options">StreamSubscription
 Options</a> for each option and its
 default.</p>
+<h4 id="stream-asynchronous-commands">Asynchronous commands</h4>
+<p>The first command handler registered for a stream category decides the
+<a href="../configuration/#streamsubscription-options">subscription type</a> of that category.
+When the outbox is active and that type is <code>stream</code>, <code>domain.process()</code> writes an
+asynchronous command to the event store and to the outbox, and the server runs its
+handler from the broker. When no Unit of Work is active and the outbox row
+cannot be saved, <code>domain.process()</code> raises <code>TransactionError</code>. The command is
+then stored and never handled. A command whose <code>sequential_by</code> value cannot name
+a partition <a href="../sequential-by/">raises <code>ValidationError</code></a> and is not stored.</p>
 <h4 id="stream-retention">Stream retention</h4>
 <p>After each batch, a StreamSubscription trims the stream it just read from. The
 broker removes only the entries that every consumer group on the stream has
@@ -5400,7 +5431,8 @@ after it.
 The broker trims below the lowest bound across all groups, so no group that
 exists at trim time loses an entry it still needs, and a pending entry is still
 there when a retry or a claim reads it. A handler added later starts at the
-oldest entry left in the stream.</p>
+oldest entry left in the stream, and does not see the entries already trimmed.
+The trim removes nothing from the event store.</p>
 <p>A consumer group that never reads keeps the whole stream. Its last-delivered
 position stays at <code>0-0</code>, so it always holds the lowest bound, and the stream
 grows until you delete that group. This happens with a consumer that died

@@ -5031,7 +5031,8 @@ infrastructure directly:</p>
    <code>dlq_depth</code> counts the entries in <code>{stream}:dlq</code>, and in
    <code>{stream}:{backfill_suffix}:dlq</code> when priority lanes are on. When the
    <code>default</code> broker is not Redis, the status is <code>unknown</code> and <code>dlq_depth</code> still
-   counts these entries</li>
+   counts these entries. It also counts them for a <code>sequential_by</code> category with
+   no partition left</li>
 <li>For broker subscriptions, the subscriber's own broker is queried. <code>dlq_depth</code>
    counts the entries in <code>{stream}:dlq</code> on that broker, and is <code>0</code> when the
    broker has no dead letter queue support. For both types, a DLQ stream that

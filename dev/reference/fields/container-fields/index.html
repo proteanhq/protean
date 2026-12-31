@@ -4992,8 +4992,9 @@ holds <code>Decimal("2.00")</code>, <code>Decimal("1.50")</code> and <code>date(
 does not parse, and text of a value outside the choices, raises
 <code>ValidationError</code> keyed on the field. The exception for a large <code>int</code> in
 <a href="../arguments/#choices"><code>choices</code></a> applies to items too.</p>
-<p>A list of Enum items refuses the text of an <code>int</code> value. <code>list[Priority]</code>, where
-<code>Priority</code> has the values 1 and 2, accepts <code>1</code> and refuses <code>"1"</code>.</p>
+<p>A list of Enum items with <code>int</code> values reads text only when the Enum subclasses
+<code>int</code>. When <code>Priority</code> is a plain <code>Enum</code> with the values 1 and 2, <code>list[Priority]</code>
+accepts <code>1</code> and refuses <code>"1"</code>. When <code>Priority</code> is an <code>IntEnum</code>, it accepts both.</p>
 <h3 id="list-of-value-objects">List of Value Objects</h3>
 <p>A field annotated <code>list[Address]</code> holds a list of <code>Address</code> value objects. Each
 item is an instance. Protean stores the list as a list of dicts:</p>
@@ -5079,6 +5080,8 @@ assignment to the field. <code>append()</code> on a <code>list</code> field, <co
 <code>dict</code> field and <code>add()</code> on a <code>set</code> field are such changes. The change runs the
 field's rules and marks the element changed, so the next save stores it. On an
 aggregate, or on an entity that an aggregate holds, it also runs the invariants.
+A call that leaves the value equal, such as <code>add()</code> of an item that the set holds,
+counts as a change too. The exception is <code>setdefault()</code> with a key that the dict holds.
 A change to a list, dict or set nested inside the field's value counts the same
 way.</p>
 <p>The outer list, dict or set of a process manager field is a plain one. A change
@@ -5130,6 +5133,17 @@ keeps its value from before the call:</p>
 <span class="n">basket</span> <span class="o">=</span> <span class="n">Basket</span><span class="p">(</span><span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="s2">"apple"</span><span class="p">,</span> <span class="s2">"pear"</span><span class="p">])</span>
 <span class="n">basket</span><span class="o">.</span><span class="n">items</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"plum"</span><span class="p">)</span>  <span class="c1"># raises ValidationError, items stays two long</span>
 </code></pre></div>
+<p>The field holds a subclass of <code>list</code>, <code>dict</code> or <code>set</code>, so test it with
+<code>isinstance()</code>. <code>type(order.tags) is list</code> returns <code>False</code>.</p>
+<p>On an event-sourced aggregate, or an entity in its cluster, an in-place change
+outside an <code>@apply</code> method raises <code>IncorrectUsageError</code>.</p>
+<p>After construction, an in-place change inside an invariant runs the invariants
+again. An invariant that makes such a change on every run repeats until Python's
+recursion limit stops it, also when the change leaves the value equal.</p>
+<p>A copy of a projection, from <code>copy.copy(view)</code> or <code>view.model_copy()</code>, has its own
+changed state, as a <a href="../../domain-elements/object-model/#copies">copy of an aggregate or an entity</a> does.
+A change to the copy does not mark <code>view</code> changed, and a save of the copy does not
+mark <code>view</code> saved.</p>
 <p>An invariant or a validator can change another field's list, dict or set in
 place and then refuse the value. The change to the other field stays, and it
 does not mark the element changed. Write invariants and validators that only

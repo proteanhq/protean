@@ -5053,7 +5053,15 @@ a running Redis server:</p>
 <li><strong>Message ordering</strong> preservation within streams</li>
 <li><strong>Pending messages first</strong>: <code>read()</code> returns this consumer's pending
   messages before new ones, oldest first. A nacked message comes back ahead
-  of every new message. Pending messages can fill a whole batch.</li>
+  of every new message. Pending messages can fill a whole batch, so code that
+  reads and never acks gets the same messages again once <code>limit</code> or more are
+  pending. A broker subscription reads this way, so it handles no
+  new message while <code>messages_per_tick</code> or more are pending. A stream
+  subscription reads new messages only when its consumer has none pending, so
+  one pending message is enough to hold them back. With priority lanes on, a
+  message pending on the backfill stream holds back new backfill messages only.
+  A message pending on the primary stream holds back both streams. A message
+  stays pending, for example, when the dead-letter publish keeps failing.</li>
 <li><strong>Dead letter queue management</strong>: List, inspect, replay, and purge failed messages via
   <a href="../../../cli/data/dlq/"><code>protean dlq</code></a> CLI or the
   <a href="../../../server/observability/">Observatory dashboard</a></li>

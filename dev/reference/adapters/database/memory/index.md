@@ -62,7 +62,7 @@ The Memory provider uses **simulated transactions**, not real ones. Within a Uni
 
 ## Indexes
 
-The memory provider accepts [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) declarations and validates them for shape at `Domain.init()`. Non-unique indexes are **advisory**, because the in-memory store performs no index-backed lookups. **Unique** indexes (`Index(..., unique=True)`), however, are **enforced**: a duplicate insert or update that violates a single-column or composite unique index raises `ValidationError`. Protean raises the same error for a field-level `unique=True`. A SQL backend rejects the duplicate at the database instead. NULLs are treated as distinct (PostgreSQL/SQLite semantics). Because the memory provider accepts these index declarations, you can declare the indexes your aggregates need, develop against the memory provider, and switch to a SQL backend without changing the domain.
+The memory provider accepts [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) declarations and validates them for shape at `Domain.init()`. Non-unique indexes are **advisory**, because the in-memory store performs no index-backed lookups. **Unique** indexes (`Index(..., unique=True)`), however, are **enforced**: a duplicate insert or update that violates a single-column or composite unique index raises `ValidationError`. A SQL backend rejects the duplicate at the database instead. For a field-level `unique=True`, Protean raises `ValidationError` when you save a new object, and [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique) describes the save of a changed one. NULLs are treated as distinct (PostgreSQL/SQLite semantics). Because the memory provider accepts these index declarations, you can declare the indexes your aggregates need, develop against the memory provider, and switch to a SQL backend without changing the domain.
 
 ## Raw Queries
 
@@ -97,6 +97,15 @@ with domain.domain_context():
 The query string is parsed as JSON and interpreted as filter criteria using the same lookup syntax as the QuerySet API.
 
 The JSON query has no placeholders, so `raw(query, data)` raises `NotSupportedError` when `data` is not empty. `None` and an empty mapping run the query.
+
+## Conflicts at commit
+
+The memory provider compares the changes of a Unit of Work with the stored records when the Unit of Work flushes or commits. Besides a stale aggregate version, two conflicts raise `ExpectedVersionError`:
+
+- **A changed row:** another session deleted or changed a row that `update_all()` wrote inside the Unit of Work. `claim()` writes through `update_all()`.
+- **A taken key:** another session took the unique key of a row that `save_if_absent()` staged, and the aggregate of the row holds events. The Unit of Work rolls back and appends no events. When the aggregate holds no events, the commit drops the row and lists it in the session's `dropped_rows`.
+
+A `@handle` method that opens its own Unit of Work [re-runs on this error](https://docs.proteanhq.com/dev/reference/configuration/#version-retry) under `server.version_retry`. The second run reads the change of the other session, and its `save_if_absent()` returns `None` for the taken key.
 
 ## Datetime lookups
 

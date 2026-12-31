@@ -44,7 +44,7 @@ A field annotated `str` has a `min_length` of 1 unless it declares its own. A fi
 The rule skips these entity fields:
 
 - the `id` that Protean adds to a class with no identifier, or an `auto()` field.
-- a `timestamp()` field.
+- a `timestamp()` field, or a `Date` or `DateTime` field with `auto_now` or `auto_now_add`.
 - a [`@computed`](https://docs.proteanhq.com/dev/guides/domain-definition/fields/#storing-a-computed-value) field.
 - the link from a child entity to its parent.
 

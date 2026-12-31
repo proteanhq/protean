@@ -5077,6 +5077,9 @@ body or a malformed snapshot becomes a violation rather than a silent pass.</p>
 <p>A clean store prints a one-line summary and exits 0:</p>
 <div class="highlight"><pre><span></span><code>Event store is consistent: 42 message(s) across 7 stream(s), 0 violations.
 </code></pre></div>
+<p>Both counts leave out snapshots, on every event store. The same holds for
+<code>message_count</code> and <code>stream_count</code> in the JSON output and in the <code>IntegrityReport</code> that
+<code>domain.event_store.verify()</code> returns.</p>
 <p>When <code>verify</code> finds a violation, it prints a table naming each violation and
 exits 1:</p>
 <div class="highlight"><pre><span></span><code>       Event store integrity violations

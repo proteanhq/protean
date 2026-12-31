@@ -6,6 +6,8 @@ For a task-oriented walkthrough (running the checks, suppressing findings, and w
 
 Each diagnostic carries a stable **code** (e.g. `AGGREGATE_TOO_LARGE`). A code is a public identifier you can rely on in CI gates, suppression lists, and SARIF consumers: renaming or removing one is a breaking change. Every code and its metadata live in one place, `protean.ir.diagnostics`, so what you match on here is what the tool emits.
 
+A rule that reads method bodies resolves a name that a top-level import, class or function statement of the module binds, and a name that an import inside the method binds before its use. The rule skips a name that it cannot resolve to one import or definition. Examples are a name from a `*` import, a name that only an import inside a module-level `try` or `if` binds, and a name that the module later reassigns.
+
 ## Severity levels
 
 | Level     | Meaning                                                                                          |

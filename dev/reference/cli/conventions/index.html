@@ -4628,8 +4628,8 @@ command's output uniformly: one <strong>result envelope</strong> for machine-rea
 and one <strong>exit-code convention</strong>. This page is the durable reference for both, and
 the shape a new command that emits <code>--json</code> output should follow.</p>
 <p><code>check</code> and <code>verify</code> follow these contracts on every output format. <code>events
-catalog</code>, <code>subscriptions status</code>, <code>projection status</code>, and <code>outbox halted</code>
-follow them for their
+catalog</code>, <code>subscriptions status</code>, <code>projection status</code>, <code>outbox halted</code>,
+<code>eventstore dlq list</code> and <code>eventstore dlq inspect</code> follow them for their
 <code>--json</code> machine output: a successful run and any usage or load error are the
 envelope, with the exit codes below. Their human (non-<code>--json</code>) output keeps its
 historical shape, so a load failure there still exits <code>1</code>. <code>events catalog</code>
@@ -4858,7 +4858,9 @@ message goes to stderr, so <code>protean check --format json | jq</code> (or
 or checks the domain, or builds its IR, anything a domain module writes through
 <code>sys.stdout</code> goes to stderr. That includes a <code>print()</code> call, a log line written
 before logging is configured, and the output of a custom lint rule. A write
-that bypasses <code>sys.stdout</code>, such as <code>os.write(1, ...)</code>, still reaches stdout.</p>
+that bypasses <code>sys.stdout</code>, such as <code>os.write(1, ...)</code>, still reaches stdout.
+Commands such as <code>protean check</code> and <code>protean ir show</code> send this output to stderr
+in every output format. The tools of <a href="../runtime/mcp/"><code>protean mcp</code></a> do the same.</p>
 <h2 id="related">Related</h2>
 <ul>
 <li><a href="../check/"><code>protean check</code></a>: The exemplar command.</li>

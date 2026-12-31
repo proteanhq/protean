@@ -54,6 +54,16 @@ Within a Unit of Work, every repository on one provider shares a session, and a 
 
 Two concurrent updates to one aggregate cannot both succeed. On the relational adapters the version check and the write are one conditional `UPDATE`, which is atomic at READ COMMITTED. Protean opens every engine at READ COMMITTED ([ADR-0027](https://docs.proteanhq.com/dev/adr/0027-unit-of-work-is-a-real-transaction/index.md)), including MySQL and MariaDB, whose own default is REPEATABLE READ. Running below READ COMMITTED is unsupported. SQLite has no READ COMMITTED level: it serializes writers, and a contended write raises `SQLITE_BUSY`. On Memory, commit re-checks each aggregate's version against the live store under the provider lock, so aggregate-level concurrency tests can run against it.
 
+### No save inside an open change
+
+While a change to an aggregate is open, a save of the aggregate or of one of its child entities raises `IncorrectUsageError` and writes no row or event. The rule covers `repository.add()` and the DAO methods `save()`, `save_if_absent()` and `update()`. `UnitOfWork.commit()` raises the same error for an aggregate it saved, and the Unit of Work stays in progress.
+
+A change is open in these places:
+
+- Inside an `atomic_change` block. Protean runs aggregate enrichers inside one. When an aggregate raises an event, `raise_()` runs the `@apply` method inside one too. A replay, such as the load of an event-sourced aggregate, opens no block.
+- Inside an `@invariant.pre` method that a field assignment, or a list call on a child list field, runs.
+- Inside an `@invariant.post` method that a list call on a child list field, or an assignment to a child list field or a single child field, runs.
+
 ### No double claim
 
 For queue-style claiming, such as the outbox, every backend claims each row once, as the `claim` contract (ADR-0013) requires. PostgreSQL uses its own `claim`, which runs `SELECT … FOR UPDATE SKIP LOCKED`. Every other backend uses Protean's portable claim, a guarded read-then-update, which gives the same guarantee but blocks where PostgreSQL skips.

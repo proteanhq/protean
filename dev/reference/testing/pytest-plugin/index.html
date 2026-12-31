@@ -4744,7 +4744,11 @@ instead, pytest loads the plugin after that file. A domain the same
 <code>conftest.py</code> imports at module level then applies the overlay that the shell's
 <code>PROTEAN_ENV</code> names, or the base configuration when the shell sets none.</p>
 <p>A <code>conftest.py</code> that assigns <code>os.environ["PROTEAN_ENV"]</code> replaces the value the
-plugin set.</p>
+plugin set. <code>os.environ.setdefault("PROTEAN_ENV", ...)</code> there has no effect
+when the plugin loads first, because the plugin has already set the variable. In a
+<code>conftest.py</code> that registers the plugin through <code>pytest_plugins</code>, <code>setdefault</code> sets the
+variable when the shell sets none. The plugin keeps a value that this <code>conftest.py</code> sets
+or assigns, unless you pass <code>--protean-env</code>. The option then replaces the value.</p>
 <h2 id="registered-markers">Registered markers</h2>
 <p>The plugin registers these markers so <code>--strict-markers</code> accepts them
 without configuration:</p>

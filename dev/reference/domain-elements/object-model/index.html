@@ -1388,6 +1388,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#from_value_object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building from a value object
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#copies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Copies
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Copies">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#shallow-copy-of-an-aggregate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shallow copy of an aggregate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shallow-copy-of-a-child-entity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shallow copy of a child entity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#copies-with-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Copies with update
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#reflection" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4781,6 +4842,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#from_value_object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building from a value object
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#copies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Copies
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Copies">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#shallow-copy-of-an-aggregate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shallow copy of an aggregate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shallow-copy-of-a-child-entity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shallow copy of a child entity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#copies-with-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Copies with update
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#reflection" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4982,6 +5104,8 @@
 </div>
 <p>Domain elements in Protean have a common structure and share a few behavioral
 traits.</p>
+<p>An element with fields takes keyword arguments only. A positional argument raises
+<code>TypeError</code>.</p>
 <h2 id="meta-options">Meta Options</h2>
 <p>Protean elements have a <code>meta_</code> attribute that holds the configuration options
 specified for the element.</p>
@@ -5018,6 +5142,9 @@ Out[1]:
 <code>abstract=True</code> registers in no domain. Use it as a base that subclasses share.
 Creating an instance of an abstract aggregate, entity, value object, command,
 event, projection or process manager raises <code>NotSupportedError</code>.</p>
+<p>Reading a stored event of a class with <code>abstract=True</code> and <code>part_of</code> raises
+<code>DeserializationError</code>. An event-sourced aggregate with such an event in its
+stream fails to load.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Field orders are preserved in container elements.</p>
@@ -5039,6 +5166,11 @@ these forms:</p>
 <td><code>@model_validator</code>, in any mode</td>
 <td><code>IncorrectUsageError</code></td>
 <td>An <code>@invariant</code> on an aggregate, an entity or a value object, or a factory method that reshapes the input</td>
+</tr>
+<tr>
+<td><code>@computed_field</code>, declared or inherited</td>
+<td><code>IncorrectUsageError</code></td>
+<td><a href="../../fields/defining-fields/#computed-fields"><code>@computed</code></a> from <code>protean.fields</code></td>
 </tr>
 <tr>
 <td><code>model_config</code> with a value of <code>extra</code>, <code>validate_assignment</code> or <code>validate_default</code> that differs from the one the Protean base class sets</td>
@@ -5172,6 +5304,8 @@ any other nested object keeps the inner key alone:</p>
 <span class="w">    </span><span class="s1">'customer'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]</span>
 <span class="o">}</span>
 </code></pre></div>
+<p>When two nested objects fail under one key, the key holds the messages of both.
+A message with the same text appears once.</p>
 <p>A nested value object runs its <code>post</code> invariants when <code>from_dict</code> builds it, so
 the one error also holds their failures. When the input has no failed key,
 nested build or field check, an outer aggregate runs its <code>post</code> invariants and
@@ -5303,6 +5437,123 @@ dict with no <code>_metadata</code> gets new metadata, stamped with the current 
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'id'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]</span>,<span class="w"> </span><span class="s1">'placed_at'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]}</span>
 </code></pre></div>
+<h2 id="from_value_object">Building from a value object</h2>
+<p><code>OrderItem.from_value_object(item)</code> builds an aggregate or entity from a value
+object that declares the same fields. It fills these values, on the entity and
+on each child entity in the value object:</p>
+<ul>
+<li><strong>An identifier or unique field that holds <code>None</code>:</strong> The field takes its
+  default. The added <code>id</code> and an <code>auto()</code> identifier are generated. An identifier
+  with no default raises <code>ValidationError</code>.</li>
+<li><strong>A <code>timestamp()</code> field that holds <code>None</code>:</strong> The field takes the current time.
+  On an event-sourced aggregate, the field takes no value from the value object,
+  also when the value object holds a time. The event whose <code>@apply</code> method adds the
+  entity sets the field.</li>
+</ul>
+<p><code>None</code> in any other field stays.</p>
+<h2 id="copies">Copies</h2>
+<p><code>copy.copy(order)</code> and <code>order.model_copy()</code> make a shallow copy.
+<code>copy.deepcopy(order)</code> and <code>order.model_copy(deep=True)</code> make a deep copy.</p>
+<table>
+<thead>
+<tr>
+<th>Copy</th>
+<th>Aggregate it belongs to</th>
+<th>Child entities</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Shallow copy of an aggregate</td>
+<td>Itself</td>
+<td>The same objects, which belong to the original</td>
+</tr>
+<tr>
+<td>Shallow copy of a child entity</td>
+<td>None</td>
+<td>The same objects, which belong to the original's aggregate</td>
+</tr>
+<tr>
+<td>Deep copy of an aggregate</td>
+<td>Itself</td>
+<td>Copies, which belong to the copy</td>
+</tr>
+<tr>
+<td>Deep copy of a child entity</td>
+<td>A copy of the original's aggregate</td>
+<td>Copies, which belong to that copied aggregate</td>
+</tr>
+</tbody>
+</table>
+<p><a href="../../fields/association-fields/#entities-of-another-aggregate">Entities of another aggregate</a>
+lists the parents that refuse a copy or its children.</p>
+<h3 id="shallow-copy-of-an-aggregate">Shallow copy of an aggregate</h3>
+<p>The copy has its own field values, changed state and list of raised events. An
+assignment to a simple field of the copy runs the copy's invariants and marks
+only the copy changed. An open <code>atomic_change(order)</code> block does not cover the
+copy. Wrap changes that pass only as a whole in <code>atomic_change(copied)</code>.</p>
+<p>A list call on the copy, such as <code>copied.items.append(item)</code>, leaves the
+children that <code>order</code> holds in memory as they are. The copy and <code>order</code> share
+each child object:</p>
+<ul>
+<li>A change to a shared child shows on both, and runs the invariants of <code>order</code>.</li>
+<li>An event raised through a shared child goes to <code>order</code>. A save of the copy does
+  not store it.</li>
+<li>Adding or assigning a shared child to the copy raises <code>IncorrectUsageError</code>.</li>
+<li>On an event-sourced aggregate, an <code>@apply</code> method that runs on the copy and
+  changes a field of a shared child raises <code>IncorrectUsageError</code>.</li>
+<li>Removing a shared child from the copy can clear the child's link to <code>order</code>. This
+  happens when two fields of the aggregate hold that child class and one of them
+  sets <code>via</code>. The next save of <code>order</code> stores the cleared link.</li>
+</ul>
+<p>Use a deep copy to change or remove children, or to raise events through them.</p>
+<h3 id="shallow-copy-of-a-child-entity">Shallow copy of a child entity</h3>
+<p>The copy belongs to no aggregate until you add it to one, so its <code>_owner</code> is
+<code>None</code>. When the original has joined an aggregate, an assignment to a simple
+field of the copy runs the invariants of the entity, also in an <code>@apply</code> method
+and during replay. It does not run the invariants of the aggregate, and
+<code>atomic_change(order)</code> does not defer the checks. To set values that pass only
+together, pass them in one call, such as
+<code>item.model_copy(update={"low": 10, "high": 20})</code>.</p>
+<p><code>raise_()</code> on the copy raises <code>ConfigurationError</code>. On a copy of an entity of an
+event-sourced aggregate, an assignment outside an <code>@apply</code> method raises
+<code>IncorrectUsageError</code>.</p>
+<h3 id="copies-with-update">Copies with <code>update</code></h3>
+<p><code>model_copy(update={...})</code> writes the values to the copy without a check, and the
+copy is not marked changed. It raises <code>IncorrectUsageError</code> in these cases:</p>
+<ul>
+<li><code>update</code> names a child entity field, in a shallow or a deep copy.</li>
+<li>The object is an event-sourced aggregate or one of its entities, and the call
+  runs outside an <code>@apply</code> method.</li>
+</ul>
+<p>To change the children of a copy, assign the field on the copy or call <code>append</code>
+on its child list. These copies refuse the change:</p>
+<table>
+<thead>
+<tr>
+<th>Copy</th>
+<th>Refused change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Copy of an aggregate that is not event-sourced, or of one of its entities</td>
+<td>A change to a <code>frozen</code> child entity field raises <code>ValidationError</code></td>
+</tr>
+<tr>
+<td>Copy of an event-sourced aggregate or one of its entities, outside an <code>@apply</code> method</td>
+<td>Every change raises <code>IncorrectUsageError</code></td>
+</tr>
+<tr>
+<td>In an <code>@apply</code> method, a deep copy of an entity and every copy of the aggregate</td>
+<td>Every change raises <code>IncorrectUsageError</code></td>
+</tr>
+</tbody>
+</table>
+<p>In an <code>@apply</code> method, a shallow copy of a child entity accepts new children, also
+in a <code>frozen</code> field. Assigning a list that holds a child of the original raises
+<code>IncorrectUsageError</code>. To keep the existing children, call <code>append</code> for the new
+ones.</p>
 <h2 id="reflection">Reflection</h2>
 <p>Protean provides reflection methods to explore container elements. Each of the
 below methods accept a element or an instance of one.</p>

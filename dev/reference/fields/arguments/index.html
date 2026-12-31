@@ -5294,6 +5294,19 @@ ERROR:<span class="w"> </span>Failed<span class="w"> </span>saving<span class="w
 ...
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'email'</span>:<span class="w"> </span><span class="o">[</span><span class="s2">"Person with email 'john.doe@example.com' is already present."</span><span class="o">]}</span>
 </span></code></pre></div>
+<p>A save of a new object raises this error on every provider. The deprecated query
+<code>update()</code> and <code>DAO.update()</code> raise it too. The error is keyed on the field name, also
+when the column has a
+<a href="../../domain-elements/element-bases/#renamed-columns">stored name of its own</a>.</p>
+<p>When you change the field on a loaded object and save the object, the result depends on
+what the field holds:</p>
+<ul>
+<li><strong>A value object:</strong> Protean checks the value, and the save raises <code>ValidationError</code> on
+  every provider.</li>
+<li><strong>Any other value:</strong> Protean does not check the value. On a SQL database, the unique
+  constraint refuses the row and the save raises <code>TransactionError</code>. The memory and
+  Elasticsearch databases have no unique constraint, so they store both records.</li>
+</ul>
 <p>An event-sourced aggregate and its entities cannot declare <code>unique=True</code> on a
 field other than the identifier. The event store keeps one stream per
 aggregate. It has no lookup across streams, so it cannot check that a value
@@ -5465,9 +5478,15 @@ compares the parsed value with each choice and holds the choice that is equal:</
     <span class="p">)</span>
 </code></pre></div>
 <p><code>Ticket(price="2.0")</code> holds <code>Decimal("2.00")</code>. Text that does not parse, and
-text of a value outside the choices, raises <code>ValidationError</code>. A number for a
+text of a value outside the choices, raises <code>ValidationError</code>. A fact event reads the
+text of a choice too. A number for a
 <code>time</code>, <code>date</code>, <code>datetime</code> or <code>timedelta</code> field with <code>choices</code> also raises
 <code>ValidationError</code>.</p>
+<p>On an element whose <code>model_config</code> sets <code>strict=True</code>, a <code>Decimal</code>, <code>date</code>,
+<code>timedelta</code>, <code>int</code>, <code>float</code> or <code>bool</code> field with <code>choices</code> refuses text, and so does a
+field over an Enum of <code>int</code> values. A <code>time</code> field, a <code>datetime</code> field and a field over
+an Enum of <code>str</code> values still read it. On any element, a field annotated with an Enum of
+<code>int</code> values reads text only when the Enum subclasses <code>int</code>, as an <code>IntEnum</code> does.</p>
 <p>An <code>int</code> choice below <code>-2**63</code> or above <code>2**63 - 1</code> is an exception. When another
 choice of the field is within that range, the field refuses the large <code>int</code>, as a
 number and as text. <code>field(choices=[1, 10**30])</code> refuses <code>10**30</code>, and
@@ -5554,7 +5573,10 @@ that are invoked whenever a field's value is changed.</p>
 the validator's custom error message. A validator that raises a dict has its
 keys joined to the field name with a dot. The
 <a href="../../../guides/domain-behavior/validations/#error-shape">error shape</a> section
-lists each form.</p>
+lists each form. A field built with <code>Reference(...)</code> and a child entity field
+run every validator and report each failure. Any other field stops at the
+first validator that fails. A <code>ValueError</code> from a validator on a value object
+field is reported under the field name too.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">e</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Employee<span class="o">(</span><span class="nv">email</span><span class="o">=</span><span class="s2">"john@mydomain.com"</span><span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>e.to_dict<span class="o">()</span>
@@ -5995,7 +6017,7 @@ passes a value with a match anywhere in it.</p>
 <p>Cleans HTML markup in a <code>str</code> value: Protean escapes each tag outside its
 allowed list, such as <code>&lt;script&gt;</code>, and keeps allowed tags such as <code>&lt;b&gt;</code>. Left unset, the domain's
 <a href="../../configuration/#field_defaults"><code>[field_defaults] sanitize</code></a> setting
-decides. <code>sanitize=False</code> turns sanitizing off for the field even when the
+decides. Protean also sanitizes the field's default. <code>sanitize=False</code> turns sanitizing off for the field even when the
 domain turns it on. See <a href="../simple-fields/#string"><code>str</code></a> for how
 sanitizing changes length bounds.</p>
 <h3 id="transitions"><code>transitions</code></h3>

@@ -4797,6 +4797,10 @@ and CI integration, see
 <td>Safe</td>
 </tr>
 <tr>
+<td>Move a value object to another cluster, or between a cluster and the IR's <a href="../ir-specification/#unplaced-value-objects"><code>value_objects</code></a> section</td>
+<td><strong>Breaking</strong> (<code>element_removed</code>, beside a safe <code>element_added</code>)</td>
+</tr>
+<tr>
 <td>Visibility public to internal</td>
 <td><strong>Breaking</strong></td>
 </tr>
@@ -5192,6 +5196,10 @@ applies these rules:</p>
   compares as the type that the domain's <code>identity_type</code> gives.</li>
 <li>The type <code>Auto</code> compares as <code>String</code>. On the <code>id</code> that Protean adds, it compares
   as the type that the domain's <code>identity_type</code> gives.</li>
+<li>Any other type or value type that names another value reports a breaking
+  <code>field_type_changed</code>. Examples are a <code>uuid.UUID</code> field that the older IR records as
+  <code>String</code>, a <code>list[datetime.time]</code> field whose value type it records as <code>time</code>, and a
+  field that holds a value object and that it records as <code>String</code>.</li>
 <li>An identifier of type <code>Auto</code> with no <code>max_length</code> compares as one with a
   <code>max_length</code> of 36 when the newer IR records 36. This rule needs an older IR
   whose domain has the <code>identity_strategy</code> <code>uuid</code> and the <code>identity_type</code>

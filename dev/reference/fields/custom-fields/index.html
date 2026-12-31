@@ -4824,7 +4824,7 @@ from it. The annotation is one of these:</p>
 or names another type. Declare every type that the serializer's annotations name
 before the class that holds the field.</p>
 <p>Protean checks each value the serializer returns against the annotation, when it
-saves a record, writes an event or runs <code>to_dict()</code>. A value that does not fit
+saves a record, runs <code>update_all()</code>, writes an event or runs <code>to_dict()</code>. A value that does not fit
 the annotation raises <code>IncorrectUsageError</code>, which names the serializer. A
 <code>-&gt; str</code> serializer that returns <code>None</code> raises it, and so does a <code>-&gt; int</code>
 serializer that returns <code>"5"</code>. A <code>-&gt; float</code> serializer can return an <code>int</code> or a

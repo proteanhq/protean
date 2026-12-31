@@ -1098,6 +1098,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#no-save-inside-an-open-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        No save inside an open change
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#no-double-claim" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4813,6 +4824,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#no-save-inside-an-open-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        No save inside an open change
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#no-double-claim" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5321,6 +5343,22 @@ COMMITTED is unsupported. SQLite has no READ COMMITTED level: it serializes
 writers, and a contended write raises <code>SQLITE_BUSY</code>. On Memory, commit
 re-checks each aggregate's version against the live store under the provider
 lock, so aggregate-level concurrency tests can run against it.</p>
+<h3 id="no-save-inside-an-open-change">No save inside an open change</h3>
+<p>While a change to an aggregate is open, a save of the aggregate or of one of its child entities
+raises <code>IncorrectUsageError</code> and writes no row or event. The rule covers
+<code>repository.add()</code> and the DAO methods <code>save()</code>, <code>save_if_absent()</code> and
+<code>update()</code>. <code>UnitOfWork.commit()</code> raises the same error for an aggregate it
+saved, and the Unit of Work stays in progress.</p>
+<p>A change is open in these places:</p>
+<ul>
+<li>Inside an <code>atomic_change</code> block. Protean runs aggregate enrichers inside one.
+  When an aggregate raises an event, <code>raise_()</code> runs the <code>@apply</code> method inside
+  one too. A replay, such as the load of an event-sourced aggregate, opens no block.</li>
+<li>Inside an <code>@invariant.pre</code> method that a field assignment, or a list call on a
+  child list field, runs.</li>
+<li>Inside an <code>@invariant.post</code> method that a list call on a child list field, or an
+  assignment to a child list field or a single child field, runs.</li>
+</ul>
 <h3 id="no-double-claim">No double claim</h3>
 <p>For queue-style claiming, such as the outbox, every backend claims each row
 once, as the <code>claim</code> contract (ADR-0013) requires. PostgreSQL uses its own

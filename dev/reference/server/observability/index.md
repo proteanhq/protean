@@ -165,7 +165,7 @@ curl -N "http://localhost:9000/stream?event=handler.failed"
 curl -N "http://localhost:9000/stream?domain=identity&stream=identity::customer"
 ```
 
-Each SSE message has `event: trace` and a JSON `data` payload matching the `MessageTrace` structure.
+Each SSE message has `event: trace` and a JSON `data` payload matching the `MessageTrace` structure. When a Redis call raises a `ConnectionError`, the endpoint sends one `event: error` message with `{"error": "Redis not available"}` and ends the body.
 
 #### Health: `GET /api/health`
 
@@ -228,6 +228,8 @@ One entry for each engine process, identified by hostname and process ID. The en
 #### Trace history: `GET /api/traces`
 
 Query persisted trace history from the Redis Stream. Returns traces in reverse chronological order (newest first).
+
+Every `/api/traces` endpoint returns status 503 with `"error": "Redis not available"` in the body when a Redis call raises a `ConnectionError`. The statistics, timeline and overview endpoints return a [cached result](#trace-overview-get-apitracesoverview) for up to 3 seconds before they read Redis again. Any other Redis error, such as a `TimeoutError`, gives status 500.
 
 | Parameter    | Description                             | Default |
 | ------------ | --------------------------------------- | ------- |
@@ -443,7 +445,7 @@ curl http://localhost:9000/api/subscriptions
 
 List the dead letter queue messages across subscriptions. Returns messages sorted by failure time (newest first).
 
-The `/api/dlq` endpoints cover the first domain passed to `Observatory`. They read and write each of its DLQ streams on the broker that holds the stream. A subscriber's DLQ stream is on the broker its `broker=` option names. Every other DLQ stream is on the `default` broker.
+The `/api/dlq` endpoints cover the first domain passed to `Observatory`. They read and write each of its DLQ streams on the broker that holds the stream. A subscriber's DLQ stream is on the broker its `broker=` option names. Every other DLQ stream is on the `default` broker. When handlers share a stream on one broker, the endpoints read its entries once.
 
 When only some of the selected streams are on a broker with dead letter queue support, an endpoint serves those streams and leaves out the others. For each stream it leaves out, it logs a warning, `observatory.dlq_stream_skipped`, with the stream and the broker. When none of the selected streams is on a broker with support, `GET /api/dlq` returns status 501 and the other endpoints return 503.
 

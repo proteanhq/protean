@@ -94,6 +94,26 @@ When two of these name different domains, the class statement raises `IncorrectU
 
 A subclass's `meta_` takes no class keywords from its base classes. A subclass of an event declared with `part_of=Order` restates `part_of`. A subclass whose only class keyword is `domain`, or that has none, raises `IncorrectUsageError` when its base class names `part_of`, `projector_for` or `event_type` and the subclass gets a domain. One exception: the class statement of a concrete event or command declared with `version=` sets `__version__`, so a subclass inherits that version, and its type string ends in the same `.v<N>`. The class statement of an abstract class leaves `version=` unapplied and unchecked, so a subclass inherits the `__version__` the abstract class declares or inherits, which is 1 by default.
 
+### Skipped folders
+
+`domain.init()` imports the modules in the domain's folder and in its subfolders at every depth. It skips these folders:
+
+- `__pycache__`, and a folder whose name starts with a dot
+- a folder that holds `pyvenv.cfg`
+- a symlinked folder
+- a migrations folder, which holds `alembic.ini` or `script.py.mako`
+- a subfolder that holds `domain.toml`, `.domain.toml` or `pyproject.toml`, which starts the folder of another domain
+
+### Reloaded modules
+
+When a module of the domain is reloaded in one process, `domain.init()` leaves out the classes of the earlier load and emits a `RuntimeWarning` that names the reloaded modules. It raises `IncorrectUsageError` in these cases:
+
+- The domain that calls `init()` holds a class from an earlier load.
+- A module in the folder that was not reloaded refers to a class from an earlier load, or holds the closed earlier domain.
+- A module in the folder that was not reloaded holds a module from the earlier load, and that module holds such a class or the closed earlier domain.
+
+The [registration guide](https://docs.proteanhq.com/dev/guides/compose-a-domain/register-elements/#reloading-a-domains-modules) shows how to reload every module of a domain.
+
 ______________________________________________________________________
 
 ## Errors at class creation
@@ -114,12 +134,55 @@ A class statement raises `IncorrectUsageError` when:
 - two sources give the class different domains.
 - a subclass with no class keywords other than `domain` gets a domain, and its base class names `part_of`, `projector_for` or `event_type`.
 - it declares a concrete class that gets no domain from `domain=`, a base class or a class it names, and it runs in the domain's folder after `domain.init()`.
+- a command, event, query or projection declares or inherits an `@invariant` method.
 - a concrete event or command has a `version` keyword other than `None` that is not a positive integer.
 - a concrete event or command has a `version` keyword other than `None` and declares a `__version__` class attribute.
 
 A class that gets a domain raises `IncorrectUsageError` when it lacks the link its kind needs, such as `part_of` on an `Entity` or a `CommandHandler`, `projector_for` on a `Projector`, `stream` on a `Subscriber` or `event_type` on an `Upcaster`. An `Aggregate`, a `ValueObject` and a `ProcessManager` need no link.
 
+A class whose `part_of` names the wrong kind of element, such as an entity with a value object as `part_of`, raises `IncorrectUsageError` when it registers. The message names the kinds that `part_of` accepts. An entity whose `part_of` names an abstract aggregate raises too. On a `DomainService`, Protean checks only that `part_of` has two or more entries. `domain.init()` raises `ConfigurationError` in these cases:
+
+- A string in `part_of` names the wrong kind of element. The error reports the reference as unresolved and lists no accepted kinds.
+- A chain of entities loops back on itself. A chain must end at an aggregate.
+
 mypy and pyright report an unknown class keyword, and a keyword value of the wrong type, on handlers, services, repositories, database models, subscribers and upcasters. On aggregates, entities, value objects, commands, events, queries, projections and process managers, only mypy with the Protean plugin reports them. These bases declare a typed `__init_subclass__` for type checkers. The metaclass of these bases takes any keyword in its `__new__`, and pyright reads that signature first. mypy checks class keywords only on a class whose metaclass is `type` or `ABCMeta`. The [type-checking reference](https://docs.proteanhq.com/dev/reference/type-checking/#class-keywords) lists what each checker reports. Protean checks every keyword when the class statement runs.
+
+______________________________________________________________________
+
+## Invariants
+
+Aggregates, entities, value objects and domain services declare rules as `@invariant.pre` and `@invariant.post` methods. The [invariants guide](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md) shows how to write them.
+
+### Inherited invariants
+
+A subclass inherits every invariant of its parents. An `@invariant.pre` or `@invariant.post` method with the name of an inherited invariant replaces it and runs under its own stage. A value object runs only `post` invariants, so a `pre` method in a value object subclass removes the inherited rule.
+
+A plain method with the name of an inherited invariant raises `IncorrectUsageError` when Protean registers the class. An entity or value object class that is never registered raises when it is first instantiated.
+
+### Invariants of an entity before it joins
+
+Until an entity first joins an aggregate, a change to it runs its field checks and the checks of its `transitions`. Its invariants wait:
+
+- The `post` invariants first run when the entity joins, through the constructor of the aggregate, a list call or an assignment.
+- The `pre` invariants first run before the next change to the aggregate.
+
+The `ValidationError` has the class of the aggregate as its `location`, and the message keeps the key that the invariant raised. An entity held by another entity waits until the outermost entity joins the aggregate.
+
+### Failed writes
+
+When an assignment or a list call fails a check, Protean restores the aggregate and its child entities. It undoes the change itself and these changes:
+
+- What a `pre` invariant changed for that write, including a field it deleted.
+- What a `post` invariant changed during a failed list call or a failed assignment to a child entity field.
+
+Protean also discards the events raised on the aggregate during the failed write. The events stay when a `post` invariant saved the aggregate in that write and the save was not rolled back before the write failed.
+
+Protean does not restore a change that an invariant made in one of these ways:
+
+- An invariant changed another aggregate.
+- A `pre` invariant changed the aggregate, or raised an event on it, when an `atomic_change` block started.
+- During a write to a field that holds no child entity, a `post` invariant changed a child entity, or changed another list, dict or set field in place.
+- During an assignment to a field of a child entity, a `post` invariant changed the aggregate or another child entity.
 
 ______________________________________________________________________
 
@@ -136,6 +199,15 @@ Boolean element options are bare predicates (`event_sourced`, `fact_events`, `ab
 Removed: `is_event_sourced`
 
 0.19.0 removed the `is_event_sourced` alias. Passing `is_event_sourced` raises `ConfigurationError`, so use `event_sourced`. See [Migrating to 0.19](https://docs.proteanhq.com/dev/guides/migration/v0-19/#apis-deprecated-for-removal-in-0190-are-removed).
+
+An event-sourced aggregate and its entities change only in an `@apply` method of the aggregate. Outside one, these raise `IncorrectUsageError`:
+
+- assigning or deleting a field
+- an in-place change to a list, dict or set field
+- a call that adds or removes a child on a child list
+- `model_copy(update=...)`
+
+This check runs before the identifier, `frozen` and `transitions` checks. A method that sets a field and then raises an event raises at the assignment. [`ES_STATE_CHANGED_OUTSIDE_APPLY`](https://docs.proteanhq.com/dev/reference/fitness-functions/#es-state-changed-outside-apply) lists the writes that `protean check` reports.
 
 Guide: [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md) · [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md)
 
@@ -207,6 +279,8 @@ ______________________________________________________________________
 
 ## Messages
 
+Two commands or two events are equal when they have the same class, message id (`_metadata.headers.id`) and payload. `hash()` raises on a payload that JSON cannot encode.
+
 ### `Command`
 
 An immutable DTO representing an intent to change aggregate state. Named with imperative verbs (`PlaceOrder`, `RegisterUser`).
@@ -243,6 +317,28 @@ class OrderShipped(Event, part_of=Order):
 
 Guide: [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md) · Reference: [Compatibility](https://docs.proteanhq.com/dev/reference/compatibility/index.md)
 
+#### Type strings
+
+One type string names one class in a domain. `register_external_event()` raises `IncorrectUsageError` when its type string is one of these:
+
+- the type string of another class the domain mapped
+- any version of the type string of an event or command the domain holds
+- any version of the type string of a fact event or a process manager transition event the domain generates
+
+When the mapping comes before the domain registers the class, `domain.init()` raises.
+
+#### Message IDs
+
+`metadata.headers.id` holds the ID of a message:
+
+| Message                                                | ID                                                                     |
+| ------------------------------------------------------ | ---------------------------------------------------------------------- |
+| A command, from the moment `domain.process()` takes it | A UUID4                                                                |
+| An event of an event-sourced aggregate                 | `<stream>-<version>`, such as `myapp::order-abc123-0`                  |
+| An event of any other aggregate                        | `<stream>-<version>.<event_number>`, such as `myapp::order-abc123-0.1` |
+
+Protean stores the message that a command handler or an event handler handles in `g.message_in_context`, under synchronous and asynchronous processing. A message that the handler raises or dispatches takes the `headers.id` of the handled message as its `causation_id`, and takes its `correlation_id` when the handled message has one.
+
 #### Errors
 
 | Exception             | When it occurs                                                                                               |
@@ -278,7 +374,7 @@ Guide: [Command Handlers](https://docs.proteanhq.com/dev/guides/change-state/com
 
 ### `EventHandler`
 
-Reacts to domain events and orchestrates side effects. Uses `@handle(EventClass)` to route events to handler methods. `@handle("$any")` routes every event on the handler's stream to a single catch-all method, under both synchronous and asynchronous processing.
+Reacts to domain events and orchestrates side effects. Uses `@handle(EventClass)` to route events to handler methods. `@handle("$any")` routes every event on the handler's stream to a single catch-all method, under both synchronous and asynchronous processing. A handler class has at most one `$any` method, inherited methods included. A second one makes `domain.init()` raise `IncorrectUsageError`.
 
 Options: EventHandler.
 
@@ -286,7 +382,7 @@ Guide: [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/even
 
 ### `QueryHandler`
 
-Processes queries and returns results from projections. Uses `@read(QueryClass)` to route queries to handler methods. Unlike `@handle`, `@read` does not wrap execution in a Unit of Work.
+Processes queries and returns results from projections. Uses `@read(QueryClass)` to route queries to handler methods. Unlike `@handle`, `@read` does not wrap execution in a Unit of Work. One handler class reads a query. A second one makes `domain.init()` raise `IncorrectUsageError`.
 
 Options: QueryHandler.
 
@@ -306,9 +402,15 @@ ______________________________________________________________________
 
 ### `Projection`
 
-A denormalized, query-optimized read model used on the read side of CQRS. Projections take simple field types and value object fields. They refuse fields that hold an entity or an aggregate.
+A denormalized, query-optimized read model used on the read side of CQRS. Projections take simple field types and value object fields. They refuse fields that hold an entity or an aggregate. A required value object field needs a value object in the constructor.
+
+A projection has one identifier field. A projection that declares none gets the [added `id`](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#automatic-identity-field), also when it serves as a base class. Declare a base with the class keyword `abstract=True` to leave out the `id`, so that a subclass can declare its own identifier.
+
+A cache-backed projection takes no database model, and a database model for one raises `IncorrectUsageError`. A cache raises it when it adds or removes a projection whose identifier is `None`.
 
 Options: Projection.
+
+A query with no `order_by()` call sorts by the `order_by` option, a tuple or list of field names. A leading `-` sorts a field in descending order. Name an attribute of a value object field by its path, such as `address__street`. `domain.init()` raises `IncorrectUsageError` for any other value, for a name that no query can use, and for a value object, list or dict field. On a SQL database, rows with equal sort keys come back in an undefined order, so pages read with `offset()` can repeat or skip rows. End the option with the identifier, as in `order_by=("status", "id")`, for a stable order.
 
 Guide: [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md) · [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md)
 
@@ -322,7 +424,7 @@ Guide: [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projecto
 
 ### `ProcessManager`
 
-A long-running coordinator that reacts to events across multiple aggregates, maintaining its own state to orchestrate multi-step workflows.
+A long-running coordinator that reacts to events across multiple aggregates, maintaining its own state to orchestrate multi-step workflows. It has no added `id`, and takes no `auto_add_id_field`. Two instances are equal when they have the same class and the same correlation value. An instance with no correlation value equals only itself.
 
 Options: ProcessManager.
 
@@ -363,6 +465,29 @@ Guide: [Repositories](https://docs.proteanhq.com/dev/guides/change-state/reposit
 Maps a domain element to a specific database schema. Used to customize how aggregates, entities or projections are stored.
 
 Options: DatabaseModel.
+
+#### Renamed columns
+
+A model with `database_type` set renames the stored column or document field of an attribute. The form depends on the adapter:
+
+| Adapter                                            | Form                                                                       |
+| -------------------------------------------------- | -------------------------------------------------------------------------- |
+| SQLAlchemy (PostgreSQL, SQLite, SQL Server, MySQL) | `name = sa.Column("full_name")` or `name = orm.mapped_column("full_name")` |
+| Memory, Elasticsearch                              | `name = "full_name"`                                                       |
+
+A query, a sort and an index keep the domain name. `stored_names()` returns the stored name of each attribute.
+
+A renamed SQLAlchemy column takes its type, `nullable` and `unique` from the field when the declaration leaves them out. A trait that the column states wins.
+
+A rename with `database_type` unset raises `IncorrectUsageError`.
+
+#### Unknown names
+
+A name that is neither a field of the element nor a stored attribute raises `IncorrectUsageError`. The model raises at registration, except in three cases that wait for the next `domain.init()` or `domain.check()`:
+
+- `part_of` names its class by a string.
+- The name starts with the name of a field and an underscore, as in `address_city`, and that field's annotation names a class that Protean has not resolved yet, as in `address: "Address | None"`.
+- The model belongs to an entity, and Protean has not yet added the links of that entity.
 
 Guide: [Database Models](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md)
 

@@ -1670,6 +1670,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#transitions-in-atomic-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transitions in an atomic_change block
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#programmatic-checking" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4898,6 +4909,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#transitions-in-atomic-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transitions in an atomic_change block
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#programmatic-checking" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5758,6 +5780,13 @@ empty map, <code>transitions={}</code>, makes every state terminal.</p>
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>order.status<span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"SHIPPED"</span>
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'status'</span>:<span class="w"> </span><span class="o">[</span><span class="s2">"Invalid status transition from 'PLACED' to 'SHIPPED'. Allowed transitions: CONFIRMED, CANCELLED"</span><span class="o">]}</span>
 </span></code></pre></div>
+<h3 id="transitions-in-atomic-change">Transitions in an <code>atomic_change</code> block</h3>
+<p>An <code>atomic_change</code> block checks the move from the state at entry to the state at
+exit, and leaves the states between them unchecked. The check covers the fields with
+<code>transitions</code> of the aggregate and of its child entities, including a child added or
+removed inside the block. For a child added inside the block, the check starts from
+its state when it was added. An illegal move raises <code>ValidationError</code> and restores the
+aggregate and its children to their state at entry.</p>
 <h3 id="programmatic-checking">Programmatic checking</h3>
 <p>Use <code>can_transition_to()</code> to check whether a transition is valid without raising
 <code>ValidationError</code>:</p>
@@ -5778,6 +5807,10 @@ the class.</p>
   annotation raises <code>IncorrectUsageError</code>.</li>
 <li>Every key and every target must be a member of the annotated Enum. A string
   or a member of another Enum raises <code>IncorrectUsageError</code>.</li>
+<li>The declaration must be a mapping. Any other value, such as <code>[]</code>, raises
+  <code>IncorrectUsageError</code>.</li>
+<li>Each value in the map must be an iterable of states, such as a list, tuple or set.
+  A <code>str</code>, a <code>bytes</code> value or a value that is not iterable raises <code>IncorrectUsageError</code>.</li>
 </ul>
 <h3 id="elements-that-refuse-a-transition-map">Elements that refuse a transition map</h3>
 <p>Commands, events, queries and value objects never change after they are built.
@@ -5792,7 +5825,9 @@ aggregates.</p>
 <p><code>to_dict()</code> writes each type in one JSON form. The form is the same for a field
 value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
-<code>dict[str, T]</code> field in the same form.</p>
+<code>dict[str, T]</code> field in the same form. When a custom database model maps a list
+field or a <code>dict[str, T]</code> field to its own column type, such as a <code>TypeDecorator</code>,
+the column type receives the JSON form on a save, in <code>update_all()</code> and in <code>claim()</code>.</p>
 <p>On an element that keeps the
 <a href="../../domain-elements/object-model/#pydantic-validators-and-settings">default model configuration</a>,
 the constructor reads the JSON form of each type in the table below. When each

@@ -36,6 +36,8 @@ protean docs generate --ir=domain-ir.json --type=event-model
 - `--annotations`: Path to an annotations TOML file (only with `--type=event-model`). Defaults to `.protean/annotations.toml` when present. See [Annotating the event model](#annotating-the-event-model).
 - `--check`: Only with `--type=llms`. Compare a committed snapshot against a fresh render, write nothing, and exit non-zero on drift. See [Checking a committed snapshot for drift](#checking-a-committed-snapshot-for-drift).
 
+When the domain or the IR file fails to load, the command writes the error to stderr, leaves stdout empty and exits 1.
+
 ### The event model slice timeline
 
 `--type=event-model` renders the domain as an [EventModeling](https://eventmodeling.org) slice timeline. Each aggregate cluster becomes one slice that reads left to right:

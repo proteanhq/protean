@@ -4688,6 +4688,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#native-client" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Native client
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#dead-letter-queues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dead-letter queues
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#health-checks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5018,8 +5040,9 @@ the broker:</p>
         <span class="n">error</span> <span class="o">=</span> <span class="n">exc</span><span class="o">.</span><span class="n">messages</span>
 </code></pre></div>
 <p>Here <code>error</code> is <code>{"message": ["Message cannot be empty"]}</code>.</p>
-<p>When the broker's client library raises a connection error, Protean tries to
-reconnect. If it reconnects, it retries the operation once. If it cannot
+<p>When the broker's client library raises a connection error in <code>publish</code>, <code>read</code>,
+<code>get_next</code>, <code>ack</code>, <code>nack</code>, <code>read_blocking</code> or <code>read_blocking_streams</code>, Protean
+tries to reconnect. If it reconnects, it retries the operation once. If it cannot
 reconnect, or the retry fails, Protean raises the client library's error (for
 Redis, a <code>redis.exceptions.ConnectionError</code>).</p>
 <p>The reconnect and retry behavior covers only the errors that reach Protean. An
@@ -5027,6 +5050,52 @@ adapter can catch errors itself: the Redis broker's <code>get_next</code>, <code
 <code>nack</code> log any error and return <code>None</code> or <code>False</code>. Inside a Unit of Work,
 <code>publish</code> does not contact the broker at all. It records the message, which is
 sent when the Unit of Work commits.</p>
+<h2 id="native-client">Native client</h2>
+<p><code>domain.brokers[name].get_connection()</code> returns the Redis client on the two Redis
+brokers, and <code>None</code> on the inline broker. <code>domain.brokers.close()</code> closes every
+broker.</p>
+<h2 id="dead-letter-queues">Dead-letter queues</h2>
+<p>On a broker that declares <code>DEAD_LETTER_QUEUE</code>, the <code>Broker</code> service reads and
+changes the entries of a <code>{stream}:dlq</code> stream. An entry's <code>dlq_id</code> is its ID on
+the DLQ stream, and <code>original_id</code> is the ID of the message that failed.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dlq_list(dlq_streams, limit=100)</code></td>
+<td>Return the entries</td>
+</tr>
+<tr>
+<td><code>dlq_get(dlq_stream, dlq_id)</code></td>
+<td>Return one entry, or <code>None</code></td>
+</tr>
+<tr>
+<td><code>dlq_replay(dlq_stream, dlq_id, target_stream)</code></td>
+<td>Publish the message to <code>target_stream</code> and remove the entry</td>
+</tr>
+<tr>
+<td><code>dlq_replay_all(dlq_stream, target_stream)</code></td>
+<td>Replay every entry, and return how many</td>
+</tr>
+<tr>
+<td><code>dlq_purge(dlq_stream)</code></td>
+<td>Remove every entry, and return how many</td>
+</tr>
+<tr>
+<td><code>dlq_trim(dlq_stream, older_than)</code></td>
+<td>Remove the entries older than <code>older_than</code>, and return how many. The Redis Streams broker counts from the time the entry joined the DLQ stream, and the inline broker from the time the message failed. Raises <code>TypeError</code> when <code>older_than</code> is not a <code>datetime</code>, and <code>ValueError</code> when it has no time zone</td>
+</tr>
+<tr>
+<td><code>dlq_depth(dlq_stream)</code></td>
+<td>Return the number of entries</td>
+</tr>
+</tbody>
+</table>
 <h2 id="health-checks">Health Checks</h2>
 <p>Monitor broker health and connectivity. <code>health()</code> returns a dict with
 <code>status</code> (<code>"healthy"</code>, <code>"degraded"</code> or <code>"unhealthy"</code>), <code>connected</code>,
