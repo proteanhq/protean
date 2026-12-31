@@ -19,40 +19,44 @@ from protean import (
     invariant,
 )
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import field
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="fidelis")
 
 
 # --8<-- [start:events]
+type AccountId = str
+
+
 class AccountOpened(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     account_number: str
     holder_name: str
     opening_deposit: float
 
 
 class DepositMade(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     reference: str | None = None
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     reference: str | None = None
 
 
 class AccountClosed(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     reason: str | None = None
 
 
 # --8<-- [end:events]
 # --8<-- [start:aggregate]
 class Account(Aggregate, event_sourced=True):
+    account_id: AccountId = auto(identifier=True)
     account_number: str = field(max_length=20)
     holder_name: str = field(max_length=100)
     balance: float = 0.0
@@ -77,7 +81,7 @@ class Account(Aggregate, event_sourced=True):
         account = cls._create_new()
         account.raise_(
             AccountOpened(
-                account_id=str(account.id),
+                account_id=str(account.account_id),
                 account_number=account_number,
                 holder_name=holder_name,
                 opening_deposit=opening_deposit,
@@ -90,7 +94,7 @@ class Account(Aggregate, event_sourced=True):
             raise ValidationError({"amount": ["Deposit amount must be positive"]})
         self.raise_(
             DepositMade(
-                account_id=str(self.id),
+                account_id=str(self.account_id),
                 amount=amount,
                 reference=reference,
             )
@@ -101,7 +105,7 @@ class Account(Aggregate, event_sourced=True):
             raise ValidationError({"amount": ["Withdrawal amount must be positive"]})
         self.raise_(
             WithdrawalMade(
-                account_id=str(self.id),
+                account_id=str(self.account_id),
                 amount=amount,
                 reference=reference,
             )
@@ -110,14 +114,14 @@ class Account(Aggregate, event_sourced=True):
     def close(self, reason: str | None = None) -> None:
         self.raise_(
             AccountClosed(
-                account_id=str(self.id),
+                account_id=str(self.account_id),
                 reason=reason,
             )
         )
 
     @apply
     def on_account_opened(self, event: AccountOpened):
-        self.id = event.account_id
+        self.account_id = event.account_id
         self.account_number = event.account_number
         self.holder_name = event.holder_name
         self.balance = event.opening_deposit
@@ -145,13 +149,13 @@ class OpenAccount(Command, part_of=Account):
 
 
 class MakeDeposit(Command, part_of=Account):
-    account_id: str
+    account_id: AccountId
     amount: float
     reference: str | None = None
 
 
 class MakeWithdrawal(Command, part_of=Account):
-    account_id: str
+    account_id: AccountId
     amount: float
     reference: str | None = None
 
@@ -167,7 +171,7 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
             opening_deposit=command.opening_deposit,
         )
         current_domain.repository_for(Account).add(account)
-        return str(account.id)
+        return str(account.account_id)
 
     @handle(MakeDeposit)
     def handle_make_deposit(self, command: MakeDeposit):
@@ -214,7 +218,9 @@ def account_as_of(account_id: str, moment: datetime) -> Account:
 def try_to_change(account: Account) -> str:
     try:
         account.raise_(
-            DepositMade(account_id=str(account.id), amount=100.00, reference="late")
+            DepositMade(
+                account_id=str(account.account_id), amount=100.00, reference="late"
+            )
         )
     except IncorrectUsageError as e:
         # "Cannot raise events on a temporally-loaded aggregate..."

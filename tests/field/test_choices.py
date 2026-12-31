@@ -10,7 +10,7 @@ from pydantic import ConfigDict
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
     Boolean,
@@ -616,7 +616,10 @@ class TestChoicesReadTheTextThatThePlainFieldReads:
         plain, limited = self._aggregates(test_domain, annotation, choices)
         assert plain(value=text).value == expected
 
-        for element_cls in (limited, value_object_from_entity(limited, exclude={"id"})):
+        for element_cls in (
+            limited,
+            _value_object_from_entity(limited, exclude={"id"}),
+        ):
             value = element_cls(value=text).value
 
             assert value == expected
@@ -642,14 +645,17 @@ class TestChoicesReadTheTextThatThePlainFieldReads:
     ):
         _, limited = self._aggregates(test_domain, annotation, choices)
 
-        for element_cls in (limited, value_object_from_entity(limited, exclude={"id"})):
+        for element_cls in (
+            limited,
+            _value_object_from_entity(limited, exclude={"id"}),
+        ):
             with pytest.raises(ValidationError) as exc:
                 element_cls(value=text)
             assert list(exc.value.messages) == ["value"]
 
     def test_none_never_reaches_the_missing_hook_of_an_enum(self, test_domain):
         plain, limited = self._aggregates(test_domain, Grade | None, list(Grade))
-        limited_vo = value_object_from_entity(limited, exclude={"id"})
+        limited_vo = _value_object_from_entity(limited, exclude={"id"})
 
         for element_cls in (plain, limited, limited_vo):
             assert element_cls(value=None).value is None

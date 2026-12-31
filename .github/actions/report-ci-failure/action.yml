@@ -1,13 +1,14 @@
-# Opens or updates the one open `ci-failure` issue. Used by the nightly run
-# (nightly.yml), the push-to-main run (ci.yml) and the docs deployment
-# (docs.yml), so a red run on any of them shows up in one place without anyone
-# watching the Actions tab. The calling job needs `issues: write`.
+# Comments on the open `ci-failure` issue titled "<run-name> is failing", or
+# opens it. Used by the nightly run (nightly.yml), the push-to-main run (ci.yml)
+# and the docs deployment (docs.yml). Once the issue is closed by hand or
+# renamed, the next failure opens a new one. The calling job needs
+# `issues: write`.
 name: "Report CI failure"
-description: "Comment on the open ci-failure issue, or open one."
+description: "Comment on the run's open ci-failure issue, or open one."
 
 inputs:
   run-name:
-    description: "What failed, for the comment and a new issue's title (e.g. 'Nightly CI', 'CI on main')."
+    description: "What failed, for the comment and the issue's title (e.g. 'Nightly CI', 'CI on main'). Runs with the same name share an issue."
     required: true
   details:
     description: "One or two sentences for a new issue's body: what the run covers."
@@ -38,16 +39,19 @@ runs:
 
         now="$(date -u '+%Y-%m-%d %H:%M UTC')"
 
-        # Reuse the one open issue rather than filing one per run.
-        existing="$(gh issue list --repo "$REPO" --label ci-failure --state open \
-          --json number --jq '.[0].number // empty')"
+        # Exported because the `--jq` filter reads it from the environment.
+        export TITLE="$RUN_NAME is failing"
+
+        # Compare whole titles, because a title search also returns near matches.
+        existing="$(gh issue list --repo "$REPO" --label ci-failure --state open --limit 100 \
+          --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')"
 
         if [ -n "$existing" ]; then
           gh issue comment "$existing" --repo "$REPO" \
             --body "$RUN_NAME failed as of $now on $SHA. Run: $RUN_URL"
           echo "Commented on existing issue #$existing"
         else
-          gh issue create --repo "$REPO" --title "$RUN_NAME is failing" --label ci-failure \
+          gh issue create --repo "$REPO" --title "$TITLE" --label ci-failure \
             --body "$(printf '%s failed.\n\n- First seen: %s on %s\n- Run: %s\n\n%s Close it once the run is green again.' "$RUN_NAME" "$now" "$SHA" "$RUN_URL" "$DETAILS")"
           echo "Opened a new ci-failure issue"
         fi

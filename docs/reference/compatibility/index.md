@@ -25,7 +25,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Rename a field of a [saved element](#stored-names) and keep its stored name | Safe (`field_renamed`), unless a row below rates another change to the field as breaking |
 | Change the stored name of a saved element's field, by a rename or in its database model | **Breaking** (`stored_name_changed`) |
 | Change the table name of a saved element | **Breaking** (`stored_name_changed`) |
-| Rename an entity field, except one declared with the `ValueObject` function, when another aggregate, entity, value object, command, event or projection holds an unregistered [value object built from the entity](#value-objects-built-from-an-entity) | **Breaking** (`field_removed`) on the element that holds the value object, with or without `renamed_from` |
+| Rename an entity field, except one declared with the `ValueObject` function, when a fact event holds an unregistered [value object built from the entity](#value-objects-built-from-an-entity) | **Breaking** (`field_removed`) on the fact event, with or without `renamed_from` |
 | Rename a field *and* change its type | **Breaking** (`field_type_changed`) |
 | Change field type | **Breaking** |
 | Raise a `Decimal` field's `precision`, same `scale`, or remove the `precision` of a field that has no `scale` in an IR built before Protean 0.19 | Safe (`field_precision_widened`) |
@@ -74,15 +74,12 @@ numbers, and the check does not report it.
 
 ### Value objects built from an entity
 
-Protean builds a value object from each child entity for a fact event, and from
-the entity passed to `value_object_from_entity()`. It also builds one for a fact event
-field that holds a value object with a
+Protean builds a value object from each child entity for a fact event. It also
+builds one for a fact event field that holds a value object with a
 [`@computed`](../fields/defining-fields.md#computed-fields) method. When the domain does not register
-that value object, the IR records its fields on the field that holds it. The
-report then rates a change to those fields on the element that holds the field,
-under a path such as `items.quantity`. That element is an aggregate, an entity, a
-value object, a command, an event or a projection. The report rates no field of a
-query or a process manager. A required field added to `Item` is a
+that value object, the IR records its fields on the fact event field that holds it.
+The report then rates a change to those fields on the fact event, under a path such
+as `items.quantity`. A required field added to `Item` is a
 breaking `required_field_added` for `items.<field>` on the fact event, and one on
 the `Item` entity.
 
@@ -90,11 +87,10 @@ The built value object drops `renamed_from` and `deprecated` from each entity fi
 except one declared with the `ValueObject` function. Any other field renamed on the entity
 with `renamed_from` is a removed field and an added field there, and the removal is breaking.
 
-When a field gets another value object class, and at least one of the two classes
-is such an unregistered value object, the report compares the fields of the two
-classes on the same six kinds of element. It does so for a list, set or dict too.
-A field that only the old class has is a breaking `field_removed`, such as
-`address.zip` on a command.
+When a fact event field gets another value object class, and at least one of the two
+classes is such an unregistered value object, the report compares the fields of the
+two classes. It does so for a list, set or dict too. A field that only the old class
+has is a breaking `field_removed`, such as `address.zip` on the fact event.
 
 The report compares these fields only when both IRs record them. An IR from
 Protean 0.18 does not.
@@ -374,11 +370,6 @@ applies these rules:
   [refuses an empty value](../../guides/migration/v0-19.md#a-str-or-collection-field-refuses-an-empty-value),
   so correct stored empty values first. Then regenerate the baseline to clear
   these entries.
-- An older IR records the `id` of a value object built with
-  `value_object_from_entity()` as a `String` on every domain. In a domain whose
-  `identity_type` is `integer` or `uuid`, the newer IR records the `id` as an
-  `Integer` or a `UUID` when the entity has an `id` that Protean adds. So the
-  unchanged value object reports a breaking `field_type_changed`.
 - An older IR records a field annotated with an `Enum` of `int` values as a
   `String`, and the newer IR records it as an `Integer`. So the unchanged field
   reports a breaking `field_type_changed` and no `field_check_tightened`.
@@ -555,9 +546,8 @@ lives, and the old state cannot be read the new way. Dropping an `@apply`
 handler while its event survives leaves historical events of that type with
 nothing to apply them, and the rebuild raises. Dropping a name from `reserved`
 makes the earlier removal of that field breaking again. Replay then stops
-dropping an assignment to the name, a call to its `add_<name>` or
-`remove_<name>` helper, and a list call that changes it. A retained handler that
-still does one of these raises again.
+dropping an assignment to the name and a list call that changes it. A retained
+handler that still does one of these raises again.
 
 Some related cases are already covered by the general rules above and are not
 reported again here: a change to the identity field's *type* is a
@@ -574,11 +564,12 @@ The checker understands three evolution mechanisms:
   in `reserved`. The `reserved` declaration does the migration: during
   replay, Protean drops an assignment to a reserved name (from a retained
   `@apply` handler for a retired event) instead of raising, so the aggregate
-  still rebuilds. Protean also drops a call to the `add_<name>` or
-  `remove_<name>` helper of a removed association, and a list call that changes
-  it: `append`, `extend`, `+=`, `remove`, `pop`, `clear` or `del`. The child
-  entities those calls would have added are not rebuilt.
-  `get_one_from_<name>` and `filter_<name>` still raise. The safe rating
+  still rebuilds. Protean also drops a list call that adds or removes a child:
+  `append`, `extend`, `+=`, `remove`, `pop`, `clear` or `del`. The child
+  entities those calls would have added are not rebuilt. Reading, comparing or
+  reordering the list, as `len()`, iteration, indexing, `==` and `sort()` do,
+  raises an `AttributeError` that names the field. `self.items is None` and
+  `isinstance(self.items, list)` return `False`. The safe rating
   assumes the retained handlers only write the removed name: a handler that reads the removed collection
   still breaks replay, and a handler that builds a child entity needs that
   entity class to stay in the domain. The checker rates only the aggregate's

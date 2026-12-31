@@ -325,32 +325,6 @@ def _names_column(prefix: str, field_obj: Any, name: str) -> bool:
     )
 
 
-class ValueObjectFromEntity(ValueObject):
-    """A value object field whose class is derived from an entity class.
-
-    ``value_object_from_entity()`` builds the value object class when the class body
-    runs. The caller writes no value object class::
-
-        class PlaceOrder(BaseCommand):
-            items: List(content_type=ValueObjectFromEntity(OrderItem))
-
-    Args:
-        entity_cls: The entity class to derive the value object class from.
-        **kwargs: Options passed on to ``ValueObject``.
-
-    Raises:
-        IncorrectUsageError: A projected ``HasOne``, ``HasMany`` or
-            ``ValueObject`` field of ``entity_cls`` still names its target as a
-            string. Pass the target class itself.
-    """
-
-    def __init__(self, entity_cls: type, **kwargs: Any) -> None:
-        from protean.core.value_object import value_object_from_entity  # noqa: PLC0415
-
-        vo_cls = value_object_from_entity(entity_cls)
-        super().__init__(value_object_cls=vo_cls, **kwargs)
-
-
 class _RefusesDict:
     """Pydantic metadata that refuses a dict where the field takes a value object.
 

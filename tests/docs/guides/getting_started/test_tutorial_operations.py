@@ -182,7 +182,9 @@ def test_ch15_demo_builds_its_report_without_a_server(tmp_path):
     domain = demo["domain"]
     try:
         with domain.domain_context():
-            report = domain.repository_for(demo["BookReport"]).get(demo["gatsby"].id)
+            report = domain.repository_for(demo["BookReport"]).get(
+                demo["gatsby"].book_id
+            )
     finally:
         domain.close()
 
@@ -214,14 +216,22 @@ class TestSubscribers:
                 ch14.AddBook(title="Dune", author="Frank Herbert", price_amount=15.99)
             )
             book = ch14.domain.repository_for(ch14.Book).query.all().first
-            inventory = ch14.Inventory(book_id=book.id, title=book.title, quantity=10)
+            inventory = ch14.Inventory(
+                book_id=book.book_id, title=book.title, quantity=10
+            )
             ch14.domain.repository_for(ch14.Inventory).add(inventory)
 
             ch14.BookSupplyWebhookSubscriber()(
-                {"event_type": "stock_replenished", "book_id": book.id, "quantity": 5}
+                {
+                    "event_type": "stock_replenished",
+                    "book_id": book.book_id,
+                    "quantity": 5,
+                }
             )
 
-            restocked = ch14.domain.repository_for(ch14.Inventory).get(inventory.id)
+            restocked = ch14.domain.repository_for(ch14.Inventory).get(
+                inventory.inventory_id
+            )
             assert restocked.quantity == 15
 
 
@@ -290,9 +300,9 @@ class TestDeadLetterQueues:
             repo.add(without_isbn)
 
             reports = ch17.domain.repository_for(ch17.BookReport)
-            assert reports.get(with_isbn.id).isbn == "978045X"
-            assert reports.get(with_isbn.id).price == 14.99
-            assert reports.get(without_isbn.id).isbn == ""
+            assert reports.get(with_isbn.book_id).isbn == "978045X"
+            assert reports.get(with_isbn.book_id).price == 14.99
+            assert reports.get(without_isbn.book_id).isbn == ""
 
     def test_fixed_handler_updates_the_stored_report(self):
         ch17 = load_example("guides/getting-started/tutorial/ch17/domain.py")
@@ -308,7 +318,7 @@ class TestDeadLetterQueues:
             book.price = ch17.Money(amount=9.99)
             repo.add(book)
 
-            report = ch17.domain.repository_for(ch17.BookReport).get(book.id)
+            report = ch17.domain.repository_for(ch17.BookReport).get(book.book_id)
             assert (report.price, report.isbn) == (9.99, "978045X")
 
     def test_fixed_handler_lets_a_load_failure_propagate(self, monkeypatch):
@@ -316,7 +326,7 @@ class TestDeadLetterQueues:
         with ch17.domain.domain_context():
             book = ch17.Book(title="1984", author="George Orwell")
             ch17.domain.repository_for(ch17.Book).add(book)
-            fact = latest_fact_event(ch17.domain, ch17.Book, book.id)
+            fact = latest_fact_event(ch17.domain, ch17.Book, book.book_id)
             fail_repository_loads(
                 monkeypatch, ch17.domain.repository_for(ch17.BookReport)
             )

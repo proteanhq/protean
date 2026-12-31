@@ -399,7 +399,7 @@ def create_billing_account(self, customer_id):
     # DON'T DO THIS
     customer = sales_api.get_customer(customer_id)
     account = BillingAccount(
-        customer_id=customer.id,
+        customer_id=customer.customer_id,
         email=customer.email,  # May already be stale
     )
 ```

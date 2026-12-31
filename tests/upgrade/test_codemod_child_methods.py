@@ -300,11 +300,6 @@ class TestAdd:
 
         assert "calls a method on `item`" in reason
         assert "a value read from `order`" in reason
-        script = """
-with d.domain_context():
-    print(len(change(Order(), None, None).items))
-"""
-        assert _outcome(tmp_path, result, script) == "1"
 
     def test_a_list_with_a_child_whose_method_gets_the_order_is_reported(
         self, tmp_path
@@ -605,18 +600,11 @@ class TestRemove:
 
         _rewritten(result, line, "order.items.remove(gone)")
 
-    def test_the_old_call_removes_the_children_of_an_unpacked_list(self, tmp_path):
+    def test_a_name_unpacked_from_a_list_is_reported(self, tmp_path):
         code = "first, stale = a, [b]\norder.remove_items(stale)"
         result = _joined(tmp_path, code)
 
         assert "`stale` can be a list" in _left(result, "order.remove_items(stale)")
-        script = """
-with d.domain_context():
-    kept, gone = OrderItem(sku="A"), OrderItem(sku="B")
-    order = change(Order(items=[kept, gone]), kept, gone)
-    print([item.sku for item in order.items])
-"""
-        assert _outcome(tmp_path, result, script) == "['A']"
 
     def test_a_name_that_a_loop_binds_is_removed(self, tmp_path):
         code = "gone = []\n[order.remove_items(gone) for gone in wanted]"
@@ -1366,14 +1354,12 @@ with d.domain_context():
 """
         assert _outcome(tmp_path, result, script) == "ValueError"
 
-    def test_the_advised_comparison_finds_what_the_old_call_found(self, tmp_path):
-        old = "found = order.filter_items(times=a)"
-        result = _shop(
-            tmp_path, f"{old}\nreturn found, [c for c in order.items if c.times == b]"
-        )
-        assert result.has(old)
+    def test_the_advised_comparison_finds_a_child_by_its_time_in_utc(self, tmp_path):
+        _shop(tmp_path, "return [c for c in order.items if c.times == a]")
+
         found = python("naive_comparison.py", tmp_path / "project")
-        assert json.loads(found) == [1, 1, False]
+
+        assert json.loads(found) == {"naive": 0, "utc": 1}
 
     def test_the_block_checks_an_invariant_after_the_last_removal(self, tmp_path):
         text = (
@@ -1413,9 +1399,7 @@ print(found)
         assert _outcome(tmp_path, result, script) == "['C', 'D', {'items': ['odd']}]"
 
     def test_the_filtering_tests_pass_after_the_rewrite(self, tmp_path):
-        source = (
-            ROOT / "tests" / "entity" / "associations" / "test_has_many_filtering.py"
-        )
+        source = CASES / "filter_calls.py"
         before = source.read_text()
         target = tmp_path / "project" / source.name
         target.parent.mkdir()

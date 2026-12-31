@@ -364,20 +364,45 @@ unsupported lookup fails loudly and never silently returns wrong results.
 | Lookup            | Memory | SQLAlchemy        | Elasticsearch |
 |-------------------|:------:|:-----------------:|:-------------:|
 | `exact` / `iexact`| ✅     | ✅ (partial)       | ✅ (partial)  |
-| `contains` / `icontains` | ✅ | ✅            | ✅            |
+| `contains` / `icontains` | ✅ | ✅ (partial)  | ✅            |
 | `startswith` / `endswith`| ✅ | ✅            | ✅            |
-| `gt` / `gte` / `lt` / `lte` | ✅ | ✅         | ✅            |
+| `gt` / `gte` / `lt` / `lte` | ✅ | ✅         | ✅ (partial)  |
 | `in`              | ✅     | ✅ (partial)       | ✅ (partial)  |
 | `isnull`          | ✅     | ✅                | ✅            |
 | `any` (array)     | ✅     | ✅ (native array) | ✅            |
 | `overlap` (array) | ✅     | ✅ (native array) | ✅            |
 | `F()` column ref  | ✅     | ✅                | ❌            |
 
-*Partial* applies to `exact` and `in`. Elasticsearch raises
-`NotImplementedError` for both on a list or set field, and PostgreSQL raises it
-on a field stored as `JSON`. The paragraphs below state the exceptions.
+The table covers these field types:
 
-On a scalar field, the twelve lookups above `any` work on every adapter. The
+- `iexact`, `icontains`, `startswith` and `endswith` on a `str` field
+- `contains` on a `str`, list or set field
+- `gt`, `gte`, `lt` and `lte` on a field that holds one number, string or date
+
+*Partial* marks a row with one of these exceptions:
+
+- For `exact` and `in`, Elasticsearch raises `NotImplementedError` on a list or
+  set field, and PostgreSQL raises it on a field stored as `JSON`. The paragraphs
+  below give the details.
+- For `contains`, every SQL database except PostgreSQL raises
+  `NotImplementedError` on a list or set field.
+- For `gt`, `gte`, `lt` and `lte`, Elasticsearch raises `IncorrectUsageError` on a
+  `Decimal` field, because it stores the value as text. A
+  [custom model](../../reference/adapters/database/elasticsearch.md#custom-elasticsearch-model)
+  that maps the field to a numeric type removes this limit, once you
+  [recreate the index and reindex](../../guides/migration/v0-19.md#reindex-an-elasticsearch-index).
+- For `gt`, `gte`, `lt` and `lte`, Elasticsearch raises no error on an integer that
+  the default model maps to `keyword`, and compares it as text. `number__gt=9` then
+  misses `10` and `100`. These integers are an identifier, a reference to one, and a
+  field with an `int` choice that needs more than 64 bits.
+
+Elasticsearch raises `DatabaseError` for `iexact`, `contains`, `icontains`,
+`startswith` and `endswith` on a field that maps to `integer`, such as an
+`int` field that is not an identifier, when the query loads records. `count()`
+raises the Elasticsearch client's own error instead.
+
+With the default model, the twelve lookups above `any` work on a `str` field on
+every adapter. The
 cross-adapter conformance suites exercise them under `tests/conformance/database/` and
 `tests/repository/`. The array lookups `any` and `overlap` match documents
 whose array field shares an element with the given values. SQLAlchemy maps them

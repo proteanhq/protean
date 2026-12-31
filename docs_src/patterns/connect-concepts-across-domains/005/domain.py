@@ -4,21 +4,24 @@ from protean.fields import auto, field
 domain = Domain(name="CustomerViews")
 
 
+type CustomerId = str
+
+
 class Customer(Aggregate):
-    customer_id: str = auto(identifier=True)
+    customer_id: CustomerId = auto(identifier=True)
     name: str
     email: str
 
 
 class CustomerRegistered(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     name: str
     email: str
 
 
 class BillingAccount(Aggregate):
     account_id: str = auto(identifier=True)
-    customer_id: str
+    customer_id: CustomerId
 
 
 # --8<-- [start:dashboard]
@@ -28,14 +31,14 @@ from protean.utils.globals import current_domain
 
 class InvoiceIssued(Event, part_of=BillingAccount):
     invoice_id: str
-    customer_id: str
+    customer_id: CustomerId
     amount: float
 
 
 class CustomerDashboard(Projection):
     """Read model combining data from Customer and BillingAccount."""
 
-    customer_id: str = auto(identifier=True)
+    customer_id: CustomerId = auto(identifier=True)
     name: str | None = None
     email: str | None = None
     account_status: str | None = None

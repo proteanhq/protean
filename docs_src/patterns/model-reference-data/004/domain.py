@@ -11,18 +11,21 @@ domain.config["caches"]["catalog"] = {"provider": "memory"}
 
 
 # --8<-- [start:write_side]
+type CurrencyId = str
+
+
 class CurrencyAdded(Event, part_of="Currency"):
-    code: str
+    code: CurrencyId
     name: str
     symbol: str | None = field(max_length=4, default=None)
 
 
 class CurrencyDeactivated(Event, part_of="Currency"):
-    code: str
+    code: CurrencyId
 
 
 class Currency(Aggregate):
-    code: str = field(identifier=True, max_length=3)
+    code: CurrencyId = field(identifier=True, max_length=3)
     name: str
     symbol: str | None = field(max_length=4, default=None)
     is_active: bool = True
@@ -43,7 +46,7 @@ class Currency(Aggregate):
 
 # --8<-- [start:projector]
 class CurrencyOption(Projection, cache="catalog"):
-    code: str = field(identifier=True, max_length=3)
+    code: CurrencyId = field(identifier=True, max_length=3)
     name: str
     symbol: str | None = field(max_length=4, default=None)
 

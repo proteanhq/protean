@@ -240,8 +240,7 @@ class TestRemoveHasManyChild:
         order = Order(lines=[first, second])
         _save(order)
         order = _reload(order)
-        copy = _reload(order).lines[0].parts[0]
-        assert copy.id == part.id
+        copy = current_domain.repository_for(Part)._dao.get(part.id)
 
         first = next(ln for ln in order.lines if ln.id == first.id)
         second = next(ln for ln in order.lines if ln.id == second.id)

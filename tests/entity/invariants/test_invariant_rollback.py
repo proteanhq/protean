@@ -997,7 +997,7 @@ def _touch(machine):
 
 
 def _add_unit(machine):
-    machine.add_units(_good_unit())
+    machine.units.append(_good_unit())
 
 
 def _delete_reference(machine):
@@ -1040,7 +1040,7 @@ PRE_CHECK_CHANGES = {
     "same_child_field": lambda machine: setattr(machine.units[-1], "note", "changed"),
     "add": _add_unit,
     "append": lambda machine: machine.units.append(_good_unit()),
-    "remove": lambda machine: machine.remove_units(machine.units[0]),
+    "remove": lambda machine: machine.units.remove(machine.units[0]),
     "atomic_change": _change_in_block,
     "reference_id_then_list_append": _set_reference_id_then_append,
     "event": _touch_and_raise_event,
@@ -1049,8 +1049,8 @@ PRE_CHECK_CHANGES = {
 # Each function takes the machine and its last unit.
 FAILING_WRITES = {
     "child_field": lambda machine, unit: setattr(unit, "label", "bad"),
-    "child_add": lambda machine, unit: unit.add_bolts(Bolt(name="m6")),
-    "child_remove": lambda machine, unit: unit.remove_bolts(unit.bolts[0]),
+    "child_add": lambda machine, unit: unit.bolts.append(Bolt(name="m6")),
+    "child_remove": lambda machine, unit: unit.bolts.remove(unit.bolts[0]),
     "child_append": lambda machine, unit: unit.bolts.append(Bolt(name="m6")),
     "child_value_object": lambda machine, unit: setattr(unit, "size", Size(width=-1)),
     "child_has_one": lambda machine, unit: setattr(unit, "cover", Cover(name="bad")),
@@ -1064,8 +1064,8 @@ FAILING_WRITES = {
         machine, "maker", Maker(id="bad", name="Bad")
     ),
     "root_has_one": lambda machine, unit: setattr(machine, "plate", Plate(name="bad")),
-    "root_add": lambda machine, unit: machine.add_units(Unit(label="bad")),
-    "root_remove": lambda machine, unit: machine.remove_units(unit),
+    "root_add": lambda machine, unit: machine.units.append(Unit(label="bad")),
+    "root_remove": lambda machine, unit: machine.units.remove(unit),
 }
 
 
@@ -1100,7 +1100,7 @@ class TestPreCheckChangeRollsBack:
     )
     def test_unit_added_by_the_pre_check_is_unlinked(self, machine, write):
         added = _good_unit()
-        pending.append(lambda machine: machine.add_units(added))
+        pending.append(lambda machine: machine.units.append(added))
 
         with pytest.raises(ValidationError):
             write(machine, machine.units[1])
@@ -1127,7 +1127,7 @@ class TestPreCheckChangeRollsBack:
         [
             lambda machine: setattr(machine, "label", "fine"),
             lambda machine: setattr(machine, "size", Size(width=3)),
-            lambda machine: machine.add_units(_good_unit()),
+            lambda machine: machine.units.append(_good_unit()),
         ],
         ids=["field", "value_object", "add"],
     )
@@ -1152,7 +1152,7 @@ class TestPreCheckChangeRollsBack:
         [
             lambda unit: setattr(unit, "label", "fine"),
             lambda unit: setattr(unit, "size", Size(width=3)),
-            lambda unit: unit.machine.add_units(_good_unit()),
+            lambda unit: unit.machine.units.append(_good_unit()),
         ],
         ids=["field", "value_object", "add"],
     )
@@ -1210,6 +1210,30 @@ class TestPreCheckChangeRollsBack:
         assert pending_after == []
         assert _state_of(machine) == before
 
+    @pytest.mark.parametrize("write", ["replace_plate", "reorder_units"])
+    def test_failed_association_change_restores_the_state_of_a_current_child(
+        self, machine, write
+    ):
+        machine.units.append(_good_unit())
+        child = machine.plate if write == "replace_plate" else machine.units[0]
+        before = _state_of(machine)
+
+        def mark_and_fail(machine):
+            child.state_.mark_destroyed()
+            raise ValidationError({"_entity": ["Refused"]})
+
+        pending_after.append(mark_and_fail)
+
+        with pytest.raises(ValidationError, match="Refused"):
+            if write == "replace_plate":
+                machine.plate = Plate(name="new")
+            else:
+                machine.units = list(reversed(machine.units))
+
+        assert pending_after == []
+        assert child.state_.is_destroyed is False
+        assert _state_of(machine) == before
+
     def test_post_check_of_an_add_cannot_save_its_own_aggregate(
         self, machine, test_domain
     ):
@@ -1218,7 +1242,7 @@ class TestPreCheckChangeRollsBack:
         before = _state_of(machine)
 
         with pytest.raises(IncorrectUsageError):
-            machine.add_units(_good_unit())
+            machine.units.append(_good_unit())
 
         assert pending_after == []
         assert _state_of(machine) == before
@@ -1236,7 +1260,7 @@ class TestPreCheckChangeRollsBack:
             queue.append(lambda machine: uow.commit())
 
             with pytest.raises(IncorrectUsageError, match="inside an invariant"):
-                machine.add_units(_good_unit())
+                machine.units.append(_good_unit())
 
             assert queue == []
             assert uow.in_progress
@@ -1326,7 +1350,7 @@ class TestPreCheckChangeRollsBack:
         "write",
         [
             lambda machine: setattr(machine, "label", "fine"),
-            lambda machine: machine.add_units(_good_unit()),
+            lambda machine: machine.units.append(_good_unit()),
         ],
         ids=["field", "add"],
     )
@@ -1375,7 +1399,7 @@ class TestPreCheckEventsRollBack:
         pending.append(_touch_and_raise_event)
 
         with pytest.raises(ValidationError):
-            machine.units[1].add_bolts(Bolt(name="m6"))
+            machine.units[1].bolts.append(Bolt(name="m6"))
 
         assert pending == []
         assert [event.touched for event in machine._events] == [0]
@@ -1582,7 +1606,7 @@ class TestStatusCheckOfABlock:
 
     def test_block_opened_by_a_pre_check(self, machine):
         unit = machine.units[0]
-        machine.remove_units(unit)
+        machine.units.remove(unit)
 
         def change_and_change_back(machine):
             with atomic_change(machine):
@@ -1599,7 +1623,7 @@ class TestStatusCheckOfABlock:
 
     def test_removed_child_written_by_its_link_id(self, machine):
         unit = machine.units[0]
-        machine.remove_units(unit)
+        machine.units.remove(unit)
 
         with atomic_change(machine):
             unit.state = UnitState.RUNNING

@@ -34,7 +34,6 @@ from .core.subscriber import BaseSubscriber as Subscriber
 from .core.unit_of_work import UnitOfWork
 from .core.upcaster import BaseUpcaster as Upcaster
 from .core.value_object import BaseValueObject as ValueObject
-from .core.value_object import value_object_from_entity
 from .core.view import ReadView
 from .domain.context import has_domain_context
 from .server import Engine
@@ -89,5 +88,4 @@ __all__ = [
     "processing_priority",
     "read",
     "use_case",
-    "value_object_from_entity",
 ]

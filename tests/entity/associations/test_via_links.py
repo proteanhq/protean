@@ -279,12 +279,6 @@ def _constructed(name, post):
     return Author(name="a", **{name: [post]})
 
 
-def _added(name, post):
-    author = Author(name="a")
-    getattr(author, f"add_{name}")(post)
-    return author
-
-
 def _appended(name, post):
     author = Author(name="a")
     getattr(author, name).append(post)
@@ -300,8 +294,8 @@ def _assigned(name, post):
 class TestSharedChild:
     @pytest.mark.parametrize(
         "build",
-        [_constructed, _added, _appended, _assigned],
-        ids=["constructor", "add", "append", "assignment"],
+        [_constructed, _appended, _assigned],
+        ids=["constructor", "append", "assignment"],
     )
     @pytest.mark.parametrize(
         ("name", "other", "link", "empty_link"),

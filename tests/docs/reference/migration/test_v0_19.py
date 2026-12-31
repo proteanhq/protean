@@ -267,6 +267,46 @@ class TestFillStreamCategory:
         )
 
 
+class TestGeneratedChildMethodsAreRemoved:
+    @pytest.fixture
+    def example(self):
+        example = load_example("reference/migration/v0-19/003/domain.py")
+        with example.domain.domain_context():
+            yield example
+
+    def test_the_handler_builds_items_from_the_payload(self, example):
+        payload = [example.OrderItemData(sku="pen", quantity=2)]
+
+        order_id = example.domain.process(
+            example.PlaceOrder(items=payload), asynchronous=False
+        )
+
+        stored = example.domain.repository_for(example.Order).get(order_id)
+        assert [(item.sku, item.quantity) for item in stored.items] == [("pen", 2)]
+
+    def test_replace_and_large_items_use_the_list(self, example):
+        order = example.Order(items=[example.OrderItem(sku="pen", quantity=2)])
+
+        order.replace("pen", 10)
+
+        assert [(item.sku, item.quantity) for item in order.items] == [("pen", 10)]
+        assert order.large_items() == order.items
+
+    def test_the_page_states_the_errors_of_the_list_calls(self, example):
+        pen = example.OrderItem(sku="pen")
+        order = example.Order(items=[pen])
+
+        with pytest.raises(AttributeError, match="add_items"):
+            order.add_items(pen)
+        with pytest.raises(IncorrectUsageError):
+            order.items.append(pen)
+        with pytest.raises(IncorrectUsageError):
+            order.items.append(example.OrderItem(id=pen.id, sku="ink"))
+        with pytest.raises(ValueError, match="is not in"):
+            order.items.remove(example.OrderItem(sku="ink"))
+        assert order.items == [pen]
+
+
 class TestCarryTheFieldOnTheCreationEvent:
     def test_the_example_rebuilds_the_order_it_raised(self):
         example = load_example("reference/migration/v0-19/002/domain.py")
@@ -1408,6 +1448,221 @@ class TestChangeADecimalIdentifierToStr:
             "a": {"exchange_rate_value": "2"},
             "b": {"exchange_rate_value": "1.10"},
         }
+
+
+class TestConvertASharedTypeColumn:
+    """The table and rows are the ones released 0.18.2 wrote for these fields on SQLite."""
+
+    OLD_TABLE = (
+        "CREATE TABLE shipment (starts_at VARCHAR, due_on VARCHAR, quantity VARCHAR, "
+        "weight VARCHAR, express VARCHAR, id VARCHAR(255) NOT NULL PRIMARY KEY, "
+        "_version INTEGER)"
+    )
+    OLD_ROWS = (
+        "INSERT INTO shipment VALUES "
+        "('2026-01-01 09:00:00+00:00', '2026-01-02', '7', '1.5', '0', 'utc', 0), "
+        "('2026-01-01 09:00:59.999999+05:30', NULL, '10', NULL, '1', 'offset', 0), "
+        "('2026-01-01 09:00:00', NULL, NULL, NULL, NULL, 'naive', 0), "
+        "(NULL, NULL, NULL, NULL, NULL, 'empty', 0)"
+    )
+    ODD_OFFSET = (
+        "INSERT INTO shipment VALUES "
+        "('2026-01-01 09:00:00+05:53:28', NULL, NULL, NULL, NULL, 'odd', 0)"
+    )
+
+    @pytest.fixture
+    def project(self, tmp_path, monkeypatch):
+        url = f"sqlite:///{tmp_path / 'shop.db'}"
+        project = make_project(
+            tmp_path,
+            monkeypatch,
+            {"default": {"provider": "sqlite", "database_uri": url}},
+        )
+        project.copy_model(MIGRATION_MODELS / "shipment_with_shared_types.py")
+        execute(url, self.OLD_TABLE, self.OLD_ROWS)
+        return project
+
+    @staticmethod
+    def _part(anchor: str) -> str:
+        """Return the text from the heading with ``anchor`` to the next heading."""
+        return re.search(
+            rf"^#+ .*\{{ #{anchor} \}}\n(.*?)(?=^#+ |^---$)",
+            _page(),
+            re.MULTILINE | re.DOTALL,
+        )[1]
+
+    def _blocks(self, anchor: str, language: str) -> list[str]:
+        return [
+            textwrap.dedent(block)
+            for block in re.findall(
+                rf"^ *```{language}\n(.*?)^ *```",
+                self._part(anchor),
+                re.MULTILINE | re.DOTALL,
+            )
+        ]
+
+    @staticmethod
+    def _assert_converted(domain):
+        shipment_cls = domain.registry.aggregates["domain.Shipment"].cls
+        repository = domain.repository_for(shipment_cls)
+        nine = datetime(2026, 1, 1, 9, tzinfo=UTC)
+
+        def ids(**filters):
+            found = repository.query.filter(**filters).all().items
+            return sorted(shipment.id for shipment in found)
+
+        utc = repository.get("utc")
+        assert (utc.starts_at, utc.due_on) == (nine, date(2026, 1, 2))
+        assert (utc.quantity, utc.weight, utc.express) == (7, 1.5, False)
+        offset = repository.get("offset")
+        assert offset.starts_at == datetime(2026, 1, 1, 3, 30, 59, 999999, tzinfo=UTC)
+        assert offset.express is True
+        assert repository.get("naive").starts_at == nine
+        assert repository.get("empty").starts_at is None
+        assert ids(starts_at=nine) == ["naive", "utc"]
+        assert ids(starts_at__lt=nine) == ["offset"]
+        assert ids(due_on=date(2026, 1, 2)) == ["utc"]
+        assert ids(quantity__gt=8) == ["offset"]
+
+        repository.add(shipment_cls(id="new", starts_at=nine))
+        assert ids(starts_at=nine) == ["naive", "new", "utc"]
+
+    @pytest.mark.sqlite
+    def test_the_rebuild_steps_keep_each_value(self, project):
+        rename, copy, unread, drop = self._blocks(
+            "convert-shared-types-on-sqlite", "sql"
+        )
+        with project.domain() as domain:
+            database = provider_adapter(domain, "default")
+            with database._engine.begin() as connection:
+                connection.execute(text(self.ODD_OFFSET))
+                connection.execute(text(rename))
+            domain.setup_database()
+            with database._engine.begin() as connection:
+                connection.execute(text(copy))
+                rows = connection.execute(text(unread)).all()
+                connection.execute(text(drop))
+
+            assert rows == [("odd", "2026-01-01 09:00:00+05:53:28")]
+            self._assert_converted(domain)
+        project.forget_modules()
+
+    def _write_edited_migration(self, project):
+        before, after = [
+            block.removeprefix("# fragment\n")
+            for block in self._blocks("migrate-shared-type-columns", "python")
+        ]
+        project.run_ok("init")
+        project.run_ok("migrate", "-m", "typed columns")
+        [migration] = project.root.glob("migrations/**/versions/*.py")
+        source = migration.read_text(encoding="utf-8")
+        head, body, tail = re.split(
+            r"(?<=def upgrade\(\) -> None:\n)|(?=\n\ndef downgrade)", source
+        )
+        assert "alter_column" in body
+        indent = functools.partial(textwrap.indent, prefix="    ")
+        migration.write_text(
+            head + indent(before) + body + "\n" + indent(after) + tail,
+            encoding="utf-8",
+        )
+
+    @pytest.mark.sqlite
+    def test_the_edited_migration_keeps_each_value(self, project):
+        self._write_edited_migration(project)
+        project.run_ok("upgrade")
+
+        with project.domain() as domain:
+            self._assert_converted(domain)
+        project.forget_modules()
+
+    @pytest.mark.sqlite
+    def test_the_edited_migration_stops_at_a_datetime_it_cannot_read(self, project):
+        url = f"sqlite:///{project.root / 'shop.db'}"
+        execute(url, self.ODD_OFFSET)
+        self._write_edited_migration(project)
+
+        result = project.run("upgrade")
+
+        assert result.exit_code != 0
+        assert "2026-01-01 09:00:00+05:53:28" in f"{result.output}{result.exception}"
+        with sqlite3.connect(project.root / "shop.db") as connection:
+            columns = [
+                row[1] for row in connection.execute("PRAGMA table_info(shipment)")
+            ]
+            stored = connection.execute(
+                "SELECT starts_at FROM shipment WHERE id = 'odd'"
+            ).fetchone()
+        assert "starts_at_text" not in columns
+        assert stored == ("2026-01-01 09:00:00+05:53:28",)
+
+        [corrected] = re.findall(
+            r"`([^`]+)` for `2026-01-01 09:00:00\+05:53:28`", _page()
+        )
+        execute(url, f"UPDATE shipment SET starts_at = '{corrected}' WHERE id = 'odd'")
+        project.run_ok("upgrade")
+        with project.domain() as domain:
+            shipment_cls = domain.registry.aggregates["domain.Shipment"].cls
+            odd = domain.repository_for(shipment_cls).get("odd")
+            assert odd.starts_at == datetime(2026, 1, 1, 3, 6, 32, tzinfo=UTC)
+        project.forget_modules()
+
+    @pytest.mark.sqlite
+    def test_the_unedited_migration_keeps_only_the_year(self, project):
+        project.run_ok("init")
+        project.run_ok("migrate", "-m", "typed columns")
+        project.run_ok("upgrade")
+
+        with sqlite3.connect(project.root / "shop.db") as connection:
+            stored = connection.execute(
+                "SELECT starts_at, due_on FROM shipment WHERE id = 'utc'"
+            ).fetchone()
+        assert stored == (2026, 2026)
+
+    @pytest.mark.postgresql
+    def test_the_postgresql_statements_keep_each_instant(self):
+        [statements] = self._blocks("convert-shared-types-on-postgresql", "sql")
+        with fresh_database(POSTGRES_URI) as url:
+            execute(
+                url,
+                self.OLD_TABLE,
+                self.OLD_ROWS,
+                "SET TIME ZONE 'America/Vancouver';" + statements,
+            )
+            engine = create_engine(url)
+            with engine.connect() as connection:
+                rows = dict(
+                    connection.execute(text("SELECT id, starts_at FROM shipment")).all()
+                )
+                express = connection.execute(
+                    text("SELECT express, quantity FROM shipment WHERE id = 'utc'")
+                ).one()
+            engine.dispose()
+
+        assert rows == {
+            "utc": datetime(2026, 1, 1, 9),
+            "offset": datetime(2026, 1, 1, 3, 30, 59, 999999),
+            "naive": datetime(2026, 1, 1, 9),
+            "empty": None,
+        }
+        assert tuple(express) == (False, 7)
+
+    def test_the_row_links_the_steps_and_the_steps_name_each_type(self):
+        row = _row("a-field-typed-by-a-type-statement-gets-a-typed-column")
+        section = "convert-the-column-of-a-field-typed-by-a-type-statement"
+
+        assert f"](#{section})" in row
+        assert "IncorrectUsageError" in row
+        named = set(re.findall(r"`([\w.]+)[`\[]", self._types_table()))
+        assert named >= {
+            "datetime", "date", "int", "float", "bool", "Decimal", "list", "dict",
+            "time", "timedelta", "set", "uuid.UUID", "bytes",
+        }  # fmt: skip
+
+    @staticmethod
+    def _types_table() -> str:
+        text = _page()
+        start = text.index("| Value of the `type` statement |")
+        return text[start : text.index("\n\n", start)]
 
 
 class TestReplaceAUniqueDict:

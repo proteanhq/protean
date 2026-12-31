@@ -9,22 +9,32 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Shop")
 
 
+type CustomerId = str
+
+
 class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
     name: str
     email: str
 
     def rename(self, new_name: str) -> None:
         self.name = new_name
-        self.raise_(CustomerNameChanged(customer_id=self.id, new_name=new_name))
+        self.raise_(
+            CustomerNameChanged(customer_id=self.customer_id, new_name=new_name)
+        )
 
 
 class CustomerNameChanged(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     new_name: str
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    customer_id: str
+    order_id: OrderId = auto(identifier=True)
+    customer_id: CustomerId
     warehouse_id: str
     status: str = "draft"
     total: float = 0.0
@@ -33,8 +43,8 @@ class Order(Aggregate):
         self.status = "placed"
         self.raise_(
             OrderPlaced(
-                order_id=self.id,
-                customer_id=customer.id,
+                order_id=self.order_id,
+                customer_id=customer.customer_id,
                 customer_name=customer.name,
                 customer_email=customer.email,
                 warehouse_id=self.warehouse_id,
@@ -48,7 +58,7 @@ class Order(Aggregate):
         self.status = "shipped"
         self.raise_(
             OrderShipped(
-                order_id=self.id,
+                order_id=self.order_id,
                 warehouse_id=self.warehouse_id,
                 tracking_number=tracking_number,
                 shipped_at=datetime.now(UTC),
@@ -57,12 +67,14 @@ class Order(Aggregate):
 
     def deliver(self) -> None:
         self.status = "delivered"
-        self.raise_(OrderDelivered(order_id=self.id, warehouse_id=self.warehouse_id))
+        self.raise_(
+            OrderDelivered(order_id=self.order_id, warehouse_id=self.warehouse_id)
+        )
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
-    customer_id: str
+    order_id: OrderId
+    customer_id: CustomerId
     customer_name: str | None = None
     customer_email: str | None = None
     warehouse_id: str
@@ -72,14 +84,14 @@ class OrderPlaced(Event, part_of=Order):
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     warehouse_id: str
     tracking_number: str | None = None
     shipped_at: datetime | None = None
 
 
 class OrderDelivered(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     warehouse_id: str
 
 
@@ -94,8 +106,8 @@ class OrderSummary(Projection):
     into a single denormalized read model.
     """
 
-    order_id: str = auto(identifier=True)
-    customer_id: str | None = None
+    order_id: OrderId = auto(identifier=True)
+    customer_id: CustomerId | None = None
     customer_name: str | None = None
     customer_email: str | None = None
     status: str | None = None
@@ -237,8 +249,8 @@ class OrderHistory(Projection, database="default"):
     Database-backed because it needs filtering, ordering, and pagination.
     """
 
-    order_id: str = auto(identifier=True)
-    customer_id: str | None = None
+    order_id: OrderId = auto(identifier=True)
+    customer_id: CustomerId | None = None
     customer_name: str | None = None
     status: str | None = None
     total: float | None = None
@@ -292,8 +304,8 @@ class OrderView(Projection):
     One projection, two serializers in the API layer.
     """
 
-    order_id: str = auto(identifier=True)
-    customer_id: str | None = None
+    order_id: OrderId = auto(identifier=True)
+    customer_id: CustomerId | None = None
     customer_name: str | None = None
     customer_email: str | None = None
     status: str | None = None

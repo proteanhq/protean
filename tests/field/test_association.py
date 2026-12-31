@@ -80,14 +80,13 @@ class TestHasOneSetEdgeCases:
         assert blog._temp_cache["meta"].change is None
         assert blog._temp_cache["meta"].old_value is None
 
-    def test_has_one_set_stored_entity_of_another_parent_relinks_it(self, test_domain):
+    def test_has_one_set_stored_entity_with_another_link_relinks_it(self, test_domain):
         test_domain.register(Blog)
         test_domain.register(BlogMeta)
         test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
-        meta = BlogMeta(description="About blog")
-        Blog(title="First Blog", meta=meta)
+        meta = BlogMeta(description="About blog", blog_id="first")
         meta.state_.mark_saved()
 
         second = Blog(title="Second Blog")
@@ -97,7 +96,7 @@ class TestHasOneSetEdgeCases:
         assert meta.blog is second
         assert meta.state_.is_changed is True
 
-    def test_has_one_set_stored_entity_on_a_copy_of_its_parent_stays_unchanged(
+    def test_has_one_set_stored_entity_with_the_link_of_the_parent_stays_unchanged(
         self, test_domain
     ):
         test_domain.register(Blog)
@@ -105,15 +104,14 @@ class TestHasOneSetEdgeCases:
         test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
-        meta = BlogMeta(description="About blog")
-        first = Blog(title="My Blog", meta=meta)
+        blog = Blog(title="My Blog")
+        meta = BlogMeta(description="About blog", blog_id=blog.id)
         meta.state_.mark_saved()
 
-        copy = Blog(id=first.id, title="My Blog")
-        copy.meta = meta
+        blog.meta = meta
 
-        assert meta.blog_id == first.id
-        assert meta.blog is copy
+        assert meta.blog_id == blog.id
+        assert meta.blog is blog
         assert meta.state_.is_changed is False
 
     def test_has_one_set_updated_entity(self, test_domain):
@@ -137,7 +135,7 @@ class TestHasOneSetEdgeCases:
 
 class TestHasManyRemoveEdgeCases:
     def test_remove_wrong_type_raises(self, test_domain):
-        """Removing item of wrong type raises ValidationError."""
+        """Removing an object of another class raises ValueError."""
         test_domain.register(Blog)
         test_domain.register(BlogMeta)
         test_domain.register(BlogPost)
@@ -145,16 +143,16 @@ class TestHasManyRemoveEdgeCases:
 
         blog = Blog(title="My Blog")
         post = BlogPost(content="Hello world")
-        blog.add_posts(post)
+        blog.posts.append(post)
 
-        with pytest.raises(ValidationError, match="not of type"):
-            blog.remove_posts(BlogMeta(description="Wrong type"))
+        with pytest.raises(ValueError, match="is not in `Blog.posts`"):
+            blog.posts.remove(BlogMeta(description="Wrong type"))
 
     def test_removing_an_unsaved_added_child_forgets_it(self, blog_domain):
         post = BlogPost(content="Hello")
         blog = Blog(title="My Blog", posts=[post])
 
-        blog.remove_posts(post)
+        blog.posts.remove(post)
 
         cache = blog._temp_cache["posts"]
         assert cache.added == {}
@@ -167,12 +165,12 @@ class TestHasManyRemoveEdgeCases:
         post.state_.mark_saved()
         blog._temp_cache["posts"].clear()
 
-        blog.remove_posts(post)
-        blog.add_posts(post)
+        blog.posts.remove(post)
+        blog.posts.append(post)
         assert blog._temp_cache["posts"].added == {}
         assert blog._temp_cache["posts"].removed == {}
 
-        blog.remove_posts(post)
+        blog.posts.remove(post)
 
         cache = blog._temp_cache["posts"]
         assert cache.added == {}
@@ -181,13 +179,12 @@ class TestHasManyRemoveEdgeCases:
 
     def test_removing_an_added_stored_child_records_it_removed(self, blog_domain):
         post = BlogPost(content="Hello")
-        Blog(title="First Blog", posts=[post])
         post.state_.mark_saved()
-        blog = Blog(title="Second Blog")
-        blog.add_posts(post)
+        blog = Blog(title="My Blog")
+        blog.posts.append(post)
         assert blog._temp_cache["posts"].removed == {}
 
-        blog.remove_posts(post)
+        blog.posts.remove(post)
 
         cache = blog._temp_cache["posts"]
         assert cache.added == {}
@@ -197,12 +194,11 @@ class TestHasManyRemoveEdgeCases:
         self, blog_domain
     ):
         post = BlogPost(content="Hello")
-        Blog(title="First Blog", posts=[post])
         post.state_.mark_saved()
-        blog = Blog(title="Second Blog")
-        blog.add_posts(post)
+        blog = Blog(title="My Blog")
+        blog.posts.append(post)
 
-        blog.remove_posts(BlogPost(id=post.id, content="Copy"))
+        blog.posts.remove(BlogPost(id=post.id, content="Copy"))
 
         cache = blog._temp_cache["posts"]
         assert cache.added == {}
@@ -215,10 +211,10 @@ class TestHasManyRemoveEdgeCases:
         post.state_.mark_saved()
         blog._temp_cache["posts"].clear()
         post.content = "Edited"
-        blog.add_posts(post)
+        blog.posts = [post]
         assert post.id in blog._temp_cache["posts"].updated
 
-        blog.remove_posts(post)
+        blog.posts.remove(post)
 
         cache = blog._temp_cache["posts"]
         assert cache.updated == {}
@@ -389,38 +385,16 @@ class TestHasManyAddContract:
     def test_new_items_are_recorded_as_added_and_linked(self, blog_domain):
         blog = Blog(title="My Blog")
         post = BlogPost(content="Hello")
-        blog.add_posts(post)
+        blog.posts.append(post)
 
         assert blog._temp_cache["posts"].added == {post.id: post}
         assert post.blog_id == blog.id
-
-    def test_persisted_changed_items_are_recorded_as_updated(self, blog_domain):
-        post = BlogPost(content="Hello")
-        blog = Blog(title="My Blog", posts=[post])
-        post.state_.mark_retrieved()
-        post.content = "Changed"
-
-        blog.add_posts(post)
-
-        assert blog._temp_cache["posts"].updated == {post.id: post}
-
-    def test_empty_list_removes_every_current_child(self, blog_domain):
-        first = BlogPost(content="One")
-        second = BlogPost(content="Two")
-        blog = Blog(title="My Blog", posts=[first, second])
-        first.state_.mark_saved()
-        second.state_.mark_saved()
-
-        blog.add_posts([])
-
-        assert blog.posts == []
-        assert set(blog._temp_cache["posts"].removed) == {first.id, second.id}
 
     def test_wrong_type_raises(self, blog_domain):
         blog = Blog(title="My Blog")
 
         with pytest.raises(ValidationError, match="not of type"):
-            blog.add_posts(BlogMeta(description="Wrong type"))
+            blog.posts.append(BlogMeta(description="Wrong type"))
 
 
 class Ledger(Aggregate):

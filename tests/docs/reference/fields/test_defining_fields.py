@@ -18,7 +18,7 @@ def test_rules_and_a_child_list_validate_and_default():
 
     with example.domain.domain_context():
         order = example.Order(customer_name="John")
-        order.add_items(example.LineItem(description="Lamp", unit_price=10.0))
+        order.items.append(example.LineItem(description="Lamp", unit_price=10.0))
         with pytest.raises(ValidationError) as exc:
             example.LineItem(description="Lamp", quantity=0)
 

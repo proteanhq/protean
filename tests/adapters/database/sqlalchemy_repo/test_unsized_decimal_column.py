@@ -26,9 +26,9 @@ from protean.adapters.database.sqlalchemy import (
     PostgresqlDatabase,
     SqliteDatabase,
 )
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Custom, Decimal, Reference, auto, computed, field
+from protean.fields import Decimal, FieldSpec, Reference, auto, computed, field
 from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
 from tests.support.ddl import unquoted_collations
 
@@ -112,7 +112,7 @@ class RenamedPrice(Aggregate):
 
 
 # The copy keeps no ``precision`` and ``scale`` of its source.
-WholeAmountCopy = value_object_from_entity(WholeAmount, exclude={"id"})
+WholeAmountCopy = _value_object_from_entity(WholeAmount, exclude={"id"})
 
 
 class Shipment(Aggregate):
@@ -135,20 +135,21 @@ class SizedPair(Aggregate):
     price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
 
 
+# An annotation refuses a union of several types, and ``FieldSpec`` accepts one.
 class SeveralTypes(Aggregate):
-    price = Custom(decimal.Decimal | int)
+    price = FieldSpec(decimal.Decimal | int)
 
 
 class IntegerFirst(Aggregate):
-    price = Custom(int | decimal.Decimal)
+    price = FieldSpec(int | decimal.Decimal)
 
 
 class TextFirst(Aggregate):
-    price = Custom(str | decimal.Decimal)
+    price = FieldSpec(str | decimal.Decimal)
 
 
 class IntegerOrText(Aggregate):
-    price = Custom(int | str)
+    price = FieldSpec(int | str)
 
 
 class IntegerFirstModel(DatabaseModel, part_of=IntegerFirst):
@@ -329,7 +330,7 @@ class TestRefusal:
 
         message = str(exc.value)
         assert (
-            "value_object_from_entity() built 'WholeAmountValueObject' and copies "
+            "Protean built 'WholeAmountValueObject' from an entity and copies "
             "neither number. Write that value object by hand, and declare both on "
             "its field 'amount' (e.g. precision=19, scale=4)." in message
         )

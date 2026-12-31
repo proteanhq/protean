@@ -17,8 +17,11 @@ domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[dict[str, Any]] = field(default_factory=list)
     total: float = 0.0
@@ -38,14 +41,14 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
     total: float
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
 
@@ -54,7 +57,7 @@ class Inventory(Aggregate):
     product_id: str = auto(identifier=True)
     available: int = 0
     reserved: int = 0
-    applied_order_ids: list[str] = field(default_factory=list)
+    applied_order_ids: list[OrderId] = field(default_factory=list)
 
     def reserve(self, order_id, quantity):
         self.available -= quantity
@@ -63,7 +66,7 @@ class Inventory(Aggregate):
 
 
 class ReserveStock(Command, part_of=Inventory):
-    order_id: str
+    order_id: OrderId
     product_id: str
     quantity: int
 
@@ -82,7 +85,7 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
 class CustomerLoyalty(Aggregate):
     customer_id: str = auto(identifier=True)
     points: int = 0
-    applied_order_ids: list[str] = field(default_factory=list)
+    applied_order_ids: list[OrderId] = field(default_factory=list)
 
     def add_points(self, order_id, points):
         self.points += points
@@ -90,7 +93,7 @@ class CustomerLoyalty(Aggregate):
 
 
 class AwardPoints(Command, part_of=CustomerLoyalty):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     points: int
 
@@ -114,7 +117,7 @@ class Notification(Aggregate):
 
 
 class SendConfirmation(Command, part_of=Notification):
-    order_id: str
+    order_id: OrderId
     recipient_id: str
     total: float
 

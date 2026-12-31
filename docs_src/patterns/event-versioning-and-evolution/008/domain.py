@@ -6,8 +6,11 @@ from protean.fields import auto
 domain = Domain(name="UpcastOrders")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
 
 
 # --8<-- [start:import]
@@ -19,7 +22,7 @@ class Order(Aggregate):
 # Current event definition (v3)
 class OrderPlaced(Event, part_of=Order):
     __version__ = 3
-    order_id: str
+    order_id: OrderId
     customer_id: str
     line_items: list[Any]
     subtotal: float

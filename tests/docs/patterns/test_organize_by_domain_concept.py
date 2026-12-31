@@ -19,6 +19,7 @@ if _LAYOUT_DIR not in sys.path:
 
 import identity
 import identity.customer.customer as customer_module
+import identity.identities
 from identity.customer import addresses
 
 domain = identity.domain
@@ -44,10 +45,10 @@ def _customer_with_address():
     repo.add(customer)
     domain.process(
         addresses.AddAddress(
-            customer_id=customer.id, street="1 Main St", city="Springfield"
+            customer_id=customer.customer_id, street="1 Main St", city="Springfield"
         )
     )
-    return repo.get(customer.id)
+    return repo.get(customer.customer_id)
 
 
 def test_the_domain_finds_every_element_of_the_layout():
@@ -86,14 +87,16 @@ def test_setting_and_removing_the_default_address():
     repo = domain.repository_for(customer_module.Customer)
 
     domain.process(
-        addresses.SetDefaultAddress(customer_id=customer.id, address_id=address.id)
+        addresses.SetDefaultAddress(
+            customer_id=customer.customer_id, address_id=address.id
+        )
     )
-    assert repo.get(customer.id).default_address_id == address.id
+    assert repo.get(customer.customer_id).default_address_id == address.id
 
     domain.process(
-        addresses.RemoveAddress(customer_id=customer.id, address_id=address.id)
+        addresses.RemoveAddress(customer_id=customer.customer_id, address_id=address.id)
     )
-    customer = repo.get(customer.id)
+    customer = repo.get(customer.customer_id)
     assert customer.addresses == []
     assert customer.default_address_id is None
 
@@ -103,8 +106,10 @@ def test_an_unknown_address_cannot_become_the_default():
 
     with pytest.raises(ObjectNotFoundError):
         domain.process(
-            addresses.SetDefaultAddress(customer_id=customer.id, address_id="missing")
+            addresses.SetDefaultAddress(
+                customer_id=customer.customer_id, address_id="missing"
+            )
         )
 
     repo = domain.repository_for(customer_module.Customer)
-    assert repo.get(customer.id).default_address_id is None
+    assert repo.get(customer.customer_id).default_address_id is None

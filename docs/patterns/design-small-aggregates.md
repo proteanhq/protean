@@ -175,8 +175,8 @@ Protean gives you four pieces for keeping aggregates small:
 
 ### Identity fields
 
-A field annotated with the type of an identity, such as `str`, holds another
-aggregate's identity without embedding it:
+`OrderId` is the type of an order's identity. `Shipment` holds the identity of
+its `Order` in an `OrderId` field and does not embed the `Order`:
 
 ```python
 --8<-- "patterns/design-small-aggregates/003/domain.py:identifiers"

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from protean import Aggregate, Entity
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -78,7 +78,7 @@ class TestBeforeInit:
 
     def test_from_value_object_raises(self, test_domain):
         entry_cls = declare(test_domain).Entry
-        vo = value_object_from_entity(entry_cls)(text="a", created_at=CHOSEN)
+        vo = _value_object_from_entity(entry_cls)(text="a", created_at=CHOSEN)
 
         assert refusal(lambda: entry_cls.from_value_object(vo)) == UNRESOLVED
 
@@ -160,7 +160,7 @@ class TestBeforeInit:
 
         test_domain.register(Journal)
         test_domain.register(Entry)
-        vo = value_object_from_entity(Entry)(created_at=CHOSEN)
+        vo = _value_object_from_entity(Entry)(created_at=CHOSEN)
 
         assert refusal(lambda: Entry.from_value_object(vo)) == UNRESOLVED
 
@@ -278,7 +278,7 @@ class TestAfterInit:
     def test_from_value_object_leaves_the_time_unset(self, test_domain):
         entry_cls = declare(test_domain).Entry
         test_domain.init(traverse=False)
-        vo = value_object_from_entity(entry_cls)(text="a", created_at=CHOSEN)
+        vo = _value_object_from_entity(entry_cls)(text="a", created_at=CHOSEN)
 
         entry = entry_cls.from_value_object(vo)
 

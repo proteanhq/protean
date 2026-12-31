@@ -12,7 +12,7 @@ class TestOrderPlacement:
             status="draft",
             total=50.0,
         )
-        order.add_items(
+        order.items.append(
             OrderItem(
                 product_id="prod-1",
                 quantity=2,

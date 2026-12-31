@@ -18,11 +18,3 @@ for design rationale.
     options:
       show_root_heading: false
       inherited_members: false
-
----
-
-# value_object_from_entity
-
-::: protean.core.value_object.value_object_from_entity
-    options:
-      show_root_heading: false

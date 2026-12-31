@@ -573,8 +573,8 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
     def _cast_to_type(self, value: Any) -> Any:
         """Return ``value`` without validation.
 
-        ``HasOne.__set__``, ``HasMany.__set__``, ``HasMany.add()`` and the child
-        list check the type against ``to_cls``.
+        ``HasOne.__set__``, ``HasMany.__set__`` and the child list check the type
+        against ``to_cls``.
         """
         return value
 
@@ -600,9 +600,8 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         try:
             reference_obj = self.get_cached_value(instance)
         except KeyError:
-            # Items added through ``__set__`` or ``add()`` wait in ``_temp_cache``.
-            # Reading them there saves a database round trip after ``add()`` clears
-            # the cache.
+            # Children that an assignment or a list call adds wait in ``_temp_cache``.
+            # Reading them there saves a database round trip.
             temp = instance._temp_cache.get(self.field_name)
             added = temp.added if isinstance(temp, HasManyChanges) else {}
             if added:
@@ -648,12 +647,26 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         # The owner is the entity that holds the field. The root is the aggregate
         # at the top of the hierarchy.
         if value is not None:
-            from protean.core.entity import refuse_moving_child  # noqa: PLC0415
+            # Check every item before linking one, so a refused call links none.
+            self.refuse_moving(instance, value)
+            for item in value if isinstance(value, list) else [value]:
+                item._set_root_and_owner(instance._root, instance)
 
-            items = value if isinstance(value, list) else [value]
+    def refuse_moving(self, instance: Any, value: Any) -> None:
+        """Check that no aggregate object other than that of ``instance`` holds a child in ``value``, and link nothing.
+
+        A value of the wrong type passes, because the setter reports it.
+
+        Raises:
+            IncorrectUsageError: A child in ``value``, or a child below it, belongs
+                to an aggregate object that does not hold ``instance``.
+        """
+        from protean.core.entity import refuse_moving_child  # noqa: PLC0415
+
+        items = value if isinstance(value, list) else [value]
+        if all(isinstance(item, self._target_cls) for item in items):
             for item in items:
                 refuse_moving_child(item, instance)
-                item._set_root_and_owner(instance._root, instance)
 
     @override
     def __delete__(self, instance: Any) -> None:
@@ -687,8 +700,8 @@ class HasOne(Association):
     ``DELETED``. The repository reads this record to decide what to persist. Replacing or
     removing a stored child also records that child for deletion. The save keeps the
     child's row when another field of the same parent holds the child. It also keeps
-    the row when a save has stored the child under another parent, the child is
-    unchanged since, and the child no longer holds its link to this parent. A later
+    the row when the save has stored the child under another parent in the same
+    aggregate, and the child no longer holds its link to this parent. A later
     replacement leaves the recorded child in place.
     A new object that carries the stored child's identity replaces the stored child
     and the entities enclosed in it, also when ``None`` is assigned in between.
@@ -712,6 +725,8 @@ class HasOne(Association):
             ``<parent>_<identifier>``.
 
     Raises:
+        IncorrectUsageError: An assigned child, or a child below it, belongs to an
+            aggregate object that does not hold the parent.
         ValidationError: An assigned value is not an instance of the target entity.
     """
 
@@ -776,8 +791,10 @@ class _ChildList(list[Any]):
 
     Raises:
         IncorrectUsageError: An added child is in the list, or another object
-            with its identity is, or a call adds one identity twice. The parent
-            is in an event-sourced aggregate, and no ``@apply`` method runs.
+            with its identity is, or a call adds one identity twice. An added
+            child, or a child below it, belongs to an aggregate object that does
+            not hold the parent. The parent is in an event-sourced aggregate, and
+            no ``@apply`` method runs.
         IndexError: ``pop`` or ``del`` takes an index that the list does not have.
         NotSupportedError: A call places, repeats or reorders children.
         ValidationError: An added item is not an instance of the target entity,
@@ -956,8 +973,10 @@ class HasMany(Association):
 
     Raises:
         IncorrectUsageError: An assigned list holds one identity twice, or holds
-            another object with the identity of a current child. The parent is in
-            an event-sourced aggregate, and no ``@apply`` method runs.
+            another object with the identity of a current child. An assigned
+            child, or a child below it, belongs to an aggregate object that does
+            not hold the parent. The parent is in an event-sourced aggregate, and
+            no ``@apply`` method runs.
         ValidationError: An assigned item is not an instance of the target entity,
             the field is frozen, or a rule or an invariant fails.
     """
@@ -987,147 +1006,18 @@ class HasMany(Association):
 
         # The rules of an annotated field report a child given twice to the
         # constructor, with the parent's other errors. A field declared with
-        # ``HasMany`` has no rules, and its constructor accepts the child twice.
+        # ``HasMany`` has no rules. Its constructor accepts an unsaved child twice,
+        # and keeps the last object given for a stored one.
         if instance._initialized:
             _refuse_duplicates(self, instance, values)
+        else:
+            values = _last_of(values, _stored_keys(self, values))
 
         def replaced(children: list[Any]) -> list[Any]:
             _refuse_held_identities(self, instance, children, values)
             return values
 
         _replace_children(self, instance, held, replaced, assigned=values)
-
-    def add(self, instance: Any, items: Any) -> None:
-        """Add one or more child entities to the parent.
-
-        Available on the parent as `add_<field name>`.
-
-        The parent's ``_temp_cache`` records an entity whose identity is not yet
-        linked as added, unless the add cancels a removal. It records an entity
-        that cancels a removal, and a linked entity that is persisted and changed,
-        as updated. The repository reads this record to decide what to persist.
-
-        A new parent can have the identity of a stored parent. When its constructor
-        did not set the field, the first read of the field loads the entities stored
-        under that identity. An entity given under the identity of a loaded one
-        takes its place, and the record holds it as updated when it is stored and as
-        added when it is new.
-
-        When the field holds no entity with the identity of a removed one, adding
-        the removed object back before the save cancels its removal. The entity then
-        keeps its row and the entities enclosed in it. Another stored copy cancels
-        the removal when the same entities are stored under both. Any other entity
-        with that identity replaces the removed one, and the removal stays pending.
-        When one call gives the identity of a removed entity twice, the field holds
-        only the last entity given.
-
-        Each child's link field takes the parent's identity. An empty list removes
-        every current child. The aggregate checks its invariants before and after
-        the change. A shallow copy of an entity that has joined an aggregate checks
-        its own invariants at the same two points. Any other parent that has never
-        joined an aggregate checks only the rules of its child fields, after the
-        change. Inside an ``@apply`` method of an event-sourced aggregate, each
-        added child takes the event's time in its unset ``on="create"`` fields, and
-        in its ``on="save"`` fields unless the method assigned them in this run.
-
-        Args:
-            instance: The parent entity.
-            items: The child entity or entities to add.
-
-        Raises:
-            ValidationError: An item is not an instance of the target entity.
-        """
-        # A copy, because the caller can pass the list this call changes.
-        items = list(items) if isinstance(items, list) else [items]
-        _check_item_types(self, items)
-
-        super().__set__(instance, items)
-        _precheck_root(instance)
-
-        assert self.field_name is not None
-        data = getattr(instance, self.field_name)
-
-        instance_id_name = _id_field_name(instance)
-
-        current_keys = [child_key(value) for value in data]
-
-        if len(items) == 0 and len(current_keys) > 0:
-            self.remove(instance, data)
-
-        cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
-        cache.rekey()
-        for item in _last_of_removed(items, cache.removed.keys() - current_keys):
-            key = child_key(item)
-            if key not in current_keys:
-                if _cancels_removal(cache, item):
-                    _link_added(self, instance, item)
-                else:
-                    _record_added(self, instance, cache, item)
-                list.append(data, item)
-            elif instance.state_.is_new and key not in cache.added:
-                _record_over_loaded(self, instance, cache, item)
-                _replace_by_identity(data, item)
-            elif item.state_.is_persisted and item.state_.is_changed:
-                _link_has_many_child(self, instance, item, instance_id_name)
-                cache.updated[key] = item
-                _replace_by_identity(data, item)
-
-        _postcheck_root(instance)
-
-    def remove(self, instance: Any, items: Any) -> None:
-        """Remove one or more child entities from the parent.
-
-        Available on the parent as ``remove_<field name>``. The parent's
-        ``_temp_cache`` records each removed child that was stored, and forgets an
-        added child that was never stored. The save that deletes a removed
-        child also deletes the entities stored under it. The aggregate checks its
-        invariants before and after the change. A shallow copy of an entity that has
-        joined an aggregate checks its own invariants at the same two points. Any
-        other parent that has never joined an aggregate checks only the rules of its
-        child fields, after the change.
-
-        Args:
-            instance: The parent entity.
-            items: The child entity or entities to remove.
-
-        Raises:
-            ValidationError: An item is not an instance of the target entity.
-        """
-        _precheck_root(instance)
-
-        assert self.field_name is not None
-        data = getattr(instance, self.field_name)
-        # A copy, because the caller can pass the list this call changes.
-        items = list(items) if isinstance(items, list) else [items]
-        _check_item_types(self, items)
-
-        # The caller can pass another object with the identity of a held child. The
-        # save needs the held one, which knows the entities stored under it.
-        current_keys = {child_key(value): value for value in data}
-        items = [current_keys.get(child_key(item), item) for item in items]
-
-        cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
-        cache.rekey()
-        removed_keys: set[Any] = set()
-        for item in items:
-            key = child_key(item)
-            # A child passed twice is still in ``current_keys`` the second
-            # time, so it would get a delete it may not need.
-            if key in removed_keys:
-                continue
-            if key in cache.added or (key in current_keys and key not in cache.removed):
-                _record_removed(cache, item)
-                removed_keys.add(key)
-
-        for item in items:
-            if child_key(item) in removed_keys:
-                _unlink_from_shared_child(self, instance, item)
-
-        if removed_keys:
-            children = [item for item in data if child_key(item) not in removed_keys]
-            list.__setitem__(data, slice(None), children)
-
-        _postcheck_root(instance)
 
     @override
     def _fetch_objects(self, instance: Any, key: str, value: Any) -> list[Any]:
@@ -1160,74 +1050,9 @@ class HasMany(Association):
     def as_dict(self, value: Any) -> list[Any]:
         return [item.to_dict() for item in value]
 
-    def get(self, instance: Any, **kwargs: Any) -> Any:
-        """Return the one child whose attributes equal ``kwargs``.
-
-        Available on the parent as ``get_one_from_<field name>``.
-
-        Args:
-            instance: The parent entity.
-            **kwargs: The attribute values to match.
-
-        Raises:
-            ObjectNotFoundError: No child matches.
-            TooManyObjectsError: More than one child matches.
-        """
-        data = self.filter(instance, **kwargs)
-
-        if len(data) == 0:
-            raise exceptions.ObjectNotFoundError(
-                "No linked entities matching criteria found"
-            )
-
-        if len(data) > 1:
-            raise exceptions.TooManyObjectsError(
-                "Multiple linked entities matching criteria found"
-            )
-
-        return data[0]
-
-    def filter(self, instance: Any, **kwargs: Any) -> list[Any]:
-        """Return the children whose attributes equal ``kwargs``.
-
-        Available on the parent as ``filter_<field name>``. For a collection
-        field that converts its datetimes to UTC, each ``datetime`` in the value
-        to match is converted the same way.
-
-        Args:
-            instance: The parent entity.
-            **kwargs: The attribute values to match.
-
-        Raises:
-            ValidationError: A ``datetime`` in the value of such a field is out
-                of range in UTC.
-        """
-        # ``utc_datetime`` imports ``spec``, which imports this module.
-        from .utc_datetime import utc_collection_value  # noqa: PLC0415
-
-        assert self.field_name is not None
-        child_fields = fields(self._target_cls)
-        kwargs = {
-            key: utc_collection_value(child_fields.get(key), key, value)
-            for key, value in kwargs.items()
-        }
-        data = getattr(instance, self.field_name)
-        return [
-            item
-            for item in data
-            if all(getattr(item, key) == value for key, value in kwargs.items())
-        ]
-
 
 # A subclass could override a private name on an association field. The helpers
 # below are module functions for that reason.
-def _precheck_root(instance: Any) -> None:
-    from protean.core.entity import check_before  # noqa: PLC0415
-
-    if instance._initialized:
-        check_before(instance._root if instance._root is not None else instance)
-
-
 def _postcheck_root(instance: Any) -> None:
     from protean.core.entity import check_after  # noqa: PLC0415
 
@@ -1335,8 +1160,9 @@ def _replace_children(
     """Make ``held`` hold what ``edit`` returns, as one change of ``instance``.
 
     ``edit`` takes a copy of the children in ``held``. Records and links each
-    child that ``held`` gains, and records each child it loses. Moves each child
-    in ``assigned`` under ``instance``. The aggregate runs its invariants once
+    child that ``held`` gains, and records each child it loses. Links each child
+    in ``assigned`` that another parent owns to ``instance``, which raises when the
+    child belongs to another aggregate object. The aggregate runs its invariants once
     before and once after. A shallow copy of an entity that has joined an aggregate
     runs its own invariants at the same two points. Any other ``instance`` that has
     never joined an aggregate checks only the rules of its child fields, after the
@@ -1349,12 +1175,16 @@ def _replace_children(
         after = {child_key(child) for child in children}
         added = [child for child in children if child_key(child) not in before]
         removed = [child for key, child in before.items() if key not in after]
-        # A shallow copy of an aggregate holds children that belong to its source.
+        # A shallow copy of an aggregate holds children that belong to its source,
+        # and linking one of them raises.
         moved = [
             child
             for child in assigned
             if child_key(child) in before and child._owner is not instance
         ]
+        # An open block restores each child it has a snapshot of. The caller takes the
+        # snapshots after this call, so a refused child must raise here.
+        field.refuse_moving(instance, [*added, *moved])
 
         def change() -> None:
             Association.__set__(field, instance, [*added, *moved])
@@ -1377,13 +1207,24 @@ def _replace_children(
     instance._change_children(field, plan)
 
 
-def _last_of_removed(items: list[Any], removed_keys: set[Any]) -> list[Any]:
-    """Return ``items`` with only the last one for each identity in ``removed_keys``."""
+def _stored_keys(field: HasMany, items: list[Any]) -> set[Any]:
+    """Return the key of each stored item, or no key when ``field`` has child rules."""
+    from protean.fields.child import child_rules  # noqa: PLC0415
+
+    # The rules of an annotated field report a child given twice, so it must stay
+    # in the list for them to find.
+    if child_rules(field) is not None:
+        return set()
+    return {child_key(item) for item in items if item.state_.is_persisted}
+
+
+def _last_of(items: list[Any], keys: set[Any]) -> list[Any]:
+    """Return ``items`` with only the last one for each identity in ``keys``."""
     last = {child_key(item): index for index, item in enumerate(items)}
     return [
         item
         for index, item in enumerate(items)
-        if (key := child_key(item)) not in removed_keys or last[key] == index
+        if (key := child_key(item)) not in keys or last[key] == index
     ]
 
 
@@ -1422,20 +1263,6 @@ def _record_added(
     _link_added(field, instance, item)
 
 
-def _record_over_loaded(
-    field: HasMany, instance: Any, cache: HasManyChanges, item: Any
-) -> None:
-    # The new parent holds a child with this identity that it loaded, or that the
-    # caller gave before. The record tells the save that the caller gave ``item``.
-    key = child_key(item)
-    if has_row(item):
-        _link_has_many_child(field, instance, item, _id_field_name(instance))
-        cache.updated[key] = item
-    else:
-        cache.updated.pop(key, None)
-        _record_added(field, instance, cache, item)
-
-
 def _record_loaded(cache: HasManyChanges, items: Iterable[Any]) -> None:
     # The record tells the save that the caller gave these children. When a ``HasOne``
     # holds the new parent, the save drops a loaded child that has no record.
@@ -1451,7 +1278,7 @@ def _link_added(field: HasMany, instance: Any, item: Any) -> None:
 
 def _record_removed(cache: HasManyChanges, item: Any) -> None:
     key = child_key(item)
-    # A removed child needs no update, or the save would write it again.
+    # ``given_children`` would return a removed child that stays in ``updated``.
     cache.updated.pop(key, None)
     added_item = cache.added.pop(key, None)
     if added_item is None:
@@ -1658,11 +1485,3 @@ def _cache_link(reference: Reference, child: Any, parent: Any) -> None:
     assert reference.field_name is not None
     child.__dict__[reference.field_name] = parent
     reference.set_cached_value(child, parent)
-
-
-def _replace_by_identity(entities: list[Any], item: Any) -> None:
-    for i, existing in enumerate(entities):
-        if child_key(existing) == child_key(item):
-            # The child list refuses an assignment to an index.
-            list.__setitem__(entities, i, item)
-            break

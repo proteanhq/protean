@@ -6,9 +6,12 @@ from protean.fields import auto, field
 domain = Domain(name="ReplayWithUpcasting")
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 3
-    order_id: str
+    order_id: OrderId
     customer_id: str
     line_items: list[Any]
     subtotal: float
@@ -43,7 +46,7 @@ class UpcastOrderPlacedV2ToV3(
 
 # --8<-- [start:aggregate]
 class Order(Aggregate, event_sourced=True):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
     items: list[Any] = field(default_factory=list)
     total: float | None = None

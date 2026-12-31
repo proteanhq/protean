@@ -4,7 +4,7 @@
 from protean import Aggregate, Domain
 
 # --8<-- [end:domain_import]
-from protean.fields import field
+from protean.fields import auto, field
 
 # --8<-- [start:domain_instance]
 domain = Domain()
@@ -12,7 +12,11 @@ domain = Domain()
 
 
 # --8<-- [start:aggregate]
+type BookId = str
+
+
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -38,7 +42,7 @@ if __name__ == "__main__":
             price=12.99,
         )
         print(f"Created: {book.title} by {book.author}")
-        print(f"ID: {book.id}")
+        print(f"ID: {book.book_id}")
         # --8<-- [end:create_book]
 
         # Persist it
@@ -46,7 +50,7 @@ if __name__ == "__main__":
         repo.add(book)
 
         # Retrieve it
-        saved_book = repo.get(book.id)
+        saved_book = repo.get(book.book_id)
         print(f"Retrieved: {saved_book.title} (${saved_book.price})")
 
         # Verify

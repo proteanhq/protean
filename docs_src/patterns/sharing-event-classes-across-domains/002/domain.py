@@ -1,13 +1,16 @@
 from typing import Any
 
 from protean import Aggregate, Domain, Entity, Event
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Ordering")
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
     total: float
@@ -19,6 +22,7 @@ class OrderItem(Entity, part_of="Order"):
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[OrderItem] = field(default_factory=list)
     total: float = 0.0
@@ -26,7 +30,7 @@ class Order(Aggregate):
     def place(self):
         self.raise_(
             OrderPlaced(
-                order_id=self.id,
+                order_id=self.order_id,
                 customer_id=self.customer_id,
                 items=[
                     {"product_id": item.product_id, "quantity": item.quantity}

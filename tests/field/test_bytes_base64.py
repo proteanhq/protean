@@ -5,11 +5,12 @@ import json
 import pytest
 from pydantic import ConfigDict
 
-from protean import Aggregate, value_object_from_entity
+from protean import Aggregate
 from protean._deprecation import RemovedInProtean021Warning
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import field
-from tests.field.bytes_future_blob import FutureBlob
+from tests.field.bytes_future_blob import FutureBlob, LateBlob
 
 RAW = b"\x00\xffhi"
 TEXT = "AP9oaQ=="
@@ -50,6 +51,7 @@ def register(test_domain):
     test_domain.register(FactBlob)
     test_domain.register(StrictBlob)
     test_domain.register(FutureBlob)
+    test_domain.register(LateBlob)
     test_domain.init(traverse=False)
 
 
@@ -62,6 +64,15 @@ class TestBase64Text:
 
     def test_postponed_annotation_decodes_base64(self):
         assert FutureBlob(data=TEXT).data == RAW
+
+    def test_a_type_statement_after_the_class_decodes_base64(self):
+        blob = LateBlob(shared=TEXT, items=[TEXT])
+
+        assert blob.shared == RAW
+        assert blob.items == [RAW]
+
+    def test_a_plain_alias_after_the_class_encodes_the_text_as_utf_8(self):
+        assert LateBlob(plain=TEXT).plain == TEXT.encode()
 
     def test_optional_annotation_decodes_base64(self):
         assert Blob(data=RAW, maybe=TEXT).maybe == RAW
@@ -125,7 +136,7 @@ class TestProjectedFields:
         assert (event.data, event.chunks) == (RAW, [RAW])
 
     def test_value_object_from_entity_reads_base64(self):
-        copy_cls = value_object_from_entity(FactBlob)
+        copy_cls = _value_object_from_entity(FactBlob)
 
         copy = copy_cls(data=TEXT, chunks=[TEXT])
 

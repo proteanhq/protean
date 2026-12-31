@@ -9,12 +9,15 @@ from protean.fields import auto
 domain = Domain(name="Ordering")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_email: str
     items: list[Any]

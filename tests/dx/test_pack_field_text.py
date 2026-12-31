@@ -21,9 +21,9 @@ PROJECTION = SKILLS_ROOT / "projection"
 
 _OLD_FIELD_IN_BACKTICKS = re.compile(
     r"`(String|Text|Integer|Float|Decimal|Boolean|Date|DateTime|Identifier|Auto|List"
-    r"|Dict|HasOne|HasMany|Reference|ValueObject|ValueObjectFromEntity|Custom)\("
+    r"|Dict|HasOne|HasMany|Reference|ValueObject|Custom)\("
     r"|`(String|Text|Integer|Float|Boolean|Date|DateTime|Identifier|Auto|HasOne"
-    r"|HasMany|Reference|ValueObjectFromEntity|Custom)`"
+    r"|HasMany|Reference|Custom)`"
 )
 
 # These lines explain a diagnostic whose own message names an old field function.

@@ -2,7 +2,7 @@ import pytest
 
 from protean import Aggregate, Entity, ValueObject
 from protean.core.entity import invariant
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import ValueObject as ValueObjectField
 
@@ -128,7 +128,7 @@ def test_fact_event_keys_value_object_and_has_one_errors():
 
 
 def test_projected_value_object_keys_nested_errors():
-    projected = value_object_from_entity(Profile)
+    projected = _value_object_from_entity(Profile)
 
     with pytest.raises(ValidationError) as exc:
         projected.from_dict({"email": {"x": "y"}, "badge": {"x": "y"}})
@@ -142,7 +142,7 @@ def test_projected_value_object_keys_nested_errors():
 
 
 def test_projected_value_object_prefixes_two_levels():
-    projected = value_object_from_entity(User)
+    projected = _value_object_from_entity(User)
 
     with pytest.raises(ValidationError) as exc:
         projected.from_dict({"profile": {"email": {"x": "y"}}})

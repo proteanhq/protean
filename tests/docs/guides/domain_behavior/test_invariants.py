@@ -145,7 +145,7 @@ def test_adding_an_item_alone_fails_and_is_rolled_back(orders):
     order = _order(orders)
 
     with pytest.raises(ValidationError) as exc:
-        order.add_items(
+        order.items.append(
             orders.OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0)
         )
 

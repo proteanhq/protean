@@ -30,7 +30,7 @@ from protean import (
     invariant,
 )
 from protean._deprecation import RemovedInProtean021Warning
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import auto, field
 from protean.utils.class_form import folder_candidates
@@ -699,7 +699,7 @@ class TestClassesTheFrameworkBuilds:
                 name: str | None = None
 
             shop.init(traverse=False)
-            copied = value_object_from_entity(Account)
+            copied = _value_object_from_entity(Account)
 
         assert Account._fact_event_cls is not None
         assert issubclass(copied, ValueObject)

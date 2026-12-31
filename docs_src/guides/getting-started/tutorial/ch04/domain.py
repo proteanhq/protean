@@ -3,7 +3,7 @@ from enum import Enum
 
 from protean import Aggregate, Domain, Entity, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -21,7 +21,11 @@ class OrderStatus(Enum):
 
 
 # --8<-- [start:aggregate]
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     status: OrderStatus = OrderStatus.PENDING
     items: list["OrderItem"] = field(default_factory=list)

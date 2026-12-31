@@ -1,5 +1,7 @@
 import pytest
 
+from protean.exceptions import IncorrectUsageError
+
 from .aggregate_elements import Comment, Post, PostMeta
 
 
@@ -39,13 +41,13 @@ class TestAggregatesWithEntities:
         self, persisted_post
     ):
         comment = Comment(content="So La Ti Do")
-        persisted_post.add_comments(comment)
+        persisted_post.comments.append(comment)
 
         assert comment in persisted_post.comments
         assert len(persisted_post.comments) == 1
 
-        # Add the child object again
-        persisted_post.add_comments(comment)
+        with pytest.raises(IncorrectUsageError, match="is already in"):
+            persisted_post.comments.append(comment)
 
         assert comment in persisted_post.comments
         assert len(persisted_post.comments) == 1

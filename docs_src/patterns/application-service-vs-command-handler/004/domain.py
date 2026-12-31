@@ -4,8 +4,11 @@ from protean.fields import auto
 domain = Domain(name="EventHandlerReservesStock")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
 
     def place(self, product_id: str, quantity: int) -> None:
         self.raise_(
@@ -22,7 +25,7 @@ from protean.exceptions import ValidationError
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     product_id: str
     quantity: int
 

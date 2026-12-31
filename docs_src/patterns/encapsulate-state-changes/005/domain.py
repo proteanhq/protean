@@ -17,14 +17,17 @@ class OrderItem(Entity, part_of="Order"):
         return self.quantity * self.unit_price
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     total: float | None = None
     placed_at: datetime | None = None
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     status: str = "draft"
     total: float | None = None

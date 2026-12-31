@@ -1,6 +1,7 @@
 # --8<-- [start:projections]
 from bookshelf import domain
 from bookshelf.events import BookAdded, BookPriceUpdated
+from bookshelf.identities import BookId
 from bookshelf.models import Book
 from protean import Projection, Projector
 from protean.core.projector import on
@@ -9,7 +10,7 @@ from protean.utils.globals import current_domain
 
 
 class BookCatalog(Projection):
-    book_id: str = auto(identifier=True)
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price: float | None = None

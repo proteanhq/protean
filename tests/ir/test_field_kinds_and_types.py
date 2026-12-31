@@ -15,7 +15,6 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean.domain import Domain
 from protean.fields import (
-    Custom,
     Dict,
     HasMany,
     HasOne,
@@ -122,7 +121,6 @@ class Order(Aggregate):
     route: Route | None = None
     gems: list[Gem | None] | None = None
     maybe_strs: list[str | None]
-    custom_int = Custom(int)
     u: uuid.UUID
     t: datetime.time
     d: datetime.timedelta
@@ -268,7 +266,6 @@ class TestOldFieldFunctions:
             ("ident", "String"),
             ("status", "String"),
             ("pri_status", "Integer"),
-            ("custom_int", "Integer"),
         ],
     )
     def test_kind_is_standard_with_the_value_type(self, fields, name, ir_type):

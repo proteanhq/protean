@@ -35,25 +35,29 @@ class OrderItem(Entity, part_of="Order"):
     unit_price: float
 
 
+type OrderId = str
+type CustomerId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
-    customer_id: str
+    order_id: OrderId
+    customer_id: CustomerId
     total: float
 
 
 class PlaceOrder(Command, part_of="Order"):
-    customer_id: str
+    customer_id: CustomerId
     items: list[dict[str, Any]] = field(default_factory=list)
     shipping_address: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class RenewSubscriptionOrder(Command, part_of="Order"):
-    previous_order_id: str
+    previous_order_id: OrderId
     current_prices: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class CreateReplacementOrder(Command, part_of="Order"):
-    original_order_id: str
+    original_order_id: OrderId
     returned_item_ids: list[str] = field(default_factory=list)
 
 
@@ -62,8 +66,8 @@ class CreateReplacementOrder(Command, part_of="Order"):
 
 # --8<-- [start:aggregate]
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
-    customer_id: str
+    order_id: OrderId = auto(identifier=True)
+    customer_id: CustomerId
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     shipping_address: Address | None = None
     status: str = "draft"
@@ -224,6 +228,7 @@ class Cart(Aggregate):
 
 
 class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
     name: str
     is_suspended: bool = False
     default_address: Address | None = None
@@ -256,7 +261,7 @@ class OrderFactory:
             raise ValidationError({"cart": ["Cannot create order from empty cart"]})
 
         order = Order(
-            customer_id=customer.id,
+            customer_id=customer.customer_id,
             shipping_address=customer.default_address,
         )
 

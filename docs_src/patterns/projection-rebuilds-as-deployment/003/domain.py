@@ -14,7 +14,11 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Ordering")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=100)
     subtotal: float = 0.0
     tax: float = 0.0
@@ -25,7 +29,7 @@ class Order(Aggregate):
         self.status = "placed"
         self.raise_(
             OrderPlaced(
-                order_id=self.id,
+                order_id=self.order_id,
                 customer_name=self.customer_name,
                 subtotal=self.subtotal,
                 tax=self.tax,
@@ -35,11 +39,11 @@ class Order(Aggregate):
 
     def ship(self) -> None:
         self.status = "shipped"
-        self.raise_(OrderShipped(order_id=self.id))
+        self.raise_(OrderShipped(order_id=self.order_id))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_name: str | None = field(max_length=100, default=None)
     subtotal: float | None = None
     tax: float | None = None
@@ -47,13 +51,13 @@ class OrderPlaced(Event, part_of=Order):
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 # --8<-- [start:blue_green]
 # The existing projection -- still serving traffic
 class OrderSummary(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_name: str | None = field(max_length=100, default=None)
     total: float | None = None
     status: str | None = field(max_length=20, default=None)
@@ -61,7 +65,7 @@ class OrderSummary(Projection):
 
 # The new projection. Its database model names a new table for the same data.
 class OrderSummaryV2(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_name: str | None = field(max_length=100, default=None)
     subtotal: float | None = None
     tax: float | None = None

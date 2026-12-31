@@ -3,7 +3,7 @@
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import List, auto, field
 from protean.fields import ValueObject as ValueObjectField
@@ -58,7 +58,7 @@ class TestEachShape:
     def test_an_entity_takes_the_objects_of_its_value_object(
         self, name, dicts, objects
     ):
-        payload = value_object_from_entity(Route)(route_id="r1", **{name: objects})
+        payload = _value_object_from_entity(Route)(route_id="r1", **{name: objects})
 
         assert getattr(Route.from_value_object(payload), name) == objects
 

@@ -37,7 +37,7 @@ def test_order_uses_a_simple_a_container_and_an_association_field():
 
     with example.domain.domain_context():
         order = example.Order(customer_name="Jane Doe", tags=["gift"])
-        order.add_items(example.LineItem(product_name="Pen", quantity=2, price=1.5))
+        order.items.append(example.LineItem(product_name="Pen", quantity=2, price=1.5))
 
     assert isinstance(order.placed_at, datetime)
     assert order.tags == ["gift"]
@@ -245,7 +245,7 @@ def test_the_order_total_follows_its_items_and_can_be_queried():
         order = example.Order(customer="Ann", items=[pens])
         assert order.total == Decimal(10)
 
-        order.add_items(example.OrderItem(price=Decimal("7.50"), quantity=1))
+        order.items.append(example.OrderItem(price=Decimal("7.50"), quantity=1))
         assert order.total == Decimal("17.50")
         assert order.to_dict()["total"] == "17.50"
 

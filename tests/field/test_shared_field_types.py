@@ -14,7 +14,7 @@ from pydantic import Field as PydanticField
 
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean.core.unit_of_work import UnitOfWork
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import String, field, ir_mapping
 from protean.ir.builder import IRBuilder
@@ -951,7 +951,7 @@ class TestCopies:
             email: Email
             notes: list[MaybeEmpty] = field(default_factory=list)
 
-        copy = value_object_from_entity(Member)
+        copy = _value_object_from_entity(Member)
         built = copy(email="a@b.c", notes=[""])
         assert (built.email, built.notes) == ("a@b.c", [""])
 

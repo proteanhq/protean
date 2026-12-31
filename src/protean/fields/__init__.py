@@ -6,12 +6,11 @@ from .base import Field, FieldBase
 from .basic import ValueObjectList
 from .computed import computed
 from .containers import Dict, List
-from .embedded import ValueObject, ValueObjectFromEntity
+from .embedded import ValueObject
 from .resolved import ResolvedField
 from .simple import (
     Auto,
     Boolean,
-    Custom,
     Date,
     DateTime,
     Decimal,
@@ -28,7 +27,6 @@ from .spec import FieldSpec, field, timestamp
 __all__ = [
     "Auto",
     "Boolean",
-    "Custom",
     "Date",
     "DateTime",
     "Decimal",
@@ -50,7 +48,6 @@ __all__ = [
     "String",
     "Text",
     "ValueObject",
-    "ValueObjectFromEntity",
     "ValueObjectList",
     "auto",
     "computed",

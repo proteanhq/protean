@@ -1,9 +1,10 @@
 # --8<-- [start:customer]
 from identity import domain
+from identity.identities import CustomerId
 
 from protean import Aggregate, Entity
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import field
+from protean.fields import auto, field
 
 
 class Address(Entity, part_of="Customer"):
@@ -15,6 +16,7 @@ domain.register(Address)
 
 
 class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
     name: str
     addresses: list[Address] = field(default_factory=list)
     default_address_id: str | None = None

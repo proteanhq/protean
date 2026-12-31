@@ -1,3 +1,5 @@
+"""A test module that filters child lists, for the ``protean upgrade`` tests."""
+
 from datetime import date, datetime
 
 import pytest
@@ -25,7 +27,7 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-def test_get():
+def lookups():
     order = Order(
         ordered_on=datetime.today().date(),
         items=[

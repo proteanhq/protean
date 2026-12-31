@@ -12,7 +12,6 @@ from protean.fields import association, base, containers, mixins, resolved, spec
 
 HELPERS = {
     association: [
-        "_precheck_root",
         "_postcheck_root",
         "_wrong_type_error",
         "_check_item_types",
@@ -21,7 +20,6 @@ HELPERS = {
         "_link_has_one_child",
         "_record_has_one_change",
         "_link_has_many_child",
-        "_replace_by_identity",
     ],
     base: ["_load_empty_value", "_check_choices"],
     containers: ["_list_element_type"],

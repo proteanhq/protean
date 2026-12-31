@@ -30,8 +30,8 @@ The write operations keep these guarantees:
   entities, inside an open ``atomic_change`` block raises
   ``IncorrectUsageError`` before any hook runs or any row is written. So does
   a save inside a ``pre`` invariant that a write to the aggregate runs, or
-  inside a ``post`` invariant that a ``HasOne`` assignment, ``add_<field>()``
-  or ``remove_<field>()`` runs.
+  inside a ``post`` invariant that a ``HasOne`` assignment or a change to a
+  child list runs.
 - Uniqueness. A create, through ``create`` or a ``save`` of a new entity,
   checks every unique field that holds a value. It skips a field that is
   ``None`` or empty. A ``save`` of a persisted entity checks only the
@@ -330,8 +330,8 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
     Raises:
         IncorrectUsageError: The entity's aggregate is inside an open ``atomic_change``
             block. Also raised inside a ``pre`` invariant that a write to the aggregate
-            runs, and inside a ``post`` invariant that a ``HasOne`` assignment,
-            ``add_<field>()`` or ``remove_<field>()`` runs.
+            runs, and inside a ``post`` invariant that a ``HasOne`` assignment or
+            a change to a child list runs.
         _UniqueKeyTaken: With ``if_absent``, another row holds a unique key of
             the entity.
     """
@@ -572,8 +572,8 @@ def _save_if_key_free(dao: DAO, entity_obj: Any, *, apply_hooks: bool) -> Any:
 
 def _unique_key_taken(dao: DAO, entity_obj: Any) -> bool:
     # The criteria use the values as the store holds them. The model from
-    # ``from_entity`` applies a ``Reference``'s identifier, a serialized
-    # ``Custom`` field, stored names and any transform a custom database model adds.
+    # ``from_entity`` applies a ``Reference``'s identifier, the field
+    # serializers, stored names and any transform a custom database model adds.
     model_obj = dao.database_model_cls.from_entity(entity_obj)
     # The adapter's own check compares values as its unique index does, which
     # can differ from its ``exact`` filter.

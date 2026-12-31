@@ -86,6 +86,14 @@ def _load(order):
     return current_domain.repository_for(Order).get(order.id)
 
 
+def _load_note(order):
+    """Load the note of ``order`` with the entities under it through its own DAO, so no aggregate holds it."""
+    note = current_domain.repository_for(Note)._dao.get(order.note.id)
+    # Reading a field loads it now, before the test changes the rows.
+    assert note.tags and note.stamp.seals
+    return note
+
+
 def _stored(cls, attribute="name"):
     items = current_domain.repository_for(cls)._dao.query.all().items
     return sorted(getattr(item, attribute) for item in items)
@@ -275,7 +283,7 @@ class TestHasOneUpdateStateTracking:
         _assert_stored(order, text="n3", tags=["t3"])
 
     def test_loaded_copy_of_the_stored_child_deletes_nothing(self, order):
-        order.note = _load(order).note
+        order.note = _load_note(order)
         _save(order)
 
         _assert_stored(order, text="n1", tags=["t1"], stamp="s1", seals=["w1"])
@@ -285,7 +293,7 @@ class TestHasOneUpdateStateTracking:
     def test_outdated_copy_of_the_stored_child_leaves_the_enclosed_rows(
         self, order, assign, edited
     ):
-        copy = _load(order).note
+        copy = _load_note(order)
         assert [tag.name for tag in copy.tags] == ["t1"]
         order.note.tags.remove(order.note.tags[0])
         order.note.tags.append(Tag(name="t2"))
@@ -324,23 +332,19 @@ class TestHasOneUpdateStateTracking:
         order.note = Note(id=order.note.id, text="n2")
         tag, stamp = order.note.tags[0], order.note.stamp
         tag.name, stamp.name = "t2", "s2"
-        order.note.add_tags(tag)
+        order.note.tags = [tag]
         order.note.stamp = stamp
         _save(order)
 
         _assert_stored(order, text="n2", tags=["t2"], stamp="s2", seals=["w1"])
 
-    @pytest.mark.parametrize("give_tag", ["add", "assign"])
     @pytest.mark.parametrize("after_none", [False, True])
     def test_unchanged_loaded_entities_given_to_the_replacement_are_stored(
-        self, order, give_tag, after_none
+        self, order, after_none
     ):
         note = order.note = Note(id=order.note.id, text="n2")
         tag, stamp = note.tags[0], note.stamp
-        if give_tag == "add":
-            note.add_tags(tag)
-        else:
-            note.tags = [tag]
+        note.tags = [tag]
         if after_none:
             note.stamp = None
         note.stamp = stamp
@@ -354,9 +358,10 @@ class TestHasOneUpdateStateTracking:
         _assert_stored(order, text="n2", tags=["t2"], stamp="s2", seals=["w1"])
 
     def test_loaded_copies_given_to_the_replacement_are_stored(self, order):
-        copy = _load(order).note
+        copy = _load_note(order)
         order.note = Note(id=order.note.id, text="n2")
-        order.note.add_tags(list(copy.tags))
+        order.note.tags.clear()
+        order.note.tags.extend(copy.tags)
         order.note.stamp = copy.stamp
         _save(order)
 
@@ -377,10 +382,18 @@ class TestHasOneUpdateStateTracking:
 
     @pytest.mark.parametrize("from_copy", [False, True])
     def test_entities_carried_from_the_stored_child_stay_stored(self, order, from_copy):
-        source = _load(order).note if from_copy else order.note
-        order.note = Note(
-            id=source.id, text="n2", tags=list(source.tags), stamp=source.stamp
-        )
+        if from_copy:
+            source = _load_note(order)
+            order.note = Note(
+                id=source.id, text="n2", tags=list(source.tags), stamp=source.stamp
+            )
+        else:
+            # The order holds the entities, so it takes the new note first.
+            source = order.note
+            order.note = Note(id=source.id, text="n2")
+            order.note.tags.clear()
+            order.note.tags.extend(source.tags)
+            order.note.stamp = source.stamp
         _save(order)
 
         assert [tag.name for tag in order.note.tags] == ["t1"]
@@ -476,15 +489,6 @@ class TestHasOneUpdateStateTracking:
 
         _assert_stored(order, text=text)
 
-    def test_loaded_tag_added_beside_a_new_tag_with_its_identity(self, order):
-        tag = order.note.tags[0]
-        note = Note(id=order.note.id, text="n2", tags=[Tag(id=tag.id, name="t2")])
-        note.add_tags(tag)
-        order.note = note
-        _save(order)
-
-        _assert_stored(order, text="n2", tags=["t2"])
-
     @pytest.mark.parametrize("give_loaded_first", [False, True])
     def test_new_entities_replace_the_loaded_ones_with_their_identities(
         self, order, give_loaded_first
@@ -492,9 +496,10 @@ class TestHasOneUpdateStateTracking:
         note = order.note = Note(id=order.note.id, text="n2")
         tag, stamp = note.tags[0], note.stamp
         if give_loaded_first:
-            note.add_tags(tag)
+            note.tags = [tag]
             note.stamp = stamp
-        note.add_tags(Tag(id=tag.id, name="t2"))
+        note.tags.remove(tag)
+        note.tags.append(Tag(id=tag.id, name="t2"))
         note.stamp = Stamp(id=stamp.id, name="s2")
         assert [tag.name for tag in note.tags] == ["t2"]
         _save(order)
@@ -532,23 +537,6 @@ class TestHasOneUpdateStateTracking:
         _save(order)
         _assert_stored(order, text="n2", tags=["t2"], stamp="s1", seals=["w1"])
 
-    @pytest.mark.parametrize("given", ["a", "b", "c"])
-    def test_rollback_keeps_the_order_of_the_loaded_tags(self, order, given):
-        order.note = Note(text="n1", tags=[Tag(name=name) for name in "abc"])
-        _save(order)
-        order = _load(order)
-        note = order.note = Note(id=order.note.id, text="n2")
-        names = [tag.name for tag in note.tags]
-        note.add_tags(next(tag for tag in note.tags if tag.name == given))
-
-        with pytest.raises(RuntimeError, match="roll back"):
-            with UnitOfWork():
-                _save(order)
-                assert [tag.name for tag in note.tags] == [given]
-                raise RuntimeError("roll back")
-
-        assert [tag.name for tag in note.tags] == names
-
     def test_replacement_assigned_again_after_a_saved_none(self, order):
         note = order.note = Note(id=order.note.id, text="n2")
         assert (note.tags[0].name, note.stamp.name) == ("t1", "s1")
@@ -569,17 +557,19 @@ class TestHasOneUpdateStateTracking:
         _save(other)
         return _load(other)
 
-    def test_stamp_of_another_order_can_be_replaced_before_the_save(self, order, other):
-        order.note = Note(id=order.note.id, text="n2", stamp=other.note.stamp)
+    def test_stored_stamp_of_another_note_can_be_replaced_before_the_save(
+        self, order, other
+    ):
+        order.note = Note(id=order.note.id, text="n2", stamp=_load_note(other).stamp)
         order.note.stamp = Stamp(name="s2")
         _save(order)
 
         assert _load(order).note.stamp.name == "s2"
         assert _stored(Stamp) == ["s2"]
 
-    def test_stamp_taken_from_another_order_keeps_its_row(self, order, other):
+    def test_stored_stamp_of_another_note_keeps_its_row(self, order, other):
         stamp_id = other.note.stamp.id
-        order.note = Note(id=order.note.id, text="n2", stamp=other.note.stamp)
+        order.note = Note(id=order.note.id, text="n2", stamp=_load_note(other).stamp)
         _save(order)
 
         stamp = _load(order).note.stamp
@@ -587,8 +577,10 @@ class TestHasOneUpdateStateTracking:
         assert [seal.name for seal in stamp.seals] == ["w1"]
         assert _stored(Stamp) == ["s1"]
 
-    def test_note_of_another_order_keeps_its_entities_in_memory(self, order, other):
-        order.note = other.note
+    def test_stored_note_of_another_order_keeps_its_entities_in_memory(
+        self, order, other
+    ):
+        order.note = _load_note(other)
         _save(order)
         _save(order)
 
@@ -598,7 +590,7 @@ class TestHasOneUpdateStateTracking:
     def test_copy_keeps_its_rows_after_a_rollback_of_a_replacement_with_its_tags(
         self, order
     ):
-        copy = _load(order).note
+        copy = _load_note(order)
         with pytest.raises(RuntimeError, match="roll back"):
             with UnitOfWork():
                 order.note = Note(
@@ -607,9 +599,8 @@ class TestHasOneUpdateStateTracking:
                 _save(order)
                 raise RuntimeError("roll back")
 
-        current = _load(order)
-        current.note = copy
-        _save(current)
+        order.note = copy
+        _save(order)
         _assert_stored(order, text="n1", tags=["t1"], stamp="s1", seals=["w1"])
 
 
@@ -621,7 +612,8 @@ def test_new_child_takes_the_enclosed_entity_of_another_field():
     repo.add(binder)
     binder = repo.get(binder.id)
 
-    binder.back = Page(text="b2", seal=binder.front.seal)
+    binder.back = Page(text="b2")
+    binder.back.seal = binder.front.seal
     repo.add(binder)
 
     stored = repo.get(binder.id)
@@ -643,7 +635,8 @@ def test_replacement_with_the_stored_identity_takes_the_entity_of_another_field(
     binder = repo.get(binder.id)
     page_id, seal = getattr(binder, target).id, getattr(binder, source).seal
 
-    setattr(binder, target, Page(id=page_id, text="p2", seal=seal))
+    setattr(binder, target, Page(id=page_id, text="p2"))
+    getattr(binder, target).seal = seal
     repo.add(binder)
 
     stored = repo.get(binder.id)

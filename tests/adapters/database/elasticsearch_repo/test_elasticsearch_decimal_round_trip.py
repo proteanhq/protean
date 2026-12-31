@@ -8,7 +8,7 @@ from elasticsearch.dsl import Double, Keyword, Text
 from elasticsearch.helpers import scan
 
 from protean import Aggregate, DatabaseModel, Entity, Projection, ValueObject
-from protean.exceptions import DatabaseError, ObjectNotFoundError
+from protean.exceptions import DatabaseError, IncorrectUsageError, ObjectNotFoundError
 from protean.fields import Decimal as DecimalField
 from protean.fields import Reference, field
 from protean.utils.query import Q
@@ -68,6 +68,11 @@ class LedgerCounter(Projection):
     amount: Decimal
 
 
+class LedgerRanking(Projection, order_by=("-amount",)):
+    account_number: str = field(identifier=True, max_length=50)
+    amount: Decimal
+
+
 class LedgerPrice(Aggregate):
     amount: Decimal
     history: list[Decimal] = field(default_factory=list)
@@ -98,6 +103,7 @@ def domain(test_domain):
     test_domain.register(LedgerQuote)
     test_domain.register(LedgerBalance)
     test_domain.register(LedgerCounter)
+    test_domain.register(LedgerRanking)
     test_domain.register(LedgerPrice)
     test_domain.register(LedgerPriceModel)
     test_domain.register(LedgerGauge)
@@ -287,6 +293,13 @@ class TestFilters:
             "plus",
         ]
 
+    def test_isnull_finds_the_rows_with_no_value(self, signed_invoices):
+        repo = signed_invoices
+        repo.add(LedgerInvoice(customer="none"))
+
+        assert _customers(repo, amount__isnull=True) == ["none"]
+        assert _customers(repo, amount__isnull=False) == ["minus", "opposite", "plus"]
+
     def test_contains_needs_every_item(self, repo):
         repo.add(LedgerInvoice(customer="both", charges=[Decimal("-1.50"), Decimal(2)]))
         repo.add(LedgerInvoice(customer="one", charges=[Decimal("-1.50")]))
@@ -329,6 +342,47 @@ class TestFilters:
         assert _customers(repo, charges__any=[Decimal("2024.0")]) == ["year"]
         mapping = client.indices.get_mapping(index=_index(repo))[_index(repo)]
         assert mapping["mappings"]["properties"]["charges"]["type"] == "text"
+
+
+class TestNumberOrder:
+    @pytest.mark.parametrize("lookup", ["gt", "gte", "lt", "lte"])
+    def test_a_range_filter_raises(self, signed_invoices, lookup):
+        results = signed_invoices.query.filter(**{f"amount__{lookup}": Decimal(1)})
+
+        with pytest.raises(IncorrectUsageError, match="field `amount` as text"):
+            results.all()
+
+    @pytest.mark.parametrize("key", ["amount", "-amount", "discount__rate"])
+    def test_a_sort_raises(self, signed_invoices, key):
+        with pytest.raises(IncorrectUsageError, match="as text"):
+            signed_invoices.query.order_by(key).all()
+
+    def test_delete_top_raises_and_deletes_no_row(self, signed_invoices):
+        with pytest.raises(IncorrectUsageError, match="field `amount` as text"):
+            signed_invoices._dao.delete_top(Q(), limit=1, order_by="amount")
+
+        assert _customers(signed_invoices) == ["minus", "opposite", "plus"]
+
+    def test_a_projection_ordered_by_a_decimal_raises_on_a_read_and_a_first_save(
+        self, domain
+    ):
+        """The first save looks for a record with the same identifier."""
+        rankings = domain.repository_for(LedgerRanking)
+
+        with pytest.raises(IncorrectUsageError, match="field `amount` as text"):
+            rankings.add(LedgerRanking(account_number="A-1", amount=Decimal(1)))
+        with pytest.raises(IncorrectUsageError, match="field `amount` as text"):
+            rankings.query.all()
+        with pytest.raises(IncorrectUsageError, match="field `amount` as text"):
+            rankings.get("A-1")
+
+    def test_a_projection_ordered_by_a_decimal_takes_another_sort_and_a_count(
+        self, domain
+    ):
+        rankings = domain.repository_for(LedgerRanking)
+
+        assert rankings.query.order_by("account_number").all().items == []
+        assert rankings.query.count() == 0
 
 
 @pytest.fixture
@@ -661,6 +715,20 @@ class TestACustomModel:
         assert [price.amount for price in equal] == [Decimal("9.5")]
         listed = prices.query.filter(history__any=[Decimal("9.5")]).all().items
         assert [price.history for price in listed] == [[Decimal("9.5")]]
+
+    def test_a_field_mapped_to_double_sorts_as_a_number(self, domain):
+        prices = domain.repository_for(LedgerPrice)
+        for value in ("10", "100", "9.5"):
+            prices.add(LedgerPrice(amount=Decimal(value)))
+
+        def amounts(key: str) -> list[Decimal]:
+            return [price.amount for price in prices.query.order_by(key).all().items]
+
+        assert amounts("amount") == [Decimal("9.5"), Decimal(10), Decimal(100)]
+        assert amounts("-amount") == [Decimal(100), Decimal(10), Decimal("9.5")]
+
+        assert prices._dao.delete_top(Q(), limit=1, order_by="amount") == 1
+        assert amounts("amount") == [Decimal(10), Decimal(100)]
 
     def test_a_list_mapped_to_keyword_finds_an_item_over_256_characters(self, domain):
         prices = domain.repository_for(LedgerPrice)

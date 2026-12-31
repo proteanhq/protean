@@ -454,12 +454,9 @@ class TestReconstitutionWithValueObject:
 
 
 class TestReconstitutionWithHasMany:
-    def test_create_for_reconstitution_sets_up_association_methods(self):
+    def test_create_for_reconstitution_starts_with_an_empty_child_list(self):
         order = Order._create_for_reconstitution()
-        assert hasattr(order, "add_items")
-        assert hasattr(order, "remove_items")
-        assert hasattr(order, "get_one_from_items")
-        assert hasattr(order, "filter_items")
+        assert order.items == []
 
     def test_raise_with_has_many_child_entities(self):
         order = Order.place("ORD-001", "Alice")

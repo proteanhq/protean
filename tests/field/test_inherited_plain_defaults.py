@@ -28,7 +28,7 @@ from protean import (
     handle,
 )
 from protean._deprecation import RemovedInProtean021Warning
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
     HasMany,
@@ -884,7 +884,7 @@ class TestACopyOfAnEntity:
         class Item(Entity):
             serial: str = auto(error_messages={"required": "Scan the item"})
 
-        copied = child(value_object_from_entity(Item), serial=...)
+        copied = child(_value_object_from_entity(Item), serial=...)
         with pytest.raises(ValidationError) as exc:
             copied.from_dict({"id": "i-1"}, rebuild=True)
         assert exc.value.messages == {"serial": ["Scan the item"]}

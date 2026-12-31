@@ -77,7 +77,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order, domain=shop):
     def place_order(self, command: PlaceOrder) -> str:
         order = Order(customer=command.customer)
         for sku in command.skus:
-            order.add_items(LineItem(sku=sku, quantity=1, price=Money(amount=10.0)))
+            order.items.append(LineItem(sku=sku, quantity=1, price=Money(amount=10.0)))
         order.place()
         current_domain.repository_for(Order).add(order)
         return order.id

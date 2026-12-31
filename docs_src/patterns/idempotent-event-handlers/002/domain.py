@@ -15,9 +15,12 @@ from protean.utils.globals import current_domain
 domain = Domain(name="IdempotentWorkedExamples")
 
 
+type OrderId = str
+
+
 # The same Order and OrderPlaced as in 001/domain.py, which the page shows.
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     customer_name: str | None = None
     total: float
@@ -25,7 +28,7 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_name: str | None = None
     total: float
@@ -35,7 +38,7 @@ class OrderPlaced(Event, part_of=Order):
 
 # --8<-- [start:loyalty]
 class PointTransaction(Entity, part_of="CustomerLoyalty"):
-    source_id: str
+    source_id: OrderId
     amount: int
     type: str
 
@@ -83,12 +86,12 @@ class LoyaltyEventHandler(EventHandler, part_of=Order):
 # --8<-- [start:inventory]
 class InventoryReserved(Event, part_of="Inventory"):
     product_id: str
-    order_id: str
+    order_id: OrderId
     quantity: int
 
 
 class Reservation(Entity, part_of="Inventory"):
-    order_id: str
+    order_id: OrderId
     quantity: int
 
 

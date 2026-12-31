@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from protean import Aggregate, DatabaseModel, Domain, Entity, Event, Index, apply
+from protean import Aggregate, DatabaseModel, Domain, Event, Index, apply
 from protean._deprecation import DEPRECATIONS, RemovedInProtean020Warning
 from protean.exceptions import ConfigurationError, IncorrectUsageError, ValidationError
 from protean.fields import String, auto, field
@@ -263,70 +263,6 @@ class TestReservedFieldName:
 
         assert order.order_id == "o1"
         assert not hasattr(order, "note")
-
-    def test_replay_drops_the_helpers_of_a_reserved_association(self):
-        domain = Domain(name="Ordering")
-        seen = {}
-
-        class OrderItem(Entity, part_of="Order"):
-            name: str | None = None
-
-        domain.register(OrderItem)
-
-        class ItemAdded(Event, part_of="Order"):
-            order_id: str = field(identifier=True)
-            name: str | None = None
-
-        domain.register(ItemAdded)
-
-        class Order(Aggregate, event_sourced=True, reserved=["items"]):
-            order_id: str = auto(identifier=True)
-
-            @apply
-            def item_added(self, event: ItemAdded):
-                self.order_id = event.order_id
-                seen["add"] = self.add_items(OrderItem(name=event.name))
-                seen["remove"] = self.remove_items(OrderItem(name=event.name))
-                for reader in ("get_one_from_items", "filter_items"):
-                    try:
-                        getattr(self, reader)(name=event.name)
-                    except AttributeError as exc:
-                        seen[reader] = str(exc)
-
-        domain.register(Order)
-
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            order = Order.from_events([ItemAdded(order_id="o1", name="pen")])
-
-        assert order.order_id == "o1"
-        assert seen == {
-            "add": None,
-            "remove": None,
-            "get_one_from_items": "'Order' object has no attribute 'get_one_from_items'",
-            "filter_items": "'Order' object has no attribute 'filter_items'",
-        }
-
-    def test_the_live_path_still_raises_on_a_reserved_helper(self):
-        domain = Domain(name="Ordering")
-
-        class OrderItem(Entity, part_of="Order"):
-            name: str | None = None
-
-        domain.register(OrderItem)
-
-        class Order(Aggregate, event_sourced=True, reserved=["items"]):
-            order_id: str = auto(identifier=True)
-
-        domain.register(Order)
-
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            order = Order(order_id="o1")
-            with pytest.raises(AttributeError, match="add_items"):
-                order.add_items(OrderItem(name="pen"))
 
     @pytest.mark.parametrize("name", ["", "_note"])
     def test_an_empty_or_private_reserved_name_raises(self, name):

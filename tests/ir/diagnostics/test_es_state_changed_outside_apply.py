@@ -72,8 +72,6 @@ _EXPECTED = {
     ("Account", "rename", "name"),
     ("Account", "deposit", "balance"),
     ("Account", "forget_nickname", "nickname"),
-    ("Account", "record_entry", "entries"),
-    ("Account", "drop_entry", "entries"),
     ("Account", "rename_twice", "name"),
     ("Account", "rename_both", "name"),
     ("Account", "rename_both", "nickname"),
@@ -141,14 +139,6 @@ class TestReportedChanges:
 
     def test_an_annotated_assignment_is_reported(self, findings):
         assert ("Account", "rename_annotated", "name") in findings
-
-    @pytest.mark.parametrize(
-        ("method", "helper"),
-        [("record_entry", "add_entries"), ("drop_entry", "remove_entries")],
-    )
-    def test_an_association_helper_call_is_reported(self, findings, method, helper):
-        d = findings[("Account", method, "entries")]
-        assert f"calls `{helper}`, which changes field `entries`" in d["message"]
 
     def test_an_in_place_list_change_is_reported(self, findings):
         d = findings[("Account", "tag", "tags")]
@@ -289,8 +279,7 @@ class TestUnreportedMethods:
             ("Account", "blank"),
             ("Account", "describe"),
             ("Account", "rename_other"),
-            ("Account", "record_for"),
-            ("Account", "record_as"),
+            ("Account", "record_entries"),
             ("Account", "tag_other"),
             ("Account", "tag_as"),
             ("Account", "rename_as"),
@@ -314,7 +303,7 @@ class TestUnreportedMethods:
         ids=[
             "apply-method",
             "apply-under-an-alias",
-            "apply-method-with-association-helper",
+            "apply-method-with-a-child-list-call",
             "helper-called-from-apply",
             "transitive-helper-first-step",
             "transitive-helper-second-step",
@@ -328,8 +317,7 @@ class TestUnreportedMethods:
             "classmethod",
             "staticmethod",
             "assignment-on-another-object",
-            "helper-call-on-another-object",
-            "helper-call-after-rebinding-the-receiver",
+            "author-method-named-after-a-child-list",
             "in-place-change-on-another-object",
             "in-place-change-after-rebinding-the-receiver",
             "assignment-after-rebinding-the-receiver",

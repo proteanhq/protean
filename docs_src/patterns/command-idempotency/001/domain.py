@@ -15,15 +15,17 @@ from protean import handle
 from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
+type CartId = str
+
 
 class Cart(Aggregate):
-    cart_id: str = auto(identifier=True)
+    cart_id: CartId = auto(identifier=True)
     product_id: str | None = None
     quantity: int = 0
 
 
 class AddItemToCart(Command, part_of=Cart):
-    cart_id: str = field(identifier=True)
+    cart_id: CartId = field(identifier=True)
     product_id: str
     quantity: int
 

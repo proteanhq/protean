@@ -271,7 +271,7 @@ def saved_customer_and_cart(orders, suspended=False, lines=True):
     )
     cart = orders.Cart()
     if lines:
-        cart.add_items(
+        cart.items.append(
             orders.CartLine(
                 product_id="p1", product_name="Widget", quantity=3, unit_price=10.0
             )
@@ -285,10 +285,10 @@ def test_order_factory_builds_an_order_from_saved_cart_and_customer(orders):
     customer, cart = saved_customer_and_cart(orders)
 
     order = orders.OrderFactory.from_cart_checkout(
-        cart_id=cart.id, customer_id=customer.id
+        cart_id=cart.id, customer_id=customer.customer_id
     )
 
-    assert order.customer_id == customer.id
+    assert order.customer_id == customer.customer_id
     assert order.shipping_address == orders.Address(**ADDRESS)
     assert item_rows(order) == [("p1", "Widget", 3, 10.0)]
     assert order.total == 30.0
@@ -301,7 +301,9 @@ def test_order_factory_rejects_a_suspended_customer(orders):
     customer, cart = saved_customer_and_cart(orders, suspended=True)
 
     with pytest.raises(ValidationError) as exc:
-        orders.OrderFactory.from_cart_checkout(cart_id=cart.id, customer_id=customer.id)
+        orders.OrderFactory.from_cart_checkout(
+            cart_id=cart.id, customer_id=customer.customer_id
+        )
 
     assert exc.value.messages == {
         "customer": ["Suspended customers cannot place orders"]
@@ -312,7 +314,9 @@ def test_order_factory_rejects_an_empty_cart(orders):
     customer, cart = saved_customer_and_cart(orders, lines=False)
 
     with pytest.raises(ValidationError) as exc:
-        orders.OrderFactory.from_cart_checkout(cart_id=cart.id, customer_id=customer.id)
+        orders.OrderFactory.from_cart_checkout(
+            cart_id=cart.id, customer_id=customer.customer_id
+        )
 
     assert exc.value.messages == {"cart": ["Cannot create order from empty cart"]}
 

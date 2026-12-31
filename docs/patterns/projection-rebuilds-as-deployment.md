@@ -15,6 +15,7 @@ for six months. The `OrderSummary` projection was originally designed with a
 separately:
 
 ```python
+--8<-- "patterns/projection-rebuilds-as-deployment/001/domain.py:identity"
 --8<-- "patterns/projection-rebuilds-as-deployment/001/domain.py:before"
 ```
 

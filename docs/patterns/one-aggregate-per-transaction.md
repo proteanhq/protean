@@ -256,6 +256,7 @@ A domain service can validate a business rule that requires data from multiple
 aggregates, and then the command handler modifies only one:
 
 ```python
+--8<-- "patterns/one-aggregate-per-transaction/004/domain.py:credit_policy"
 --8<-- "patterns/one-aggregate-per-transaction/004/domain.py:domain_service"
 ```
 

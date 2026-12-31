@@ -92,9 +92,7 @@ inside one. It reports a method that changes a field of its own class through
 - It assigns the field: `self.balance = amount`.
 - It augments the field: `self.balance += amount`.
 - It deletes the field: `del self.nickname`.
-- It calls the `add_<field>` or `remove_<field>` helper of a list of child entities:
-  `self.add_entries(entry)`.
-- It calls a method that changes a list or dict field in place:
+- It calls a method that changes a `List` or `Dict` field in place:
   `self.tags.append(tag)` or `self.meta.update(values)`. The methods are
   `append`, `extend`, `insert`, `pop`, `remove`, `clear`, `sort`, `reverse`,
   `update`, `setdefault` and `popitem`.
@@ -131,12 +129,16 @@ writes in the method's own body. It does not report these writes:
   aggregate method, or through an alias bound with `:=`.
 - A write to an attribute of a value that `self` holds, such as
   `self.rows[0].label = "x"`.
+- A call of a list method that adds or removes a child entity, such as
+  `self.entries.append(entry)`. Outside an `@apply` method, the call raises
+  `IncorrectUsageError`. The rule reports `self.entries += [entry]`, because
+  it assigns the field.
 - A write in a nested function or a lambda.
 - A write through `setattr`.
 - A write in an inherited method.
 - A write in a property setter. The rule reads only the first method of each
   name, which for a property is its getter.
-- An assignment, an augmented assignment, a delete or a helper call in a
+- An assignment, an augmented assignment or a delete in a
   method whose expressions nest deeper than Python's recursion limit. The rule
   reads no facts for such a method and reports only its in-place changes.
 - A write in a command handler, an event handler or an application service.

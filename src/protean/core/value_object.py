@@ -53,7 +53,6 @@ from protean.fields.legal_types import refuse_association_field
 from protean.fields.naive_time import naive_time_validator
 from protean.fields.resolved import (
     ResolvedField,
-    custom_field_declaration,
     validation_error_from_pydantic,
 )
 from protean.fields.spec import (
@@ -62,6 +61,8 @@ from protean.fields.spec import (
     _FieldDeclaration,
     _isoformat_reader,
     _item_floor,
+    _late_time_check,
+    _LateTimeCheck,
     _literal_reader,
     _status_items_refuse_text,
     adopt_mixin_declarations,
@@ -560,7 +561,7 @@ class BaseValueObject(
 
     @classmethod
     def _rebind_fields(cls) -> None:
-        # ``value_object_from_entity`` keeps a projected ``ValueObject`` or
+        # ``_value_object_from_entity`` keeps a projected ``ValueObject`` or
         # ``HasMany`` field as its descriptor, which holds no field info.
         for fname, field in getattr(cls, _FIELDS, {}).items():
             if isinstance(field, ResolvedField) and not field.computed:
@@ -837,8 +838,7 @@ def _resolved_target[T](
 ) -> type[T]:
     """Return ``target``, or raise ``IncorrectUsageError`` while it is a name string."""
     # A projection can run before ``domain.init()`` replaces a string target
-    # with its class: a ``value_object_from_entity()`` call at import time, or
-    # a ``ValueObjectFromEntity`` field in a class body.
+    # with its class.
     if isinstance(target, str):
         raise IncorrectUsageError(
             f"Cannot project {entity_cls.__name__}.{key}: its target "
@@ -863,7 +863,7 @@ def _project_association(
     Raises ``IncorrectUsageError`` when the field's target is still a name
     string that the domain has not resolved to a class.
     """
-    child_vo_cls = value_object_from_entity(
+    child_vo_cls = _value_object_from_entity(
         _resolved_target(entity_cls, key, value, value.to_cls)
     )
     # The Protean mypy plugin types ``ValueObject(X)`` as ``X | None``, which
@@ -1032,15 +1032,7 @@ def _project_resolved_field(
     ``time_role`` marks a ``timestamp()`` field. Its copy accepts ``None``,
     because an event-sourced aggregate holds an unset time role as ``None``.
     """
-    # A custom field (built by ``Custom``) needs its Pydantic metadata and its
-    # kind marker on the projected field, and ``custom_field_declaration``
-    # builds both. Without the metadata, the projection fails when Pydantic
-    # builds the schema. Without the marker, the projected field is classified
-    # ``standard`` and a live custom instance reaches the adapter.
     finfo = projection.field(finfo)
-    if value.field_kind == "custom":
-        annotations[key], namespace[key] = custom_field_declaration(finfo)
-        return
     metadata = _copied_metadata(entity_cls, key, value, finfo)
     annotations[key] = (
         Annotated[finfo.annotation, *metadata] if metadata else finfo.annotation
@@ -1100,6 +1092,8 @@ def _copied_readers(
         readers.append(BeforeValidator(literal_reader))
     if time_validator := naive_time_validator(finfo):
         readers.append(time_validator)
+    elif late_check := _late_time_check(finfo):
+        readers.append(late_check)
     return readers
 
 
@@ -1117,8 +1111,6 @@ def _refuses_choice_text(entity_cls: type[Any], key: str, value: ResolvedField) 
 
 def _copied_marker(source: ResolvedField) -> dict[str, Any] | None:
     """Return the ``json_schema_extra`` that marks a copy of ``source``, or ``None`` when it needs no mark."""
-    if source.field_kind == "custom":
-        return {"field_kind": "custom"}
     if source._auto_generated and source.identifier:
         return {"_added_id_copy": True}
     return None
@@ -1139,7 +1131,12 @@ def _make_identity_fields_optional(
         if isinstance(field_obj, ResolvedField) and (
             field_obj.identifier or field_obj.unique
         ):
+            metadata = getattr(annotations[key], "__metadata__", ())
             annotations[key] = annotations[key] | None
+            if any(isinstance(item, _LateTimeCheck) for item in metadata):
+                # ``Domain.init()`` reads the marker from the field, and not from
+                # a member of the union.
+                annotations[key] = Annotated[annotations[key], _LateTimeCheck()]
             # A bare ``None`` would discard the marker that
             # ``_project_resolved_field`` carried over.
             namespace[key] = PydanticField(
@@ -1168,15 +1165,14 @@ def project_resolved_names(cls: type[BaseValueObject]) -> bool:
     return bool(changed)
 
 
-def value_object_from_entity(
+def _value_object_from_entity(
     entity_cls: type[Any],
     name: str | None = None,
     exclude: set[str] | None = None,
 ) -> type[BaseValueObject]:
     """Create a value object class whose fields mirror ``entity_cls``.
 
-    Commands and events use the class to carry an entity's fields without a
-    hand-copied field list.
+    A fact event class holds each child entity as an object of such a class.
 
     Args:
         entity_cls: The entity or aggregate class to project.

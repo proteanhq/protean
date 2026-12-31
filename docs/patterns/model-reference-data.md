@@ -122,9 +122,10 @@ no identity, exactly what reference data is.
 
 Protean aggregates take a single surrogate identity, and that identity can be
 the natural `code` itself, declared as
-`code: str = field(identifier=True, max_length=3)`. Editable reference data
-becomes an ordinary aggregate with an ordinary repository, with no special
-machinery.
+`code: CurrencyId = field(identifier=True, max_length=3)`. The statement
+`type CurrencyId = str` names the type of a currency's identity. Editable
+reference data becomes an ordinary aggregate with an ordinary repository, with
+no special machinery.
 
 ### Custom repositories for "all of a kind"
 

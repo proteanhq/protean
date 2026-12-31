@@ -28,5 +28,5 @@ def test_publishing_a_post_raises_post_published(example):
 
     (event,) = post._events
     assert isinstance(event, example.PostPublished)
-    assert (event.post_id, event.title) == (post.id, "Hello")
+    assert (event.post_id, event.title) == (post.post_id, "Hello")
     assert post.status == "PUBLISHED"

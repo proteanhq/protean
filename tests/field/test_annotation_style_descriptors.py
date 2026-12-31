@@ -196,14 +196,17 @@ class TestAnnotationStyleHasManyOnAggregate:
         assert len(order.items) == 1
         assert order.items[0].street == "123 Main St"
 
-    def test_annotation_style_has_many_add_method(self, test_domain):
+    def test_annotation_style_has_many_appends_a_child(self, test_domain):
         test_domain.register(Order)
         test_domain.register(Address)
         test_domain.init(traverse=False)
 
         order = Order(name="Order1")
-        assert hasattr(order, "add_items")
-        assert hasattr(order, "remove_items")
+        item = Address(street="123 Main St")
+        order.items.append(item)
+
+        assert order.items == [item]
+        assert item._root is order
 
     def test_annotation_style_has_many_in_declared_fields(self, test_domain):
         test_domain.register(Order)

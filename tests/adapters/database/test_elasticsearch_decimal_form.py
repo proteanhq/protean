@@ -1,13 +1,26 @@
 """The text Elasticsearch stores and compares for a ``Decimal``, tested with no server."""
 
 import _pydecimal
+import re
 from collections.abc import Iterator
 from decimal import Decimal
-from typing import Any
+from typing import Any, NewType
 
 import pytest
-from elasticsearch.dsl import Double, Keyword, SearchAsYouType, Text
-from pydantic import BaseModel
+from elasticsearch.dsl import (
+    Byte,
+    Double,
+    Field,
+    Float,
+    HalfFloat,
+    Integer,
+    Keyword,
+    Long,
+    ScaledFloat,
+    SearchAsYouType,
+    Short,
+    Text,
+)
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
 from protean.adapters.database import elasticsearch as elasticsearch_adapter
@@ -19,11 +32,12 @@ from protean.adapters.database.elasticsearch import (
     _es_stored_value,
     _loaded_decimal,
     _loaded_value,
+    _sort_key,
 )
 from protean.exceptions import DatabaseError, IncorrectUsageError, ValidationError
-from protean.fields import Custom, List, field
 from protean.fields import Decimal as DecimalField
-from protean.utils.query import Q
+from protean.fields import FieldSpec, List, computed, field
+from protean.utils.query import F, Q
 from protean.utils.reflection import attributes
 
 pytestmark = pytest.mark.no_test_domain
@@ -46,11 +60,12 @@ class Terms(ValueObject):
     discount: Discount | None = None
 
 
+type Fee = Decimal
+type OptionalFee = Decimal | None
+Levy = NewType("Levy", Decimal)
+
+
 class Instalment(Entity):
-    amount: Decimal
-
-
-class Deposit(BaseModel):
     amount: Decimal
 
 
@@ -72,9 +87,17 @@ class Invoice(Aggregate):
     weights: list[float] = field(default_factory=list)
     adjustments = List()
     extras: dict[str, Any] | list[Any] = field(default_factory=dict)
-    deposit = Custom(Deposit)
+    fee: Fee | None = None
+    optional_fee: OptionalFee = None
+    # An annotation refuses a ``NewType``, and ``FieldSpec`` accepts one.
+    levy = FieldSpec(Levy)
+    net = DecimalField(referenced_as="net_amount")
     copies: int = 1
     paid: bool = False
+
+    @computed
+    def total(self) -> Decimal | None:
+        return self.amount
 
 
 class InvoiceModel(DatabaseModel, part_of=Invoice, database_type="elasticsearch"):
@@ -258,6 +281,7 @@ def test_a_value_that_is_no_finite_number_is_not_stored(invoice_field, name, val
         # ``update_all()`` hands over a number as the caller wrote it.
         ("amount", 0.1, "0.1"),
         ("amount", 2, "2"),
+        ("discount_rate", 2.0, "2"),
         ("charges", [2.0, 3], ["2", "3"]),
         ("taxes", {"state": 2.0}, {"state": "2"}),
         ("copies", 2, 2),
@@ -276,7 +300,6 @@ def test_the_stored_form_of_a_field(invoice_field, name, value, stored):
 
 
 def test_a_field_of_no_declared_decimal_stores_the_text():
-    """A ``Custom`` field gives its ``as_dict`` result, which can hold a ``Decimal``."""
     value = {"net": Decimal("1.10"), "parts": [Decimal("2.0")]}
 
     assert _es_stored_field_value(None, value) == {"net": "1.1", "parts": ["2"]}
@@ -296,15 +319,6 @@ def test_an_untyped_dict_refuses_a_decimal(daos):
 
     assert list(exc.value.messages) == ["extras"]
     assert "is of type Decimal, which is not a JSON type" in str(exc.value)
-
-
-def test_a_custom_pydantic_model_stores_and_loads_the_text(daos):
-    invoice = Invoice(number=Decimal(1), deposit=Deposit(amount=Decimal("1.10")))
-    document = daos[Invoice].database_model_cls.from_entity(invoice).to_dict()
-
-    assert document["deposit"] == {"amount": "1.1"}
-    loaded = Invoice(number=Decimal(1), deposit=document["deposit"])
-    assert loaded.deposit == Deposit(amount=Decimal("1.10"))
 
 
 def test_a_nested_value_object_stores_the_text_of_str(daos):
@@ -479,6 +493,7 @@ def test_contains_refuses_a_scalar(build):
         ("amount", True, "True"),
         ("amount", "unknown", "'unknown'"),
         ("vat", "1.5", "Decimal('1.5')"),
+        ("discount_rate", 1.1, "Decimal('1.1')"),
         ("charges", ["1.1", 2.5, None], "[Decimal('1.1'), Decimal('2.5'), None]"),
         ("refunds", ["1.1"], "[Decimal('1.1')]"),
         ("taxes", {"state": "1.1"}, "{'state': Decimal('1.1')}"),
@@ -488,3 +503,185 @@ def test_contains_refuses_a_scalar(build):
 )
 def test_the_loaded_form_of_a_field(invoice_field, name, stored, loaded):
     assert repr(_loaded_value(invoice_field[name], stored)) == loaded
+
+
+RANGE_LOOKUPS = ["gt", "gte", "lt", "lte"]
+
+# The class, the stored name and the name a caller uses for each field that
+# holds one ``Decimal``.
+SINGLE_DECIMALS = [
+    (Invoice, "amount", "amount"),
+    (Invoice, "vat", "vat"),
+    (Invoice, "discount_rate", "discount__rate"),
+    (Invoice, "number", "number"),
+    (Invoice, "total", "total"),
+    (Invoice, "fee", "fee"),
+    (Invoice, "optional_fee", "optional_fee"),
+    (Invoice, "levy", "levy"),
+    (Invoice, "net_amount", "net"),
+    (Instalment, "invoice_number", "invoice_number"),
+]
+
+
+@pytest.mark.parametrize(("cls", "stored", "shown"), SINGLE_DECIMALS)
+@pytest.mark.parametrize("lookup", RANGE_LOOKUPS)
+def test_a_range_filter_on_a_decimal_field_raises(build, cls, stored, shown, lookup):
+    with pytest.raises(IncorrectUsageError) as exc:
+        build(cls, **{f"{stored}__{lookup}": Decimal("9.5")})
+
+    message = str(exc.value)
+    assert f"the `Decimal` field `{shown}` as text" in message
+    assert (
+        f"Map `{stored}` to a numeric type, such as `Double()`, in a custom model"
+        in message
+    )
+
+
+@pytest.mark.parametrize(("cls", "stored", "shown"), SINGLE_DECIMALS)
+@pytest.mark.parametrize("prefix", ["", "-"])
+def test_a_sort_on_a_decimal_field_raises(daos, cls, stored, shown, prefix):
+    with pytest.raises(IncorrectUsageError, match=f"`Decimal` field `{shown}` as text"):
+        _sort_key(daos[cls].database_model_cls, f"{prefix}{stored}")
+
+
+@pytest.mark.parametrize("target", [9, 9.5, "9.5", F("vat")])
+def test_a_range_filter_raises_for_every_target(build, target):
+    with pytest.raises(IncorrectUsageError, match="field `amount` as text"):
+        build(amount__gt=target)
+
+
+@pytest.mark.parametrize(
+    "criteria",
+    [
+        ~Q(amount__gt=Decimal(9)),
+        Q(copies=1) & (Q(paid=True) | Q(amount__lte=Decimal(9))),
+    ],
+)
+def test_a_nested_range_filter_raises(daos, criteria):
+    with pytest.raises(IncorrectUsageError, match="field `amount` as text"):
+        daos[Invoice]._build_filters(criteria)
+
+
+@pytest.mark.parametrize("lookup", RANGE_LOOKUPS)
+def test_a_range_filter_on_another_field_is_built(build, lookup):
+    assert build(**{f"copies__{lookup}": 2}) == {"range": {"copies": {lookup: 2}}}
+    for name in ("charges", "refunds", "taxes"):
+        assert build(**{f"{name}__{lookup}": Decimal("2.0")}) == {
+            "range": {name: {lookup: "2"}}
+        }
+
+
+@pytest.mark.parametrize("key", ["copies", "-copies", "charges", "refunds", "-taxes"])
+def test_a_sort_on_another_field_is_built(daos, key):
+    assert _sort_key(daos[Invoice].database_model_cls, key) == key
+
+
+class Price(Aggregate):
+    amount: Decimal
+    discount: Discount | None = None
+    net = DecimalField(referenced_as="net_amount")
+
+
+@pytest.fixture
+def price_dao():
+    """Return a function that gives the DAO of ``Price`` for a custom model."""
+    domain = Domain(name="Elasticsearch custom decimal")
+    config = {"provider": "elasticsearch", "database_uri": {"hosts": ["localhost"]}}
+
+    def _price_dao(model_cls: type) -> ElasticsearchDAO:
+        domain.register(Price)
+        domain.register(Discount)
+        domain.register(model_cls)
+        domain.init(traverse=False)
+        provider = ESDatabase("default", domain, config)
+        return provider.dao_for(Price, provider.model_for(Price, model_cls))
+
+    with domain.domain_context():
+        yield _price_dao
+    domain.close()
+
+
+class UnsignedLong(Field):
+    # The oldest supported client has no class for this type.
+    name = "unsigned_long"
+
+
+@pytest.mark.parametrize("base", [DatabaseModel, ElasticsearchModel])
+@pytest.mark.parametrize(
+    "mapped",
+    [
+        Byte(),
+        Double(),
+        Float(),
+        HalfFloat(),
+        Integer(),
+        Long(),
+        ScaledFloat(scaling_factor=100),
+        Short(),
+        UnsignedLong(),
+    ],
+    ids=lambda mapped: mapped.name,
+)
+def test_a_field_mapped_to_a_numeric_type_takes_a_range_and_a_sort(
+    price_dao, base, mapped
+):
+    class PriceModel(base, part_of=Price, schema_name="prices"):
+        amount = mapped
+
+    dao = price_dao(PriceModel)
+
+    for lookup in RANGE_LOOKUPS:
+        criteria = Q(**{f"amount__{lookup}": Decimal("9.50")})
+        assert dao._build_filters(criteria).to_dict() == {
+            "range": {"amount": {lookup: "9.5"}}
+        }
+    assert _sort_key(dao.database_model_cls, "amount") == "amount"
+    assert _sort_key(dao.database_model_cls, "-amount") == "-amount"
+
+
+@pytest.mark.parametrize("base", [DatabaseModel, ElasticsearchModel])
+@pytest.mark.parametrize("stored", ["amount", "discount_rate", "net_amount"])
+def test_the_mapping_the_error_names_removes_the_error(daos, price_dao, base, stored):
+    with pytest.raises(IncorrectUsageError) as exc:
+        _sort_key(daos[Invoice].database_model_cls, stored)
+    match = re.search(r"Map `(\w+)` to a numeric type", str(exc.value))
+    assert match is not None
+    named = match.group(1)
+
+    mapped_model = type(base)(
+        "MappedModel",
+        (base,),
+        {"__module__": __name__, named: Double()},
+        part_of=Price,
+        schema_name="prices",
+    )
+
+    assert _sort_key(price_dao(mapped_model).database_model_cls, stored) == stored
+
+
+@pytest.mark.parametrize("base", [DatabaseModel, ElasticsearchModel])
+@pytest.mark.parametrize(
+    "mapped", [Keyword(), Text(), Text(fields={"keyword": Keyword()})]
+)
+def test_a_field_mapped_to_a_text_type_raises(price_dao, base, mapped):
+    class PriceModel(base, part_of=Price, schema_name="prices"):
+        amount = mapped
+
+    dao = price_dao(PriceModel)
+
+    with pytest.raises(IncorrectUsageError, match="field `amount` as text"):
+        dao._build_filters(Q(amount__gt=Decimal(9)))
+    with pytest.raises(IncorrectUsageError, match="field `amount` as text"):
+        _sort_key(dao.database_model_cls, "amount")
+
+
+def test_a_field_with_no_declared_mapping_raises(price_dao):
+    class PriceModel(ElasticsearchModel, part_of=Price, schema_name="prices"):
+        pass
+
+    dao = price_dao(PriceModel)
+
+    with pytest.raises(IncorrectUsageError, match="field `amount` as text"):
+        dao._build_filters(Q(amount__gt=Decimal(9)))
+    with pytest.raises(IncorrectUsageError, match="field `amount` as text"):
+        _sort_key(dao.database_model_cls, "-amount")

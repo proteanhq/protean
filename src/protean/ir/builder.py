@@ -567,15 +567,12 @@ class _FieldNames(NamedTuple):
     ``stored`` holds the declared fields and the attributes they store, except
     names that start with ``_``. ``data`` holds the stored names that are not
     associations. ``containers`` holds the ``List`` and ``Dict`` fields, whose
-    in-place changes the rule reports. It leaves out set fields. ``helpers`` maps
-    ``add_<field>`` and ``remove_<field>`` of each ``HasMany`` field to the
-    field.
+    in-place changes the rule reports. It leaves out set fields.
     """
 
     stored: set[str]
     data: set[str]
     containers: set[str]
-    helpers: dict[str, str]
 
 
 # These keys describe one field, so a shared type's entry never holds them.
@@ -793,14 +790,7 @@ def _field_names(cls: type) -> _FieldNames:
         and isinstance(field_obj, ResolvedField)
         and _holds_container(field_obj)
     }
-    associations = association_fields(cls)
-    helpers = {
-        f"{prefix}{name}": name
-        for name, field_obj in associations.items()
-        if isinstance(field_obj, HasMany)
-        for prefix in ("add_", "remove_")
-    }
-    return _FieldNames(stored, stored - set(associations), containers, helpers)
+    return _FieldNames(stored, stored - set(association_fields(cls)), containers)
 
 
 def _holds_container(field_obj: ResolvedField) -> bool:
@@ -819,17 +809,6 @@ def _field_writes(
             verb = "deletes" if fact.is_delete else "changes"
             action = f"{verb} field `{fact.name}`"
             yield fact.location.line, fact.location.col, fact.name, action
-
-
-def _helper_calls(
-    facts: tuple[CallFact, ...], receiver: str, helpers: dict[str, str]
-) -> Iterator[tuple[int, int, str, str]]:
-    """Yield ``(line, col, field, action)`` for each call of ``receiver.<helper>`` for a helper in ``helpers``."""
-    for fact in facts:
-        name = helpers.get(fact.method or "")
-        if name is not None and fact.receiver == receiver:
-            action = f"calls `{fact.method}`, which changes field `{name}`"
-            yield fact.location.line, fact.location.col, name, action
 
 
 def _in_place_changes(
@@ -898,16 +877,14 @@ def _state_changes(
 
     A field counts once, at its first change in source order. A change is an
     assignment, an augmented assignment or a ``del`` of ``receiver.<field>`` for
-    a stored field, a call to ``receiver.<helper>`` for an association helper,
-    or an in-place change to a ``List`` or ``Dict`` field. A method that
-    rebinds ``receiver`` changes nothing on it.
+    a stored field, or an in-place change to a ``List`` or ``Dict`` field. A
+    method that rebinds ``receiver`` changes nothing on it.
     """
     if receiver in _rebound_names(node):
         return {}
     found = sorted(
         [
             *_field_writes(facts.attributes, receiver, names.stored),
-            *_helper_calls(facts.calls, receiver, names.helpers),
             *_in_place_changes(node, receiver, names.containers),
         ]
     )
@@ -4341,9 +4318,7 @@ class IRBuilder:
                 continue
 
             # The SQLAlchemy adapter gives a ``bytes`` field a binary column with
-            # no length, so an index over it has the same DDL problem. The IR
-            # records a ``Custom(bytes)`` field as ``Bytes`` too, so the rule
-            # cannot tell the two apart.
+            # no length, so an index over it has the same DDL problem.
             field_type = field.get("type")
             if field_type not in ("String", "Bytes") or "max_length" in field:
                 continue
@@ -5031,8 +5006,7 @@ class IRBuilder:
 
         The rule reads the methods written in the body of each event-sourced
         aggregate and of each entity in its cluster. It reports a method that
-        assigns, augments or deletes ``self.<field>``, or calls
-        ``self.add_<field>`` or ``self.remove_<field>`` on a ``HasMany`` field.
+        assigns, augments or deletes ``self.<field>``.
         It also reports an in-place change to a ``List`` or ``Dict`` field: a
         call such as ``self.tags.append(tag)``, an item assignment or an item
         ``del``. It does not report a set method call such as

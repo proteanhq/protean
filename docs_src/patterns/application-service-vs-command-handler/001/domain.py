@@ -14,8 +14,11 @@ from protean.fields import auto, field
 # --- Domain elements ---
 
 
+type UserId = str
+
+
 class User(Aggregate):
-    user_id: str = auto(identifier=True)
+    user_id: UserId = auto(identifier=True)
     email: str = field(max_length=255)
     name: str = field(max_length=100)
     password_hash: str | None = field(max_length=255, default=None)
@@ -43,7 +46,7 @@ class User(Aggregate):
 
 
 class UserRegistered(Event, part_of=User):
-    user_id: str
+    user_id: UserId
     email: str
     name: str
 

@@ -46,6 +46,10 @@ Events are past-tense descriptions of facts. `AccountOpened` captures
 everything we need to know about the account's creation: who opened it,
 what number it was assigned, and how much was deposited.
 
+`type AccountId = str` names the type of an account's identity. An `AccountId`
+is a string. Every field that holds an account's identity is annotated with it,
+as `account_id` is here.
+
 ## Defining the Account Aggregate
 
 Now let's define the `Account` aggregate with `event_sourced=True`:
@@ -59,6 +63,10 @@ There is a lot happening here. Let's break it down:
 
 - **`event_sourced=True`** tells Protean this aggregate derives its
   state from events, not from a database row.
+- **`auto(identifier=True)`** makes `account_id` the identifier of an
+  `Account`. Protean generates a UUID for it when it creates the aggregate. See
+  [Identity](../../guides/domain-definition/identity.md) for the other ways to declare
+  an identifier.
 - **`Account.open()`** is a class-level factory method. It calls
   `_create_new()` to create a blank aggregate, then calls `raise_()` to
   emit the creation event. The blank aggregate holds an auto-generated
@@ -93,7 +101,7 @@ Two important things happen:
    the `AccountOpened` event to the **event store**. An append-only log of
    everything that has ever happened.
 
-2. **`repo.get(account.id)`** does not read a row. It fetches all events
+2. **`repo.get(account.account_id)`** does not read a row. It fetches all events
    for this account from the event store and replays them through the
    `@apply` handlers to reconstruct the current state.
 
@@ -133,7 +141,7 @@ inspect the event store interactively:
 500.0
 >>> repo = domain.repository_for(Account)
 >>> repo.add(account)
->>> loaded = repo.get(account.id)
+>>> loaded = repo.get(account.account_id)
 >>> loaded.balance
 500.0
 ```

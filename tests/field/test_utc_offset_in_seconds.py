@@ -6,8 +6,9 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 from pydantic import ConfigDict
 
-from protean import Aggregate, ValueObject, value_object_from_entity
+from protean import Aggregate, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import field, timestamp
 
@@ -146,7 +147,7 @@ def _through_json(element):
 def _projected_class(kind, aggregate_cls=FactVenue):
     if kind == "fact_event":
         return aggregate_cls._fact_event_cls
-    return value_object_from_entity(aggregate_cls)
+    return _value_object_from_entity(aggregate_cls)
 
 
 def _in_every_shape(value):
@@ -442,7 +443,7 @@ class TestProjectedFields:
         assert seen.utcoffset() == timedelta(0)
 
     def test_value_object_from_entity_reads_the_text(self):
-        [seen] = value_object_from_entity(FactVenue)(seen=[TEXT]).seen
+        [seen] = _value_object_from_entity(FactVenue)(seen=[TEXT]).seen
 
         assert seen == IN_UTC
         assert seen.utcoffset() == timedelta(0)

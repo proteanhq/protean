@@ -14,7 +14,7 @@ from typing import get_args
 import pytest
 
 from protean import Aggregate, Event, ValueObject
-from protean.core.value_object import value_object_from_entity
+from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ConfigurationError, ValidationError
 from protean.fields import List, computed
 from protean.fields import ValueObject as ValueObjectField
@@ -602,7 +602,7 @@ def test_value_object_projected_from_an_entity_rebuilds(test_domain):
         name: str | None = None
         address: Address | None = None
 
-    CustomerValueObject = value_object_from_entity(Customer)
+    CustomerValueObject = _value_object_from_entity(Customer)
 
     class Registered(Event, part_of=Customer):
         customer = ValueObjectField(CustomerValueObject)

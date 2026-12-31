@@ -1,11 +1,15 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
+type TaskId = str
+
+
 class Task(Aggregate):
+    task_id: TaskId = auto(identifier=True)
     title: str = field(max_length=100)
     done: bool = False
 
@@ -23,7 +27,7 @@ if __name__ == "__main__":
         repo.add(task)
 
         # Load
-        saved = repo.get(task.id)
+        saved = repo.get(task.task_id)
         print(f"Loaded:  {saved.title} (done={saved.done})")
-        print(f"ID:      {saved.id}")
+        print(f"ID:      {saved.task_id}")
 # --8<-- [end:full]

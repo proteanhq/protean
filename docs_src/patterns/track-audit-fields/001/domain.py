@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from protean import Aggregate, Domain
-from protean.fields import field, timestamp
+from protean.fields import auto, field, timestamp
 
 domain = Domain()
 
@@ -14,7 +14,11 @@ class Audited(Aggregate, abstract=True, auto_add_id_field=False):
     updated_by: str | None = field(max_length=50, default=None)
 
 
+type ArticleId = str
+
+
 class Article(Audited, Aggregate):
+    article_id: ArticleId = auto(identifier=True)
     title: str | None = field(max_length=200, default=None)
     body: str | None = field(max_length=5000, default=None)
 
@@ -59,7 +63,7 @@ def create_then_update():
         repo = domain.repository_for(Article)
         article = Article(title="Draft", body="...")
         repo.add(article)
-        article_id = article.id
+        article_id = article.article_id
 
     stored = domain.repository_for(Article).get(article_id)
     # stored.created_at and stored.updated_at are set

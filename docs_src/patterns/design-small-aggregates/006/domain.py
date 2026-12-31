@@ -26,15 +26,18 @@ class Money(ValueObject):
 
 
 # --8<-- [start:events]
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     total_amount: float
     items: list[Any]  # Each item: product_id, quantity
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
     status: str = "draft"
@@ -62,7 +65,7 @@ class Order(Aggregate):
 class CustomerLoyalty(Aggregate):
     customer_id: str = auto(identifier=True)
     points: int = 0
-    applied_order_ids: list[str] = field(default_factory=list)
+    applied_order_ids: list[OrderId] = field(default_factory=list)
 
     def add_points(self, order_id, points):
         self.points += points
@@ -70,7 +73,7 @@ class CustomerLoyalty(Aggregate):
 
 
 class AwardPoints(Command, part_of=CustomerLoyalty):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     points: int
 

@@ -29,17 +29,17 @@ def store() -> None:
     for isbn, texts in {"111": ["Good", "Long"], "222": ["Short"]}.items():
         book = Book(isbn=isbn, title=f"Book {isbn}")
         for text in texts:
-            book.add_comments(Comment(text=text))
-        book.add_reviews(Review(verdict=f"Review of {isbn}"))
+            book.comments.append(Comment(text=text))
+        book.reviews.append(Review(verdict=f"Review of {isbn}"))
         books.add(book)
     order = Order(id="o-1", billing=Address(street="Main"), payer_ref="c-1")
-    order.add_items(OrderItem(sku="pen"))
-    order.add_items(OrderItem(sku="ink"))
+    order.items.append(OrderItem(sku="pen"))
+    order.items.append(OrderItem(sku="ink"))
     order.shipment = Shipment(parcels=[Parcel(weight="2kg")])
     shop.repository_for(Order).add(order)
     author = Author(id="a-1", name="Ann")
-    author.add_posts(BlogPost(title="Out"))
-    author.add_drafts(BlogPost(title="Waiting"))
+    author.posts.append(BlogPost(title="Out"))
+    author.drafts.append(BlogPost(title="Waiting"))
     shop.repository_for(Author).add(author)
 
 
