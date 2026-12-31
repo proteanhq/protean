@@ -12,7 +12,8 @@ from protean.exceptions import (
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne, auto, field, timestamp
+from protean.fields import DateTime, HasMany, HasOne, auto, field, timestamp
+from protean.infra.dao import DAO
 from protean.utils.reflection import attributes
 
 REFUSED = "refused-writer"
@@ -1375,12 +1376,20 @@ class Board(Aggregate):
     name: str | None = None
     cards = HasMany("Card")
     card_of_the_day = HasOne("Card", via="daily_for")
+    closed_at: datetime.datetime | None = None
+
+    @invariant.post
+    def card_is_saved_before_the_board_closes(self):
+        card = self.card_of_the_day
+        if self.closed_at and card and card.saved_at > self.closed_at:
+            raise ValidationError({"_entity": ["closed"]})
 
 
 class Card(Entity, part_of=Board):
     title: str | None = None
     daily_for: str | None = None
     saved_at: datetime.datetime = timestamp(on="save")
+    updated_at = DateTime(auto_now=True)
 
 
 class Machine(Aggregate):
@@ -1404,6 +1413,7 @@ class Bolt(Entity, part_of=Part):
 class Fleet(Aggregate):
     trucks = HasMany("Truck")
     spares = HasMany("Tyre", via="spare_of")
+    winter_tyres = HasMany("Tyre", via="winter_of")
 
 
 class Truck(Entity, part_of=Fleet):
@@ -1414,6 +1424,7 @@ class Truck(Entity, part_of=Fleet):
 class Tyre(Entity, part_of=Truck):
     title: str | None = None
     spare_of: str | None = None
+    winter_of: str | None = None
 
 
 def _remove(children):
@@ -1854,13 +1865,58 @@ class TestRemovalFromOneOfTwoFields:
         board = _with_a_card_of_the_day(test_domain)
         kept = board.card_of_the_day
         before = kept.saved_at
+        updated_before = kept.updated_at
 
         board.cards.pop()
         loaded = _stored(test_domain, board)
 
         assert kept.saved_at > before
+        assert kept.updated_at > updated_before
         assert loaded.card_of_the_day.saved_at == kept.saved_at
+        assert loaded.card_of_the_day.updated_at == kept.updated_at
         assert kept.state_.is_changed is False
+
+    def test_a_save_of_the_link_alone_runs_the_invariants_on_the_save_time(
+        self, test_domain
+    ):
+        board = _with_a_card_of_the_day(test_domain)
+        kept = board.card_of_the_day
+        before = kept.saved_at
+        board.closed_at = before
+        board.cards.pop()
+
+        with pytest.raises(ValidationError) as exc:
+            test_domain.repository_for(Board).add(board)
+
+        assert exc.value.messages == {"_entity": ["closed"]}
+        assert kept.saved_at == before
+        assert kept.state_.is_changed is True
+        stored = test_domain.repository_for(Board).get(board.id)
+        assert _titles(stored.cards) == ["p"]
+        assert stored.card_of_the_day.saved_at == before
+
+    def test_a_retry_after_a_failed_save_of_the_link_keeps_a_stored_edit(
+        self, test_domain, monkeypatch
+    ):
+        board = _with_a_card_of_the_day(test_domain)
+        board.cards[0].title = "edited"
+        test_domain.repository_for(Board).add(board)
+        board.cards.pop()
+        save = DAO.save
+
+        def refuse_card(dao, entity, **kwargs):
+            if type(entity) is Card:
+                raise RuntimeError("write failed")
+            return save(dao, entity, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(DAO, "save", refuse_card)
+            with pytest.raises(RuntimeError, match="write failed"):
+                test_domain.repository_for(Board).add(board)
+        loaded = _stored(test_domain, board)
+
+        assert loaded.cards == []
+        assert loaded.card_of_the_day.title == "edited"
 
     def test_a_child_moved_from_a_list_to_a_has_one_stays_in_the_third_field(
         self, test_domain
@@ -1939,6 +1995,22 @@ class TestRemovalFromOneOfTwoFields:
 
         assert loaded.trucks[0].tyres == []
         assert _titles(loaded.spares) == ["x"]
+
+    def test_removal_from_the_fields_of_two_parent_classes_leaves_the_third(
+        self, test_domain
+    ):
+        fleet = Fleet(trucks=[Truck(name="t", tyres=[Tyre(title="x")])])
+        tyre = fleet.trucks[0].tyres[0]
+        tyre.spare_of = tyre.winter_of = fleet.id
+        loaded = _stored(test_domain, fleet)
+
+        loaded.trucks[0].tyres.pop()
+        loaded.spares.pop()
+        loaded = _stored(test_domain, loaded)
+
+        assert loaded.trucks[0].tyres == []
+        assert loaded.spares == []
+        assert _titles(loaded.winter_tyres) == ["x"]
 
     def test_a_removal_reaches_the_object_below_a_removed_parent(self, test_domain):
         one, two = Part(name="one", a=[Bolt(title="b")]), Part(name="two")

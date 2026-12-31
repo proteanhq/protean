@@ -1436,15 +1436,15 @@ def _unlink_from_shared_child(field: Association, instance: Any, child: Any) -> 
 def _changing_links(child: Any, link: str) -> Iterator[None]:
     """Record the links the block writes on a stored ``child`` that has no other change.
 
-    ``link`` is the link the block sets. A link of a ``Reference`` of ``child``
-    counts when its value changes.
+    ``link`` is the link the block sets. It can be in no ``Reference`` of ``child``.
+    ``link`` and each link of a ``Reference`` count when their value changes.
     """
     state = child.state_
     before = state.changed_links
     if not has_row(child) or (state.is_changed and not before):
         yield
         return
-    names = {
+    names = {link} | {
         name
         for reference in fields(child).values()
         if isinstance(reference, Reference)

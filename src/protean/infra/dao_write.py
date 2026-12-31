@@ -99,6 +99,14 @@ def _lifecycle_timestamp_fields(
     }
 
 
+def update_timestamp_fields(entity_obj: Any) -> list[str]:
+    """Return the names of the fields that a save of a stored ``entity_obj`` sets to the current time."""
+    return [
+        *_lifecycle_timestamp_fields(entity_obj, is_create=False),
+        *time_role_fields(type(entity_obj), "save"),
+    ]
+
+
 def _stamp_lifecycle_timestamps(
     entity_obj: Any, to_stamp: dict[str, Field], now: datetime.datetime
 ) -> None:

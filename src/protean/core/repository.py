@@ -17,7 +17,6 @@ from protean.exceptions import (
     ObjectNotFoundError,
 )
 from protean.fields import HasMany, HasOne
-from protean.fields.spec import time_role_fields
 from protean.fields.tempdata import (
     HasManyChanges,
     HasOneChanges,
@@ -29,6 +28,7 @@ from protean.fields.tempdata import (
     take_loaded,
 )
 from protean.infra.dao import DAO
+from protean.infra.dao_write import update_timestamp_fields
 from protean.ir.diagnostics import DiagnosticCode
 from protean.port.database import DatabaseModelPort
 from protean.utils import (
@@ -635,23 +635,26 @@ def _sync_has_many(
 
 
 def _write_links(dao: DAO, item: Any) -> None:
-    """Write the changed links of ``item`` and its ``on="save"`` timestamps to its row.
+    """Write the changed links of ``item`` and the timestamps that a save sets to its row.
 
     Every other column stays as stored.
 
     Raises:
         ObjectNotFoundError: ``item`` has no row.
+        ValidationError: The aggregate fails an invariant with the new timestamps.
     """
     state = item.state_
     current_uow._state_undo.record_flags(dao.provider.name, item)
     row = dao.get(_identity_of(item))
-    for link in state.changed_links:
-        row.__dict__[link] = getattr(item, link)
+    links = state.changed_links
+    # ``row`` has no aggregate, so the hooks run on ``item`` to check the invariants.
+    dao.apply_pre_persist_hooks(item)
+    # A timestamp write clears the links. A retry after a failed write needs them.
+    state.changed_links = links
+    for name in (*links, *update_timestamp_fields(item)):
+        row.__dict__[name] = getattr(item, name)
     row.state_.mark_changed()
-    dao.save(row)
-    # The save of the row set these fields.
-    for name in time_role_fields(type(item), "save"):
-        item.__dict__[name] = getattr(row, name)
+    dao.save(row, apply_hooks=False)
     state.mark_saved()
     state.number_save()
 
