@@ -1163,6 +1163,57 @@ class TestAssociations:
         assert kept in result.after["shop.py"]
         _imports(tmp_path, result.after["shop.py"])
 
+    @pytest.mark.parametrize("inherited", [False, True])
+    @pytest.mark.parametrize(
+        ("attribute", "own", "index"),
+        [
+            ("code: str", "order_badge = ValueObject(Badge)", "oref"),
+            ("code: str", "order_badge: Badge | None = None", "oref"),
+            (
+                'code = String(max_length=5, referenced_as="order_badge_code")',
+                "badge = ValueObject(Badge)",
+                "oref",
+            ),
+            ("code: str", "badge = ValueObject(Badge)", "order_badge_code"),
+            ("label: str", "order_badge = ValueObject(Badge)", "order_badge_code"),
+            (
+                "code: ClassVar[int] = 5",
+                "order_badge: Badge | None = None",
+                "order_badge_code",
+            ),
+        ],
+    )
+    def test_a_value_object_attribute_can_have_the_default_name_of_the_link(
+        self, tmp_path, attribute, own, index, inherited
+    ):
+        text = _case(
+            "pair.py",
+            items='items = HasMany("Item", via="oref")\n'
+            "badge_code = String(identifier=True, max_length=5)",
+            link=f"oref = String(max_length=5)\n{own}",
+        ).replace("import Domain", "import Domain, Index")
+        held = f"    note: str\n    {attribute}"
+        badge = f"@d.value_object\nclass Badge:\n{held}\n"
+        if inherited:
+            badge = (
+                f"@d.value_object(abstract=True)\nclass Mark:\n{held}\n\n\n"
+                "@d.value_object\nclass Badge(Mark):\n    size: int\n"
+            )
+        text = text.replace("d = Domain()\n", f"d = Domain()\n\n\n{badge}")
+        text = text.replace(
+            "part_of=Order", f'part_of=Order, indexes=[Index("{index}")]'
+        )
+        text = f"from typing import ClassVar\n{text}"
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.exit_code == 0, result.output
+        assert result.has(
+            'items: list["Item"] = field(via="oref", default_factory=list)'
+        )
+        assert not result.has("oref = String(max_length=5)")
+        _imports(tmp_path, result.after["shop.py"])
+
     def test_an_index_on_the_default_name_that_a_child_field_holds_is_kept(
         self, tmp_path
     ):

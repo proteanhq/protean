@@ -715,7 +715,8 @@ same run leaves the field out.
   query gives each link of that class to the parent another name. When no field of
   the parent holds that class, its link has the name with the identifier. This rule
   does not count a field of the parent that stands in an `if` block, takes its value
-  from another name or names a class that the command cannot find.
+  from another name or names a class that the command cannot find. It also does not
+  count the attributes of a value object whose class the command cannot find.
 - A statement that the rewrite keeps, such as a method, has the name of the link, the
   name of the parent object or the name that a query gives the link. The command
   checks the body of the child and of each project class that the child extends.
