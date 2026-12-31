@@ -225,10 +225,13 @@ sequenceDiagram
    `server.default_subscription_type` is `"stream"` or `enable_outbox` is `true`.
    The rows carry the current processing priority. An asynchronous command
    submitted in the transaction gets a row too when the server reads it from the
-   broker, and that row keeps the priority of the command.
+   broker, and that row keeps the priority of the command. The Unit of Work builds the
+   rows before step 2 and saves them here. An error while it builds a row, such as an
+   invalid `sequential_by` value, fails the commit before any event is appended, and
+   reaches the caller unwrapped.
 
 4. **Commit database sessions**: The session of each provider commits on its own.
-   A failed commit raises `TransactionError`, except after a
+   A failed database commit raises `TransactionError`, except after a
    [stored append](#a-stored-append-is-the-commands-success). Two errors reach the
    caller unwrapped: `ExpectedVersionError` for a version conflict, and
    `ConfigurationError` for a misconfigured event.
@@ -254,9 +257,9 @@ event-sourced aggregate on such a store, the append in step 2 is the command's
 success. A retry after that point would find the events in the stream and apply the
 command a second time.
 
-A failure in step 3 or 4 therefore does not fail the commit. The Unit of Work logs
-the failure as `uow.commit_failed`, rolls back the database sessions, and runs
-steps 5 to 7.
+A failure to save the outbox rows or to commit a database session therefore does not
+fail the commit. The Unit of Work logs the failure as `uow.commit_failed`, rolls back
+the database sessions, and runs steps 5 to 7.
 [`protean outbox reconcile`](../../reference/cli/data/outbox.md#protean-outbox-reconcile)
 rebuilds the outbox rows that the failed commit lost, for events inside its read
 limit and the outbox retention period. The server's startup sweep rebuilds them
@@ -300,10 +303,11 @@ a state-based aggregate or a projection.
 
 ### What a rollback undoes {#what-a-rollback-undoes}
 
-A rollback reverses the changes in the database sessions. It discards the events
-that were not committed, the registered messages and the identity map. On a
-provider without transactions, a write is stored as soon as it runs, and a rollback
-keeps it.
+A rollback reverses the changes in the database sessions. It discards the registered
+messages and the identity map, and it appends no event. The domain events that the
+aggregate raised stay on the object, so a later `repo.add()` of the same object stores
+them. On a provider without transactions, a write is stored as soon as it runs, and a
+rollback keeps it.
 
 On a provider with real or simulated transactions, a rollback also restores the
 objects in memory, so that a `repo.add()` of the same object writes every change

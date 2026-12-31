@@ -156,10 +156,13 @@ The examples from here on use this `Order` aggregate and its commands:
     --8<-- "guides/change-state/commands/001/domain.py:place"
     ```
 
-A repeated key returns the result of the first submission, and the handler does not run
-again. The store keeps the result as JSON. When a handler returns a value that JSON
-cannot hold, such as a `set`, the store logs a warning and records no result, and a retry
-with the same key runs the handler again.
+A repeated key returns the result of the first submission when that one succeeded or
+waits for the server, and the handler does not run again. When the first submission
+raised an error, a repeat runs the handler again.
+
+The store keeps the result as JSON. When a handler returns a value that JSON cannot
+hold, such as a `set`, the store logs a warning and records no result, and a retry with
+the same key runs the handler again.
 
 To learn that a submission is a repeat, pass `raise_on_duplicate=True`:
 

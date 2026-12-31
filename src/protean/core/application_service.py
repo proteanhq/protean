@@ -117,8 +117,10 @@ def use_case(func: Callable[..., Any]) -> Callable[..., Any]:
 
     Raises:
         ConfigurationError: If no domain context is active.
+        ExpectedVersionError: If the commit finds a version conflict.
         TransactionError: If a ``UnitOfWork`` of another domain is active, or
-            the commit fails.
+            the commit fails on another database error or in a synchronous
+            event handler.
     """
 
     @functools.wraps(func)

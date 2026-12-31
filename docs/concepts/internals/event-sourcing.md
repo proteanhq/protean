@@ -260,7 +260,7 @@ The final check has two steps:
    `post` invariant, child entities included.
 
 Protean builds the copy from the values of `to_dict()`. It leaves out a child
-entity's link to its parent. It also
+entity's optional link to its parent and keeps a required one. It also
 leaves out every
 [`@computed`](../../reference/fields/defining-fields.md#computed-fields) value. An
 invariant that reads one gets a newly computed value. The copy holds no events and
@@ -337,8 +337,8 @@ Protean writes each snapshot to the snapshot stream,
 `to_dict()`. It leaves out every
 [`@computed`](../../reference/fields/defining-fields.md#computed-fields) value,
 because a load computes the value again. It also leaves out a child entity's
-link to its parent, because the parent sets that link on load. It has the
-type `"SNAPSHOT"`.
+optional link to its parent, because the parent sets that link on load. It keeps
+a required one. The snapshot has the type `"SNAPSHOT"`.
 
 A load that starts from a snapshot applies the later events and then runs the
 [final check](#from_eventsevents) once. When the snapshot has no later events, the

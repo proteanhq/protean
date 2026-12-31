@@ -28,7 +28,8 @@ the events after it:
    events.
 3. When the number of new events reaches the
    [snapshot threshold](../../reference/configuration/index.md#snapshot_threshold), a
-   load of the latest version writes a new snapshot.
+   load of the latest version writes a new snapshot. A load that starts from a snapshot
+   also needs at least two new events.
 
 The event stream is the authoritative record, and a snapshot is an optimization. You
 can delete every snapshot and build them again, unless
@@ -38,8 +39,8 @@ the only record of those events. Without it, a load raises `ObjectNotFoundError`
 `protean snapshot create` cannot rebuild it.
 
 A snapshot holds each link to another aggregate, such as `customer_id`, on the
-aggregate and on its child entities. It leaves out a child entity's link to its
-parent, because the parent sets that link on load.
+aggregate and on its child entities. It leaves out a child entity's optional link to its
+parent, because the parent sets that link on load. It keeps a required one.
 
 ### The threshold trades loads against writes {#snapshot-threshold}
 

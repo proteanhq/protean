@@ -54,8 +54,9 @@ miss on Elasticsearch. A lookup that the database does not register raises
 `NotImplementedError`. A lookup on a field type that it does not fit can raise another
 error, such as `AttributeError` for `any` on a text field of a SQL database.
 
-`icontains` on a list or set field raises no error on SQLite, MySQL and MariaDB. It
-searches the stored JSON text, so it can match part of an item.
+`icontains` on a list or set field raises no error on the memory adapter, SQLite, MySQL
+and MariaDB. It searches the text of the whole collection, so it can match part of an
+item.
 
 On PostgreSQL, `any` with a list matches no record and raises no error. Use `overlap` to
 pass a list.
@@ -63,8 +64,12 @@ pass a list.
 Use `isnull` to find an empty field. `exact` with `None` finds nothing on the memory
 adapter, and raises `DatabaseError` on Elasticsearch.
 
-`in` takes a list or a tuple. Any other value raises `AssertionError` on SQL databases
-and Elasticsearch. `None` in the list matches no record.
+`in` takes a list, a tuple or a set. A single value, such as a string, raises
+`AssertionError` on SQL databases and Elasticsearch. On a list or set field, it raises
+`IncorrectUsageError` on every database.
+
+`None` in the list matches no record on the memory adapter and SQL databases. On
+Elasticsearch, it raises `DatabaseError` when the query loads records.
 
 ### Wildcards in a text lookup
 
@@ -169,7 +174,8 @@ comparison does with an empty field:
 
 `exclude()` with two conditions drops a record that matches either one.
 `exclude(country="US", age=30)` drops every US record and every record with age 30. To
-drop only the records that match both, pass one `Q`: `~(Q(country="US") & Q(age=30))`.
+drop only the records that match both, pass one `Q`:
+`exclude(Q(country="US") & Q(age=30))`.
 
 `exclude(country__in=[])` drops nothing on a SQL database, so it also returns records
 with no `country`. The memory adapter leaves those records out.

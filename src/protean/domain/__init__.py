@@ -2012,7 +2012,8 @@ class Domain:
             priority: Processing priority for the events this command produces.
                 Defaults to the current ``processing_priority()`` context. With
                 priority lanes on, an event below the threshold goes to the
-                backfill stream.
+                backfill stream of the internal broker. Lanes do not apply to
+                external brokers.
             correlation_id: Correlation ID carried by every command and event
                 in the causal chain. A new one is generated when omitted.
             deadline: Absolute time after which the command must not run.
@@ -2031,8 +2032,10 @@ class Domain:
         Raises:
             DuplicateCommandError: If ``raise_on_duplicate`` is ``True`` and the
                 idempotency key was already processed.
-            IncorrectUsageError: If both ``deadline`` and ``timeout`` are given,
-                or ``timeout`` is not a ``timedelta``.
+            IncorrectUsageError: If the command is not registered in this
+                domain, or both ``deadline`` and ``timeout`` are given. Also if
+                ``deadline`` is not a ``datetime``, or ``timeout`` is not a
+                ``timedelta``.
             CommandExpiredError: If the deadline has passed when a synchronous
                 handler is about to run.
             ValidationError: If the command goes through the outbox and its

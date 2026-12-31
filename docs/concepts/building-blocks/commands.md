@@ -145,10 +145,9 @@ sequenceDiagram
   Protean Server->>Event Store: Update processed position
 ```
 
-When `server.default_subscription_type` is `"stream"`, the outbox is on, and
-`domain.process()` also writes the command to the
-[outbox](../async-processing/outbox.md). The outbox processor publishes the command to
-the broker, and the server reads it there:
+With a `stream` subscription and the [outbox](../async-processing/outbox.md) on,
+`domain.process()` also writes the command to the outbox. The outbox processor publishes
+the command to the broker, and the server reads it there:
 
 ```mermaid
 sequenceDiagram
@@ -177,8 +176,12 @@ A rollback of the Unit of Work that submitted a command has one of these results
 
 ### An idempotency key marks a repeated submission. { data-toc-label="Idempotency Keys" }
 A network retry or a double click can submit one request twice. The caller gives both
-submissions the same idempotency key, and Protean runs the handler for the first one.
-This needs a [Redis connection](../../reference/configuration/index.md#idempotency).
+submissions the same idempotency key. When the first one succeeded or waits for the
+server, Protean answers the second one with the stored result and does not run the
+handler again. This needs a
+[Redis connection](../../reference/configuration/index.md#idempotency).
+Protean records the key after the handler of a synchronous command succeeds. When two
+synchronous submissions run at the same time, the handler can run for both.
 Protean stores the handler's result as JSON. When JSON cannot hold the result, Protean
 stores no record, and a repeat runs the handler again.
 Protean cannot create the key from the command's data, because only the caller knows

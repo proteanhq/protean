@@ -235,8 +235,10 @@ Wrap a field's name in `F` to compare with that field instead of a literal value
 --8<-- "guides/change-state/retrieve-aggregates/002/domain.py:field_reference"
 ```
 
-`F` works with `exact`, `gt`, `gte`, `lt` and `lte`. It takes a field name, and no
-arithmetic such as `F("a") + 1`. On Elasticsearch it raises `NotImplementedError`.
+Use `F` with `exact`, `gt`, `gte`, `lt` or `lte` on the memory adapter and SQL
+databases. `iexact`, `contains`, `startswith` and `endswith` on a text field also take
+it. `F` takes a field name, and no arithmetic such as `F("a") + 1`. On Elasticsearch it
+raises `NotImplementedError`.
 
 ## Combine conditions with `Q` {#complex-queries-with-q-objects}
 

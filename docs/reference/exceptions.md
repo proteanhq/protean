@@ -109,8 +109,10 @@ the command's deadline. It raises before it stores the command, and the handler 
 not run.
 
 The server raises nothing for a command that expires while it waits. It skips the
-command, does not retry it, and emits a `handler.skipped` trace. When a command waits
-for the commit of a Unit of Work and expires, the commit raises `TransactionError`.
+command, does not retry it, and emits a `handler.skipped` trace. With
+`command_processing` set to `"sync"`, an asynchronous command submitted inside a Unit of
+Work runs after the commit. When such a command has expired by then, the commit raises
+`TransactionError`.
 Protean adds one to the `protean.command.expired` metric when `domain.process()` or a
 commit refuses an expired command, and when the server skips one. The `command_type`
 label holds the command's type. A command that expires in a Unit of Work that rolls
