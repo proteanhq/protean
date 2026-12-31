@@ -2,18 +2,19 @@
 
 The field's ``type`` stays ``Dict`` or ``List`` on both sides, so the change
 shows up only in the IR's ``content_type``, and in ``content_types`` when the
-field holds a union. Old and new code stop accepting
-the same rows whichever way the value type moves, so every difference breaks.
+field holds a union. Every difference in either one breaks.
 """
 
 from __future__ import annotations
 
 import copy
+import datetime
 import decimal
 import json
+import uuid
 from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from pydantic import BaseModel, Field
@@ -98,10 +99,8 @@ def _build(published: bool = True, **fields: FieldFactory) -> dict[str, Any]:
 
 
 def _build_union(**fields: Any) -> dict[str, Any]:
-    """Build a domain whose ``Price`` and published ``Repriced`` inherit *fields* from a Pydantic model.
-
-    A union in a collection reaches an element's field only through such a base.
-    """
+    """Build a domain whose ``Price`` and published ``Repriced`` inherit *fields* from a Pydantic model."""
+    # Protean refuses a union item type in an annotation on the element itself.
     base = type(
         "PriceBase", (BaseModel,), {"__module__": "shop", **field_namespace(fields)}
     )
@@ -123,20 +122,20 @@ def _build_union(**fields: Any) -> dict[str, Any]:
         domain.close()
 
 
-def _tiers_entries(ir: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return the ``tiers`` entry of the aggregate, the event and the event's contract."""
+def _tiers_entries(ir: dict[str, Any], name: str = "tiers") -> list[dict[str, Any]]:
+    """Return the entry of field *name* on the aggregate, the event and the event's contract."""
     cluster = ir["clusters"][PRICE_FQN]
     return [
-        cluster["aggregate"]["fields"]["tiers"],
-        cluster["events"][EVENT_FQN]["fields"]["tiers"],
-        ir["contracts"]["events"][0]["fields"]["tiers"],
+        cluster["aggregate"]["fields"][name],
+        cluster["events"][EVENT_FQN]["fields"][name],
+        ir["contracts"]["events"][0]["fields"][name],
     ]
 
 
-def _without_content_types(ir: dict[str, Any]) -> dict[str, Any]:
-    """Return *ir* with no ``content_types`` on ``tiers``, as an older IR records it."""
+def _without_content_types(ir: dict[str, Any], name: str = "tiers") -> dict[str, Any]:
+    """Return a copy of *ir* with no ``content_types`` on field *name*."""
     ir = copy.deepcopy(ir)
-    for entry in _tiers_entries(ir):
+    for entry in _tiers_entries(ir, name):
         del entry["content_types"]
     return ir
 
@@ -529,9 +528,9 @@ class TestUnionValueTypes:
             ),
             (dict[str, int], dict[str, int | str], "Integer", "Integer | String"),
             (
-                dict[str, str | int | bool],
+                dict[str, str | uuid.UUID | int | float | datetime.date | bool],
                 dict[str, str],
-                "String | Boolean | Integer",
+                "String | Boolean | Date | Float | Integer | UUID",
                 "String",
             ),
             (list[int | str], list[int], "Integer | String", "Integer"),
@@ -582,6 +581,31 @@ class TestUnionValueTypes:
         assert _breaks(left, right, EVENT_FQN) == []
         assert _contract_breaks(left, right) == []
 
+    def test_none_in_a_literal_is_no_value_type(self):
+        listed = _build_union(tiers=list[Literal["a", None]])  # noqa: PYI061 - the form under test
+        joined = _build_union(tiers=list[Literal["a"] | None])
+        refused = _build_union(tiers=list[Literal["a"]])
+
+        for entry in _tiers_entries(listed):
+            assert entry["content_type"] == "String"
+            assert entry["content_nullable"] is True
+            assert "content_types" not in entry
+        assert _tiers_entries(listed) == _tiers_entries(joined)
+        assert _breaks(refused, listed) == []
+        assert _contract_breaks(refused, listed) == []
+        assert [b[0] for b in _breaks(listed, refused)] == ["field_made_non_nullable"]
+
+    def test_a_value_type_written_as_a_number_is_a_break(self):
+        left = _build_union(tiers=dict[str, int])
+        right = copy.deepcopy(left)
+        for entry in _tiers_entries(left):
+            entry["content_type"] = 5
+
+        assert _breaks(left, right) == [
+            ("field_type_changed", "tiers", _message("5", "Integer"))
+        ]
+        assert len(_contract_breaks(left, right)) == 1
+
     def test_a_rename_that_narrows_the_union_is_breaking(self):
         left = _build_union(tiers=dict[str, int | str])
         right = _build_union(
@@ -604,7 +628,7 @@ class TestUnionValueTypes:
 
 
 class TestUnionValueTypesAgainstAnOlderIR:
-    """An IR older than v0.5.0 names only the first type of a union."""
+    """An IR older than v0.5.0 has no ``content_types``."""
 
     @pytest.mark.parametrize("older_side", ["left", "right"])
     def test_an_unchanged_union_gives_no_entry(self, older_side):
@@ -616,6 +640,60 @@ class TestUnionValueTypesAgainstAnOlderIR:
         assert _breaks(left, right) == []
         assert _breaks(left, right, EVENT_FQN) == []
         assert _contract_breaks(left, right) == []
+
+    @pytest.mark.parametrize("older_side", ["left", "right"])
+    def test_a_renamed_unchanged_union_gives_no_break(self, older_side):
+        old_name = _build_union(tiers=dict[str, int | str])
+        new_name = _build_union(
+            tier_prices=(
+                dict[str, int | str],
+                Field(json_schema_extra={"_renamed_from": ["tiers"]}),
+            )
+        )
+        if older_side == "left":
+            left = {**_without_content_types(old_name), "ir_version": "0.3.0"}
+            right = new_name
+        else:
+            left = old_name
+            right = {
+                **_without_content_types(new_name, "tier_prices"),
+                "ir_version": "0.3.0",
+            }
+
+        changes = diff_ir(left, right)
+        report = classify_changes(changes, left, right)
+        renamed = [
+            c.element_fqn
+            for c in report.safe_changes
+            if c.change_type == "field_renamed"
+        ]
+        assert EVENT_FQN in renamed
+        assert _breaks(left, right, EVENT_FQN) == []
+        assert _contract_breaks(left, right) == []
+
+    @pytest.mark.parametrize(
+        ("older_side", "left_name", "right_name"),
+        [
+            ("left", "String", "Integer | String"),
+            ("right", "Integer | String", "String"),
+        ],
+    )
+    def test_the_message_names_the_types_each_ir_records(
+        self, older_side, left_name, right_name
+    ):
+        older = {**_build_union(tiers=dict[str, str]), "ir_version": "0.3.0"}
+        newer = _build_union(tiers=dict[str, int | str])
+        left, right = (older, newer) if older_side == "left" else (newer, older)
+
+        assert _breaks(left, right) == [
+            ("field_type_changed", "tiers", _message(left_name, right_name))
+        ]
+        assert [c["message"] for c in _contract_breaks(left, right)] == [
+            (
+                f"Field 'tiers' value type changed from '{left_name}' to "
+                f"'{right_name}' in published event '{EVENT_TYPE}'"
+            )
+        ]
 
     def test_the_same_missing_key_at_the_current_version_breaks(self):
         right = _build_union(tiers=dict[str, int | str])

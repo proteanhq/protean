@@ -99,8 +99,9 @@ class _VersionRules:
         """Return *left* in the form the right IR would record it in.
 
         Two IRs on the same side of ``STORED_FORM_VERSION`` compare as they
-        are. Otherwise a nullability key and ``content_types`` take the value
-        *right* has, so each compares equal. An older *left* gets its ``type`` as
+        are. Otherwise a nullability key takes the value *right* has, so it
+        compares equal, and so does ``content_types`` when both sides have the
+        same ``content_type``. An older *left* gets its ``type`` as
         stored, its own ``nullable`` when its entry shows whether it accepts
         ``None``. When the left domain's identity settings give UUID text, an
         older ``Auto`` identifier with no length, ``increment`` or default also
@@ -111,7 +112,10 @@ class _VersionRules:
         read = dict(left)
         _copy_key(right, read, "nullable")
         _copy_key(right, read, "content_nullable")
-        _copy_key(right, read, "content_types")
+        # Two different names break without the copy, and the message then shows
+        # the types each IR records.
+        if left.get("content_type") == right.get("content_type"):
+            _copy_key(right, read, "content_types")
         if self.left_records_stored_form:
             return read
         read["type"] = self._stored_form_type(left)
@@ -3297,9 +3301,12 @@ def _field_change_kind(left: dict[str, Any], right: dict[str, Any]) -> str | Non
     return "decimal_widened" if shape == "widened" else "decimal_breaking"
 
 
-def _value_types(field: dict[str, Any]) -> set[Any]:
-    """Return every type the field's items or values can hold, or ``{None}`` when it records none."""
-    return set(field.get("content_types") or [field.get("content_type")])
+def _value_types(field: dict[str, Any]) -> set[str]:
+    """Return the name of every type the field's items or values can hold.
+
+    A field that records none gives ``{"None"}``.
+    """
+    return {str(t) for t in field.get("content_types") or [field.get("content_type")]}
 
 
 _NULLABILITY_KEYS = ("nullable", "content_nullable")
@@ -3400,7 +3407,7 @@ def _content_type_delta(left: dict[str, Any], right: dict[str, Any]) -> str:
         first = field.get("content_type")
         if first is None:
             return "unset"
-        return " | ".join([first, *sorted(_value_types(field) - {first})])
+        return " | ".join([str(first), *sorted(_value_types(field) - {str(first)})])
 
     return f"from '{shown(left)}' to '{shown(right)}'"
 

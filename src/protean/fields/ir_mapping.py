@@ -68,7 +68,8 @@ def unwrap_type(python_type: type | None) -> type | None:
         return unwrap_type(args[0])
 
     if origin is typing.Literal:
-        return literal_type(typing.get_args(python_type))
+        values = tuple(v for v in typing.get_args(python_type) if v is not None)
+        return literal_type(values)
 
     return python_type
 
@@ -140,8 +141,8 @@ def content_type_name(python_type: Any) -> str:
 def content_type_names(python_type: Any) -> list[str]:
     """Return the sorted, distinct IR type names of the values an item or dict value can hold.
 
-    Each member of a union other than ``None`` gives a name, and so does each
-    type of value in a ``Literal`` or an Enum.
+    Each member of a union or a ``Literal`` other than ``None`` gives a name, and
+    so does each type of value in an Enum.
     """
     return sorted({content_type_name(member) for member in _member_types(python_type)})
 
@@ -157,7 +158,8 @@ def _member_types(python_type: Any) -> list[Any]:
         members = [arg for arg in args if arg is not type(None)]
         return [each for member in members for each in _member_types(member)]
     if origin is typing.Literal:
-        return [each for arg in args for each in _member_types(type(arg))]
+        values = [arg for arg in args if arg is not None]
+        return [each for value in values for each in _member_types(type(value))]
     if isinstance(python_type, type) and issubclass(python_type, Enum):
         value_types = {type(m.value) for m in python_type.__members__.values()}
         if len(value_types) > 1:

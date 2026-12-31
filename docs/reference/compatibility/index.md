@@ -342,12 +342,17 @@ applies these rules:
   `field_type_changed`. Examples are a `uuid.UUID` field that the older IR records as
   `String`, a `list[datetime.time]` field whose value type it records as `time`, and a
   field that holds a value object and that it records as `String`.
-- The older IR records one value type for a union in a collection. When it names the
-  first type, such as `Integer` for <code>dict[str, int &#124; str]</code>, the
-  check does not report a change to the other types. Protean 0.18 recorded `Union`,
-  so an unchanged field reports a breaking `field_type_changed` from
-  'Union | Integer | String' to 'Integer | String'. Regenerate the baseline to
-  clear the entry.
+- The older IR records no `content_types`. When both IRs have the same
+  `content_type`, the check reports no change to the other types of a union. So
+  `dict[str, int]` widened to <code>dict[str, int &#124; str]</code> gives no entry.
+- Protean 0.18 recorded a union in a `List` or `Dict` field as `Union`. So an
+  unchanged <code>dict[str, int &#124; str]</code> reports a breaking
+  `field_type_changed` from 'Union' to 'Integer | String'. On Python 3.13, 0.18
+  recorded only the form `Union[int, str]`, and the IR build failed for
+  <code>int &#124; str</code>. Regenerate the baseline to clear the entry.
+- Protean 0.18 recorded <code>set[int &#124; str]</code> as a `String` field. So the
+  unchanged field reports a breaking `field_type_changed`. Regenerate the baseline
+  to clear the entry.
 - An identifier of type `Auto` with no `max_length` compares as one with a
   `max_length` of 36 when the newer IR records 36. This rule needs an older IR
   whose domain has the `identity_strategy` `uuid` and the `identity_type`
@@ -415,10 +420,12 @@ applies these rules:
 
 When only the right IR is older than v0.5.0, the check compares no stored names,
 no table names, no `None` changes and no validators. For a union in a collection,
-it compares only `content_type`. It compares each type as recorded, so an unchanged
-field that the older IR records as `Auto`, `Text`, `Status` or `Identifier` reports a breaking `field_type_changed`. The Avro verdict
-still counts each field whose `null` branch, or that of its items or values, differs
-between the two generated schemas.
+it compares only `content_type`. An unchanged union that the older IR records as
+`Union` reports a breaking `field_type_changed` from 'Integer | String' to 'Union'.
+The check compares each type as recorded, so an unchanged field that the older IR
+records as `Auto`, `Text`, `Status` or `Identifier` reports a breaking
+`field_type_changed`. The Avro verdict still counts each field whose `null`
+branch, or that of its items or values, differs between the two generated schemas.
 Pass the older IR as the left one.
 
 ### Decimal precision and scale
@@ -461,13 +468,12 @@ two different verdicts: the report calls it breaking, and the Avro verdict is
 A `List`, `Set` or `Dict` field that keeps its collection type is compared on
 its value type, which the IR records as `content_type`. A collection of value
 objects is compared the same way. A field whose items or values hold more than
-one type is compared on every type, which the IR records as `content_types`. The
+one type is compared on every type that the IR records in `content_types`. The
 check reports a breaking change when `content_type` or the set of types differs.
 Typing an untyped field, or changing its value type, means rows stored before the
 change can fail to load. Removing the value type means a reader still on the old
 code can reject rows written after it. For a union, dropping a type means stored
-rows can fail to load, and adding one means the old code can reject new rows. In
-each case, old and new code no longer accept the same rows.
+rows can fail to load, and adding one means the old code can reject new rows.
 
 | From | To | Classification |
 |------|----|----------------|
@@ -486,8 +492,8 @@ changed from 'Any' to 'TierPrice'". For a union, it names the first type in the
 annotation and then the others in sorted order: "Field 'tiers' value type changed
 from 'Integer | String' to 'Integer'". When a field renamed with `renamed_from`
 also changes its value type, the check reports `field_type_changed`. On a
-[saved element](#stored-names), the report also holds the entry for the rename. On any other element, `field_type_changed`
-replaces `field_renamed`.
+[saved element](#stored-names), the report also holds the entry for the rename. On
+any other element, `field_type_changed` replaces `field_renamed`.
 
 The check compares only the names of the value types. A change that keeps the same
 names and the same first type is not reported. These changes give no entry:
@@ -496,6 +502,9 @@ names and the same first type is not reported. These changes give no entry:
   from a different module.
 - A change from one `Enum` to another whose values have the same type, such as
   `list[Size]` to `list[Color]`. The IR records the value type, such as `String`.
+- A change inside a nested collection, such as
+  <code>dict[str, list[int &#124; str]]</code> to `dict[str, list[int]]`. The IR
+  records the value type of both as `list`.
 
 ### Published event contracts
 
