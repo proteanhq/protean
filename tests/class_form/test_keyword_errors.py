@@ -111,7 +111,9 @@ def test_another_pydantic_setting_raises_without_the_value_object_line():
 
 
 def test_an_inner_meta_on_a_class_statement_raises():
-    with pytest.raises(ConfigurationError, match="class keywords"):
+    with pytest.raises(
+        ConfigurationError, match="as class keywords on the class statement"
+    ):
 
         class Address(ValueObject):
             city: str | None = None

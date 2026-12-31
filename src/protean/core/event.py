@@ -231,7 +231,7 @@ def _raised_domain_fields(existing_domain: DomainMeta | None) -> dict[str, Any]:
 
 
 def domain_event_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build an event class from ``element_cls`` and the decorator options."""
+    """Build an event class from ``element_cls`` and its options."""
     base_cls = Event
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)

@@ -4056,7 +4056,7 @@ class IRBuilder:
         for proj_entry in ir["projections"].values():
             proj = proj_entry["projection"]
             # A projection that a subscriber or event handler populates opts out
-            # with ``@domain.projection(externally_populated=True)``. This is the
+            # with ``externally_populated=True``. This is the
             # anti-corruption-layer or cross-domain pattern.
             if proj.get("options", {}).get("externally_populated"):
                 continue

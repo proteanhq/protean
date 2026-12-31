@@ -766,7 +766,7 @@ def _require_version_string(key: str, value: object, subject: str) -> str:
 
 
 def _normalize_deprecated(value: str | dict[str, Any] | None) -> dict[str, str] | None:
-    """Normalize the ``deprecated`` value of an element decorator or a field.
+    """Normalize the ``deprecated`` value of an element or a field.
 
     ``None`` stays ``None``. A version string such as ``"0.15"`` becomes
     ``{"since": "0.15"}``. A dict with ``since``, and optionally ``removal``,
@@ -885,8 +885,8 @@ def _finalize_element_meta(
     if resolve_version is not None:
         resolve_version()
 
-    # A class that was abstract can be registered as concrete, as through
-    # domain.register(). During class creation, __pydantic_init_subclass__
+    # A framework registration can make an abstract class concrete through its
+    # options. During class creation, __pydantic_init_subclass__
     # skipped __track_id_field(), because the inherited meta_.abstract was still
     # True then.
     if not element_with_meta.meta_.abstract and not hasattr(

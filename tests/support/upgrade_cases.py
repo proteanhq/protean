@@ -60,7 +60,7 @@ class Result:
             for text in self.before[module].splitlines()
             if text.strip().startswith(line)
         ]
-        kept = [original[0], original[0].replace("ValueObject", "ValueObjectField")]
+        kept = [original[0], original[0].replace("ValueObject", "EmbeddedValueObject")]
         assert any(self.has(text, module) for text in kept), self.after[module]
         reason = found["OLD_FIELD_FUNCTION"]
         assert reason.startswith("Left unchanged: ")

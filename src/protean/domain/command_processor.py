@@ -480,7 +480,7 @@ class CommandProcessor:
         command too.
 
         Args:
-            command: Instance of a ``@domain.command``-decorated class.
+            command: An instance of a ``Command`` subclass.
             asynchronous: Whether to handle the command later. Defaults to the
                 ``command_processing`` config.
             idempotency_key: Key for deduplicating submissions. When the

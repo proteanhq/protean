@@ -97,7 +97,7 @@ class Subscriber(Element, OptionsMixin):
 def subscriber_factory[T: OptionsMixin](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build a subscriber class from ``element_cls`` and the decorator options."""
+    """Build a subscriber class from ``element_cls`` and its options."""
     element_cls = _derive_element_class(element_cls, Subscriber, **opts)
 
     if not element_cls.meta_.stream:

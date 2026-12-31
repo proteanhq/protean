@@ -42,8 +42,7 @@ class ApplicationService(Element, OptionsMixin):
 
     Example::
 
-        @domain.application_service(part_of=Order)
-        class OrderService(ApplicationService):
+        class OrderService(ApplicationService, part_of=Order):
 
             @use_case
             def place_order(self, order_data: dict) -> Order:
@@ -90,7 +89,7 @@ class ApplicationService(Element, OptionsMixin):
 def application_service_factory[T: ApplicationService](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build an application service class from ``element_cls`` and the decorator options."""
+    """Build an application service class from ``element_cls`` and its options."""
     element_cls = _derive_element_class(element_cls, ApplicationService, **opts)
 
     if not element_cls.meta_.part_of:

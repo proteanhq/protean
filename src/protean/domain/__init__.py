@@ -1981,7 +1981,7 @@ class Domain:
         command too.
 
         Args:
-            command: Instance of a ``@domain.command``-decorated class.
+            command: An instance of a ``Command`` subclass.
             asynchronous: Whether to handle the command later. Defaults to the
                 ``command_processing`` config.
             idempotency_key: Key for deduplicating submissions. When the
@@ -2123,8 +2123,8 @@ class Domain:
     def view_for(
         self, projection_cls: type[_ProjectionT]
     ) -> ReadView[_ProjectionT]: ...  # pragma: no cover
-    # A checker without the Protean plugin sees a decorated projection as a
-    # plain class, which the bound above rejects.
+    # Code that holds a projection as a bare ``type``, such as a class found by
+    # name, fails the bound above.
     @overload
     def view_for(self, projection_cls: type) -> ReadView[Any]: ...  # pragma: no cover
     def view_for(self, projection_cls: type) -> ReadView[Any]:
@@ -2178,11 +2178,8 @@ class Domain:
         """Dispatch a query to its registered query handler and return the result.
 
         A query that declares its result type as ``Query[Result]`` resolves
-        to ``Result`` at the call site. Anything else resolves to ``Any``. That
-        covers a bare ``Query`` subclass, which means ``Query[Any]``. It
-        also covers a decorator-only query such as
-        ``@domain.query(...) class GetOrders:``. The decorator returns the class
-        unchanged, so a type checker sees a plain class. All of them dispatch
+        to ``Result`` at the call site. Anything else resolves to ``Any``, such
+        as a bare ``Query`` subclass, which means ``Query[Any]``. Both dispatch
         the same way at run time. A missing or unregistered handler raises
         ``IncorrectUsageError`` at run time. The static return type does not
         show that error.

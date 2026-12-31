@@ -736,7 +736,7 @@ class ValueObject(
 
 
 def value_object_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build a value object class from ``element_cls`` and the decorator options.
+    """Build a value object class from ``element_cls`` and its options.
 
     The returned class records its ``@invariant`` methods.
     """

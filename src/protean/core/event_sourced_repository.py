@@ -303,7 +303,7 @@ class EventSourcedRepository(Element, OptionsMixin):
 def event_sourced_repository_factory[T](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build an event-sourced repository class from ``element_cls`` and the decorator options."""
+    """Build an event-sourced repository class from ``element_cls`` and its options."""
     element_cls = _derive_element_class(element_cls, EventSourcedRepository, **opts)
 
     # The element metaclass injects ``meta_``, which the unbound TypeVar does

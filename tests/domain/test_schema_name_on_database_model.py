@@ -13,7 +13,7 @@ def _assert_moved(
 ) -> None:
     message = str(exc.value)
     assert "schema_name" in message
-    assert f"@domain.database_model(part_of={element_name})" in message
+    assert f"class <Model>(DatabaseModel, part_of={element_name})" in message
 
 
 class TestSchemaNameRefusedAsAClassKeyword:

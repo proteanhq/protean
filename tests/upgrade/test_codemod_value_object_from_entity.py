@@ -1052,7 +1052,7 @@ class TestNames:
 
         assert result.has("class OrderItemValueObject(ValueObject, domain=d):")
         assert result.has("cost: Cost | None = None")
-        assert result.has("kept = List(ValueObjectField(Cost, required=True))")
+        assert result.has("kept = List(EmbeddedValueObject(Cost, required=True))")
 
 
 class TestMovedNames:

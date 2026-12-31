@@ -44,7 +44,7 @@ FIELD_MODULES = (
     "protean.fields.basic",
     "protean.fields.embedded",
 )
-FIELD_ALIAS = "ValueObjectField"
+FIELD_ALIAS = "EmbeddedValueObject"
 
 LINE_LIMIT = 88
 

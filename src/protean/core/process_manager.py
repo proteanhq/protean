@@ -185,8 +185,10 @@ class ProcessManager(
 
     Example::
 
-        @domain.process_manager(stream_categories=["ecommerce::order", "ecommerce::payment"])
-        class OrderFulfillmentPM:
+        class OrderFulfillmentPM(
+            ProcessManager,
+            stream_categories=["ecommerce::order", "ecommerce::payment"],
+        ):
             order_id: OrderId | None = None
             status: str = "new"
 
@@ -793,7 +795,7 @@ def _state_value(field: Any, value: Any) -> Any:
 def process_manager_factory[T: OptionsMixin](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build a process manager class from ``element_cls`` and the decorator options."""
+    """Build a process manager class from ``element_cls`` and its options."""
     element_cls = _derive_element_class(element_cls, ProcessManager, **opts)
     cast("type[ProcessManager]", element_cls)._stream_categories_from_aggregates = (
         "stream_categories" not in opts

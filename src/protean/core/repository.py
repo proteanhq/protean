@@ -169,8 +169,7 @@ class Repository(Element, OptionsMixin):
 
         Custom repository methods use it in place of ``self._dao.query``::
 
-            @domain.repository(part_of=Person)
-            class PersonRepository:
+            class PersonRepository(Repository, part_of=Person):
                 def adults(self):
                     return self.query.filter(age__gte=18).all().items
         """
@@ -185,8 +184,7 @@ class Repository(Element, OptionsMixin):
 
         Example::
 
-            @domain.repository(part_of=Person)
-            class PersonRepository:
+            class PersonRepository(Repository, part_of=Person):
                 def find_by_email(self, email: str) -> Person:
                     return self.find_by(email=email)
         """
@@ -1068,7 +1066,7 @@ def _clear_caches(provider_name: str, cache_clears: list[tuple[Any, str]]) -> No
 
 
 def repository_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build a repository class from ``element_cls`` and the decorator options."""
+    """Build a repository class from ``element_cls`` and its options."""
     # ``_derive_element_class`` refuses unknown options, so the internal flag
     # is popped first.
     auto_constructed = opts.pop("_auto_constructed", False)
@@ -1132,9 +1130,8 @@ def check_state_based_part_of(repository_cls: Any, location: str) -> None:
     raise IncorrectUsageError(
         f"Repository `{repository_name}` cannot be associated with "
         f"`{aggregate_name}`, which is an event-sourced aggregate. "
-        f"To add custom methods, subclass `EventSourcedRepository` and "
-        f"register the subclass with "
-        f"`domain.register(<Repository>, part_of={aggregate_name})`.",
+        f"To add custom methods, declare "
+        f"`class <Name>(EventSourcedRepository, part_of={aggregate_name})`.",
         code=DiagnosticCode.USAGE_REPOSITORY_ON_EVENT_SOURCED_AGGREGATE,
         location=location,
     )

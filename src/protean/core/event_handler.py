@@ -50,24 +50,24 @@ class EventHandler(Element, HandlerMixin, OptionsMixin):
 
     Example::
 
-        @domain.event_handler(
+        class OrderEventHandler(
+            EventHandler,
             part_of=Order,
             subscription_profile=SubscriptionProfile.PRODUCTION,
             subscription_config={"messages_per_tick": 50},
-        )
-        class OrderEventHandler(EventHandler):
+        ):
             @handle(OrderPlaced)
             def handle_order_placed(self, event):
                 pass
 
     A handler that reads every stream from the event store::
 
-        @domain.event_handler(
+        class ProjectionBuilder(
+            EventHandler,
             stream_category="$all",
             subscription_type=SubscriptionType.EVENT_STORE,
             subscription_profile=SubscriptionProfile.PROJECTION,
-        )
-        class ProjectionBuilder(EventHandler):
+        ):
             @handle(OrderPlaced)
             def handle_order_placed(self, event):
                 pass
@@ -153,7 +153,7 @@ def _in_domain(category: str | None, domain: Any) -> str | None:
 def event_handler_factory[T: OptionsMixin](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build an event handler class from ``element_cls`` and the decorator options.
+    """Build an event handler class from ``element_cls`` and its options.
 
     A ``stream_category`` or ``source_stream`` without ``::`` gets the domain's
     prefix.

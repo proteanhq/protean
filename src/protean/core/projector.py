@@ -46,8 +46,9 @@ class Projector(Element, HandlerMixin, OptionsMixin):
 
     Example::
 
-        @domain.projector(projector_for=OrderSummary, aggregates=[Order])
-        class OrderSummaryProjector(Projector):
+        class OrderSummaryProjector(
+            Projector, projector_for=OrderSummary, aggregates=[Order]
+        ):
 
             @on(OrderPlaced)
             def on_order_placed(self, event):
@@ -129,7 +130,7 @@ class Projector(Element, HandlerMixin, OptionsMixin):
 def projector_factory[T: OptionsMixin](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build a projector class from ``element_cls`` and the decorator options.
+    """Build a projector class from ``element_cls`` and its options.
 
     A stream category without ``::`` gets the domain's prefix.
     """

@@ -64,8 +64,7 @@ class DatabaseModel(Element, OptionsMixin):
 
     A database model maps an aggregate, entity or projection to the schema of
     one kind of database. Protean generates a default database model for every
-    aggregate. Declare one with ``@domain.database_model`` only to change the
-    mapping, for example the table name or adapter-specific field types.
+    aggregate. Subclass ``DatabaseModel`` only to change the mapping, for example the table name or adapter-specific field types.
 
     A subclass must implement ``from_entity()``. The default ``to_entity()``
     reads each attribute under its stored name, as ``stored_names()`` gives it.
@@ -1043,7 +1042,7 @@ def _check_rename_conflicts(
 def database_model_factory[T](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build a database model class from ``element_cls`` and the decorator options."""
+    """Build a database model class from ``element_cls`` and its options."""
     element_cls = _derive_element_class(element_cls, DatabaseModel, **opts)
 
     # The derived class is always a ``DatabaseModel`` subclass at runtime.

@@ -714,7 +714,7 @@ class _Rewriter:
         """Free the name ``ValueObject`` for the base once the module needs it.
 
         The uses of the field that the field pass leaves take the name
-        ``ValueObjectField``, and so does the import that ``__all__`` lists. With
+        ``EmbeddedValueObject``, and so does the import that ``__all__`` lists. With
         neither, the import of the field goes.
         """
         if not self.alias_field:

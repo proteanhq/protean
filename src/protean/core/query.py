@@ -299,7 +299,7 @@ class Query(
 
 
 def query_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build a query class from ``element_cls`` and the decorator options."""
+    """Build a query class from ``element_cls`` and its options."""
     base_cls = Query
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)

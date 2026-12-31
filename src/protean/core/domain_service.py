@@ -46,8 +46,7 @@ class DomainService(Element, OptionsMixin):
 
     Example::
 
-        @domain.domain_service(part_of=[Order, Inventory])
-        class PlaceOrderService(DomainService):
+        class PlaceOrderService(DomainService, part_of=[Order, Inventory]):
 
             @invariant.post
             def order_should_have_items(self):
@@ -195,7 +194,7 @@ def wrap_methods_with_invariant_calls[T](cls: type[T]) -> type[T]:
 def domain_service_factory[T](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build a domain service class from ``element_cls`` and the decorator options.
+    """Build a domain service class from ``element_cls`` and its options.
 
     The returned class records its ``@invariant`` methods and runs them around
     each public method and ``__call__``.

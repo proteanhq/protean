@@ -34,8 +34,9 @@ class Upcaster(Element, OptionsMixin):
 
     Example::
 
-        @domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-        class UpcastOrderPlacedV1ToV2(Upcaster):
+        class UpcastOrderPlacedV1ToV2(
+            Upcaster, event_type=OrderPlaced, from_version=1, to_version=2
+        ):
             def upcast(self, data: dict) -> dict:
                 data["currency"] = "USD"
                 return data
@@ -83,7 +84,7 @@ class Upcaster(Element, OptionsMixin):
 def upcaster_factory[T: OptionsMixin](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build an upcaster class from ``element_cls`` and the decorator options."""
+    """Build an upcaster class from ``element_cls`` and its options."""
     element_cls = _derive_element_class(element_cls, Upcaster, **opts)
 
     if not element_cls.meta_.event_type:

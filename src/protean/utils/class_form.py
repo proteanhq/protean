@@ -4,7 +4,7 @@
 aggregate. :class:`~protean.utils.container.OptionsMixin` calls
 :func:`prepare_element_class` when Python creates the class. The function checks
 the keywords, builds ``meta_`` and resolves the domain. The class then registers
-in that domain through the same factory as the decorator form.
+in that domain through the factory of its kind.
 """
 
 import copy
@@ -51,12 +51,12 @@ COPIED_FROM = "__protean_copied_from__"
 # column each. The registered class is a subclass, so a subclass inherits it.
 STORED_WHOLE = "__protean_stored_whole__"
 
-# The class keywords of a class statement, in the names the decorator takes,
-# without ``domain``. ``domain.register(cls)`` passes them to the factory.
+# The class keywords of a class statement without ``domain``, under the names the
+# user wrote. ``domain.register(cls)`` passes them to the factory.
 CLASS_KEYWORDS = "__protean_class_keywords__"
 
 # The domain a class statement gave the class through ``domain=``, a base class
-# or its ``part_of`` class. A decorator or ``domain.register()`` never sets it.
+# or its ``part_of`` class. ``domain.register()`` never sets it.
 CLASS_DOMAIN = "__protean_class_domain__"
 
 # Set while a class waits to register at the end of its creation.
@@ -239,7 +239,7 @@ def _check_domain(cls: type, domain: object) -> "Domain":
 _LINK_KEYWORDS = ("part_of", "projector_for", "event_type")
 
 # Options a kind derives itself, keyed by element type name. A class statement
-# refuses them. The decorator still takes them and overwrites the value.
+# refuses them.
 _DERIVED_OPTIONS: dict[str, frozenset[str]] = {
     "COMMAND_HANDLER": frozenset({"stream_category"}),
 }
@@ -348,8 +348,7 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
     if "Meta" in own:
         raise ConfigurationError(
             f"`{cls.__name__}` declares an inner `class Meta:`. Protean takes "
-            f"options as class keywords on the class statement, or as decorator "
-            f"arguments."
+            f"options as class keywords on the class statement."
         )
 
     for recorded in cls.__mro__:

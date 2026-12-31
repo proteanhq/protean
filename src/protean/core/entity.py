@@ -2848,7 +2848,7 @@ def _clear_declared_link(entity: Entity, name: str) -> None:
 
 
 def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build an entity class from ``element_cls`` and the decorator options.
+    """Build an entity class from ``element_cls`` and its options.
 
     Domain registration calls it. A negative ``limit`` becomes ``None``. A
     concrete entity gets a ``Reference`` to its ``part_of`` element unless it

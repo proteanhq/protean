@@ -111,7 +111,7 @@ class Projection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
-    | ``abstract`` | ``bool`` | ``False`` | The class is a base for other projections. It cannot be instantiated. Set as a class keyword, or with ``@domain.projection(abstract=True)`` on a plain class, it gets no added ``id``. |
+    | ``abstract`` | ``bool`` | ``False`` | The class is a base for other projections. It cannot be instantiated, and it gets no added ``id``. |
     | ``cache`` | ``str`` | ``None`` | The cache that stores the projection, by its name in the cache config. When set, it replaces ``database``. |
     | ``externally_populated`` | ``bool`` | ``False`` | A subscriber or event handler fills the projection, instead of a ``@projector`` in this domain. Turns off the ``PROJECTION_WITHOUT_PROJECTOR`` check. |
     | ``indexes`` | ``tuple`` | ``()`` | ``Index`` declarations for the persistence layer. A raw SQL index from ``Index.from_sql`` raises ``IncorrectUsageError``, because it belongs in a database model's ``indexes``. |
@@ -132,7 +132,6 @@ class Projection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     Example::
 
-        @domain.projection
         class OrderSummary(Projection):
             order_id: OrderId = field(identifier=True, max_length=36)
             customer_name: str = field(max_length=100)
@@ -596,7 +595,7 @@ def _track_projection_id_field(cls: type) -> None:
 
 
 def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build a projection class from ``element_cls`` and the decorator options.
+    """Build a projection class from ``element_cls`` and its options.
 
     A negative ``limit`` becomes ``None``. A ``cache`` option clears ``database``.
 

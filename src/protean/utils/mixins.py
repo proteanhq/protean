@@ -46,7 +46,7 @@ _VERSION_RETRY_DEFAULTS = {
 # Examples are a dropped connection, a timeout and a failed send to an external
 # service. Version retry above re-runs a handler after a version conflict. Transient
 # retry is off by default. ``server.transient_retry`` turns it on for the domain.
-# ``@domain.command_handler(retries=...)`` turns it on for one handler.
+# The class keyword ``retries`` turns it on for one command handler.
 #
 # Each default exception must be transient, so that a retry can succeed.
 # ``ConnectionError`` and ``TimeoutError`` are builtin I/O failures. Application code

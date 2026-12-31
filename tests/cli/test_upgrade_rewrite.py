@@ -408,8 +408,8 @@ class TestImports:
         _upgrade(tree)
 
         text = path.read_text()
-        assert f"from {module} import ValueObject as ValueObjectField\n" in text
-        assert "kept = ValueObjectField(Missing)" in text
+        assert f"from {module} import ValueObject as EmbeddedValueObject\n" in text
+        assert "kept = EmbeddedValueObject(Missing)" in text
         assert "class Money(ValueObject):" in text or (
             "class Address(ValueObject):" in text
         )

@@ -1142,7 +1142,7 @@ def _fact_event_association(
 
 
 def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build an aggregate class from ``element_cls`` and the decorator options.
+    """Build an aggregate class from ``element_cls`` and its options.
 
     Domain registration calls it. The returned class records its
     ``@invariant`` and ``@apply`` methods, and its stream category gets the
@@ -1233,9 +1233,7 @@ def _normalize_aggregate_opts(opts: dict[str, Any]) -> None:
 
     # The internal storage key is ``is_event_sourced``, so
     # ``_check_element_options`` would accept it as a known option. The check
-    # runs here, before ``event_sourced`` moves into that key. The
-    # ``@domain.aggregate`` decorator and ``domain.register`` both route
-    # through this factory.
+    # runs here, before ``event_sourced`` moves into that key.
     if "is_event_sourced" in opts:
         raise ConfigurationError(
             "Renamed option(s): `is_event_sourced` is now `event_sourced`"

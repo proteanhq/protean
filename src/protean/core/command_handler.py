@@ -54,12 +54,12 @@ class CommandHandler(Element, HandlerMixin, OptionsMixin):
 
     Example::
 
-        @domain.command_handler(
+        class OrderCommandHandler(
+            CommandHandler,
             part_of=Order,
             subscription_profile=SubscriptionProfile.PRODUCTION,
             subscription_config={"messages_per_tick": 50},
-        )
-        class OrderCommandHandler(CommandHandler):
+        ):
             @handle(PlaceOrder)
             def handle_place_order(self, command):
                 pass
@@ -125,7 +125,7 @@ def derive_command_stream_category(aggregate_cls: Any) -> str:
 def command_handler_factory[T: OptionsMixin](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build a command handler class from ``element_cls`` and the decorator options."""
+    """Build a command handler class from ``element_cls`` and its options."""
     element_cls = _derive_element_class(element_cls, CommandHandler, **opts)
 
     if not (element_cls.meta_.part_of):

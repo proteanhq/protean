@@ -87,15 +87,17 @@ class Index:
 
     Example:
         ```python
-        from protean import Index, Q
+        from protean import Aggregate, Index, Q
 
-        @domain.aggregate(indexes=[
-            Index("status", "priority", desc=("priority",)),
-            Index("message_id", unique=True),
-            Index("status", where=Q(status__in=["pending", "failed"]),
-                  name="ix_outbox_active"),
-        ])
-        class Outbox:
+        class Outbox(
+            Aggregate,
+            indexes=[
+                Index("status", "priority", desc=("priority",)),
+                Index("message_id", unique=True),
+                Index("status", where=Q(status__in=["pending", "failed"]),
+                      name="ix_outbox_active"),
+            ],
+        ):
             ...
         ```
     """
@@ -144,13 +146,16 @@ class Index:
 
         Example:
             ```python
-            @domain.database_model(part_of=Order, indexes=[
-                Index.from_sql(
-                    "postgresql",
-                    'CREATE INDEX ix_tags_gin ON "order" USING gin (tags)',
-                ),
-            ])
-            class OrderModel:
+            class OrderModel(
+                DatabaseModel,
+                part_of=Order,
+                indexes=[
+                    Index.from_sql(
+                        "postgresql",
+                        'CREATE INDEX ix_tags_gin ON "order" USING gin (tags)',
+                    ),
+                ],
+            ):
                 ...
             ```
         """
@@ -207,7 +212,7 @@ def reject_raw_indexes(element_cls: type) -> None:
         raise IncorrectUsageError(
             f"`indexes` on '{name}' holds the raw SQL index "
             f"'{raw.name or raw.ddl}'. Declare raw SQL indexes in `indexes` on "
-            f"`@domain.database_model(part_of={name})`."
+            f"`class <Model>(DatabaseModel, part_of={name})`."
         )
 
 

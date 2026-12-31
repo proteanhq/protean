@@ -544,8 +544,7 @@ class BaseMessageType(
         """Apply the ``version=`` option to ``__version__``.
 
         ``__init_subclass__`` calls this method for a class statement that is not
-        abstract. Registration calls it again, after the decorator or ``register``
-        options fill ``meta_``.
+        abstract. Registration calls it again, after its options fill ``meta_``.
 
         Raises:
             IncorrectUsageError: When the class declares its version both ways, or
@@ -1674,8 +1673,7 @@ class Message(Element, BaseModel, OptionsMixin):
 
         Example, consuming an external CloudEvent in a subscriber::
 
-            @domain.subscriber(stream="orders")
-            class OrderEventsSubscriber:
+            class OrderEventsSubscriber(Subscriber, stream="orders"):
                 def __call__(self, payload: dict) -> None:
                     message = Message.from_cloudevent(payload)
                     # Access data

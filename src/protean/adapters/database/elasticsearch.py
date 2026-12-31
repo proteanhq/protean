@@ -720,8 +720,7 @@ class _ElasticsearchModelMeta(IndexMeta):
         if "Meta" in attrs:
             raise ConfigurationError(
                 f"`{name}` declares an inner `class Meta:`. Protean takes options "
-                f"as class keywords on the class statement, or as decorator "
-                f"arguments."
+                f"as class keywords on the class statement."
             )
         if kwargs:
             attrs[PASSED_KEYWORDS] = kwargs

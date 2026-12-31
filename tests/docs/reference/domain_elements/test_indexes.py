@@ -121,4 +121,4 @@ def test_from_sql_on_the_aggregate_is_rejected():
         example.domain.register(Audit)
         example.domain.init()
 
-    assert "@domain.database_model(part_of=Audit)" in str(exc.value)
+    assert "class <Model>(DatabaseModel, part_of=Audit)" in str(exc.value)

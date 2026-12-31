@@ -13,7 +13,9 @@ from protean.adapters.database.elasticsearch import (
 
 
 def test_an_inner_meta_on_an_elasticsearch_model_raises():
-    with pytest.raises(ConfigurationError, match="class keywords"):
+    with pytest.raises(
+        ConfigurationError, match="as class keywords on the class statement"
+    ):
 
         class OrderModel(ElasticsearchModel):
             class Meta:

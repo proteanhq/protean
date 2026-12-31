@@ -200,7 +200,7 @@ class TestValueObjects:
         assert result.has(new), result.after["shop.py"]
         assert set(result.at(old)) == {"OLD_FIELD_FUNCTION"}
         assert "class Address(ValueObject):" in result.after["shop.py"]
-        assert "ValueObjectField" not in result.after["shop.py"]
+        assert "EmbeddedValueObject" not in result.after["shop.py"]
         _imports(tmp_path, result.after["shop.py"])
 
     @pytest.mark.parametrize(
@@ -266,9 +266,9 @@ class TestValueObjects:
         )
 
         text = result.after["shop.py"]
-        assert result.has("kept = ValueObjectField(Missing)")
+        assert result.has("kept = EmbeddedValueObject(Missing)")
         assert result.has("home: Address | None = None")
-        assert "ValueObject as ValueObjectField" in text
+        assert "ValueObject as EmbeddedValueObject" in text
 
     def test_an_import_with_no_use_goes_when_the_base_takes_its_name(self, tmp_path):
         result = _shop(tmp_path, "value_object_unused.py", use="")
@@ -284,8 +284,10 @@ class TestValueObjects:
         reason = result.left("KIND = ValueObject")
         assert "still reads the removed `ValueObject` field" in reason
         assert result.exit_code == 1
-        assert result.has("KIND = ValueObjectField")
-        assert result.has("from protean.fields import ValueObject as ValueObjectField")
+        assert result.has("KIND = EmbeddedValueObject")
+        assert result.has(
+            "from protean.fields import ValueObject as EmbeddedValueObject"
+        )
 
     @pytest.mark.parametrize(
         ("imported", "use"),

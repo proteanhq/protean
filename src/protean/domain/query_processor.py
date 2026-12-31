@@ -35,7 +35,7 @@ class QueryProcessor:
         Dispatch starts no ``UnitOfWork``.
 
         Args:
-            query: An instance of a ``@domain.query`` class.
+            query: An instance of a ``Query`` subclass.
 
         Raises:
             IncorrectUsageError: *query* is not a query, is not registered, or

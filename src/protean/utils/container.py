@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 # The ``_moved_options`` entry of the aggregate, entity and projection. The
 # check formats ``{name}`` with the element's class name.
 SCHEMA_NAME_MOVED: Mapping[str, str] = {
-    "schema_name": "`@domain.database_model(part_of={name})`"
+    "schema_name": "`class <Model>(DatabaseModel, part_of={name})`"
 }
 
 
@@ -125,7 +125,7 @@ class OptionsMixin:
     # Users may not set these internal options. Each one has a default in
     # ``_default_options``, so ``meta_`` always holds it. Element roots override this
     # with their own internal options. :func:`protean.utils._derive_element_class`
-    # rejects any such key passed through the decorator or ``domain.register``.
+    # rejects any such key.
     _internal_options: ClassVar[frozenset[str]] = frozenset()
 
     # Old option names mapped to the names that replaced them. Element roots override

@@ -58,7 +58,7 @@ def owns(domain: "Domain", provider_name: str, element_cls: type[Any]) -> bool:
     - **Event-sourced aggregates**: They persist to the event store.
     - **Entities of event-sourced aggregates** (at any nesting depth): They
       follow their root aggregate into the event store.
-    - **Cache-backed elements**, such as ``@domain.projection(cache=...)``:
+    - **Cache-backed elements**, such as ``class Name(Projection, cache=...)``:
       They persist to a cache adapter and carry ``meta_.database is None``.
     - **Elements owned by a different database**: In a domain with several
       databases, each database materializes only the elements configured to it.
@@ -440,9 +440,8 @@ class Databases(collections.abc.MutableMapping[str, Database]):
         self, part_of: type["OptionsMixin"], repository_cls: type[Repository]
     ) -> None:
         # An explicit ``database_type`` locks the repository to that database
-        # type. A repository registered with
-        # ``@domain.repository(part_of=Post, database_type="postgresql")``
-        # serves only a PostgreSQL provider. Without an explicit type, the
+        # type. A repository declared with the class keyword
+        # ``database_type="postgresql"`` serves only a PostgreSQL provider. Without an explicit type, the
         # repository is filed under "ALL" and serves every database.
         database = repository_cls.meta_.database_type
 

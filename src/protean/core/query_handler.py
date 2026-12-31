@@ -28,8 +28,7 @@ class QueryHandler(Element, HandlerMixin, OptionsMixin):
 
     Example::
 
-        @domain.query_handler(part_of=OrderSummary)
-        class OrderSummaryQueryHandler(QueryHandler):
+        class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
             @read(GetOrdersByCustomer)
             def get_by_customer(self, query):
                 view = current_domain.view_for(OrderSummary)
@@ -71,7 +70,7 @@ class QueryHandler(Element, HandlerMixin, OptionsMixin):
 def query_handler_factory[T: QueryHandler](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build a query handler class from ``element_cls`` and the decorator options."""
+    """Build a query handler class from ``element_cls`` and its options."""
     element_cls = _derive_element_class(element_cls, QueryHandler, **opts)
 
     if not element_cls.meta_.part_of:

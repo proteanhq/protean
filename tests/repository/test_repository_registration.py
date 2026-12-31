@@ -235,8 +235,7 @@ class TestRepositoryOnEventSourcedAggregate:
         assert exc.value.args[0] == (
             "Repository `AccountRepository` cannot be associated with `Account`, "
             "which is an event-sourced aggregate. To add custom methods, "
-            "subclass `EventSourcedRepository` and register the subclass "
-            "with `domain.register(<Repository>, part_of=Account)`."
+            "declare `class <Name>(EventSourcedRepository, part_of=Account)`."
         )
 
     def test_a_string_part_of_naming_an_event_sourced_aggregate_raises_at_init(
@@ -254,8 +253,10 @@ class TestRepositoryOnEventSourcedAggregate:
             "`AccountRepository` cannot be associated with `Account`"
             in (exc.value.args[0])
         )
-        assert "`EventSourcedRepository`" in exc.value.args[0]
-        assert "`domain.register(<Repository>, part_of=Account)`" in exc.value.args[0]
+        assert (
+            "`class <Name>(EventSourcedRepository, part_of=Account)`"
+            in exc.value.args[0]
+        )
 
     def test_an_auto_constructed_repository_is_not_refused(self, test_domain):
         test_domain.register(Account)

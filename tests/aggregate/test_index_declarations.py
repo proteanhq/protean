@@ -314,8 +314,9 @@ class TestRawIndexOnDomainElementRefused:
     def _assert_names_the_database_model(self, exc, element_name):
         message = str(exc.value)
         assert f"`indexes` on '{element_name}'" in message
-        assert f"`indexes` on `@domain.database_model(part_of={element_name})`" in (
-            message
+        assert (
+            f"`indexes` on `class <Model>(DatabaseModel, part_of={element_name})`"
+            in (message)
         )
 
     def test_aggregate(self, test_domain):

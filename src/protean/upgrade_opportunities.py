@@ -152,7 +152,7 @@ def _detect_raw_sql(
                 f"The query API shipped in {_QUERY_API_RELEASE} covers most of "
                 "what raw SQL is reached for: `Q(field__isnull=)`, `F()` column "
                 "comparisons, `QuerySet.count()`, `.only()`, and "
-                "`.all(with_total=False)`, dispatched through `@domain.query_handler` "
+                "`.all(with_total=False)`, dispatched through a `QueryHandler` "
                 "and `domain.dispatch()`. Found at: "
                 f"{_summarise(sorted(sites))}."
             ),

@@ -222,8 +222,8 @@ class DatabaseModelPort(Protocol):
     single-entity write, and a query converts records back with `to_entity` or
     `to_records`. Protean calls each member on the model class.
 
-    `DatabaseModel`, the class a user subclasses with
-    `@domain.database_model`, satisfies this Protocol structurally.
+    `DatabaseModel`, the base of each custom model, satisfies this Protocol
+    structurally.
     """
 
     @classmethod
