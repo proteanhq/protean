@@ -6,8 +6,8 @@ It compares the base commit with HEAD in the current git repository and prints
 three lines for the `changes` job in ci.yml:
 
 - `docs-only`: `true` when every changed file is one of these:
-  - a page under docs/, mkdocs.yml, a changelog fragment, or the Markdown of a
-    skill.
+  - a page under docs/, mkdocs.yml, a changelog fragment, a migration guide entry,
+    or the Markdown of a skill.
   - a Python file under src/protean/ or docs_src/ whose code is the same at
     both commits, so that only docstrings, comments or layout differ.
   - an added or edited test file, `test_*.py` under tests/.
@@ -29,9 +29,10 @@ import subprocess
 import tokenize
 
 DOCS = re.compile(
-    r"docs/.+|mkdocs\.yml|changes/[^/]+\.md"
+    r"docs/.+|mkdocs\.yml|changes/(migration/[^/]+/)?[^/]+\.md"
     r"|(src/protean/dx/pack|plugins/protean)/skills/.+\.md"
 )
+FRAGMENT = re.compile(r"changes/[^/]+\.md")
 SOURCE = re.compile(r"(src/protean|docs_src)/.+\.py")
 # Typer, MCP and FastAPI show these docstrings to users, and a skill ships its
 # Python files as text.
@@ -119,7 +120,7 @@ def classify(base: str) -> tuple[bool, list[str], bool]:
     adapters = False
     for status, path in zip(fields[::2], fields[1::2], strict=True):
         if DOCS.fullmatch(path):
-            documented |= not path.startswith("changes/")
+            documented |= not FRAGMENT.fullmatch(path)
             continue
         if TEST.fullmatch(path) and status in "AM":
             tests.append(path)

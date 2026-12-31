@@ -22,6 +22,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from typer.testing import CliRunner
 
 import protean
+from hooks.migration_guide import assemble
 from protean import (
     Aggregate,
     ApplicationService,
@@ -86,7 +87,7 @@ OLD_ANCHORS = pathlib.Path(__file__).with_name("v0_19_anchors.txt")
 
 @functools.cache
 def _page() -> str:
-    return PAGE.read_text(encoding="utf-8")
+    return assemble(PAGE)
 
 
 def _active_index():

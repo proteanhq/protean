@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pytest
 
+from hooks.migration_guide import assemble
+
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 
 pytestmark = pytest.mark.no_test_domain
@@ -48,7 +50,7 @@ class TestTableCellsCarryNoPipes:
     def test_no_table_cell_has_a_pipe_in_a_code_span(self):
         offenders = []
         for page in sorted(DOCS.rglob("*.md")):
-            for number, span in _offending_rows(page.read_text(encoding="utf-8")):
+            for number, span in _offending_rows(assemble(page)):
                 offenders.append(f"{page.relative_to(DOCS)}:{number} -> `{span}`")
 
         assert not offenders, (

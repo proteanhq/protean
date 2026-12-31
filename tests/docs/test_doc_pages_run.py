@@ -40,6 +40,7 @@ from pathlib import Path
 
 import pytest
 
+from hooks.migration_guide import assemble
 from tests.docs.support import DOCS, REPO_ROOT, load_mkdocs_config
 from tests.support.snippets import (
     evaluate_one,
@@ -84,7 +85,7 @@ def discover_pages(docs: Path = DOCS) -> list[Path]:
     return sorted(
         path
         for path in docs.rglob("*.md")
-        if in_scope(path) and extract_blocks(path.read_text(encoding="utf-8"))
+        if in_scope(path) and extract_blocks(assemble(path))
     )
 
 
@@ -171,11 +172,11 @@ def count_python_fences(text: str) -> int:
 
 
 def test_page_discovery_is_not_vacuous():
-    blocks = sum(len(extract_blocks(p.read_text(encoding="utf-8"))) for p in PAGES)
+    blocks = sum(len(extract_blocks(assemble(p))) for p in PAGES)
     # Count every Python fence opener outside another fence, in any form, so
     # a variant the extractor skips breaks the count.
     independent = sum(
-        count_python_fences(path.read_text(encoding="utf-8"))
+        count_python_fences(assemble(path))
         for path in DOCS.rglob("*.md")
         if in_scope(path)
     )
@@ -189,7 +190,7 @@ def test_only_the_released_migration_pages_are_left_out():
     pages = {
         path.relative_to(DOCS).as_posix()
         for path in folder.glob("*.md")
-        if extract_blocks(path.read_text(encoding="utf-8"))
+        if extract_blocks(assemble(path))
     }
     assert "guides/migration/v0-19.md" in LABELS
     assert pages - set(LABELS) == {

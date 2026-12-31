@@ -80,6 +80,7 @@ def _run(repo: Path) -> dict[str, str]:
         "docs/assets/diagrams/a.svg",
         "mkdocs.yml",
         "changes/1.fixed.md",
+        "changes/migration/v0-19/a-row.md",
         "src/protean/dx/pack/skills/a/SKILL.md",
         "plugins/protean/skills/a/SKILL.md",
     ],
@@ -97,6 +98,8 @@ def test_a_docs_file_is_docs_only(tmp_path: Path, path: str) -> None:
     [
         "pyproject.toml",
         "changes/README.txt",
+        "changes/migration/a.md",
+        "changes/migration/v0-19/a/b.md",
         ".github/workflows/ci.yml",
         "scripts/a.py",
         "src/protean/new.py",
@@ -239,6 +242,20 @@ def test_a_change_of_only_tests_needs_the_full_suite(
     result = _classify(tmp_path, {}, {"tests/entity/test_a.py": "x = 1\n", **fragment})
 
     assert result == {"docs-only": "false", "tests": "", "adapters": "false"}
+
+
+def test_a_guide_entry_with_a_test_is_docs_only(tmp_path: Path) -> None:
+    result = _classify(
+        tmp_path,
+        {},
+        {"tests/entity/test_a.py": "x = 1\n", "changes/migration/v0-19/a.md": "x"},
+    )
+
+    assert result == {
+        "docs-only": "true",
+        "tests": "tests/entity/test_a.py",
+        "adapters": "false",
+    }
 
 
 def test_changed_test_files_are_listed_for_the_docs_lane(tmp_path: Path) -> None:

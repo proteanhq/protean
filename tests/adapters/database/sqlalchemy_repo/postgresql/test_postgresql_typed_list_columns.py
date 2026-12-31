@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DataError, InvalidRequestError, ProgrammingError
 
+from hooks.migration_guide import assemble
 from protean import Aggregate, ValueObject
 from protean.domain import Domain
 from protean.exceptions import TransactionError, ValidationError
@@ -546,7 +547,7 @@ class TestConvertingATextColumn:
         ids=["int", "timedelta", "datetime", "set"],
     )
     def test_the_guide_gives_the_statements(self, statements):
-        assert f"```sql\n{statements}```" in MIGRATION_GUIDE.read_text(encoding="utf-8")
+        assert f"```sql\n{statements}```" in assemble(MIGRATION_GUIDE)
 
     def test_int_items(self, domain):
         items = self.convert(domain, "headcounts", ["2", None, "10"], CONVERT_INT)
@@ -697,7 +698,7 @@ class TestConvertingATextColumn:
         self, domain, label, column_type, attribute, stored, loaded
     ):
         row = f"| {label} | `{column_type}` |\n"
-        assert row in MIGRATION_GUIDE.read_text(encoding="utf-8")
+        assert row in assemble(MIGRATION_GUIDE)
 
         statement = cast_statement(attribute, column_type)
         items = self.convert(domain, attribute, [stored, None], statement)

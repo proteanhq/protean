@@ -31,6 +31,7 @@ from pathlib import Path
 
 import pytest
 
+from hooks.migration_guide import assemble
 from tests.docs.support import (
     DOCS,
     DOCS_SRC,
@@ -443,7 +444,7 @@ def included_paths(docs: Path) -> set[str]:
     """
     included = set()
     for page in docs.rglob("*.md"):
-        text = _HTML_COMMENT.sub("", page.read_text(encoding="utf-8"))
+        text = _HTML_COMMENT.sub("", assemble(page))
         included.update(_INCLUDE.findall(text))
     return included
 

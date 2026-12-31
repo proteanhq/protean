@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from hooks.migration_guide import assemble
 from tests.support.anchors import anchors, rendered_ids, slug
 
 REPO = Path(__file__).resolve().parents[1]
@@ -169,10 +170,7 @@ class TestDeclaredBreaksReachTheMigrationGuide:
         )
 
     def test_every_migration_link_resolves_to_a_real_row_or_section(self, fragments):
-        guides = {
-            p.name: anchors(p.read_text(encoding="utf-8"))
-            for p in MIGRATION_DIR.glob("v0-*.md")
-        }
+        guides = {p.name: anchors(assemble(p)) for p in MIGRATION_DIR.glob("v0-*.md")}
         assert guides, "no migration guides found"
 
         urls = [
@@ -398,14 +396,14 @@ class TestAnchorsMatchWhatMkdocsPublishes:
         When it differs from the renderer, they pass broken links or fail valid
         ones.
         """
-        text = guide.read_text(encoding="utf-8")
+        text = assemble(guide)
         assert anchors(text) == rendered_ids(text)
 
     @pytest.mark.parametrize(
         "guide", sorted(MIGRATION_DIR.glob("v0-*.md")), ids=lambda p: p.name
     )
     def test_every_link_within_a_guide_resolves(self, guide):
-        text = guide.read_text(encoding="utf-8")
+        text = assemble(guide)
         published = anchors(text)
 
         broken = sorted(set(re.findall(r"\]\(#([^)]+)\)", text)) - published)

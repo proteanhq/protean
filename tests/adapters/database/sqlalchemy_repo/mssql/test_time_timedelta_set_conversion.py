@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import Column, MetaData, String, Table, select, text
 from sqlalchemy.exc import ProgrammingError
 
+from hooks.migration_guide import assemble
 from protean import Aggregate
 from protean.domain import Domain
 from tests.shared import MSSQL_URI, provider_adapter
@@ -96,7 +97,7 @@ def convert(domain):
 
 
 def test_the_guide_gives_the_statements():
-    assert f"```sql\n{CONVERT}```" in MIGRATION_GUIDE.read_text(encoding="utf-8")
+    assert f"```sql\n{CONVERT}```" in assemble(MIGRATION_GUIDE)
 
 
 class TestBeforeConversion:

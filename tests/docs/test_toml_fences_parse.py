@@ -6,6 +6,7 @@ import tomllib
 
 import pytest
 
+from hooks.migration_guide import assemble
 from tests.docs.support import DOCS
 from tests.support.snippets import extract_toml_blocks
 
@@ -37,7 +38,7 @@ def test_every_inline_toml_block_on_the_docs_pages_parses():
     problems = [
         f"{page.relative_to(DOCS).as_posix()}: {problem}"
         for page in pages
-        for problem in toml_parse_problems(page.read_text(encoding="utf-8"))
+        for problem in toml_parse_problems(assemble(page))
     ]
 
     assert problems == []

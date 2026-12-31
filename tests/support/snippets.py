@@ -90,6 +90,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from hooks.migration_guide import assemble
+
 FILE_TIMEOUT = 30.0
 
 _FENCE_OPEN = (
@@ -344,7 +346,7 @@ def load_blocks(
 
     Raises :class:`SnippetError` naming the block's line when ``expand`` fails.
     """
-    blocks = extract_blocks(path.read_text(encoding="utf-8"))
+    blocks = extract_blocks(assemble(path))
     if expand is None:
         return blocks
     expanded = []
@@ -410,7 +412,7 @@ def _job_entry(
         blocks = load_blocks(path, expand)
     except SnippetError as exc:
         error = str(exc)
-        blocks = extract_blocks(path.read_text(encoding="utf-8"))
+        blocks = extract_blocks(assemble(path))
     return {
         "file": path.relative_to(root).as_posix(),
         "path": str(path),

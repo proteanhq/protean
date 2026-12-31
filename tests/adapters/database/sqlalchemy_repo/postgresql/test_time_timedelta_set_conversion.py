@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 
+from hooks.migration_guide import assemble
 from protean import Aggregate
 from protean.domain import Domain
 from protean.exceptions import ValidationError
@@ -103,14 +104,12 @@ def column_types(domain):
 
 class TestTheGuide:
     def test_it_gives_the_statements(self):
-        assert f"```sql\n{CONVERT}```" in MIGRATION_GUIDE.read_text(encoding="utf-8")
+        assert f"```sql\n{CONVERT}```" in assemble(MIGRATION_GUIDE)
 
     @pytest.mark.parametrize("expression", ["opens::time", "length::interval"])
     def test_it_gives_the_same_cast_for_a_generated_migration(self, expression):
         assert f"USING {expression};" in CONVERT
-        assert f'`postgresql_using="{expression}"`' in MIGRATION_GUIDE.read_text(
-            encoding="utf-8"
-        )
+        assert f'`postgresql_using="{expression}"`' in assemble(MIGRATION_GUIDE)
 
 
 class TestAfterConversion:
