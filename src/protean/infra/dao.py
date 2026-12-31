@@ -506,8 +506,9 @@ def _claim_in_savepoint(
 
     Raises:
         ValidationError: An instance refuses ``claim_fields``. No row is
-            claimed, each held instance is unchanged, and the Unit of Work
-            tracks no aggregate that it did not hold before.
+            claimed, and each held instance that the claim took is as it was
+            before. The Unit of Work tracks no aggregate of the claim's
+            database that it did not hold before.
     """
     if dao.entity_cls.element_type != DomainObjects.AGGREGATE:
         with savepoint:

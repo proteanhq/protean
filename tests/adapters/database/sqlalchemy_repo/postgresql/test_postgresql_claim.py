@@ -12,7 +12,7 @@ from sqlalchemy import event
 
 from protean import Aggregate, DatabaseModel, Event, invariant
 from protean.core.unit_of_work import UnitOfWork
-from protean.exceptions import ValidationError
+from protean.exceptions import ExpectedVersionError, ValidationError
 from protean.fields import field
 from protean.infra import dao_tracking
 from protean.integrations.pytest import assert_query_count
@@ -256,6 +256,14 @@ class GuardedClaimJob(Aggregate):
             audits.add(audit)
 
     @invariant.post
+    def a_claimed_job_with_the_counted_note_saves_the_ledger(self):
+        if self.status == "claimed" and self.note == "counted":
+            ledgers = current_domain.repository_for(ClaimLedger)
+            ledger = ledgers.get("L")
+            ledger.claims += 1
+            ledgers.add(ledger)
+
+    @invariant.post
     def a_claimed_job_is_not_blocked(self):
         if self.status == "claimed" and self.note == "blocked":
             raise ValidationError({"note": ["is blocked"]})
@@ -268,6 +276,17 @@ class ClaimAudited(Event, part_of="JobAudit"):
 class JobAudit(Aggregate, database="secondary"):
     id: str = field(identifier=True, max_length=20)
     claims: int = 0
+
+
+class ClaimLedger(Aggregate):
+    id: str = field(identifier=True, max_length=20)
+    claims: int = 0
+
+
+class ClaimLedgerModel(
+    DatabaseModel, part_of=ClaimLedger, schema_name="pg_claim_ledger"
+):
+    pass
 
 
 class GuardedClaimJobModel(
@@ -299,12 +318,16 @@ def jobs(test_domain):
     test_domain.config["databases"]["secondary"] = {"provider": "memory"}
     test_domain.register(JobAudit)
     test_domain.register(ClaimAudited)
+    test_domain.register(ClaimLedger)
+    test_domain.register(ClaimLedgerModel)
     test_domain.init(traverse=False)
     repo = test_domain.repository_for(GuardedClaimJob)
     dao = repo._dao
+    ledger_dao = test_domain.repository_for(ClaimLedger)._dao
     provider = provider_adapter(test_domain, "default")
     provider._metadata.create_all(provider._engine)
     dao.delete_all()
+    ledger_dao.delete_all()
     LOADED_BY_INVARIANT.clear()
     return repo
 
@@ -527,6 +550,66 @@ class TestPostgresClaimInsideAUnitOfWork:
         stream = f"{JobAudit.meta_.stream_category}-a"
         (message,) = test_domain.event_store.read(stream)
         assert message.data["job_id"] == "a"
+
+    @plain_and_held_back
+    @pytest.mark.parametrize("saved_before", [False, True], ids=["loaded", "saved"])
+    def test_a_rollback_after_a_refusal_lets_an_aggregate_an_invariant_saved_be_saved(
+        self, test_domain, jobs, hold_back, saved_before
+    ):
+        jobs.add(GuardedClaimJob(id="a", seq=0, note="counted"))
+        jobs.add(GuardedClaimJob(id="b", seq=1, note="blocked"))
+        ledgers = test_domain.repository_for(ClaimLedger)
+        ledgers.add(ClaimLedger(id="L"))
+
+        uow = UnitOfWork()
+        uow.start()
+        try:
+            ledger = ledgers.get("L")
+            if saved_before:
+                ledger.claims = 5
+                ledgers.add(ledger)
+            with pytest.raises(ValidationError) as err:
+                _claim_jobs(jobs, hold_back)
+        finally:
+            uow.rollback()
+
+        assert err.value.messages == {"note": ["is blocked"]}
+        stored = ledgers.get("L")
+        assert (stored.claims, stored._version) == (0, 0)
+        assert (ledger._version, ledger._next_version) == (0, 1)
+
+        ledger.claims = 9
+        ledgers.add(ledger)
+
+        stored = ledgers.get("L")
+        assert (stored.claims, stored._version) == (9, 1)
+
+    @plain_and_held_back
+    def test_a_save_after_a_refusal_and_before_the_rollback_is_refused(
+        self, test_domain, jobs, hold_back
+    ):
+        jobs.add(GuardedClaimJob(id="a", seq=0, note="counted"))
+        jobs.add(GuardedClaimJob(id="b", seq=1, note="blocked"))
+        ledgers = test_domain.repository_for(ClaimLedger)
+        ledgers.add(ClaimLedger(id="L"))
+
+        uow = UnitOfWork()
+        uow.start()
+        try:
+            ledger = ledgers.get("L")
+            with pytest.raises(ValidationError):
+                _claim_jobs(jobs, hold_back)
+            ledger.claims = 7
+            with pytest.raises(ExpectedVersionError):
+                ledgers.add(ledger)
+        finally:
+            uow.rollback()
+
+        ledger.claims = 9
+        ledgers.add(ledger)
+
+        stored = ledgers.get("L")
+        assert (stored.claims, stored._version) == (9, 1)
 
     @plain_and_held_back
     def test_the_claim_is_one_update_in_one_savepoint(

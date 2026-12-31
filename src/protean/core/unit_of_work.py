@@ -137,7 +137,8 @@ class _StateUndo:
         """Keep the ``version`` that ``aggregate`` had before this transaction.
 
         A claim calls it, because a claim advances ``_next_version`` before the
-        commit. The first record of an aggregate stays.
+        commit. A refused claim calls it for each aggregate that an invariant
+        saved. The first record of an aggregate stays.
         """
         self._versions.setdefault(id(aggregate), (provider_name, aggregate, version))
 
@@ -494,13 +495,20 @@ class UnitOfWork:
 
         A later load then reads an aggregate that the block loaded from the
         store again. Another provider keeps its writes, so its aggregates stay
-        tracked and saved.
+        tracked and saved. A rollback of this UnitOfWork still puts back the
+        versions of an aggregate that the block saved.
         """
         tracked = dict(self._identity_map[provider_name])
         saved = {key for key in self._saved if key[0] == provider_name}
         try:
             yield
         except BaseException:
+            # ``_settle_versions_on_rollback`` reads ``_saved``, so it misses
+            # the aggregates that leave the set here.
+            for name, item in self._state_based_items():
+                key = (name, *self._identity_key(item))
+                if name == provider_name and key not in saved:
+                    self._state_undo.record_version(name, item, item._next_version - 1)
             self._identity_map[provider_name] = tracked
             self._saved = saved | {
                 key for key in self._saved if key[0] != provider_name
@@ -630,7 +638,7 @@ class UnitOfWork:
         version the instance had before this transaction. A save advances
         ``_next_version`` only on commit, so it is still one past that version.
         A claim advances it at once, and ``_StateUndo`` puts back the versions
-        of a claimed aggregate.
+        of a claimed aggregate and of one saved during a refused claim.
 
         A provider without transactions has already kept the write, so its
         aggregates advance as they would on commit.
