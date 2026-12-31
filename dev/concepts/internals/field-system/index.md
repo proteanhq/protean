@@ -107,7 +107,7 @@ score: float = 0.0
 tags: list[str] = field(default_factory=list)
 ```
 
-The metaclass builds a FieldSpec from a plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date`, `datetime`, `time` or `bytes`. The FieldSpec of a `time` field refuses a UTC offset, and the FieldSpec of a `bytes` field reads base64 text. A `list` or `set` of one of these types and a `dict` with `str` keys and values of one of these types build a FieldSpec too. The items and values can also be `bytes | None`, `datetime | None` or `time | None`. A bare `str` sets no `max_length`.
+The metaclass builds a FieldSpec from a plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date`, `datetime`, `time`, `timedelta` or `bytes`. The FieldSpec of a `time` field refuses a UTC offset. The FieldSpec of a `timedelta` field refuses [text with two readings](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#text-for-a-timedelta-field). The FieldSpec of a `bytes` field reads base64 text. A `list` or `set` of one of these types and a `dict` with `str` keys and values of one of these types build a FieldSpec too. The items and values can also be `bytes | None`, `datetime | None`, `time | None` or `timedelta | None`. A bare `str` sets no `max_length`.
 
 The metaclass leaves a bare annotation of any other legal type, such as an Enum or a value object, to Pydantic. It raises `IncorrectUsageError` for an annotation outside the [legal field types](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#legal-field-types). It also leaves the plain annotations of a class that Protean builds from another class, such as a fact event.
 
@@ -171,12 +171,12 @@ In the first case, the [timing table](#timing-of-the-default-checks) says when P
 
 The table says when a refused default raises, for a field that a Protean element class declares. The default can come from that class, from the body of a subclass or from a plain mixin of a subclass. A late name is one that Python cannot resolve while it creates the class.
 
-| Annotation of the field                                             | Function, class or mutable value as a plain value | Function, class or mutable value in `field(default=...)` | Value that the field rejects |
-| ------------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------- | ---------------------------- |
-| No late name                                                        | Class creation                                    | Class creation                                           | Class creation               |
-| A late `type` statement with no `field()`                           | Class creation                                    | `domain.init()`                                          | `domain.init()`              |
-| Another late name, on a field that uses `field()` or holds a `time` | Class creation                                    | `domain.init()`                                          | `domain.init()`              |
-| Another late name, on any other field                               | Class creation                                    | Not possible                                             | First instance               |
+| Annotation of the field                                                              | Function, class or mutable value as a plain value | Function, class or mutable value in `field(default=...)` | Value that the field rejects |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------- | -------------------------------------------------------- | ---------------------------- |
+| No late name                                                                         | Class creation                                    | Class creation                                           | Class creation               |
+| A late `type` statement with no `field()`                                            | Class creation                                    | `domain.init()`                                          | `domain.init()`              |
+| Another late name, on a field that uses `field()` or holds a `time` or a `timedelta` | Class creation                                    | `domain.init()`                                          | `domain.init()`              |
+| Another late name, on any other field                                                | Class creation                                    | Not possible                                             | First instance               |
 
 An error at class creation or at `domain.init()` is an `IncorrectUsageError`. The first instance that takes the default raises `ValidationError`. A mutable value from a plain mixin raises only when the field rejects it, at the time in the last column. When a `before`, `wrap` or `plain` Pydantic validator receives the field, a rejected value raises at the first instance in every row.
 

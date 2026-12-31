@@ -31,7 +31,7 @@ Documentation generators, schema exporters, and IDE inspectors can discover fiel
 
 A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or `datetime` builds a field. So does a `list` or `set` of one of these types, or a `dict` with `str` keys and values of one of these types. `born_on: date` declares the same field as `born_on: date = field()`. A bare `int` or `float` field refuses `True` and `False`.
 
-A bare annotation of `time` or `bytes`, alone or in one of these collections, also builds a field. The `time` field [refuses a UTC offset](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#time-and-timedelta). The `bytes` field [reads base64 text](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#base64-text-for-bytes).
+A bare annotation of `time`, `timedelta` or `bytes`, alone or in one of these collections, also builds a field. The `time` field [refuses a UTC offset](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#time-and-timedelta). The `timedelta` field [refuses text with two readings](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#text-for-a-timedelta-field). The `bytes` field [reads base64 text](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#base64-text-for-bytes).
 
 A bare `str` field has no `max_length`, so it accepts text of any length.
 

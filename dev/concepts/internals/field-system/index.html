@@ -3616,12 +3616,15 @@ resolved <code>Annotated[...]</code> type and lets Pydantic proceed.</p>
 <span class="n">tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
 <p>The metaclass builds a FieldSpec from a plain annotation of <code>str</code>, <code>int</code>,
-<code>float</code>, <code>bool</code>, <code>Decimal</code>, <code>date</code>, <code>datetime</code>, <code>time</code> or <code>bytes</code>. The FieldSpec
-of a <code>time</code> field refuses a UTC offset, and the FieldSpec of a <code>bytes</code> field
-reads base64 text. A <code>list</code> or <code>set</code> of one of these types and a <code>dict</code> with
-<code>str</code> keys and values of one of these types build a FieldSpec too. The items and
-values can also be <code>bytes | None</code>, <code>datetime | None</code> or <code>time | None</code>. A bare
-<code>str</code> sets no <code>max_length</code>.</p>
+<code>float</code>, <code>bool</code>, <code>Decimal</code>, <code>date</code>, <code>datetime</code>, <code>time</code>, <code>timedelta</code> or <code>bytes</code>.
+The FieldSpec of a <code>time</code> field refuses a UTC offset. The FieldSpec of a
+<code>timedelta</code> field refuses
+<a href="../../../reference/fields/simple-fields/#text-for-a-timedelta-field">text with two readings</a>.
+The FieldSpec of a <code>bytes</code> field reads base64 text. A <code>list</code> or <code>set</code> of one of
+these types and a <code>dict</code> with <code>str</code> keys and values of one of these types build
+a FieldSpec too. The items and values can also be <code>bytes | None</code>,
+<code>datetime | None</code>, <code>time | None</code> or <code>timedelta | None</code>. A bare <code>str</code> sets no
+<code>max_length</code>.</p>
 <p>The metaclass leaves a bare annotation of any other legal type, such as an Enum
 or a value object, to Pydantic. It raises <code>IncorrectUsageError</code> for an annotation outside the
 <a href="../../../reference/fields/defining-fields/#legal-field-types">legal field types</a>.
@@ -3757,7 +3760,7 @@ while it creates the class.</p>
 <td><code>domain.init()</code></td>
 </tr>
 <tr>
-<td>Another late name, on a field that uses <code>field()</code> or holds a <code>time</code></td>
+<td>Another late name, on a field that uses <code>field()</code> or holds a <code>time</code> or a <code>timedelta</code></td>
 <td>Class creation</td>
 <td><code>domain.init()</code></td>
 <td><code>domain.init()</code></td>

@@ -367,6 +367,40 @@ class Shop(Aggregate):
 Shop(opens=time(9), time_zone="Europe/Paris")
 ```
 
+### Text for a `timedelta` field
+
+A `timedelta` field raises `ValidationError` for text with a negative day count and a time other than zero, such as `"-1 day, 1:00:00"`. That text has two readings:
+
+- **23 hours back**: Python's `str()` puts the minus on the day count only, so `str(timedelta(days=-1, hours=1))` is `"-1 day, 1:00:00"`.
+- **25 hours back**: Pydantic puts the minus on the whole duration.
+
+Write the value as an ISO 8601 duration, the [form that `to_dict()` writes](#duration-form):
+
+| Text               | Value that the field holds     |
+| ------------------ | ------------------------------ |
+| `"-PT23H"`         | `timedelta(days=-1, hours=1)`  |
+| `"-P1DT1H"`        | `timedelta(days=-1, hours=-1)` |
+| `"-1 day"`         | `timedelta(days=-1)`           |
+| `"-1:00:00"`       | `timedelta(hours=-1)`          |
+| `"1 day, 1:00:00"` | `timedelta(days=1, hours=1)`   |
+
+The rule covers a field with `choices` and each `timedelta` in a list, a set or a dict. An `update_all()` that sets the field raises `ValidationError` for such text too. It runs no Pydantic validator, so it also refuses the text on a field whose validator accepts it.
+
+On a field without a `before`, `wrap` or `plain` Pydantic validator, a default with two readings raises `IncorrectUsageError`. The [timing table](https://docs.proteanhq.com/dev/concepts/internals/field-system/#timing-of-the-default-checks) says when the error comes.
+
+On a field with one of these validators, Protean creates the class. The validator receives the text first, both for a default and for a value you pass. The field raises `ValidationError` when a `before` or `wrap` validator passes the text on unchanged. A `plain` validator runs in place of the rule when you build or load an element or assign to the field.
+
+Python can fail to resolve a name in the annotation, or in the `content_type` of a `List`, while it creates the element class. The rule then applies from `domain.init()`. An element that you build before that call reads such text with the minus on the whole duration.
+
+On an element class, two kinds of field skip the rule and read such text with the minus on the whole duration:
+
+- **A field from a Pydantic model**: The model is not a Protean element.
+- **A late name on a plain mixin**: The mixin annotates the field without `field()`. Python cannot resolve a name in the annotation while it creates the element class.
+
+To apply the rule, declare the field on the element class.
+
+A fact event refuses such text in its copy of the field, even when the field on the aggregate skips the rule or has a Pydantic validator that accepts the text.
+
 ## `bool`
 
 A `True`/`False` field.

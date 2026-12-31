@@ -4771,10 +4771,11 @@ fields declared this way.</p>
 <code>dict</code> with <code>str</code> keys and values of one of these types. <code>born_on: date</code>
 declares the same field as <code>born_on: date = field()</code>. A bare <code>int</code> or <code>float</code>
 field refuses <code>True</code> and <code>False</code>.</p>
-<p>A bare annotation of <code>time</code> or <code>bytes</code>, alone or in one of these collections,
-also builds a field. The <code>time</code> field
-<a href="../simple-fields/#time-and-timedelta">refuses a UTC offset</a>. The <code>bytes</code> field
-<a href="../simple-fields/#base64-text-for-bytes">reads base64 text</a>.</p>
+<p>A bare annotation of <code>time</code>, <code>timedelta</code> or <code>bytes</code>, alone or in one of these
+collections, also builds a field. The <code>time</code> field
+<a href="../simple-fields/#time-and-timedelta">refuses a UTC offset</a>. The <code>timedelta</code>
+field <a href="../simple-fields/#text-for-a-timedelta-field">refuses text with two readings</a>.
+The <code>bytes</code> field <a href="../simple-fields/#base64-text-for-bytes">reads base64 text</a>.</p>
 <p>A bare <code>str</code> field has no <code>max_length</code>, so it accepts text of any length.</p>
 <p>A <code>str</code> field that a database key covers needs a <code>max_length</code>. MySQL and SQL
 Server refuse a key over a whole string column that has no length, and MySQL

@@ -1594,6 +1594,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="datetime.time and datetime.timedelta">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#text-for-a-timedelta-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Text for a timedelta field
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4807,6 +4824,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="datetime.time and datetime.timedelta">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#text-for-a-timedelta-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Text for a timedelta field
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5504,6 +5538,75 @@ a field that skips the checks accepts an aware <code>time</code>.</p>
 
 <span class="n">Shop</span><span class="p">(</span><span class="n">opens</span><span class="o">=</span><span class="n">time</span><span class="p">(</span><span class="mi">9</span><span class="p">),</span> <span class="n">time_zone</span><span class="o">=</span><span class="s2">"Europe/Paris"</span><span class="p">)</span>
 </code></pre></div>
+<h3 id="text-for-a-timedelta-field">Text for a <code>timedelta</code> field</h3>
+<p>A <code>timedelta</code> field raises <code>ValidationError</code> for text with a negative day count
+and a time other than zero, such as <code>"-1 day, 1:00:00"</code>. That text has two
+readings:</p>
+<ul>
+<li><strong>23 hours back</strong>: Python's <code>str()</code> puts the minus on the day count only, so
+  <code>str(timedelta(days=-1, hours=1))</code> is <code>"-1 day, 1:00:00"</code>.</li>
+<li><strong>25 hours back</strong>: Pydantic puts the minus on the whole duration.</li>
+</ul>
+<p>Write the value as an ISO 8601 duration, the
+<a href="#duration-form">form that <code>to_dict()</code> writes</a>:</p>
+<table>
+<thead>
+<tr>
+<th>Text</th>
+<th>Value that the field holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"-PT23H"</code></td>
+<td><code>timedelta(days=-1, hours=1)</code></td>
+</tr>
+<tr>
+<td><code>"-P1DT1H"</code></td>
+<td><code>timedelta(days=-1, hours=-1)</code></td>
+</tr>
+<tr>
+<td><code>"-1 day"</code></td>
+<td><code>timedelta(days=-1)</code></td>
+</tr>
+<tr>
+<td><code>"-1:00:00"</code></td>
+<td><code>timedelta(hours=-1)</code></td>
+</tr>
+<tr>
+<td><code>"1 day, 1:00:00"</code></td>
+<td><code>timedelta(days=1, hours=1)</code></td>
+</tr>
+</tbody>
+</table>
+<p>The rule covers a field with <code>choices</code> and each <code>timedelta</code> in a list, a set or
+a dict. An <code>update_all()</code> that sets the field raises <code>ValidationError</code> for such
+text too. It runs no Pydantic validator, so it also refuses the text on a field
+whose validator accepts it.</p>
+<p>On a field without a <code>before</code>, <code>wrap</code> or <code>plain</code> Pydantic validator, a default
+with two readings raises <code>IncorrectUsageError</code>. The
+<a href="../../../concepts/internals/field-system/#timing-of-the-default-checks">timing table</a>
+says when the error comes.</p>
+<p>On a field with one of these validators, Protean creates the class. The validator
+receives the text first, both for a default and for a value you pass. The field
+raises <code>ValidationError</code> when a <code>before</code> or <code>wrap</code> validator passes the text on
+unchanged. A <code>plain</code> validator runs in place of the rule when you build or load
+an element or assign to the field.</p>
+<p>Python can fail to resolve a name in the annotation, or in the <code>content_type</code> of a
+<code>List</code>, while it creates the element class. The rule then applies from
+<code>domain.init()</code>. An element that you build
+before that call reads such text with the minus on the whole duration.</p>
+<p>On an element class, two kinds of field skip the rule and read such text with the
+minus on the whole duration:</p>
+<ul>
+<li><strong>A field from a Pydantic model</strong>: The model is not a Protean element.</li>
+<li><strong>A late name on a plain mixin</strong>: The mixin annotates the field without
+  <code>field()</code>. Python cannot resolve a name in the annotation while it creates the
+  element class.</li>
+</ul>
+<p>To apply the rule, declare the field on the element class.</p>
+<p>A fact event refuses such text in its copy of the field, even when the field on
+the aggregate skips the rule or has a Pydantic validator that accepts the text.</p>
 <h2 id="boolean"><code>bool</code></h2>
 <p>A <code>True</code>/<code>False</code> field.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
