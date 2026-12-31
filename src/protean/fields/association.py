@@ -1571,8 +1571,9 @@ def _relink_copies(
     """Write the link of ``field`` to ``instance`` on each of ``copies`` that holds none in it.
 
     ``returned`` holds the key of each child that ``field`` removed since the last
-    save. The row of such a child still holds the link, so a copy that changed in
-    nothing else becomes unchanged again.
+    save. The row of such a child holds the link, or the save writes it from the
+    object that ``field`` got back. So a copy that changed in nothing else becomes
+    unchanged again.
     """
     link = field._linked_attribute(type(instance))
     for child in copies:

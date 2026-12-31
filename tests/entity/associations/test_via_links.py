@@ -1730,6 +1730,27 @@ class TestRemovalFromOneOfTwoFields:
         assert _titles(loaded.posts_default) == ["edited"]
         assert _titles(loaded.posts_custom) == ["edited"]
 
+    @pytest.mark.parametrize("back", ["same", "copy"])
+    def test_a_put_back_after_an_unsaved_add_stores_the_link(self, test_domain, back):
+        """The row holds no link to restore, so the save writes it from the returned object."""
+        shelter = _relaxed_shelter(test_domain, "regular_at", "host_at")
+        shelter.guests.pop()
+        shelter = _stored(test_domain, shelter)
+        regular, host = shelter.regulars[0], shelter.host
+        assert (regular.shelter_id, host.shelter_id) == (None, None)
+        returned, kept = (regular, host) if back == "same" else (host, regular)
+
+        shelter.guests.append(regular)
+        shelter.guests.remove(regular)
+        shelter.guests.append(returned)
+
+        assert returned.state_.is_changed is True
+        assert kept.shelter_id == shelter.id
+        loaded = _stored(test_domain, shelter)
+        assert _titles(loaded.guests) == ["g"]
+        assert _titles(loaded.regulars) == ["g"]
+        assert loaded.host.title == "g"
+
     def test_a_put_back_of_one_of_two_cleared_links_leaves_the_object_changed(
         self, test_domain
     ):

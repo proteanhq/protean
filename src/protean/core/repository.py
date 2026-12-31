@@ -635,7 +635,9 @@ def _sync_has_many(
 
 
 def _write_links(dao: DAO, item: Any) -> None:
-    """Write the changed links of ``item`` to its row, and leave the other columns as stored.
+    """Write the changed links of ``item`` and its ``on="save"`` timestamps to its row.
+
+    Every other column stays as stored.
 
     Raises:
         ObjectNotFoundError: ``item`` has no row.

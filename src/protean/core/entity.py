@@ -767,8 +767,9 @@ class _EntityState:
         self.last_save = 0
         # The links to a parent that a child list or a ``HasOne`` wrote on this object,
         # while nothing else changed it since the last save. Empty after any other
-        # change. The save then writes these links alone, because the row can hold
-        # newer values of the other fields, saved from another object of the child.
+        # change. The save then writes these links and the ``on="save"`` timestamps
+        # alone, because the row can hold newer values of the other fields, saved from
+        # another object of the child.
         self.changed_links: frozenset[str] = frozenset()
 
     @property
