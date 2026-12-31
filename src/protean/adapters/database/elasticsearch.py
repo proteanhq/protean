@@ -48,9 +48,6 @@ from elasticsearch.dsl import (
 from elasticsearch.dsl import (
     Long as ESLong,
 )
-from elasticsearch.dsl import (
-    Nested as ESNested,
-)
 from elasticsearch.dsl._sync.document import IndexMeta
 from elasticsearch.exceptions import ConflictError, NotFoundError
 
@@ -637,8 +634,9 @@ def _es_resolved_field_mapping(
 def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
     """Return the Elasticsearch field for a Protean field.
 
-    A dict field returns ``None``, and so does a list or set field for which
-    ``_holds_text_items`` is false. Elasticsearch maps these fields dynamically.
+    A dict field and a ``ValueObjectList`` return ``None``, and so does a list or
+    set field for which ``_holds_text_items`` is false. Elasticsearch maps these
+    fields dynamically.
     """
     if isinstance(field_obj, _ShadowField):
         inner = field_obj.field_obj
@@ -655,7 +653,7 @@ def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
         return Keyword()
 
     if isinstance(field_obj, ValueObjectList):
-        return ESNested()
+        return None
 
     return Keyword()
 

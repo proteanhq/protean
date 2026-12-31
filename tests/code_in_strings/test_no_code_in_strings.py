@@ -167,6 +167,12 @@ EXEMPT: dict[str, str] = {
         "parse-only: find_violations reads it with ast to find provider access, "
         "and never runs it"
     ),
+    "tests/upgrade/test_association_pass.py::"
+    "TestValueObjects.test_a_field_star_import_alone_is_listed:text": _UPGRADE_INPUT,
+    "tests/upgrade/test_association_pass.py::"
+    "TestValueObjects.test_a_value_object_list_is_listed_as_left:imports": _UPGRADE_INPUT,
+    "tests/upgrade/test_association_pass.py::"
+    "TestValueObjects.test_the_base_named_without_a_call_is_not_listed:text": _UPGRADE_INPUT,
     "tests/upgrade/test_codemod_child_methods.py::"
     "TestReceivers.test_a_list_that_only_an_extending_class_has_is_reported:end": _UPGRADE_INPUT,
     "tests/upgrade/test_codemod_child_methods.py::"

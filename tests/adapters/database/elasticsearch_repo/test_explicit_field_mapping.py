@@ -6,7 +6,7 @@ import pytest
 from elasticsearch.dsl import Text
 
 from protean import Aggregate, DatabaseModel, ValueObject
-from protean.fields import field
+from protean.fields import ValueObjectList, field
 from tests.field.coupons import (
     CouponCode,
     dump_coupon,
@@ -151,10 +151,50 @@ class TestShadowAndReferenceFieldMapping:
         assert props["address_street"]["type"] == "keyword"
         assert props["address_city"]["type"] == "keyword"
 
-    def test_value_object_list_mapped_as_nested(self, test_domain):
+    def test_value_object_list_is_mapped_dynamically(self, test_domain):
         props = _get_mapping_props(test_domain, AggregateWithVO)
 
-        assert props["tags"]["type"] == "nested"
+        assert props["name"]["type"] == "keyword"
+        assert "tags" not in props
+
+
+class Handling(ValueObject, part_of="Parcel"):
+    label: str
+
+
+class Parcel(Aggregate):
+    name: str = field(max_length=100)
+    handling: list[Handling] = field(default_factory=list)
+    marks = ValueObjectList(content_type=str)
+
+
+@pytest.mark.elasticsearch
+class TestListRoundTrip:
+    @pytest.fixture
+    def repo(self, test_domain):
+        test_domain.register(Parcel)
+        test_domain.register(Handling)
+        test_domain.init(traverse=False)
+        provider = provider_adapter(test_domain, "default")
+        provider.create_schema()
+        yield test_domain.repository_for(Parcel)
+        provider.drop_schema()
+
+    def test_a_list_of_value_objects_loads_and_filters_by_isnull(self, repo):
+        fragile = Parcel(name="fragile", handling=[Handling(label="glass")])
+        repo.add(fragile)
+        repo.add(Parcel(name="plain"))
+
+        assert repo.get(fragile.id).handling == [Handling(label="glass")]
+        for isnull, name in ((False, "fragile"), (True, "plain")):
+            found = repo.query.filter(handling__isnull=isnull).all().items
+            assert [parcel.name for parcel in found] == [name]
+
+    def test_a_value_object_list_of_plain_values_loads_back(self, repo):
+        parcel = Parcel(name="marked", marks=["heavy", "urgent"])
+        repo.add(parcel)
+
+        assert repo.get(parcel.id).marks == ["heavy", "urgent"]
 
 
 @pytest.mark.elasticsearch
