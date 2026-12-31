@@ -170,6 +170,8 @@ EXEMPT: dict[str, str] = {
     "tests/upgrade/test_association_pass.py::"
     "TestValueObjects.test_a_field_star_import_alone_is_listed:text": _UPGRADE_INPUT,
     "tests/upgrade/test_association_pass.py::"
+    "TestValueObjects.test_a_read_that_the_rewrite_of_a_field_copies_is_listed:imports": _UPGRADE_INPUT,
+    "tests/upgrade/test_association_pass.py::"
     "TestValueObjects.test_a_value_object_list_is_listed_as_left:imports": _UPGRADE_INPUT,
     "tests/upgrade/test_association_pass.py::"
     "TestValueObjects.test_the_base_named_without_a_call_is_not_listed:text": _UPGRADE_INPUT,

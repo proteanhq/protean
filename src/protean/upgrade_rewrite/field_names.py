@@ -182,8 +182,8 @@ def _may_be_the_base(module: ModuleContext, node: ast.Name | ast.Attribute) -> b
     """Return whether a star import can bind ``node`` to the value object base class."""
     if not isinstance(node, ast.Name) or node.id in module.scope.imported:
         return False
-    return extends(module, node) or any(
-        imported_module == "protean" and not level
+    return any(
+        level or imported_module not in FIELD_MODULES
         for imported_module, level, _conditional in module.scope.star_imports
     )
 

@@ -1052,7 +1052,7 @@ def check_fields_and_register_stored_names(
     conflicts again, because ``domain.init()`` and ``domain.check()`` add and
     rename the links of a child entity after the model registers. Both steps wait
     for ``domain.init()`` or ``domain.check()`` to call this again when the model
-    declares a name its target does not have yet, and those two methods can add
+    declares a name its target does not have yet, and either method can add
     the name. The name can be a link of a child entity, or an attribute of a
     value object that the target names by a string. ``links_wired`` says that
     the links are added, which ends that wait. ``meta_.part_of`` must already be

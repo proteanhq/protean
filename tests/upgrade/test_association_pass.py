@@ -310,6 +310,7 @@ class TestValueObjects:
         [
             ("from protean.fields import ValueObject as VO", "VO"),
             ("from protean.fields import ValueObject", "ValueObject"),
+            ("from protean.fields import *", "ValueObject"),
             ("from protean import fields", "fields.ValueObject"),
         ],
     )
@@ -358,7 +359,9 @@ class TestValueObjects:
         [
             "from protean import *\nfrom protean.fields import *\n\nKIND = ValueObject\n",
             "from protean.fields import *\nfrom protean import *\n\nKIND = ValueObject\n",
-            "from protean.fields import *\n\n\nclass Money(ValueObject):\n    pass\n",
+            "from protean import *\nfrom protean.fields import *\n\n\nclass Money(ValueObject):\n    pass\n",
+            "from protean.fields import *\nfrom shop.base import *\n\n\nclass Money(ValueObject):\n    pass\n",
+            "from protean.fields import *\nfrom .fields import *\n\nKIND = ValueObject\n",
         ],
     )
     def test_a_name_that_can_be_the_base_is_not_listed(self, tmp_path, text):
