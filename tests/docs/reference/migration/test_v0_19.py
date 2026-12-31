@@ -57,6 +57,7 @@ from protean.exceptions import (
 from protean.fields import auto, field
 from protean.infra import EventStore
 from protean.port.event_store import EventStorePort
+from protean.server import Engine
 from protean.utils.class_form import public_options
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.mixins import handle
@@ -411,6 +412,61 @@ class TestElementDecoratorsAreRemoved:
             namespace,
         )
         assert namespace["OrderCommandHandler"].meta_.part_of is namespace["Order"]
+
+    def test_a_class_statement_keeps_the_fields_and_methods_of_a_mixin(self):
+        class LabelMixin:
+            label: str
+
+            def shout(self) -> str:
+                return self.label.upper()
+
+        domain = _domain()
+
+        class Book(LabelMixin, Aggregate, domain=domain):
+            name: str
+
+        domain.init(traverse=False)
+        with domain.domain_context():
+            assert Book(name="Emma", label="classic").shout() == "CLASSIC"
+            with pytest.raises(ValidationError) as error:
+                Book(name="Emma")
+        assert "label" in error.value.messages
+
+    def test_qualname_keeps_the_position_stream_of_a_nested_handler(self):
+        domain = _domain()
+        domain.config["event_processing"] = "async"
+
+        class Order(Aggregate, domain=domain, stream_category="orders"):
+            name: str
+
+        class Placed(Event, part_of=Order):
+            name: str
+
+        class Outer:
+            class Kept(EventHandler, part_of=Order):
+                __qualname__ = "Kept"
+
+                @handle(Placed)
+                def on_placed(self, event: Placed) -> None: ...
+
+            class Renamed(EventHandler, part_of=Order):
+                @handle(Placed)
+                def on_placed(self, event: Placed) -> None: ...
+
+        domain.init(traverse=False)
+        with domain.domain_context():
+            streams = {
+                subscription.handler.__name__: subscription.subscriber_stream_name
+                for subscription in Engine(
+                    domain, test_mode=True
+                )._subscriptions.values()
+            }
+
+        category = Order.meta_.stream_category
+        assert streams == {
+            "Kept": f"position-{__name__}.Kept-{category}",
+            "Renamed": f"position-{__name__}.{Outer.__qualname__}.Renamed-{category}",
+        }
 
     def test_protean_upgrade_rewrites_the_before_block(self, tmp_path):
         before = (UPGRADE_TREES / "removed_decorators.py").read_text(encoding="utf-8")
