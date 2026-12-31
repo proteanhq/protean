@@ -9,6 +9,7 @@ a-cache-backed-projection-rejects-a-database-model
 a-cache-refuses-a-projection-whose-identifier-is-none
 a-caches-config-no-longer-gains-a-cache-key
 a-chained-query-call-keeps-the-limit-as-it-was-set
+a-child-entity-field-raises-validationerror-for-text-or-a-number
 a-child-entitys-invariants-run-once-an-aggregate-holds-it
 a-child-moved-to-an-occupied-hasone-field-replaces-the-child-there
 a-child-removed-from-one-of-two-fields-stays-in-the-other
@@ -38,6 +39,7 @@ a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys
 a-domain-imported-in-conftestpy-applies-the-test-overlay
 a-domain-modules-output-during-a-cli-load-goes-to-stderr
 a-domain-or-ir-load-error-goes-to-stderr
+a-domain-with-no-config-file-emits-no-userwarning
 a-fact-event-holds-the-stored-timestamps-of-child-entities
 a-fact-events-schemas-list-the-fields-of-each-child-entity
 a-failed-constructor-restores-the-children-passed-to-it
@@ -198,6 +200,7 @@ construction-takes-keyword-arguments-only
 contains-on-a-list-field-takes-a-list
 convert-a-column
 convert-a-list-or-set-column-on-postgresql
+convert-a-pickled-valueobjectlist-column-on-sqlite
 convert-a-postgresql-column-that-holds-time-text
 convert-a-value-object-shared-type
 convert-shared-types-on-mysql
@@ -227,6 +230,7 @@ deleting-an-absent-broker-raises-keyerror
 deleting-an-absent-cache-or-provider-raises-keyerror
 deprecation-versions-must-be-strings
 dict-fields-accept-only-json-content
+differences-between-the-field-and-the-annotation
 differences-between-the-old-methods-and-the-list-calls
 dlq-depth-counts-subscriber-and-backfill-dlqs
 domain-model
@@ -295,6 +299,7 @@ json-schema-types-the-values-of-a-dict-of-scalars
 keep-the-time-zone-in-its-own-field
 list-and-dict-enforce-max_length-and-min_length
 list-dict-and-set-values-of-value-objects-and-messages-refuse-in-place-changes
+load-a-valueobjectlist-field-that-was-never-set
 messagedbstoreclient-is-now-get_connection
 migrate-shared-type-columns
 migrate-time-timedelta-and-set-columns
@@ -354,6 +359,7 @@ queries-and-indexes-take-domain-names
 query-and-index-names
 querysetraw-binds-data-on-sqlalchemy-and-rejects-it-on-the-memory-adapter
 raw-sql-indexes-are-declared-on-a-database-model
+read-a-fact-event-with-a-null-value-object
 read-an-unset-valueobjectlist-as-none
 reading-a-category-uses-get_category_messages
 reading-one-stream-uses-get_stream_messages
@@ -364,6 +370,7 @@ rebuild-the-snapshots-written-by-018
 referenced_as-is-removed
 regenerate-the-ir
 regenerate-the-ir-and-check-published-events
+reindex-a-valueobjectlist-field-on-elasticsearch
 reindex-an-elasticsearch-index
 remove-the-offset-from-event-text
 rename-the-element_type-field
@@ -429,6 +436,7 @@ the-standalone-proto-generators-are-deprecated
 the-table-name-is-set-on-a-database-model
 the-teaching-skills-declare-money-as-decimal
 the-unit-of-work-flushes-and-commits-through-the-provider
+the-valueobject-field-is-removed
 the-verify_-constants-are-now-violationkind
 time-fields-refuse-a-utc-offset
 time-timedelta-and-set-fields-get-columns-of-their-own-type

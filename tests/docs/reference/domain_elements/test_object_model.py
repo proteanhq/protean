@@ -1,7 +1,12 @@
 import pytest
 
-from protean import Aggregate, ApplicationService
-from protean.exceptions import IncorrectUsageError, NotSupportedError
+from protean import Aggregate, ApplicationService, Domain, Entity
+from protean.exceptions import (
+    IncorrectUsageError,
+    NotSupportedError,
+    ValidationError,
+)
+from protean.fields import field
 from protean.utils import reflection
 from tests.docs.support import load_example
 
@@ -112,3 +117,26 @@ def test_reflection_rejects_a_non_container_element():
 
     with pytest.raises(IncorrectUsageError):
         reflection.fields(UserService)
+
+
+@pytest.mark.no_test_domain
+def test_from_dict_joins_the_messages_of_two_children_under_one_key():
+    class Item(Entity, part_of="Order"):
+        quantity: int = field(min_value=1)
+
+    class Order(Aggregate):
+        items: list[Item] = field(default_factory=list)
+
+    ordering = Domain(name="Ordering")
+    ordering.register(Item)
+    ordering.register(Order)
+    ordering.init(traverse=False)
+    try:
+        with ordering.domain_context(), pytest.raises(ValidationError) as exc:
+            Order.from_dict({"items": [{"quantity": 0}, {"quantity": 0}, {}]})
+    finally:
+        ordering.close()
+
+    assert exc.value.messages == {
+        "quantity": ["Input should be greater than or equal to 1", "is required"]
+    }

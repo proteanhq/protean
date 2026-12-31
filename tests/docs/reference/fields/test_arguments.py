@@ -12,7 +12,6 @@ from protean._deprecation import (
 )
 from protean.exceptions import ValidationError
 from protean.fields import Reference, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.utils.eventing import Message
 from protean.utils.reflection import attributes, declared_fields
 from tests.docs.support import load_example
@@ -370,8 +369,8 @@ def _refuse_with(text):
 
 def test_the_fields_that_report_every_failing_validator():
     assert (
-        "A field built with `ValueObject(...)` or `Reference(...)`, and a child entity "
-        "field, run every validator and report each failure."
+        "A field built with `Reference(...)` and a child entity field run every "
+        "validator and report each failure."
     ) in FLAT_PAGE
     both = [_refuse_with("one"), _refuse_with("two")]
 
@@ -385,14 +384,12 @@ def test_the_fields_that_report_every_failing_validator():
         number: int = 1
 
     class Book(Aggregate):
-        built = ValueObjectField(Address, validators=both)
         author = Reference(Author, validators=both)
         pages: list[Page] = field(default_factory=list, validators=both)
         annotated: Address | None = field(default=None, validators=both)
         title: str | None = field(default=None, validators=both)
 
     values = {
-        "built": (Address, ["one", "two"]),
         "author": (Author, ["one", "two"]),
         "pages": (lambda: [Page()], ["one", "two"]),
         "annotated": (Address, ["one"]),

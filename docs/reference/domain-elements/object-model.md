@@ -205,6 +205,9 @@ ValidationError: {
 }
 ```
 
+When two nested objects fail under one key, the key holds the messages of both.
+A message with the same text appears once.
+
 A nested value object runs its `post` invariants when `from_dict` builds it, so
 the one error also holds their failures. When the input has no failed key,
 nested build or field check, an outer aggregate runs its `post` invariants and

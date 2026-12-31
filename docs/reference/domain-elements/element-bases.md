@@ -643,11 +643,13 @@ A rename with `database_type` unset raises `IncorrectUsageError`.
 #### Unknown names { #unknown-names }
 
 A name that is neither a field of the element nor a stored attribute raises
-`IncorrectUsageError`. The model raises at registration, except in two cases that
+`IncorrectUsageError`. The model raises at registration, except in three cases that
 wait for the next `domain.init()` or `domain.check()`:
 
-- `part_of` names its class by a string, or a field of the element is built with
-  `ValueObject("Address")`, which names its class by a string.
+- `part_of` names its class by a string.
+- The name starts with the name of a field and an underscore, as in
+  `address_city`, and that field's annotation names a class that Protean has not
+  resolved yet, as in `address: "Address | None"`.
 - The model belongs to an entity, and Protean has not yet added the links of that
   entity.
 

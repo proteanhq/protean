@@ -448,8 +448,8 @@ If the field value fails a validator, Protean raises a `ValidationError` with
 the validator's custom error message. A validator that raises a dict has its
 keys joined to the field name with a dot. The
 [error shape](../../guides/domain-behavior/validations.md#error-shape) section
-lists each form. A field built with `ValueObject(...)` or `Reference(...)`, and a child
-entity field, run every validator and report each failure. Any other field stops at the
+lists each form. A field built with `Reference(...)` and a child entity field
+run every validator and report each failure. Any other field stops at the
 first validator that fails. A `ValueError` from a validator on a value object
 field is reported under the field name too.
 
