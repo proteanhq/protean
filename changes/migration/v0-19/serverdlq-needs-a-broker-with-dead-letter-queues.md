@@ -9,5 +9,5 @@ With `[server.dlq] enabled = true` and no configured broker that supports dead-l
 
 ---fix---
 
-Set `enabled = false` under `[server.dlq]`, as a boolean without quotes, or configure a broker that supports dead-letter queues, such as `inline` or `redis`.
+Set `enabled = false` under `[server.dlq]` or configure a broker that supports dead-letter queues, such as `inline` or `redis`.
 See [DLQ Maintenance](../../reference/configuration/index.md#dlq-maintenance).

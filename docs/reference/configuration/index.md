@@ -474,7 +474,7 @@ configured broker supports dead-letter queues. The Redis broker trims with
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `enabled` | bool | `false` | Master switch. When `true`, the Engine starts the maintenance task. |
+| `enabled` | bool | `false` | Master switch. When `true`, the Engine starts the maintenance task. A string such as `"true"` or `"off"` is also valid. |
 | `retention_hours` | int | `168` | Trim DLQ entries older than this window (default 7 days). |
 | `alert_threshold` | int | `100` | Emit a `WARNING` log and invoke `alert_callback` when a DLQ stream reaches this depth. |
 | `check_interval_seconds` | int | `60` | How often the maintenance cycle runs. |
@@ -489,13 +489,21 @@ With `enabled = true`, the engine raises `ConfigurationError` when it starts if:
   raise.
 - `alert_callback` is set to a value that is not a string.
 
-With `enabled = false`, the engine does not check these values. A `dlq` value
-that is not a table, such as `dlq = "on"`, always raises `ConfigurationError`.
+With `enabled = false`, the engine does not check these values. An invalid
+`enabled` value always raises `ConfigurationError`, and so does a `dlq` value
+that is not a table, such as `dlq = "on"`.
 `protean eventstore dlq replay` and `protean.testing.drain()` each build an
 engine, so they raise the same errors.
 
-Write `enabled` as a boolean without quotes. A `"${VAR}"` reference gives a
-string, and any non-empty string, `"false"` included, turns the task on.
+`enabled` accepts a boolean or one of these strings:
+
+- `"true"`, `"1"`, `"yes"` and `"on"` turn the task on.
+- `"false"`, `"0"`, `"no"`, `"off"` and the empty string turn the task off.
+
+The engine ignores letter case and surrounding whitespace in the string, so a
+`"${VAR}"` reference works. Any other value, such as the number `1` or the
+string `"enabled"`, raises `ConfigurationError` when the engine starts. The
+engine checks `enabled` before it checks the other values and the brokers.
 
 When the import of the `alert_callback` module raises `ImportError` or
 `AttributeError`, the task runs without a callback and logs

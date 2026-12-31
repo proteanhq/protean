@@ -365,6 +365,45 @@ class TestEngineDlqMaintenanceConfig:
         assert _init_skipped_records(caplog) == []
 
     @pytest.mark.parametrize(
+        "value", [True, "true", "1", "yes", "on", " TRUE "], ids=repr
+    )
+    def test_true_value_of_enabled_builds_the_task(self, test_domain, value):
+        engine = self._engine(test_domain, enabled=value)
+
+        assert isinstance(engine._dlq_maintenance, DLQMaintenanceTask)
+
+    @pytest.mark.parametrize(
+        "value", [False, "false", "0", "no", "off", "", "  ", " Off "], ids=repr
+    )
+    def test_false_value_of_enabled_builds_no_task(self, test_domain, value):
+        # The invalid retention would raise if the engine read ``value`` as true.
+        engine = self._engine(test_domain, enabled=value, retention_hours="7d")
+
+        assert engine._dlq_maintenance is None
+
+    def test_section_with_no_enabled_key_builds_no_task(self, test_domain):
+        test_domain.config["server"]["dlq"] = {"retention_hours": 24}
+
+        engine = Engine(test_domain, test_mode=True)
+
+        assert engine._dlq_maintenance is None
+
+    @pytest.mark.parametrize(
+        "value", [0, 1, 0.0, None, [], {}, "maybe", "tru"], ids=repr
+    )
+    def test_enabled_that_is_not_a_boolean_or_a_spelling_raises(
+        self, test_domain, value
+    ):
+        with pytest.raises(ConfigurationError) as exc:
+            self._engine(test_domain, enabled=value)
+
+        assert str(exc.value) == (
+            f"server.dlq.enabled must be a boolean, got {value!r}. "
+            "Accepted string spellings: 1, on, true, yes, 0, false, no, off, "
+            "and the empty string, which reads as false."
+        )
+
+    @pytest.mark.parametrize(
         ("module", "error"),
         [
             ("raises_runtime_error", RuntimeError),
@@ -449,6 +488,27 @@ class TestEngineDlqMaintenanceConfig:
         finally:
             domain.close()
 
+    @pytest.mark.no_test_domain
+    @pytest.mark.parametrize(
+        ("text", "builds_task"), [("true", True), ("false", False)]
+    )
+    def test_environment_variable_sets_enabled(
+        self, tmp_path, monkeypatch, text, builds_task
+    ):
+        monkeypatch.setenv("DLQ_ON", text)
+        (tmp_path / "domain.toml").write_text(
+            '[server.dlq]\nenabled = "${DLQ_ON}"\n', encoding="utf-8"
+        )
+        domain = Domain(root_path=str(tmp_path), name="DlqFromEnv")
+        domain.init(traverse=False)
+        try:
+            with domain.domain_context():
+                assert domain.config["server"]["dlq"]["enabled"] == text
+                engine = Engine(domain, test_mode=True)
+                assert (engine._dlq_maintenance is not None) is builds_task
+        finally:
+            domain.close()
+
     def test_callback_that_cannot_be_imported_leaves_the_task_running(
         self, test_domain, caplog
     ):
@@ -506,18 +566,55 @@ class TestEngineDlqMaintenanceConfig:
         assert listed in message
         assert "Set 'enabled = false' under [server.dlq]" in message
         assert "such as 'inline' or 'redis'" in message
-        assert "not a boolean" not in message
+        assert "The value of 'enabled'" not in message
 
     @pytest.mark.no_test_domain
     def test_the_error_shows_an_enabled_value_that_is_a_string(self):
-        domain = _domain_with_brokers("false", default="redis_pubsub")
+        domain = _domain_with_brokers("true", default="redis_pubsub")
 
         with domain.domain_context(), pytest.raises(ConfigurationError) as exc:
             Engine(domain, test_mode=True)
 
         message = str(exc.value)
-        assert "The value of 'enabled' is 'false', which is not a boolean." in message
-        assert "Any non-empty string counts as enabled." in message
+        assert "[server.dlq] is enabled" in message
+        assert "The value of 'enabled' is 'true', which reads as true." in message
+
+    @pytest.mark.no_test_domain
+    @pytest.mark.parametrize("value", [0, 1, None, "maybe"], ids=repr)
+    def test_invalid_enabled_raises_when_no_broker_supports_a_dlq(self, value):
+        domain = _domain_with_brokers(value, default="redis_pubsub")
+
+        with domain.domain_context(), pytest.raises(ConfigurationError) as exc:
+            Engine(domain, test_mode=True)
+
+        message = str(exc.value)
+        assert f"server.dlq.enabled must be a boolean, got {value!r}." in message
+        assert "no configured broker" not in message
+
+    @pytest.mark.no_test_domain
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [("true", "Call `domain.init()`"), (1, "server.dlq.enabled must be a boolean")],
+        ids=["true spelling", "invalid"],
+    )
+    def test_enabled_is_checked_before_the_domain_is_initialized(self, value, expected):
+        domain = Domain(name="DLQConfig")
+        domain.config["server"]["dlq"]["enabled"] = value
+
+        with domain.domain_context(), pytest.raises(ConfigurationError) as exc:
+            Engine(domain, test_mode=True)
+
+        assert expected in str(exc.value)
+
+    @pytest.mark.no_test_domain
+    def test_false_spelling_needs_no_initialized_domain(self):
+        domain = Domain(name="DLQConfig")
+        domain.config["server"]["dlq"]["enabled"] = "false"
+
+        with domain.domain_context():
+            engine = Engine(domain, test_mode=True)
+
+        assert engine._dlq_maintenance is None
 
     @pytest.mark.no_test_domain
     def test_engine_asks_for_init_when_dlq_is_enabled_on_an_uninitialized_domain(self):
@@ -563,8 +660,9 @@ class TestEngineDlqMaintenanceConfig:
         assert isinstance(engine._dlq_maintenance, DLQMaintenanceTask)
 
     @pytest.mark.no_test_domain
-    def test_engine_starts_when_dlq_is_disabled_and_no_broker_supports_it(self):
-        domain = _domain_with_brokers(False, default="redis_pubsub")
+    @pytest.mark.parametrize("value", [False, "false", "0", ""], ids=repr)
+    def test_engine_starts_when_dlq_is_disabled_and_no_broker_supports_it(self, value):
+        domain = _domain_with_brokers(value, default="redis_pubsub")
 
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
