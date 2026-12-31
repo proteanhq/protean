@@ -185,13 +185,43 @@ def _build_post(domain, link, via):
 
 
 def test_a_declared_via_link_keeps_its_options(blog):
-    assert "The child can also declare the link that `via` names" in FLAT_PAGE
+    assert "With `via`, the child must declare the link that `via` names" in FLAT_PAGE
 
     _, build = _build_post(blog, String(max_length=3), "writer_ref")
     with blog.domain_context(), pytest.raises(ValidationError) as exc:
         build()
 
     assert list(exc.value.messages) == ["writer_ref"]
+
+
+@pytest.mark.parametrize("field_type", [HasMany, HasOne])
+def test_a_via_link_that_the_child_does_not_declare_raises(blog, field_type):
+    assert (
+        "passing children to the parent's constructor raises `ValidationError` for a "
+        "`HasMany` field. For a `HasOne` field, the constructor and the save raise "
+        "nothing, and loading the parent raises `KeyError`."
+    ) in FLAT_PAGE
+
+    class Writer(Aggregate):
+        post = field_type("Post", via="writer_ref")
+
+    class Post(Entity):
+        title = String()
+
+    blog.register(Writer)
+    blog.register(Post, part_of=Writer)
+    blog.init(traverse=False)
+    with blog.domain_context():
+        if field_type is HasMany:
+            with pytest.raises(ValidationError) as exc:
+                Writer(post=[Post(title="Foo")])
+            assert list(exc.value.messages) == ["writer_ref"]
+        else:
+            writer = Writer(post=Post(title="Foo"))
+            repo = blog.repository_for(Writer)
+            repo.add(writer)
+            with pytest.raises(KeyError, match="writer_ref"):
+                repo.get(writer.id)
 
 
 def test_a_required_via_link_takes_the_parent_s_identifier(blog):

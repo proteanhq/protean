@@ -388,7 +388,7 @@ A name that is neither a link nor a field of the child raises the same errors.
 
 ### A link that the child declares {#declared-link}
 
-A field built with `HasMany` or `HasOne` differs from an annotated one in two ways. With no `via`, it links through `<parent>_<identifier>`, such as `writer_code` when the identifier of `Writer` is `code`. The child can also declare the link that `via` names, and the link keeps the options of that declaration. With no `via`, leave the link out of the child. The child's constructor raises `ValidationError` for a required one even when you pass its value, and it stores an identifier longer than its `max_length`.
+A field built with `HasMany` or `HasOne` differs from an annotated one in two ways. With no `via`, it links through `<parent>_<identifier>`, such as `writer_code` when the identifier of `Writer` is `code`. With `via`, the child must declare the link that `via` names, and the link keeps the options of that declaration. When the child does not declare it, passing children to the parent's constructor raises `ValidationError` for a `HasMany` field. For a `HasOne` field, the constructor and the save raise nothing, and loading the parent raises `KeyError`. With no `via`, leave the link out of the child. The child's constructor raises `ValidationError` for a required one even when you pass its value, and it stores an identifier longer than its `max_length`.
 
 A declared link that is `frozen` or takes no `None` changes these results:
 
