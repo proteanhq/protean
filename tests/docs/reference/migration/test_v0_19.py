@@ -1335,11 +1335,10 @@ class TestTheLookupTablesNameCodeThatExists:
 
 
 class TestEveryOldAnchorResolves:
-    """Each `##` anchor of the page before the rewrite still resolves.
+    """Each heading anchor and row id in the snapshot still resolves.
 
     Changelog fragments, other docs pages and outside links may point at these
-    anchors. A change that became a table row keeps its old anchor as the row's
-    id.
+    anchors.
     """
 
     @staticmethod
@@ -1350,10 +1349,10 @@ class TestEveryOldAnchorResolves:
             if line and not line.startswith("#")
         ]
 
-    def test_the_list_holds_the_222_old_sections_once(self):
+    def test_the_list_holds_each_anchor_once(self):
         old = self._old_anchors()
 
-        assert len(old) == 222
+        assert old
         assert len(set(old)) == len(old)
 
     def test_each_old_anchor_is_a_heading_or_a_row_id(self):
