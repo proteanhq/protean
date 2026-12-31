@@ -55,7 +55,7 @@ Out[2]: 'Jane Doe'
 `find_by()` raises `ObjectNotFoundError` when nothing matches, and
 `TooManyObjectsError` when more than one aggregate matches.
 
-## Find every match {#find}
+## Find the matches {#find}
 
 Import `Q`, and pass a condition to `find()`:
 
@@ -82,7 +82,9 @@ In [2]: [p.name for p in results.items]
 Out[2]: ['John Doe', 'Jane Doe']
 ```
 
-`find()` returns a [`ResultSet`](../../reference/api/queryset.md#resultset).
+`find()` returns a [`ResultSet`](../../reference/api/queryset.md#resultset). It holds at
+most 100 items, unless the aggregate sets another `limit`. Its `total` counts every
+match. [Page through results](#pagination) shows how to get the rest.
 
 ## Check that a match exists {#exists}
 
@@ -96,7 +98,8 @@ In [2]: repository.exists(Q(country="UK"))
 Out[2]: False
 ```
 
-It takes joined conditions too:
+It returns `False` when nothing matches, and raises no error. It takes joined
+conditions too:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:exists_method"
@@ -181,10 +184,10 @@ Out[3]: 2
 
 [Lookups](../../reference/api/queryset.md#lookups) lists every lookup. To match an item
 in a list field, pass a list to `contains`, as in `tags__contains=["a"]`. Not every
-database can run a lookup on a list, set or dict field. An unsupported lookup raises
-`NotImplementedError`. See
-[lookup support](../../concepts/internals/query-system.md#lookup-support-across-adapters)
-for your database.
+database can run a lookup on a list, set or dict field. A lookup that the database does
+not register raises `NotImplementedError`.
+[Lookup support](../../concepts/internals/query-system.md#lookup-support-across-adapters)
+gives the result of each other case for your database.
 
 Use `isnull` for a field that may be unset:
 
@@ -217,7 +220,8 @@ the message gives the name to use. An unknown name and a whole value object rais
 
 Name the parent of a child entity by its link. For `items: list[OrderItem]` on `Order`,
 the link is `order_id`, whatever the identifier of `Order` is called. When the field
-sets `via`, use that name instead.
+sets `via`, take the name from the table in
+[The name of a link in a query](../../reference/fields/association-fields.md#link-name-in-a-query).
 
 ### Compare two fields with `F` {#comparing-two-fields-with-f}
 
@@ -320,9 +324,11 @@ Call them in a custom repository's methods:
 
 ### Check the same rule in memory {#structuring-as-specifications}
 
-Write a specification class when you also need to test one loaded aggregate against the
-rule. For example, you query for overdue orders, and an event handler checks whether
-one order is overdue. Start with a base class:
+Start with functions that return a `Q`. Write a
+[specification](https://martinfowler.com/apsupp/spec.pdf) class only when you also need
+to test one loaded aggregate against the rule. For example, you query for overdue
+orders, and an event handler checks whether one order is overdue. Start with a base
+class:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/003/domain.py:import_abc"
@@ -462,6 +468,8 @@ In [1]: repository.query.filter(country="CA").count()
 Out[1]: 5
 ```
 
+`count()` also works on a query with `only()`.
+
 ## Fetch some of the fields {#projecting-fields-with-only}
 
 Pass field names to `only()` when you do not need whole aggregates, for example in an
@@ -499,7 +507,7 @@ Leave out `only()` when you call `update()` or `delete()`. Both raise
 
 ## Update or delete in bulk {#bulk-operations}
 
-### Update every match {#update}
+### Update the matches {#update}
 
 Load the matches, call a method on each aggregate, and save it with
 `repository.add()`. The aggregate then checks its invariants and raises its events.
@@ -509,19 +517,29 @@ Load the matches, call a method on each aggregate, and save it with
     of the change are never raised. A call emits `RemovedInProtean020Warning`. See the
     [migration note](../migration/v0-18.md#daoupdate-and-querysetupdate-are-deprecated).
 
-Existing code may still call `update()`, which returns the number of matches:
+Existing code may still call `update()`. It changes at most 100 matches, unless the
+aggregate sets another `limit`, and returns the number it changed. Call `limit(None)`
+first to change every match, or up to 10,000 matches on Elasticsearch:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:update"
 ```
 
-### Delete every match {#delete}
+### Delete the matches {#delete}
 
 Call `delete()` on a filtered query. It loads each match, deletes it, and returns the
-number of matches:
+number it deleted:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:delete"
+```
+
+One call deletes at most 100 matches, unless the aggregate sets another `limit`. Call
+`limit(None)` first to delete every match, or up to 10,000 matches on Elasticsearch:
+
+```python
+# fragment
+repository.query.filter(country="CA").limit(None).delete()
 ```
 
 ## Fix stored data that fails a check {#checks-on-load}

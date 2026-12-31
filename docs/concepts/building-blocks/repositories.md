@@ -125,6 +125,6 @@ For practical details on defining and using repositories in Protean, see the
 guide pages:
 
 - [Repositories](../../guides/change-state/repositories.md): Defining
-  custom repositories, the DAO layer, and database-specific repositories.
+  custom repositories, deleting a record, and database-specific repositories.
 - [Retrieving Aggregates](../../guides/change-state/retrieve-aggregates.md):
   QuerySets, filtering, Q objects, bulk operations, and result navigation.

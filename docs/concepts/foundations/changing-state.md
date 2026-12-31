@@ -131,7 +131,8 @@ detailed history of how the system's state has evolved over time.
 
 A Unit of Work (UoW) is the transaction around one use case. It commits an
 aggregate, its events and the outbox rows of those events together, or it
-commits none of them. This holds on one transactional database provider.
+commits none of them. This holds on one transactional database provider that also
+holds the events.
 [Several database providers](#several-database-providers) and
 [A stored append is the command's success](#a-stored-append-is-the-commands-success)
 describe the exceptions.
@@ -169,7 +170,9 @@ session.
 
 A Unit of Work that starts inside another one of the same domain joins the
 outermost one. Its reads, writes and events go to the outermost Unit of Work, and
-only that one commits or rolls back:
+only that one commits or rolls back. The outermost `start()` or `with` puts its Unit of
+Work on a context stack, and its `commit()` or `rollback()` takes it off. A nested one
+adds nothing to the stack, so `current_uow` keeps returning the outermost one:
 
 ```python
 --8<-- "guides/change-state/unit-of-work/001/domain.py:nested"
@@ -226,15 +229,19 @@ sequenceDiagram
 
 4. **Commit database sessions**: The session of each provider commits on its own.
    A failed commit raises `TransactionError`, except after a
-   [stored append](#a-stored-append-is-the-commands-success).
+   [stored append](#a-stored-append-is-the-commands-success). Two errors reach the
+   caller unwrapped: `ExpectedVersionError` for a version conflict, and
+   `ConfigurationError` for a misconfigured event.
 
 5. **Publish to the broker**: Messages registered with `uow.register_message()`
    go to their broker.
 
 6. **Dispatch to sync handlers**: When `event_processing` is `"sync"`, the event
-   handlers of each event run. The writes are stored by then. A handler's
-   failure, `ExpectedVersionError` included, therefore arrives as a
-   `TransactionError` with the handler's exception as its `__cause__`.
+   handlers of each event run. The writes are stored by then, or only the events when
+   the database commit failed after a stored append. A handler's failure,
+   `ExpectedVersionError` included, therefore arrives as a `TransactionError` with the
+   handler's exception as its `__cause__`. When two or more handler methods fail, the
+   `__cause__` is an `ExceptionGroup` of their exceptions.
 
 7. **Clear events**: The Unit of Work removes the gathered events from their
    aggregates.
@@ -258,7 +265,11 @@ for the `default` provider only. For another provider, run the command with
 
 A SQL event store that shares the `default` provider appends inside the
 transaction. A failed commit rolls back the append as well, and the Unit of Work
-raises `TransactionError`.
+raises `TransactionError`, or `ExpectedVersionError` for a version conflict.
+
+A state-based aggregate has its record in the database, so a failed database commit
+fails its Unit of Work on every event store. When the event store commits on its own
+connection, the events that it appended stay stored after that failure.
 
 ### No other database write beside an event-sourced append {#no-other-database-write-beside-an-event-sourced-append}
 

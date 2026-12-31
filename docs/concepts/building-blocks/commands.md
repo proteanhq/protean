@@ -145,7 +145,8 @@ sequenceDiagram
   Protean Server->>Event Store: Update processed position
 ```
 
-With a `stream` subscription, `domain.process()` also writes the command to the
+When `server.default_subscription_type` is `"stream"`, the outbox is on, and
+`domain.process()` also writes the command to the
 [outbox](../async-processing/outbox.md). The outbox processor publishes the command to
 the broker, and the server reads it there:
 
@@ -166,12 +167,20 @@ sequenceDiagram
   Protean Server->>Broker: Acknowledge command
 ```
 
-A command submitted inside a Unit of Work reaches the outbox when the Unit of Work
-commits. After a rollback, the server never runs it.
+A rollback of the Unit of Work that submitted a command has one of these results:
+
+- **`stream` subscription**: The command reaches the outbox only on a commit, so the
+  server never runs it.
+- **`event_store` subscription**: The event store already holds the command, so the server
+  still runs it. A SQL event store that shares the `default` database rolls the command
+  back, and the server never runs it.
 
 ### An idempotency key marks a repeated submission. { data-toc-label="Idempotency Keys" }
 A network retry or a double click can submit one request twice. The caller gives both
 submissions the same idempotency key, and Protean runs the handler for the first one.
+This needs a [Redis connection](../../reference/configuration/index.md#idempotency).
+Protean stores the handler's result as JSON. When JSON cannot hold the result, Protean
+stores no record, and a repeat runs the handler again.
 Protean cannot create the key from the command's data, because only the caller knows
 whether a second submission is a retry or a new request. The key travels in the
 command's metadata, so the fields of the command hold only domain data.
@@ -179,8 +188,8 @@ command's metadata, so the fields of the command hold only domain data.
 ### A deadline stops a command that waited too long. { data-toc-label="Deadlines" }
 A command can lose its purpose while it waits, such as a card charge for a checkout
 session that has expired. A command can carry a deadline, and Protean does not run its
-handler after that time. No aggregate loads and no event is raised. A deadline does not
-recover from a failure. Retries do that. The
+handler after that time. No aggregate loads and no event is raised. Retries recover
+from a failure, and a deadline limits how long the command stays useful. The
 [Expiring Stale Commands](../../patterns/expiring-stale-commands.md) pattern explains
 when to set one.
 

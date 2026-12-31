@@ -111,8 +111,10 @@ not run.
 The server raises nothing for a command that expires while it waits. It skips the
 command, does not retry it, and emits a `handler.skipped` trace. When a command waits
 for the commit of a Unit of Work and expires, the commit raises `TransactionError`.
-Protean adds one to the `protean.command.expired` metric for every expired command,
-with the command's type in the `command_type` label.
+Protean adds one to the `protean.command.expired` metric when `domain.process()` or a
+commit refuses an expired command, and when the server skips one. The `command_type`
+label holds the command's type. A command that expires in a Unit of Work that rolls
+back adds nothing, and neither does one that `protean eventstore replay` refuses.
 
 **What to do:** Send a new command if the request still matters. `command_type`
 and `deadline` identify the expired one. See

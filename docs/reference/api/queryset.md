@@ -44,13 +44,40 @@ A filter key is a field name, or a field name, two underscores and a lookup, suc
 | `lt` | is less than the value |
 | `lte` | is less than or equal to the value |
 | `in` | equals one of the values in the given list |
-| `isnull` | is empty for `True`, or has a value for `False` |
-| `any` | is a list or set that holds any of the given values |
+| `isnull` | is empty for `True`, or has a value for `False`. On Elasticsearch, an empty list also counts as empty |
+| `any` | is a list or set that holds any of the given values. On PostgreSQL, takes one value |
 | `overlap` | is a list or set that shares an item with the given list |
 
 [Lookup support across adapters](../../concepts/internals/query-system.md#lookup-support-across-adapters)
-states which database runs each lookup. An unsupported lookup raises
-`NotImplementedError`.
+states which database runs each lookup, and lists the values that `any` and `overlap`
+miss on Elasticsearch. A lookup that the database does not register raises
+`NotImplementedError`. A lookup on a field type that it does not fit can raise another
+error, such as `AttributeError` for `any` on a text field of a SQL database.
+
+`icontains` on a list or set field raises no error on SQLite, MySQL and MariaDB. It
+searches the stored JSON text, so it can match part of an item.
+
+On PostgreSQL, `any` with a list matches no record and raises no error. Use `overlap` to
+pass a list.
+
+Use `isnull` to find an empty field. `exact` with `None` finds nothing on the memory
+adapter, and raises `DatabaseError` on Elasticsearch.
+
+`in` takes a list or a tuple. Any other value raises `AssertionError` on SQL databases
+and Elasticsearch. `None` in the list matches no record.
+
+### Wildcards in a text lookup
+
+Protean passes some characters of the text to the database as wildcards:
+
+| Database | Lookups | Wildcards |
+|---|---|---|
+| Every SQL database | `iexact`, `contains`, `icontains`, `startswith`, `endswith` | `%` matches any text, and `_` matches any one character |
+| Elasticsearch | `contains`, `icontains`, `startswith`, `endswith` | `*` matches any text, and `?` matches any one character |
+
+On SQLite, `name__iexact="alpha_1"` matches `alpha_1` and `alphaX1`. SQL Server also reads
+`[` as the start of a set of characters, such as `[a-c]`. The memory adapter compares
+each character as it is.
 
 ### List and set fields
 
@@ -69,7 +96,8 @@ collections. `tags=["a", "b"]` matches a record whose `tags` is `["a", "b"]`.
 `contains` takes a list or a tuple with at least one item, or an `F` column reference.
 `tags__contains=["a", "b"]` matches a record whose `tags` holds both items. Any other
 value, such as `tags__contains="a"`, raises `IncorrectUsageError`. So does a list that
-holds a list or `None`.
+holds a list or `None`. On a field with no item type, such as `list[Any]`, `contains`
+raises `NotImplementedError` for every value.
 
 ### Values that a JSON comparison misses
 
@@ -80,7 +108,7 @@ databases, `exact` and `in` find no record for some values that Python calls equ
 |---|---|---|
 | A dict, in a dict field or inside a list | A dict with the same keys in another order | SQLite, MariaDB, SQL Server |
 | `[1.0, 2.0]` in a `list[float]` field | `[1, 2]` | SQLite, MariaDB, SQL Server |
-| `Decimal("10.50")` | `Decimal("10.5")` | SQLite, MySQL, MariaDB, SQL Server |
+| `Decimal("10.50")` inside a list or a dict | `Decimal("10.5")` there | SQLite, MySQL, MariaDB, SQL Server |
 | A `datetime` in a `dict[str, datetime]` field that skips the [UTC rule](../fields/simple-fields.md#datetime) | The same instant with another UTC offset | SQLite, MySQL, MariaDB, SQL Server |
 
 ---
@@ -138,6 +166,13 @@ comparison does with an empty field:
   the database cannot tell that the adult is outside the US.
 - **Elasticsearch**: A negated condition matches a document with no value for the
   field.
+
+`exclude()` with two conditions drops a record that matches either one.
+`exclude(country="US", age=30)` drops every US record and every record with age 30. To
+drop only the records that match both, pass one `Q`: `~(Q(country="US") & Q(age=30))`.
+
+`exclude(country__in=[])` drops nothing on a SQL database, so it also returns records
+with no `country`. The memory adapter leaves those records out.
 
 ---
 

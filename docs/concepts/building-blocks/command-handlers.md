@@ -77,6 +77,9 @@ sequenceDiagram
   Command Handler->>Command Handler: Save aggregate in the Unit of Work
 ```
 
+Inside a Unit of Work, a SQL event store that shares the `default` database holds the
+command until the commit. A rollback then discards the command.
+
 ### Command handlers can return values. { data-toc-label="Return Values" }
 
 When processed synchronously, command handlers can return values to the caller. This
@@ -90,7 +93,8 @@ the command pattern, where a command represents an intent to perform an action
 and may need to provide immediate feedback.
 
 The server ignores the return value of a command that it handles later. The caller has
-already received the position of the command in the event store.
+already received the position of the command in the event store, or `None` when the
+store holds the command until a Unit of Work commits.
 
 ### Handler methods are enclosed in Unit of Work context. { data-toc-label="Unit of Work"}
 
@@ -104,6 +108,11 @@ responsibilities or aggregates when handling a command.
 Commands are processed asynchronously by default: `domain.process()` stores
 the command, and the server handles it later. Set
 `command_processing = "sync"` to handle commands in the caller's process.
+
+With asynchronous processing, no caller waits for the result. When a handler fails, the
+server logs the exception and calls the handler's `handle_error` method.
+[Error Handling](../../guides/server/error-handling.md#subscription-error-flows)
+describes the retries and the dead-letter queue of each subscription type.
 
 ## Best Practices
 
@@ -121,11 +130,6 @@ exception when the database supports transactions.
 [What a rollback undoes](../foundations/changing-state.md#what-a-rollback-undoes)
 lists the writes that a rollback keeps. With synchronous processing, the
 exception reaches the caller of `domain.process()`.
-
-With asynchronous processing, no caller waits for the result. The server logs the
-exception and calls the handler's `handle_error` method.
-[Error Handling](../../guides/server/error-handling.md#subscription-error-flows)
-describes the retries and the dead-letter queue of each subscription type.
 
 ### Validate commands. { data-toc-label="Validation" }
 
@@ -145,7 +149,7 @@ of the caller.
 
 For practical details on defining and using command handlers in Protean, see the guide:
 
-- [Command Handlers](../../guides/change-state/command-handlers.md): Defining handlers, workflow, return values, idempotency, and error handling.
+- [Command Handlers](../../guides/change-state/command-handlers.md): Defining handlers, return values, idempotency, and error handling.
 
 For the read-side counterpart:
 

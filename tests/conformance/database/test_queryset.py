@@ -180,6 +180,50 @@ class TestQuerySetCount:
         # The SQL adapter skips its ``COUNT`` query, so ``total`` counts only the page.
         assert lite.total == len(lite.items)
 
+    def test_total_of_a_page_without_the_full_count(self, test_domain):
+        self._seed(test_domain)
+        page = (
+            test_domain.repository_for(Member)
+            .query.filter(last_name="Wonder")
+            .order_by("first_name")
+            .limit(1)
+        )
+        provider = test_domain.config["databases"]["default"]["provider"]
+
+        lite = page.all(with_total=False)
+
+        assert [m.first_name for m in lite.items] == ["Alice"]
+        assert page.all().total == 2
+        # Elasticsearch returns the number of matches with every response.
+        assert lite.total == (2 if provider == "elasticsearch" else 1)
+
+    def test_count_ignores_an_only_selection(self, test_domain):
+        self._seed(test_domain)
+        query = test_domain.repository_for(Member).query.limit(1)
+        assert query.only("first_name").count() == 3
+
+
+class TestQuerySetDeleteLimit:
+    @pytest.fixture(autouse=True)
+    def seed(self, test_domain):
+        test_domain.register(Member)
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Member)
+        for name in ("Alice", "Bob", "Carol"):
+            repo.add(Member(first_name=name, last_name="Wonder", age=30))
+
+    def test_delete_stops_at_the_limit(self, test_domain):
+        query = test_domain.repository_for(Member).query
+
+        assert query.order_by("first_name").limit(2).delete() == 2
+        assert [m.first_name for m in query.all().items] == ["Carol"]
+
+    def test_limit_none_deletes_every_match(self, test_domain):
+        query = test_domain.repository_for(Member).query
+
+        assert query.limit(2).limit(None).delete() == 3
+        assert query.count() == 0
+
 
 class Article(Aggregate):
     title: str = field(max_length=50)

@@ -87,7 +87,7 @@ Inside a method, start from one of these:
 
 - `self.query` to filter, sort or page. It returns a
   [`QuerySet`](./retrieve-aggregates.md#queryset).
-- `self.find()` with a `Q` expression to get every match.
+- `self.find()` with a `Q` expression to get the matches, at most 100 by default.
 - `self.find_by()` with field values to get the one match.
 - `self.exists()` with a `Q` expression to learn whether there is a match.
 
@@ -127,8 +127,8 @@ databases, for example a raw SQL query that only PostgreSQL understands. Protean
 the repository only when the aggregate is stored in a database of that type. On any
 other type it uses the generic repository.
 
-The value is a type, such as `memory`, `sqlite` or `postgresql`, and not the name of a
-provider in your configuration. The aggregate's `database` option names the provider.
+The value is a database type, such as `memory`, `sqlite` or `postgresql`. The
+aggregate's `database` option names the provider from your configuration.
 Here `Person` is stored in the `reporting` provider, which is a memory database, so
 `domain.repository_for(Person)` returns `PersonReportingRepository`:
 

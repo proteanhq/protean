@@ -110,10 +110,15 @@ def use_case(func: Callable[..., Any]) -> Callable[..., Any]:
     and the exception reaches the caller. Inside an active ``UnitOfWork`` of the
     same domain, the method joins it, and the outermost one commits.
 
+    Decorate a regular method. The body of an ``async def`` or a generator
+    method runs after the ``UnitOfWork`` has committed, outside it.
+
     Each call logs ``Executing use case: <method name>`` at the INFO level.
 
     Raises:
         ConfigurationError: If no domain context is active.
+        TransactionError: If a ``UnitOfWork`` of another domain is active, or
+            the commit fails.
     """
 
     @functools.wraps(func)

@@ -48,7 +48,7 @@ _LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
 _CODE_SPAN = re.compile(r"`[^`]+`")
 _EXPLANATION_START = re.compile(r"(How|Why|When) |The Problem\b")
 _EXPLANATION_PART = re.compile(
-    r" vs\b|Workflow|Structure$|^(The )?`@\w+` [Dd]ecorator$"
+    r" vs\b|Workflow|Structure$|^((The|Using the) )?`@\w+(\([^`]*\))?` [Dd]ecorators?$"
 )
 
 
@@ -148,6 +148,9 @@ def test_no_h3_is_only_an_option_name(page: str):
         "## Error Structure",
         "## `@invariant` decorator",
         "## The `@use_case` Decorator",
+        "## Using the `@use_case` decorator",
+        "## The `@handle(X)` decorator",
+        "## The `@handle` decorators",
     ],
 )
 def test_an_explanation_title_is_refused(line: str):

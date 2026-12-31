@@ -89,8 +89,8 @@ outcome. It returns `None` where `get()` raises `ObjectNotFoundError`:
   for. For a version past the end, the message gives the latest version.
 - **`ValidationError`**: The past state breaks a field check or a `post` invariant.
   Check for a rule that you added after the event was stored.
-- **`IncorrectUsageError`**: You passed both `at_version` and `as_of`, or called
-  `raise_()` on a past state.
+- **`IncorrectUsageError`**: You passed both `at_version` and `as_of`, or you called
+  `raise_()` or assigned a field on a past state.
 
 The [`EventSourcedRepository.get` reference][protean.EventSourcedRepository.get] lists
 every error.

@@ -256,7 +256,8 @@ class QuerySet:
     and runs no query. The query runs when you call ``all()``, which returns a
     ``ResultSet``. It also runs when you call ``len()``, ``bool()`` or
     ``list()`` on the QuerySet, iterate over it, slice it, test it with ``in``,
-    or read a property such as ``total`` or ``first``.
+    or read a property such as ``total`` or ``first``. A test with ``in`` needs
+    an identifier named ``id``.
 
     The QuerySet keeps a non-empty result of its last run, and iterating or
     slicing again reuses it. An empty result is not kept, so the query runs
@@ -571,7 +572,8 @@ class QuerySet:
                 the separate SQL ``COUNT`` query. When only ``ResultSet.items``
                 is needed, pass ``False``. The memory and SQLAlchemy adapters
                 then set ``ResultSet.total`` to the number of fetched items.
-                Elasticsearch still sets it to the number of matches.
+                Elasticsearch sets it to the number of matches, up to 10,000.
+                ``count()`` gives the full number.
         """
         logger.debug(f"Query `{self.__class__.__name__}` objects with filters {self}")
 
@@ -592,12 +594,16 @@ class QuerySet:
         """Return the number of records that match the criteria.
 
         The adapter runs one ``SELECT COUNT(*)`` or its equivalent and builds no
-        entities. ``offset``, ``limit`` and ``order_by`` do not apply.
+        entities. ``offset``, ``limit``, ``order_by`` and an ``only()``
+        selection do not apply.
         """
         return self._owner_dao.count(self._criteria)
 
     def update(self, *data: Any, apply_hooks: bool = True, **kwargs: Any) -> int:
-        """Update every matching aggregate and return how many matched.
+        """Update the matching aggregates and return how many were updated.
+
+        It updates at most ``limit`` aggregates. Call ``limit(None)`` first to
+        update every match, or up to 10,000 on Elasticsearch.
 
         .. deprecated:: 0.18.0
             The patch-and-persist path is deprecated and is removed in v0.20.0.
@@ -611,7 +617,7 @@ class QuerySet:
         as ``ExpectedVersionError``, leaves the aggregates before it saved.
 
         Returns:
-            The number of aggregates matched.
+            The number of aggregates updated.
 
         Raises:
             NotSupportedError: The QuerySet has an ``only()`` selection.
@@ -668,13 +674,14 @@ class QuerySet:
         return results
 
     def delete(self) -> int:
-        """Delete every matching object from the repository.
+        """Delete the matching objects from the repository.
 
-        No match raises no error.
+        It deletes at most ``limit`` objects. Call ``limit(None)`` first to
+        delete every match, or up to 10,000 on Elasticsearch. No match raises
+        no error.
 
         Returns:
-            The number of objects matched (which may not be equal to the number
-            of objects deleted if objects rows already have the new value).
+            The number of objects deleted.
 
         Raises:
             NotSupportedError: The QuerySet has an ``only()`` selection.

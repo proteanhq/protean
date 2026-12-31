@@ -115,12 +115,18 @@ aggregate first. What you do depends on who opened the UoW:
 
 - **A handler method in its own UoW**: do nothing. Protean
   [runs the method again](../server/error-handling.md#version-conflict-auto-retry)
-  in a new UoW, with a growing delay between attempts.
+  in a new UoW, with a growing delay between attempts. After 4 failed calls, the
+  default, `ExpectedVersionError` reaches the caller of `domain.process()`. On the
+  server, it starts the subscription's
+  [error handling](../server/error-handling.md#subscription-error-flows).
 - **A handler method inside another UoW**: handle the error where the outermost UoW
   opened. The handler joined that transaction, so Protean does not run the method
   again by itself. When a handler with version retry opened the outermost UoW,
   Protean runs that handler again.
-- **A use case, a process manager or your own UoW**: catch `ExpectedVersionError`.
+- **A process manager**: do nothing. Protean commits this UoW itself and does not run
+  the method again at once. The error goes to the subscription's
+  [error handling](../server/error-handling.md#subscription-error-flows).
+- **A use case or your own UoW**: catch `ExpectedVersionError`.
   Load the aggregate again in a new UoW and repeat the change, or report the conflict
   to the user.
   [Optimistic Concurrency as a Design Tool](../../patterns/optimistic-concurrency-as-design-tool.md)
@@ -137,7 +143,8 @@ Any other database failure during a commit raises `TransactionError`. Read
 
 Check what is stored before you retry. A synchronous event handler that fails after
 the commit also raises `TransactionError`, and the changes are stored by then. The
-handler's exception is the `__cause__`, `ExpectedVersionError` included.
+handler's exception is the `__cause__`, `ExpectedVersionError` included. When two or
+more handler methods fail, the `__cause__` is an `ExceptionGroup` of their exceptions.
 [`TransactionError`](../../reference/exceptions.md#transactionerror) lists every
 cause.
 

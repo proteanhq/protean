@@ -60,6 +60,8 @@ cases:
   field, a removed field and a new required field all have this effect.
 - A value in the snapshot breaks a field check or a `post` invariant.
 - The snapshot has no `_version`.
+- The snapshot has no value for a time field of the aggregate or a child entity, such as
+  the field that `created_at` names.
 - The snapshot has no key for a field with a `default_factory` other than `list`,
   `set` or `dict`, in the aggregate, a child entity or a value object. The factory
   could give another value on each load.
@@ -114,12 +116,15 @@ correct past state:
 
 - **`at_version`** uses a snapshot whose version is at or before the requested version.
   It skips a newer snapshot and replays the events from the beginning. When a prune
-  deleted an event in that range, the replay raises `ObjectNotFoundError`.
+  deleted an event in that range, the replay raises `ObjectNotFoundError`. A load from an
+  older snapshot raises it too when an event between the snapshot and the requested
+  version is gone.
 - **`as_of`** skips snapshots on a stream that holds every position from 0, and replays
   from the first event. The time at which a snapshot was written says nothing about the
   time of the state it holds. On a pruned stream, it loads the version of the last kept
-  event written by the given time, as `at_version` does. When a kept event before that
-  one was written after the given time, the load raises `ObjectNotFoundError`.
+  event written by the given time, as `at_version` does. The load raises
+  `ObjectNotFoundError` when a kept event before that one was written after the given
+  time, or when the prune deleted the event right after it.
 
 A temporal query [checks the state](#checks-on-a-rebuilt-aggregate) after the last event
 it applies. A rule that you added after an event was stored can refuse a past state, even

@@ -426,5 +426,5 @@ business rules, the rules are in the wrong place.
     **Guides:**
 
     - [Command Handlers](../guides/change-state/command-handlers.md): Defining and implementing command handlers.
-    - [Application Services](../guides/change-state/application-services.md): The @use_case decorator and service workflow.
+    - [Application Services](../guides/change-state/application-services.md): Writing `@use_case` methods and calling them.
     - [Aggregate Mutation](../guides/domain-behavior/aggregate-mutation.md): Pushing state changes into aggregates.

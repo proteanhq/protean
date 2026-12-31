@@ -17,7 +17,8 @@ its method, and save it with `add()`:
 ```
 
 Give each command one handler method in the whole domain. A second method for the same
-command raises `NotSupportedError`.
+command in the same class raises `NotSupportedError`. A method for it in another handler
+class raises `IncorrectUsageError`.
 
 Protean finds the method from the command's type, so you register no route.
 

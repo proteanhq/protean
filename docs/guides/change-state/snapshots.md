@@ -83,7 +83,8 @@ lists every case.
     ```
 
     Without this step, an aggregate with fewer events than the threshold discards its
-    snapshot again on each load.
+    snapshot again on each load. So does an `at_version` query for the snapshot's version
+    or a later one.
 
 4. Watch the [`protean.snapshot`](../../reference/logging.md#proteansnapshot) log
    channel for warnings that repeat. When a field holds an object of a subclass with an
