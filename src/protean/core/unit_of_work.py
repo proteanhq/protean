@@ -211,7 +211,11 @@ class _StateUndo:
                 # A change made after the last save is still to be written.
                 merged = _with_edits(flags, state)
                 state._changed = merged.changed and not merged.new
-                state.changed_links = merged.changed_links
+                # An insert writes every column, and ``changed_links`` would make the
+                # next save look for the row that the rollback removed.
+                state.changed_links = (
+                    frozenset() if merged.new else merged.changed_links
+                )
                 state._new, state._destroyed = merged.new, merged.destroyed
                 state.fact_event_due = merged.fact_event_due
         for provider_name, entity, last_save in self._last_saves.values():
