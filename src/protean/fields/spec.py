@@ -5790,7 +5790,7 @@ def _check_each_annotation(
             ):
                 refuse_pydantic_default(owner.__name__, name, annotation)
             if _states_a_field_type(name, annotation, default):
-                _check_element_reference(cls, owner, name, annotation, reader)
+                _check_beside(cls, owner, name, annotation, reader)
             continue
         checked = _check_element_reference(cls, owner, name, annotation, reader)
         # Pydantic gives the owner's bare annotation none of the options that a
@@ -5829,6 +5829,28 @@ def _check_element_reference(
         owner.__name__, getattr(cls, "element_type", None), name, checked
     )
     return checked
+
+
+def _check_beside(
+    cls: type, owner: type, name: str, annotation: Any, reader: _AnnotationReader
+) -> None:
+    """Raise when the annotation beside a field function, or the value of a ``type`` statement in it, names an entity or aggregate ``cls`` cannot hold.
+
+    Raises:
+        IncorrectUsageError: As ``check_element_reference`` raises.
+    """
+    seen: set[TypeAliasType] = set()
+    parts = [annotation]
+    # The loop also reads the values it appends to ``parts``.
+    for part in parts:
+        checked = _check_element_reference(cls, owner, name, part, reader)
+        for alias in _type_statements_in(checked):
+            if alias in seen:
+                continue
+            seen.add(alias)
+            value = _alias_value(alias)
+            if value is not _UNRESOLVED:
+                parts.append(value)
 
 
 def _states_a_field_type(name: str, annotation: Any, default: Any) -> bool:
@@ -7297,6 +7319,30 @@ def _alias_value(alias: TypeAliasType) -> Any:
         return alias.__value__
     except Exception:  # noqa: BLE001 - the value is user code, such as a name declared later
         return _UNRESOLVED
+
+
+def _type_statements_in(annotation: Any) -> list[TypeAliasType]:
+    """Return each ``type`` statement that ``annotation`` holds, in the order written.
+
+    A statement inside another statement's value, ``Annotated`` metadata and
+    the content of a ``ClassVar`` are left out.
+    """
+    if isinstance(annotation, TypeAliasType):
+        return [annotation]
+    args: list[Any] | tuple[Any, ...]
+    if isinstance(annotation, list):
+        # ``Callable[[A, B], C]`` keeps its parameter types in a list.
+        args = annotation
+    else:
+        origin = get_origin(annotation)
+        if origin is ClassVar:
+            return []
+        args = get_args(annotation)
+        if origin is Annotated:
+            args = args[:1]
+        elif isinstance(origin, TypeAliasType):
+            args = (origin, *args)
+    return [alias for arg in args for alias in _type_statements_in(arg)]
 
 
 def _holds_unresolved_alias(
