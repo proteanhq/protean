@@ -4,7 +4,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from protean import Aggregate, Event, UnitOfWork, apply
+from protean import Aggregate, Entity, Event, Projection, UnitOfWork, apply
+from protean.core.value_object import _value_object_from_entity
 from protean.domain import Domain
 from protean.exceptions import InvalidOperationError, ValidationError
 from protean.fields import Auto, String, auto, field
@@ -126,6 +127,19 @@ class Account(Aggregate, event_sourced=True):
     def opened(self, event: Opened) -> None:
         self.id = event.account_id
         self.name = event.name
+
+
+class Parcel(Entity, part_of="Consignment"):
+    label: str | None = None
+
+
+class Consignment(Aggregate, fact_events=True):
+    label: str | None = None
+    parcels: list[Parcel] = field(default_factory=list)
+
+
+class ConsignmentView(Projection):
+    label: str | None = None
 
 
 @contextmanager
@@ -381,11 +395,12 @@ class TestToIdentityForm:
     def test_none_passes_on_a_uuid_domain(self, uuid_domain):
         assert _to_identity_form(None) is None
 
-    def test_an_integer_domain_returns_the_value(self):
-        provided = uuid4()
+    def test_an_integer_domain_turns_digit_text_into_an_int(self):
         with _domain("integer"):
-            assert _to_identity_form(provided) is provided
-            assert _to_identity_form("abc") == "abc"
+            assert _to_identity_form(None) is None
+            assert _to_identity_form("42") == 42
+            with pytest.raises(ValueError, match="'abc' is not a valid integer"):
+                _to_identity_form("abc")
 
     def test_a_string_domain_leaves_text(self):
         with _domain("string"):
@@ -518,3 +533,206 @@ class TestUUIDIdentifierWithChoices:
             test_domain.repository_for(Badge).get(identifier)
 
         assert list(exc.value.messages) == ["code"]
+
+
+def _with_an_id(kind: str) -> type:
+    """Return a class that holds the added ``id``, or a copy of it."""
+    return {
+        "aggregate": lambda: Consignment,
+        "entity": lambda: Parcel,
+        "projection": lambda: ConsignmentView,
+        "fact event": lambda: Consignment._fact_event_cls,
+        "entity copy": lambda: _value_object_from_entity(Parcel),
+    }[kind]()
+
+
+@contextmanager
+def _consignments(identity_type: str, function=None) -> Iterator[Domain]:
+    config = {"identity_strategy": "function"} if function else {}
+    with _domain(identity_type, **config) as domain:
+        domain._identity_function = function
+        for cls in (Consignment, Parcel, ConsignmentView):
+            domain.register(cls)
+        domain.init(traverse=False)
+        yield domain
+
+
+ORIGINALS = ["aggregate", "entity", "projection"]
+COPIES = ["fact event", "entity copy"]
+
+
+@pytest.mark.no_test_domain
+class TestIdOnAnIntegerDomain:
+    @pytest.fixture(autouse=True)
+    def integer_domain(self):
+        with _consignments("integer") as domain:
+            yield domain
+
+    @pytest.mark.parametrize("kind", ORIGINALS + COPIES)
+    @pytest.mark.parametrize(
+        ("value", "held"), [("42", 42), ("-3", -3), ("007", 7), (7, 7), (-3, -3)]
+    )
+    def test_an_int_or_digit_text_is_held_as_an_int(self, kind, value, held):
+        obj = _with_an_id(kind)(id=value)
+
+        assert type(obj.id) is int
+        assert obj.id == held
+
+    @pytest.mark.parametrize("kind", ORIGINALS + COPIES)
+    @pytest.mark.parametrize(
+        ("value", "message"),
+        [
+            *[
+                (text, f"'{text}' is not a valid integer")
+                for text in ("legacy-1", "", " 5 ", "+5", "4_2", "42\n", "²", "٤")
+            ],
+            *[
+                (
+                    value,
+                    (
+                        "An `integer` identity must be an int or digit text, "
+                        f"not `{type(value).__name__}`"
+                    ),
+                )
+                for value in (True, False, 1.5, UUID(int=5))
+            ],
+        ],
+    )
+    def test_any_other_value_raises(self, kind, value, message):
+        with pytest.raises(ValidationError) as exc:
+            _with_an_id(kind)(id=value)
+
+        assert exc.value.messages == {"id": [message]}
+
+    @pytest.mark.parametrize("kind", ORIGINALS + COPIES)
+    def test_text_over_the_digit_limit_of_python_raises(self, kind):
+        with pytest.raises(ValidationError) as exc:
+            _with_an_id(kind)(id="9" * 5000)
+
+        assert set(exc.value.messages) == {"id"}
+
+    def test_an_entity_copy_accepts_no_id(self):
+        copy_cls = _with_an_id("entity copy")
+
+        assert copy_cls().id is None
+        assert copy_cls(id=None).id is None
+
+    def test_a_decorated_class_follows_the_rule(self, integer_domain):
+        @integer_domain.aggregate
+        class Widget:
+            name: str | None = None
+
+        integer_domain.init(traverse=False)
+
+        assert Widget(id="42").id == 42
+        with pytest.raises(ValidationError) as exc:
+            Widget(id="legacy-1")
+        assert set(exc.value.messages) == {"id"}
+
+    def test_a_saved_aggregate_loads_by_the_int_and_its_text(self, integer_domain):
+        repo = integer_domain.repository_for(Consignment)
+        repo.add(Consignment(id="42", parcels=[Parcel(id="5")]))
+
+        for identifier in (42, "42"):
+            loaded = repo.get(identifier)
+            assert type(loaded.id) is int
+            assert loaded.id == 42
+            [parcel] = loaded.parcels
+            assert parcel.id == 5
+            assert parcel.consignment_id == 42
+
+        with pytest.raises(ValidationError) as exc:
+            repo.get("legacy-1")
+        assert set(exc.value.messages) == {"id"}
+
+    def test_a_stored_fact_event_reads_back_with_the_int(self, integer_domain):
+        integer_domain.repository_for(Consignment).add(
+            Consignment(id="42", parcels=[Parcel(id="5")])
+        )
+
+        [message] = integer_domain.event_store.read("test::consignment-fact-42")
+        fact = message.to_domain_object()
+
+        assert message.data["id"] == 42
+        assert type(fact.id) is int
+        assert fact.id == 42
+        assert [parcel.id for parcel in fact.parcels] == [5]
+
+
+@pytest.mark.no_test_domain
+class TestFunctionStrategyOnAnIntegerDomain:
+    BUILDERS = {
+        "constructor": lambda: Consignment(),
+        "create_new": lambda: Consignment._create_new(),
+        "fact event": lambda: Consignment._fact_event_cls(),
+    }
+
+    @pytest.mark.parametrize("builder", BUILDERS)
+    def test_digit_text_becomes_an_int(self, builder):
+        with _consignments("integer", lambda: "42"):
+            built = self.BUILDERS[builder]()
+
+        assert type(built.id) is int
+        assert built.id == 42
+
+    @pytest.mark.parametrize("builder", BUILDERS)
+    @pytest.mark.parametrize("value", ["abc", True])
+    def test_any_other_value_raises(self, builder, value):
+        with _consignments("integer", lambda: value):
+            with pytest.raises(ValidationError) as exc:
+                self.BUILDERS[builder]()
+
+        assert set(exc.value.messages) == {"id"}
+
+
+@pytest.mark.no_test_domain
+class TestCopiesOfTheIdOnOtherDomains:
+    @pytest.mark.parametrize("identity_type", ["string", "uuid"])
+    @pytest.mark.parametrize("kind", COPIES)
+    @pytest.mark.parametrize("value", ["42", "legacy-1", 7, UUID(int=5)])
+    def test_a_copy_keeps_the_value(self, identity_type, kind, value):
+        with _consignments(identity_type):
+            held = _with_an_id(kind)(id=value).id
+
+        assert type(held) is type(value)
+        assert held == value
+
+    @pytest.mark.parametrize(
+        ("identity_type", "held"), [("string", str), ("uuid", UUID)]
+    )
+    def test_a_fact_event_generates_an_id_of_the_identity_type(
+        self, identity_type, held
+    ):
+        with _consignments(identity_type):
+            fact = Consignment._fact_event_cls()
+
+        assert type(fact.id) is held
+
+
+@pytest.mark.no_test_domain
+class TestEventSourcedAggregateOnAnIntegerDomain:
+    @pytest.fixture
+    def repo(self):
+        with _domain("integer") as domain:
+            domain.register(Account)
+            domain.register(Opened, part_of=Account)
+            domain.register(Closed, part_of=Account)
+            domain.init(traverse=False)
+            yield domain.repository_for(Account)
+
+    def test_an_apply_handler_sets_the_id_from_event_text(self, repo):
+        account = Account._create_new(id="42")
+        account.raise_(Opened(account_id="42", name="Ann"))
+        repo.add(account)
+
+        for identifier in (42, "42"):
+            loaded = repo.get(identifier)
+            assert type(loaded.id) is int
+            assert loaded.id == 42
+            assert loaded.name == "Ann"
+
+    def test_get_with_text_that_is_no_integer_raises(self, repo):
+        with pytest.raises(ValidationError) as exc:
+            repo.get("legacy-1")
+
+        assert exc.value.messages == {"id": ["'legacy-1' is not a valid integer"]}

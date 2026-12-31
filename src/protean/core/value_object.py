@@ -81,6 +81,7 @@ from protean.utils import (
     _derive_element_class,
     _refuse_positional,
     _register_invariants,
+    _to_copied_identity_form,
 )
 from protean.utils.class_form import (
     COPIED_FROM,
@@ -915,9 +916,12 @@ def _project_resolved_field(
     elif finfo.default is not PydanticUndefined:
         namespace[key] = finfo.default
     elif finfo.default_factory is not None:
+        marker = _copied_marker(value)
         namespace[key] = PydanticField(
             default_factory=finfo.default_factory,
-            json_schema_extra=_copied_marker(value),
+            # An identity function can return a value of any type.
+            validate_default=True if marker else None,
+            json_schema_extra=marker,
         )
 
 
@@ -937,6 +941,8 @@ def _copied_metadata(
     # by its own fields. A field that accepts ``None`` and a list, set or dict
     # field carry the converter in the annotation.
     metadata.extend(item for item in finfo.metadata if isinstance(item, Conversion))
+    if _copied_marker(value):
+        metadata.append(BeforeValidator(_to_copied_identity_form))
     return metadata
 
 

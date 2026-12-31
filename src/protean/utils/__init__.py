@@ -1075,17 +1075,60 @@ def _derive_element_class[T](
     return element_cls
 
 
+# ``str.isdigit()`` accepts ``"²"``, and ``int()`` accepts ``" 5 "`` and ``"4_2"``.
+_INTEGER_TEXT = re.compile(r"-?[0-9]+")
+
+
+def _to_integer_identity(value: Any) -> int:
+    """Return *value* as the ``int`` that an ``integer`` identity holds.
+
+    Raises:
+        ValueError: *value* is neither an ``int`` nor ASCII digits with an
+            optional leading minus. A ``bool`` is no ``int`` here.
+    """
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        if not _INTEGER_TEXT.fullmatch(value):
+            raise ValueError(f"'{value}' is not a valid integer")
+        return int(value)
+    raise ValueError(
+        f"An `integer` identity must be an int or digit text, not "
+        f"`{type(value).__name__}`"
+    )
+
+
+def _to_copied_identity_form(value: Any) -> Any:
+    """Return *value* in the form a copy of the added ``id`` holds.
+
+    When the active domain's ``identity_type`` is ``integer``, it returns digit
+    text as an ``int``. On any other domain, and with no active domain, it
+    returns *value* unchanged. ``None`` passes unchanged on every domain.
+
+    Raises:
+        ValueError: On an ``integer`` domain, *value* is neither an ``int`` nor
+            digit text.
+    """
+    if value is None or not current_domain:
+        return value
+    if current_domain.config["identity_type"] == IdentityType.INTEGER.value:
+        return _to_integer_identity(value)
+    return value
+
+
 def _to_identity_form(value: Any) -> Any:
     """Return *value* in the form the active domain's ``identity_type`` holds.
 
     On a ``uuid`` domain it returns a ``UUID`` and turns UUID text into one. On a
     ``string`` domain it turns a ``UUID`` into its text. On an ``integer``
-    domain, and with no active domain, it returns *value* unchanged. ``None``
-    passes unchanged on every domain.
+    domain it returns an ``int`` and turns digit text into one. With no active
+    domain it returns *value* unchanged. ``None`` passes unchanged on every
+    domain.
 
     Raises:
         ValueError: On a ``uuid`` domain, *value* is text that is no UUID, or is
-            neither text nor a ``UUID``.
+            neither text nor a ``UUID``. On an ``integer`` domain, *value* is
+            neither an ``int`` nor digit text.
     """
     if value is None or not current_domain:
         return value
@@ -1103,6 +1146,8 @@ def _to_identity_form(value: Any) -> Any:
             f"A `uuid` identity must be a UUID or UUID text, not "
             f"`{type(value).__name__}`"
         )
+    if identity_type == IdentityType.INTEGER.value:
+        return _to_integer_identity(value)
     if identity_type == IdentityType.STRING.value and isinstance(value, UUID):
         return str(value)
     return value

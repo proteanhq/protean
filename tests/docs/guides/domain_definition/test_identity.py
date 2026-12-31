@@ -81,7 +81,7 @@ def test_domain_identity_function_gives_epoch_millisecond_ids():
     assert event.to_dict() == {"name": "launch", "id": event.id, "_version": -1}
 
 
-def test_the_identity_function_return_value_is_not_checked_against_identity_type():
+def test_an_identity_function_that_returns_text_raises_on_an_integer_domain():
     domain = Domain(
         name="Launches",
         config={"identity_strategy": "function", "identity_type": "integer"},
@@ -95,10 +95,10 @@ def test_the_identity_function_return_value_is_not_checked_against_identity_type
 
     domain.init(traverse=False)
 
-    with domain.domain_context():
-        event = Event(name="launch")
+    with domain.domain_context(), pytest.raises(ValidationError) as exc:
+        Event(name="launch")
 
-    assert event.id == "abc"
+    assert exc.value.messages == {"id": ["'abc' is not a valid integer"]}
 
 
 def test_invoice_number_is_a_prefixed_business_key():

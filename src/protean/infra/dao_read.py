@@ -113,13 +113,15 @@ def raw(dao: DAO, query: Any, data: Any = None) -> ResultSet:
 def get(dao: DAO, identifier: Any) -> BaseEntity:
     """Return the one entity whose identity is ``identifier``.
 
-    ``identifier`` may be the text form of a ``UUID`` identity.
+    ``identifier`` may be the text form of a ``UUID`` identity, or of an added
+    ``id`` on an ``integer`` domain.
 
     Raises:
         ObjectNotFoundError: No entity has the identifier.
         TooManyObjectsError: More than one entity has the identifier.
         ValidationError: The identifier field holds a ``UUID`` and ``identifier``
-            is not a UUID.
+            is not a UUID, or it is the added ``id`` on an ``integer`` domain and
+            ``identifier`` is neither an ``int`` nor digit text.
     """
     logger.debug(
         f"Lookup `{dao.entity_cls.__name__}` object with identifier {identifier}"
@@ -131,7 +133,7 @@ def get(dao: DAO, identifier: Any) -> BaseEntity:
     )
     assert entity_id_field.field_name is not None
     # The stored identity has the form the identifier field holds, so text
-    # finds a ``UUID`` identity.
+    # finds a ``UUID`` or an integer identity.
     identifier = identity_value(entity_id_field, identifier)
     filters = {
         entity_id_field.field_name: identifier,

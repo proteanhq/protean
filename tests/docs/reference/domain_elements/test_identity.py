@@ -121,7 +121,9 @@ def test_init_refuses_an_auto_annotation_the_table_does_not_list(
     [
         ("string", uuid.UUID(TEXT), TEXT),
         ("integer", 42, 42),
-        ("integer", "42", "42"),
+        ("integer", "42", 42),
+        ("integer", "007", 7),
+        ("integer", "-3", -3),
         ("uuid", TEXT, uuid.UUID(TEXT)),
         ("uuid", uuid.UUID(TEXT), uuid.UUID(TEXT)),
     ],
@@ -141,6 +143,32 @@ def test_a_uuid_domain_refuses_an_id_that_is_not_a_uuid(make_domain, passed):
     with make_domain("uuid", Person).domain_context():
         with pytest.raises(ValidationError) as exc:
             Person(id=passed, name="John Doe")
+
+    assert set(exc.value.messages) == {"id"}
+
+
+@pytest.mark.parametrize(
+    "passed", ["user-1", " 5", "+5", "4_2", True, 1.5, uuid.UUID(TEXT)]
+)
+def test_an_integer_domain_refuses_an_id_that_is_not_an_int(make_domain, passed):
+    with make_domain("integer", Person).domain_context():
+        with pytest.raises(ValidationError) as exc:
+            Person(id=passed, name="John Doe")
+
+    assert set(exc.value.messages) == {"id"}
+
+
+def test_get_accepts_an_int_or_its_digit_text(make_domain):
+    domain = make_domain("integer", Person)
+
+    with domain.domain_context():
+        repo = domain.repository_for(Person)
+        repo.add(Person(id=42, name="John Doe"))
+
+        assert repo.get(42).name == "John Doe"
+        assert repo.get("42").name == "John Doe"
+        with pytest.raises(ValidationError) as exc:
+            repo.get("user-1")
 
     assert set(exc.value.messages) == {"id"}
 
