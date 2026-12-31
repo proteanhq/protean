@@ -3967,8 +3967,6 @@
       
         
       
-        
-      
     
     
     
@@ -4757,17 +4755,17 @@ the <code>part_of</code> element otherwise.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/database_model.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">110</span>
-<span class="normal">111</span>
-<span class="normal">112</span>
-<span class="normal">113</span>
-<span class="normal">114</span>
-<span class="normal">115</span>
-<span class="normal">116</span>
-<span class="normal">117</span>
-<span class="normal">118</span>
-<span class="normal">119</span>
-<span class="normal">120</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">120</span>
+<span class="normal">121</span>
+<span class="normal">122</span>
+<span class="normal">123</span>
+<span class="normal">124</span>
+<span class="normal">125</span>
+<span class="normal">126</span>
+<span class="normal">127</span>
+<span class="normal">128</span>
+<span class="normal">129</span>
+<span class="normal">130</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">derive_schema_name</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the storage table or collection name.</span>
 
@@ -4807,10 +4805,10 @@ the <code>part_of</code> element otherwise.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/database_model.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">134</span>
-<span class="normal">135</span>
-<span class="normal">136</span>
-<span class="normal">137</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">144</span>
+<span class="normal">145</span>
+<span class="normal">146</span>
+<span class="normal">147</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="nd">@abstractmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">from_entity</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">entity</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Convert an entity, aggregate or projection into a database model instance."""</span>
@@ -4869,12 +4867,12 @@ else the attribute name. The method opens no connection.</p>
             </td>
             <td class="doc-raises-details">
               <div class="doc-md-description">
-                <p><code>part_of</code>, or the value object of one of
-its fields, is still a name, which <code>domain.init()</code> resolves,
-or the model inherits a rename string. A model of an entity
-that sets <code>database_type</code> also raises before
-<code>domain.init()</code> when it renames a name that the entity does
-not have.</p>
+                <p><code>part_of</code>, or a class that a field
+annotation of <code>part_of</code> names, is still a name, which
+<code>domain.init()</code> resolves, or the model inherits a rename
+string. A model of an entity that sets <code>database_type</code> also
+raises before <code>domain.init()</code> when it renames a name that the
+entity does not have.</p>
               </div>
             </td>
           </tr>
@@ -4898,17 +4896,7 @@ registered adapter provides that <code>database_type</code>.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/database_model.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">139</span>
-<span class="normal">140</span>
-<span class="normal">141</span>
-<span class="normal">142</span>
-<span class="normal">143</span>
-<span class="normal">144</span>
-<span class="normal">145</span>
-<span class="normal">146</span>
-<span class="normal">147</span>
-<span class="normal">148</span>
-<span class="normal">149</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">149</span>
 <span class="normal">150</span>
 <span class="normal">151</span>
 <span class="normal">152</span>
@@ -4947,7 +4935,16 @@ registered adapter provides that <code>database_type</code>.</p>
 <span class="normal">185</span>
 <span class="normal">186</span>
 <span class="normal">187</span>
-<span class="normal">188</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">188</span>
+<span class="normal">189</span>
+<span class="normal">190</span>
+<span class="normal">191</span>
+<span class="normal">192</span>
+<span class="normal">193</span>
+<span class="normal">194</span>
+<span class="normal">195</span>
+<span class="normal">196</span>
+<span class="normal">197</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">stored_names</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the stored name of each attribute the model stores, keyed by domain name.</span>
 
@@ -4966,12 +4963,12 @@ registered adapter provides that <code>database_type</code>.</p>
 <span class="sd">    else the attribute name. The method opens no connection.</span>
 
 <span class="sd">    Raises:</span>
-<span class="sd">        IncorrectUsageError: ``part_of``, or the value object of one of</span>
-<span class="sd">            its fields, is still a name, which ``domain.init()`` resolves,</span>
-<span class="sd">            or the model inherits a rename string. A model of an entity</span>
-<span class="sd">            that sets ``database_type`` also raises before</span>
-<span class="sd">            ``domain.init()`` when it renames a name that the entity does</span>
-<span class="sd">            not have.</span>
+<span class="sd">        IncorrectUsageError: ``part_of``, or a class that a field</span>
+<span class="sd">            annotation of ``part_of`` names, is still a name, which</span>
+<span class="sd">            ``domain.init()`` resolves, or the model inherits a rename</span>
+<span class="sd">            string. A model of an entity that sets ``database_type`` also</span>
+<span class="sd">            raises before ``domain.init()`` when it renames a name that the</span>
+<span class="sd">            entity does not have.</span>
 <span class="sd">        ConfigurationError: The model declares an attribute, and the</span>
 <span class="sd">            adapter of its ``database_type`` fails to load or no</span>
 <span class="sd">            registered adapter provides that ``database_type``.</span>
@@ -4983,14 +4980,13 @@ registered adapter provides that <code>database_type</code>.</p>
             <span class="sa">f</span><span class="s2">"which `domain.init()` resolves. Call `stored_names()` after "</span>
             <span class="sa">f</span><span class="s2">"`domain.init()`."</span>
         <span class="p">)</span>
-    <span class="n">unresolved</span> <span class="o">=</span> <span class="n">unresolved_value_objects</span><span class="p">(</span><span class="n">part_of</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">unresolved</span><span class="p">:</span>
-        <span class="n">field_name</span><span class="p">,</span> <span class="n">value_object_name</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">unresolved</span><span class="o">.</span><span class="n">items</span><span class="p">())))</span>
+    <span class="n">waiting</span> <span class="o">=</span> <span class="n">_forward_reference_fields</span><span class="p">(</span><span class="n">part_of</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">waiting</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">IncorrectUsageError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"Database Model `</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">` stores "</span>
-            <span class="sa">f</span><span class="s2">"`</span><span class="si">{</span><span class="n">part_of</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">field_name</span><span class="si">}</span><span class="s2">`, whose value object "</span>
-            <span class="sa">f</span><span class="s2">"`</span><span class="si">{</span><span class="n">value_object_name</span><span class="si">}</span><span class="s2">` `domain.init()` resolves. Call "</span>
-            <span class="sa">f</span><span class="s2">"`stored_names()` after `domain.init()`."</span>
+            <span class="sa">f</span><span class="s2">"`</span><span class="si">{</span><span class="n">part_of</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">waiting</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">`, whose annotation names a "</span>
+            <span class="sa">f</span><span class="s2">"class that `domain.init()` resolves. Call `stored_names()` "</span>
+            <span class="sa">f</span><span class="s2">"after `domain.init()`."</span>
         <span class="p">)</span>
     <span class="n">renames</span> <span class="o">=</span> <span class="n">_model_renames</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span>
     <span class="k">return</span> <span class="p">{</span>
@@ -5027,16 +5023,7 @@ Elasticsearch <code>meta.id</code>, overrides the whole method.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/database_model.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">222</span>
-<span class="normal">223</span>
-<span class="normal">224</span>
-<span class="normal">225</span>
-<span class="normal">226</span>
-<span class="normal">227</span>
-<span class="normal">228</span>
-<span class="normal">229</span>
-<span class="normal">230</span>
-<span class="normal">231</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">231</span>
 <span class="normal">232</span>
 <span class="normal">233</span>
 <span class="normal">234</span>
@@ -5049,7 +5036,16 @@ Elasticsearch <code>meta.id</code>, overrides the whole method.</p>
 <span class="normal">241</span>
 <span class="normal">242</span>
 <span class="normal">243</span>
-<span class="normal">244</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">244</span>
+<span class="normal">245</span>
+<span class="normal">246</span>
+<span class="normal">247</span>
+<span class="normal">248</span>
+<span class="normal">249</span>
+<span class="normal">250</span>
+<span class="normal">251</span>
+<span class="normal">252</span>
+<span class="normal">253</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">to_entity</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">item</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"BaseEntity | BaseProjection"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Convert a storage record into an instance of the ``part_of`` element.</span>
 
@@ -5172,16 +5168,7 @@ adapter with storage-specific record access overrides it.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/database_model.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">246</span>
-<span class="normal">247</span>
-<span class="normal">248</span>
-<span class="normal">249</span>
-<span class="normal">250</span>
-<span class="normal">251</span>
-<span class="normal">252</span>
-<span class="normal">253</span>
-<span class="normal">254</span>
-<span class="normal">255</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">255</span>
 <span class="normal">256</span>
 <span class="normal">257</span>
 <span class="normal">258</span>
@@ -5205,7 +5192,16 @@ adapter with storage-specific record access overrides it.</p>
 <span class="normal">276</span>
 <span class="normal">277</span>
 <span class="normal">278</span>
-<span class="normal">279</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">279</span>
+<span class="normal">280</span>
+<span class="normal">281</span>
+<span class="normal">282</span>
+<span class="normal">283</span>
+<span class="normal">284</span>
+<span class="normal">285</span>
+<span class="normal">286</span>
+<span class="normal">287</span>
+<span class="normal">288</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">to_records</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">fields</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Record</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Build read-only ``Record`` objects that hold only the selected fields.</span>
 

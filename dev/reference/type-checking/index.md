@@ -49,28 +49,26 @@ Debug mode: set `PROTEAN_MYPY_DEBUG=1` to print plugin diagnostic traces to stde
 
 Field factories resolve to their Python types:
 
-| Field                               | Resolved Type       |
-| ----------------------------------- | ------------------- |
-| `String()`                          | \`str               |
-| `String(required=True)`             | `str`               |
-| `String(default="hello")`           | `str`               |
-| `Integer()`                         | \`int               |
-| `Float()`                           | \`float             |
-| `Boolean()`                         | \`bool              |
-| `Date()`                            | \`datetime.date     |
-| `DateTime()`                        | \`datetime.datetime |
-| `List()`                            | `list`              |
-| `Dict()`                            | `dict`              |
-| `Identifier(identifier=True)`       | `str`               |
-| `Auto(identifier=True)`             | `str`               |
-| `ValueObject(Money)`                | \`Money             |
-| `ValueObject(Money, required=True)` | `Money`             |
-| `Reference(Order)`                  | \`Order             |
-| `Reference(Order, required=True)`   | `Order`             |
-| `HasOne(Shipment)`                  | \`Shipment          |
-| `HasMany(LineItem)`                 | `list[LineItem]`    |
+| Field                             | Resolved Type       |
+| --------------------------------- | ------------------- |
+| `String()`                        | \`str               |
+| `String(required=True)`           | `str`               |
+| `String(default="hello")`         | `str`               |
+| `Integer()`                       | \`int               |
+| `Float()`                         | \`float             |
+| `Boolean()`                       | \`bool              |
+| `Date()`                          | \`datetime.date     |
+| `DateTime()`                      | \`datetime.datetime |
+| `List()`                          | `list`              |
+| `Dict()`                          | `dict`              |
+| `Identifier(identifier=True)`     | `str`               |
+| `Auto(identifier=True)`           | `str`               |
+| `Reference(Order)`                | \`Order             |
+| `Reference(Order, required=True)` | `Order`             |
+| `HasOne(Shipment)`                | \`Shipment          |
+| `HasMany(LineItem)`               | `list[LineItem]`    |
 
-Fields are `Optional` (union with `None`) unless they are `required=True`, have a `default` other than `None`, or are `identifier=True`. Container fields (`List`, `Dict`) always have an implicit default and are never `Optional`. A `default` does not make `ValueObject` or `Reference` non-optional: a value object or reference left out at construction reads as `None`. `HasOne` is always `Optional`, because an association cannot be required at runtime. A target named by string, such as `Reference("Order")`, resolves to `Any`, so the annotation on the field states the type.
+Fields are `Optional` (union with `None`) unless they are `required=True`, have a `default` other than `None`, or are `identifier=True`. Container fields (`List`, `Dict`) always have an implicit default and are never `Optional`. A `default` does not make `Reference` non-optional: a reference left out at construction reads as `None`. `HasOne` is always `Optional`, because an association cannot be required at runtime. A target named by string, such as `Reference("Order")`, resolves to `Any`, so the annotation on the field states the type.
 
 ## Declaring fields for `mypy --strict`
 

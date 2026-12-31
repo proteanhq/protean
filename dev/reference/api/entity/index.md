@@ -69,7 +69,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
     # Pydantic's ``__init__`` rejects ``Reference`` link fields
     # (``order_id``) under ``extra="forbid"``. ``_write_shadow_values`` sets them.
     # ``_split_init_values`` takes them out of ``kwargs`` before Pydantic
-    # init, with the association and value object descriptor values.
+    # init, with the association values.
     values = _split_init_values(
         kwargs,
         _shadow_field_names(entity_cls),
@@ -164,7 +164,7 @@ Build an instance from `data` through the constructor.
 
 Every field check and default fill runs as in the constructor. The `post` invariants of an aggregate or a value object run too. An entity's invariants wait until an aggregate holds the entity. Each dict on a value object, `HasOne` or `HasMany` field, or in a list, set or dict of value objects, becomes an object of the class the field names. A `from_dict` that the nested class overrides runs in create mode only. `data` and the dicts inside it stay unchanged.
 
-Rebuild mode also takes `init=False` fields and the `_version` of an aggregate. It calls no `auto` generator and fills no time field, so it raises when the identifier, a time field or an `auto()` field is absent. It skips the length limit of a generated UUID identifier, and a required `ValueObject` field accepts `None`. An absent time field of an event-sourced aggregate or its entity stays unset, because an event sets it. Any other absent field takes its default or the value of its factory, and a required field with neither raises.
+Rebuild mode also takes `init=False` fields and the `_version` of an aggregate. It calls no `auto` generator and fills no time field, so it raises when the identifier, a time field or an `auto()` field is absent. It skips the length limit of a generated UUID identifier. An absent time field of an event-sourced aggregate or its entity stays unset, because an event sets it. Any other absent field takes its default or the value of its factory, and a required field with neither raises.
 
 | PARAMETER | DESCRIPTION                                                                                        |
 | --------- | -------------------------------------------------------------------------------------------------- |
@@ -198,10 +198,9 @@ def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
     Rebuild mode also takes ``init=False`` fields and the ``_version`` of an
     aggregate. It calls no ``auto`` generator and fills no time field, so it
     raises when the identifier, a time field or an ``auto()`` field is
-    absent. It skips the length limit of a generated UUID identifier, and a
-    required ``ValueObject`` field accepts ``None``. An absent time field of
-    an event-sourced aggregate or its entity stays unset, because an event
-    sets it. Any other absent field takes its default or the value of its
+    absent. It skips the length limit of a generated UUID identifier. An
+    absent time field of an event-sourced aggregate or its entity stays
+    unset, because an event sets it. Any other absent field takes its default or the value of its
     factory, and a required field with neither raises.
 
     Args:
@@ -339,7 +338,7 @@ to_dict() -> dict[str, Any]
 
 Return the entity's data as a dictionary.
 
-The dictionary leaves out `Reference` fields, which hold navigation. It includes a `ValueObject` field only when its value is not `None`.
+The dictionary leaves out `Reference` fields, which hold navigation.
 
 Source code in `src/protean/core/entity.py`
 
@@ -348,8 +347,6 @@ def to_dict(self) -> dict[str, Any]:
     """Return the entity's data as a dictionary.
 
     The dictionary leaves out ``Reference`` fields, which hold navigation.
-    It includes a ``ValueObject`` field only when its value is not
-    ``None``.
     """
     result: dict[str, Any] = {}
     time_roles = set(time_role_fields(type(self)))
@@ -365,16 +362,7 @@ def to_dict(self) -> dict[str, Any]:
             else _field_value(self, fname)
         )
 
-        if isinstance(field_obj, ValueObject):
-            # ``as_dict`` returns ``None`` only when the value object is
-            # ``None``, so a value object with all defaults is included.
-            dict_value = field_obj.as_dict(value)
-            if dict_value is not None:
-                result[fname] = dict_value
-        elif isinstance(field_obj, Association):
-            result[fname] = field_obj.as_dict(value)
-        else:
-            result[fname] = field_obj.as_dict(value)
+        result[fname] = field_obj.as_dict(value)
     return result
 ```
 

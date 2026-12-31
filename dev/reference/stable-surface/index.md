@@ -65,7 +65,7 @@ ______________________________________________________________________
 - **Adapter implementation modules** under `protean.adapters.*`. Configure adapters through `domain.toml`; do not import them.
 - **`Domain` plumbing accessors**: `registry`, `factory_for`, `fetch_element_cls_from_registry`, and the observability accessors. These exist for the framework's own wiring.
 - **Direct `FieldSpec` instantiation**: `FieldSpec` is the declaration carrier the field factories build for you.
-- **`ValueObjectList`**, an internal helper for value-object collections.
+- **`ValueObjectList`**, an internal helper for lists of plain values.
 
 ______________________________________________________________________
 
@@ -160,7 +160,6 @@ This index does not cover `domain.toml` keys, CLI commands, `protean.testing`, o
 | `Status`                      | `protean.fields`           | Stable      |
 | `String`                      | `protean.fields`           | Stable      |
 | `Text`                        | `protean.fields`           | Stable      |
-| `ValueObject`                 | `protean.fields`           | Stable      |
 | `ValueObjectList`             | `protean.fields`           | Internal    |
 | `auto`                        | `protean.fields`           | Stable      |
 | `computed`                    | `protean.fields`           | Stable      |

@@ -309,7 +309,6 @@ Protean is an opinionated Python framework for building event-driven application
 - [Fields](https://docs.proteanhq.com/dev/reference/api/fields/index.md)
 - [Association fields](https://docs.proteanhq.com/dev/reference/api/fields/association/index.md)
 - [Container fields](https://docs.proteanhq.com/dev/reference/api/fields/containers/index.md)
-- [ValueObject field](https://docs.proteanhq.com/dev/reference/api/fields/embedded/index.md)
 - [Simple fields](https://docs.proteanhq.com/dev/reference/api/fields/simple/index.md)
 - [FieldSpec](https://docs.proteanhq.com/dev/reference/api/fields/spec/index.md)
 - [Ports](https://docs.proteanhq.com/dev/reference/api/ports/index.md)

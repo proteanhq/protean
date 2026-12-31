@@ -175,7 +175,7 @@ Bases: `Element`, `ReadOnlyFields`, `OptionsMixin`, `Generic[TResult]`
 
 Base class for queries, immutable objects that carry a request to read a projection.
 
-Name a query with a descriptive verb, such as `GetOrdersByCustomer`. A query handler processes it. Setting a field after construction raises `IncorrectUsageError`. A query accepts only basic field types and `ValueObject` fields. A `Reference` or association field raises `IncorrectUsageError` when the class is defined.
+Name a query with a descriptive verb, such as `GetOrdersByCustomer`. A query handler processes it. Setting a field after construction raises `IncorrectUsageError`. A query accepts only basic field types and value objects. A `Reference` or association field raises `IncorrectUsageError` when the class is defined.
 
 A query may declare the type its handler returns by subscripting the base: `class GetOrderSummary(BaseQuery[OrderSummary])`. `domain.dispatch` then returns `OrderSummary` to a type checker. A bare `BaseQuery` subclass dispatches to `Any`.
 

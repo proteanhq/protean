@@ -48,17 +48,17 @@ ______________________________________________________________________
 
 Internal
 
-`ValueObjectList` is an internal helper, and it can change in any release. Declare a list of value objects with `List`. See [Stable Surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md).
+`ValueObjectList` is an internal helper, and it can change in any release. Annotate a list of value objects as `list[Address]`. See [Stable Surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md).
 
 Bases: `Field`
 
-A list of primitive values or of value objects.
+A list of primitive values.
 
-| PARAMETER      | DESCRIPTION                                                                                      |
-| -------------- | ------------------------------------------------------------------------------------------------ |
-| `content_type` | A primitive item type, or a ValueObject descriptor for a list of value objects. **TYPE:** \`type |
-| `pickled`      | Whether the list is pickled when stored. **TYPE:** `bool` **DEFAULT:** `False`                   |
-| `**kwargs`     | Options passed on to Field. **TYPE:** `Any` **DEFAULT:** `{}`                                    |
+| PARAMETER      | DESCRIPTION                                                                    |
+| -------------- | ------------------------------------------------------------------------------ |
+| `content_type` | The primitive item type. **TYPE:** `type` **DEFAULT:** `str`                   |
+| `pickled`      | Whether the list is pickled when stored. **TYPE:** `bool` **DEFAULT:** `False` |
+| `**kwargs`     | Options passed on to Field. **TYPE:** `Any` **DEFAULT:** `{}`                  |
 
 | RAISES            | DESCRIPTION                           |
 | ----------------- | ------------------------------------- |
@@ -69,13 +69,11 @@ Source code in `src/protean/fields/basic.py`
 ```
 def __init__(
     self,
-    content_type: type | ValueObject = str,
+    content_type: type = str,
     pickled: bool = False,
     **kwargs: Any,
 ) -> None:
-    if content_type not in _SUPPORTED_CONTENT_TYPES and not isinstance(
-        content_type, ValueObject
-    ):
+    if content_type not in _SUPPORTED_CONTENT_TYPES:
         raise ValidationError({"content_type": ["Content type not supported"]})
     self.content_type = content_type
     self.pickled = pickled
@@ -91,7 +89,7 @@ as_dict(value: Any) -> Any
 
 Return the list in a JSON-compatible form.
 
-A value object item becomes a dict. A date or datetime item becomes a string. An empty date or datetime item becomes `None`. An unset field gives `None`.
+A date or datetime item becomes a string. An empty date or datetime item becomes `None`. An unset field gives `None`.
 
 Source code in `src/protean/fields/basic.py`
 
@@ -100,15 +98,11 @@ Source code in `src/protean/fields/basic.py`
 def as_dict(self, value: Any) -> Any:
     """Return the list in a JSON-compatible form.
 
-    A value object item becomes a dict. A date or datetime item becomes a string.
-    An empty date or datetime item becomes ``None``. An unset field gives
-    ``None``.
+    A date or datetime item becomes a string. An empty date or datetime item
+    becomes ``None``. An unset field gives ``None``.
     """
     if value is None:
         return None
-
-    if isinstance(self.content_type, ValueObject):
-        return [self.content_type.as_dict(item) for item in value]
 
     if self.content_type in (datetime.date, datetime.datetime):
         return [str(item) if item else None for item in value]

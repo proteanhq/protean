@@ -4391,8 +4391,6 @@
       
         
       
-        
-      
     
     
     
@@ -5821,9 +5819,8 @@ accessed through their parent aggregate and cannot exist independently.</p>
 <p>An immutable object defined entirely by its attributes, with no identity.
 Two instances with the same attributes are equal.</p>
 <p>Options: <a class="autorefs autorefs-internal" href="../../api/value-object/#protean.ValueObject"><code>ValueObject</code></a>.</p>
-<p>The <code>protean.fields.ValueObject</code> field embeds a value object in another
-element. A module that imports both names imports the field under another
-name, such as <code>ValueObjectField</code>.</p>
+<p>To embed a value object in another element, annotate a field with its class, as
+in <code>address: Address</code>.</p>
 <p>Guide: <a href="../../../guides/domain-definition/value-objects/">Value Objects</a></p>
 <h4 id="value-object-errors">Errors</h4>
 <table>

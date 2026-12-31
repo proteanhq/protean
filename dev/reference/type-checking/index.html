@@ -3854,8 +3854,6 @@
       
         
       
-        
-      
     
     
     
@@ -4658,14 +4656,6 @@ traces to stderr while mypy runs.</p>
 <td><code>str</code></td>
 </tr>
 <tr>
-<td><code>ValueObject(Money)</code></td>
-<td><code>Money &#124; None</code></td>
-</tr>
-<tr>
-<td><code>ValueObject(Money, required=True)</code></td>
-<td><code>Money</code></td>
-</tr>
-<tr>
 <td><code>Reference(Order)</code></td>
 <td><code>Order &#124; None</code></td>
 </tr>
@@ -4686,8 +4676,8 @@ traces to stderr while mypy runs.</p>
 <p>Fields are <code>Optional</code> (union with <code>None</code>) unless they are <code>required=True</code>,
 have a <code>default</code> other than <code>None</code>, or are <code>identifier=True</code>. Container fields (<code>List</code>, <code>Dict</code>)
 always have an implicit default and are never <code>Optional</code>. A <code>default</code> does not
-make <code>ValueObject</code> or <code>Reference</code> non-optional: a value object or reference
-left out at construction reads as <code>None</code>. <code>HasOne</code> is always
+make <code>Reference</code> non-optional: a reference left out at construction reads as
+<code>None</code>. <code>HasOne</code> is always
 <code>Optional</code>, because an association cannot be required at runtime. A target
 named by string, such as <code>Reference("Order")</code>, resolves to <code>Any</code>, so the
 annotation on the field states the type.</p>

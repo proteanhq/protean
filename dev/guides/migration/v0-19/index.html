@@ -6078,6 +6078,78 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-valueobject-field-is-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The ValueObject field is removed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The ValueObject field is removed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#differences-between-the-field-and-the-annotation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Differences between the field and the annotation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-a-fact-event-with-a-null-value-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read a fact event with a null value object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#convert-a-pickled-valueobjectlist-column-on-sqlite" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Convert a pickled ValueObjectList column on SQLite
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-a-valueobjectlist-field-that-was-never-set" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load a ValueObjectList field that was never set
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reindex-a-valueobjectlist-field-on-elasticsearch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reindex a ValueObjectList field on Elasticsearch
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8473,6 +8545,78 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-valueobject-field-is-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The ValueObject field is removed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The ValueObject field is removed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#differences-between-the-field-and-the-annotation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Differences between the field and the annotation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-a-fact-event-with-a-null-value-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read a fact event with a null value object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#convert-a-pickled-valueobjectlist-column-on-sqlite" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Convert a pickled ValueObjectList column on SQLite
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-a-valueobjectlist-field-that-was-never-set" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load a ValueObjectList field that was never set
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reindex-a-valueobjectlist-field-on-elasticsearch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reindex a ValueObjectList field on Elasticsearch
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8656,6 +8800,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#a-child-with-via-stores-one-link-to-its-parent">A child with <code>via</code> stores one link to its parent</a></li>
 <li><a href="#an-event-sourced-rebuild-checks-the-state-after-the-last-event">An event-sourced rebuild checks the state after the last event</a></li>
 <li><a href="#generated-child-methods-and-valueobjectfromentity-are-removed">Generated child methods and <code>ValueObjectFromEntity</code> are removed</a></li>
+<li><a href="#the-valueobject-field-is-removed">The <code>ValueObject</code> field is removed</a></li>
 </ul>
 </li>
 <li><strong>Check the change tables.</strong> Each row under <a href="#changes">Changes</a> names what
@@ -9156,7 +9301,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-fact-events-schemas-list-the-fields-of-each-child-entity">A fact event's schemas list the fields of each child entity</strong></td>
-<td><code>protean schema generate</code> lists the fields of each child entity in the schemas of a fact event. In 0.18, those definitions were empty, such as <code>message ItemValueObject { }</code>. The IR entry of each such field gains a <code>fields</code> map, so the committed <code>.protean/ir.json</code> is out of date. <code>protean ir diff</code> between two IRs that hold these maps <a href="../../../reference/compatibility/#value-objects-built-from-an-entity">reports a changed child field</a> on the fact event too. When one schema would define two of these value objects with the same fully qualified name and different fields, generation fails with a <code>ValueError</code> that asks for distinct names.</td>
+<td><code>protean schema generate</code> lists the fields of each child entity in the schemas of a fact event. In 0.18, those definitions were empty, such as <code>message ItemValueObject { }</code>. The Avro field of a child list is now an <code>array</code> with no default. In 0.18, its type was a union of <code>null</code> and the <code>array</code>. The IR entry of each such field gains a <code>fields</code> map, so the committed <code>.protean/ir.json</code> is out of date. <code>protean ir diff</code> between two IRs that hold these maps <a href="../../../reference/compatibility/#value-objects-built-from-an-entity">reports a changed child field</a> on the fact event too. When one schema would define two of these value objects with the same fully qualified name and different fields, generation fails with a <code>ValueError</code> that asks for distinct names.</td>
 <td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>). Register the new generated schemas with every registry and consumer that holds the old ones. Rename one of two entities that share a class name.</td>
 </tr>
 <tr>
@@ -9782,7 +9927,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-validators-valueerror-on-a-valueobject-or-reference-field-is-reported-under-the-field-name">A validator's <code>ValueError</code> on a value object field is reported under the field name</strong></td>
-<td>A validator's <code>ValueError</code> on a field that holds an object, such as a value object field, is reported under the field name. Assignment and <code>_update_data</code> raise <code>ValidationError</code>. The list holds every failing validator's message.</td>
+<td>A validator's <code>ValueError</code> on a field that holds an object, such as a value object field, is reported under the field name. Assignment and <code>_update_data</code> raise <code>ValidationError</code>. On a value object field, the list holds only the first failing validator's message.</td>
 <td>Catch <code>ValidationError</code> around assignments and <code>_update_data</code> calls. Read <code>e.messages["&lt;field&gt;"]</code> in place of <code>e.messages["_entity"]</code>.</td>
 </tr>
 <tr>
@@ -9797,8 +9942,8 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys">A dict passed to <code>from_dict</code> for a child entity gets dotted error keys</strong></td>
-<td><code>from_dict</code> raises <code>ValidationError</code> for a nested dict that does not fit a child entity field. Each key has the outer field name as a prefix, such as <code>child.code</code>. The constructor <a href="#a-constructor-refuses-a-dict-where-an-object-is-expected">refuses the dict</a>. An invariant of the child entity runs when the aggregate takes the entity, and its error keeps the key the invariant raises. A value object field declared by its annotation, as in <code>email: Email &#124; None = None</code>, adds no prefix. Its error key is the name of the field inside <code>Email</code>, such as <code>address</code>.</td>
-<td>Read <code>e.messages["child.code"]</code> in place of <code>e.messages["code"]</code> for a child entity. Read <code>e.messages["address"]</code> for a value object.</td>
+<td><code>from_dict</code> raises <code>ValidationError</code> for a nested dict that does not fit a child entity. For a field that holds one child, such as <code>child: Child &#124; None = None</code>, each key has the outer field name as a prefix, such as <code>child.code</code>. For a list of children, such as <code>lines: list[Item]</code>, the key has no prefix, such as <code>code</code>. The constructor <a href="#a-constructor-refuses-a-dict-where-an-object-is-expected">refuses the dict</a>. An invariant of the child entity runs when the aggregate takes the entity, and its error keeps the key the invariant raises. A value object field declared by its annotation, as in <code>email: Email &#124; None = None</code>, adds no prefix. Its error key is the name of the field inside <code>Email</code>, such as <code>address</code>. A fact event holds each child entity as a value object, so an error inside a child adds no prefix there. When two children fail on the same field, one key holds the messages of both. A message with the same text appears once.</td>
+<td>Read <code>e.messages["child.code"]</code> in place of <code>e.messages["code"]</code> for a field that holds one child entity. Read <code>e.messages["code"]</code> for a list of child entities. Read <code>e.messages["address"]</code> for a value object.</td>
 </tr>
 <tr>
 <td><strong id="a-plain-value-over-an-inherited-field-keeps-the-fields-rules">A plain value over an inherited field keeps the field's rules</strong></td>
@@ -10362,7 +10507,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>kind <code>value_object_set</code>, <code>target</code> and <code>content_type</code> <code>Address</code></td>
 </tr>
 <tr>
-<td><code>address_book = Dict(value_type=ValueObject(Address))</code></td>
+<td><code>address_book: dict[str, Address] = field(default_factory=dict)</code></td>
 <td>kind <code>dict</code>, type <code>Dict</code></td>
 <td>kind <code>value_object_dict</code>, <code>target</code> and <code>content_type</code> <code>Address</code></td>
 </tr>
@@ -10493,9 +10638,8 @@ keyword. A stored name goes on the element's
 keyword in 0.18. Deleting it there changes no stored name.
 <a href="#stored-names-of-value-objects-and-links">Value objects and links</a> shows how to rename
 an attribute of a value object and the link of a <code>Reference</code>.</p>
-<p><code>Field</code> takes its options as keywords only, and so do <code>ValueObject(...)</code> and your own
-subclasses of <code>Field</code>. Pass each positional option by name. The value object class can
-stay positional.</p>
+<p><code>Field</code> takes its options as keywords only, and so do your own subclasses of <code>Field</code>.
+Pass each positional option by name.</p>
 <div class="admonition warning">
 <p class="admonition-title">Deleting the keyword alone changes the stored name</p>
 <p>In the example below, Protean then reads and writes the column <code>name</code>, and the
@@ -13866,15 +14010,8 @@ The message names <code>from_dict</code>:</p>
 <p>A list field of a value object, an event, a command or a query refuses every
 in-place change with
 <a href="#list-dict-and-set-values-of-value-objects-and-messages-refuse-in-place-changes"><code>IncorrectUsageError</code></a>.</p>
-<p>An in-place change to these fields runs no check, so a call such as <code>append()</code>
-accepts a dict:</p>
-<ul>
-<li>A list or a dict of value objects on a process manager</li>
-<li>A <code>ValueObjectList</code> field, which is an
-  <a href="../../../reference/api/fields/containers/#valueobjectlist">internal helper</a>, on an aggregate
-  or an entity</li>
-</ul>
-<p><code>+=</code> on either list raises the error, but the list keeps the added dict.</p>
+<p>An in-place change to a list or a dict of value objects on a process manager runs
+no check, so a call such as <code>append()</code> accepts a dict. <code>+=</code> on the list raises the error, but the list keeps the added dict.</p>
 <p>A field that holds free-form JSON, such as <code>dict[str, Any]</code> or <code>list[Any]</code>, still
 takes a dict.</p>
 <h3 id="who-passes-a-dict">Who is affected</h3>
@@ -15273,6 +15410,143 @@ entity's fields.</p>
   do nothing. Other list calls on it, such as <code>insert</code>, <code>sort</code> and <code>index</code>, raise
   <code>AttributeError</code>, and so does <code>self.add_items</code>.</li>
 </ul>
+<hr />
+<h2 id="the-valueobject-field-is-removed">The <code>ValueObject</code> field is removed</h2>
+<p>Importing <code>ValueObject</code> from <code>protean.fields</code> raises <code>ImportError</code>. The name
+<code>ValueObject</code> in <code>protean</code> is the base class of a value object. Annotate a field
+with the value object class instead.</p>
+<p><a href="../../../reference/cli/upgrade/#value-objects-children-and-references"><code>protean upgrade</code></a>
+rewrites the declarations in a class body:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>upgrade<span class="w"> </span>src/
+</code></pre></div>
+<p>Before:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">billing_address</span> <span class="o">=</span> <span class="n">ValueObject</span><span class="p">(</span><span class="n">Address</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">shipping_address</span> <span class="o">=</span> <span class="n">ValueObject</span><span class="p">(</span><span class="n">Address</span><span class="p">)</span>
+    <span class="n">stops</span> <span class="o">=</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">ValueObject</span><span class="p">(</span><span class="n">Address</span><span class="p">))</span>
+    <span class="n">depots</span> <span class="o">=</span> <span class="n">ValueObjectList</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">ValueObject</span><span class="p">(</span><span class="n">Address</span><span class="p">))</span>
+    <span class="n">address_book</span> <span class="o">=</span> <span class="n">Dict</span><span class="p">(</span><span class="n">value_type</span><span class="o">=</span><span class="n">ValueObject</span><span class="p">(</span><span class="n">Address</span><span class="p">))</span>
+</code></pre></div>
+<p>After:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Shop"</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
+    <span class="n">street</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">city</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">billing_address</span><span class="p">:</span> <span class="n">Address</span>
+    <span class="n">shipping_address</span><span class="p">:</span> <span class="n">Address</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">stops</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Address</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">depots</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Address</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">address_book</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Address</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
+</code></pre></div>
+<p>Change these uses by hand:</p>
+<ul>
+<li><strong><code>ValueObjectList(content_type=ValueObject(Address))</code></strong>: Write
+  <code>list[Address] = field(default_factory=list)</code>. The command lists this field as left
+  unchanged. <code>ValueObjectList</code> now holds only plain values, such as <code>str</code>.</li>
+<li><strong>A <code>ValueObject(...)</code> call outside a class body</strong>: Write the annotation on the
+  field that uses the call.</li>
+<li><strong>The name <code>ValueObject</code> read without a call, as in <code>KIND = ValueObject</code></strong>: Use the
+  value object class in its place. The command lists this line as left unchanged.
+  It leaves the line out of the report when the module does not import <code>ValueObject</code>
+  by name and has a star import from outside <code>protean.fields</code>, such as
+  <code>from protean import *</code>. Check those modules by hand.</li>
+<li><strong>An import that no code of the module uses</strong>: Delete it. The command can leave an
+  import that another module reads or that <code>__all__</code> lists, and does not report it.</li>
+<li><strong>A class named by its module path, such as <code>ValueObject("shop.addresses.Address")</code></strong>:
+  Write the class name alone, as in <code>"Address | None"</code>. When two value objects have
+  that name, import the class.</li>
+</ul>
+<h3 id="differences-between-the-field-and-the-annotation">Differences between the field and the annotation</h3>
+<ul>
+<li><strong>Error text of a wrong value</strong>: A value of another type, or <code>None</code> for a
+  required field, gives <code>Input should be an instance of Address</code>. On an aggregate, an
+  entity or a projection, 0.18 gave <code>Value is not a valid type for this field.</code> for
+  a wrong type and <code>is required</code> for <code>None</code>. Leaving out a required field of an
+  aggregate or an entity still gives <code>is required</code>. A projection
+  <a href="#projections-require-their-required-value-objects">now gives it too</a>.</li>
+<li><strong>Several failing <code>validators</code></strong>: The error holds the message of the first one. In
+  0.18, it held the message of each validator that raised <code>ValidationError</code>.</li>
+<li><strong><code>renamed_from</code> on a value object field of an entity</strong>: The value object that Protean
+  <a href="../../../reference/compatibility/#value-objects-built-from-an-entity">builds from the entity</a>
+  drops it. <code>protean ir diff</code> reports the rename as a breaking <code>field_removed</code> on a
+  fact event that holds the entity.</li>
+<li><strong><code>to_dict()</code> of an unset field</strong>: <code>to_dict()</code> of an aggregate or an entity
+  returns <code>None</code> under the name of an optional field with no value. In 0.18, it left
+  the name out.</li>
+<li><strong>A required value object that holds only <code>None</code></strong>: A saved <code>Address()</code> loads as that
+  <code>Address()</code>. In 0.18, it loaded as <code>None</code>, and the next save of an aggregate with
+  <code>fact_events=True</code> stored a <code>null</code> for the field in the fact event. See
+  <a href="#read-a-fact-event-with-a-null-value-object">Read a fact event with a <code>null</code> value object</a>.</li>
+<li><strong>A <code>default</code></strong>: It applies when the code leaves the argument out. See the
+  <a href="../../../reference/cli/upgrade/#value-objects-children-and-references">notes on <code>default</code></a>.</li>
+</ul>
+<h3 id="read-a-fact-event-with-a-null-value-object">Read a fact event with a <code>null</code> value object</h3>
+<p>A fact event from 0.18 can hold <code>null</code> for a required value object whose fields are all
+optional. With <code>address: Address</code>, reading that event raises <code>DeserializationError</code>, and
+<code>from_dict(..., rebuild=True)</code> raises <code>ValidationError</code> for the same data. Declare the
+field to accept <code>None</code>, with no default:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Shop</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">fact_events</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">address</span><span class="p">:</span> <span class="n">Address</span> <span class="o">|</span> <span class="kc">None</span>
+</code></pre></div>
+<p>Leaving the argument out still raises <code>is required</code>. The constructor accepts <code>None</code>, and
+a saved <code>Address()</code> loads as <code>None</code>, as in 0.18.</p>
+<h3 id="convert-a-pickled-valueobjectlist-column-on-sqlite">Convert a pickled <code>ValueObjectList</code> column on SQLite</h3>
+<p>Protean 0.18 stored <code>ValueObjectList(content_type=ValueObject(Address))</code> as a pickled
+list on SQLite. A <code>list[Address]</code> field reads JSON, so loading a row with a pickled value
+raises <code>UnicodeDecodeError</code>. A <code>List(content_type=ValueObject(Address))</code> field already
+stored JSON and needs no change.</p>
+<ol>
+<li>Stop every process that writes to the table.</li>
+<li>Back up the database file.</li>
+<li>
+<p>Call this function with a connection to the file. It rewrites each pickled value of the
+   <code>depots</code> column as JSON, and writes an empty list where the column is <code>NULL</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pickle</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sqlite3</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">convert_depots</span><span class="p">(</span><span class="n">connection</span><span class="p">:</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">Connection</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">rows</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+        <span class="s2">"SELECT id, depots FROM </span><span class="se">\"</span><span class="s2">order</span><span class="se">\"</span><span class="s2"> WHERE typeof(depots) = 'blob'"</span>
+    <span class="p">)</span><span class="o">.</span><span class="n">fetchall</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">order_id</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
+        <span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+            <span class="s1">'UPDATE "order" SET depots = ? WHERE id = ?'</span><span class="p">,</span>
+            <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">pickle</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">value</span><span class="p">),</span> <span class="n">default</span><span class="o">=</span><span class="nb">str</span><span class="p">),</span> <span class="n">order_id</span><span class="p">),</span>
+        <span class="p">)</span>
+    <span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"UPDATE </span><span class="se">\"</span><span class="s2">order</span><span class="se">\"</span><span class="s2"> SET depots = '[]' WHERE depots IS NULL"</span><span class="p">)</span>
+    <span class="n">connection</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
+</code></pre></div>
+</li>
+<li>
+<p>Start the application on 0.19.</p>
+</li>
+</ol>
+<h3 id="load-a-valueobjectlist-field-that-was-never-set">Load a <code>ValueObjectList</code> field that was never set</h3>
+<p>Protean 0.18 stored no list for an unset <code>ValueObjectList</code> field. Loading that row into a
+<code>list[Address]</code> field raises <code>ValidationError</code> with <code>Input should be a valid list</code>. The
+SQLite steps above write an empty list there. On another database, declare the field as
+<code>depots: list[Address] | None = None</code>. The field then loads as <code>None</code>, as in 0.18.</p>
+<h3 id="reindex-a-valueobjectlist-field-on-elasticsearch">Reindex a <code>ValueObjectList</code> field on Elasticsearch</h3>
+<p>Protean 0.18 mapped <code>ValueObjectList(content_type=ValueObject(Address))</code> to the
+Elasticsearch type <code>nested</code>. A new index maps a <code>list[Address]</code> field dynamically, as an
+object. An index that 0.18 created keeps the <code>nested</code> type. It still loads and saves
+records, and an <code>isnull</code> filter on the field treats every record as <code>None</code>, as in 0.18.</p>
+<p>To make <code>depots__isnull</code> find the right records,
+<a href="#reindex-an-elasticsearch-index">recreate the index and reindex</a>. Change your own
+Elasticsearch <code>nested</code> queries on the field to plain queries at the same time, because
+Elasticsearch refuses a <code>nested</code> query on an object field.</p>
 <hr />
 <h2 id="for-adapter-authors">For adapter authors</h2>
 <p>These changes affect a custom database provider, DAO, event store, broker or cache, and the adapter conformance tests.</p>

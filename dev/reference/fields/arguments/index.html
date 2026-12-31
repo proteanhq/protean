@@ -4172,8 +4172,6 @@
       
         
       
-        
-      
     
     
     
@@ -5730,8 +5728,8 @@ the value under the current name. Protean drops any stale alias keys. Protean
 also writes the rename into the IR, so <code>protean ir diff</code> reports a safe
 <code>field_renamed</code> change instead of a breaking remove + add on a command, an
 event, a value object, or an event-sourced aggregate and its entities. That entry
-is for the element that declares the field. When you rename an entity field,
-except one declared with the <code>ValueObject</code> function, the command also reports a breaking
+is for the element that declares the field. When you rename an entity field, the
+command also reports a breaking
 <code>field_removed</code> on each fact event that holds an unregistered
 <a href="../../compatibility/#value-objects-built-from-an-entity">value object built from the entity</a>.
 On an

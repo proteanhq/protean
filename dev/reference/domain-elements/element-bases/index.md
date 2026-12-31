@@ -179,7 +179,7 @@ An immutable object defined entirely by its attributes, with no identity. Two in
 
 Options: ValueObject.
 
-The `protean.fields.ValueObject` field embeds a value object in another element. A module that imports both names imports the field under another name, such as `ValueObjectField`.
+To embed a value object in another element, annotate a field with its class, as in `address: Address`.
 
 Guide: [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md)
 

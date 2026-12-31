@@ -3856,8 +3856,6 @@
       
         
       
-        
-      
     
     
     
@@ -4087,34 +4085,6 @@
     
   
     Association fields
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../embedded/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    ValueObject field
   
 
     
@@ -4813,11 +4783,11 @@ for usage examples.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/containers.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">122</span>
-<span class="normal">123</span>
-<span class="normal">124</span>
-<span class="normal">125</span>
-<span class="normal">126</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">List</span><span class="p">(</span>  <span class="c1"># type: ignore[misc]</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">104</span>
+<span class="normal">105</span>
+<span class="normal">106</span>
+<span class="normal">107</span>
+<span class="normal">108</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">List</span><span class="p">(</span>  <span class="c1"># type: ignore[misc]</span>
     <span class="n">content_type</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Declare a list field."""</span>
@@ -4847,11 +4817,11 @@ for usage examples.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/containers.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">128</span>
-<span class="normal">129</span>
-<span class="normal">130</span>
-<span class="normal">131</span>
-<span class="normal">132</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">Dict</span><span class="p">(</span>  <span class="c1"># type: ignore[misc]</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">110</span>
+<span class="normal">111</span>
+<span class="normal">112</span>
+<span class="normal">113</span>
+<span class="normal">114</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">Dict</span><span class="p">(</span>  <span class="c1"># type: ignore[misc]</span>
     <span class="n">value_type</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Declare a dict or JSON field."""</span>
@@ -4865,7 +4835,7 @@ for usage examples.</p>
 <div class="admonition warning">
 <p class="admonition-title">Internal</p>
 <p><code>ValueObjectList</code> is an internal helper, and it can change in any release.
-Declare a list of value objects with <code>List</code>. See
+Annotate a list of value objects as <code>list[Address]</code>. See
 <a href="../../../stable-surface/">Stable Surface</a>.</p>
 </div>
 
@@ -4881,7 +4851,7 @@ Declare a list of value objects with <code>List</code>. See
 
 
 
-        <p>A list of primitive values or of value objects.</p>
+        <p>A list of primitive values.</p>
 
 
 <table>
@@ -4898,13 +4868,12 @@ Declare a list of value objects with <code>List</code>. See
             </td>
             <td class="doc-param-details">
               <div class="doc-md-description">
-                <p>A primitive item type, or a <code>ValueObject</code> descriptor for a
-list of value objects.</p>
+                <p>The primitive item type.</p>
               </div>
               <p>
                   <span class="doc-param-annotation">
                     <b>TYPE:</b>
-                      <code><span title="type">type</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;protean.fields.embedded.ValueObject&lt;/code&gt;" href="../embedded/#protean.fields.embedded.ValueObject">ValueObject</a></code>
+                      <code><span title="type">type</span></code>
                   </span>
                   <span class="doc-param-default">
                     <b>DEFAULT:</b>
@@ -4989,7 +4958,10 @@ list of value objects.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/fields/basic.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">55</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">52</span>
+<span class="normal">53</span>
+<span class="normal">54</span>
+<span class="normal">55</span>
 <span class="normal">56</span>
 <span class="normal">57</span>
 <span class="normal">58</span>
@@ -4997,20 +4969,13 @@ list of value objects.</p>
 <span class="normal">60</span>
 <span class="normal">61</span>
 <span class="normal">62</span>
-<span class="normal">63</span>
-<span class="normal">64</span>
-<span class="normal">65</span>
-<span class="normal">66</span>
-<span class="normal">67</span>
-<span class="normal">68</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+<span class="normal">63</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
-    <span class="n">content_type</span><span class="p">:</span> <span class="nb">type</span> <span class="o">|</span> <span class="n">ValueObject</span> <span class="o">=</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">content_type</span><span class="p">:</span> <span class="nb">type</span> <span class="o">=</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">pickled</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="k">if</span> <span class="n">content_type</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_SUPPORTED_CONTENT_TYPES</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span>
-        <span class="n">content_type</span><span class="p">,</span> <span class="n">ValueObject</span>
-    <span class="p">):</span>
+    <span class="k">if</span> <span class="n">content_type</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_SUPPORTED_CONTENT_TYPES</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"content_type"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Content type not supported"</span><span class="p">]})</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">content_type</span> <span class="o">=</span> <span class="n">content_type</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">pickled</span> <span class="o">=</span> <span class="n">pickled</span>
@@ -5046,43 +5011,34 @@ list of value objects.</p>
     <div class="doc doc-contents ">
 
         <p>Return the list in a JSON-compatible form.</p>
-<p>A value object item becomes a dict. A date or datetime item becomes a string.
-An empty date or datetime item becomes <code>None</code>. An unset field gives
-<code>None</code>.</p>
+<p>A date or datetime item becomes a string. An empty date or datetime item
+becomes <code>None</code>. An unset field gives <code>None</code>.</p>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/basic.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">109</span>
-<span class="normal">110</span>
-<span class="normal">111</span>
-<span class="normal">112</span>
-<span class="normal">113</span>
-<span class="normal">114</span>
-<span class="normal">115</span>
-<span class="normal">116</span>
-<span class="normal">117</span>
-<span class="normal">118</span>
-<span class="normal">119</span>
-<span class="normal">120</span>
-<span class="normal">121</span>
-<span class="normal">122</span>
-<span class="normal">123</span>
-<span class="normal">124</span>
-<span class="normal">125</span>
-<span class="normal">126</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">84</span>
+<span class="normal">85</span>
+<span class="normal">86</span>
+<span class="normal">87</span>
+<span class="normal">88</span>
+<span class="normal">89</span>
+<span class="normal">90</span>
+<span class="normal">91</span>
+<span class="normal">92</span>
+<span class="normal">93</span>
+<span class="normal">94</span>
+<span class="normal">95</span>
+<span class="normal">96</span>
+<span class="normal">97</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">as_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the list in a JSON-compatible form.</span>
 
-<span class="sd">    A value object item becomes a dict. A date or datetime item becomes a string.</span>
-<span class="sd">    An empty date or datetime item becomes ``None``. An unset field gives</span>
-<span class="sd">    ``None``.</span>
+<span class="sd">    A date or datetime item becomes a string. An empty date or datetime item</span>
+<span class="sd">    becomes ``None``. An unset field gives ``None``.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
-
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">content_type</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">):</span>
-        <span class="k">return</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">content_type</span><span class="o">.</span><span class="n">as_dict</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">value</span><span class="p">]</span>
 
     <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">content_type</span> <span class="ow">in</span> <span class="p">(</span><span class="n">datetime</span><span class="o">.</span><span class="n">date</span><span class="p">,</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="p">):</span>
         <span class="k">return</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">if</span> <span class="n">item</span> <span class="k">else</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">value</span><span class="p">]</span>

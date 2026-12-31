@@ -28,14 +28,6 @@ See the hand-written [Fields Reference](https://docs.proteanhq.com/dev/reference
 
   [Association Fields](https://docs.proteanhq.com/dev/reference/api/fields/association/index.md)
 
-- **ValueObject Field**
-
-  ______________________________________________________________________
-
-  Field descriptor for embedding value objects within aggregates or entities.
-
-  [ValueObject Field](https://docs.proteanhq.com/dev/reference/api/fields/embedded/index.md)
-
 - **FieldSpec**
 
   ______________________________________________________________________

@@ -4367,8 +4367,6 @@
       
         
       
-        
-      
     
     
     
@@ -5578,8 +5576,11 @@ decorator's options become keywords of the class statement:</p>
   from another module stays.</li>
 <li><strong>The <code>ValueObject</code> field:</strong> the rewrite adds the <code>ValueObject</code> base to a
   module that also imports the <code>ValueObject</code> field. When a use of the field
-  stays, or <code>__all__</code> lists the name, the import binds the field as
-  <code>ValueObjectField</code>. The name <code>ValueObject</code> stays free for the base. When no
+  stays, or <code>__all__</code> lists the name, the import binds the field to another name,
+  so the name <code>ValueObject</code> stays free for the base. That import raises
+  <code>ImportError</code> on this release, so
+  <a href="../../../guides/migration/v0-19/#the-valueobject-field-is-removed">rewrite each use that stays</a>
+  by hand. When no
   use of the field is left and <code>__all__</code> does not list the name, the command
   removes the import.</li>
 </ul>
@@ -6085,10 +6086,6 @@ Import the class by name from the module that declares it.</p>
 Protean 0.18 ignored both. It keeps <code>min_length</code> and <code>max_length</code> on <code>HasMany</code>,
 and <code>validators</code>, <code>frozen</code> and <code>init</code> on both. Protean 0.18 ignored these options
 too, and the new field applies them.</p>
-<p><code>from_dict</code> names a failure inside the value object by the inner key alone once the
-pass has rewritten a <code>ValueObject</code> field. A missing <code>city</code> in <code>address</code> has the
-key <code>city</code>. The old field gives it the key <code>address.city</code>. Change each test and each
-caller that reads the old key.</p>
 <p>The pass keeps the <code>default</code> of a <code>ValueObject</code>, and the new field applies it at a
 different time. Protean 0.18 used the default when the code passed or assigned
 <code>None</code>, and left an optional field empty when the code omitted the argument. With
@@ -6192,6 +6189,18 @@ same run leaves the field out.</p>
 <li>The command cannot <a href="#value-objects-children-and-references">resolve the class name</a>, or
   a quoted name with no import matches more than one class in the domain's folder.</li>
 <li>A quoted <code>HasMany</code>, <code>HasOne</code> or <code>ValueObject</code> name is a dotted path.</li>
+<li>A <code>ValueObjectList</code> call holds the <code>ValueObject</code> call. Write a list annotation, such as
+  <code>list[Address] = field(default_factory=list)</code>, by hand.</li>
+<li>A line reads the <code>ValueObject</code> field without calling it, as in <code>KIND = ValueObject</code>,
+  or in an argument that the new field keeps, such as <code>error_messages</code>. Use the value
+  object class in its place.</li>
+<li>A class extends the <code>ValueObject</code> field. Remove the class, and annotate each field
+  that uses it with the value object class.
+  A module can also hold a star import from outside <code>protean.fields</code>, such as
+  <code>from protean import *</code>, which can bind <code>ValueObject</code> to the base class. When that
+  module does not import <code>ValueObject</code> by name, the command leaves out a class that
+  extends the bare name <code>ValueObject</code>, and a line that reads it without calling it.
+  Check those by hand.</li>
 <li>A quoted name is an import alias of a class with another name. Protean looks a
   quoted name up among the class names.</li>
 <li><code>HasMany</code> or <code>HasOne</code> names a class that the source does not declare as an
