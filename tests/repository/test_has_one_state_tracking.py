@@ -1187,7 +1187,9 @@ class TestNewObjectInTwoFieldsOfAnEnclosedEntity:
         repo = current_domain.repository_for(Company)
         repo.add(company)
         company = repo.get(company.id)
-        old, sibling = company.branches[source], company.branches[target]
+        # A database can return the list in any order.
+        branches = sorted(company.branches, key=lambda office: office.name)
+        old, sibling = branches[source], branches[target]
         clerk = getattr(old, other)
         setattr(old, other, None)
         setattr(sibling, kept_in, clerk)
