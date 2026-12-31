@@ -49,9 +49,6 @@ from protean.utils.inflection import underscore
 # Returns why the field pass cannot write one association, or ``None``.
 Check = Callable[["Links", ModuleContext, FieldCall], str | None]
 
-# The old fields that store no attribute of their own, or whose call does not show that they do.
-_NOT_ONE_ATTRIBUTE = {*ASSOCIATIONS, "Custom", "ValueObject", "ValueObjectFromEntity"}
-
 # Names that the pass can write into a new field statement of any module. A field that
 # takes one hides it from the statements that follow.
 _WRITTEN_NAMES = {
@@ -771,14 +768,15 @@ class Links:
         }
 
     def _names_taken(self, declared: DeclaredField) -> set[str]:
-        """Return the name of a field, and each other name that it is sure to store under."""
+        """Return the name of a field, and the name of each attribute that a value object in it stores.
+
+        A ``referenced_as`` does not count, because the new form moves it to a database model.
+        """
         target = self._value_object(declared)
-        if target is not None:
-            return {declared.name, *self._embedded_names(declared.name, target)}
-        value = declared.value
-        if not isinstance(value, FieldValue) or value.kind in _NOT_ONE_ATTRIBUTE:
+        if target is None:
             return {declared.name}
-        return {declared.name, _stored_as(value) or declared.name}
+        inner = {f"{declared.name}_{each.name}" for each in self._fields(target)}
+        return {declared.name, *inner}
 
     def _fields(self, ref: ClassRef) -> Iterator[DeclaredField]:
         """Yield each field that ``ref`` has, as the nearest class that binds its name declares it."""
@@ -810,35 +808,6 @@ class Links:
             value = self.classes.fields.statement(ref.module, statement)
             if annotation is not None or isinstance(value, FieldValue):
                 yield DeclaredField(ref, statement, name, value)
-
-    def _embedded_names(self, name: str, target: ClassRef) -> set[str]:
-        """Return each attribute that a field ``name`` of the value object ``target`` stores.
-
-        A ``referenced_as`` that the source does not settle gives none.
-        """
-        stored = {
-            inner.name: "" if self._shares_type(inner) else _stored_as(inner.value)
-            for inner in self._fields(target)
-        }
-        return {
-            own or f"{name}_{inner}" for inner, own in stored.items() if own is not None
-        }
-
-    def _shares_type(self, declared: DeclaredField) -> bool:
-        """Return whether only a ``type`` statement, which can state no ``referenced_as``, declares a field's options."""
-        statement = declared.statement
-        if not isinstance(statement, ast.AnnAssign) or not isinstance(
-            statement.value, ast.Constant | None
-        ):
-            return False
-        named = plain_annotation(statement.annotation)
-        if named is None:
-            return False
-        fields = self.classes.fields
-        bindings = fields.bindings(declared.holder.module, named, statement)
-        return bool(bindings) and all(
-            isinstance(binding.node, ast.TypeAlias) for binding in bindings
-        )
 
     def _value_object(self, declared: DeclaredField) -> ClassRef | None:
         """Return the value object class that a field embeds, or ``None``."""
@@ -1181,14 +1150,6 @@ def _quoted_or_named(expression: ast.expr) -> ast.expr | None:
         if isinstance(expression, ast.Constant | ast.Name | ast.Attribute)
         else None
     )
-
-
-def _stored_as(value: Reading) -> str | None:
-    """Return the literal ``referenced_as`` of a field, ``""`` for none and ``None`` when unsettled."""
-    if not isinstance(value, FieldValue):
-        return "" if value is Other.NO_FIELD else None
-    options = {keyword.arg: keyword.value for keyword in value.call.keywords}
-    return None if None in options else literal_name(options.get("referenced_as"))
 
 
 def _stored_name_reason(

@@ -1125,11 +1125,6 @@ class TestAssociations:
             ("", "order_id: int = 0", "order_id: int = 0"),
             (
                 "",
-                'badge = String(max_length=5, referenced_as="order_id")',
-                "badge: str | None",
-            ),
-            (
-                "",
                 'buyer = Reference(Customer, referenced_as="order_id")',
                 "order_id: str | None",
             ),
@@ -1172,7 +1167,7 @@ class TestAssociations:
             (
                 'code = String(max_length=5, referenced_as="order_badge_code")',
                 "badge = ValueObject(Badge)",
-                "oref",
+                "order_badge_code",
             ),
             ("code: str", "badge = ValueObject(Badge)", "order_badge_code"),
             ("label: str", "order_badge = ValueObject(Badge)", "order_badge_code"),
@@ -1212,6 +1207,7 @@ class TestAssociations:
             ('leaf = HasOne("Leaf", referenced_as="order_id")', False),
             ('badge = ValueObject(Badge, referenced_as="order_id")', False),
             ('badge = Custom(Badge, referenced_as="order_id")', False),
+            ('badge = String(max_length=5, referenced_as="order_id")', False),
             ("badge = String(max_length=5, referenced_as=NAME)", False),
             ("if FLAG:\n    order_id: str", True),
             ("if FLAG:\n    order_id = String(max_length=5)", True),
@@ -1246,20 +1242,17 @@ class TestAssociations:
         else:
             assert "Name `order_id` in the index" in result.left("oref = ")
 
-    @pytest.mark.parametrize("block", [False, True])
     def test_a_value_object_attribute_that_may_be_absent_keeps_the_link_field(
-        self, tmp_path, block
+        self, tmp_path
     ):
-        own = "order_badge = ValueObject(Badge)"
-        option = "" if block else ", referenced_as=NAME"
         text = _case(
             "link_indexed.py",
             mark="pass",
-            badge=f"code = String(max_length=5{option})",
+            badge="code = String(max_length=5)",
             items='items = HasMany("Item", via="oref")\n'
             "badge_code = String(identifier=True, max_length=5)",
             link="oref = String(max_length=5)\n"
-            + (f"if FLAG:\n    {own}" if block else own),
+            "if FLAG:\n    order_badge = ValueObject(Badge)",
         )
 
         result = _run(tmp_path, {"shop.py": text}, STRING)
@@ -1270,7 +1263,7 @@ class TestAssociations:
     @pytest.mark.parametrize(
         ("mark", "badge", "left"),
         [
-            ("pass", "code: str = make_code()", True),
+            ("pass", "code: str = make_code()", False),
             ("code = String(max_length=5)", "code: ClassVar[int] = 5", True),
             (
                 'code = String(max_length=5, referenced_as="town")',
@@ -1280,10 +1273,11 @@ class TestAssociations:
             ("pass", "code: Code", False),
             ("pass", "code: list[str]", False),
             ("pass", 'code: Code = "a"', False),
-            ("pass", "code: Code = make_code()", True),
+            ("pass", "code: Code = make_code()", False),
+            ("pass", 'code = String(max_length=5, referenced_as="town")', False),
         ],
     )
-    def test_only_the_settled_name_of_a_value_object_attribute_counts(
+    def test_the_field_name_of_a_value_object_attribute_counts(
         self, tmp_path, mark, badge, left
     ):
         text = _case(
@@ -1296,8 +1290,7 @@ class TestAssociations:
         )
         text = text.replace(
             "type Code = str\n",
-            "type Code = str\n\n\ndef make_code():\n"
-            '    return String(max_length=5, referenced_as="town")\n',
+            "type Code = str\n\n\ndef make_code():\n    return String(max_length=5)\n",
         )
 
         result = _run(tmp_path, {"shop.py": text}, STRING)
@@ -1309,27 +1302,24 @@ class TestAssociations:
             _imports(tmp_path, result.after["shop.py"])
 
     @pytest.mark.parametrize(
-        ("inherited", "own", "left"),
+        ("inherited", "own"),
         [
             (
                 'badge = String(max_length=5, referenced_as="order_id")',
                 "badge: str | None = None",
-                True,
             ),
             (
                 'badge = Reference("Buyer", referenced_as="order_id")',
                 "badge: str | None = None",
-                True,
             ),
             (
                 "badge = String(max_length=5)",
                 'badge = String(max_length=5, referenced_as="order_id")',
-                False,
             ),
         ],
     )
     def test_the_nearest_declaration_of_a_child_field_gives_its_stored_name(
-        self, tmp_path, inherited, own, left
+        self, tmp_path, inherited, own
     ):
         text = _case("special_item.py")
         for old, new in [
@@ -1351,11 +1341,8 @@ class TestAssociations:
 
         result = _run(tmp_path, {"shop.py": text}, STRING)
 
-        assert result.has("oref = String(max_length=5)") == left
-        if left:
-            assert "Name `order_id` in the index" in result.left("oref = ")
-        else:
-            _imports(tmp_path, result.after["shop.py"])
+        assert result.has("oref = String(max_length=5)")
+        assert "Name `order_id` in the index" in result.left("oref = ")
 
     def test_an_index_on_the_default_name_that_a_child_field_holds_is_kept(
         self, tmp_path
