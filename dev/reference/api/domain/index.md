@@ -225,6 +225,54 @@ Examples:
 - `My Domain 1` -> `my_domain_1`
 - `My Domain 1.0` -> `my_domain_1_0`
 
+## event_enricher
+
+```
+event_enricher: Callable[..., Any]
+```
+
+Decorator form of `register_event_enricher`.
+
+Example::
+
+```
+@domain.event_enricher
+def add_tenant(event, aggregate):
+    return {"tenant_id": get_current_tenant_id()}
+```
+
+## command_enricher
+
+```
+command_enricher: Callable[..., Any]
+```
+
+Decorator form of `register_command_enricher`.
+
+Example::
+
+```
+@domain.command_enricher
+def add_request_id(command):
+    return {"request_id": get_request_id()}
+```
+
+## aggregate_enricher
+
+```
+aggregate_enricher: Callable[..., Any]
+```
+
+Decorator form of `register_aggregate_enricher`.
+
+Example::
+
+```
+@domain.aggregate_enricher
+def stamp_updated_at(aggregate):
+    aggregate.updated_at = datetime.now(UTC)
+```
+
 ## init
 
 ```
@@ -583,4 +631,220 @@ def process(
         deadline=deadline,
         timeout=timeout,
     )
+```
+
+## register_event_enricher
+
+```
+register_event_enricher(fn: Callable[..., Any]) -> None
+```
+
+Register a callable that adds metadata to every event.
+
+`raise_` calls the enricher with `(event, aggregate)`. The enricher returns a `dict[str, Any]`, which is merged into `metadata.extensions`. A result of `None` or `{}` adds nothing.
+
+Enrichers run in registration order, and a later enricher can overwrite a key an earlier one set. An exception from an enricher propagates, and the event is not appended. A value in the dict that JSON cannot hold, such as a `datetime`, makes `raise_` raise `ValidationError` keyed on `extensions`.
+
+Enrichers run on fact events too. A repository raises the fact event of a state-stored aggregate after it saves the child entities. A change that the enricher makes to a child entity is therefore not stored by that save. The next `add()` of the same object stores it.
+
+When the enricher raises on a fact event, and the caller catches the error inside a Unit of Work that commits, the child entities stay stored without a fact event. The next `add()` of the same object that succeeds raises it.
+
+| PARAMETER | DESCRIPTION                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------- |
+| `fn`      | Callable with signature (event, aggregate) -> dict[str, Any]. **TYPE:** `Callable[..., Any]` |
+
+Example::
+
+```
+def add_user_context(event, aggregate):
+    return {"user_id": get_current_user_id()}
+
+domain.register_event_enricher(add_user_context)
+```
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def register_event_enricher(self, fn: Callable[..., Any]) -> None:
+    """Register a callable that adds metadata to every event.
+
+    `raise_` calls the enricher with ``(event, aggregate)``. The enricher
+    returns a ``dict[str, Any]``, which is merged into ``metadata.extensions``.
+    A result of ``None`` or ``{}`` adds nothing.
+
+    Enrichers run in registration order, and a later enricher can overwrite
+    a key an earlier one set. An exception from an enricher propagates, and
+    the event is not appended. A value in the dict that JSON cannot hold,
+    such as a ``datetime``, makes ``raise_`` raise ``ValidationError`` keyed
+    on ``extensions``.
+
+    Enrichers run on fact events too. A repository raises the fact event of a
+    state-stored aggregate after it saves the child entities. A change that
+    the enricher makes to a child entity is therefore not stored by that save.
+    The next ``add()`` of the same object stores it.
+
+    When the enricher raises on a fact event, and the caller catches the error
+    inside a Unit of Work that commits, the child entities stay stored
+    without a fact event. The next ``add()`` of the same object that succeeds
+    raises it.
+
+    Args:
+        fn: Callable with signature ``(event, aggregate) -> dict[str, Any]``.
+
+    Example::
+
+        def add_user_context(event, aggregate):
+            return {"user_id": get_current_user_id()}
+
+        domain.register_event_enricher(add_user_context)
+    """
+    if not callable(fn):
+        raise IncorrectUsageError(
+            "Event enricher must be callable",
+            code=DiagnosticCode.USAGE_ENRICHER_NOT_CALLABLE,
+            location="Domain.register_event_enricher",
+        )
+    self._event_enrichers.append(fn)
+```
+
+## register_command_enricher
+
+```
+register_command_enricher(fn: Callable[..., Any]) -> None
+```
+
+Register a callable that adds metadata to every command.
+
+`process` calls the enricher with `(command,)`. The enricher returns a `dict[str, Any]`, which is merged into `metadata.extensions`. A result of `None` or `{}` adds nothing.
+
+Enrichers run in registration order, and a later enricher can overwrite a key an earlier one set. An exception from an enricher propagates, and the command is not processed. A value in the dict that JSON cannot hold, such as a `datetime`, makes `process` raise `ValidationError` keyed on `extensions`.
+
+| PARAMETER | DESCRIPTION                                                                          |
+| --------- | ------------------------------------------------------------------------------------ |
+| `fn`      | Callable with signature (command,) -> dict[str, Any]. **TYPE:** `Callable[..., Any]` |
+
+Example::
+
+```
+def add_request_context(command):
+    return {"request_id": get_request_id()}
+
+domain.register_command_enricher(add_request_context)
+```
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def register_command_enricher(self, fn: Callable[..., Any]) -> None:
+    """Register a callable that adds metadata to every command.
+
+    `process` calls the enricher with ``(command,)``. The enricher returns a
+    ``dict[str, Any]``, which is merged into ``metadata.extensions``. A
+    result of ``None`` or ``{}`` adds nothing.
+
+    Enrichers run in registration order, and a later enricher can overwrite
+    a key an earlier one set. An exception from an enricher propagates, and
+    the command is not processed. A value in the dict that JSON cannot
+    hold, such as a ``datetime``, makes ``process`` raise
+    ``ValidationError`` keyed on ``extensions``.
+
+    Args:
+        fn: Callable with signature ``(command,) -> dict[str, Any]``.
+
+    Example::
+
+        def add_request_context(command):
+            return {"request_id": get_request_id()}
+
+        domain.register_command_enricher(add_request_context)
+    """
+    if not callable(fn):
+        raise IncorrectUsageError(
+            "Command enricher must be callable",
+            code=DiagnosticCode.USAGE_ENRICHER_NOT_CALLABLE,
+            location="Domain.register_command_enricher",
+        )
+    self._command_enrichers.append(fn)
+```
+
+## register_aggregate_enricher
+
+```
+register_aggregate_enricher(fn: Callable[..., Any]) -> None
+```
+
+Register a callable that sets fields on an aggregate just before a save.
+
+The enricher receives the aggregate and changes it in place. Its return value is ignored. It runs inside the domain context, so it can read the acting user from `g`. It runs on every create and update through a repository. It also runs for each row that `query.update()` saves. It does not run for event-sourced aggregates, for a save that passes `apply_hooks=False`, for a child entity, or for the framework's internal aggregates (outbox rows and processed-message records).
+
+Enrichers run in registration order. If one raises, its changes to the aggregate are undone, the exception propagates and the save is aborted. On an update, the version is rolled back.
+
+The aggregate's `pre` invariants do not run on the changes of an enricher. The `post` invariants and the transitions of each status field are checked after each enricher. When a check fails, the changes of that enricher are undone, and the save is aborted with the error of the check. The `location` of a `ValidationError` names the enricher and the aggregate, such as `aggregate enricher myapp.audit.stamp_audit on Account`.
+
+Use it only for lifecycle and audit fields such as `updated_by` and `created_by`. Enforce invariants and raise events in the aggregate's own methods.
+
+| PARAMETER | DESCRIPTION                                                                 |
+| --------- | --------------------------------------------------------------------------- |
+| `fn`      | Callable with signature (aggregate) -> None. **TYPE:** `Callable[..., Any]` |
+
+Example::
+
+```
+@domain.aggregate_enricher
+def stamp_audit(aggregate):
+    user = g.get("current_user")
+    aggregate.updated_by = user
+    if aggregate.created_by is None:
+        aggregate.created_by = user
+```
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def register_aggregate_enricher(self, fn: Callable[..., Any]) -> None:
+    """Register a callable that sets fields on an aggregate just before a save.
+
+    The enricher receives the aggregate and changes it in place. Its return
+    value is ignored. It runs inside the domain context, so it can read the
+    acting user from ``g``. It runs on every create and update through a
+    repository. It also runs for each row that ``query.update()`` saves. It
+    does not run for event-sourced aggregates, for a save that passes
+    ``apply_hooks=False``, for a child entity, or for the framework's
+    internal aggregates (outbox rows and processed-message records).
+
+    Enrichers run in registration order. If one raises, its changes to the
+    aggregate are undone, the exception propagates and the save is aborted.
+    On an update, the version is rolled back.
+
+    The aggregate's ``pre`` invariants do not run on the changes of an
+    enricher. The ``post`` invariants and the transitions of each status
+    field are checked after each enricher. When a check fails, the changes of
+    that enricher are undone, and the save is aborted with the error of the
+    check. The ``location`` of a ``ValidationError`` names the enricher and
+    the aggregate, such as
+    ``aggregate enricher myapp.audit.stamp_audit on Account``.
+
+    Use it only for lifecycle and audit fields such as ``updated_by`` and
+    ``created_by``. Enforce invariants and raise events in the aggregate's
+    own methods.
+
+    Args:
+        fn: Callable with signature ``(aggregate) -> None``.
+
+    Example::
+
+        @domain.aggregate_enricher
+        def stamp_audit(aggregate):
+            user = g.get("current_user")
+            aggregate.updated_by = user
+            if aggregate.created_by is None:
+                aggregate.created_by = user
+    """
+    if not callable(fn):
+        raise IncorrectUsageError(
+            "Aggregate enricher must be callable",
+            code=DiagnosticCode.USAGE_ENRICHER_NOT_CALLABLE,
+            location="Domain.register_aggregate_enricher",
+        )
+    self._aggregate_enrichers.append(fn)
 ```

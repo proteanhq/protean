@@ -58,6 +58,14 @@ When bounded contexts communicate through events, you need no two-phase commits 
 
 Protean adds metadata such as timestamps, unique event identifiers, and version numbers to each event, so consumers can track and process events precisely.
 
+### Enrichers add metadata of your own.
+
+A reader of an event often needs to know who made the change, or for which tenant. Those values describe the request, and the business fact is the same without them. Protean keeps them out of the payload, in `metadata.extensions`, a dict that your application fills.
+
+An event enricher is a function that you register on the domain. `raise_()` calls it with the event and the aggregate, before it adds the event to the aggregate. A command enricher takes only the command. `domain.process()` calls it before it stores the command. An enricher can read the payload. The message id and the stream name in the metadata are still `None` at that point. `extensions` is empty when no enricher adds a value.
+
+[Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md) shows how to write one. The [pattern page](https://docs.proteanhq.com/dev/patterns/message-enrichment/index.md) discusses what belongs in the metadata.
+
 ### Events are **versioned**.
 
 Each event carries a schema version number, so producers and consumers can manage compatibility as the event's structure changes.
@@ -73,6 +81,8 @@ Each event carries a structured unique identifier that indicates the origin of t
 ### Events are written into streams.
 
 Events are written to and read from streams. Review the section on [Streams](https://docs.proteanhq.com/dev/concepts/foundations/streams/index.md) for a detailed explanation.
+
+The metadata of each event holds a `sequence_id`. Within the stream of one aggregate object, it follows the order in which the aggregate raised the events.
 
 ## Event Types
 
@@ -184,7 +194,7 @@ In Event Sourcing, the state of a domain entity is reconstructed by replaying th
 
 ### Events are part of the transaction boundary.
 
-Events are typically included in the transaction boundary, so they are published only if the transaction is successful.
+Events are typically included in the transaction boundary, so they are published only if the transaction is successful. In a domain with an [outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md), the commit stores an outbox row for each event with the aggregate's change. The Protean server publishes the row to the message broker later.
 
 ### Events trigger side effects.
 
@@ -201,7 +211,8 @@ ______________________________________________________________________
 For practical details on defining and using events in Protean, see the guides:
 
 - [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events, setting when their handlers run, reading the payload and versioning.
-- [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Raising events from aggregates and entities, dispatching, and event sourcing patterns.
+- [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Raising events from aggregates and entities, storing them, and changing an event-sourced aggregate.
+- [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): Adding metadata to every event and command.
 - [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md): Consuming events and performing side effects.
 
 For design guidance:

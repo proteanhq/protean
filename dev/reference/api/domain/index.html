@@ -3580,6 +3580,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#protean.domain.Domain.event_enricher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;event_enricher
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.command_enricher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;command_enricher
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.aggregate_enricher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;aggregate_enricher
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#protean.domain.Domain.init" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3628,6 +3661,39 @@
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;process
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.register_event_enricher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;register_event_enricher
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.register_command_enricher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;register_command_enricher
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.register_aggregate_enricher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;register_aggregate_enricher
       
     </span>
   </a>
@@ -4575,6 +4641,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#protean.domain.Domain.event_enricher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;event_enricher
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.command_enricher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;command_enricher
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.aggregate_enricher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;aggregate_enricher
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#protean.domain.Domain.init" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4623,6 +4722,39 @@
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;process
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.register_event_enricher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;register_event_enricher
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.register_command_enricher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;register_command_enricher
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.register_aggregate_enricher" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;register_aggregate_enricher
       
     </span>
   </a>
@@ -5221,6 +5353,93 @@ backward compatibility.</p>
 - <code>My-Domain</code> -&gt; <code>my_domain</code>
 - <code>My Domain 1</code> -&gt; <code>my_domain_1</code>
 - <code>My Domain 1.0</code> -&gt; <code>my_domain_1_0</code></p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="protean.domain.Domain.event_enricher" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <span class="doc doc-object-name doc-attribute-name">event_enricher</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">event_enricher</span><span class="p">:</span> <span class="n"><span title="collections.abc.Callable">Callable</span></span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Decorator form of <code>register_event_enricher</code>.</p>
+<p>Example::</p>
+<pre><code>@domain.event_enricher
+def add_tenant(event, aggregate):
+    return {"tenant_id": get_current_tenant_id()}
+</code></pre>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="protean.domain.Domain.command_enricher" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <span class="doc doc-object-name doc-attribute-name">command_enricher</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">command_enricher</span><span class="p">:</span> <span class="n"><span title="collections.abc.Callable">Callable</span></span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Decorator form of <code>register_command_enricher</code>.</p>
+<p>Example::</p>
+<pre><code>@domain.command_enricher
+def add_request_id(command):
+    return {"request_id": get_request_id()}
+</code></pre>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="protean.domain.Domain.aggregate_enricher" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <span class="doc doc-object-name doc-attribute-name">aggregate_enricher</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">aggregate_enricher</span><span class="p">:</span> <span class="n"><span title="collections.abc.Callable">Callable</span></span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Decorator form of <code>register_aggregate_enricher</code>.</p>
+<p>Example::</p>
+<pre><code>@domain.aggregate_enricher
+def stamp_updated_at(aggregate):
+    aggregate.updated_at = datetime.now(UTC)
+</code></pre>
 
     </div>
 
@@ -6154,27 +6373,7 @@ another domain's unit of work, this failure is only logged, as
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1949</span>
-<span class="normal">1950</span>
-<span class="normal">1951</span>
-<span class="normal">1952</span>
-<span class="normal">1953</span>
-<span class="normal">1954</span>
-<span class="normal">1955</span>
-<span class="normal">1956</span>
-<span class="normal">1957</span>
-<span class="normal">1958</span>
-<span class="normal">1959</span>
-<span class="normal">1960</span>
-<span class="normal">1961</span>
-<span class="normal">1962</span>
-<span class="normal">1963</span>
-<span class="normal">1964</span>
-<span class="normal">1965</span>
-<span class="normal">1966</span>
-<span class="normal">1967</span>
-<span class="normal">1968</span>
-<span class="normal">1969</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1969</span>
 <span class="normal">1970</span>
 <span class="normal">1971</span>
 <span class="normal">1972</span>
@@ -6237,7 +6436,27 @@ another domain's unit of work, this failure is only logged, as
 <span class="normal">2029</span>
 <span class="normal">2030</span>
 <span class="normal">2031</span>
-<span class="normal">2032</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span>
+<span class="normal">2032</span>
+<span class="normal">2033</span>
+<span class="normal">2034</span>
+<span class="normal">2035</span>
+<span class="normal">2036</span>
+<span class="normal">2037</span>
+<span class="normal">2038</span>
+<span class="normal">2039</span>
+<span class="normal">2040</span>
+<span class="normal">2041</span>
+<span class="normal">2042</span>
+<span class="normal">2043</span>
+<span class="normal">2044</span>
+<span class="normal">2045</span>
+<span class="normal">2046</span>
+<span class="normal">2047</span>
+<span class="normal">2048</span>
+<span class="normal">2049</span>
+<span class="normal">2050</span>
+<span class="normal">2051</span>
+<span class="normal">2052</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">command</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
     <span class="n">asynchronous</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -6321,6 +6540,455 @@ another domain's unit of work, this failure is only logged, as
         <span class="n">deadline</span><span class="o">=</span><span class="n">deadline</span><span class="p">,</span>
         <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">,</span>
     <span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="protean.domain.Domain.register_event_enricher" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">register_event_enricher</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">register_event_enricher</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n"><span title="collections.abc.Callable">Callable</span></span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Register a callable that adds metadata to every event.</p>
+<p><code>raise_</code> calls the enricher with <code>(event, aggregate)</code>. The enricher
+returns a <code>dict[str, Any]</code>, which is merged into <code>metadata.extensions</code>.
+A result of <code>None</code> or <code>{}</code> adds nothing.</p>
+<p>Enrichers run in registration order, and a later enricher can overwrite
+a key an earlier one set. An exception from an enricher propagates, and
+the event is not appended. A value in the dict that JSON cannot hold,
+such as a <code>datetime</code>, makes <code>raise_</code> raise <code>ValidationError</code> keyed
+on <code>extensions</code>.</p>
+<p>Enrichers run on fact events too. A repository raises the fact event of a
+state-stored aggregate after it saves the child entities. A change that
+the enricher makes to a child entity is therefore not stored by that save.
+The next <code>add()</code> of the same object stores it.</p>
+<p>When the enricher raises on a fact event, and the caller catches the error
+inside a Unit of Work that commits, the child entities stay stored
+without a fact event. The next <code>add()</code> of the same object that succeeds
+raises it.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">PARAMETER</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>fn</code>
+            </td>
+            <td class="doc-param-details">
+              <div class="doc-md-description">
+                <p>Callable with signature <code>(event, aggregate) -&gt; dict[str, Any]</code>.</p>
+              </div>
+              <p>
+                  <span class="doc-param-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="collections.abc.Callable">Callable</span>[..., <span title="typing.Any">Any</span>]</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example::</p>
+<pre><code>def add_user_context(event, aggregate):
+    return {"user_id": get_current_user_id()}
+
+domain.register_event_enricher(add_user_context)
+</code></pre>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1783</span>
+<span class="normal">1784</span>
+<span class="normal">1785</span>
+<span class="normal">1786</span>
+<span class="normal">1787</span>
+<span class="normal">1788</span>
+<span class="normal">1789</span>
+<span class="normal">1790</span>
+<span class="normal">1791</span>
+<span class="normal">1792</span>
+<span class="normal">1793</span>
+<span class="normal">1794</span>
+<span class="normal">1795</span>
+<span class="normal">1796</span>
+<span class="normal">1797</span>
+<span class="normal">1798</span>
+<span class="normal">1799</span>
+<span class="normal">1800</span>
+<span class="normal">1801</span>
+<span class="normal">1802</span>
+<span class="normal">1803</span>
+<span class="normal">1804</span>
+<span class="normal">1805</span>
+<span class="normal">1806</span>
+<span class="normal">1807</span>
+<span class="normal">1808</span>
+<span class="normal">1809</span>
+<span class="normal">1810</span>
+<span class="normal">1811</span>
+<span class="normal">1812</span>
+<span class="normal">1813</span>
+<span class="normal">1814</span>
+<span class="normal">1815</span>
+<span class="normal">1816</span>
+<span class="normal">1817</span>
+<span class="normal">1818</span>
+<span class="normal">1819</span>
+<span class="normal">1820</span>
+<span class="normal">1821</span>
+<span class="normal">1822</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_event_enricher</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Register a callable that adds metadata to every event.</span>
+
+<span class="sd">    `raise_` calls the enricher with ``(event, aggregate)``. The enricher</span>
+<span class="sd">    returns a ``dict[str, Any]``, which is merged into ``metadata.extensions``.</span>
+<span class="sd">    A result of ``None`` or ``{}`` adds nothing.</span>
+
+<span class="sd">    Enrichers run in registration order, and a later enricher can overwrite</span>
+<span class="sd">    a key an earlier one set. An exception from an enricher propagates, and</span>
+<span class="sd">    the event is not appended. A value in the dict that JSON cannot hold,</span>
+<span class="sd">    such as a ``datetime``, makes ``raise_`` raise ``ValidationError`` keyed</span>
+<span class="sd">    on ``extensions``.</span>
+
+<span class="sd">    Enrichers run on fact events too. A repository raises the fact event of a</span>
+<span class="sd">    state-stored aggregate after it saves the child entities. A change that</span>
+<span class="sd">    the enricher makes to a child entity is therefore not stored by that save.</span>
+<span class="sd">    The next ``add()`` of the same object stores it.</span>
+
+<span class="sd">    When the enricher raises on a fact event, and the caller catches the error</span>
+<span class="sd">    inside a Unit of Work that commits, the child entities stay stored</span>
+<span class="sd">    without a fact event. The next ``add()`` of the same object that succeeds</span>
+<span class="sd">    raises it.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        fn: Callable with signature ``(event, aggregate) -&gt; dict[str, Any]``.</span>
+
+<span class="sd">    Example::</span>
+
+<span class="sd">        def add_user_context(event, aggregate):</span>
+<span class="sd">            return {"user_id": get_current_user_id()}</span>
+
+<span class="sd">        domain.register_event_enricher(add_user_context)</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="n">fn</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">IncorrectUsageError</span><span class="p">(</span>
+            <span class="s2">"Event enricher must be callable"</span><span class="p">,</span>
+            <span class="n">code</span><span class="o">=</span><span class="n">DiagnosticCode</span><span class="o">.</span><span class="n">USAGE_ENRICHER_NOT_CALLABLE</span><span class="p">,</span>
+            <span class="n">location</span><span class="o">=</span><span class="s2">"Domain.register_event_enricher"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_event_enrichers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">fn</span><span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="protean.domain.Domain.register_command_enricher" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">register_command_enricher</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">register_command_enricher</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n"><span title="collections.abc.Callable">Callable</span></span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Register a callable that adds metadata to every command.</p>
+<p><code>process</code> calls the enricher with <code>(command,)</code>. The enricher returns a
+<code>dict[str, Any]</code>, which is merged into <code>metadata.extensions</code>. A
+result of <code>None</code> or <code>{}</code> adds nothing.</p>
+<p>Enrichers run in registration order, and a later enricher can overwrite
+a key an earlier one set. An exception from an enricher propagates, and
+the command is not processed. A value in the dict that JSON cannot
+hold, such as a <code>datetime</code>, makes <code>process</code> raise
+<code>ValidationError</code> keyed on <code>extensions</code>.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">PARAMETER</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>fn</code>
+            </td>
+            <td class="doc-param-details">
+              <div class="doc-md-description">
+                <p>Callable with signature <code>(command,) -&gt; dict[str, Any]</code>.</p>
+              </div>
+              <p>
+                  <span class="doc-param-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="collections.abc.Callable">Callable</span>[..., <span title="typing.Any">Any</span>]</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example::</p>
+<pre><code>def add_request_context(command):
+    return {"request_id": get_request_id()}
+
+domain.register_command_enricher(add_request_context)
+</code></pre>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1841</span>
+<span class="normal">1842</span>
+<span class="normal">1843</span>
+<span class="normal">1844</span>
+<span class="normal">1845</span>
+<span class="normal">1846</span>
+<span class="normal">1847</span>
+<span class="normal">1848</span>
+<span class="normal">1849</span>
+<span class="normal">1850</span>
+<span class="normal">1851</span>
+<span class="normal">1852</span>
+<span class="normal">1853</span>
+<span class="normal">1854</span>
+<span class="normal">1855</span>
+<span class="normal">1856</span>
+<span class="normal">1857</span>
+<span class="normal">1858</span>
+<span class="normal">1859</span>
+<span class="normal">1860</span>
+<span class="normal">1861</span>
+<span class="normal">1862</span>
+<span class="normal">1863</span>
+<span class="normal">1864</span>
+<span class="normal">1865</span>
+<span class="normal">1866</span>
+<span class="normal">1867</span>
+<span class="normal">1868</span>
+<span class="normal">1869</span>
+<span class="normal">1870</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_command_enricher</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Register a callable that adds metadata to every command.</span>
+
+<span class="sd">    `process` calls the enricher with ``(command,)``. The enricher returns a</span>
+<span class="sd">    ``dict[str, Any]``, which is merged into ``metadata.extensions``. A</span>
+<span class="sd">    result of ``None`` or ``{}`` adds nothing.</span>
+
+<span class="sd">    Enrichers run in registration order, and a later enricher can overwrite</span>
+<span class="sd">    a key an earlier one set. An exception from an enricher propagates, and</span>
+<span class="sd">    the command is not processed. A value in the dict that JSON cannot</span>
+<span class="sd">    hold, such as a ``datetime``, makes ``process`` raise</span>
+<span class="sd">    ``ValidationError`` keyed on ``extensions``.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        fn: Callable with signature ``(command,) -&gt; dict[str, Any]``.</span>
+
+<span class="sd">    Example::</span>
+
+<span class="sd">        def add_request_context(command):</span>
+<span class="sd">            return {"request_id": get_request_id()}</span>
+
+<span class="sd">        domain.register_command_enricher(add_request_context)</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="n">fn</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">IncorrectUsageError</span><span class="p">(</span>
+            <span class="s2">"Command enricher must be callable"</span><span class="p">,</span>
+            <span class="n">code</span><span class="o">=</span><span class="n">DiagnosticCode</span><span class="o">.</span><span class="n">USAGE_ENRICHER_NOT_CALLABLE</span><span class="p">,</span>
+            <span class="n">location</span><span class="o">=</span><span class="s2">"Domain.register_command_enricher"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_command_enrichers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">fn</span><span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="protean.domain.Domain.register_aggregate_enricher" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">register_aggregate_enricher</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">register_aggregate_enricher</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n"><span title="collections.abc.Callable">Callable</span></span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Register a callable that sets fields on an aggregate just before a save.</p>
+<p>The enricher receives the aggregate and changes it in place. Its return
+value is ignored. It runs inside the domain context, so it can read the
+acting user from <code>g</code>. It runs on every create and update through a
+repository. It also runs for each row that <code>query.update()</code> saves. It
+does not run for event-sourced aggregates, for a save that passes
+<code>apply_hooks=False</code>, for a child entity, or for the framework's
+internal aggregates (outbox rows and processed-message records).</p>
+<p>Enrichers run in registration order. If one raises, its changes to the
+aggregate are undone, the exception propagates and the save is aborted.
+On an update, the version is rolled back.</p>
+<p>The aggregate's <code>pre</code> invariants do not run on the changes of an
+enricher. The <code>post</code> invariants and the transitions of each status
+field are checked after each enricher. When a check fails, the changes of
+that enricher are undone, and the save is aborted with the error of the
+check. The <code>location</code> of a <code>ValidationError</code> names the enricher and
+the aggregate, such as
+<code>aggregate enricher myapp.audit.stamp_audit on Account</code>.</p>
+<p>Use it only for lifecycle and audit fields such as <code>updated_by</code> and
+<code>created_by</code>. Enforce invariants and raise events in the aggregate's
+own methods.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">PARAMETER</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>fn</code>
+            </td>
+            <td class="doc-param-details">
+              <div class="doc-md-description">
+                <p>Callable with signature <code>(aggregate) -&gt; None</code>.</p>
+              </div>
+              <p>
+                  <span class="doc-param-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="collections.abc.Callable">Callable</span>[..., <span title="typing.Any">Any</span>]</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example::</p>
+<pre><code>@domain.aggregate_enricher
+def stamp_audit(aggregate):
+    user = g.get("current_user")
+    aggregate.updated_by = user
+    if aggregate.created_by is None:
+        aggregate.created_by = user
+</code></pre>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1889</span>
+<span class="normal">1890</span>
+<span class="normal">1891</span>
+<span class="normal">1892</span>
+<span class="normal">1893</span>
+<span class="normal">1894</span>
+<span class="normal">1895</span>
+<span class="normal">1896</span>
+<span class="normal">1897</span>
+<span class="normal">1898</span>
+<span class="normal">1899</span>
+<span class="normal">1900</span>
+<span class="normal">1901</span>
+<span class="normal">1902</span>
+<span class="normal">1903</span>
+<span class="normal">1904</span>
+<span class="normal">1905</span>
+<span class="normal">1906</span>
+<span class="normal">1907</span>
+<span class="normal">1908</span>
+<span class="normal">1909</span>
+<span class="normal">1910</span>
+<span class="normal">1911</span>
+<span class="normal">1912</span>
+<span class="normal">1913</span>
+<span class="normal">1914</span>
+<span class="normal">1915</span>
+<span class="normal">1916</span>
+<span class="normal">1917</span>
+<span class="normal">1918</span>
+<span class="normal">1919</span>
+<span class="normal">1920</span>
+<span class="normal">1921</span>
+<span class="normal">1922</span>
+<span class="normal">1923</span>
+<span class="normal">1924</span>
+<span class="normal">1925</span>
+<span class="normal">1926</span>
+<span class="normal">1927</span>
+<span class="normal">1928</span>
+<span class="normal">1929</span>
+<span class="normal">1930</span>
+<span class="normal">1931</span>
+<span class="normal">1932</span>
+<span class="normal">1933</span>
+<span class="normal">1934</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_aggregate_enricher</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Register a callable that sets fields on an aggregate just before a save.</span>
+
+<span class="sd">    The enricher receives the aggregate and changes it in place. Its return</span>
+<span class="sd">    value is ignored. It runs inside the domain context, so it can read the</span>
+<span class="sd">    acting user from ``g``. It runs on every create and update through a</span>
+<span class="sd">    repository. It also runs for each row that ``query.update()`` saves. It</span>
+<span class="sd">    does not run for event-sourced aggregates, for a save that passes</span>
+<span class="sd">    ``apply_hooks=False``, for a child entity, or for the framework's</span>
+<span class="sd">    internal aggregates (outbox rows and processed-message records).</span>
+
+<span class="sd">    Enrichers run in registration order. If one raises, its changes to the</span>
+<span class="sd">    aggregate are undone, the exception propagates and the save is aborted.</span>
+<span class="sd">    On an update, the version is rolled back.</span>
+
+<span class="sd">    The aggregate's ``pre`` invariants do not run on the changes of an</span>
+<span class="sd">    enricher. The ``post`` invariants and the transitions of each status</span>
+<span class="sd">    field are checked after each enricher. When a check fails, the changes of</span>
+<span class="sd">    that enricher are undone, and the save is aborted with the error of the</span>
+<span class="sd">    check. The ``location`` of a ``ValidationError`` names the enricher and</span>
+<span class="sd">    the aggregate, such as</span>
+<span class="sd">    ``aggregate enricher myapp.audit.stamp_audit on Account``.</span>
+
+<span class="sd">    Use it only for lifecycle and audit fields such as ``updated_by`` and</span>
+<span class="sd">    ``created_by``. Enforce invariants and raise events in the aggregate's</span>
+<span class="sd">    own methods.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        fn: Callable with signature ``(aggregate) -&gt; None``.</span>
+
+<span class="sd">    Example::</span>
+
+<span class="sd">        @domain.aggregate_enricher</span>
+<span class="sd">        def stamp_audit(aggregate):</span>
+<span class="sd">            user = g.get("current_user")</span>
+<span class="sd">            aggregate.updated_by = user</span>
+<span class="sd">            if aggregate.created_by is None:</span>
+<span class="sd">                aggregate.created_by = user</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="n">fn</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">IncorrectUsageError</span><span class="p">(</span>
+            <span class="s2">"Aggregate enricher must be callable"</span><span class="p">,</span>
+            <span class="n">code</span><span class="o">=</span><span class="n">DiagnosticCode</span><span class="o">.</span><span class="n">USAGE_ENRICHER_NOT_CALLABLE</span><span class="p">,</span>
+            <span class="n">location</span><span class="o">=</span><span class="s2">"Domain.register_aggregate_enricher"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_aggregate_enrichers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">fn</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

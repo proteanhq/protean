@@ -3616,7 +3616,7 @@ in place of the decorators.</p>
 aggregate itself, such as <code>updated_by</code>, register an aggregate enricher with
 <code>@domain.aggregate_enricher</code>. It receives the aggregate just before a
 repository saves it and sets fields on it in place. See
-<a href="../../guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers">Aggregate Pre-Persist Enrichers</a>
+<a href="../../guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers">Stamp fields on an aggregate before a save</a>
 and <a href="../track-audit-fields/">Track Audit and Lifecycle Fields</a>.</p>
 <h3 id="testing-with-enrichers">Testing with Enrichers</h3>
 <p>A test that checks enriched metadata sets the values on <code>g</code> first and then

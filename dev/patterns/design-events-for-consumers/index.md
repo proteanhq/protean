@@ -570,5 +570,5 @@ Related reading
 **Guides:**
 
 - [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events, reading their payload and carrying entity data.
-- [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Raising and dispatching events from aggregates.
+- [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Raising events from aggregates and storing them.
 - [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Building read models with projectors.

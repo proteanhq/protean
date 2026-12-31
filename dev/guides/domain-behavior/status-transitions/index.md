@@ -2,57 +2,11 @@
 
 DDD CQRS ES
 
-Most aggregates are state machines. An Order moves through DRAFT, PLACED, CONFIRMED, SHIPPED, and DELIVERED. A Subscription cycles through TRIAL, ACTIVE, PAUSED, and CANCELLED. The business rules about which transitions are legal often define the most critical behavior in a domain.
+Here is how to declare which states a status field can move between, and how to change the status under that rule. To learn why an aggregate has a lifecycle, see [Aggregates move through a lifecycle](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/#aggregates-move-through-a-lifecycle).
 
-Protean enforces these lifecycle rules through a transition map. You declare the map on a field whose annotation is an Enum.
+## Declare the allowed moves
 
-## Declaring transitions with `field()`
-
-Annotate the field with an Enum and pass `transitions` to `field()`. The map sends each state to the states it may move to next:
-
-```
-from enum import Enum
-
-from protean.fields import field
-
-
-class OrderStatus(Enum):
-    DRAFT = "DRAFT"
-    PLACED = "PLACED"
-    CONFIRMED = "CONFIRMED"
-    SHIPPED = "SHIPPED"
-    DELIVERED = "DELIVERED"
-    CANCELLED = "CANCELLED"
-
-
-class Order(Aggregate):
-    status: OrderStatus = field(
-        default=OrderStatus.DRAFT,
-        transitions={
-            OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
-            OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
-            OrderStatus.CONFIRMED: [OrderStatus.SHIPPED],
-            OrderStatus.SHIPPED: [OrderStatus.DELIVERED],
-        },
-    )
-```
-
-The field holds Enum members. Every key and every target in the map must be a member of the field's Enum. A string or a member of another Enum raises `IncorrectUsageError` when the class is created. A type checker also reports a map whose states do not match the annotation.
-
-An assignment outside the map raises `ValidationError`:
-
-```
-def place_then_ship():
-    order = Order()  # status = OrderStatus.DRAFT
-    order.status = OrderStatus.PLACED  # OK: DRAFT → PLACED is allowed
-    order.status = OrderStatus.SHIPPED  # ValidationError: PLACED → SHIPPED
-```
-
-`transitions` fits only an Enum annotation, alone or with `| None`. Any other annotation raises `IncorrectUsageError` when the class is created.
-
-## Defining a status field
-
-An Enum annotation declares a status field that holds Enum members:
+Define the states as an `Enum`, and annotate the field with it:
 
 ```
 from enum import Enum
@@ -71,11 +25,7 @@ class Order(Aggregate):
     status: OrderStatus = OrderStatus.DRAFT
 ```
 
-Without `transitions`, the field accepts only the states of the Enum and enforces no transition rules.
-
-## Adding transitions
-
-Pass a `transitions` dict mapping each state to its allowed next states:
+Pass a `transitions` map to `field()`. It names the states that each state can move to next:
 
 ```
 class Order(Aggregate):
@@ -91,38 +41,39 @@ class Order(Aggregate):
     amount: float | None = None
 ```
 
-The `amount` field is used in the `atomic_change` examples further down.
+Leave a final state out of the map's keys. `DELIVERED` and `CANCELLED` are final here, so the field refuses every move out of them. Write each state in the map as a member of the Enum.
 
-States **not appearing as keys** in the dict are terminal. The field allows no outgoing transitions from them. In the example above, `DELIVERED` and `CANCELLED` are terminal states. An empty map, `transitions={}`, makes every state terminal: the field accepts its first value and refuses any later move.
+A new order can start in any state, because the first value is not a move:
 
-## How enforcement works
+```
+def create_orders():
+    draft = Order()  # status = OrderStatus.DRAFT (via default): OK
+    placed = Order(status="PLACED")  # Also OK: initial assignment
+    return draft, placed
+```
 
-### Direct mutation
+## Change the status
 
-When you assign a new status value, the framework validates the transition immediately:
+Assign the new state. A move that the map does not list raises `ValidationError`:
 
 ```
 def place_then_ship():
     order = Order()  # status = OrderStatus.DRAFT
-    order.status = "PLACED"  # OK: DRAFT → PLACED is allowed
-    order.status = "SHIPPED"  # ValidationError: PLACED → SHIPPED is not allowed
+    order.status = OrderStatus.PLACED  # OK: DRAFT → PLACED is allowed
+    order.status = OrderStatus.SHIPPED  # ValidationError: PLACED → SHIPPED
 ```
 
-The error message tells you exactly what's wrong:
+The error names the moves that are allowed:
 
 ```
 ValidationError: {'status': ["Invalid status transition from 'PLACED' to 'SHIPPED'. Allowed transitions: CONFIRMED, CANCELLED"]}
 ```
 
-Attempting to leave a terminal state produces a different message:
+To require more than a legal move, such as a received payment before `CONFIRMED`, add an [`@invariant.post`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#declare-an-invariant) that raises when the order is `CONFIRMED` and unpaid. A `pre` invariant sees only the state before the move, so it cannot check the new status.
 
-```
-ValidationError: {'status': ["Invalid status transition from 'DELIVERED'. 'DELIVERED' is a terminal state with no allowed transitions"]}
-```
+## Allow a state to be set twice
 
-### Same-value assignment (self-transitions)
-
-By default, assigning a status to its current value is **rejected**. It is treated as a transition and must appear in the transition map like any other. This catches re-entry bugs (calling `approve()` on an already-approved item) at the framework level instead of requiring manual guards.
+An assignment of the current state is refused by default, outside an [`atomic_change`](#change-the-status-with-other-fields) block:
 
 ```
 def reenter_draft():
@@ -130,13 +81,7 @@ def reenter_draft():
     order.status = "DRAFT"  # ValidationError: DRAFT is not in DRAFT's target list
 ```
 
-The error message guides you toward the fix:
-
-```
-ValidationError: {'status': ["Re-entry into 'DRAFT' is not allowed. If this operation should be idempotent, add 'DRAFT' to its own target list in transitions"]}
-```
-
-To make a transition **idempotent** (e.g., `cancel()` on an already-cancelled order should be a safe no-op for race condition resilience), add the state to its own target list:
+To accept it, list the state among its own targets. An order that is already `CANCELLED` then accepts `CANCELLED` again:
 
 ```
 class Order(Aggregate):
@@ -153,30 +98,9 @@ class Order(Aggregate):
     )
 ```
 
-Now `order.status = "CANCELLED"` succeeds when the order is already cancelled.
+## Change the status with other fields
 
-Three categories of same-value behavior
-
-When designing your transition map, classify each state:
-
-1. **Re-entry is a business error** (most common): Don't list the state in its own targets. `approve()` on a published review fails.
-1. **Idempotent by design**: List the state in its own targets. `cancel()` on a cancelled order succeeds as a no-op.
-1. **Terminal state**: Omit it from the map entirely. No transitions (including self-transitions) are allowed.
-
-### Initialization
-
-Setting the initial value (from `None`) is always allowed, regardless of the transition map:
-
-```
-def create_orders():
-    draft = Order()  # status = OrderStatus.DRAFT (via default): OK
-    placed = Order(status="PLACED")  # Also OK: initial assignment
-    return draft, placed
-```
-
-## Working with `atomic_change`
-
-When using `atomic_change` to batch multiple mutations, the framework captures status snapshots on entry and validates the **start-to-end** transition on exit. The check covers the fields with `transitions` of the aggregate and of its child entities, including a child linked or removed inside the block. Intermediate states are not checked:
+Change the fields in an [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) block:
 
 ```
 from protean import atomic_change
@@ -193,7 +117,7 @@ def place_with_amount():
     return order
 ```
 
-If the overall transition is invalid:
+Make one move in each block. When a block ends, Protean compares the state at its start with the state at its end, so two legal steps can add up to a refused move. A nested block makes its own comparison when it ends, and so does each `raise_()` call on an event-sourced aggregate:
 
 ```
 def place_and_confirm(order):
@@ -203,9 +127,11 @@ def place_and_confirm(order):
     # On exit: validates DRAFT → CONFIRMED: not in DRAFT's allowed list → ValidationError
 ```
 
-## Event-sourced aggregates
+A block that ends in the state it started with passes, even when the state is final. To refuse a repeat, call [`can_transition_to()`](#check-a-move-before-you-make-it) before the block.
 
-For event-sourced aggregates, `raise_()` wraps the `@apply` handler in `atomic_change`. The same start-to-end validation applies:
+## Change the status of an event-sourced aggregate
+
+Assign the state in the event's `@apply` method. `raise_()` checks the move after the method runs:
 
 ```
 class OrderPlaced(Event, part_of="Order"):
@@ -230,11 +156,13 @@ class Order(Aggregate, event_sourced=True):
         self.status = "PLACED"  # Validated on atomic_change exit
 ```
 
-**Event replay** (`from_events()`) does **not** validate transitions. Replayed events are historical facts, the framework trusts them. An aggregate from `_create_new()` starts with the field's default, so its creation event can set only the default or a state the default can move to. After the last event, a replay checks the aggregate's fields and post-invariants once.
+An event that sets the current state again passes this check. To refuse a repeat, call [`can_transition_to()`](#check-a-move-before-you-make-it) in the business method before `raise_()`.
 
-## Programmatic checking
+The first event of a new aggregate can set the field's default, or a state that the default can move to.
 
-Use `can_transition_to()` to check whether a transition would be valid without actually performing it. For an order in `DRAFT`:
+## Check a move before you make it
+
+Call `can_transition_to()` to learn whether a move is legal, for example to show a client the actions it can take. For an order in `DRAFT`:
 
 ```
 def show_moves(order):
@@ -242,28 +170,9 @@ def show_moves(order):
     print(order.can_transition_to("status", OrderStatus.PLACED))  # True
 ```
 
-The method raises `IncorrectUsageError` when the field name is not a field of the class, such as a misspelled `"statsu"`.
+## Declare several status fields
 
-This is useful for:
-
-- Aggregate methods that want to check before raising an event
-- API responses showing available actions to the client
-- Conditional logic in command handlers
-
-## Projections and process managers
-
-A projection or a process manager enforces its transition map on every assignment after it is built. Two paths skip the check:
-
-- A repository load restores the stored state as it is.
-- A process manager rebuilt from its transition events takes the recorded state as it is.
-
-## Elements that refuse a transition map
-
-Commands, events, queries and value objects never change after they are built. A transition map on one of their fields raises `IncorrectUsageError` when the class is created.
-
-## Multiple status fields
-
-An aggregate can have multiple independent status fields. Each validates its transitions independently:
+Give each status field its own Enum and its own map. Protean checks each field by itself:
 
 ```
 from enum import Enum
@@ -298,13 +207,7 @@ class Order(Aggregate):
     )
 ```
 
-## Best practices
-
-1. **Design the Enum first**: The Enum defines all possible states. Name values clearly. They appear in error messages and database records.
-1. **Keep transition maps in the aggregate**: The transition map is business logic. The transition map belongs in the aggregate, with the other business rules.
-1. **Use terminal states intentionally**: Terminal states are states with no outgoing transitions (absent from the map's keys). Design them as deliberate end-of-lifecycle markers.
-1. **Think about idempotency for every state**: For each state, decide whether re-entry is an error or a deliberate no-op. If a `cancel()` operation should be safe to call twice (e.g., for race conditions), add the state to its own target list: `CANCELLED: [CANCELLED]`.
-1. **Combine with invariants**: `transitions` enforces *which* transitions are legal. Use `@invariant.pre` for *under what conditions*, for example, "can only confirm an order if payment has been received."
+[Enum fields and `transitions`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#status) lists the rules for a map, the error messages and the elements that refuse a map.
 
 ______________________________________________________________________
 

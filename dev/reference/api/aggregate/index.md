@@ -95,11 +95,11 @@ Raise a domain event on this aggregate.
 
 Enriches the event with metadata (identity, stream, sequence, checksum) and appends it to `self._events`.
 
-On an event-sourced aggregate, the event's `@apply` handler then runs. If any step raises (an enricher, the handler, or an invariant check around it), `_events`, `_version` and `_event_position` go back to their values from before the call and the error propagates. When an invariant check fails, `atomic_change` also undoes the field changes the handler made. When the handler raises its own error while it runs on this aggregate, its field changes stay, except a change of the identifier by the first event's handler.
+On an event-sourced aggregate, the event's `@apply` handler then runs. If any step raises (an enricher, the handler, or an invariant check around it), `_events`, `_version` and `_event_position` go back to their values from before the call and the error propagates. When an invariant check fails, `atomic_change` also undoes the field changes the handler made. When the handler raises its own error while it runs on this aggregate, its field changes stay, except a change of the identifier by the first event's handler. When the handler breaks a `post` invariant on this aggregate and then raises, the error of the invariant replaces the handler's error, and the field changes are undone.
 
 The first event on an event-sourced aggregate must set the identifier, whatever its default. It must also set every other field that refuses `None` and has no constant default and no `list`, `set` or `dict` factory. A time field takes the event's time. The state the event gives a blank aggregate must also pass every field check and every `post` invariant, as on a load. A second `raise_()` call after the first one returns cannot repair that state. A fact event is not checked.
 
-The first event's handler runs once when each value of the aggregate has the type of a blank aggregate's value and equals (`==`) it, the aggregate holds no child entity, and the constructor received no identifier. An identifier that Protean generated or that `_create_new()` set does not count as a difference. In every other case the handler runs twice, first on a blank aggregate. An error in that first run leaves this aggregate's fields unchanged. The identifier, even one with a constant default, reads as `None` in the handler until the handler assigns it. A load starts it with `None` too.
+The first event's handler runs once when each value of the aggregate has the type of a blank aggregate's value and equals (`==`) it, the aggregate holds no child entity, and the constructor received no identifier. An identifier that Protean generated or that `_create_new()` set does not count as a difference. In every other case the handler runs twice, first on a blank aggregate. An error that the handler raises in that first run propagates unchanged, whatever invariant the handler broke, and leaves this aggregate's fields unchanged. The identifier, even one with a constant default, reads as `None` in the handler until the handler assigns it. A load starts it with `None` too.
 
 | RAISES                  | DESCRIPTION                                                                                                             |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -125,7 +125,10 @@ def raise_(self, event: Any) -> None:
     propagates. When an invariant check fails, ``atomic_change`` also
     undoes the field changes the handler made. When the handler raises
     its own error while it runs on this aggregate, its field changes stay,
-    except a change of the identifier by the first event's handler.
+    except a change of the identifier by the first event's handler. When
+    the handler breaks a ``post`` invariant on this aggregate and then
+    raises, the error of the invariant replaces the handler's error, and
+    the field changes are undone.
 
     The first event on an event-sourced aggregate must set the identifier,
     whatever its default. It must also set every other field that refuses
@@ -140,10 +143,12 @@ def raise_(self, event: Any) -> None:
     aggregate holds no child entity, and the constructor received no
     identifier. An identifier that Protean generated or that
     ``_create_new()`` set does not count as a difference. In every other case
-    the handler runs twice, first on a blank aggregate. An error in that
-    first run leaves this aggregate's fields unchanged. The identifier, even
-    one with a constant default, reads as ``None`` in the handler until the
-    handler assigns it. A load starts it with ``None`` too.
+    the handler runs twice, first on a blank aggregate. An error that the
+    handler raises in that first run propagates unchanged, whatever
+    invariant the handler broke, and leaves this aggregate's fields
+    unchanged. The identifier, even one with a constant default, reads as
+    ``None`` in the handler until the handler assigns it. A load starts it
+    with ``None`` too.
 
     Raises:
         ConfigurationError: The event belongs to another aggregate.
@@ -245,19 +250,23 @@ def from_events(cls, events: list[Any]) -> typing.Self:
 
 ## atomic_change
 
-See [Atomic Changes](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) for usage. [`invariant`](https://docs.proteanhq.com/dev/reference/api/entity/#invariant) declares the checks that the block turns off.
+See [Change several fields together](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) for usage. [`invariant`](https://docs.proteanhq.com/dev/reference/api/entity/#invariant) declares the checks that the block turns off.
 
-Context manager that turns off invariant checks on an aggregate inside the block.
+Context manager that checks an aggregate's invariants once around several changes.
 
-On exit, the block checks each status field of the aggregate and of its child entities, from the field's value at entry to its value at exit. Batched changes, and the `@apply` handlers of an event-sourced aggregate, then count as one transition.
+Entering the block runs the `pre` invariants, and a failure raises before the body runs. An assignment or a list call inside the block runs no invariant. Leaving the block runs the `post` invariants.
 
-When the checks on exit fail, the aggregate, its child entities, and the children linked inside the block go back to their state from block entry. Events raised inside the block are discarded, and `_version` and `_event_position` go back to their values from block entry. An exception raised by the block body does not undo the block's changes.
+On exit, the block also checks each status field of the aggregate and of its child entities, from the field's value at entry to its value at exit. Batched changes, and the `@apply` handlers of an event-sourced aggregate, then count as one transition.
+
+A block nested in another one on the same aggregate skips the `pre` invariants, and runs its own `post` invariants and status checks when it exits. On an event-sourced aggregate, `raise_()` opens such a block for each event that is not a fact event.
+
+When the checks on exit fail, the aggregate, its child entities, and the children linked inside the block go back to their state from block entry. Events raised inside the block are discarded, and `_version` and `_event_position` go back to their values from block entry. When the block body raises, the block checks no status field on exit and runs the `post` invariants. When they pass, the changes stay and the exception propagates. When one fails, the block undoes its changes, and the error of the invariant replaces the exception from the body.
 
 A save of the aggregate, or of one of its entities, inside the block raises `IncorrectUsageError`. So does a `UnitOfWork` commit after `repository.add()` saved the aggregate. Save and commit after the block exits. When the error leaves the block and the exit check also fails, the block undoes its changes and raises the `IncorrectUsageError`. `DAO.delete()`, `DAO.update_all()` and `DAO.delete_all()` run no such check, so a row deleted inside the block stays deleted when the exit check fails.
 
-| PARAMETER   | DESCRIPTION                                                               |
-| ----------- | ------------------------------------------------------------------------- |
-| `aggregate` | The aggregate whose invariant checks the block turns off. **TYPE:** `Any` |
+| PARAMETER   | DESCRIPTION                                           |
+| ----------- | ----------------------------------------------------- |
+| `aggregate` | The aggregate that the block changes. **TYPE:** `Any` |
 
 Source code in `src/protean/core/aggregate.py`
 

@@ -2,13 +2,11 @@
 
 DDD CQRS ES
 
-A core DDD principle is that domain objects should be **always valid**. It should be impossible to construct or mutate an aggregate, entity, or value object into a state that violates its rules. Protean enforces this guarantee starting at the field level: every field declaration carries constraints that are checked automatically on construction and on every subsequent assignment.
+Here is how to restrict the values of a field with its type, with a limit and with a validator of your own. To learn when Protean runs these checks, see [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/index.md).
 
-Field constraints are the first of the four validation layers that [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) describes.
+## Restrict a field by its type
 
-## Field Restrictions
-
-Field restrictions begin with the type of field chosen to represent an attribute.
+Annotate the field with the type it holds. Use `Literal` or an `Enum` to accept only a fixed set of values:
 
 ```
 from datetime import UTC, datetime
@@ -36,7 +34,7 @@ class Account(Aggregate):
     opened_at: datetime = field(default_factory=utc_now)
 ```
 
-Violating any of these constraints will throw exceptions:
+Protean converts a value that fits the type, such as `"1234"` for an `int` field. Any other value raises `ValidationError`, which lists every field that failed:
 
 ```
 In [3]: account = Account(
@@ -50,7 +48,7 @@ ValidationError: {
 }
 ```
 
-Protean runs these validations when you change an attribute too, not just during initialization, so the aggregate stays valid at all times.
+An assignment is checked too:
 
 ```
 In [1]: account = Account(account_number=1234, account_type="SAVINGS", balance=500.0)
@@ -60,15 +58,7 @@ In [2]: account.account_type = "CHECKING"
 ValidationError: {'account_type': ["Input should be 'SAVINGS' or 'CURRENT'"]}
 ```
 
-`field()` also takes options that constrain the field value. For example, `unique=True` declares that no two stored elements hold the same value.
-
-[Field arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md) defines these options, along with `identifier` and `choices`.
-
-Note
-
-Note that some constraints, like uniqueness, will only be enforced when the element is persisted.
-
-`Account.account_number` is annotated `int` and has no default, so leaving it out raises an exception:
+A field with no default is required:
 
 ```
 In [5]: account = Account(
@@ -78,13 +68,11 @@ In [5]: account = Account(
 ValidationError: {'account_number': ['is required']}
 ```
 
-A full list of field types and their options is available in the [Fields](https://docs.proteanhq.com/dev/reference/fields/index.md) section.
+[Field arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md) lists every option of `field()`, such as `unique=True`. [Fields](https://docs.proteanhq.com/dev/reference/fields/index.md) lists the types.
 
-## In-built Validations
+## Set a length or value limit
 
-`field()` takes basic validations, like length and value.
-
-For example, `int` fields take `min_value` and `max_value`, and `str` fields take `min_length` and `max_length`. Pass each rule as an argument of `field()`.
+Pass `min_length` and `max_length` to `field()` for text. Pass `min_value` and `max_value` for a number:
 
 ```
 from protean import Aggregate, Domain
@@ -98,7 +86,7 @@ class Person(Aggregate):
     age: int = field(min_value=0, max_value=120)
 ```
 
-Violating these constraints results in an immediate exception:
+A value outside the limits raises `ValidationError`:
 
 ```
 In [1]: Person(name="Ho", age=200)
@@ -106,13 +94,9 @@ In [1]: Person(name="Ho", age=200)
 ValidationError: {'name': ['String should have at least 3 characters'], 'age': ['Input should be less than or equal to 120']}
 ```
 
-Protean turns these parameters into built-in validator instances from `protean.fields.validators`: `MinLengthValidator`, `MaxLengthValidator`, `MinValueValidator`, `MaxValueValidator`, and `RegexValidator`. You rarely need to use them directly, but they are available if you need to compose validators programmatically.
+## Write a validator
 
-A full list of in-built validators is available in the [Fields](https://docs.proteanhq.com/dev/reference/fields/index.md) section under each field.
-
-## Custom Validators
-
-You can also add validations at the field level by defining custom validators. A validator is any callable class that accepts a value and raises either `ValueError` or `ValidationError` (from `protean.exceptions`) if the value is invalid. Only a `ValidationError` carries error codes and dict messages. A `ValueError` gives its string as the message:
+Write a class whose `__call__` takes the value and raises `ValueError` when the value is wrong. Pass an instance in the `validators` list:
 
 ```
 import re
@@ -141,7 +125,7 @@ class Person(Aggregate):
     email: str = field(max_length=254, validators=[EmailValidator()])
 ```
 
-Now, an email address assigned to the field is validated with the custom regex pattern. Protean catches the validator's `ValueError` and raises a `ValidationError` that carries its message under the field name:
+Protean raises a `ValidationError` with your message under the field name:
 
 ```
 In [1]: Person(name="John", email="john.doe@gmail.com")
@@ -152,42 +136,9 @@ In [2]: Person(name="Jane", email="jane.doe@.gmail.com")
 ValidationError: {'email': ['Invalid Email Address - jane.doe@.gmail.com']}
 ```
 
-You can attach multiple validators to a single field with the `validators` list. Protean runs them in order. On a simple field such as `str` or `int`, and on a value object field, the first failure stops evaluation and raises the error. On a field that holds child entities, every validator runs, and the error holds the messages of each one that failed.
+To give the failure an error code or several messages, raise `ValidationError` from `protean.exceptions` in the validator. The [`validators` reference](https://docs.proteanhq.com/dev/reference/fields/arguments/#validators) says how Protean runs several validators, and [Error shape](https://docs.proteanhq.com/dev/reference/fields/arguments/#error-shape) lists the form of each error.
 
-### Error shape
-
-`e.messages` on the raised `ValidationError` is a plain `dict` that maps a key to a list of message strings, on every field kind. A validator that raises a string or a list of strings puts them under the field name. A validator that raises a dict has each of its keys joined to the field name with a dot, and a dict nested inside it, or inside a list, is joined the same way. An empty dict or list goes under the field name as its string form, so the field still fails. For a field named `address`:
-
-| The validator raises                          | `e.messages`                    |
-| --------------------------------------------- | ------------------------------- |
-| `ValidationError("has x")`                    | `{'address': ['has x']}`        |
-| `ValidationError(["m1", "m2"])`               | `{'address': ['m1', 'm2']}`     |
-| `ValidationError({"code": ["a", "b"]})`       | `{'address.code': ['a', 'b']}`  |
-| `ValidationError({"code": {"inner": ["m"]}})` | `{'address.code.inner': ['m']}` |
-
-A code the validator passes, as in `ValidationError("has x", code="PRT-X")`, appears in `e.codes`. Each code appears once, however many validators raise it.
-
-When several fields fail while an aggregate or an entity is constructed, the error lists every failing simple field and value object field. A keyword with a value object column name, such as `address_city`, appears in the same error with the message `Pass address=Address(...) instead`. An attribute assignment raises on the field being set, so the error holds that one field. An update through the repository's DAO assigns each value in turn and reports every failing field, with its codes.
-
-`from_dict` builds each nested dict before the aggregate's own validators run. When a field of the nested object fails, the form of the outer field sets the key. For an outer field named `address` and a failing `city`:
-
-| Outer field                                                           | Error key      |
-| --------------------------------------------------------------------- | -------------- |
-| A field annotated with a child entity                                 | `address.city` |
-| A field annotated with a value object, such as `address: Address`     | `city`         |
-| A list, a set or a dict of value objects, or a list of child entities | `city`         |
-
-The error keeps the codes that the nested object raised.
-
-For more details on the `validators` field option and the `error_messages` option for customizing error text, see the [Common Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/#validators) reference.
-
-Note
-
-For domain-concept validation (e.g. "an email must have a valid format"), consider using a [value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) with an invariant (Layer 2) instead of a field-level validator. Value objects are reusable across aggregates and make the concept explicit in your domain model. See [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) for guidance on choosing the right layer.
-
-## How It Works
-
-A value object is immutable: an assignment after construction raises `IncorrectUsageError`. For an aggregate or entity, see [how Protean checks each assignment](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works).
+When several aggregates need the same rule, such as a valid email address, write a [value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) with an invariant. [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) helps you choose the place for a rule.
 
 ______________________________________________________________________
 

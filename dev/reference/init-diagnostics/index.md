@@ -236,6 +236,8 @@ An operation the framework does not support for the element it was given.
 
 A business rule declared with `@invariant.pre` or `@invariant.post` did not hold at runtime. The `ValidationError` still carries its errors dict; it also carries the code below, or the code you passed as `@invariant.post(code=...)`. When several invariants fail together, `codes` lists each distinct code once.
 
+The registry holds no entry for a code you define, so `rationale` and `fix` are `None` for it. The errors dict keeps the keys that the invariant raised. By convention, `_entity` holds the messages that apply to a whole aggregate, entity or value object. A domain service can use a key of its own, such as `_service`.
+
 ### INVARIANT_PRE_FAILED
 
 |               |                                                                |

@@ -4957,9 +4957,8 @@ aggregate's invariants.</p>
 <p><a href="aggregate-mutation/">Learn more about aggregate mutation →</a></p>
 <h3 id="raising-events">Raising Events</h3>
 <p>Domain events record state changes worth telling the rest of the system about.
-An aggregate raises a delta event when it mutates, and any entity in the
-cluster can raise one too. Protean dispatches these events for you, or you can
-publish them by hand.</p>
+An aggregate raises an event when it changes, and any entity in the cluster can
+raise one too. Protean stores the events when you save the aggregate.</p>
 <p><a href="raising-events/">Learn more about raising events →</a></p>
 <h3 id="message-tracing-enrichment">Message Tracing &amp; Enrichment</h3>
 <p>Protean tracks causal chains across commands and events, propagating
@@ -4974,9 +4973,8 @@ persists this metadata in a <code>metadata.extensions</code> dict.</p>
 once per request, filter queries by it, and read it in async handlers.</p>
 <p><a href="multi-tenancy/">Learn more about isolating tenants →</a></p>
 <h3 id="domain-services">Domain Services</h3>
-<p>Some business logic does not belong to any single aggregate. A domain service
-holds that logic: stateless operations across several aggregates, workflows
-that span them, and rules that involve more than one object.</p>
+<p>Some business rules read more than one aggregate. A domain service holds the
+operation: it checks the rules across the aggregates and changes one of them.</p>
 <p><a href="domain-services/">Learn more about domain services →</a></p>
 <h3 id="error-handling">Error Handling</h3>
 <p>Raise, propagate, and handle domain exceptions, from aggregate invariants

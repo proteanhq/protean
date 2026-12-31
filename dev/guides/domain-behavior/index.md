@@ -34,7 +34,7 @@ Aggregates hold the state and behaviour of your domain, and mutating that state 
 
 ### Raising Events
 
-Domain events record state changes worth telling the rest of the system about. An aggregate raises a delta event when it mutates, and any entity in the cluster can raise one too. Protean dispatches these events for you, or you can publish them by hand.
+Domain events record state changes worth telling the rest of the system about. An aggregate raises an event when it changes, and any entity in the cluster can raise one too. Protean stores the events when you save the aggregate.
 
 [Learn more about raising events →](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md)
 
@@ -52,7 +52,7 @@ A multi-tenant application stores a `tenant_id` on every row. Set the tenant onc
 
 ### Domain Services
 
-Some business logic does not belong to any single aggregate. A domain service holds that logic: stateless operations across several aggregates, workflows that span them, and rules that involve more than one object.
+Some business rules read more than one aggregate. A domain service holds the operation: it checks the rules across the aggregates and changes one of them.
 
 [Learn more about domain services →](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md)
 

@@ -4768,9 +4768,26 @@ inside a <code>UnitOfWork</code>.</p>
         <p>Base class for domain services, which hold business logic spanning aggregates.</p>
 <p>Domain services are stateless. A service instance takes the aggregate
 instances it operates on. The <code>part_of</code> option must name two or more
-aggregates. When the service class has methods decorated with
-<code>@invariant.pre</code> or <code>@invariant.post</code>, Protean wraps its public methods
-and <code>__call__</code> with the pre and post invariant checks.</p>
+aggregates.</p>
+<p>Protean wraps each public method and <code>__call__</code>. A call runs every
+<code>@invariant.pre</code> method, then the method itself, then every
+<code>@invariant.post</code> method. When a <code>pre</code> invariant fails, the call raises
+<code>ValidationError</code> before the method runs. A method whose name starts with
+<code>_</code>, other than <code>__call__</code>, runs no checks. A public method that calls
+another public method of the same instance runs the checks again around the
+inner call. An invariant must therefore call only the <code>_</code> methods of its
+own service.</p>
+<p>Protean does not wrap a property, or a method under a decorator built with
+<code>functools.wraps</code>. Neither runs a check.
+On an <code>async def</code> or generator method, the <code>post</code> invariants run before
+the body does.</p>
+<p>A class method or static method does not run the service's invariants. Call
+it on the class and pass an aggregate first, because Protean runs the first
+argument's own invariants around the call. A list as the first argument raises
+<code>AttributeError</code>. A call on an instance runs the service's invariants and
+passes the instance ahead of the call's own arguments. When the <code>pre</code>
+invariants pass and the signature does not accept the extra argument, the
+call raises <code>TypeError</code>.</p>
 <p><strong>Meta Options</strong></p>
 <table>
 <thead>
@@ -4837,14 +4854,14 @@ and <code>__call__</code> with the pre and post invariant checks.</p>
         <p>Example::</p>
 <pre><code>class PlaceOrderService(DomainService, part_of=[Order, Inventory]):
 
-    @invariant.post
-    def order_should_have_items(self):
-        if not self._aggregates[0].items:
-            raise ValidationError({"items": ["Order must have items"]})
+    @invariant.pre
+    def stock_should_cover_the_order(self):
+        order, inventory = self._aggregates
+        if inventory.quantity &lt; order.quantity:
+            raise ValidationError({"_service": ["Out of stock"]})
 
     def __call__(self):
-        order, inventory = self._aggregates
-        inventory.reserve(order.items)
+        order, _ = self._aggregates
         order.confirm()
 </code></pre>
 
@@ -4857,8 +4874,8 @@ and <code>__call__</code> with the pre and post invariant checks.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/domain_service.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">109</span>
-<span class="normal">110</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">aggregates</span><span class="p">:</span> <span class="n">Aggregate</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="n">Aggregate</span><span class="p">]):</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">129</span>
+<span class="normal">130</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">aggregates</span><span class="p">:</span> <span class="n">Aggregate</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="n">Aggregate</span><span class="p">]):</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_aggregates</span> <span class="o">=</span> <span class="n">aggregates</span>
 </code></pre></div></td></tr></table></div>
                   </details>

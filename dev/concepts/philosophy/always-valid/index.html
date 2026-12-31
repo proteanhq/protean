@@ -3276,7 +3276,7 @@ construction and on every assignment. The pattern page shows
 <h3 id="batching-changes-with-atomic_change">Batching changes with <code>atomic_change</code></h3>
 <p><code>atomic_change</code> holds the invariant checks until the end of a block, for changes
 that are valid only together. See
-<a href="../../../guides/domain-behavior/invariants/#atomic-changes">Atomic Changes</a>.</p>
+<a href="../../../guides/domain-behavior/invariants/#atomic-changes">Change several fields together</a>.</p>
 <hr />
 <h2 id="layer-4-handler-and-service-guards">Layer 4: Handler and service guards</h2>
 <p>Some rules depend on context: who is making the request, what time it is,
@@ -3286,7 +3286,8 @@ shows <a href="../../../patterns/validation-layering/#layer-4-handler-and-servic
 <hr />
 <h2 id="how-it-works">How it works</h2>
 <p>Protean enforces the always-valid guarantee by intercepting every
-field assignment.</p>
+field assignment. Two kinds of write
+<a href="../../foundations/invariants/#writes-that-run-no-invariant">run no invariant</a>.</p>
 <p>When you write <code>order.status = "confirmed"</code>, Protean's <code>__setattr__</code>
 implementation does more than set a field:</p>
 <ol>
@@ -3305,6 +3306,10 @@ field goes back to its previous value. In each case Protean raises
 Protean also walks all the child entities that it holds and
 runs their invariants too. A child entity deep within the cluster cannot
 silently violate its own rules.</p>
+<p>An assignment on a child entity starts the same cycle on the aggregate root. A
+rule that spans several entities therefore holds after a change at any depth.
+Adding a child to a list, removing one and assigning a new list run the
+invariants of the root too.</p>
 <div class="highlight"><pre><span></span><code>order.status = "confirmed"
     │
     ├── Run @invariant.pre on Order

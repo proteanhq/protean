@@ -5780,6 +5780,41 @@ empty map, <code>transitions={}</code>, makes every state terminal.</p>
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>order.status<span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"SHIPPED"</span>
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'status'</span>:<span class="w"> </span><span class="o">[</span><span class="s2">"Invalid status transition from 'PLACED' to 'SHIPPED'. Allowed transitions: CONFIRMED, CANCELLED"</span><span class="o">]}</span>
 </span></code></pre></div>
+<p>A refused move raises <code>ValidationError</code> with one of three messages, unless
+<a href="../arguments/#error_messages"><code>error_messages</code></a> replaces the text:</p>
+<table>
+<thead>
+<tr>
+<th>Move</th>
+<th>Message</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>To a state outside the target list</td>
+<td><code>Invalid status transition from 'PLACED' to 'SHIPPED'. Allowed transitions: CONFIRMED, CANCELLED</code></td>
+</tr>
+<tr>
+<td>Out of a terminal state</td>
+<td><code>Invalid status transition from 'DELIVERED'. 'DELIVERED' is a terminal state with no allowed transitions</code></td>
+</tr>
+<tr>
+<td>To the current state, when the state is a key of the map and not among its own targets</td>
+<td><code>Re-entry into 'DRAFT' is not allowed. If this operation should be idempotent, add 'DRAFT' to its own target list in transitions</code></td>
+</tr>
+</tbody>
+</table>
+<p>A state with an empty target list, such as <code>APPROVED: []</code>, refuses every move too. It
+gives the first message, with nothing after <code>Allowed transitions:</code>, or the third.</p>
+<p>These paths differ from a single assignment:</p>
+<ul>
+<li><strong>First value.</strong> A move from <code>None</code> is always allowed.</li>
+<li><strong><code>atomic_change</code> block.</strong> Protean checks one move for each status field when the
+  block ends. See
+  <a href="#transitions-in-atomic-change">Transitions in an <code>atomic_change</code> block</a>.</li>
+<li><strong>Replay of stored events.</strong> Protean checks no move. After the last event it checks
+  the aggregate's fields and <code>post</code> invariants once.</li>
+</ul>
 <h3 id="transitions-in-atomic-change">Transitions in an <code>atomic_change</code> block</h3>
 <p>An <code>atomic_change</code> block checks the move from the state at entry to the state at
 exit, and leaves the states between them unchecked. The check covers the fields with
@@ -5787,6 +5822,10 @@ exit, and leaves the states between them unchecked. The check covers the fields 
 removed inside the block. For a child added inside the block, the check starts from
 its state when it was added. An illegal move raises <code>ValidationError</code> and restores the
 aggregate and its children to their state at entry.</p>
+<p>A field with the same value at both ends passes.</p>
+<p>A block inside another block checks its own moves when it ends, and the outer block
+then checks the whole move. An <code>@apply</code> method that <code>raise_()</code> calls runs in its own
+block, so Protean checks the move of each event.</p>
 <h3 id="programmatic-checking">Programmatic checking</h3>
 <p>Use <code>can_transition_to()</code> to check whether a transition is valid without raising
 <code>ValidationError</code>:</p>
@@ -5806,7 +5845,8 @@ the class.</p>
 <li>The annotation must be an Enum class, alone or with <code>| None</code>. Any other
   annotation raises <code>IncorrectUsageError</code>.</li>
 <li>Every key and every target must be a member of the annotated Enum. A string
-  or a member of another Enum raises <code>IncorrectUsageError</code>.</li>
+  or a member of another Enum raises <code>IncorrectUsageError</code>. mypy and pyright also
+  report a map whose members belong to another Enum.</li>
 <li>The declaration must be a mapping. Any other value, such as <code>[]</code>, raises
   <code>IncorrectUsageError</code>.</li>
 <li>Each value in the map must be an iterable of states, such as a list, tuple or set.
@@ -5819,8 +5859,7 @@ A transition map on one of their fields raises <code>IncorrectUsageError</code> 
 are built. A repository load, and a process manager rebuilt from its
 transition events, restore the stored state without the check.</p>
 <p>Refer to the <a href="../../../guides/domain-behavior/status-transitions/">Status Transitions</a>
-guide for detailed usage patterns including <code>atomic_change</code> and event-sourced
-aggregates.</p>
+guide for the steps to declare a map and change a status.</p>
 <h2 id="json-forms">JSON forms</h2>
 <p><code>to_dict()</code> writes each type in one JSON form. The form is the same for a field
 value, a list item, a set item, a dict value and a value object's field. Event

@@ -76,6 +76,18 @@ A field named `id` on an aggregate, an entity or a projection is always the iden
 
 Protean generates a value for the added `id` and for an [`auto()`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#auto) field when the caller passes none. Any other identifier field, such as `email` above, is required unless it has a `default_factory`. The [`identity_strategy`](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy) setting picks how Protean generates the value, and [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) picks its type. With the default settings, the value is a UUID string.
 
+An identifier cannot change once it is set. Assigning another value raises `InvalidOperationError`:
+
+```
+In [1]: p = Person(email='john.doe@example.com', name='John Doe')
+
+In [2]: p.email = 'jane.doe@example.com'
+...
+InvalidOperationError: Identifiers cannot be changed once set
+```
+
+On an event-sourced aggregate, an assignment to the identifier outside an `@apply` method raises `IncorrectUsageError`, as an assignment to any other field does.
+
 ### Identifiers declared with `field()`
 
 Protean checks each identifier declared with `field(identifier=True)` or `auto(identifier=True)` when the class is created. It raises `IncorrectUsageError` when the declaration breaks one of these rules:
@@ -470,7 +482,7 @@ class Employee(Aggregate):
     )
 ```
 
-If the field value fails a validator, Protean raises a `ValidationError` with the validator's custom error message. A validator that raises a dict has its keys joined to the field name with a dot. The [error shape](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/#error-shape) section lists each form. A field built with `Reference(...)` and a child entity field run every validator and report each failure. Any other field stops at the first validator that fails. A `ValueError` from a validator on a value object field is reported under the field name too.
+If the field value fails a validator, Protean raises a `ValidationError` with the validator's custom error message. A validator that raises a dict has its keys joined to the field name with a dot. [Error shape](#error-shape) lists each form.
 
 ```
 In [1]: e = Employee(email="john@mydomain.com")
@@ -482,6 +494,49 @@ In [3]: e2 = Employee(email="john@otherdomain.com")
 ...
 ValidationError: {'email': ['Email does not belong to mydomain.com']}
 ```
+
+A validator raises `ValueError` or `ValidationError`. Only a `ValidationError` carries error codes and dict messages. A `ValueError` gives its string as the message under the field name, on a value object field too.
+
+Protean runs the validators of a field in the order of the list. On a simple field such as `str` or `int`, and on a value object field, the first failure stops the run. A field built with `Reference(...)` and a child entity field run every validator and report each failure. The child entity field is one declared by annotation, such as `items: list[OrderItem]`. A field declared with `HasOne(...)` or `HasMany(...)` runs no validator.
+
+`protean.fields.validators` holds ready-made validators: `MinLengthValidator`, `MaxLengthValidator`, `MinValueValidator`, `MaxValueValidator`, `RegexValidator` and `PatternValidator`.
+
+### Error shape
+
+`e.messages` on the raised `ValidationError` is a plain `dict` that maps a key to a list of message strings, on every field that runs validators. A validator that raises a string or a list of strings puts them under the field name.
+
+On a simple field, a value object field and a `Reference` field, a validator that raises a dict has each of its keys joined to the field name with a dot. A dict nested inside it, or inside a list, is joined the same way. An empty dict or list goes under the field name as its string form, so the field still fails. For a field named `address`:
+
+| The validator raises                          | `e.messages`                    |
+| --------------------------------------------- | ------------------------------- |
+| `ValidationError("has x")`                    | `{'address': ['has x']}`        |
+| `ValidationError(["m1", "m2"])`               | `{'address': ['m1', 'm2']}`     |
+| `ValidationError({"code": ["a", "b"]})`       | `{'address.code': ['a', 'b']}`  |
+| `ValidationError({"code": {"inner": ["m"]}})` | `{'address.code.inner': ['m']}` |
+
+A code the validator passes, as in `ValidationError("has x", code="PRT-X")`, appears in `e.codes`. Each code appears once, however many validators raise it.
+
+A child entity field declared by annotation, single or a list, drops the dict keys and the codes. `e.codes` is empty when one of its validators fails. For a field declared as `items: list[OrderItem]`:
+
+| The validator raises                           | Result                                          |
+| ---------------------------------------------- | ----------------------------------------------- |
+| `ValidationError({"code": ["a", "b"]})`        | `{'items': ['a', 'b']}`                         |
+| `ValidationError({"code": {"inner": ["m"]}})`  | `{'items': ['inner']}`, without the message `m` |
+| `ValidationError({})` or `ValidationError([])` | No error. The field accepts the value           |
+
+In a validator for such a field, raise a string or a list of strings.
+
+When several fields fail while an aggregate or an entity is constructed, the error lists every failing simple field and value object field. A keyword with a value object column name, such as `address_city`, appears in the same error with the message `Pass address=Address(...) instead`. An attribute assignment raises on the field being set, so the error holds that one field. An update through the repository's DAO assigns each value in turn and reports every failing field, with its codes.
+
+`from_dict` builds each nested dict before the aggregate's own validators run. When a field of the nested object fails, the form of the outer field sets the key. For an outer field named `address` and a failing `city`:
+
+| Outer field                                                           | Error key      |
+| --------------------------------------------------------------------- | -------------- |
+| A field annotated with a child entity                                 | `address.city` |
+| A field annotated with a value object, such as `address: Address`     | `city`         |
+| A list, a set or a dict of value objects, or a list of child entities | `city`         |
+
+The error keeps the codes that the nested object raised.
 
 ## `error_messages`
 

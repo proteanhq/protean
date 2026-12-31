@@ -5519,6 +5519,10 @@ when its body sets an <code>element_type</code> and the class does not subclass 
 at runtime. The <code>ValidationError</code> still carries its errors dict; it also carries
 the code below, or the code you passed as <code>@invariant.post(code=...)</code>. When
 several invariants fail together, <code>codes</code> lists each distinct code once.</p>
+<p>The registry holds no entry for a code you define, so <code>rationale</code> and <code>fix</code> are
+<code>None</code> for it. The errors dict keeps the keys that the invariant raised. By
+convention, <code>_entity</code> holds the messages that apply to a whole aggregate, entity or
+value object. A domain service can use a key of its own, such as <code>_service</code>.</p>
 <h3 id="invariant-pre-failed">INVARIANT_PRE_FAILED</h3>
 <table>
 <thead>

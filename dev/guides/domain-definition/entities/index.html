@@ -5260,7 +5260,7 @@ fields.</p>
 <h2 id="raise-an-event-from-an-entity">Raise an event from an entity</h2>
 <p>An entity can call <code>raise_()</code>, and Protean registers the event on the aggregate
 root, as
-<a href="../../domain-behavior/raising-events/#raising-events-from-entities">Raising Events from Entities</a>
+<a href="../../domain-behavior/raising-events/#raising-events-from-entities">Raise an event from an entity</a>
 shows.</p>
 <h2 id="enforce-an-invariant">Enforce an invariant</h2>
 <p>Entities support the same invariant mechanism as aggregates. Use
@@ -5282,7 +5282,7 @@ aggregate. While the aggregate holds the entity, it checks the entity's <code>pr
 and <code>post</code> invariants on every later change in the aggregate. An entity you build on its own runs its field
 checks and status transitions only. Entity invariants work alongside aggregate-level invariants. Both
 must pass for the aggregate cluster to be in a valid state. See
-<a href="../../domain-behavior/invariants/#entities-built-on-their-own">Entities Built on Their Own</a>
+<a href="../../domain-behavior/invariants/#entities-built-on-their-own">Build an entity before its aggregate</a>
 for details.</p>
 <h2 id="defaults-from-other-fields">Compute a default from other fields</h2>
 <p>Compute a default that depends on other fields in a factory classmethod, by the

@@ -87,7 +87,13 @@ Bases: `Element`, `OptionsMixin`
 
 Base class for domain services, which hold business logic spanning aggregates.
 
-Domain services are stateless. A service instance takes the aggregate instances it operates on. The `part_of` option must name two or more aggregates. When the service class has methods decorated with `@invariant.pre` or `@invariant.post`, Protean wraps its public methods and `__call__` with the pre and post invariant checks.
+Domain services are stateless. A service instance takes the aggregate instances it operates on. The `part_of` option must name two or more aggregates.
+
+Protean wraps each public method and `__call__`. A call runs every `@invariant.pre` method, then the method itself, then every `@invariant.post` method. When a `pre` invariant fails, the call raises `ValidationError` before the method runs. A method whose name starts with `_`, other than `__call__`, runs no checks. A public method that calls another public method of the same instance runs the checks again around the inner call. An invariant must therefore call only the `_` methods of its own service.
+
+Protean does not wrap a property, or a method under a decorator built with `functools.wraps`. Neither runs a check. On an `async def` or generator method, the `post` invariants run before the body does.
+
+A class method or static method does not run the service's invariants. Call it on the class and pass an aggregate first, because Protean runs the first argument's own invariants around the call. A list as the first argument raises `AttributeError`. A call on an instance runs the service's invariants and passes the instance ahead of the call's own arguments. When the `pre` invariants pass and the signature does not accept the extra argument, the call raises `TypeError`.
 
 **Meta Options**
 
@@ -106,14 +112,14 @@ Example::
 ```
 class PlaceOrderService(DomainService, part_of=[Order, Inventory]):
 
-    @invariant.post
-    def order_should_have_items(self):
-        if not self._aggregates[0].items:
-            raise ValidationError({"items": ["Order must have items"]})
+    @invariant.pre
+    def stock_should_cover_the_order(self):
+        order, inventory = self._aggregates
+        if inventory.quantity < order.quantity:
+            raise ValidationError({"_service": ["Out of stock"]})
 
     def __call__(self):
-        order, inventory = self._aggregates
-        inventory.reserve(order.items)
+        order, _ = self._aggregates
         order.confirm()
 ```
 

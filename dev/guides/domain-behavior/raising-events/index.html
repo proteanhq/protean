@@ -1850,10 +1850,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#delta-events" class="md-nav__link">
+  <a href="#raise-an-event-from-an-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Delta Events
+        Raise an event from an aggregate
       
     </span>
   </a>
@@ -1864,18 +1864,7 @@
   <a href="#raising-events-from-entities" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Raising Events from Entities
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#how-raise_-works" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        How raise_() Works
+        Raise an event from an entity
       
     </span>
   </a>
@@ -1886,27 +1875,10 @@
   <a href="#stream-category" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Dispatching Events
+        Save the aggregate to store its events
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Dispatching Events">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#what-happens-next" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        What Happens Next
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1914,7 +1886,7 @@
   <a href="#es-raise-apply" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Event Sourced Aggregates: raise_() and @apply
+        Change state with @apply
       
     </span>
   </a>
@@ -1925,7 +1897,7 @@
   <a href="#fact-events" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Fact Events
+        Raise fact events
       
     </span>
   </a>
@@ -4867,10 +4839,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#delta-events" class="md-nav__link">
+  <a href="#raise-an-event-from-an-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Delta Events
+        Raise an event from an aggregate
       
     </span>
   </a>
@@ -4881,18 +4853,7 @@
   <a href="#raising-events-from-entities" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Raising Events from Entities
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#how-raise_-works" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        How raise_() Works
+        Raise an event from an entity
       
     </span>
   </a>
@@ -4903,27 +4864,10 @@
   <a href="#stream-category" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Dispatching Events
+        Save the aggregate to store its events
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Dispatching Events">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#what-happens-next" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        What Happens Next
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -4931,7 +4875,7 @@
   <a href="#es-raise-apply" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Event Sourced Aggregates: raise_() and @apply
+        Change state with @apply
       
     </span>
   </a>
@@ -4942,7 +4886,7 @@
   <a href="#fact-events" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Fact Events
+        Raise fact events
       
     </span>
   </a>
@@ -5020,17 +4964,12 @@
 
 <h1 id="raising-events">Raising Events</h1>
 <p><span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
-<p>An aggregate rarely exists in isolation. Its state changes often mean that
-other parts of the system have to update as well. When an order is placed, the
-system has to reserve inventory. When a user changes their email, the system
-has to update downstream projections. Without a mechanism to communicate these
-changes, aggregates become tightly coupled, and the system loses its ability to
-evolve independently. In DDD, aggregates communicate these changes through
-<strong>Domain Events</strong>.</p>
-<h2 id="delta-events">Delta Events</h2>
-<p>When an aggregate mutates, it should also raise one or more events that record
-the state change in time. These events carry the state change within and beyond
-the bounded context.</p>
+<p>Here is how to raise an event from an aggregate or an entity, store it, and change
+an event-sourced aggregate with it. To learn what an event is for, see
+<a href="../../../concepts/building-blocks/events/">Events</a>.</p>
+<h2 id="raise-an-event-from-an-aggregate">Raise an event from an aggregate</h2>
+<p>Define the event with <code>part_of</code> set to the aggregate. Call <code>self.raise_()</code> in the
+method that changes the state:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">invariant</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
@@ -5060,7 +4999,7 @@ the bounded context.</p>
 
 <span class="hll">        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">AccountWithdrawn</span><span class="p">(</span><span class="n">account_number</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">account_number</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">))</span>
 </span></code></pre></div>
-<p>The generated events are collected in the mutated aggregate:</p>
+<p>The aggregate collects its events in <code>_events</code>:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span><span class="nv">account_number</span><span class="o">=</span><span class="s2">"1234"</span>,<span class="w"> </span><span class="nv">balance</span><span class="o">=</span><span class="m">1000</span>.0,<span class="w"> </span><span class="nv">overdraft_limit</span><span class="o">=</span><span class="m">50</span>.0<span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>account.withdraw<span class="o">(</span><span class="m">500</span>.0<span class="o">)</span>
@@ -5074,22 +5013,14 @@ Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 
 <span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>account._events
-</span><span class="hll">Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span>&lt;AccountWithdrawn:<span class="w"> </span>AccountWithdrawn<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>
-</span><span class="hll"><span class="o">{</span><span class="s1">'account_number'</span>:<span class="w"> </span><span class="s1">'1234'</span>,
-</span><span class="hll"><span class="w"> </span><span class="s1">'amount'</span>:<span class="w"> </span><span class="m">500</span>.0<span class="o">})</span>&gt;<span class="o">]</span>
+</span><span class="hll">Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span>AccountWithdrawn<span class="o">(</span><span class="nv">account_number</span><span class="o">=</span><span class="s1">'1234'</span>,<span class="w"> </span><span class="nv">amount</span><span class="o">=</span><span class="m">500</span>.0<span class="o">)]</span>
 </span></code></pre></div>
-<p>Events accumulate in <code>_events</code> until the aggregate is persisted. If an
-aggregate is never persisted (e.g. you construct it in a test and don't save
-it), the events remain in memory and are never dispatched.</p>
-<h2 id="raising-events-from-entities">Raising Events from Entities</h2>
-<p>Any entity in the aggregate cluster can raise events. But the events are
-collected in the aggregate alone. Aggregates are also responsible for
-consuming events and performing state changes on underlying entities (see
-<a href="#es-raise-apply">below</a>).</p>
-<p>An entity that generates an event can reach its parent through the <code>_owner</code>
-property. <code>_owner</code> is the aggregate only when the entity is a direct child of
-the aggregate. Once the entity belongs to an aggregate, <code>_root</code> is always that
-aggregate:</p>
+<p>The events stay in memory until you save the aggregate. Raising an event that
+belongs to another aggregate raises <code>ConfigurationError</code>.</p>
+<h2 id="raising-events-from-entities">Raise an event from an entity</h2>
+<p>Call <code>self.raise_()</code> in the entity's method. Protean collects the event on the
+aggregate. Read the aggregate from <code>self._root</code>, for example to put its identifier
+on the event:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">Event</span>
@@ -5134,69 +5065,32 @@ aggregate:</p>
         <span class="p">)</span>
 </code></pre></div>
 <ol>
-<li><code>Hold</code> is a direct child of <code>Patron</code>, so <code>self._owner</code> here is the owning
-   <code>Patron</code> object. <code>self._root</code> returns the same object.</li>
+<li><code>Hold</code> is a direct child of <code>Patron</code>, so <code>self._owner</code> is the same <code>Patron</code>
+   object as <code>self._root</code>. For an entity held by another entity, <code>_owner</code> is that
+   entity.</li>
 </ol>
-<h2 id="how-raise_-works">How <code>raise_()</code> Works</h2>
-<p>When you call <code>self.raise_(event)</code>, Protean:</p>
-<ol>
-<li><strong>Verifies</strong> the event is associated with this aggregate
-   (<code>event.meta_.part_of</code> must match the aggregate class).</li>
-<li><strong>Enriches</strong> the event with metadata: the aggregate's identity, stream
-   name, a monotonically increasing <code>sequence_id</code>, and a checksum.</li>
-<li><strong>Appends</strong> the event to <code>self._events</code>.</li>
-<li>For <strong>event-sourced aggregates</strong>, additionally invokes the corresponding
-   <code>@apply</code> handler inside <code>atomic_change()</code> to mutate state (see
-   <a href="#es-raise-apply">below</a>).</li>
-</ol>
-<p>Events within a single aggregate are ordered by <code>sequence_id</code>, ensuring
-consumers process them in the order they were raised.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p><code>raise_()</code> cannot be called on a temporally-loaded aggregate (one loaded
-with a point-in-time query). Temporal aggregates are read-only.</p>
-</div>
-<h2 id="stream-category">Dispatching Events</h2>
-<p>Events are dispatched automatically when the aggregate is persisted through
-a repository. You do not need to publish events manually. When you call <code>domain.repository_for(Aggregate).add(aggregate)</code>
-within a Unit of Work, Protean persists the aggregate's accumulated events to
-the event store and forwards them to registered brokers.</p>
-<p>Events are published to streams based on the aggregate's <a href="../../../concepts/async-processing/stream-categories/">stream category</a>. Each event is stored in a stream named <code>&lt;domain&gt;::&lt;stream_category&gt;-&lt;aggregate_id&gt;</code>, ensuring that all events for a specific aggregate instance are grouped together and can be processed in order.</p>
-<p>Learn more about how stream categories organize message flows in the <a href="../../../concepts/async-processing/stream-categories/">Stream Categories</a> guide.</p>
+<h2 id="stream-category">Save the aggregate to store its events</h2>
+<p>Add the aggregate to its repository. The commit stores the events in the event
+store and clears <code>_events</code>:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span><span class="nv">account_number</span><span class="o">=</span><span class="s2">"1234"</span>,<span class="w"> </span><span class="nv">balance</span><span class="o">=</span><span class="m">1000</span>.0,<span class="w"> </span><span class="nv">overdraft_limit</span><span class="o">=</span><span class="m">50</span>.0<span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>account.withdraw<span class="o">(</span><span class="m">500</span>.0<span class="o">)</span>
 
-<span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>account._events
-</span><span class="hll">Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span>&lt;AccountWithdrawn:<span class="w"> </span>AccountWithdrawn<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>
-</span><span class="hll"><span class="o">{</span><span class="s1">'account_number'</span>:<span class="w"> </span><span class="s1">'1234'</span>,<span class="w"> </span><span class="s1">'amount'</span>:<span class="w"> </span><span class="m">500</span>.0<span class="o">})</span>&gt;<span class="o">]</span>
-</span>
-<span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Account<span class="o">)</span>.add<span class="o">(</span>account<span class="o">)</span><span class="w">  </span><span class="c1"># Events are dispatched here</span>
+<span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Account<span class="o">)</span>.add<span class="o">(</span>account<span class="o">)</span>
 </span></code></pre></div>
-<p>The events accumulated in <code>account._events</code> are written to the event store and
-forwarded to brokers as part of the repository's persistence operation. After
-persistence, the event list is cleared.</p>
-<h3 id="what-happens-next">What Happens Next</h3>
-<p>From there, the <a href="../../../concepts/async-processing/engine/">async processing engine</a>
-reads events through subscriptions and delivers them to:</p>
-<ul>
-<li><strong><a href="../../consume-state/event-handlers/">Event handlers</a></strong>: React to events
-  and orchestrate side effects (e.g. syncing another aggregate, sending a
-  notification).</li>
-<li><strong><a href="../../consume-state/projectors/">Projectors</a></strong>: Maintain read-optimized
-  projections by processing events into denormalized views.</li>
-<li><strong><a href="../../consume-state/subscribers/">Subscribers</a></strong>: Consume messages from
-  external brokers at the domain boundary.</li>
-</ul>
-<p>The event store is the <strong>source of truth</strong> for the async processing engine.
-Events are persisted durably before being delivered, so handlers can process
-them even after restarts.</p>
-<h2 id="es-raise-apply">Event Sourced Aggregates: <code>raise_()</code> and <code>@apply</code></h2>
-<p>For <strong>event-sourced aggregates</strong> (<code>event_sourced=True</code>), <code>raise_()</code> does more
-than collect events. It automatically invokes the corresponding <code>@apply</code>
-handler to mutate the aggregate's state in-place. This makes <code>@apply</code> the
-<strong>single source of truth</strong> for all state mutations, whether the aggregate is
-processing live commands or being reconstructed from stored events.</p>
+<p>Inside a Unit of Work, such as a command handler, the events are stored when the
+Unit of Work commits. Outside one, <code>add()</code> commits by itself.</p>
+<p>Protean stores the events that one aggregate object raises with <code>raise_()</code> in one
+stream, named <code>&lt;stream_category&gt;-&lt;aggregate_id&gt;</code>. <a href="#fact-events">Fact events</a> have a
+stream of their own. To choose the category, see
+<a href="../../../concepts/async-processing/stream-categories/">Stream Categories</a>.</p>
+<p>To react to a stored event, write an
+<a href="../../consume-state/event-handlers/">event handler</a> or a
+<a href="../../consume-state/projectors/">projector</a>. To publish events to a message broker as
+well, turn on the <a href="../../../concepts/async-processing/outbox/">outbox</a>.</p>
+<h2 id="es-raise-apply">Change state with <code>@apply</code></h2>
+<p>On an aggregate with <code>event_sourced=True</code>, only raise the event in the business
+method. Change the fields in a method marked <code>@apply</code>, which takes the event:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
     <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
@@ -5234,82 +5128,30 @@ processing live commands or being reconstructed from stored events.</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">when_confirmed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderConfirmed</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"CONFIRMED"</span>
 </code></pre></div>
-<p>Key points for ES aggregates:</p>
+<p><code>raise_()</code> calls the <code>@apply</code> method. Follow these rules:</p>
 <ul>
-<li>Business methods <strong>only raise events</strong>, and the <code>@apply</code> handler changes the
-  state. Assigning or deleting a field outside an <code>@apply</code> handler raises
-  <code>IncorrectUsageError</code>, on the aggregate and on each of its entities. So does
-  an in-place change to a list, dict or set field, such as <code>append()</code> or
-  <code>add()</code>. A list call that changes a <code>list[Child]</code> field, such as
-  <code>self.items.append(item)</code>, raises it too.</li>
-<li><code>raise_()</code> wraps the <code>@apply</code> call inside <code>atomic_change()</code>, so
-  <strong>invariants are checked</strong> before and after the state change.</li>
-<li>Every event raised <strong>must</strong> have a corresponding <code>@apply</code> handler.
-  Raising an event without one throws <code>IncorrectUsageError</code>.</li>
-<li>If the <code>@apply</code> handler or an invariant check raises, the event is not
-  recorded. <code>raise_()</code> leaves the pending events and the version as they were.
-  It then re-raises the error. When an invariant check fails, the field changes
-  the handler made are undone too. When the handler raises its own error while it
-  runs on this aggregate, its field changes stay. The identifier is the exception: it
-  goes back to its earlier value when the first event's handler raises. If the handler breaks a
-  post-invariant there and then raises, the invariant's <code>ValidationError</code> replaces
-  the handler's error.</li>
-<li>Factory methods use <code>_create_new()</code> to create a blank aggregate
-  with identity. The creation event's <code>@apply</code> handler populates
-  all remaining state.</li>
-<li>The first event must set the identifier and every other field that starts as
-  <code>None</code> and does not accept <code>None</code>. The identifier starts as <code>None</code>, even when it
-  has a constant default. Any other field with a constant default, or with a
-  <code>list</code>, <code>set</code> or <code>dict</code> factory, starts with a value. Protean sets a
-  <code>timestamp()</code> field from the event's time. When the <code>@apply</code> handler
-  leaves such a field unset, <code>raise_()</code> raises <code>ValidationError</code> keyed by the field.</li>
-<li>The state the first event gives a blank aggregate must pass every field check and
-  every post-invariant. <code>raise_()</code> refuses the event when a check fails, even when a
-  value passed to the constructor satisfies it. Carry that value on the event. A
-  second <code>raise_()</code> call after the first one returns cannot complete the state.</li>
-<li>The first event's <code>@apply</code> handler runs once when each value of the aggregate has the
-  type of a blank aggregate's value and equals (<code>==</code>) it. An identifier that Protean
-  generated or that <code>_create_new()</code> set does not count. The handler runs twice when a
-  value differs, when the aggregate holds a child entity, or when the constructor
-  received an identifier. <code>raise_()</code> then applies the event to a
-  blank aggregate first. An error in that first run propagates as it is, and the
-  aggregate's own fields stay unchanged.</li>
-<li>The identifier reads as <code>None</code> in the first event's <code>@apply</code> handler until the
-  handler assigns it, as it does on a load. Read the identifier from the event.</li>
+<li>Write an <code>@apply</code> method for every event. <code>raise_()</code> raises
+  <code>IncorrectUsageError</code> for an event without one.</li>
+<li>Create a new aggregate with <code>_create_new()</code> in a factory method, and raise its
+  first event there.</li>
+<li>Set the identifier in the first event's <code>@apply</code> method, from a value on the
+  event. The identifier reads as <code>None</code> until you set it.</li>
+<li>Set every other field that refuses <code>None</code> there too. You can leave out a field with a
+  constant default, a field with a <code>list</code>, <code>set</code> or <code>dict</code> factory, and a
+  <code>timestamp()</code> field. The first event must carry all the values that make the
+  aggregate valid.</li>
 </ul>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>For standard (non-ES) aggregates, <code>raise_()</code> only collects
-events. It does not call <code>@apply</code> handlers. State is mutated directly in
-the business method, and <code>@apply</code> is not used.</p>
-</div>
-<h2 id="fact-events">Fact Events</h2>
-<p><a href="../../domain-definition/events/#fact-events">Fact events</a> are automatically
-generated by Protean when an aggregate opts in with <code>fact_events=True</code>. Unlike
-delta events (which you raise explicitly in business methods), fact events are
-generated during <strong>repository persistence</strong>. A fact event carries the full state
-of the aggregate at that save.</p>
-<p>An event-sourced aggregate gets one fact event each time the repository saves it
-with new events, however many events the save holds.</p>
-<p>A state-stored aggregate gets a fact event when the repository saves:</p>
-<ul>
-<li>a new aggregate</li>
-<li>a change to the aggregate's own fields</li>
-<li>a change to the fields of a child entity</li>
-<li>a single child entity that is set, replaced or cleared</li>
-<li>a child entity that is added to a list or removed from it, or a new list assigned to
-  the field</li>
-</ul>
-<p>A change to a child counts at any depth. A save that holds several of these
-changes raises one fact event. A save with none of them raises no fact event,
-unless an earlier <code>add()</code> of the same object stored the aggregate's row and failed
-before it raised the fact event.</p>
-<p>The repository raises the event after it saves the child entities. The event
-holds the same <code>timestamp()</code> values for
-each child as the stored rows.</p>
-<p>The event name has the format <code>&lt;AggregateName&gt;FactEvent</code>. The stream name is
-<code>&lt;stream_category&gt;-fact-&lt;aggregate_id&gt;</code>, where <code>stream_category</code> is the
-aggregate's <a href="../../../concepts/async-processing/stream-categories/">stream category</a>.</p>
+<p>When an invariant fails after the <code>@apply</code> method runs, <code>raise_()</code> raises
+<code>ValidationError</code>, undoes the field changes and drops the event. The
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-method&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;raise_&lt;/span&gt;" href="../../../reference/api/aggregate/#protean.Aggregate.raise_"><code>raise_()</code> reference</a> covers the other errors.
+<a href="../../../concepts/internals/event-sourcing/#the-first-event">The first event</a>
+explains how Protean checks a new aggregate.</p>
+<p>On an aggregate that is not event-sourced, change the fields in the business method
+itself. Protean calls no <code>@apply</code> method there.</p>
+<h2 id="fact-events">Raise fact events</h2>
+<p>Set <code>fact_events=True</code> on the aggregate. The repository then raises a
+<a href="../../../concepts/building-blocks/events/#fact-events">fact event</a>, which holds the
+full state, when it saves a change:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span>
@@ -5382,11 +5224,25 @@ aggregate's <a href="../../../concepts/async-processing/stream-categories/">stre
 <span class="sd">    }</span>
 <span class="sd">    """</span>
 </code></pre></div>
-<p>The fact event for the <code>User</code> aggregate in the above example is <code>UserFactEvent</code>.
-The store returns it as a <code>Message</code>, and <code>to_domain_object()</code> turns it back
-into a <code>UserFactEvent</code>. The output stream is
-<code>authentication::user-fact-&lt;user id&gt;</code>, where <code>authentication</code> is the domain
-name.</p>
+<p>The event is named <code>&lt;AggregateName&gt;FactEvent</code>, here <code>UserFactEvent</code>. Its stream is
+<code>&lt;stream_category&gt;-fact-&lt;aggregate_id&gt;</code>, here <code>authentication::user-fact-&lt;user id&gt;</code>.
+The store returns a <code>Message</code>, and <code>to_domain_object()</code> turns it into a
+<code>UserFactEvent</code>.</p>
+<p>An event-sourced aggregate gets one fact event for each save that holds new events.
+Any other aggregate gets one fact event for a save that holds at least one of these:</p>
+<ul>
+<li>a new aggregate</li>
+<li>a change to the aggregate's own fields</li>
+<li>a change to the fields of a child entity, at any depth</li>
+<li>a single child entity that is set, replaced or cleared</li>
+<li>a child entity added to a list or removed from it, or a new list assigned to the
+  field</li>
+</ul>
+<p>A save with none of them raises no fact event. The exception follows an <code>add()</code>
+that stored the aggregate's row and then failed before it raised the fact event. The
+next <code>add()</code> of the same object raises it.</p>
+<p>The repository raises the event after it saves the child entities, so each child in
+the event has the same <code>timestamp()</code> values as its stored row.</p>
 <hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>

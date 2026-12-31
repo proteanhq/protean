@@ -1794,10 +1794,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#typical-workflow" class="md-nav__link">
+  <a href="#change-state-in-a-method" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Typical Workflow
+        Change state in a method
       
     </span>
   </a>
@@ -1805,10 +1805,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mutating-state" class="md-nav__link">
+  <a href="#change-several-fields-together" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Mutating State
+        Change several fields together
       
     </span>
   </a>
@@ -1816,49 +1816,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#how-it-works" class="md-nav__link">
+  <a href="#change-an-event-sourced-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How It Works
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="How It Works">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#identifier-immutability" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Identifier Immutability
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#child-entity-mutations" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Child Entity Mutations
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#event-sourced-aggregates" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Event-Sourced Aggregates
+        Change an event-sourced aggregate
       
     </span>
   </a>
@@ -4856,10 +4817,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#typical-workflow" class="md-nav__link">
+  <a href="#change-state-in-a-method" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Typical Workflow
+        Change state in a method
       
     </span>
   </a>
@@ -4867,10 +4828,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mutating-state" class="md-nav__link">
+  <a href="#change-several-fields-together" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Mutating State
+        Change several fields together
       
     </span>
   </a>
@@ -4878,49 +4839,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#how-it-works" class="md-nav__link">
+  <a href="#change-an-event-sourced-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How It Works
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="How It Works">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#identifier-immutability" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Identifier Immutability
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#child-entity-mutations" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Child Entity Mutations
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#event-sourced-aggregates" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Event-Sourced Aggregates
+        Change an event-sourced aggregate
       
     </span>
   </a>
@@ -4998,21 +4920,18 @@
 
 <h1 id="mutating-aggregates">Mutating Aggregates</h1>
 <p><span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
-<p>In DDD, aggregates are not passive data containers. Aggregates enforce business
-rules. If external code could freely set fields on an aggregate (the "anemic
-domain model" anti-pattern), that code would bypass invariants and could leave
-the aggregate in an invalid state without any error. Instead, state changes
-happen through <strong>methods on the aggregate</strong> that encapsulate the business
-logic, enforce invariants, and raise events.</p>
-<h2 id="typical-workflow">Typical Workflow</h2>
-<p>A typical workflow of a state change is depicted below:</p>
-<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/70173c680e70d9b8-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/70173c680e70d9b8-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
-
-<p>An Application Service (or another element from the Application Layer, like
-<a href="../../change-state/command-handlers/">Command Handler</a> or
-<a href="../../consume-state/event-handlers/">Event Handler</a>) loads the aggregate from
-the repository. It then invokes a method on the aggregate that mutates state.
-Below is the aggregate method that mutates state:</p>
+<p>Here is how to change an aggregate's state in a method, change several fields
+together, and change an event-sourced aggregate. To learn why state changes go
+through methods, see
+<a href="../../../concepts/building-blocks/aggregates/#aggregates-change-state-through-their-own-methods">Aggregates</a>.</p>
+<h2 id="change-state-in-a-method">Change state in a method</h2>
+<ol>
+<li>Add a method to the aggregate, and name it after the business operation.</li>
+<li>Update the attributes in the method.</li>
+<li><a href="../raising-events/">Raise an event</a> that records the change.</li>
+</ol>
+<p>Here <code>withdraw()</code> lowers the balance and raises <code>AccountWithdrawn</code>. The invariant
+refuses a balance below the overdraft limit:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">invariant</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
@@ -5042,29 +4961,11 @@ Below is the aggregate method that mutates state:</p>
 </span><span class="hll">
 </span><span class="hll">        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">AccountWithdrawn</span><span class="p">(</span><span class="n">account_number</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">account_number</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">))</span>
 </span></code></pre></div>
-<p>Also visible is the invariant (business rule) that the balance should never
-be below the overdraft limit.</p>
-<h2 id="mutating-state">Mutating State</h2>
-<p>You change state within an aggregate by updating its attributes.</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">overdraft_limit</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
-
-    <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">balance_must_be_greater_than_or_equal_to_overdraft_limit</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">&lt;</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">overdraft_limit</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
-                <span class="p">{</span><span class="s2">"_entity"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Balance cannot be below overdraft limit"</span><span class="p">]}</span>
-            <span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">withdraw</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
-<span class="hll">        <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">-=</span> <span class="n">amount</span>  <span class="c1"># Update account state (mutation)</span>
-</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">AccountWithdrawn</span><span class="p">(</span><span class="n">account_number</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">account_number</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">))</span>
-</code></pre></div>
-<p>If the state change satisfies all invariants defined on the model, the
-aggregate immediately reflects the changes.</p>
+<p>Call the method from a <a href="../../change-state/command-handlers/">command handler</a>, an
+<a href="../../change-state/application-services/">application service</a> or an
+<a href="../../consume-state/event-handlers/">event handler</a>. The handler loads the
+aggregate from its repository, calls the method and saves the aggregate.</p>
+<p>A change that satisfies every invariant shows on the aggregate at once:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span><span class="nv">account_number</span><span class="o">=</span><span class="s2">"1234"</span>,<span class="w"> </span><span class="nv">balance</span><span class="o">=</span><span class="m">1000</span>.0,<span class="w"> </span><span class="nv">overdraft_limit</span><span class="o">=</span><span class="m">50</span>.0<span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>account.withdraw<span class="o">(</span><span class="m">500</span>.0<span class="o">)</span>
@@ -5077,9 +4978,9 @@ Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:
 <span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'73e6826c-cae0-4fbf-b42b-7edefc030968'</span>,
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
-<p>If the change does not satisfy an invariant, Protean raises a <code>ValidationError</code>
-that carries the invariant's message under the key the invariant raises it
-with. The invariant on <code>Account</code> raises its message under <code>_entity</code>.</p>
+<p>A change that breaks an invariant raises <code>ValidationError</code>, and the balance stays
+as it was. The error carries the invariant's message under the key that the
+invariant raises it with, here <code>_entity</code>:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span><span class="nv">account_number</span><span class="o">=</span><span class="s2">"1234"</span>,<span class="w"> </span><span class="nv">balance</span><span class="o">=</span><span class="m">1000</span>.0,<span class="w"> </span><span class="nv">overdraft_limit</span><span class="o">=</span><span class="m">50</span>.0<span class="o">)</span>
 
 <span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>account.withdraw<span class="o">(</span><span class="m">1100</span>.0<span class="o">)</span>
@@ -5088,31 +4989,16 @@ ValidationError<span class="w">                           </span>Traceback<span 
 ...
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'_entity'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Balance cannot be below overdraft limit'</span><span class="o">]}</span>
 </span></code></pre></div>
-<h2 id="how-it-works">How It Works</h2>
-<p>Every field assignment on an aggregate or entity (<code>self.x = value</code>) runs the full
-cycle of checks that
-<a href="../../../concepts/philosophy/always-valid/#how-it-works">The Always-Valid Domain</a>
-describes. To change several fields whose intermediate states would be invalid,
-use <a href="../invariants/#atomic-changes"><code>atomic_change</code></a>.</p>
-<h3 id="identifier-immutability">Identifier Immutability</h3>
-<p>Identifier fields (marked with <code>identifier=True</code>) cannot be changed once set. Attempting to reassign
-an identifier raises <code>InvalidOperationError</code>:</p>
-<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>account.id<span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"new-id"</span>
-...
-InvalidOperationError:<span class="w"> </span>Identifiers<span class="w"> </span>cannot<span class="w"> </span>be<span class="w"> </span>changed<span class="w"> </span>once<span class="w"> </span><span class="nb">set</span>
-</code></pre></div>
-<p>On an event-sourced aggregate, the reassignment raises <code>IncorrectUsageError</code>
-outside an <code>@apply</code> method, before the identifier check runs.</p>
-<h3 id="child-entity-mutations">Child Entity Mutations</h3>
-<p>When a child entity in an aggregate changes an attribute, the <strong>root
-aggregate's</strong> invariants fire, not just the entity's own. As a result, Protean
-always enforces cross-entity business rules, including for mutations to nested
-entities in the aggregate cluster.</p>
-<h2 id="event-sourced-aggregates">Event-Sourced Aggregates</h2>
-<p>For <strong>event-sourced aggregates</strong>, state is never mutated directly in
-business methods. Instead, business methods raise events via <code>raise_()</code>,
-and the framework automatically invokes the corresponding <code>@apply</code>
-handler to perform the state change:</p>
+<p><a href="../../../concepts/philosophy/always-valid/#how-it-works">How it works</a> lists the
+checks that each assignment runs. An
+<a href="../../../reference/fields/arguments/#identifier">identifier</a> cannot change once it
+is set.</p>
+<h2 id="change-several-fields-together">Change several fields together</h2>
+<p>When the state between two assignments would break an invariant, make both
+assignments in one <a href="../invariants/#atomic-changes"><code>atomic_change</code></a> block.</p>
+<h2 id="change-an-event-sourced-aggregate">Change an event-sourced aggregate</h2>
+<p>Raise an event in the business method, and change the fields in the event's
+<code>@apply</code> method. <code>raise_()</code> calls the <code>@apply</code> method:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
     <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
 
@@ -5144,20 +5030,14 @@ handler to perform the state change:</p>
         <span class="c1"># State mutation happens here, triggered by raise_()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"CONFIRMED"</span>
 </code></pre></div>
-<p>With <code>@apply</code> handlers, the aggregate runs the <strong>same code path</strong> for a live
-command and for reconstruction from stored events.</p>
-<p>A field change outside an <code>@apply</code> handler raises <code>IncorrectUsageError</code>, on
-the aggregate and on each of its entities. The repository stores only the
-events, so a load would lose a change that no event records.</p>
-<p>The <code>raise_()</code> method wraps the <code>@apply</code> call inside <code>atomic_change()</code>. As a
-result, Protean checks invariants before and after the state change and
-preserves the "always valid" guarantee.</p>
-<p>See <a href="../raising-events/#es-raise-apply">Raising Events</a> for full
-details on the <code>raise_()</code> + <code>@apply</code> integration.</p>
+<p>A field change outside an <code>@apply</code> method raises <code>IncorrectUsageError</code>, on
+the aggregate and on each of its entities.
+<a href="../raising-events/#es-raise-apply">Change state with <code>@apply</code></a> gives the rules for
+the first event and for a failed check.</p>
 <hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
-<p><strong>Concept overview:</strong> <a href="../../../concepts/building-blocks/aggregates/">Aggregates</a>: Aggregate consistency, invariants, and state management.</p>
+<p><strong>Concept overview:</strong> <a href="../../../concepts/building-blocks/aggregates/">Aggregates</a>: Aggregate consistency, invariants, and state changes.</p>
 <p><strong>Related guides:</strong></p>
 <ul>
 <li><a href="../invariants/">Invariants</a>: Business rules that enforce aggregate consistency.</li>

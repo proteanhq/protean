@@ -319,7 +319,7 @@ with domain.domain_context():
 
 ## Raise fact events
 
-A fact event carries the full state of the aggregate. Set `fact_events=True` on the `Aggregate` subclass, and Protean generates the event class and raises the event. [Raising fact events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) shows the generated event and lists the saves that raise one. [Fact Events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#fact-events) explains when consumers need the full state.
+A fact event carries the full state of the aggregate. Set `fact_events=True` on the `Aggregate` subclass, and Protean generates the event class and raises the event. [Raise fact events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) shows the generated event and lists the saves that raise one. [Fact Events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#fact-events) explains when consumers need the full state.
 
 ______________________________________________________________________
 
@@ -335,7 +335,7 @@ See also
 
 **Next steps:**
 
-- [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): How to raise events from aggregates and entities, dispatch them, and use event sourcing patterns.
+- [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): How to raise events from aggregates and entities, store them, and change an event-sourced aggregate.
 - [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md): Consuming events and performing side effects.
 
 **Guides:**

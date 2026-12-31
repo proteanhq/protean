@@ -1660,6 +1660,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#aggregates-change-state-through-their-own-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        State Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#aggregates-move-through-a-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lifecycle
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#aggregates-declare-their-own-indexes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3278,6 +3300,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#aggregates-change-state-through-their-own-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        State Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#aggregates-move-through-a-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lifecycle
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#aggregates-declare-their-own-indexes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3595,6 +3639,51 @@ for the full explanation.</p>
 <p>Invariants can be specified at the level of an aggregate's fields, the entire
 aggregate cluster, individual <a href="../entities/">entities</a>, or
 <a href="../domain-services/">domain services</a> that operate on multiple aggregates.</p>
+<h3 id="aggregates-change-state-through-their-own-methods">Aggregates change state through their own methods.</h3>
+<p>Each business operation is a method on the aggregate, such as <code>account.withdraw()</code>.
+The method holds the business logic, changes the state and raises the events that
+record the change. Code outside the aggregate calls the method and sets no field
+itself.</p>
+<p>When the fields are set from outside, the aggregate becomes a passive data
+container. This is the <strong>anemic domain model</strong> anti-pattern. The business logic
+is then spread over the callers, and each of them has to raise the right event.
+<a href="../../../patterns/encapsulate-state-changes/">Encapsulate State Changes</a> shows the
+problem and the fix in code.</p>
+<p>An element of the application layer, such as a
+<a href="../command-handlers/">command handler</a>, an
+<a href="../application-services/">application service</a> or an
+<a href="../event-handlers/">event handler</a>, loads the aggregate, calls the method and
+saves the aggregate:</p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/70173c680e70d9b8-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/70173c680e70d9b8-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
+<p>An event-sourced aggregate changes its fields only in its <code>@apply</code> methods. The
+repository stores only the events, so a load would lose a change that no event
+records. <a href="../../internals/event-sourcing/#the-single-source-of-truth">The Single Source of Truth</a>
+explains why a live command and a replay run the same methods.
+<a href="../../../guides/domain-behavior/aggregate-mutation/">Mutating Aggregates</a> shows the
+code.</p>
+<h3 id="aggregates-move-through-a-lifecycle">Aggregates move through a lifecycle.</h3>
+<p>Many aggregates are state machines. An order goes from draft to placed, confirmed,
+shipped and delivered. The rules on which state can follow which are business rules,
+so the aggregate holds them as a map on its status field. Protean then refuses a
+move that the map does not list.</p>
+<p>Setting a state that is already set is a case of its own, and you decide it for each
+state:</p>
+<ul>
+<li><strong>An error.</strong> Approving a review twice points to a mistake in the caller. Protean
+  refuses the second assignment by default.</li>
+<li><strong>A repeat that changes nothing.</strong> Two requests can cancel the same order at the
+  same time, and both can succeed. The map lists the state among its own targets.</li>
+<li><strong>A final state.</strong> The map has no entry for the state, so every move out of it is
+  refused. An assignment of the same state is refused too.</li>
+</ul>
+<p>When an <code>atomic_change</code> block ends, Protean checks the move from the state at the start
+of the block to the state at its end. A status that is the same at both ends passes,
+even in a final state. An <code>@apply</code> method that <code>raise_()</code> calls runs in its own block,
+so Protean checks the move of each event, also inside an outer block.</p>
+<p><a href="../../../guides/domain-behavior/status-transitions/">Status Transitions</a> shows the
+code. <a href="../../../patterns/aggregate-state-machines/">Model Aggregate Lifecycle as a State Machine</a>
+covers the design of the states.</p>
 <h3 id="aggregates-declare-their-own-indexes">Aggregates declare their own indexes.</h3>
 <p>An aggregate knows how it will be queried, so it declares the indexes those
 query paths need with the <code>indexes=</code> option. Typical indexes are uniqueness on
@@ -3753,9 +3842,11 @@ to promote the underlying entity to an aggregate by itself. You can also set
 <code>limit=None</code> on the child entity to remove the cap entirely.</p>
 <hr />
 <h2 id="next-steps">Next steps</h2>
-<p>For practical details on defining and using aggregates in Protean, see the guide:</p>
+<p>For practical details on defining and using aggregates in Protean, see the guides:</p>
 <ul>
 <li><a href="../../../guides/domain-definition/aggregates/">Aggregates</a>: Declaring aggregates, adding fields and child entities, and choosing how Protean stores them.</li>
+<li><a href="../../../guides/domain-behavior/aggregate-mutation/">Mutating Aggregates</a>: Changing state in a method, and changing an event-sourced aggregate.</li>
+<li><a href="../../../guides/domain-behavior/status-transitions/">Status Transitions</a>: Declaring the states a field may move between.</li>
 </ul>
 <p>Not sure whether your concept should be an aggregate, entity, or value object?</p>
 <ul>

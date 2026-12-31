@@ -28,6 +28,30 @@ Aggregates contain invariants that should always be satisfied. Protean enforces 
 
 Invariants can be specified at the level of an aggregate's fields, the entire aggregate cluster, individual [entities](https://docs.proteanhq.com/dev/concepts/building-blocks/entities/index.md), or [domain services](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/index.md) that operate on multiple aggregates.
 
+### Aggregates change state through their own methods.
+
+Each business operation is a method on the aggregate, such as `account.withdraw()`. The method holds the business logic, changes the state and raises the events that record the change. Code outside the aggregate calls the method and sets no field itself.
+
+When the fields are set from outside, the aggregate becomes a passive data container. This is the **anemic domain model** anti-pattern. The business logic is then spread over the callers, and each of them has to raise the right event. [Encapsulate State Changes](https://docs.proteanhq.com/dev/patterns/encapsulate-state-changes/index.md) shows the problem and the fix in code.
+
+An element of the application layer, such as a [command handler](https://docs.proteanhq.com/dev/concepts/building-blocks/command-handlers/index.md), an [application service](https://docs.proteanhq.com/dev/concepts/building-blocks/application-services/index.md) or an [event handler](https://docs.proteanhq.com/dev/concepts/building-blocks/event-handlers/index.md), loads the aggregate, calls the method and saves the aggregate:
+
+An event-sourced aggregate changes its fields only in its `@apply` methods. The repository stores only the events, so a load would lose a change that no event records. [The Single Source of Truth](https://docs.proteanhq.com/dev/concepts/internals/event-sourcing/#the-single-source-of-truth) explains why a live command and a replay run the same methods. [Mutating Aggregates](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md) shows the code.
+
+### Aggregates move through a lifecycle.
+
+Many aggregates are state machines. An order goes from draft to placed, confirmed, shipped and delivered. The rules on which state can follow which are business rules, so the aggregate holds them as a map on its status field. Protean then refuses a move that the map does not list.
+
+Setting a state that is already set is a case of its own, and you decide it for each state:
+
+- **An error.** Approving a review twice points to a mistake in the caller. Protean refuses the second assignment by default.
+- **A repeat that changes nothing.** Two requests can cancel the same order at the same time, and both can succeed. The map lists the state among its own targets.
+- **A final state.** The map has no entry for the state, so every move out of it is refused. An assignment of the same state is refused too.
+
+When an `atomic_change` block ends, Protean checks the move from the state at the start of the block to the state at its end. A status that is the same at both ends passes, even in a final state. An `@apply` method that `raise_()` calls runs in its own block, so Protean checks the move of each event, also inside an outer block.
+
+[Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md) shows the code. [Model Aggregate Lifecycle as a State Machine](https://docs.proteanhq.com/dev/patterns/aggregate-state-machines/index.md) covers the design of the states.
+
 ### Aggregates declare their own indexes.
 
 An aggregate knows how it will be queried, so it declares the indexes those query paths need with the `indexes=` option. Typical indexes are uniqueness on identifiers, composite ordering for hot paths, and partial indexes for active subsets. When the declaration stays on the aggregate instead of in a hand-maintained migration, each query shape and its index are defined together. See [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) and the [Index Aggregates for Query Paths](https://docs.proteanhq.com/dev/patterns/index-aggregates-for-query-paths/index.md) pattern.
@@ -132,9 +156,11 @@ ______________________________________________________________________
 
 ## Next steps
 
-For practical details on defining and using aggregates in Protean, see the guide:
+For practical details on defining and using aggregates in Protean, see the guides:
 
 - [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md): Declaring aggregates, adding fields and child entities, and choosing how Protean stores them.
+- [Mutating Aggregates](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md): Changing state in a method, and changing an event-sourced aggregate.
+- [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Declaring the states a field may move between.
 
 Not sure whether your concept should be an aggregate, entity, or value object?
 

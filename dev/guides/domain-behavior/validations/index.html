@@ -1738,10 +1738,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#field-restrictions" class="md-nav__link">
+  <a href="#restrict-a-field-by-its-type" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Field Restrictions
+        Restrict a field by its type
       
     </span>
   </a>
@@ -1749,10 +1749,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#in-built-validations" class="md-nav__link">
+  <a href="#set-a-length-or-value-limit" class="md-nav__link">
     <span class="md-ellipsis">
       
-        In-built Validations
+        Set a length or value limit
       
     </span>
   </a>
@@ -1760,38 +1760,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#custom-validators" class="md-nav__link">
+  <a href="#write-a-validator" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Custom Validators
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Custom Validators">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#error-shape" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Error shape
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#how-it-works" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        How It Works
+        Write a validator
       
     </span>
   </a>
@@ -4845,10 +4817,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#field-restrictions" class="md-nav__link">
+  <a href="#restrict-a-field-by-its-type" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Field Restrictions
+        Restrict a field by its type
       
     </span>
   </a>
@@ -4856,10 +4828,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#in-built-validations" class="md-nav__link">
+  <a href="#set-a-length-or-value-limit" class="md-nav__link">
     <span class="md-ellipsis">
       
-        In-built Validations
+        Set a length or value limit
       
     </span>
   </a>
@@ -4867,38 +4839,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#custom-validators" class="md-nav__link">
+  <a href="#write-a-validator" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Custom Validators
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Custom Validators">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#error-shape" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Error shape
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#how-it-works" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        How It Works
+        Write a validator
       
     </span>
   </a>
@@ -4976,16 +4920,12 @@
 
 <h1 id="basic-validations">Basic Validations</h1>
 <p><span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
-<p>A core DDD principle is that domain objects should be <strong>always valid</strong>. It
-should be impossible to construct or mutate an aggregate, entity, or value
-object into a state that violates its rules. Protean enforces this guarantee
-starting at the field level: every field declaration carries constraints that
-are checked automatically on construction and on every subsequent assignment.</p>
-<p>Field constraints are the first of the four validation layers that
-<a href="../../../patterns/validation-layering/">Validation Layering</a> describes.</p>
-<h2 id="field-restrictions">Field Restrictions</h2>
-<p>Field restrictions begin with the type of field chosen to represent an
-attribute.</p>
+<p>Here is how to restrict the values of a field with its type, with a limit and with a
+validator of your own. To learn when Protean runs these checks, see
+<a href="../../../concepts/philosophy/always-valid/">The Always-Valid Domain</a>.</p>
+<h2 id="restrict-a-field-by-its-type">Restrict a field by its type</h2>
+<p>Annotate the field with the type it holds. Use <code>Literal</code> or an <code>Enum</code> to accept only
+a fixed set of values:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
@@ -5010,7 +4950,8 @@ attribute.</p>
 </span><span class="hll">    <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
 </span><span class="hll">    <span class="n">opened_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">utc_now</span><span class="p">)</span>
 </span></code></pre></div>
-<p>Violating any of these constraints will throw exceptions:</p>
+<p>Protean converts a value that fits the type, such as <code>"1234"</code> for an <code>int</code> field. Any
+other value raises <code>ValidationError</code>, which lists every field that failed:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span>
 <span class="hll"><span class="w">   </span>...:<span class="w">     </span><span class="nv">account_number</span><span class="o">=</span><span class="s2">"A1234"</span>,
 </span><span class="hll"><span class="w">   </span>...:<span class="w">     </span><span class="nv">account_type</span><span class="o">=</span><span class="s2">"CHECKING"</span>,
@@ -5021,37 +4962,26 @@ ValidationError:<span class="w"> </span><span class="o">{</span>
 <span class="w">    </span><span class="s1">'account_type'</span>:<span class="w"> </span><span class="o">[</span><span class="s2">"Input should be 'SAVINGS' or 'CURRENT'"</span><span class="o">]</span>
 <span class="o">}</span>
 </code></pre></div>
-<p>Protean runs these validations when you change an attribute too, not just
-during initialization, so the aggregate stays valid at all times.</p>
+<p>An assignment is checked too:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span><span class="nv">account_number</span><span class="o">=</span><span class="m">1234</span>,<span class="w"> </span><span class="nv">account_type</span><span class="o">=</span><span class="s2">"SAVINGS"</span>,<span class="w"> </span><span class="nv">balance</span><span class="o">=</span><span class="m">500</span>.0<span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>account.account_type<span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"CHECKING"</span>
 ...
 ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'account_type'</span>:<span class="w"> </span><span class="o">[</span><span class="s2">"Input should be 'SAVINGS' or 'CURRENT'"</span><span class="o">]}</span>
 </code></pre></div>
-<p><code>field()</code> also takes options that constrain the field value. For example,
-<code>unique=True</code> declares that no two stored elements hold the same value.</p>
-<p><a href="../../../reference/fields/arguments/">Field arguments</a> defines these options,
-along with <code>identifier</code> and <code>choices</code>.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Note that some constraints, like uniqueness, will only be enforced when the
-element is persisted.</p>
-</div>
-<p><code>Account.account_number</code> is annotated <code>int</code> and has no default, so leaving it
-out raises an exception:</p>
+<p>A field with no default is required:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span>
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">account_type</span><span class="o">=</span><span class="s2">"SAVINGS"</span>,
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">balance</span><span class="o">=</span><span class="m">50</span><span class="o">)</span>
 ...
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'account_number'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]}</span>
 </span></code></pre></div>
-<p>A full list of field types and their options is available in the
-<a href="../../../reference/fields/">Fields</a> section.</p>
-<h2 id="in-built-validations">In-built Validations</h2>
-<p><code>field()</code> takes basic validations, like length and value.</p>
-<p>For example, <code>int</code> fields take <code>min_value</code> and <code>max_value</code>, and <code>str</code> fields take
-<code>min_length</code> and <code>max_length</code>. Pass each rule as an argument of <code>field()</code>.</p>
+<p><a href="../../../reference/fields/arguments/">Field arguments</a> lists every option of
+<code>field()</code>, such as <code>unique=True</code>. <a href="../../../reference/fields/">Fields</a> lists the
+types.</p>
+<h2 id="set-a-length-or-value-limit">Set a length or value limit</h2>
+<p>Pass <code>min_length</code> and <code>max_length</code> to <code>field()</code> for text. Pass <code>min_value</code> and
+<code>max_value</code> for a number:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
@@ -5062,24 +4992,14 @@ out raises an exception:</p>
 <span class="hll">    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
 </span><span class="hll">    <span class="n">age</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">max_value</span><span class="o">=</span><span class="mi">120</span><span class="p">)</span>
 </span></code></pre></div>
-<p>Violating these constraints results in an immediate exception:</p>
+<p>A value outside the limits raises <code>ValidationError</code>:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>Person<span class="o">(</span><span class="nv">name</span><span class="o">=</span><span class="s2">"Ho"</span>,<span class="w"> </span><span class="nv">age</span><span class="o">=</span><span class="m">200</span><span class="o">)</span>
 ...
 ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'String should have at least 3 characters'</span><span class="o">]</span>,<span class="w"> </span><span class="s1">'age'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Input should be less than or equal to 120'</span><span class="o">]}</span>
 </code></pre></div>
-<p>Protean turns these parameters into built-in validator instances from
-<code>protean.fields.validators</code>: <code>MinLengthValidator</code>, <code>MaxLengthValidator</code>,
-<code>MinValueValidator</code>, <code>MaxValueValidator</code>, and <code>RegexValidator</code>. You rarely need
-to use them directly, but they are available if you need to compose validators
-programmatically.</p>
-<p>A full list of in-built validators is available in the
-<a href="../../../reference/fields/">Fields</a> section under each field.</p>
-<h2 id="custom-validators">Custom Validators</h2>
-<p>You can also add validations at the field level by defining custom validators.
-A validator is any callable class that accepts a value and raises either
-<code>ValueError</code> or <code>ValidationError</code> (from <code>protean.exceptions</code>) if the value is
-invalid. Only a <code>ValidationError</code> carries error codes and dict messages. A
-<code>ValueError</code> gives its string as the message:</p>
+<h2 id="write-a-validator">Write a validator</h2>
+<p>Write a class whose <code>__call__</code> takes the value and raises <code>ValueError</code> when the value
+is wrong. Pass an instance in the <code>validators</code> list:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -5105,9 +5025,7 @@ invalid. Only a <code>ValidationError</code> carries error codes and dict messag
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
 <span class="hll">    <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">,</span> <span class="n">validators</span><span class="o">=</span><span class="p">[</span><span class="n">EmailValidator</span><span class="p">()])</span>
 </span></code></pre></div>
-<p>Now, an email address assigned to the field is validated with the custom
-regex pattern. Protean catches the validator's <code>ValueError</code> and raises a
-<code>ValidationError</code> that carries its message under the field name:</p>
+<p>Protean raises a <code>ValidationError</code> with your message under the field name:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>Person<span class="o">(</span><span class="nv">name</span><span class="o">=</span><span class="s2">"John"</span>,<span class="w"> </span><span class="nv">email</span><span class="o">=</span><span class="s2">"john.doe@gmail.com"</span><span class="o">)</span>
 Out<span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span>659fa079-f93c-4a6d-9b16-19af02ec86ef<span class="o">)</span>&gt;
 
@@ -5115,96 +5033,16 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 ...
 ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'email'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Invalid Email Address - jane.doe@.gmail.com'</span><span class="o">]}</span>
 </code></pre></div>
-<p>You can attach multiple validators to a single field with the <code>validators</code>
-list. Protean runs them in order. On a simple field such as <code>str</code> or
-<code>int</code>, and on a value object field, the first failure stops evaluation and
-raises the error. On a field that holds child entities, every validator runs,
-and the error holds the messages of each one that failed.</p>
-<h3 id="error-shape">Error shape</h3>
-<p><code>e.messages</code> on the raised <code>ValidationError</code> is a plain <code>dict</code> that maps a key
-to a list of message strings, on every field kind. A validator that raises a
-string or a list of strings puts them under the field name. A validator that
-raises a dict has each of its keys joined to the field name with a dot, and a
-dict nested inside it, or inside a list, is joined the same way. An empty dict
-or list goes under the field name as its string form, so the field still
-fails. For a field named <code>address</code>:</p>
-<table>
-<thead>
-<tr>
-<th>The validator raises</th>
-<th><code>e.messages</code></th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>ValidationError("has x")</code></td>
-<td><code>{'address': ['has x']}</code></td>
-</tr>
-<tr>
-<td><code>ValidationError(["m1", "m2"])</code></td>
-<td><code>{'address': ['m1', 'm2']}</code></td>
-</tr>
-<tr>
-<td><code>ValidationError({"code": ["a", "b"]})</code></td>
-<td><code>{'address.code': ['a', 'b']}</code></td>
-</tr>
-<tr>
-<td><code>ValidationError({"code": {"inner": ["m"]}})</code></td>
-<td><code>{'address.code.inner': ['m']}</code></td>
-</tr>
-</tbody>
-</table>
-<p>A code the validator passes, as in <code>ValidationError("has x", code="PRT-X")</code>,
-appears in <code>e.codes</code>. Each code appears once, however many validators raise
-it.</p>
-<p>When several fields fail while an aggregate or an entity is constructed, the
-error lists every failing simple field and value object field. A keyword with a value object column name, such as
-<code>address_city</code>, appears in the same error with the message
-<code>Pass address=Address(...) instead</code>. An attribute assignment raises on the field being set,
-so the error holds that one field. An update through the repository's DAO
-assigns each value in turn and reports every failing field, with its codes.</p>
-<p><code>from_dict</code> builds each nested dict before the aggregate's own validators run.
-When a field of the nested object fails, the form of the outer field sets the
-key. For an outer field named <code>address</code> and a failing <code>city</code>:</p>
-<table>
-<thead>
-<tr>
-<th>Outer field</th>
-<th>Error key</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>A field annotated with a child entity</td>
-<td><code>address.city</code></td>
-</tr>
-<tr>
-<td>A field annotated with a value object, such as <code>address: Address</code></td>
-<td><code>city</code></td>
-</tr>
-<tr>
-<td>A list, a set or a dict of value objects, or a list of child entities</td>
-<td><code>city</code></td>
-</tr>
-</tbody>
-</table>
-<p>The error keeps the codes that the nested object raised.</p>
-<p>For more details on the <code>validators</code> field option and the <code>error_messages</code>
-option for customizing error text, see the
-<a href="../../../reference/fields/arguments/#validators">Common Arguments</a> reference.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>For domain-concept validation (e.g. "an email must have a valid format"),
-consider using a <a href="../../domain-definition/value-objects/">value object</a> with
-an invariant (Layer 2) instead of a field-level validator. Value objects are
-reusable across aggregates and make the concept explicit in your domain
-model. See <a href="../../../patterns/validation-layering/">Validation Layering</a> for
-guidance on choosing the right layer.</p>
-</div>
-<h2 id="how-it-works">How It Works</h2>
-<p>A value object is immutable: an assignment after construction raises
-<code>IncorrectUsageError</code>. For an aggregate or entity, see
-<a href="../../../concepts/philosophy/always-valid/#how-it-works">how Protean checks each assignment</a>.</p>
+<p>To give the failure an error code or several messages, raise <code>ValidationError</code> from
+<code>protean.exceptions</code> in the validator. The
+<a href="../../../reference/fields/arguments/#validators"><code>validators</code> reference</a> says how
+Protean runs several validators, and
+<a href="../../../reference/fields/arguments/#error-shape">Error shape</a> lists the form of each
+error.</p>
+<p>When several aggregates need the same rule, such as a valid email address, write a
+<a href="../../domain-definition/value-objects/">value object</a> with an invariant.
+<a href="../../../patterns/validation-layering/">Validation Layering</a> helps you choose the
+place for a rule.</p>
 <hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>

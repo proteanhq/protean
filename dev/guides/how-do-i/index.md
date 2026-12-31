@@ -54,7 +54,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Enforce allowed state transitions on a field                         | [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md)                 |
 | Raise domain events from an aggregate                                | [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md)                         |
 | Trace the full causal chain of commands and events                   | [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) |
-| Inject tenant, user, or request context into every event and command | [Message Enrichment](https://docs.proteanhq.com/dev/patterns/message-enrichment/index.md)                               |
+| Inject tenant, user, or request context into every event and command | [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md)                 |
 | Implement multi-tenancy in an event-driven system                    | [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md)                  |
 | Isolate data by tenant with row-level filtering                      | [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md)                  |
 | Coordinate logic across multiple aggregates                          | [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md)                       |

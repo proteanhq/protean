@@ -1723,6 +1723,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="validators">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#error-shape" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Error shape
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4833,6 +4850,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="validators">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#error-shape" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Error shape
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5123,6 +5157,16 @@ identifier field, such as <code>email</code> above, is required unless it has a
 picks how Protean generates the value, and
 <a href="../../configuration/#identity_type"><code>identity_type</code></a> picks its type.
 With the default settings, the value is a UUID string.</p>
+<p>An identifier cannot change once it is set. Assigning another value raises
+<code>InvalidOperationError</code>:</p>
+<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Person<span class="o">(</span><span class="nv">email</span><span class="o">=</span><span class="s1">'john.doe@example.com'</span>,<span class="w"> </span><span class="nv">name</span><span class="o">=</span><span class="s1">'John Doe'</span><span class="o">)</span>
+
+In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>p.email<span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'jane.doe@example.com'</span>
+...
+InvalidOperationError:<span class="w"> </span>Identifiers<span class="w"> </span>cannot<span class="w"> </span>be<span class="w"> </span>changed<span class="w"> </span>once<span class="w"> </span><span class="nb">set</span>
+</code></pre></div>
+<p>On an event-sourced aggregate, an assignment to the identifier outside an <code>@apply</code>
+method raises <code>IncorrectUsageError</code>, as an assignment to any other field does.</p>
 <h3 id="identifiers-declared-with-field">Identifiers declared with <code>field()</code></h3>
 <p>Protean checks each identifier declared with <code>field(identifier=True)</code> or
 <code>auto(identifier=True)</code> when the class is created. It raises
@@ -5571,12 +5615,8 @@ that are invoked whenever a field's value is changed.</p>
 </span></code></pre></div>
 <p>If the field value fails a validator, Protean raises a <code>ValidationError</code> with
 the validator's custom error message. A validator that raises a dict has its
-keys joined to the field name with a dot. The
-<a href="../../../guides/domain-behavior/validations/#error-shape">error shape</a> section
-lists each form. A field built with <code>Reference(...)</code> and a child entity field
-run every validator and report each failure. Any other field stops at the
-first validator that fails. A <code>ValueError</code> from a validator on a value object
-field is reported under the field name too.</p>
+keys joined to the field name with a dot. <a href="#error-shape">Error shape</a> lists each
+form.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">e</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Employee<span class="o">(</span><span class="nv">email</span><span class="o">=</span><span class="s2">"john@mydomain.com"</span><span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>e.to_dict<span class="o">()</span>
@@ -5586,6 +5626,114 @@ In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span 
 ...
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'email'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Email does not belong to mydomain.com'</span><span class="o">]}</span>
 </span></code></pre></div>
+<p>A validator raises <code>ValueError</code> or <code>ValidationError</code>. Only a <code>ValidationError</code>
+carries error codes and dict messages. A <code>ValueError</code> gives its string as the
+message under the field name, on a value object field too.</p>
+<p>Protean runs the validators of a field in the order of the list. On a simple field
+such as <code>str</code> or <code>int</code>, and on a value object field, the first failure stops the run.
+A field built with <code>Reference(...)</code> and a child entity field run every validator and
+report each failure.
+The child entity field is one declared by annotation, such as <code>items: list[OrderItem]</code>.
+A field declared with <code>HasOne(...)</code> or <code>HasMany(...)</code> runs no validator.</p>
+<p><code>protean.fields.validators</code> holds ready-made validators: <code>MinLengthValidator</code>,
+<code>MaxLengthValidator</code>, <code>MinValueValidator</code>, <code>MaxValueValidator</code>,
+<code>RegexValidator</code> and <code>PatternValidator</code>.</p>
+<h3 id="error-shape">Error shape</h3>
+<p><code>e.messages</code> on the raised <code>ValidationError</code> is a plain <code>dict</code> that maps a key
+to a list of message strings, on every field that runs validators. A validator
+that raises a string or a list of strings puts them under the field name.</p>
+<p>On a simple field, a value object field and a <code>Reference</code> field, a validator that
+raises a dict has each of its keys joined to the field name with a dot. A dict
+nested inside it, or inside a list, is joined the same way. An empty dict or list
+goes under the field name as its string form, so the field still fails. For a field
+named <code>address</code>:</p>
+<table>
+<thead>
+<tr>
+<th>The validator raises</th>
+<th><code>e.messages</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ValidationError("has x")</code></td>
+<td><code>{'address': ['has x']}</code></td>
+</tr>
+<tr>
+<td><code>ValidationError(["m1", "m2"])</code></td>
+<td><code>{'address': ['m1', 'm2']}</code></td>
+</tr>
+<tr>
+<td><code>ValidationError({"code": ["a", "b"]})</code></td>
+<td><code>{'address.code': ['a', 'b']}</code></td>
+</tr>
+<tr>
+<td><code>ValidationError({"code": {"inner": ["m"]}})</code></td>
+<td><code>{'address.code.inner': ['m']}</code></td>
+</tr>
+</tbody>
+</table>
+<p>A code the validator passes, as in <code>ValidationError("has x", code="PRT-X")</code>,
+appears in <code>e.codes</code>. Each code appears once, however many validators raise
+it.</p>
+<p>A child entity field declared by annotation, single or a list, drops the dict keys and
+the codes. <code>e.codes</code> is empty when one of its validators fails. For a field declared as
+<code>items: list[OrderItem]</code>:</p>
+<table>
+<thead>
+<tr>
+<th>The validator raises</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ValidationError({"code": ["a", "b"]})</code></td>
+<td><code>{'items': ['a', 'b']}</code></td>
+</tr>
+<tr>
+<td><code>ValidationError({"code": {"inner": ["m"]}})</code></td>
+<td><code>{'items': ['inner']}</code>, without the message <code>m</code></td>
+</tr>
+<tr>
+<td><code>ValidationError({})</code> or <code>ValidationError([])</code></td>
+<td>No error. The field accepts the value</td>
+</tr>
+</tbody>
+</table>
+<p>In a validator for such a field, raise a string or a list of strings.</p>
+<p>When several fields fail while an aggregate or an entity is constructed, the
+error lists every failing simple field and value object field. A keyword with a value object column name, such as
+<code>address_city</code>, appears in the same error with the message
+<code>Pass address=Address(...) instead</code>. An attribute assignment raises on the field being set,
+so the error holds that one field. An update through the repository's DAO
+assigns each value in turn and reports every failing field, with its codes.</p>
+<p><code>from_dict</code> builds each nested dict before the aggregate's own validators run.
+When a field of the nested object fails, the form of the outer field sets the
+key. For an outer field named <code>address</code> and a failing <code>city</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Outer field</th>
+<th>Error key</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A field annotated with a child entity</td>
+<td><code>address.city</code></td>
+</tr>
+<tr>
+<td>A field annotated with a value object, such as <code>address: Address</code></td>
+<td><code>city</code></td>
+</tr>
+<tr>
+<td>A list, a set or a dict of value objects, or a list of child entities</td>
+<td><code>city</code></td>
+</tr>
+</tbody>
+</table>
+<p>The error keeps the codes that the nested object raised.</p>
 <h2 id="error_messages"><code>error_messages</code></h2>
 <p>A dictionary of texts that replace the default validation messages. Each key
 is the <code>field()</code> argument that declares the check, such as <code>max_length</code>,

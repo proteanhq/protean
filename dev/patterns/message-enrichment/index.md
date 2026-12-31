@@ -269,7 +269,7 @@ For enrichers that you define in a separate module or register conditionally, ca
 
 ### Stamping Fields on the Aggregate
 
-Command and event enrichers add to message metadata. To set fields on the aggregate itself, such as `updated_by`, register an aggregate enricher with `@domain.aggregate_enricher`. It receives the aggregate just before a repository saves it and sets fields on it in place. See [Aggregate Pre-Persist Enrichers](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers) and [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md).
+Command and event enrichers add to message metadata. To set fields on the aggregate itself, such as `updated_by`, register an aggregate enricher with `@domain.aggregate_enricher`. It receives the aggregate just before a repository saves it and sets fields on it in place. See [Stamp fields on an aggregate before a save](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers) and [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md).
 
 ### Testing with Enrichers
 

@@ -1750,6 +1750,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#domain-services-change-one-aggregate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One Aggregate Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#domain-services-should-follow-ubiquitous-language" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1806,6 +1817,39 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#an-operation-from-handler-to-saved-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Workflow
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choosing-a-form" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing a form
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#domain-service-application-service-and-command-handler" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compared with Handlers
+      
+    </span>
+  </a>
   
 </li>
       
@@ -3117,6 +3161,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#domain-services-change-one-aggregate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One Aggregate Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#domain-services-should-follow-ubiquitous-language" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3173,6 +3228,39 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#an-operation-from-handler-to-saved-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Workflow
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choosing-a-form" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing a form
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#domain-service-application-service-and-command-handler" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compared with Handlers
+      
+    </span>
+  </a>
   
 </li>
       
@@ -3298,6 +3386,12 @@ to a single aggregate.</p>
 <p>Domain services can enforce business rules that apply to operations spanning
 multiple aggregates, using <code>@invariant.pre</code> and <code>@invariant.post</code> decorators.
 They ensure that the rules are consistently applied across the domain model.</p>
+<h3 id="domain-services-change-one-aggregate">Domain Services change one aggregate.</h3>
+<p>A domain service reads several aggregates to check its invariants, and changes
+only one of them, the primary aggregate. The handler that calls the service saves
+that aggregate. The primary aggregate raises an event, and an event handler
+issues a command that changes the other aggregate later. This keeps to
+<a href="../../../patterns/one-aggregate-per-transaction/">one aggregate per transaction</a>.</p>
 <h3 id="domain-services-should-follow-ubiquitous-language">Domain Services should follow Ubiquitous Language.</h3>
 <p>The names of domain services should clearly indicate their purpose. A
 meaningful name helps to communicate the service's role within the domain model.</p>
@@ -3321,6 +3415,96 @@ operations: <a href="../command-handlers/">command handlers</a>,
 <a href="../event-handlers/">event handlers</a>. The handler is responsible for loading
 aggregates from repositories, passing them to the domain service, and
 persisting the result.</p>
+<h2 id="an-operation-from-handler-to-saved-order">An operation from handler to saved order</h2>
+<p>This <code>OrderPlacementService</code> checks the inventory stock and confirms an order:</p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/297b72c4639e421b-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/297b72c4639e421b-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
+<p><code>OrderConfirmed</code> carries the ordered items. An event handler in the order's
+cluster reacts to it and issues a command to each inventory. The inventory's
+command handler reserves the stock in its own transaction.</p>
+<h2 id="choosing-a-form">Choosing a form</h2>
+<p>You can write a domain service in three forms:</p>
+<table>
+<thead>
+<tr>
+<th>Criterion</th>
+<th style="text-align: center;">Class methods</th>
+<th style="text-align: center;">Instance methods</th>
+<th style="text-align: center;">Callable class</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Can have invariants</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">Yes</td>
+<td style="text-align: center;">Yes</td>
+</tr>
+<tr>
+<td>Can have several operations</td>
+<td style="text-align: center;">Yes</td>
+<td style="text-align: center;">Yes</td>
+<td style="text-align: center;">No (one <code>__call__</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Two questions decide between instance methods and a callable class:</p>
+<ol>
+<li><strong>How many operations does the service have?</strong> For one operation, a callable
+   class is the simpler shape.</li>
+<li><strong>Does a <code>pre</code> invariant apply to only some of the operations?</strong> Then write a
+   callable class for each operation, because Protean runs every invariant of a
+   service around each of its public methods. When every invariant applies to every
+   operation, write one class with instance methods.</li>
+</ol>
+<p><a href="../../../guides/domain-behavior/domain-services/#define-the-service">Define the service</a>
+shows the code of each form.</p>
+<h2 id="domain-service-application-service-and-command-handler">Domain Service, Application Service and Command Handler</h2>
+<p>The three elements coordinate behavior at different levels:</p>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Domain Service</th>
+<th>Application Service</th>
+<th>Command Handler</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Contains business logic</strong></td>
+<td>Yes, rules across aggregates</td>
+<td>No, orchestration only</td>
+<td>No, orchestration only</td>
+</tr>
+<tr>
+<td><strong>Works on</strong></td>
+<td>Two or more aggregates, and changes one</td>
+<td>The aggregates that the operation reads, and saves one</td>
+<td>The aggregates that the operation reads, and saves one</td>
+</tr>
+<tr>
+<td><strong>Has invariants</strong></td>
+<td>Yes (<code>@invariant.pre</code> and <code>@invariant.post</code>)</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td><strong>Called by</strong></td>
+<td>Command handlers, application services and event handlers</td>
+<td>External callers, such as an API or a CLI</td>
+<td>Protean, for a command passed to <code>domain.process()</code></td>
+</tr>
+<tr>
+<td><strong>Returns a value</strong></td>
+<td>Optional</td>
+<td>Yes</td>
+<td>Only when the command is <a href="../command-handlers/#command-handlers-can-return-values">handled synchronously</a></td>
+</tr>
+</tbody>
+</table>
+<p>The <a href="../../../patterns/application-service-vs-command-handler/">Application Service vs Command Handler</a>
+pattern helps you choose between the last two.</p>
 <h2 id="when-not-to-use-domain-services">When NOT to Use Domain Services</h2>
 <p>Domain services are a specialized tool for cross-aggregate logic. Do not use
 them when:</p>
@@ -3338,7 +3522,7 @@ them when:</p>
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using domain services in Protean, see the guide:</p>
 <ul>
-<li><a href="../../../guides/domain-behavior/domain-services/">Domain Services</a>: Defining domain services, three implementation flavors, invariants, and a full example.</li>
+<li><a href="../../../guides/domain-behavior/domain-services/">Domain Services</a>: Defining a domain service in each of its three forms, adding invariants, and calling it from a handler.</li>
 </ul>
 <p>For design guidance:</p>
 <ul>

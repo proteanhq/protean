@@ -1217,6 +1217,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#when-protean-checks-an-invariant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When Protean Checks an Invariant
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="When Protean Checks an Invariant">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#writes-that-run-no-invariant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Writes that run no invariant
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#writes-that-skip-only-pre-invariants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Writes that skip only pre invariants
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-the-invariants-of-an-entity-first-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When the invariants of an entity first run
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-a-failed-check-undoes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a Failed Check Undoes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#invariants-define-aggregate-boundaries" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3022,6 +3083,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#when-protean-checks-an-invariant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When Protean Checks an Invariant
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="When Protean Checks an Invariant">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#writes-that-run-no-invariant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Writes that run no invariant
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#writes-that-skip-only-pre-invariants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Writes that skip only pre invariants
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-the-invariants-of-an-entity-first-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When the invariants of an entity first run
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-a-failed-check-undoes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a Failed Check Undoes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#invariants-define-aggregate-boundaries" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3149,9 +3271,97 @@ to satisfy a set of invariants.</p>
 <h2 id="the-always-valid-guarantee">The Always-Valid Guarantee</h2>
 <p>An aggregate cluster can never exist in an invalid state, because Protean checks
 its rules on every field assignment, as
-<a href="../../philosophy/always-valid/#how-it-works">How it works</a> describes. To change
+<a href="../../philosophy/always-valid/#how-it-works">How it works</a> describes. Two kinds of
+write <a href="#writes-that-run-no-invariant">run no invariant</a>. To change
 several fields that are valid only together, use
 <a href="../../../guides/domain-behavior/invariants/#atomic-changes"><code>atomic_change</code></a>.</p>
+<h2 id="when-protean-checks-an-invariant">When Protean Checks an Invariant</h2>
+<p>A field constraint checks one value. It cannot state a rule such as "a shipment
+leaves only after the order is confirmed", because that rule reads the state of the
+whole aggregate. You write such a rule as a method marked <code>@invariant.pre</code> or
+<code>@invariant.post</code>, on an aggregate, an entity, a value object or a domain service.</p>
+<ul>
+<li>A <strong><code>post</code> invariant</strong> checks the result. Protean runs it after an aggregate is
+  built and after every change, except
+  <a href="#writes-that-run-no-invariant">two kinds of write</a>.</li>
+<li>A <strong><code>pre</code> invariant</strong> checks whether a change is allowed in the current state.
+  Protean runs it before a change, except those two kinds of write and
+  <a href="#writes-that-skip-only-pre-invariants">the writes that skip only <code>pre</code> invariants</a>.
+  It does not run while an aggregate is built, because no earlier state exists.</li>
+</ul>
+<p>A value object cannot change, so only its <code>post</code> invariants run, when it is built.
+A domain service runs its <code>pre</code> invariants before an operation and its <code>post</code>
+invariants after it.</p>
+<p>The aggregate is the root of these checks. A change to a child entity, or to a list
+of child entities, runs the invariants of the aggregate and of every entity it
+holds. A rule on the aggregate therefore holds however deep the change is.</p>
+<h3 id="writes-that-run-no-invariant">Writes that run no invariant</h3>
+<p>Two kinds of write run neither <code>pre</code> nor <code>post</code> invariants:</p>
+<ul>
+<li>An assignment to the identifier field that Protean adds for a <code>Reference</code>, such as
+  <code>invoice.customer_id = "c-1"</code>. An assignment to the <code>Reference</code> itself, such as
+  <code>invoice.customer = customer</code>, runs them.</li>
+<li>A <code>del</code> of a field, such as <code>del invoice.customer</code>.</li>
+</ul>
+<p>Such a write can break a rule without an error. The next change that runs the
+invariants then raises the error.</p>
+<h3 id="writes-that-skip-only-pre-invariants">Writes that skip only <code>pre</code> invariants</h3>
+<p>These writes run the <code>post</code> invariants and skip the <code>pre</code> invariants:</p>
+<ul>
+<li>A write that Protean makes during a save: the time it sets on a field such as
+  <code>updated_at</code>, and the changes of an aggregate enricher. A <code>pre</code> invariant that
+  refuses changes to a closed aggregate therefore does not stop its save.</li>
+<li>An <code>atomic_change</code> block inside another <code>atomic_change</code> block on the same
+  aggregate. The outer block ran the <code>pre</code> invariants when it started.</li>
+<li>The fields that <code>DAO.claim()</code> writes to the aggregates it claims. A <code>pre</code>
+  invariant therefore cannot refuse a claim.</li>
+</ul>
+<h3 id="when-the-invariants-of-an-entity-first-run">When the invariants of an entity first run</h3>
+<p>An entity can exist before an aggregate holds it. Until then, Protean checks its
+fields and its status transitions, and runs none of its invariants. An invariant can
+read the parent, and the entity has no parent yet.</p>
+<p>The entity's <code>post</code> invariants first run when it joins the aggregate, through the
+constructor, a list call or an assignment. Its <code>pre</code> invariants first run before
+the next change to the aggregate. For an entity held by another entity, both start
+when the outermost entity joins.</p>
+<p>An entity that an aggregate refused has not joined it, and can join another
+aggregate.</p>
+<h2 id="what-a-failed-check-undoes">What a Failed Check Undoes</h2>
+<p>When a check fails, Protean undoes the change that ran it:</p>
+<ul>
+<li><strong>An assignment.</strong> The field goes back to its previous value. An in-place change
+  to a list, dict or set field counts as an assignment.</li>
+<li><strong>A list call on child entities</strong>, such as <code>order.items.append(item)</code>. The list
+  goes back to its previous children, and a removed child gets its own children back.</li>
+<li><strong>An <a href="../../../guides/domain-behavior/invariants/#atomic-changes"><code>atomic_change</code></a>
+  block.</strong> Every change that the block made to its aggregate and to the aggregate's
+  child entities is undone. A change that the block made to another aggregate stays.</li>
+</ul>
+<p>Protean also removes from the aggregate the events that it raised during the failed
+change. After a failed change to a field that holds no child entities, the events
+stay when a <code>post</code> invariant saved the aggregate during the change and that save was
+not rolled back. A failed <code>atomic_change</code> block or <code>raise_()</code> call removes them even
+after such a save. During a change to a child entity field, such as
+<code>order.items.append(item)</code>, a save of the aggregate raises <code>IncorrectUsageError</code>.</p>
+<p>The same rollback happens when an invariant raises an error other than
+<code>ValidationError</code>, such as a <code>TypeError</code> from comparing <code>None</code>.</p>
+<p>Each assignment is a change of its own. When a method sets two fields and the
+second assignment fails, the first one stays. An <code>atomic_change</code> block makes them
+one change.</p>
+<p>An invariant can itself change the aggregate, and Protean undoes those changes
+with the failed one. Four kinds of change stay:</p>
+<ul>
+<li>A change to another aggregate.</li>
+<li>A change that a <code>pre</code> invariant made as an <code>atomic_change</code> block started.</li>
+<li>A change that a <code>post</code> invariant made to a second entity of the same aggregate.</li>
+<li>An in-place change that a <code>post</code> invariant made to another list, dict or set field of
+  the same entity, such as <code>self.tags.append("late")</code>.</li>
+</ul>
+<p>The last two stay when they passed their own checks and the failed change was to a
+field that holds no child entities.</p>
+<p>When a constructor raises, Protean restores the child entities passed to it. A
+child that another aggregate holds stays with that aggregate and keeps its values.
+A change that your own constructor code made to the other aggregate stays.</p>
 <h2 id="invariants-define-aggregate-boundaries">Invariants Define Aggregate Boundaries</h2>
 <p>The most important design principle for aggregates is this: <strong>group together the data that must be consistent to enforce an invariant.</strong></p>
 <p>If two pieces of data never need to be consistent within the same transaction, they likely belong in different aggregates. If they do need to be consistent, they must be in the same aggregate so that invariants can be checked atomically.</p>
@@ -3166,7 +3376,7 @@ transactional consistency and system scalability.</p>
 <ul>
 <li><a href="../../philosophy/always-valid/">The Always-Valid Domain</a>: How the four validation layers work and what the always-valid guarantee means for your code</li>
 <li><a href="../../building-blocks/aggregates/">Aggregates</a>: Invariant enforcement within aggregate boundaries</li>
-<li><a href="../../../guides/domain-behavior/invariants/">Invariants Guide</a>: Implementing invariants in Protean</li>
+<li><a href="../../../guides/domain-behavior/invariants/">Invariants Guide</a>: Declaring invariants, changing several fields together, and reading the code of a failure</li>
 <li><a href="../../../patterns/validation-layering/">Validation Layering</a>: Where different types of validation belong</li>
 </ul>
 

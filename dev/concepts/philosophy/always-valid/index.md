@@ -46,7 +46,7 @@ Business rules that span multiple fields or entities within the aggregate define
 
 ### Batching changes with `atomic_change`
 
-`atomic_change` holds the invariant checks until the end of a block, for changes that are valid only together. See [Atomic Changes](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes).
+`atomic_change` holds the invariant checks until the end of a block, for changes that are valid only together. See [Change several fields together](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes).
 
 ______________________________________________________________________
 
@@ -58,7 +58,7 @@ ______________________________________________________________________
 
 ## How it works
 
-Protean enforces the always-valid guarantee by intercepting every field assignment.
+Protean enforces the always-valid guarantee by intercepting every field assignment. Two kinds of write [run no invariant](https://docs.proteanhq.com/dev/concepts/foundations/invariants/#writes-that-run-no-invariant).
 
 When you write `order.status = "confirmed"`, Protean's `__setattr__` implementation does more than set a field:
 
@@ -71,6 +71,8 @@ When you write `order.status = "confirmed"`, Protean's `__setattr__` implementat
 If step 1 or 2 fails, the assignment never takes effect. If step 4 fails, the field goes back to its previous value. In each case Protean raises `ValidationError` and the aggregate stays in its previous valid state.
 
 This enforcement is **recursive**. When invariants run on the aggregate root, Protean also walks all the child entities that it holds and runs their invariants too. A child entity deep within the cluster cannot silently violate its own rules.
+
+An assignment on a child entity starts the same cycle on the aggregate root. A rule that spans several entities therefore holds after a change at any depth. Adding a child to a list, removing one and assigning a new list run the invariants of the root too.
 
 ```
 order.status = "confirmed"

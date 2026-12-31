@@ -3594,6 +3594,10 @@ from replay behavior.</p>
 <div class="highlight"><pre><span></span><code>Live path:    business_method() → raise_() → @apply handler → state mutated
 Replay path:  from_events()    → _apply()  → @apply handler → state mutated
 </code></pre></div>
+<p>Protean enforces the rule. A field change outside an <code>@apply</code> handler raises
+<code>IncorrectUsageError</code>, on the aggregate and on each of its entities. An in-place
+change to a list, dict or set field counts as a field change, and so does a call
+such as <code>self.items.append(item)</code> on a list of child entities.</p>
 <h2 id="raise_-for-event-sourced-aggregates"><code>raise_()</code> for Event-Sourced Aggregates</h2>
 <p>When <code>raise_()</code> is called on an event-sourced aggregate, it performs these
 steps in order:</p>
@@ -3616,7 +3620,10 @@ Events the handler raised itself are removed too. When an invariant check or a
 first-event check fails, the field changes the handler made are undone too.
 When the handler raises its own error while it runs on the aggregate itself, its
 field changes stay in place. The identifier goes back to its earlier value when the
-first event's handler raises.</p>
+first event's handler raises. When the handler breaks a <code>post</code> invariant on the
+aggregate itself and then raises its own error, the error of the invariant replaces
+that error, and the field changes are undone. An error from the handler's run on a
+blank aggregate reaches the caller unchanged.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Inside raise_():</span>
 <span class="n">mark</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_event_mark</span><span class="p">()</span>

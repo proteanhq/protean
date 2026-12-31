@@ -338,7 +338,7 @@ ValidationError: {'balance': ['Balance cannot be negative for USD']}
 - When the rule needs one field, such as "is this a valid phone number?", attach a validator to the field, as in `validators=[EmailValidator()]`.
 - When the rule needs two or more fields, such as "balance cannot be negative for USD", write an `@invariant.post` method.
 
-The [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md) guide covers when invariants run. [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) assigns each kind of check to a layer.
+[When Protean checks an invariant](https://docs.proteanhq.com/dev/concepts/foundations/invariants/#when-protean-checks-an-invariant) lists the moments an invariant runs. [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) assigns each kind of check to a layer.
 
 ## Compute a default from other fields
 

@@ -2,23 +2,19 @@
 
 DDD CQRS ES
 
-Some business operations naturally span two or more aggregates. For example, placing an order requires confirming the order *and* reserving inventory. The two aggregates must be validated together. If you put this logic in the `Order` aggregate, it needs to know about `Inventory`; if you put it in the command handler, the application layer holds business rules. Domain services solve this: they encapsulate **cross-aggregate business logic** in the domain layer, where it belongs.
+Here is how to define a domain service, give it invariants and call it from a handler. To learn when an operation needs a domain service, see [Domain Services](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/index.md).
 
-For background on when and why to use domain services, see [Domain Services concept](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/index.md).
+## Define the service
 
-Persist one aggregate, let events handle the rest
+Subclass `DomainService`, and list the aggregates it works on in `part_of`. The list is required and holds two or more aggregates. Put the logic for a single aggregate on the aggregate itself.
 
-A domain service reads several aggregates to check its invariants, but it changes only **one**, the primary aggregate. The command handler invoking the service persists that aggregate. The primary aggregate raises an event, and an event handler issues a command that changes the other aggregate later. This preserves the [one aggregate per transaction](https://docs.proteanhq.com/dev/patterns/one-aggregate-per-transaction/index.md) rule.
+Change only one aggregate, the primary one, and read the others. [Domain Services change one aggregate](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/#domain-services-change-one-aggregate) explains how the other aggregates follow.
 
-## Defining a Domain Service
+Write the service in one of three forms. [Choosing a form](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/#choosing-a-form) compares them.
 
-A Domain Service is a class that subclasses `DomainService`. It is associated with at least two aggregates with the `part_of` option. The `part_of` option is **required** and must be a list of **two or more** aggregates, because logic for a single aggregate goes on the aggregate itself.
+### Write class methods for a service with no invariants
 
-The service methods in a Domain Service can be structured in three flavors:
-
-### 1. Class with class methods
-
-If the Domain Service has no invariants, each of its methods can be a class method. Each class method receives all the input the business function needs. The method checks the stock itself and returns the order.
+Each class method takes everything the operation needs. This one checks the stock itself and returns the order:
 
 ```
 # fragment
@@ -36,20 +32,18 @@ class OrderPlacementService(DomainService, part_of=[Order, Inventory]):
         return order
 ```
 
-Invoking it is straightforward:
+Call the method on the class, and pass an aggregate as the first argument:
 
 ```
 # fragment
 OrderPlacementService.place_order(order, inventories)
 ```
 
-Note
+Protean does not run the service's invariants around a class method. Use one of the next two forms for a service with invariants.
 
-Protean does not run a Domain Service's invariants around its class methods, so a class-method service should not declare any. If you need pre/post invariants, use the instance-method or callable-class flavor. Protean still wraps a public class method and treats its first argument as the service instance. It runs that argument's own invariants around the call, so pass an aggregate first: a list there raises `AttributeError`. Call the method on the class. A call on an instance raises `TypeError`, because the instance is passed as one argument too many.
+### Write instance methods for several operations
 
-### 2. Class with instance methods
-
-In this flavor, the Domain Service is instantiated with the aggregates and each method performs a distinct business function.
+Pass the aggregates to the constructor, and write one method for each operation:
 
 ```
 # fragment
@@ -73,7 +67,7 @@ class OrderPlacementService(DomainService, part_of=[Order, Inventory]):
                 raise ValidationError({"_service": ["Product is out of stock"]})
 ```
 
-You then instantiate the Domain Service with the relevant aggregates and invoke the methods on the instance.
+Create the service, and call the method on the instance:
 
 ```
 # fragment
@@ -81,9 +75,9 @@ service = OrderPlacementService(order, inventories)
 service.place_order()
 ```
 
-### 3. Callable class
+### Write a callable class for one operation
 
-If you have a single business function, you can model it as a callable class:
+Put the operation in `__call__`:
 
 ```
 # fragment
@@ -113,46 +107,23 @@ service = place_order(order, inventories)
 service()
 ```
 
-### Deciding between flavors
+## Add invariants
 
-| Criterion                     | Class methods | Instance methods | Callable class         |
-| ----------------------------- | ------------- | ---------------- | ---------------------- |
-| Invariants needed             | No            | Yes              | Yes                    |
-| Multiple operations           | Yes           | Yes              | No (single `__call__`) |
-| Simplest for single operation | —             | —                | Yes                    |
+Mark a method with `@invariant.pre` to check the aggregates before the operation runs. Mark it with `@invariant.post` to check them after the operation. When a `pre` invariant fails, the call raises `ValidationError` and the operation never runs.
 
-The decision between instance methods and a callable class boils down to:
+Write a rule here only when it needs more than one aggregate. A rule on a single aggregate belongs in [that aggregate](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md).
 
-1. **How many business functions does the Domain Service have?** If only one, a callable class is the simpler shape.
-1. **Do you have `pre` invariants that only apply to specific methods?** Then construct each method as a separate callable class. If invariants apply to all methods, a class with instance methods is preferable.
+Protean checks the invariants around each public method and `__call__`. Follow these rules for the methods of the service:
 
-As your domain model matures, review regularly and decide on the best way to model the Domain Service.
+- Start the name of a helper method with `_`, so that a call to it runs no checks.
+- Put no decorator built with `functools.wraps` on a public method. Protean runs no checks around such a method. Decorate a `_` helper, and call it from the public method.
+- Write the operation as a plain `def` with no `yield`. On an `async def` or generator method, the `post` invariants run before the body.
 
-Note
+The DomainService reference lists the methods that Protean wraps.
 
-Invariants only wrap public methods and `__call__`. They skip dunder methods (other than `__call__`) and private methods (prefixed with `_`). A public method that calls another public method on the same instance runs the invariants again around the inner call. An invariant that calls a public method fails: that method's wrapper runs the invariant again, which calls the method again, until Python's recursion limit stops the call. Put helpers in private methods (prefixed with `_`) so they are not wrapped.
+## Call the service from a handler
 
-## Domain Service vs Application Service vs Command Handler
-
-These three constructs coordinate behavior, but at different levels:
-
-| Aspect                      | Domain Service                 | Application Service         | Command Handler           |
-| --------------------------- | ------------------------------ | --------------------------- | ------------------------- |
-| **Contains business logic** | Yes, cross-aggregate rules     | No, orchestration only      | No, orchestration only    |
-| **Operates on**             | 2+ aggregates                  | 1 aggregate                 | 1 aggregate               |
-| **Has invariants**          | Yes (`@invariant.pre`/`.post`) | No                          | No                        |
-| **Invoked by**              | Command handlers, app services | External callers (API, CLI) | `domain.process(command)` |
-| **Returns values**          | Optional                       | Yes (synchronous)           | No (fire-and-forget)      |
-
-For detailed guidance, see the [Application Service vs Command Handler](https://docs.proteanhq.com/dev/patterns/application-service-vs-command-handler/index.md) pattern.
-
-## Typical Workflow
-
-The example `OrderPlacementService` checks inventory stock and confirms an order. The typical workflow of a Domain Service is below:
-
-The handler loads the necessary aggregates through repositories, invokes the domain service to perform the cross-aggregate operation, and then persists only the primary aggregate. `OrderConfirmed` carries the ordered items. An event handler in the order's cluster reacts to `OrderConfirmed` and issues a command to each inventory. The inventory's command handler reserves the stock in its own transaction. [Chapter 13 of the tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/13-domain-services/index.md) builds the whole flow, including the event handler and the inventory command.
-
-### Handler Integration Example
+Load the aggregates from their repositories, call the service, and save only the primary aggregate:
 
 ```
 # fragment
@@ -182,17 +153,13 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         order_repo.add(order)
 ```
 
-## Invariants
+An event handler reacts to `OrderConfirmed` and issues a command to each inventory, which reserves the stock in its own transaction. [Chapter 13 of the tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/13-domain-services/index.md) builds that part of the flow.
 
-Just like Aggregates and Entities, Domain Services can also have invariants. These invariants validate the state of the aggregates passed to the service method. Unlike in Aggregates, invariants in Domain Services typically check rules that **span across multiple aggregates**.
+Check the stock again in the inventory's command handler before it reserves. The service reads the inventory as it was loaded, so two orders placed at the same time can both pass its check.
 
-`pre` invariants check the state of the aggregates before the service changes the primary aggregate, while `post` invariants check the state after the change. When a pre-invariant fails, a `ValidationError` is raised and the change never happens.
+## Put the parts together
 
-Note
-
-Review the business logic in the Domain Service from time to time. An invariant that does not use multiple aggregates likely belongs within an aggregate.
-
-## A Full-Blown Example
+This service has two `pre` and two `post` invariants. It confirms the order, and the `OrderConfirmed` event lists each ordered product and quantity:
 
 ```
 from datetime import UTC, datetime
@@ -339,13 +306,7 @@ class place_order(DomainService, part_of=[Order, Inventory]):
             )
 ```
 
-When an order is placed, `Order` status has to be `CONFIRMED` *and* the stock record of each product in `Inventory` has to be reduced.
-
-The service checks the stock and the payment method before anything changes, and then confirms the order. It does not touch `Inventory`. `OrderConfirmed` lists each ordered product and quantity, and the inventory reduces its stock when it handles the command issued for that event. The post invariants check that the order is confirmed and that the event lists every ordered item, since an item missing from the event would never be reserved.
-
-A Domain Service fits here because the stock rule needs both aggregates. The `Order` aggregate cannot see `Inventory`, and a command handler should not hold business rules.
-
-The stock check reads the inventory as it was loaded. Two orders placed at the same time can both pass it. The inventory's command handler should check the stock again before it reserves.
+The last invariant checks that the event lists every ordered item, because an item missing from the event would never be reserved.
 
 ______________________________________________________________________
 

@@ -93,7 +93,7 @@ An abstract entity needs no `part_of` and gets no table of its own. Creating an 
 
 ## Raise an event from an entity
 
-An entity can call `raise_()`, and Protean registers the event on the aggregate root, as [Raising Events from Entities](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#raising-events-from-entities) shows.
+An entity can call `raise_()`, and Protean registers the event on the aggregate root, as [Raise an event from an entity](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#raising-events-from-entities) shows.
 
 ## Enforce an invariant
 
@@ -113,7 +113,7 @@ class OrderItem(Entity, part_of=Order):
             raise ValidationError({"quantity": ["Quantity must be positive"]})
 ```
 
-Protean first checks an entity's `post` invariants when the entity joins its aggregate. While the aggregate holds the entity, it checks the entity's `pre` and `post` invariants on every later change in the aggregate. An entity you build on its own runs its field checks and status transitions only. Entity invariants work alongside aggregate-level invariants. Both must pass for the aggregate cluster to be in a valid state. See [Entities Built on Their Own](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#entities-built-on-their-own) for details.
+Protean first checks an entity's `post` invariants when the entity joins its aggregate. While the aggregate holds the entity, it checks the entity's `pre` and `post` invariants on every later change in the aggregate. An entity you build on its own runs its field checks and status transitions only. Entity invariants work alongside aggregate-level invariants. Both must pass for the aggregate cluster to be in a valid state. See [Build an entity before its aggregate](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#entities-built-on-their-own) for details.
 
 ## Compute a default from other fields
 

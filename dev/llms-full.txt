@@ -530,7 +530,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md): Set the tenant per request, filter queries by it, and read it in async handlers.
 - [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
 - [Explore Your Domain in the Observatory](https://docs.proteanhq.com/dev/guides/observability/exploring-your-domain/index.md): Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.
-- [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md): Complex domain logic that spans multiple aggregates.
+- [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md): Define an operation that checks rules across several aggregates and changes one of them.
 - [Error Handling](https://docs.proteanhq.com/dev/guides/domain-behavior/error-handling/index.md): Raise, propagate, and handle domain exceptions.
 
 ### Change State
@@ -18144,7 +18144,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Enforce allowed state transitions on a field                         | [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md)                 |
 | Raise domain events from an aggregate                                | [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md)                         |
 | Trace the full causal chain of commands and events                   | [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) |
-| Inject tenant, user, or request context into every event and command | [Message Enrichment](https://docs.proteanhq.com/dev/patterns/message-enrichment/index.md)                               |
+| Inject tenant, user, or request context into every event and command | [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md)                 |
 | Implement multi-tenancy in an event-driven system                    | [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md)                  |
 | Isolate data by tenant with row-level filtering                      | [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md)                  |
 | Coordinate logic across multiple aggregates                          | [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md)                       |
@@ -28946,7 +28946,7 @@ Aggregates hold the state and behaviour of your domain, and mutating that state 
 
 ### Raising Events
 
-Domain events record state changes worth telling the rest of the system about. An aggregate raises a delta event when it mutates, and any entity in the cluster can raise one too. Protean dispatches these events for you, or you can publish them by hand.
+Domain events record state changes worth telling the rest of the system about. An aggregate raises an event when it changes, and any entity in the cluster can raise one too. Protean stores the events when you save the aggregate.
 
 [Learn more about raising events →](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md)
 
@@ -28964,7 +28964,7 @@ A multi-tenant application stores a `tenant_id` on every row. Set the tenant onc
 
 ### Domain Services
 
-Some business logic does not belong to any single aggregate. A domain service holds that logic: stateless operations across several aggregates, workflows that span them, and rules that involve more than one object.
+Some business rules read more than one aggregate. A domain service holds the operation: it checks the rules across the aggregates and changes one of them.
 
 [Learn more about domain services →](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md)
 
@@ -28982,13 +28982,15 @@ For design guidance and trade-offs, see the [Patterns](https://docs.proteanhq.co
 
 DDD CQRS ES
 
-In DDD, aggregates are not passive data containers. Aggregates enforce business rules. If external code could freely set fields on an aggregate (the "anemic domain model" anti-pattern), that code would bypass invariants and could leave the aggregate in an invalid state without any error. Instead, state changes happen through **methods on the aggregate** that encapsulate the business logic, enforce invariants, and raise events.
+Here is how to change an aggregate's state in a method, change several fields together, and change an event-sourced aggregate. To learn why state changes go through methods, see [Aggregates](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/#aggregates-change-state-through-their-own-methods).
 
-## Typical Workflow
+## Change state in a method
 
-A typical workflow of a state change is depicted below:
+1. Add a method to the aggregate, and name it after the business operation.
+1. Update the attributes in the method.
+1. [Raise an event](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md) that records the change.
 
-An Application Service (or another element from the Application Layer, like [Command Handler](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/index.md) or [Event Handler](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md)) loads the aggregate from the repository. It then invokes a method on the aggregate that mutates state. Below is the aggregate method that mutates state:
+Here `withdraw()` lowers the balance and raises `AccountWithdrawn`. The invariant refuses a balance below the overdraft limit:
 
 ```
 from protean import Aggregate, Domain, Event, invariant
@@ -29021,32 +29023,9 @@ class Account(Aggregate):
         self.raise_(AccountWithdrawn(account_number=self.account_number, amount=amount))
 ```
 
-Also visible is the invariant (business rule) that the balance should never be below the overdraft limit.
+Call the method from a [command handler](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/index.md), an [application service](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md) or an [event handler](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md). The handler loads the aggregate from its repository, calls the method and saves the aggregate.
 
-## Mutating State
-
-You change state within an aggregate by updating its attributes.
-
-```
-class Account(Aggregate):
-    account_number: str = field(max_length=50, unique=True)
-    balance: float | None = None
-    overdraft_limit: float = 0.0
-
-    @invariant.post
-    def balance_must_be_greater_than_or_equal_to_overdraft_limit(self):
-        if self.balance < -self.overdraft_limit:
-            raise ValidationError(
-                {"_entity": ["Balance cannot be below overdraft limit"]}
-            )
-
-    def withdraw(self, amount: float):
-        self.balance -= amount  # Update account state (mutation)
-
-        self.raise_(AccountWithdrawn(account_number=self.account_number, amount=amount))
-```
-
-If the state change satisfies all invariants defined on the model, the aggregate immediately reflects the changes.
+A change that satisfies every invariant shows on the aggregate at once:
 
 ```
 In [1]: account = Account(account_number="1234", balance=1000.0, overdraft_limit=50.0)
@@ -29062,7 +29041,7 @@ Out[3]:
  '_version': -1}
 ```
 
-If the change does not satisfy an invariant, Protean raises a `ValidationError` that carries the invariant's message under the key the invariant raises it with. The invariant on `Account` raises its message under `_entity`.
+A change that breaks an invariant raises `ValidationError`, and the balance stays as it was. The error carries the invariant's message under the key that the invariant raises it with, here `_entity`:
 
 ```
 In [1]: account = Account(account_number="1234", balance=1000.0, overdraft_limit=50.0)
@@ -29074,29 +29053,15 @@ ValidationError                           Traceback (most recent call last)
 ValidationError: {'_entity': ['Balance cannot be below overdraft limit']}
 ```
 
-## How It Works
+[How it works](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works) lists the checks that each assignment runs. An [identifier](https://docs.proteanhq.com/dev/reference/fields/arguments/#identifier) cannot change once it is set.
 
-Every field assignment on an aggregate or entity (`self.x = value`) runs the full cycle of checks that [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works) describes. To change several fields whose intermediate states would be invalid, use [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes).
+## Change several fields together
 
-### Identifier Immutability
+When the state between two assignments would break an invariant, make both assignments in one [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) block.
 
-Identifier fields (marked with `identifier=True`) cannot be changed once set. Attempting to reassign an identifier raises `InvalidOperationError`:
+## Change an event-sourced aggregate
 
-```
-In [1]: account.id = "new-id"
-...
-InvalidOperationError: Identifiers cannot be changed once set
-```
-
-On an event-sourced aggregate, the reassignment raises `IncorrectUsageError` outside an `@apply` method, before the identifier check runs.
-
-### Child Entity Mutations
-
-When a child entity in an aggregate changes an attribute, the **root aggregate's** invariants fire, not just the entity's own. As a result, Protean always enforces cross-entity business rules, including for mutations to nested entities in the aggregate cluster.
-
-## Event-Sourced Aggregates
-
-For **event-sourced aggregates**, state is never mutated directly in business methods. Instead, business methods raise events via `raise_()`, and the framework automatically invokes the corresponding `@apply` handler to perform the state change:
+Raise an event in the business method, and change the fields in the event's `@apply` method. `raise_()` calls the `@apply` method:
 
 ```
 class OrderPlaced(Event, part_of="Order"):
@@ -29131,19 +29096,13 @@ class Order(Aggregate, event_sourced=True):
         self.status = "CONFIRMED"
 ```
 
-With `@apply` handlers, the aggregate runs the **same code path** for a live command and for reconstruction from stored events.
-
-A field change outside an `@apply` handler raises `IncorrectUsageError`, on the aggregate and on each of its entities. The repository stores only the events, so a load would lose a change that no event records.
-
-The `raise_()` method wraps the `@apply` call inside `atomic_change()`. As a result, Protean checks invariants before and after the state change and preserves the "always valid" guarantee.
-
-See [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#es-raise-apply) for full details on the `raise_()` + `@apply` integration.
+A field change outside an `@apply` method raises `IncorrectUsageError`, on the aggregate and on each of its entities. [Change state with `@apply`](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#es-raise-apply) gives the rules for the first event and for a failed check.
 
 ______________________________________________________________________
 
 See also
 
-**Concept overview:** [Aggregates](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/index.md): Aggregate consistency, invariants, and state management.
+**Concept overview:** [Aggregates](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/index.md): Aggregate consistency, invariants, and state changes.
 
 **Related guides:**
 
@@ -29161,23 +29120,19 @@ See also
 
 DDD CQRS ES
 
-Some business operations naturally span two or more aggregates. For example, placing an order requires confirming the order *and* reserving inventory. The two aggregates must be validated together. If you put this logic in the `Order` aggregate, it needs to know about `Inventory`; if you put it in the command handler, the application layer holds business rules. Domain services solve this: they encapsulate **cross-aggregate business logic** in the domain layer, where it belongs.
+Here is how to define a domain service, give it invariants and call it from a handler. To learn when an operation needs a domain service, see [Domain Services](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/index.md).
 
-For background on when and why to use domain services, see [Domain Services concept](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/index.md).
+## Define the service
 
-Persist one aggregate, let events handle the rest
+Subclass `DomainService`, and list the aggregates it works on in `part_of`. The list is required and holds two or more aggregates. Put the logic for a single aggregate on the aggregate itself.
 
-A domain service reads several aggregates to check its invariants, but it changes only **one**, the primary aggregate. The command handler invoking the service persists that aggregate. The primary aggregate raises an event, and an event handler issues a command that changes the other aggregate later. This preserves the [one aggregate per transaction](https://docs.proteanhq.com/dev/patterns/one-aggregate-per-transaction/index.md) rule.
+Change only one aggregate, the primary one, and read the others. [Domain Services change one aggregate](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/#domain-services-change-one-aggregate) explains how the other aggregates follow.
 
-## Defining a Domain Service
+Write the service in one of three forms. [Choosing a form](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/#choosing-a-form) compares them.
 
-A Domain Service is a class that subclasses `DomainService`. It is associated with at least two aggregates with the `part_of` option. The `part_of` option is **required** and must be a list of **two or more** aggregates, because logic for a single aggregate goes on the aggregate itself.
+### Write class methods for a service with no invariants
 
-The service methods in a Domain Service can be structured in three flavors:
-
-### 1. Class with class methods
-
-If the Domain Service has no invariants, each of its methods can be a class method. Each class method receives all the input the business function needs. The method checks the stock itself and returns the order.
+Each class method takes everything the operation needs. This one checks the stock itself and returns the order:
 
 ```
 # fragment
@@ -29195,20 +29150,18 @@ class OrderPlacementService(DomainService, part_of=[Order, Inventory]):
         return order
 ```
 
-Invoking it is straightforward:
+Call the method on the class, and pass an aggregate as the first argument:
 
 ```
 # fragment
 OrderPlacementService.place_order(order, inventories)
 ```
 
-Note
+Protean does not run the service's invariants around a class method. Use one of the next two forms for a service with invariants.
 
-Protean does not run a Domain Service's invariants around its class methods, so a class-method service should not declare any. If you need pre/post invariants, use the instance-method or callable-class flavor. Protean still wraps a public class method and treats its first argument as the service instance. It runs that argument's own invariants around the call, so pass an aggregate first: a list there raises `AttributeError`. Call the method on the class. A call on an instance raises `TypeError`, because the instance is passed as one argument too many.
+### Write instance methods for several operations
 
-### 2. Class with instance methods
-
-In this flavor, the Domain Service is instantiated with the aggregates and each method performs a distinct business function.
+Pass the aggregates to the constructor, and write one method for each operation:
 
 ```
 # fragment
@@ -29232,7 +29185,7 @@ class OrderPlacementService(DomainService, part_of=[Order, Inventory]):
                 raise ValidationError({"_service": ["Product is out of stock"]})
 ```
 
-You then instantiate the Domain Service with the relevant aggregates and invoke the methods on the instance.
+Create the service, and call the method on the instance:
 
 ```
 # fragment
@@ -29240,9 +29193,9 @@ service = OrderPlacementService(order, inventories)
 service.place_order()
 ```
 
-### 3. Callable class
+### Write a callable class for one operation
 
-If you have a single business function, you can model it as a callable class:
+Put the operation in `__call__`:
 
 ```
 # fragment
@@ -29272,46 +29225,23 @@ service = place_order(order, inventories)
 service()
 ```
 
-### Deciding between flavors
+## Add invariants
 
-| Criterion                     | Class methods | Instance methods | Callable class         |
-| ----------------------------- | ------------- | ---------------- | ---------------------- |
-| Invariants needed             | No            | Yes              | Yes                    |
-| Multiple operations           | Yes           | Yes              | No (single `__call__`) |
-| Simplest for single operation | —             | —                | Yes                    |
+Mark a method with `@invariant.pre` to check the aggregates before the operation runs. Mark it with `@invariant.post` to check them after the operation. When a `pre` invariant fails, the call raises `ValidationError` and the operation never runs.
 
-The decision between instance methods and a callable class boils down to:
+Write a rule here only when it needs more than one aggregate. A rule on a single aggregate belongs in [that aggregate](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md).
 
-1. **How many business functions does the Domain Service have?** If only one, a callable class is the simpler shape.
-1. **Do you have `pre` invariants that only apply to specific methods?** Then construct each method as a separate callable class. If invariants apply to all methods, a class with instance methods is preferable.
+Protean checks the invariants around each public method and `__call__`. Follow these rules for the methods of the service:
 
-As your domain model matures, review regularly and decide on the best way to model the Domain Service.
+- Start the name of a helper method with `_`, so that a call to it runs no checks.
+- Put no decorator built with `functools.wraps` on a public method. Protean runs no checks around such a method. Decorate a `_` helper, and call it from the public method.
+- Write the operation as a plain `def` with no `yield`. On an `async def` or generator method, the `post` invariants run before the body.
 
-Note
+The DomainService reference lists the methods that Protean wraps.
 
-Invariants only wrap public methods and `__call__`. They skip dunder methods (other than `__call__`) and private methods (prefixed with `_`). A public method that calls another public method on the same instance runs the invariants again around the inner call. An invariant that calls a public method fails: that method's wrapper runs the invariant again, which calls the method again, until Python's recursion limit stops the call. Put helpers in private methods (prefixed with `_`) so they are not wrapped.
+## Call the service from a handler
 
-## Domain Service vs Application Service vs Command Handler
-
-These three constructs coordinate behavior, but at different levels:
-
-| Aspect                      | Domain Service                 | Application Service         | Command Handler           |
-| --------------------------- | ------------------------------ | --------------------------- | ------------------------- |
-| **Contains business logic** | Yes, cross-aggregate rules     | No, orchestration only      | No, orchestration only    |
-| **Operates on**             | 2+ aggregates                  | 1 aggregate                 | 1 aggregate               |
-| **Has invariants**          | Yes (`@invariant.pre`/`.post`) | No                          | No                        |
-| **Invoked by**              | Command handlers, app services | External callers (API, CLI) | `domain.process(command)` |
-| **Returns values**          | Optional                       | Yes (synchronous)           | No (fire-and-forget)      |
-
-For detailed guidance, see the [Application Service vs Command Handler](https://docs.proteanhq.com/dev/patterns/application-service-vs-command-handler/index.md) pattern.
-
-## Typical Workflow
-
-The example `OrderPlacementService` checks inventory stock and confirms an order. The typical workflow of a Domain Service is below:
-
-The handler loads the necessary aggregates through repositories, invokes the domain service to perform the cross-aggregate operation, and then persists only the primary aggregate. `OrderConfirmed` carries the ordered items. An event handler in the order's cluster reacts to `OrderConfirmed` and issues a command to each inventory. The inventory's command handler reserves the stock in its own transaction. [Chapter 13 of the tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/13-domain-services/index.md) builds the whole flow, including the event handler and the inventory command.
-
-### Handler Integration Example
+Load the aggregates from their repositories, call the service, and save only the primary aggregate:
 
 ```
 # fragment
@@ -29341,17 +29271,13 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         order_repo.add(order)
 ```
 
-## Invariants
+An event handler reacts to `OrderConfirmed` and issues a command to each inventory, which reserves the stock in its own transaction. [Chapter 13 of the tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/13-domain-services/index.md) builds that part of the flow.
 
-Just like Aggregates and Entities, Domain Services can also have invariants. These invariants validate the state of the aggregates passed to the service method. Unlike in Aggregates, invariants in Domain Services typically check rules that **span across multiple aggregates**.
+Check the stock again in the inventory's command handler before it reserves. The service reads the inventory as it was loaded, so two orders placed at the same time can both pass its check.
 
-`pre` invariants check the state of the aggregates before the service changes the primary aggregate, while `post` invariants check the state after the change. When a pre-invariant fails, a `ValidationError` is raised and the change never happens.
+## Put the parts together
 
-Note
-
-Review the business logic in the Domain Service from time to time. An invariant that does not use multiple aggregates likely belongs within an aggregate.
-
-## A Full-Blown Example
+This service has two `pre` and two `post` invariants. It confirms the order, and the `OrderConfirmed` event lists each ordered product and quantity:
 
 ```
 from datetime import UTC, datetime
@@ -29498,13 +29424,7 @@ class place_order(DomainService, part_of=[Order, Inventory]):
             )
 ```
 
-When an order is placed, `Order` status has to be `CONFIRMED` *and* the stock record of each product in `Inventory` has to be reduced.
-
-The service checks the stock and the payment method before anything changes, and then confirms the order. It does not touch `Inventory`. `OrderConfirmed` lists each ordered product and quantity, and the inventory reduces its stock when it handles the command issued for that event. The post invariants check that the order is confirmed and that the event lists every ordered item, since an item missing from the event would never be reserved.
-
-A Domain Service fits here because the stock rule needs both aggregates. The `Order` aggregate cannot see `Inventory`, and a command handler should not hold business rules.
-
-The stock check reads the inventory as it was loaded. Two orders placed at the same time can both pass it. The inventory's command handler should check the stock again before it reserves.
+The last invariant checks that the event lists every ordered item, because an item missing from the event would never be reserved.
 
 ______________________________________________________________________
 
@@ -29749,19 +29669,11 @@ See also
 
 DDD CQRS ES
 
-[Field-level validations](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/index.md) catch type errors, missing values, and range violations, but they cannot express rules that span multiple fields or depend on the aggregate's overall state. For example, no single field constraint can enforce business rules such as "an order's total must equal the sum of its items" or "a shipment can only be dispatched if the order is confirmed".
+Here is how to check a business rule with an invariant on an aggregate, entity or value object. To learn what an invariant is and when Protean runs it, see [Invariants](https://docs.proteanhq.com/dev/concepts/foundations/invariants/index.md).
 
-Invariants fill this gap. They are business rules or constraints that must **always** be true within a domain concept. Protean treats invariants as explicit and visible in the model, with the `@invariant` decorator. You can define invariants on Aggregates, Entities, Value Objects, and [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md).
+## Declare an invariant
 
-Commands, events, queries and projections take no invariants
-
-A command, event, query or projection with an `@invariant` method raises `IncorrectUsageError` when Python creates the class. The check covers methods inherited from a base class too. Put a rule on a command's or event's data in field constraints and `validators=[...]`.
-
-For background on why invariants are fundamental to DDD and how they keep your domain always valid, see [Invariants concept](https://docs.proteanhq.com/dev/concepts/foundations/invariants/index.md).
-
-## `@invariant` decorator
-
-Invariants are defined using the `@invariant` decorator with either a `.pre` or `.post` qualifier. You must always use `@invariant.pre` or `@invariant.post`, plain `@invariant` without a qualifier is not valid.
+Decorate a method with `@invariant.post` to check the state after the aggregate is built and after each change, except [two kinds of write](https://docs.proteanhq.com/dev/concepts/foundations/invariants/#writes-that-run-no-invariant). Raise `ValidationError` when the rule does not hold:
 
 ```
 from datetime import date, timedelta
@@ -29838,23 +29750,38 @@ class OrderItem(Entity, part_of=Order):
             )
 ```
 
-In the above example, the `Order` aggregate has three invariants (business conditions). The total amount of the order must always equal the sum of individual item subtotals. The order date must be within the last 30 days if the status is `PENDING`. The order must have a customer and at least one item. The `OrderItem` entity has an invariant of its own.
+Use the field name as the key of the error. When the rule covers several fields, use `_entity` as the key.
 
-All methods marked `@invariant` are associated with the domain element when the element is registered with the domain.
+An `Order` whose total does not match its items is refused:
 
-Invariant methods **must** raise `ValidationError` (from `protean.exceptions`) when the rule is violated. This is the exception type the framework catches and aggregates. If an invariant raises a different exception type, it will propagate directly to the caller instead of being collected with other invariant violations.
+```
+In [1]: from datetime import date
 
-## `pre` and `post` Invariants
+In [2]: Order(
+   ...:    customer_id="1",
+   ...:    order_date=date.today(),
+   ...:    total_amount=100.0,
+   ...:    status="PENDING",
+   ...:    items=[
+   ...:        OrderItem(product_id="1", quantity=2, price=10.0, subtotal=20.0),
+   ...:        OrderItem(product_id="2", quantity=3, price=20.0, subtotal=60.0),
+   ...:    ],
+   ...:)
+...
+ValidationError: {'_entity': ['Total should be sum of item prices']}
+```
 
-The `@invariant` decorator has two flavors, **`pre`** and **`post`**.
+To change a link to another aggregate, assign the `Reference` field. An assignment to its identifier field, such as `invoice.customer_id`, runs no invariant.
 
-**`post` invariants** are triggered after elements are constructed or updated. They ensure that the aggregate is in a valid state after the change. An entity runs its `pre` and `post` invariants once an aggregate holds it. See [Entities Built on Their Own](#entities-built-on-their-own).
+Always write `.post` or `.pre`. Plain `@invariant` is not valid.
 
-**`pre` invariants** are triggered before elements are updated. They are used to check whether a proposed change is allowed given the current state.
+Raise only `ValidationError`. Protean collects the messages of every failed invariant into one `ValidationError`. Any other exception goes to the caller at once, and the remaining invariants do not run.
 
-### Pre-invariant example
+Put a rule on a single field in a [field constraint](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/index.md). Put a rule on the data of a command or an event there too, because [those elements take no invariants](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#errors-at-class-creation).
 
-Pre-invariants are useful when you want to guard against invalid transitions. For example, checking that an account has sufficient balance before a withdrawal:
+## Guard a change with a `pre` invariant
+
+Decorate a method with `@invariant.pre` to check the current state before a change. Here, a frozen account refuses every change:
 
 ```
 from protean import Aggregate, Domain, invariant
@@ -29883,63 +29810,11 @@ class Account(Aggregate):
         self.balance -= amount
 ```
 
-When `withdraw()` is called, the flow is:
+On a frozen account, `withdraw()` raises `ValidationError` before the balance changes. On an active account, a withdrawal above the balance fails the `post` invariant, and the balance goes back to its previous value.
 
-1. **Pre-invariants** fire, `account_must_be_active_to_transact` checks the current state. If the account is frozen, `ValidationError` is raised and the assignment `self.balance -= amount` never happens.
-1. The attribute assignment `self.balance -= amount` executes.
-1. **Post-invariants** fire, `balance_must_not_be_negative` checks the resulting state. If the balance went negative, `ValidationError` is raised and the assignment is rolled back: `balance` keeps its previous value and the account's changed flag goes back to what it was before the assignment.
+## Build an entity before its aggregate
 
-If a method changes two fields and the second change breaks a post-invariant, the first change stays.
-
-A `pre` invariant can itself change the aggregate. When the assignment or the list call that ran it then fails, Protean undoes those changes too. It also undoes what a `post` invariant changed during a failed list call or a failed assignment to a child list field or a single child field. These changes include a field the invariant deleted with `del`. Protean also discards the events raised on the aggregate during the failed write. The events stay when a `post` invariant saved the aggregate in that write and the save was not rolled back before the write failed. Two kinds of change stay:
-
-- A change that the invariant made to another aggregate.
-- A change that the invariant made when an `atomic_change` block started. Protean runs the `pre` invariants before the block takes its copy of the aggregate.
-
-Rollback applies to every kind of field, on the aggregate and on its child entities: plain fields, value object fields with their embedded attributes, a child entity's parent object with its `<parent>_id` attribute, and child entity fields. A failed list call on a `list[Child]` field, such as `order.items.append(item)`, is undone the same way. A failed `remove` also restores the child's own children. The assignment is also undone when an invariant fails with an error other than `ValidationError`, such as a `TypeError` from comparing `None`.
-
-A change made to a list, dict or set field in place, such as `self.tags.append("x")`, `self.tags += ["x"]` or `self.labels.add("x")`, counts as an assignment of the changed value. When a check fails, the call raises `ValidationError` and the field keeps its value from before the call. Inside an `atomic_change` block, in-place changes are undone as well, because the block keeps a copy of every field from block entry.
-
-An `atomic_change` block is rolled back as a whole: when the check at its end fails, the aggregate and its child entities go back to their state from block entry, including association changes (see below). Events raised inside the block are discarded too. An exception raised by the code inside the block does not roll it back. On an event-sourced aggregate, `raise_()` runs the `@apply` handler inside `atomic_change`. So when a check fails after the handler runs, `raise_()` undoes the handler's field changes and also discards the event.
-
-Note
-
-`pre` invariants are not applicable when aggregates and entities are being initialized. Their validations only kick in when an element is being changed or updated from an existing state.
-
-Note
-
-`pre` invariant checks are not applicable to `ValueObject` elements because they are immutable. They cannot be changed once initialized.
-
-## When Invariants Run
-
-Invariant validations are triggered throughout the lifecycle of domain objects. The aggregate is the root of the triggering mechanism. Protean runs validations recursively: first on the aggregate, then on each enclosed entity.
-
-### Post-Initialization
-
-Immediately after an aggregate is initialized, Protean runs its **post-invariant** checks and those of its entities. The aggregate therefore starts in a valid state.
-
-```
-In [1]: from datetime import date
-
-In [2]: Order(
-   ...:    customer_id="1",
-   ...:    order_date=date.today(),
-   ...:    total_amount=100.0,
-   ...:    status="PENDING",
-   ...:    items=[
-   ...:        OrderItem(product_id="1", quantity=2, price=10.0, subtotal=20.0),
-   ...:        OrderItem(product_id="2", quantity=3, price=20.0, subtotal=60.0),
-   ...:    ],
-   ...:)
-...
-ValidationError: {'_entity': ['Total should be sum of item prices']}
-```
-
-### Entities Built on Their Own
-
-You can build an `OrderItem` before any `Order` holds it. Until then, Protean runs the item's field checks and the transition checks of its `Enum` fields. Its `pre` and `post` invariants wait, because they can read the parent through `self.order`.
-
-The `post` invariants first run when the item joins the order. The item joins through the `Order` constructor, a list call such as `order.items.append(item)` or an assignment. The `pre` invariants first run before the next change to the order. This example adds an item that fails a `post` invariant:
+You can build an entity first and add it to the aggregate later. Protean runs none of its invariants until it joins, so an invariant can read the parent. Here, `self.order` is the parent:
 
 ```
 class Order(Aggregate):
@@ -29962,69 +29837,11 @@ def add_large_item(order):
     order.items.append(item)  # Runs the invariant, which raises
 ```
 
-The error comes from the `Order`, so its `location` is `"Order"`. The message keeps the key that the invariant raised, `quantity`. The refused item stays out of `order.items`.
+The item stays out of `order.items`, and you can add it to another order. The error's `location` is `"Order"`, and its message keeps the key `quantity`.
 
-An item refused on its first join still waits, and it can join another order.
+## Change several fields together
 
-When the `Order` constructor raises an error, Protean restores each child you passed to it as a field value. An item that another order holds stays with that order and keeps its field values. Protean also restores the children passed to the constructor of an entity.
-
-Your own constructor code can also change the other order. A change to a field of that order stays, and so does an item added to it or removed from it.
-
-An entity held by another entity waits too. Its `post` invariants first run when the outermost entity joins the aggregate.
-
-### Attribute Changes
-
-Every attribute change in an aggregate or its enclosed entities triggers invariant validation throughout the aggregate cluster. As a result, any modification keeps the domain model consistent.
-
-```
-In [1]: from datetime import date
-
-In [2]: order = Order(
-   ...:     customer_id="1",
-   ...:     order_date=date.today(),
-   ...:     total_amount=100.0,
-   ...:     status="PENDING",
-   ...:     items=[
-   ...:         OrderItem(product_id="1", quantity=4, price=10.0, subtotal=40.0),
-   ...:         OrderItem(product_id="2", quantity=3, price=20.0, subtotal=60.0),
-   ...:     ],
-   ...: )
-   ...:
-
-In [3]: order.total_amount = 140.0
-...
-ValidationError: {'_entity': ['Total should be sum of item prices']}
-```
-
-Validation runs on every assignment because `__setattr__` intercepts every field assignment and runs the full pre-check → validate → post-check cycle. See [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works) for the complete mechanism.
-
-### Entity-to-Root Delegation
-
-When a child entity in an aggregate changes an attribute, invariants fire on the **root aggregate**, not just the entity itself. This ensures that cross-entity business rules (defined on the aggregate) are always enforced, even when the mutation happens deep in the aggregate cluster.
-
-### Adding and Removing Entities
-
-List calls that add or remove a child of a `list[Child]` field, such as `order.items.append(item)`, also trigger invariants. So does an assignment of a new list. Both pre-invariants and post-invariants fire, just as they do for direct attribute assignments.
-
-```
-In [4]: order.items.append(OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0))
-...
-ValidationError: {'_entity': ['Total should be sum of item prices']}
-```
-
-Adding an item changes the sum of item subtotals. The new sum no longer matches `total_amount`, so the post-invariant fires immediately.
-
-When adding or removing entities requires coordinated changes (like updating a total), use `atomic_change` to batch the mutations.
-
-## Atomic Changes
-
-Sometimes you need to change multiple attributes together. In that case, validations should not trigger until the entire operation is complete. The `atomic_change` context manager can be used to achieve this.
-
-Within the `atomic_change` context manager, the cycle works as follows:
-
-1. **Pre-invariants fire on entry**: The current state is validated.
-1. **Invariant checks are suspended** during the block. Individual assignments do not trigger pre/post checks.
-1. **Post-invariants fire on exit**: The final state is validated. If a check fails, `ValidationError` is raised and every change made inside the block is undone.
+Wrap changes that are valid only together in an `atomic_change` block. Protean runs the `pre` invariants when the block starts, and a failure raises before any change. It runs the `post` invariants at the end of the block:
 
 ```
 from protean import atomic_change
@@ -30038,7 +29855,7 @@ def add_third_item(order):
         )
 ```
 
-Called on the order from the earlier examples, `add_third_item()` changes the total and adds the item, and the check at the end of the block passes:
+`add_third_item()` changes the total and adds the item:
 
 ```
 In [1]: from datetime import date
@@ -30060,38 +29877,15 @@ In [4]: order.total_amount, len(order.items)
 Out[4]: (120.0, 3)
 ```
 
-If you make the same two updates one after another, outside `atomic_change`, the first update fails. On a fresh order with the same two items, setting the total alone breaks the post-invariant:
+Without the block, the assignment `order.total_amount = 120.0` raises `ValidationError`, because the third item is not in the order yet.
 
-```
-In [5]: order = Order(
-   ...:     customer_id="1",
-   ...:     order_date=date.today(),
-   ...:     total_amount=100.0,
-   ...:     status="PENDING",
-   ...:     items=[
-   ...:         OrderItem(product_id="1", quantity=4, price=10.0, subtotal=40.0),
-   ...:         OrderItem(product_id="2", quantity=3, price=20.0, subtotal=60.0),
-   ...:     ],
-   ...: )
+On an event-sourced aggregate, each `raise_()` call inside the block runs the `post` invariants too. Put changes that are valid only together in one event.
 
-In [6]: order.total_amount = 120.0
-...
-ValidationError: {'_entity': ['Total should be sum of item prices']}
-```
+Save the aggregate after the block. Inside it, `repository.add()` raises `IncorrectUsageError` and stores nothing. The [`atomic_change` reference](https://docs.proteanhq.com/dev/reference/api/aggregate/#atomic_change) says what the block undoes when a check fails.
 
-Save the aggregate after the block exits. Inside the block, `repository.add()` raises `IncorrectUsageError` and stores no row, because the block has not yet checked the final state.
+## Replace an inherited invariant
 
-`atomic_change` is also used internally by `raise_()` in event-sourced aggregates to wrap `@apply` handlers, see [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#es-raise-apply) for details.
-
-Note
-
-`atomic_change` can only be applied when updating or changing an already initialized element.
-
-## Invariant Inheritance
-
-A subclass inherits every `@invariant.pre` and `@invariant.post` method of its parents, and can add its own. This holds for aggregates, entities, value objects and domain services.
-
-To replace an inherited invariant, define an `@invariant.pre` or `@invariant.post` method of the same name in the subclass. The subclass method runs in place of the parent method, under its own stage.
+A subclass of an aggregate, entity, value object or domain service inherits the invariants of its parents. To replace one, define an invariant with the same name in the subclass:
 
 ```
 # fragment
@@ -30116,32 +29910,11 @@ class WholesaleOrder(Order):
 
 `WholesaleOrder(total=5000)` passes, and `Order(total=5000)` fails.
 
-A `pre` method can replace a `post` invariant, and the parent's `post` check then stops running. Protean runs no `pre` invariant when it creates an aggregate, so the rule no longer applies there. Adding an entity to an aggregate runs the `pre` invariants of the aggregate and of the entities it already holds. It skips the `pre` methods of the entity that joins. A value object runs only `post` invariants, so a `pre` method in a value object subclass removes the inherited rule.
+Keep the stage of the invariant you replace. When a `pre` method replaces a `post` invariant, the rule no longer runs at construction. On a value object, the rule then never runs.
 
-A plain method, with no `@invariant` marker, cannot replace an inherited invariant. When a subclass defines one with the name of an inherited invariant, Protean raises `IncorrectUsageError` as it registers the class. An entity or value object class that is never registered raises when it is first instantiated.
+## Act on a failed invariant
 
-```
-IncorrectUsageError: `WholesaleOrder.total_within_limit` shadows the invariant `total_within_limit` of `Order` with a plain method. Mark `total_within_limit` with `@invariant.pre` or `@invariant.post` to replace the inherited invariant.
-```
-
-An invariant must be an instance method. An `@invariant` method wrapped in `@classmethod` or `@staticmethod` raises `IncorrectUsageError` in the same way.
-
-## Error Structure
-
-When invariants raise `ValidationError`, the framework aggregates all violations into a single `ValidationError` with a dictionary structure:
-
-```
-ValidationError({
-    '_entity': ['Total should be sum of item prices'],
-    'balance': ['Insufficient funds'],
-})
-```
-
-The `_entity` key is a convention for errors that apply to the entity as a whole rather than a specific field. Multiple invariant violations are collected and reported together.
-
-### Coded diagnostics
-
-The raised `ValidationError` also carries a stable **code** you can act on without reading the messages. On an aggregate, entity, or domain service, a failed `@invariant.post` carries `INVARIANT_POST_FAILED` and a failed `@invariant.pre` carries `INVARIANT_PRE_FAILED`; a failed value object invariant carries `VALUE_OBJECT_INVARIANT_FAILED`. The exception's `rationale` and `fix` resolve from that code.
+Read the code of the `ValidationError` to tell one failure from another without parsing its messages:
 
 ```
 def change_total(order):
@@ -30153,9 +29926,7 @@ def change_total(order):
         print(exc.fix)  # how to fix it, from the registry
 ```
 
-When several invariants fail together, `exc.codes` lists each distinct code once. Two failed `@invariant.post` checks give `["INVARIANT_POST_FAILED"]`, so `exc.code` is still `"INVARIANT_POST_FAILED"`. When the failures carry different codes, `exc.code` is `None` because no single one names the failure. The errors dict lists every message either way.
-
-Pass `code` to stamp a specific code on an invariant:
+Pass `code` to give an invariant a code of its own:
 
 ```
 # fragment
@@ -30165,7 +29936,7 @@ def total_matches_items(self):
         raise ValidationError({"_entity": ["Total should be sum of item prices"]})
 ```
 
-The failure then carries `"ORDER_TOTAL_MISMATCH"` in `code` and `codes`. A code you define yourself is carried as given; `rationale` and `fix` resolve only for codes in Protean's registry. See the [init-time and runtime diagnostics reference](https://docs.proteanhq.com/dev/reference/init-diagnostics/#invariants) for the built-in codes.
+The failure then carries `"ORDER_TOTAL_MISMATCH"` in `code` and `codes`. The [diagnostics reference](https://docs.proteanhq.com/dev/reference/init-diagnostics/#invariants) lists the built-in codes, and says what `code` holds when several invariants fail together.
 
 ______________________________________________________________________
 
@@ -30189,17 +29960,11 @@ See also
 
 CQRS ES
 
-In event-driven systems, every event and command often needs cross-cutting metadata that has nothing to do with the event's business payload: who performed the action, which tenant it belongs to, the originating IP address, or custom audit context. Without a central mechanism, developers must add this logic to every `raise_()` call, which is repetitive and easy to forget.
+Here is how to add metadata, such as the current user or tenant, to every event and command, and how to stamp audit fields on an aggregate before a save. To learn where the metadata is kept, see [Message metadata](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#enrichers-add-metadata-of-your-own).
 
-**Message enrichment hooks** solve this by letting you register callables on the domain that automatically add custom metadata to every event and command. Protean stores the enriched data in `metadata.extensions`, a dict that is yours to fill. The event store saves it with the rest of the metadata, and it survives serialization round-trips.
+## Add metadata to every event
 
-## Event Enrichers
-
-An **event enricher** is a callable that receives the event being raised and the aggregate instance, and returns a `dict[str, Any]` of key-value pairs to merge into `metadata.extensions`.
-
-### Registration
-
-Register enrichers with `domain.register_event_enricher()` or the `@domain.event_enricher` decorator. In these examples, helpers such as `get_current_user()` and `get_client_ip()` read request values that your app put on Protean's `g`:
+Write a function that takes the event and the aggregate that raises it. Return a `dict` of values that JSON can hold. Register the function with `domain.register_event_enricher()`:
 
 ```
 # Functional registration
@@ -30215,6 +29980,8 @@ def add_user_context(event, aggregate):
 domain.register_event_enricher(add_user_context)
 ```
 
+You can also register it with the `@domain.event_enricher` decorator:
+
 ```
 # Decorator registration
 @domain.event_enricher
@@ -30222,32 +29989,9 @@ def add_audit_context(event, aggregate):
     return {"ip_address": get_client_ip()}
 ```
 
-### How It Works
+Read request values from Protean's `g`, as the helpers `get_current_user()` and `get_client_ip()` do here. An enricher runs inside `raise_()` for every event, so make no database or network call in it.
 
-Enrichers run inside `aggregate.raise_()`, **after** the event's full metadata (headers, envelope, domain meta) is constructed but **before** the event is appended to `aggregate._events`. This means:
-
-- Enrichers have access to the **event payload** (e.g., `event.email`)
-- Enrichers have access to the **aggregate** (e.g., `aggregate.tenant_id`, `aggregate.id`)
-- The event's core metadata (correlation ID, stream, sequence) is already set
-- Extensions are included when the event is stored in the event store
-
-### Enricher Signature
-
-```
-# fragment
-def enricher(event: Event, aggregate: Aggregate) -> dict[str, Any]:
-    """Return key-value pairs to merge into metadata.extensions."""
-```
-
-| Parameter   | Description                                                          |
-| ----------- | -------------------------------------------------------------------- |
-| `event`     | The domain event being raised, with its payload fields accessible    |
-| `aggregate` | The aggregate instance raising the event                             |
-| **Returns** | A `dict[str, Any]` of JSON content merged into `metadata.extensions` |
-
-### Multiple Enrichers
-
-You can register any number of enrichers. They execute in registration order (FIFO), and their results are merged. If two enrichers set the same key, the later one wins:
+Protean calls the enrichers in the order you register them. When two enrichers set the same key, the later one wins:
 
 ```
 @domain.event_enricher
@@ -30263,9 +30007,11 @@ def add_tenant(event, aggregate):
 # Result: {"source": "tenant-enricher", "user_id": "u-123", "tenant_id": "t-456"}
 ```
 
-## Command Enrichers
+An enricher also runs for each [fact event](https://docs.proteanhq.com/dev/guides/domain-definition/events/#fact-events). The register_event_enricher reference says what happens when an enricher raises or returns nothing.
 
-A **command enricher** works the same way but for commands processed via `domain.process()`. Since commands haven't reached a handler yet, enrichers receive only the command (no aggregate):
+## Add metadata to every command
+
+A command enricher takes only the command. Protean calls it inside `domain.process()`, before the handler runs:
 
 ```
 @domain.command_enricher
@@ -30276,57 +30022,11 @@ def add_request_context(command):
     }
 ```
 
-### Enricher Signature
+`domain.register_command_enricher()` registers a function without the decorator.
 
-```
-# fragment
-def enricher(command: Command) -> dict[str, Any]:
-    """Return key-value pairs to merge into metadata.extensions."""
-```
+## Read the metadata
 
-## Aggregate Pre-Persist Enrichers
-
-Event and command enrichers write to `metadata.extensions`. When you instead need to stamp fields **on the aggregate itself** (audit columns like `updated_by`, or lifecycle timestamps) register an **aggregate enricher**. An aggregate enricher runs in the repository save path, immediately before an aggregate is created or updated. Unlike event and command enrichers, it **mutates the aggregate in place** and does not return a dict:
-
-```
-from protean.utils.globals import g
-
-
-@domain.aggregate_enricher
-def stamp_audit(aggregate):
-    if not hasattr(aggregate, "updated_by"):  # an aggregate without audit fields
-        return
-    user = g.get("current_user")
-    aggregate.updated_by = user
-    if aggregate.created_by is None:  # set once, on create
-        aggregate.created_by = user
-```
-
-Put the acting user on the context so the enricher can read it:
-
-```
-def save_as_alice(order):
-    with domain.domain_context(current_user="alice"):
-        domain.repository_for(Order).add(order)
-```
-
-Aggregate enrichers run in registration order and fire only for aggregates (not child entities). If one raises, the save is aborted.
-
-An aggregate enricher also runs for each row that `QuerySet.update()` saves. It does not run for:
-
-- event-sourced aggregates
-- any save or update that passes `apply_hooks=False`
-- the framework's internal records: outbox rows and processed-message records
-
-The aggregate's `@invariant.pre` checks do not run on an enricher's writes, because stamping an audit field is not a business change. So a closed aggregate whose pre-invariant rejects changes can still be saved. The `@invariant.post` checks run once after each enricher, and the status-transition rules still apply to a status field it changes. When one of these checks fails, Protean undoes the enricher's writes and aborts the save with a `ValidationError`. The error's `location` names the enricher, for example `aggregate enricher myapp.audit.stamp_audit on Account`. The `timestamp(on="save")` refresh works the same way, and its `location` names the fields, for example `timestamp refresh of changed_at on Account`. An enricher that raises has its writes undone too, and its own exception reaches the caller.
-
-Aggregate enrichers never fire for the records Protean saves for itself, such as outbox rows. The example skips an aggregate without `updated_by`, so the same enricher works in a domain where some aggregates have no audit fields.
-
-Keep aggregate enrichers to cross-cutting lifecycle/audit metadata; they are not a hook for business logic or for raising events. For the complete recipe (an abstract audit base with `timestamp(on="create")` and `timestamp(on="save")` fields plus `created_by`/`updated_by`), see [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md).
-
-## Accessing Extensions
-
-After raising an event, extensions are available on the metadata:
+Read the values from the event's `_metadata.extensions`:
 
 ```
 def show_extensions(user):
@@ -30336,7 +30036,7 @@ def show_extensions(user):
     # {"user_id": "u-123", "tenant_id": "acme-corp", "ip_address": "10.0.0.1"}
 ```
 
-Extensions are included in the serialized form and survive round-trips through the event store:
+The event store saves them with the event, and a message read back holds the same values:
 
 ```
 from protean.utils.eventing import Message
@@ -30354,32 +30054,35 @@ def round_trip(event):
     # {"user_id": "u-123", "tenant_id": "acme-corp", "ip_address": "10.0.0.1"}
 ```
 
-## Edge Cases
+## Stamp fields on an aggregate before a save
 
-| Scenario                                                        | Behavior                                                                        |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Enricher returns `None`                                         | Treated as no-op, extensions unchanged                                          |
-| Enricher returns `{}`                                           | Treated as no-op, extensions unchanged                                          |
-| Enricher raises an exception                                    | Exception propagates; event is not appended / command is not processed          |
-| Enricher returns a value JSON cannot hold, such as a `datetime` | `raise_()` or `domain.process()` raises `ValidationError` keyed on `extensions` |
-| No enrichers registered                                         | `extensions` defaults to `{}`                                                   |
-| Legacy messages (pre-enrichment)                                | Deserialize with `extensions: {}`                                               |
+To set a field such as `updated_by` on the aggregate itself, register an aggregate enricher. It changes the aggregate in place and returns nothing:
 
-## Fact Events
+```
+from protean.utils.globals import g
 
-Event enrichers also run on [fact events](https://docs.proteanhq.com/dev/guides/domain-definition/events/#fact-events). Since fact events pass through `raise_()` like any other event, they are enriched automatically.
 
-For a state-stored aggregate, the enricher runs after the repository saves the child entities. This order has two results:
+@domain.aggregate_enricher
+def stamp_audit(aggregate):
+    if not hasattr(aggregate, "updated_by"):  # an aggregate without audit fields
+        return
+    user = g.get("current_user")
+    aggregate.updated_by = user
+    if aggregate.created_by is None:  # set once, on create
+        aggregate.created_by = user
+```
 
-- The save does not store a change that the enricher makes to a child entity. The object holds the new value, and the row holds the old one.
-- When the enricher raises and the caller catches the error inside a Unit of Work that commits, the child entities stay stored and no fact event is stored. The next `add()` of the same object that succeeds raises the fact event.
+The enricher runs for every aggregate in the domain that is not event-sourced. This one skips an aggregate without an `updated_by` field.
 
-## Best Practices
+Put the current user on the domain context before you save:
 
-1. **Keep enrichers fast**: They run synchronously inside `raise_()` for every event. Avoid I/O calls; prefer reading from thread-local context (like Flask's `g` or Protean's `g`).
-1. **Use enrichers for cross-cutting concerns only**: User context, tenant ID, request tracing, audit metadata. Don't use them for business logic that belongs in the aggregate or event itself.
-1. **Use `metadata.extensions` for querying**: The Outbox and event store persist extensions, making them available for filtering and correlation in downstream processing.
-1. **Combine with [message tracing](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md)**: Enrichers complement correlation and causation IDs. Use correlation_id for causal chains and extensions for contextual metadata (who, where, why).
+```
+def save_as_alice(order):
+    with domain.domain_context(current_user="alice"):
+        domain.repository_for(Order).add(order)
+```
+
+Set only audit and lifecycle fields here. Change business state and raise events in the aggregate's own methods. The register_aggregate_enricher reference lists the saves that run an enricher and the checks that follow it. [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md) gives a complete audit base class.
 
 ______________________________________________________________________
 
@@ -30703,11 +30406,11 @@ async def test_handler_sees_tenant_from_extensions(test_domain):
 
 DDD CQRS ES
 
-An aggregate rarely exists in isolation. Its state changes often mean that other parts of the system have to update as well. When an order is placed, the system has to reserve inventory. When a user changes their email, the system has to update downstream projections. Without a mechanism to communicate these changes, aggregates become tightly coupled, and the system loses its ability to evolve independently. In DDD, aggregates communicate these changes through **Domain Events**.
+Here is how to raise an event from an aggregate or an entity, store it, and change an event-sourced aggregate with it. To learn what an event is for, see [Events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md).
 
-## Delta Events
+## Raise an event from an aggregate
 
-When an aggregate mutates, it should also raise one or more events that record the state change in time. These events carry the state change within and beyond the bounded context.
+Define the event with `part_of` set to the aggregate. Call `self.raise_()` in the method that changes the state:
 
 ```
 from protean import Aggregate, Domain, Event, invariant
@@ -30740,7 +30443,7 @@ class Account(Aggregate):
         self.raise_(AccountWithdrawn(account_number=self.account_number, amount=amount))
 ```
 
-The generated events are collected in the mutated aggregate:
+The aggregate collects its events in `_events`:
 
 ```
 In [1]: account = Account(account_number="1234", balance=1000.0, overdraft_limit=50.0)
@@ -30756,18 +30459,14 @@ Out[3]:
  '_version': -1}
 
 In [4]: account._events
-Out[4]: [<AccountWithdrawn: AccountWithdrawn object (
-{'account_number': '1234',
- 'amount': 500.0})>]
+Out[4]: [AccountWithdrawn(account_number='1234', amount=500.0)]
 ```
 
-Events accumulate in `_events` until the aggregate is persisted. If an aggregate is never persisted (e.g. you construct it in a test and don't save it), the events remain in memory and are never dispatched.
+The events stay in memory until you save the aggregate. Raising an event that belongs to another aggregate raises `ConfigurationError`.
 
-## Raising Events from Entities
+## Raise an event from an entity
 
-Any entity in the aggregate cluster can raise events. But the events are collected in the aggregate alone. Aggregates are also responsible for consuming events and performing state changes on underlying entities (see [below](#es-raise-apply)).
-
-An entity that generates an event can reach its parent through the `_owner` property. `_owner` is the aggregate only when the entity is a direct child of the aggregate. Once the entity belongs to an aggregate, `_root` is always that aggregate:
+Call `self.raise_()` in the entity's method. Protean collects the event on the aggregate. Read the aggregate from `self._root`, for example to put its identifier on the event:
 
 ```
 from datetime import date
@@ -30814,58 +30513,29 @@ class Hold(Entity, part_of="Patron"):
         )
 ```
 
-1. `Hold` is a direct child of `Patron`, so `self._owner` here is the owning `Patron` object. `self._root` returns the same object.
+1. `Hold` is a direct child of `Patron`, so `self._owner` is the same `Patron` object as `self._root`. For an entity held by another entity, `_owner` is that entity.
 
-## How `raise_()` Works
+## Save the aggregate to store its events
 
-When you call `self.raise_(event)`, Protean:
-
-1. **Verifies** the event is associated with this aggregate (`event.meta_.part_of` must match the aggregate class).
-1. **Enriches** the event with metadata: the aggregate's identity, stream name, a monotonically increasing `sequence_id`, and a checksum.
-1. **Appends** the event to `self._events`.
-1. For **event-sourced aggregates**, additionally invokes the corresponding `@apply` handler inside `atomic_change()` to mutate state (see [below](#es-raise-apply)).
-
-Events within a single aggregate are ordered by `sequence_id`, ensuring consumers process them in the order they were raised.
-
-Note
-
-`raise_()` cannot be called on a temporally-loaded aggregate (one loaded with a point-in-time query). Temporal aggregates are read-only.
-
-## Dispatching Events
-
-Events are dispatched automatically when the aggregate is persisted through a repository. You do not need to publish events manually. When you call `domain.repository_for(Aggregate).add(aggregate)` within a Unit of Work, Protean persists the aggregate's accumulated events to the event store and forwards them to registered brokers.
-
-Events are published to streams based on the aggregate's [stream category](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md). Each event is stored in a stream named `<domain>::<stream_category>-<aggregate_id>`, ensuring that all events for a specific aggregate instance are grouped together and can be processed in order.
-
-Learn more about how stream categories organize message flows in the [Stream Categories](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md) guide.
+Add the aggregate to its repository. The commit stores the events in the event store and clears `_events`:
 
 ```
 In [1]: account = Account(account_number="1234", balance=1000.0, overdraft_limit=50.0)
 
 In [2]: account.withdraw(500.0)
 
-In [3]: account._events
-Out[3]: [<AccountWithdrawn: AccountWithdrawn object (
-{'account_number': '1234', 'amount': 500.0})>]
-
-In [4]: domain.repository_for(Account).add(account)  # Events are dispatched here
+In [3]: domain.repository_for(Account).add(account)
 ```
 
-The events accumulated in `account._events` are written to the event store and forwarded to brokers as part of the repository's persistence operation. After persistence, the event list is cleared.
+Inside a Unit of Work, such as a command handler, the events are stored when the Unit of Work commits. Outside one, `add()` commits by itself.
 
-### What Happens Next
+Protean stores the events that one aggregate object raises with `raise_()` in one stream, named `<stream_category>-<aggregate_id>`. [Fact events](#fact-events) have a stream of their own. To choose the category, see [Stream Categories](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md).
 
-From there, the [async processing engine](https://docs.proteanhq.com/dev/concepts/async-processing/engine/index.md) reads events through subscriptions and delivers them to:
+To react to a stored event, write an [event handler](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md) or a [projector](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md). To publish events to a message broker as well, turn on the [outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md).
 
-- **[Event handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md)**: React to events and orchestrate side effects (e.g. syncing another aggregate, sending a notification).
-- **[Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md)**: Maintain read-optimized projections by processing events into denormalized views.
-- **[Subscribers](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md)**: Consume messages from external brokers at the domain boundary.
+## Change state with `@apply`
 
-The event store is the **source of truth** for the async processing engine. Events are persisted durably before being delivered, so handlers can process them even after restarts.
-
-## Event Sourced Aggregates: `raise_()` and `@apply`
-
-For **event-sourced aggregates** (`event_sourced=True`), `raise_()` does more than collect events. It automatically invokes the corresponding `@apply` handler to mutate the aggregate's state in-place. This makes `@apply` the **single source of truth** for all state mutations, whether the aggregate is processing live commands or being reconstructed from stored events.
+On an aggregate with `event_sourced=True`, only raise the event in the business method. Change the fields in a method marked `@apply`, which takes the event:
 
 ```
 class OrderPlaced(Event, part_of="Order"):
@@ -30906,41 +30576,20 @@ class Order(Aggregate, event_sourced=True):
         self.status = "CONFIRMED"
 ```
 
-Key points for ES aggregates:
+`raise_()` calls the `@apply` method. Follow these rules:
 
-- Business methods **only raise events**, and the `@apply` handler changes the state. Assigning or deleting a field outside an `@apply` handler raises `IncorrectUsageError`, on the aggregate and on each of its entities. So does an in-place change to a list, dict or set field, such as `append()` or `add()`. A list call that changes a `list[Child]` field, such as `self.items.append(item)`, raises it too.
-- `raise_()` wraps the `@apply` call inside `atomic_change()`, so **invariants are checked** before and after the state change.
-- Every event raised **must** have a corresponding `@apply` handler. Raising an event without one throws `IncorrectUsageError`.
-- If the `@apply` handler or an invariant check raises, the event is not recorded. `raise_()` leaves the pending events and the version as they were. It then re-raises the error. When an invariant check fails, the field changes the handler made are undone too. When the handler raises its own error while it runs on this aggregate, its field changes stay. The identifier is the exception: it goes back to its earlier value when the first event's handler raises. If the handler breaks a post-invariant there and then raises, the invariant's `ValidationError` replaces the handler's error.
-- Factory methods use `_create_new()` to create a blank aggregate with identity. The creation event's `@apply` handler populates all remaining state.
-- The first event must set the identifier and every other field that starts as `None` and does not accept `None`. The identifier starts as `None`, even when it has a constant default. Any other field with a constant default, or with a `list`, `set` or `dict` factory, starts with a value. Protean sets a `timestamp()` field from the event's time. When the `@apply` handler leaves such a field unset, `raise_()` raises `ValidationError` keyed by the field.
-- The state the first event gives a blank aggregate must pass every field check and every post-invariant. `raise_()` refuses the event when a check fails, even when a value passed to the constructor satisfies it. Carry that value on the event. A second `raise_()` call after the first one returns cannot complete the state.
-- The first event's `@apply` handler runs once when each value of the aggregate has the type of a blank aggregate's value and equals (`==`) it. An identifier that Protean generated or that `_create_new()` set does not count. The handler runs twice when a value differs, when the aggregate holds a child entity, or when the constructor received an identifier. `raise_()` then applies the event to a blank aggregate first. An error in that first run propagates as it is, and the aggregate's own fields stay unchanged.
-- The identifier reads as `None` in the first event's `@apply` handler until the handler assigns it, as it does on a load. Read the identifier from the event.
+- Write an `@apply` method for every event. `raise_()` raises `IncorrectUsageError` for an event without one.
+- Create a new aggregate with `_create_new()` in a factory method, and raise its first event there.
+- Set the identifier in the first event's `@apply` method, from a value on the event. The identifier reads as `None` until you set it.
+- Set every other field that refuses `None` there too. You can leave out a field with a constant default, a field with a `list`, `set` or `dict` factory, and a `timestamp()` field. The first event must carry all the values that make the aggregate valid.
 
-Note
+When an invariant fails after the `@apply` method runs, `raise_()` raises `ValidationError`, undoes the field changes and drops the event. The raise\_() reference covers the other errors. [The first event](https://docs.proteanhq.com/dev/concepts/internals/event-sourcing/#the-first-event) explains how Protean checks a new aggregate.
 
-For standard (non-ES) aggregates, `raise_()` only collects events. It does not call `@apply` handlers. State is mutated directly in the business method, and `@apply` is not used.
+On an aggregate that is not event-sourced, change the fields in the business method itself. Protean calls no `@apply` method there.
 
-## Fact Events
+## Raise fact events
 
-[Fact events](https://docs.proteanhq.com/dev/guides/domain-definition/events/#fact-events) are automatically generated by Protean when an aggregate opts in with `fact_events=True`. Unlike delta events (which you raise explicitly in business methods), fact events are generated during **repository persistence**. A fact event carries the full state of the aggregate at that save.
-
-An event-sourced aggregate gets one fact event each time the repository saves it with new events, however many events the save holds.
-
-A state-stored aggregate gets a fact event when the repository saves:
-
-- a new aggregate
-- a change to the aggregate's own fields
-- a change to the fields of a child entity
-- a single child entity that is set, replaced or cleared
-- a child entity that is added to a list or removed from it, or a new list assigned to the field
-
-A change to a child counts at any depth. A save that holds several of these changes raises one fact event. A save with none of them raises no fact event, unless an earlier `add()` of the same object stored the aggregate's row and failed before it raised the fact event.
-
-The repository raises the event after it saves the child entities. The event holds the same `timestamp()` values for each child as the stored rows.
-
-The event name has the format `<AggregateName>FactEvent`. The stream name is `<stream_category>-fact-<aggregate_id>`, where `stream_category` is the aggregate's [stream category](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md).
+Set `fact_events=True` on the aggregate. The repository then raises a [fact event](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#fact-events), which holds the full state, when it saves a change:
 
 ```
 import json
@@ -31016,7 +30665,19 @@ with domain.domain_context():
     """
 ```
 
-The fact event for the `User` aggregate in the above example is `UserFactEvent`. The store returns it as a `Message`, and `to_domain_object()` turns it back into a `UserFactEvent`. The output stream is `authentication::user-fact-<user id>`, where `authentication` is the domain name.
+The event is named `<AggregateName>FactEvent`, here `UserFactEvent`. Its stream is `<stream_category>-fact-<aggregate_id>`, here `authentication::user-fact-<user id>`. The store returns a `Message`, and `to_domain_object()` turns it into a `UserFactEvent`.
+
+An event-sourced aggregate gets one fact event for each save that holds new events. Any other aggregate gets one fact event for a save that holds at least one of these:
+
+- a new aggregate
+- a change to the aggregate's own fields
+- a change to the fields of a child entity, at any depth
+- a single child entity that is set, replaced or cleared
+- a child entity added to a list or removed from it, or a new list assigned to the field
+
+A save with none of them raises no fact event. The exception follows an `add()` that stored the aggregate's row and then failed before it raised the fact event. The next `add()` of the same object raises it.
+
+The repository raises the event after it saves the child entities, so each child in the event has the same `timestamp()` values as its stored row.
 
 ______________________________________________________________________
 
@@ -31043,57 +30704,11 @@ See also
 
 DDD CQRS ES
 
-Most aggregates are state machines. An Order moves through DRAFT, PLACED, CONFIRMED, SHIPPED, and DELIVERED. A Subscription cycles through TRIAL, ACTIVE, PAUSED, and CANCELLED. The business rules about which transitions are legal often define the most critical behavior in a domain.
+Here is how to declare which states a status field can move between, and how to change the status under that rule. To learn why an aggregate has a lifecycle, see [Aggregates move through a lifecycle](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/#aggregates-move-through-a-lifecycle).
 
-Protean enforces these lifecycle rules through a transition map. You declare the map on a field whose annotation is an Enum.
+## Declare the allowed moves
 
-## Declaring transitions with `field()`
-
-Annotate the field with an Enum and pass `transitions` to `field()`. The map sends each state to the states it may move to next:
-
-```
-from enum import Enum
-
-from protean.fields import field
-
-
-class OrderStatus(Enum):
-    DRAFT = "DRAFT"
-    PLACED = "PLACED"
-    CONFIRMED = "CONFIRMED"
-    SHIPPED = "SHIPPED"
-    DELIVERED = "DELIVERED"
-    CANCELLED = "CANCELLED"
-
-
-class Order(Aggregate):
-    status: OrderStatus = field(
-        default=OrderStatus.DRAFT,
-        transitions={
-            OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
-            OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
-            OrderStatus.CONFIRMED: [OrderStatus.SHIPPED],
-            OrderStatus.SHIPPED: [OrderStatus.DELIVERED],
-        },
-    )
-```
-
-The field holds Enum members. Every key and every target in the map must be a member of the field's Enum. A string or a member of another Enum raises `IncorrectUsageError` when the class is created. A type checker also reports a map whose states do not match the annotation.
-
-An assignment outside the map raises `ValidationError`:
-
-```
-def place_then_ship():
-    order = Order()  # status = OrderStatus.DRAFT
-    order.status = OrderStatus.PLACED  # OK: DRAFT → PLACED is allowed
-    order.status = OrderStatus.SHIPPED  # ValidationError: PLACED → SHIPPED
-```
-
-`transitions` fits only an Enum annotation, alone or with `| None`. Any other annotation raises `IncorrectUsageError` when the class is created.
-
-## Defining a status field
-
-An Enum annotation declares a status field that holds Enum members:
+Define the states as an `Enum`, and annotate the field with it:
 
 ```
 from enum import Enum
@@ -31112,11 +30727,7 @@ class Order(Aggregate):
     status: OrderStatus = OrderStatus.DRAFT
 ```
 
-Without `transitions`, the field accepts only the states of the Enum and enforces no transition rules.
-
-## Adding transitions
-
-Pass a `transitions` dict mapping each state to its allowed next states:
+Pass a `transitions` map to `field()`. It names the states that each state can move to next:
 
 ```
 class Order(Aggregate):
@@ -31132,38 +30743,39 @@ class Order(Aggregate):
     amount: float | None = None
 ```
 
-The `amount` field is used in the `atomic_change` examples further down.
+Leave a final state out of the map's keys. `DELIVERED` and `CANCELLED` are final here, so the field refuses every move out of them. Write each state in the map as a member of the Enum.
 
-States **not appearing as keys** in the dict are terminal. The field allows no outgoing transitions from them. In the example above, `DELIVERED` and `CANCELLED` are terminal states. An empty map, `transitions={}`, makes every state terminal: the field accepts its first value and refuses any later move.
+A new order can start in any state, because the first value is not a move:
 
-## How enforcement works
+```
+def create_orders():
+    draft = Order()  # status = OrderStatus.DRAFT (via default): OK
+    placed = Order(status="PLACED")  # Also OK: initial assignment
+    return draft, placed
+```
 
-### Direct mutation
+## Change the status
 
-When you assign a new status value, the framework validates the transition immediately:
+Assign the new state. A move that the map does not list raises `ValidationError`:
 
 ```
 def place_then_ship():
     order = Order()  # status = OrderStatus.DRAFT
-    order.status = "PLACED"  # OK: DRAFT → PLACED is allowed
-    order.status = "SHIPPED"  # ValidationError: PLACED → SHIPPED is not allowed
+    order.status = OrderStatus.PLACED  # OK: DRAFT → PLACED is allowed
+    order.status = OrderStatus.SHIPPED  # ValidationError: PLACED → SHIPPED
 ```
 
-The error message tells you exactly what's wrong:
+The error names the moves that are allowed:
 
 ```
 ValidationError: {'status': ["Invalid status transition from 'PLACED' to 'SHIPPED'. Allowed transitions: CONFIRMED, CANCELLED"]}
 ```
 
-Attempting to leave a terminal state produces a different message:
+To require more than a legal move, such as a received payment before `CONFIRMED`, add an [`@invariant.post`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#declare-an-invariant) that raises when the order is `CONFIRMED` and unpaid. A `pre` invariant sees only the state before the move, so it cannot check the new status.
 
-```
-ValidationError: {'status': ["Invalid status transition from 'DELIVERED'. 'DELIVERED' is a terminal state with no allowed transitions"]}
-```
+## Allow a state to be set twice
 
-### Same-value assignment (self-transitions)
-
-By default, assigning a status to its current value is **rejected**. It is treated as a transition and must appear in the transition map like any other. This catches re-entry bugs (calling `approve()` on an already-approved item) at the framework level instead of requiring manual guards.
+An assignment of the current state is refused by default, outside an [`atomic_change`](#change-the-status-with-other-fields) block:
 
 ```
 def reenter_draft():
@@ -31171,13 +30783,7 @@ def reenter_draft():
     order.status = "DRAFT"  # ValidationError: DRAFT is not in DRAFT's target list
 ```
 
-The error message guides you toward the fix:
-
-```
-ValidationError: {'status': ["Re-entry into 'DRAFT' is not allowed. If this operation should be idempotent, add 'DRAFT' to its own target list in transitions"]}
-```
-
-To make a transition **idempotent** (e.g., `cancel()` on an already-cancelled order should be a safe no-op for race condition resilience), add the state to its own target list:
+To accept it, list the state among its own targets. An order that is already `CANCELLED` then accepts `CANCELLED` again:
 
 ```
 class Order(Aggregate):
@@ -31194,30 +30800,9 @@ class Order(Aggregate):
     )
 ```
 
-Now `order.status = "CANCELLED"` succeeds when the order is already cancelled.
+## Change the status with other fields
 
-Three categories of same-value behavior
-
-When designing your transition map, classify each state:
-
-1. **Re-entry is a business error** (most common): Don't list the state in its own targets. `approve()` on a published review fails.
-1. **Idempotent by design**: List the state in its own targets. `cancel()` on a cancelled order succeeds as a no-op.
-1. **Terminal state**: Omit it from the map entirely. No transitions (including self-transitions) are allowed.
-
-### Initialization
-
-Setting the initial value (from `None`) is always allowed, regardless of the transition map:
-
-```
-def create_orders():
-    draft = Order()  # status = OrderStatus.DRAFT (via default): OK
-    placed = Order(status="PLACED")  # Also OK: initial assignment
-    return draft, placed
-```
-
-## Working with `atomic_change`
-
-When using `atomic_change` to batch multiple mutations, the framework captures status snapshots on entry and validates the **start-to-end** transition on exit. The check covers the fields with `transitions` of the aggregate and of its child entities, including a child linked or removed inside the block. Intermediate states are not checked:
+Change the fields in an [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) block:
 
 ```
 from protean import atomic_change
@@ -31234,7 +30819,7 @@ def place_with_amount():
     return order
 ```
 
-If the overall transition is invalid:
+Make one move in each block. When a block ends, Protean compares the state at its start with the state at its end, so two legal steps can add up to a refused move. A nested block makes its own comparison when it ends, and so does each `raise_()` call on an event-sourced aggregate:
 
 ```
 def place_and_confirm(order):
@@ -31244,9 +30829,11 @@ def place_and_confirm(order):
     # On exit: validates DRAFT → CONFIRMED: not in DRAFT's allowed list → ValidationError
 ```
 
-## Event-sourced aggregates
+A block that ends in the state it started with passes, even when the state is final. To refuse a repeat, call [`can_transition_to()`](#check-a-move-before-you-make-it) before the block.
 
-For event-sourced aggregates, `raise_()` wraps the `@apply` handler in `atomic_change`. The same start-to-end validation applies:
+## Change the status of an event-sourced aggregate
+
+Assign the state in the event's `@apply` method. `raise_()` checks the move after the method runs:
 
 ```
 class OrderPlaced(Event, part_of="Order"):
@@ -31271,11 +30858,13 @@ class Order(Aggregate, event_sourced=True):
         self.status = "PLACED"  # Validated on atomic_change exit
 ```
 
-**Event replay** (`from_events()`) does **not** validate transitions. Replayed events are historical facts, the framework trusts them. An aggregate from `_create_new()` starts with the field's default, so its creation event can set only the default or a state the default can move to. After the last event, a replay checks the aggregate's fields and post-invariants once.
+An event that sets the current state again passes this check. To refuse a repeat, call [`can_transition_to()`](#check-a-move-before-you-make-it) in the business method before `raise_()`.
 
-## Programmatic checking
+The first event of a new aggregate can set the field's default, or a state that the default can move to.
 
-Use `can_transition_to()` to check whether a transition would be valid without actually performing it. For an order in `DRAFT`:
+## Check a move before you make it
+
+Call `can_transition_to()` to learn whether a move is legal, for example to show a client the actions it can take. For an order in `DRAFT`:
 
 ```
 def show_moves(order):
@@ -31283,28 +30872,9 @@ def show_moves(order):
     print(order.can_transition_to("status", OrderStatus.PLACED))  # True
 ```
 
-The method raises `IncorrectUsageError` when the field name is not a field of the class, such as a misspelled `"statsu"`.
+## Declare several status fields
 
-This is useful for:
-
-- Aggregate methods that want to check before raising an event
-- API responses showing available actions to the client
-- Conditional logic in command handlers
-
-## Projections and process managers
-
-A projection or a process manager enforces its transition map on every assignment after it is built. Two paths skip the check:
-
-- A repository load restores the stored state as it is.
-- A process manager rebuilt from its transition events takes the recorded state as it is.
-
-## Elements that refuse a transition map
-
-Commands, events, queries and value objects never change after they are built. A transition map on one of their fields raises `IncorrectUsageError` when the class is created.
-
-## Multiple status fields
-
-An aggregate can have multiple independent status fields. Each validates its transitions independently:
+Give each status field its own Enum and its own map. Protean checks each field by itself:
 
 ```
 from enum import Enum
@@ -31339,13 +30909,7 @@ class Order(Aggregate):
     )
 ```
 
-## Best practices
-
-1. **Design the Enum first**: The Enum defines all possible states. Name values clearly. They appear in error messages and database records.
-1. **Keep transition maps in the aggregate**: The transition map is business logic. The transition map belongs in the aggregate, with the other business rules.
-1. **Use terminal states intentionally**: Terminal states are states with no outgoing transitions (absent from the map's keys). Design them as deliberate end-of-lifecycle markers.
-1. **Think about idempotency for every state**: For each state, decide whether re-entry is an error or a deliberate no-op. If a `cancel()` operation should be safe to call twice (e.g., for race conditions), add the state to its own target list: `CANCELLED: [CANCELLED]`.
-1. **Combine with invariants**: `transitions` enforces *which* transitions are legal. Use `@invariant.pre` for *under what conditions*, for example, "can only confirm an order if payment has been received."
+[Enum fields and `transitions`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#status) lists the rules for a map, the error messages and the elements that refuse a map.
 
 ______________________________________________________________________
 
@@ -31363,13 +30927,11 @@ See also
 
 DDD CQRS ES
 
-A core DDD principle is that domain objects should be **always valid**. It should be impossible to construct or mutate an aggregate, entity, or value object into a state that violates its rules. Protean enforces this guarantee starting at the field level: every field declaration carries constraints that are checked automatically on construction and on every subsequent assignment.
+Here is how to restrict the values of a field with its type, with a limit and with a validator of your own. To learn when Protean runs these checks, see [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/index.md).
 
-Field constraints are the first of the four validation layers that [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) describes.
+## Restrict a field by its type
 
-## Field Restrictions
-
-Field restrictions begin with the type of field chosen to represent an attribute.
+Annotate the field with the type it holds. Use `Literal` or an `Enum` to accept only a fixed set of values:
 
 ```
 from datetime import UTC, datetime
@@ -31397,7 +30959,7 @@ class Account(Aggregate):
     opened_at: datetime = field(default_factory=utc_now)
 ```
 
-Violating any of these constraints will throw exceptions:
+Protean converts a value that fits the type, such as `"1234"` for an `int` field. Any other value raises `ValidationError`, which lists every field that failed:
 
 ```
 In [3]: account = Account(
@@ -31411,7 +30973,7 @@ ValidationError: {
 }
 ```
 
-Protean runs these validations when you change an attribute too, not just during initialization, so the aggregate stays valid at all times.
+An assignment is checked too:
 
 ```
 In [1]: account = Account(account_number=1234, account_type="SAVINGS", balance=500.0)
@@ -31421,15 +30983,7 @@ In [2]: account.account_type = "CHECKING"
 ValidationError: {'account_type': ["Input should be 'SAVINGS' or 'CURRENT'"]}
 ```
 
-`field()` also takes options that constrain the field value. For example, `unique=True` declares that no two stored elements hold the same value.
-
-[Field arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md) defines these options, along with `identifier` and `choices`.
-
-Note
-
-Note that some constraints, like uniqueness, will only be enforced when the element is persisted.
-
-`Account.account_number` is annotated `int` and has no default, so leaving it out raises an exception:
+A field with no default is required:
 
 ```
 In [5]: account = Account(
@@ -31439,13 +30993,11 @@ In [5]: account = Account(
 ValidationError: {'account_number': ['is required']}
 ```
 
-A full list of field types and their options is available in the [Fields](https://docs.proteanhq.com/dev/reference/fields/index.md) section.
+[Field arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md) lists every option of `field()`, such as `unique=True`. [Fields](https://docs.proteanhq.com/dev/reference/fields/index.md) lists the types.
 
-## In-built Validations
+## Set a length or value limit
 
-`field()` takes basic validations, like length and value.
-
-For example, `int` fields take `min_value` and `max_value`, and `str` fields take `min_length` and `max_length`. Pass each rule as an argument of `field()`.
+Pass `min_length` and `max_length` to `field()` for text. Pass `min_value` and `max_value` for a number:
 
 ```
 from protean import Aggregate, Domain
@@ -31459,7 +31011,7 @@ class Person(Aggregate):
     age: int = field(min_value=0, max_value=120)
 ```
 
-Violating these constraints results in an immediate exception:
+A value outside the limits raises `ValidationError`:
 
 ```
 In [1]: Person(name="Ho", age=200)
@@ -31467,13 +31019,9 @@ In [1]: Person(name="Ho", age=200)
 ValidationError: {'name': ['String should have at least 3 characters'], 'age': ['Input should be less than or equal to 120']}
 ```
 
-Protean turns these parameters into built-in validator instances from `protean.fields.validators`: `MinLengthValidator`, `MaxLengthValidator`, `MinValueValidator`, `MaxValueValidator`, and `RegexValidator`. You rarely need to use them directly, but they are available if you need to compose validators programmatically.
+## Write a validator
 
-A full list of in-built validators is available in the [Fields](https://docs.proteanhq.com/dev/reference/fields/index.md) section under each field.
-
-## Custom Validators
-
-You can also add validations at the field level by defining custom validators. A validator is any callable class that accepts a value and raises either `ValueError` or `ValidationError` (from `protean.exceptions`) if the value is invalid. Only a `ValidationError` carries error codes and dict messages. A `ValueError` gives its string as the message:
+Write a class whose `__call__` takes the value and raises `ValueError` when the value is wrong. Pass an instance in the `validators` list:
 
 ```
 import re
@@ -31502,7 +31050,7 @@ class Person(Aggregate):
     email: str = field(max_length=254, validators=[EmailValidator()])
 ```
 
-Now, an email address assigned to the field is validated with the custom regex pattern. Protean catches the validator's `ValueError` and raises a `ValidationError` that carries its message under the field name:
+Protean raises a `ValidationError` with your message under the field name:
 
 ```
 In [1]: Person(name="John", email="john.doe@gmail.com")
@@ -31513,42 +31061,9 @@ In [2]: Person(name="Jane", email="jane.doe@.gmail.com")
 ValidationError: {'email': ['Invalid Email Address - jane.doe@.gmail.com']}
 ```
 
-You can attach multiple validators to a single field with the `validators` list. Protean runs them in order. On a simple field such as `str` or `int`, and on a value object field, the first failure stops evaluation and raises the error. On a field that holds child entities, every validator runs, and the error holds the messages of each one that failed.
+To give the failure an error code or several messages, raise `ValidationError` from `protean.exceptions` in the validator. The [`validators` reference](https://docs.proteanhq.com/dev/reference/fields/arguments/#validators) says how Protean runs several validators, and [Error shape](https://docs.proteanhq.com/dev/reference/fields/arguments/#error-shape) lists the form of each error.
 
-### Error shape
-
-`e.messages` on the raised `ValidationError` is a plain `dict` that maps a key to a list of message strings, on every field kind. A validator that raises a string or a list of strings puts them under the field name. A validator that raises a dict has each of its keys joined to the field name with a dot, and a dict nested inside it, or inside a list, is joined the same way. An empty dict or list goes under the field name as its string form, so the field still fails. For a field named `address`:
-
-| The validator raises                          | `e.messages`                    |
-| --------------------------------------------- | ------------------------------- |
-| `ValidationError("has x")`                    | `{'address': ['has x']}`        |
-| `ValidationError(["m1", "m2"])`               | `{'address': ['m1', 'm2']}`     |
-| `ValidationError({"code": ["a", "b"]})`       | `{'address.code': ['a', 'b']}`  |
-| `ValidationError({"code": {"inner": ["m"]}})` | `{'address.code.inner': ['m']}` |
-
-A code the validator passes, as in `ValidationError("has x", code="PRT-X")`, appears in `e.codes`. Each code appears once, however many validators raise it.
-
-When several fields fail while an aggregate or an entity is constructed, the error lists every failing simple field and value object field. A keyword with a value object column name, such as `address_city`, appears in the same error with the message `Pass address=Address(...) instead`. An attribute assignment raises on the field being set, so the error holds that one field. An update through the repository's DAO assigns each value in turn and reports every failing field, with its codes.
-
-`from_dict` builds each nested dict before the aggregate's own validators run. When a field of the nested object fails, the form of the outer field sets the key. For an outer field named `address` and a failing `city`:
-
-| Outer field                                                           | Error key      |
-| --------------------------------------------------------------------- | -------------- |
-| A field annotated with a child entity                                 | `address.city` |
-| A field annotated with a value object, such as `address: Address`     | `city`         |
-| A list, a set or a dict of value objects, or a list of child entities | `city`         |
-
-The error keeps the codes that the nested object raised.
-
-For more details on the `validators` field option and the `error_messages` option for customizing error text, see the [Common Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/#validators) reference.
-
-Note
-
-For domain-concept validation (e.g. "an email must have a valid format"), consider using a [value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) with an invariant (Layer 2) instead of a field-level validator. Value objects are reusable across aggregates and make the concept explicit in your domain model. See [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) for guidance on choosing the right layer.
-
-## How It Works
-
-A value object is immutable: an assignment after construction raises `IncorrectUsageError`. For an aggregate or entity, see [how Protean checks each assignment](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works).
+When several aggregates need the same rule, such as a valid email address, write a [value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) with an invariant. [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) helps you choose the place for a rule.
 
 ______________________________________________________________________
 
@@ -32171,7 +31686,7 @@ An abstract entity needs no `part_of` and gets no table of its own. Creating an 
 
 ## Raise an event from an entity
 
-An entity can call `raise_()`, and Protean registers the event on the aggregate root, as [Raising Events from Entities](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#raising-events-from-entities) shows.
+An entity can call `raise_()`, and Protean registers the event on the aggregate root, as [Raise an event from an entity](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#raising-events-from-entities) shows.
 
 ## Enforce an invariant
 
@@ -32191,7 +31706,7 @@ class OrderItem(Entity, part_of=Order):
             raise ValidationError({"quantity": ["Quantity must be positive"]})
 ```
 
-Protean first checks an entity's `post` invariants when the entity joins its aggregate. While the aggregate holds the entity, it checks the entity's `pre` and `post` invariants on every later change in the aggregate. An entity you build on its own runs its field checks and status transitions only. Entity invariants work alongside aggregate-level invariants. Both must pass for the aggregate cluster to be in a valid state. See [Entities Built on Their Own](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#entities-built-on-their-own) for details.
+Protean first checks an entity's `post` invariants when the entity joins its aggregate. While the aggregate holds the entity, it checks the entity's `pre` and `post` invariants on every later change in the aggregate. An entity you build on its own runs its field checks and status transitions only. Entity invariants work alongside aggregate-level invariants. Both must pass for the aggregate cluster to be in a valid state. See [Build an entity before its aggregate](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#entities-built-on-their-own) for details.
 
 ## Compute a default from other fields
 
@@ -32687,7 +32202,7 @@ with domain.domain_context():
 
 ## Raise fact events
 
-A fact event carries the full state of the aggregate. Set `fact_events=True` on the `Aggregate` subclass, and Protean generates the event class and raises the event. [Raising fact events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) shows the generated event and lists the saves that raise one. [Fact Events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#fact-events) explains when consumers need the full state.
+A fact event carries the full state of the aggregate. Set `fact_events=True` on the `Aggregate` subclass, and Protean generates the event class and raises the event. [Raise fact events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) shows the generated event and lists the saves that raise one. [Fact Events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#fact-events) explains when consumers need the full state.
 
 ______________________________________________________________________
 
@@ -32703,7 +32218,7 @@ See also
 
 **Next steps:**
 
-- [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): How to raise events from aggregates and entities, dispatch them, and use event sourcing patterns.
+- [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): How to raise events from aggregates and entities, store them, and change an event-sourced aggregate.
 - [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md): Consuming events and performing side effects.
 
 **Guides:**
@@ -34465,7 +33980,7 @@ ValidationError: {'balance': ['Balance cannot be negative for USD']}
 - When the rule needs one field, such as "is this a valid phone number?", attach a validator to the field, as in `validators=[EmailValidator()]`.
 - When the rule needs two or more fields, such as "balance cannot be negative for USD", write an `@invariant.post` method.
 
-The [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md) guide covers when invariants run. [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) assigns each kind of check to a layer.
+[When Protean checks an invariant](https://docs.proteanhq.com/dev/concepts/foundations/invariants/#when-protean-checks-an-invariant) lists the moments an invariant runs. [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) assigns each kind of check to a layer.
 
 ## Compute a default from other fields
 
@@ -56467,6 +55982,30 @@ Aggregates contain invariants that should always be satisfied. Protean enforces 
 
 Invariants can be specified at the level of an aggregate's fields, the entire aggregate cluster, individual [entities](https://docs.proteanhq.com/dev/concepts/building-blocks/entities/index.md), or [domain services](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/index.md) that operate on multiple aggregates.
 
+### Aggregates change state through their own methods.
+
+Each business operation is a method on the aggregate, such as `account.withdraw()`. The method holds the business logic, changes the state and raises the events that record the change. Code outside the aggregate calls the method and sets no field itself.
+
+When the fields are set from outside, the aggregate becomes a passive data container. This is the **anemic domain model** anti-pattern. The business logic is then spread over the callers, and each of them has to raise the right event. [Encapsulate State Changes](https://docs.proteanhq.com/dev/patterns/encapsulate-state-changes/index.md) shows the problem and the fix in code.
+
+An element of the application layer, such as a [command handler](https://docs.proteanhq.com/dev/concepts/building-blocks/command-handlers/index.md), an [application service](https://docs.proteanhq.com/dev/concepts/building-blocks/application-services/index.md) or an [event handler](https://docs.proteanhq.com/dev/concepts/building-blocks/event-handlers/index.md), loads the aggregate, calls the method and saves the aggregate:
+
+An event-sourced aggregate changes its fields only in its `@apply` methods. The repository stores only the events, so a load would lose a change that no event records. [The Single Source of Truth](https://docs.proteanhq.com/dev/concepts/internals/event-sourcing/#the-single-source-of-truth) explains why a live command and a replay run the same methods. [Mutating Aggregates](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md) shows the code.
+
+### Aggregates move through a lifecycle.
+
+Many aggregates are state machines. An order goes from draft to placed, confirmed, shipped and delivered. The rules on which state can follow which are business rules, so the aggregate holds them as a map on its status field. Protean then refuses a move that the map does not list.
+
+Setting a state that is already set is a case of its own, and you decide it for each state:
+
+- **An error.** Approving a review twice points to a mistake in the caller. Protean refuses the second assignment by default.
+- **A repeat that changes nothing.** Two requests can cancel the same order at the same time, and both can succeed. The map lists the state among its own targets.
+- **A final state.** The map has no entry for the state, so every move out of it is refused. An assignment of the same state is refused too.
+
+When an `atomic_change` block ends, Protean checks the move from the state at the start of the block to the state at its end. A status that is the same at both ends passes, even in a final state. An `@apply` method that `raise_()` calls runs in its own block, so Protean checks the move of each event, also inside an outer block.
+
+[Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md) shows the code. [Model Aggregate Lifecycle as a State Machine](https://docs.proteanhq.com/dev/patterns/aggregate-state-machines/index.md) covers the design of the states.
+
 ### Aggregates declare their own indexes.
 
 An aggregate knows how it will be queried, so it declares the indexes those query paths need with the `indexes=` option. Typical indexes are uniqueness on identifiers, composite ordering for hot paths, and partial indexes for active subsets. When the declaration stays on the aggregate instead of in a hand-maintained migration, each query shape and its index are defined together. See [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) and the [Index Aggregates for Query Paths](https://docs.proteanhq.com/dev/patterns/index-aggregates-for-query-paths/index.md) pattern.
@@ -56571,9 +56110,11 @@ ______________________________________________________________________
 
 ## Next steps
 
-For practical details on defining and using aggregates in Protean, see the guide:
+For practical details on defining and using aggregates in Protean, see the guides:
 
 - [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md): Declaring aggregates, adding fields and child entities, and choosing how Protean stores them.
+- [Mutating Aggregates](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md): Changing state in a method, and changing an event-sourced aggregate.
+- [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Declaring the states a field may move between.
 
 Not sure whether your concept should be an aggregate, entity, or value object?
 
@@ -57210,6 +56751,10 @@ Domain services contain business logic that spans two or more aggregates. They p
 
 Domain services can enforce business rules that apply to operations spanning multiple aggregates, using `@invariant.pre` and `@invariant.post` decorators. They ensure that the rules are consistently applied across the domain model.
 
+### Domain Services change one aggregate.
+
+A domain service reads several aggregates to check its invariants, and changes only one of them, the primary aggregate. The handler that calls the service saves that aggregate. The primary aggregate raises an event, and an event handler issues a command that changes the other aggregate later. This keeps to [one aggregate per transaction](https://docs.proteanhq.com/dev/patterns/one-aggregate-per-transaction/index.md).
+
 ### Domain Services should follow Ubiquitous Language.
 
 The names of domain services should clearly indicate their purpose. A meaningful name helps to communicate the service's role within the domain model.
@@ -57230,6 +56775,42 @@ Domain services define clear and explicit interfaces, named to reflect the busin
 
 Elements in the application layer invoke domain services to perform domain operations: [command handlers](https://docs.proteanhq.com/dev/concepts/building-blocks/command-handlers/index.md), [application services](https://docs.proteanhq.com/dev/concepts/building-blocks/application-services/index.md), or [event handlers](https://docs.proteanhq.com/dev/concepts/building-blocks/event-handlers/index.md). The handler is responsible for loading aggregates from repositories, passing them to the domain service, and persisting the result.
 
+## An operation from handler to saved order
+
+This `OrderPlacementService` checks the inventory stock and confirms an order:
+
+`OrderConfirmed` carries the ordered items. An event handler in the order's cluster reacts to it and issues a command to each inventory. The inventory's command handler reserves the stock in its own transaction.
+
+## Choosing a form
+
+You can write a domain service in three forms:
+
+| Criterion                   | Class methods | Instance methods | Callable class      |
+| --------------------------- | ------------- | ---------------- | ------------------- |
+| Can have invariants         | No            | Yes              | Yes                 |
+| Can have several operations | Yes           | Yes              | No (one `__call__`) |
+
+Two questions decide between instance methods and a callable class:
+
+1. **How many operations does the service have?** For one operation, a callable class is the simpler shape.
+1. **Does a `pre` invariant apply to only some of the operations?** Then write a callable class for each operation, because Protean runs every invariant of a service around each of its public methods. When every invariant applies to every operation, write one class with instance methods.
+
+[Define the service](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/#define-the-service) shows the code of each form.
+
+## Domain Service, Application Service and Command Handler
+
+The three elements coordinate behavior at different levels:
+
+| Aspect                      | Domain Service                                            | Application Service                                    | Command Handler                                                                                                                                                |
+| --------------------------- | --------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Contains business logic** | Yes, rules across aggregates                              | No, orchestration only                                 | No, orchestration only                                                                                                                                         |
+| **Works on**                | Two or more aggregates, and changes one                   | The aggregates that the operation reads, and saves one | The aggregates that the operation reads, and saves one                                                                                                         |
+| **Has invariants**          | Yes (`@invariant.pre` and `@invariant.post`)              | No                                                     | No                                                                                                                                                             |
+| **Called by**               | Command handlers, application services and event handlers | External callers, such as an API or a CLI              | Protean, for a command passed to `domain.process()`                                                                                                            |
+| **Returns a value**         | Optional                                                  | Yes                                                    | Only when the command is [handled synchronously](https://docs.proteanhq.com/dev/concepts/building-blocks/command-handlers/#command-handlers-can-return-values) |
+
+The [Application Service vs Command Handler](https://docs.proteanhq.com/dev/patterns/application-service-vs-command-handler/index.md) pattern helps you choose between the last two.
+
 ## When NOT to Use Domain Services
 
 Domain services are a specialized tool for cross-aggregate logic. Do not use them when:
@@ -57244,7 +56825,7 @@ ______________________________________________________________________
 
 For practical details on defining and using domain services in Protean, see the guide:
 
-- [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md): Defining domain services, three implementation flavors, invariants, and a full example.
+- [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md): Defining a domain service in each of its three forms, adding invariants, and calling it from a handler.
 
 For design guidance:
 
@@ -57463,6 +57044,14 @@ When bounded contexts communicate through events, you need no two-phase commits 
 
 Protean adds metadata such as timestamps, unique event identifiers, and version numbers to each event, so consumers can track and process events precisely.
 
+### Enrichers add metadata of your own.
+
+A reader of an event often needs to know who made the change, or for which tenant. Those values describe the request, and the business fact is the same without them. Protean keeps them out of the payload, in `metadata.extensions`, a dict that your application fills.
+
+An event enricher is a function that you register on the domain. `raise_()` calls it with the event and the aggregate, before it adds the event to the aggregate. A command enricher takes only the command. `domain.process()` calls it before it stores the command. An enricher can read the payload. The message id and the stream name in the metadata are still `None` at that point. `extensions` is empty when no enricher adds a value.
+
+[Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md) shows how to write one. The [pattern page](https://docs.proteanhq.com/dev/patterns/message-enrichment/index.md) discusses what belongs in the metadata.
+
 ### Events are **versioned**.
 
 Each event carries a schema version number, so producers and consumers can manage compatibility as the event's structure changes.
@@ -57478,6 +57067,8 @@ Each event carries a structured unique identifier that indicates the origin of t
 ### Events are written into streams.
 
 Events are written to and read from streams. Review the section on [Streams](https://docs.proteanhq.com/dev/concepts/foundations/streams/index.md) for a detailed explanation.
+
+The metadata of each event holds a `sequence_id`. Within the stream of one aggregate object, it follows the order in which the aggregate raised the events.
 
 ## Event Types
 
@@ -57589,7 +57180,7 @@ In Event Sourcing, the state of a domain entity is reconstructed by replaying th
 
 ### Events are part of the transaction boundary.
 
-Events are typically included in the transaction boundary, so they are published only if the transaction is successful.
+Events are typically included in the transaction boundary, so they are published only if the transaction is successful. In a domain with an [outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md), the commit stores an outbox row for each event with the aggregate's change. The Protean server publishes the row to the message broker later.
 
 ### Events trigger side effects.
 
@@ -57606,7 +57197,8 @@ ______________________________________________________________________
 For practical details on defining and using events in Protean, see the guides:
 
 - [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events, setting when their handlers run, reading the payload and versioning.
-- [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Raising events from aggregates and entities, dispatching, and event sourcing patterns.
+- [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Raising events from aggregates and entities, storing them, and changing an event-sourced aggregate.
+- [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): Adding metadata to every event and command.
 - [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md): Consuming events and performing side effects.
 
 For design guidance:
@@ -58516,7 +58108,68 @@ Invariants operate at different levels of granularity:
 
 ## The Always-Valid Guarantee
 
-An aggregate cluster can never exist in an invalid state, because Protean checks its rules on every field assignment, as [How it works](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works) describes. To change several fields that are valid only together, use [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes).
+An aggregate cluster can never exist in an invalid state, because Protean checks its rules on every field assignment, as [How it works](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works) describes. Two kinds of write [run no invariant](#writes-that-run-no-invariant). To change several fields that are valid only together, use [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes).
+
+## When Protean Checks an Invariant
+
+A field constraint checks one value. It cannot state a rule such as "a shipment leaves only after the order is confirmed", because that rule reads the state of the whole aggregate. You write such a rule as a method marked `@invariant.pre` or `@invariant.post`, on an aggregate, an entity, a value object or a domain service.
+
+- A **`post` invariant** checks the result. Protean runs it after an aggregate is built and after every change, except [two kinds of write](#writes-that-run-no-invariant).
+- A **`pre` invariant** checks whether a change is allowed in the current state. Protean runs it before a change, except those two kinds of write and [the writes that skip only `pre` invariants](#writes-that-skip-only-pre-invariants). It does not run while an aggregate is built, because no earlier state exists.
+
+A value object cannot change, so only its `post` invariants run, when it is built. A domain service runs its `pre` invariants before an operation and its `post` invariants after it.
+
+The aggregate is the root of these checks. A change to a child entity, or to a list of child entities, runs the invariants of the aggregate and of every entity it holds. A rule on the aggregate therefore holds however deep the change is.
+
+### Writes that run no invariant
+
+Two kinds of write run neither `pre` nor `post` invariants:
+
+- An assignment to the identifier field that Protean adds for a `Reference`, such as `invoice.customer_id = "c-1"`. An assignment to the `Reference` itself, such as `invoice.customer = customer`, runs them.
+- A `del` of a field, such as `del invoice.customer`.
+
+Such a write can break a rule without an error. The next change that runs the invariants then raises the error.
+
+### Writes that skip only `pre` invariants
+
+These writes run the `post` invariants and skip the `pre` invariants:
+
+- A write that Protean makes during a save: the time it sets on a field such as `updated_at`, and the changes of an aggregate enricher. A `pre` invariant that refuses changes to a closed aggregate therefore does not stop its save.
+- An `atomic_change` block inside another `atomic_change` block on the same aggregate. The outer block ran the `pre` invariants when it started.
+- The fields that `DAO.claim()` writes to the aggregates it claims. A `pre` invariant therefore cannot refuse a claim.
+
+### When the invariants of an entity first run
+
+An entity can exist before an aggregate holds it. Until then, Protean checks its fields and its status transitions, and runs none of its invariants. An invariant can read the parent, and the entity has no parent yet.
+
+The entity's `post` invariants first run when it joins the aggregate, through the constructor, a list call or an assignment. Its `pre` invariants first run before the next change to the aggregate. For an entity held by another entity, both start when the outermost entity joins.
+
+An entity that an aggregate refused has not joined it, and can join another aggregate.
+
+## What a Failed Check Undoes
+
+When a check fails, Protean undoes the change that ran it:
+
+- **An assignment.** The field goes back to its previous value. An in-place change to a list, dict or set field counts as an assignment.
+- **A list call on child entities**, such as `order.items.append(item)`. The list goes back to its previous children, and a removed child gets its own children back.
+- **An [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) block.** Every change that the block made to its aggregate and to the aggregate's child entities is undone. A change that the block made to another aggregate stays.
+
+Protean also removes from the aggregate the events that it raised during the failed change. After a failed change to a field that holds no child entities, the events stay when a `post` invariant saved the aggregate during the change and that save was not rolled back. A failed `atomic_change` block or `raise_()` call removes them even after such a save. During a change to a child entity field, such as `order.items.append(item)`, a save of the aggregate raises `IncorrectUsageError`.
+
+The same rollback happens when an invariant raises an error other than `ValidationError`, such as a `TypeError` from comparing `None`.
+
+Each assignment is a change of its own. When a method sets two fields and the second assignment fails, the first one stays. An `atomic_change` block makes them one change.
+
+An invariant can itself change the aggregate, and Protean undoes those changes with the failed one. Four kinds of change stay:
+
+- A change to another aggregate.
+- A change that a `pre` invariant made as an `atomic_change` block started.
+- A change that a `post` invariant made to a second entity of the same aggregate.
+- An in-place change that a `post` invariant made to another list, dict or set field of the same entity, such as `self.tags.append("late")`.
+
+The last two stay when they passed their own checks and the failed change was to a field that holds no child entities.
+
+When a constructor raises, Protean restores the child entities passed to it. A child that another aggregate holds stays with that aggregate and keeps its values. A change that your own constructor code made to the other aggregate stays.
 
 ## Invariants Define Aggregate Boundaries
 
@@ -58536,7 +58189,7 @@ For example, when an `Order` is placed, it raises an `OrderPlaced` event. An eve
 
 - [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/index.md): How the four validation layers work and what the always-valid guarantee means for your code
 - [Aggregates](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/index.md): Invariant enforcement within aggregate boundaries
-- [Invariants Guide](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md): Implementing invariants in Protean
+- [Invariants Guide](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md): Declaring invariants, changing several fields together, and reading the code of a failure
 - [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md): Where different types of validation belong
 
 # Streams
@@ -58649,6 +58302,8 @@ Live path:    business_method() → raise_() → @apply handler → state mutate
 Replay path:  from_events()    → _apply()  → @apply handler → state mutated
 ```
 
+Protean enforces the rule. A field change outside an `@apply` handler raises `IncorrectUsageError`, on the aggregate and on each of its entities. An in-place change to a list, dict or set field counts as a field change, and so does a call such as `self.items.append(item)` on a list of child entities.
+
 ## `raise_()` for Event-Sourced Aggregates
 
 When `raise_()` is called on an event-sourced aggregate, it performs these steps in order:
@@ -58661,7 +58316,7 @@ When `raise_()` is called on an event-sourced aggregate, it performs these steps
 
 Step 5 is the key difference from non-ES aggregates, where `raise_()` only collects events without calling handlers.
 
-If any of steps 2 to 5 raises, `raise_()` sets `_version` and `_event_position` back to their values from before the call, removes the event from `_events`, and re-raises the error. That covers a failing event enricher as well as the `@apply` handler and the invariant checks around it. Events the handler raised itself are removed too. When an invariant check or a first-event check fails, the field changes the handler made are undone too. When the handler raises its own error while it runs on the aggregate itself, its field changes stay in place. The identifier goes back to its earlier value when the first event's handler raises.
+If any of steps 2 to 5 raises, `raise_()` sets `_version` and `_event_position` back to their values from before the call, removes the event from `_events`, and re-raises the error. That covers a failing event enricher as well as the `@apply` handler and the invariant checks around it. Events the handler raised itself are removed too. When an invariant check or a first-event check fails, the field changes the handler made are undone too. When the handler raises its own error while it runs on the aggregate itself, its field changes stay in place. The identifier goes back to its earlier value when the first event's handler raises. When the handler breaks a `post` invariant on the aggregate itself and then raises its own error, the error of the invariant replaces that error, and the field changes are undone. An error from the handler's run on a blank aggregate reaches the caller unchanged.
 
 ```
 # fragment
@@ -60637,7 +60292,7 @@ Business rules that span multiple fields or entities within the aggregate define
 
 ### Batching changes with `atomic_change`
 
-`atomic_change` holds the invariant checks until the end of a block, for changes that are valid only together. See [Atomic Changes](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes).
+`atomic_change` holds the invariant checks until the end of a block, for changes that are valid only together. See [Change several fields together](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes).
 
 ______________________________________________________________________
 
@@ -60649,7 +60304,7 @@ ______________________________________________________________________
 
 ## How it works
 
-Protean enforces the always-valid guarantee by intercepting every field assignment.
+Protean enforces the always-valid guarantee by intercepting every field assignment. Two kinds of write [run no invariant](https://docs.proteanhq.com/dev/concepts/foundations/invariants/#writes-that-run-no-invariant).
 
 When you write `order.status = "confirmed"`, Protean's `__setattr__` implementation does more than set a field:
 
@@ -60662,6 +60317,8 @@ When you write `order.status = "confirmed"`, Protean's `__setattr__` implementat
 If step 1 or 2 fails, the assignment never takes effect. If step 4 fails, the field goes back to its previous value. In each case Protean raises `ValidationError` and the aggregate stays in its previous valid state.
 
 This enforcement is **recursive**. When invariants run on the aggregate root, Protean also walks all the child entities that it holds and runs their invariants too. A child entity deep within the cluster cannot silently violate its own rules.
+
+An assignment on a child entity starts the same cycle on the aggregate root. A rule that spans several entities therefore holds after a change at any depth. Adding a child to a list, removing one and assigning a new list run the invariants of the root too.
 
 ```
 order.status = "confirmed"
@@ -67047,7 +66704,7 @@ Related reading
 **Guides:**
 
 - [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md): Defining events, reading their payload and carrying entity data.
-- [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Raising and dispatching events from aggregates.
+- [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Raising events from aggregates and storing them.
 - [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Building read models with projectors.
 
 # Design Small Aggregates
@@ -72837,7 +72494,7 @@ For enrichers that you define in a separate module or register conditionally, ca
 
 ### Stamping Fields on the Aggregate
 
-Command and event enrichers add to message metadata. To set fields on the aggregate itself, such as `updated_by`, register an aggregate enricher with `@domain.aggregate_enricher`. It receives the aggregate just before a repository saves it and sets fields on it in place. See [Aggregate Pre-Persist Enrichers](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers) and [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md).
+Command and event enrichers add to message metadata. To set fields on the aggregate itself, such as `updated_by`, register an aggregate enricher with `@domain.aggregate_enricher`. It receives the aggregate just before a repository saves it and sets fields on it in place. See [Stamp fields on an aggregate before a save](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers) and [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md).
 
 ### Testing with Enrichers
 
@@ -83425,6 +83082,8 @@ An operation the framework does not support for the element it was given.
 
 A business rule declared with `@invariant.pre` or `@invariant.post` did not hold at runtime. The `ValidationError` still carries its errors dict; it also carries the code below, or the code you passed as `@invariant.post(code=...)`. When several invariants fail together, `codes` lists each distinct code once.
 
+The registry holds no entry for a code you define, so `rationale` and `fix` are `None` for it. The errors dict keeps the keys that the invariant raised. By convention, `_entity` holds the messages that apply to a whole aggregate, entity or value object. A domain service can use a key of its own, such as `_service`.
+
 ### INVARIANT_PRE_FAILED
 
 |               |                                                                |
@@ -89162,11 +88821,11 @@ Raise a domain event on this aggregate.
 
 Enriches the event with metadata (identity, stream, sequence, checksum) and appends it to `self._events`.
 
-On an event-sourced aggregate, the event's `@apply` handler then runs. If any step raises (an enricher, the handler, or an invariant check around it), `_events`, `_version` and `_event_position` go back to their values from before the call and the error propagates. When an invariant check fails, `atomic_change` also undoes the field changes the handler made. When the handler raises its own error while it runs on this aggregate, its field changes stay, except a change of the identifier by the first event's handler.
+On an event-sourced aggregate, the event's `@apply` handler then runs. If any step raises (an enricher, the handler, or an invariant check around it), `_events`, `_version` and `_event_position` go back to their values from before the call and the error propagates. When an invariant check fails, `atomic_change` also undoes the field changes the handler made. When the handler raises its own error while it runs on this aggregate, its field changes stay, except a change of the identifier by the first event's handler. When the handler breaks a `post` invariant on this aggregate and then raises, the error of the invariant replaces the handler's error, and the field changes are undone.
 
 The first event on an event-sourced aggregate must set the identifier, whatever its default. It must also set every other field that refuses `None` and has no constant default and no `list`, `set` or `dict` factory. A time field takes the event's time. The state the event gives a blank aggregate must also pass every field check and every `post` invariant, as on a load. A second `raise_()` call after the first one returns cannot repair that state. A fact event is not checked.
 
-The first event's handler runs once when each value of the aggregate has the type of a blank aggregate's value and equals (`==`) it, the aggregate holds no child entity, and the constructor received no identifier. An identifier that Protean generated or that `_create_new()` set does not count as a difference. In every other case the handler runs twice, first on a blank aggregate. An error in that first run leaves this aggregate's fields unchanged. The identifier, even one with a constant default, reads as `None` in the handler until the handler assigns it. A load starts it with `None` too.
+The first event's handler runs once when each value of the aggregate has the type of a blank aggregate's value and equals (`==`) it, the aggregate holds no child entity, and the constructor received no identifier. An identifier that Protean generated or that `_create_new()` set does not count as a difference. In every other case the handler runs twice, first on a blank aggregate. An error that the handler raises in that first run propagates unchanged, whatever invariant the handler broke, and leaves this aggregate's fields unchanged. The identifier, even one with a constant default, reads as `None` in the handler until the handler assigns it. A load starts it with `None` too.
 
 | RAISES                  | DESCRIPTION                                                                                                             |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -89192,7 +88851,10 @@ def raise_(self, event: Any) -> None:
     propagates. When an invariant check fails, ``atomic_change`` also
     undoes the field changes the handler made. When the handler raises
     its own error while it runs on this aggregate, its field changes stay,
-    except a change of the identifier by the first event's handler.
+    except a change of the identifier by the first event's handler. When
+    the handler breaks a ``post`` invariant on this aggregate and then
+    raises, the error of the invariant replaces the handler's error, and
+    the field changes are undone.
 
     The first event on an event-sourced aggregate must set the identifier,
     whatever its default. It must also set every other field that refuses
@@ -89207,10 +88869,12 @@ def raise_(self, event: Any) -> None:
     aggregate holds no child entity, and the constructor received no
     identifier. An identifier that Protean generated or that
     ``_create_new()`` set does not count as a difference. In every other case
-    the handler runs twice, first on a blank aggregate. An error in that
-    first run leaves this aggregate's fields unchanged. The identifier, even
-    one with a constant default, reads as ``None`` in the handler until the
-    handler assigns it. A load starts it with ``None`` too.
+    the handler runs twice, first on a blank aggregate. An error that the
+    handler raises in that first run propagates unchanged, whatever
+    invariant the handler broke, and leaves this aggregate's fields
+    unchanged. The identifier, even one with a constant default, reads as
+    ``None`` in the handler until the handler assigns it. A load starts it
+    with ``None`` too.
 
     Raises:
         ConfigurationError: The event belongs to another aggregate.
@@ -89312,19 +88976,23 @@ def from_events(cls, events: list[Any]) -> typing.Self:
 
 ## atomic_change
 
-See [Atomic Changes](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) for usage. [`invariant`](https://docs.proteanhq.com/dev/reference/api/entity/#invariant) declares the checks that the block turns off.
+See [Change several fields together](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) for usage. [`invariant`](https://docs.proteanhq.com/dev/reference/api/entity/#invariant) declares the checks that the block turns off.
 
-Context manager that turns off invariant checks on an aggregate inside the block.
+Context manager that checks an aggregate's invariants once around several changes.
 
-On exit, the block checks each status field of the aggregate and of its child entities, from the field's value at entry to its value at exit. Batched changes, and the `@apply` handlers of an event-sourced aggregate, then count as one transition.
+Entering the block runs the `pre` invariants, and a failure raises before the body runs. An assignment or a list call inside the block runs no invariant. Leaving the block runs the `post` invariants.
 
-When the checks on exit fail, the aggregate, its child entities, and the children linked inside the block go back to their state from block entry. Events raised inside the block are discarded, and `_version` and `_event_position` go back to their values from block entry. An exception raised by the block body does not undo the block's changes.
+On exit, the block also checks each status field of the aggregate and of its child entities, from the field's value at entry to its value at exit. Batched changes, and the `@apply` handlers of an event-sourced aggregate, then count as one transition.
+
+A block nested in another one on the same aggregate skips the `pre` invariants, and runs its own `post` invariants and status checks when it exits. On an event-sourced aggregate, `raise_()` opens such a block for each event that is not a fact event.
+
+When the checks on exit fail, the aggregate, its child entities, and the children linked inside the block go back to their state from block entry. Events raised inside the block are discarded, and `_version` and `_event_position` go back to their values from block entry. When the block body raises, the block checks no status field on exit and runs the `post` invariants. When they pass, the changes stay and the exception propagates. When one fails, the block undoes its changes, and the error of the invariant replaces the exception from the body.
 
 A save of the aggregate, or of one of its entities, inside the block raises `IncorrectUsageError`. So does a `UnitOfWork` commit after `repository.add()` saved the aggregate. Save and commit after the block exits. When the error leaves the block and the exit check also fails, the block undoes its changes and raises the `IncorrectUsageError`. `DAO.delete()`, `DAO.update_all()` and `DAO.delete_all()` run no such check, so a row deleted inside the block stays deleted when the exit check fails.
 
-| PARAMETER   | DESCRIPTION                                                               |
-| ----------- | ------------------------------------------------------------------------- |
-| `aggregate` | The aggregate whose invariant checks the block turns off. **TYPE:** `Any` |
+| PARAMETER   | DESCRIPTION                                           |
+| ----------- | ----------------------------------------------------- |
+| `aggregate` | The aggregate that the block changes. **TYPE:** `Any` |
 
 Source code in `src/protean/core/aggregate.py`
 
@@ -89797,6 +89465,54 @@ Examples:
 - `My Domain 1` -> `my_domain_1`
 - `My Domain 1.0` -> `my_domain_1_0`
 
+## event_enricher
+
+```
+event_enricher: Callable[..., Any]
+```
+
+Decorator form of `register_event_enricher`.
+
+Example::
+
+```
+@domain.event_enricher
+def add_tenant(event, aggregate):
+    return {"tenant_id": get_current_tenant_id()}
+```
+
+## command_enricher
+
+```
+command_enricher: Callable[..., Any]
+```
+
+Decorator form of `register_command_enricher`.
+
+Example::
+
+```
+@domain.command_enricher
+def add_request_id(command):
+    return {"request_id": get_request_id()}
+```
+
+## aggregate_enricher
+
+```
+aggregate_enricher: Callable[..., Any]
+```
+
+Decorator form of `register_aggregate_enricher`.
+
+Example::
+
+```
+@domain.aggregate_enricher
+def stamp_updated_at(aggregate):
+    aggregate.updated_at = datetime.now(UTC)
+```
+
 ## init
 
 ```
@@ -90155,6 +89871,222 @@ def process(
         deadline=deadline,
         timeout=timeout,
     )
+```
+
+## register_event_enricher
+
+```
+register_event_enricher(fn: Callable[..., Any]) -> None
+```
+
+Register a callable that adds metadata to every event.
+
+`raise_` calls the enricher with `(event, aggregate)`. The enricher returns a `dict[str, Any]`, which is merged into `metadata.extensions`. A result of `None` or `{}` adds nothing.
+
+Enrichers run in registration order, and a later enricher can overwrite a key an earlier one set. An exception from an enricher propagates, and the event is not appended. A value in the dict that JSON cannot hold, such as a `datetime`, makes `raise_` raise `ValidationError` keyed on `extensions`.
+
+Enrichers run on fact events too. A repository raises the fact event of a state-stored aggregate after it saves the child entities. A change that the enricher makes to a child entity is therefore not stored by that save. The next `add()` of the same object stores it.
+
+When the enricher raises on a fact event, and the caller catches the error inside a Unit of Work that commits, the child entities stay stored without a fact event. The next `add()` of the same object that succeeds raises it.
+
+| PARAMETER | DESCRIPTION                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------- |
+| `fn`      | Callable with signature (event, aggregate) -> dict[str, Any]. **TYPE:** `Callable[..., Any]` |
+
+Example::
+
+```
+def add_user_context(event, aggregate):
+    return {"user_id": get_current_user_id()}
+
+domain.register_event_enricher(add_user_context)
+```
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def register_event_enricher(self, fn: Callable[..., Any]) -> None:
+    """Register a callable that adds metadata to every event.
+
+    `raise_` calls the enricher with ``(event, aggregate)``. The enricher
+    returns a ``dict[str, Any]``, which is merged into ``metadata.extensions``.
+    A result of ``None`` or ``{}`` adds nothing.
+
+    Enrichers run in registration order, and a later enricher can overwrite
+    a key an earlier one set. An exception from an enricher propagates, and
+    the event is not appended. A value in the dict that JSON cannot hold,
+    such as a ``datetime``, makes ``raise_`` raise ``ValidationError`` keyed
+    on ``extensions``.
+
+    Enrichers run on fact events too. A repository raises the fact event of a
+    state-stored aggregate after it saves the child entities. A change that
+    the enricher makes to a child entity is therefore not stored by that save.
+    The next ``add()`` of the same object stores it.
+
+    When the enricher raises on a fact event, and the caller catches the error
+    inside a Unit of Work that commits, the child entities stay stored
+    without a fact event. The next ``add()`` of the same object that succeeds
+    raises it.
+
+    Args:
+        fn: Callable with signature ``(event, aggregate) -> dict[str, Any]``.
+
+    Example::
+
+        def add_user_context(event, aggregate):
+            return {"user_id": get_current_user_id()}
+
+        domain.register_event_enricher(add_user_context)
+    """
+    if not callable(fn):
+        raise IncorrectUsageError(
+            "Event enricher must be callable",
+            code=DiagnosticCode.USAGE_ENRICHER_NOT_CALLABLE,
+            location="Domain.register_event_enricher",
+        )
+    self._event_enrichers.append(fn)
+```
+
+## register_command_enricher
+
+```
+register_command_enricher(fn: Callable[..., Any]) -> None
+```
+
+Register a callable that adds metadata to every command.
+
+`process` calls the enricher with `(command,)`. The enricher returns a `dict[str, Any]`, which is merged into `metadata.extensions`. A result of `None` or `{}` adds nothing.
+
+Enrichers run in registration order, and a later enricher can overwrite a key an earlier one set. An exception from an enricher propagates, and the command is not processed. A value in the dict that JSON cannot hold, such as a `datetime`, makes `process` raise `ValidationError` keyed on `extensions`.
+
+| PARAMETER | DESCRIPTION                                                                          |
+| --------- | ------------------------------------------------------------------------------------ |
+| `fn`      | Callable with signature (command,) -> dict[str, Any]. **TYPE:** `Callable[..., Any]` |
+
+Example::
+
+```
+def add_request_context(command):
+    return {"request_id": get_request_id()}
+
+domain.register_command_enricher(add_request_context)
+```
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def register_command_enricher(self, fn: Callable[..., Any]) -> None:
+    """Register a callable that adds metadata to every command.
+
+    `process` calls the enricher with ``(command,)``. The enricher returns a
+    ``dict[str, Any]``, which is merged into ``metadata.extensions``. A
+    result of ``None`` or ``{}`` adds nothing.
+
+    Enrichers run in registration order, and a later enricher can overwrite
+    a key an earlier one set. An exception from an enricher propagates, and
+    the command is not processed. A value in the dict that JSON cannot
+    hold, such as a ``datetime``, makes ``process`` raise
+    ``ValidationError`` keyed on ``extensions``.
+
+    Args:
+        fn: Callable with signature ``(command,) -> dict[str, Any]``.
+
+    Example::
+
+        def add_request_context(command):
+            return {"request_id": get_request_id()}
+
+        domain.register_command_enricher(add_request_context)
+    """
+    if not callable(fn):
+        raise IncorrectUsageError(
+            "Command enricher must be callable",
+            code=DiagnosticCode.USAGE_ENRICHER_NOT_CALLABLE,
+            location="Domain.register_command_enricher",
+        )
+    self._command_enrichers.append(fn)
+```
+
+## register_aggregate_enricher
+
+```
+register_aggregate_enricher(fn: Callable[..., Any]) -> None
+```
+
+Register a callable that sets fields on an aggregate just before a save.
+
+The enricher receives the aggregate and changes it in place. Its return value is ignored. It runs inside the domain context, so it can read the acting user from `g`. It runs on every create and update through a repository. It also runs for each row that `query.update()` saves. It does not run for event-sourced aggregates, for a save that passes `apply_hooks=False`, for a child entity, or for the framework's internal aggregates (outbox rows and processed-message records).
+
+Enrichers run in registration order. If one raises, its changes to the aggregate are undone, the exception propagates and the save is aborted. On an update, the version is rolled back.
+
+The aggregate's `pre` invariants do not run on the changes of an enricher. The `post` invariants and the transitions of each status field are checked after each enricher. When a check fails, the changes of that enricher are undone, and the save is aborted with the error of the check. The `location` of a `ValidationError` names the enricher and the aggregate, such as `aggregate enricher myapp.audit.stamp_audit on Account`.
+
+Use it only for lifecycle and audit fields such as `updated_by` and `created_by`. Enforce invariants and raise events in the aggregate's own methods.
+
+| PARAMETER | DESCRIPTION                                                                 |
+| --------- | --------------------------------------------------------------------------- |
+| `fn`      | Callable with signature (aggregate) -> None. **TYPE:** `Callable[..., Any]` |
+
+Example::
+
+```
+@domain.aggregate_enricher
+def stamp_audit(aggregate):
+    user = g.get("current_user")
+    aggregate.updated_by = user
+    if aggregate.created_by is None:
+        aggregate.created_by = user
+```
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def register_aggregate_enricher(self, fn: Callable[..., Any]) -> None:
+    """Register a callable that sets fields on an aggregate just before a save.
+
+    The enricher receives the aggregate and changes it in place. Its return
+    value is ignored. It runs inside the domain context, so it can read the
+    acting user from ``g``. It runs on every create and update through a
+    repository. It also runs for each row that ``query.update()`` saves. It
+    does not run for event-sourced aggregates, for a save that passes
+    ``apply_hooks=False``, for a child entity, or for the framework's
+    internal aggregates (outbox rows and processed-message records).
+
+    Enrichers run in registration order. If one raises, its changes to the
+    aggregate are undone, the exception propagates and the save is aborted.
+    On an update, the version is rolled back.
+
+    The aggregate's ``pre`` invariants do not run on the changes of an
+    enricher. The ``post`` invariants and the transitions of each status
+    field are checked after each enricher. When a check fails, the changes of
+    that enricher are undone, and the save is aborted with the error of the
+    check. The ``location`` of a ``ValidationError`` names the enricher and
+    the aggregate, such as
+    ``aggregate enricher myapp.audit.stamp_audit on Account``.
+
+    Use it only for lifecycle and audit fields such as ``updated_by`` and
+    ``created_by``. Enforce invariants and raise events in the aggregate's
+    own methods.
+
+    Args:
+        fn: Callable with signature ``(aggregate) -> None``.
+
+    Example::
+
+        @domain.aggregate_enricher
+        def stamp_audit(aggregate):
+            user = g.get("current_user")
+            aggregate.updated_by = user
+            if aggregate.created_by is None:
+                aggregate.created_by = user
+    """
+    if not callable(fn):
+        raise IncorrectUsageError(
+            "Aggregate enricher must be callable",
+            code=DiagnosticCode.USAGE_ENRICHER_NOT_CALLABLE,
+            location="Domain.register_aggregate_enricher",
+        )
+    self._aggregate_enrichers.append(fn)
 ```
 
 # Entity
@@ -93502,7 +93434,13 @@ Bases: `Element`, `OptionsMixin`
 
 Base class for domain services, which hold business logic spanning aggregates.
 
-Domain services are stateless. A service instance takes the aggregate instances it operates on. The `part_of` option must name two or more aggregates. When the service class has methods decorated with `@invariant.pre` or `@invariant.post`, Protean wraps its public methods and `__call__` with the pre and post invariant checks.
+Domain services are stateless. A service instance takes the aggregate instances it operates on. The `part_of` option must name two or more aggregates.
+
+Protean wraps each public method and `__call__`. A call runs every `@invariant.pre` method, then the method itself, then every `@invariant.post` method. When a `pre` invariant fails, the call raises `ValidationError` before the method runs. A method whose name starts with `_`, other than `__call__`, runs no checks. A public method that calls another public method of the same instance runs the checks again around the inner call. An invariant must therefore call only the `_` methods of its own service.
+
+Protean does not wrap a property, or a method under a decorator built with `functools.wraps`. Neither runs a check. On an `async def` or generator method, the `post` invariants run before the body does.
+
+A class method or static method does not run the service's invariants. Call it on the class and pass an aggregate first, because Protean runs the first argument's own invariants around the call. A list as the first argument raises `AttributeError`. A call on an instance runs the service's invariants and passes the instance ahead of the call's own arguments. When the `pre` invariants pass and the signature does not accept the extra argument, the call raises `TypeError`.
 
 **Meta Options**
 
@@ -93521,14 +93459,14 @@ Example::
 ```
 class PlaceOrderService(DomainService, part_of=[Order, Inventory]):
 
-    @invariant.post
-    def order_should_have_items(self):
-        if not self._aggregates[0].items:
-            raise ValidationError({"items": ["Order must have items"]})
+    @invariant.pre
+    def stock_should_cover_the_order(self):
+        order, inventory = self._aggregates
+        if inventory.quantity < order.quantity:
+            raise ValidationError({"_service": ["Out of stock"]})
 
     def __call__(self):
-        order, inventory = self._aggregates
-        inventory.reserve(order.items)
+        order, _ = self._aggregates
         order.confirm()
 ```
 
@@ -111712,7 +111650,7 @@ A class statement raises `IncorrectUsageError` when:
 - two sources give the class different domains.
 - a subclass with no class keywords other than `domain` gets a domain, and its base class names `part_of`, `projector_for` or `event_type`.
 - it declares a concrete class that gets no domain from `domain=`, a base class or a class it names, and it runs in the domain's folder after `domain.init()`.
-- a command, event, query or projection declares or inherits an `@invariant` method.
+- a command, event, query or projection declares or inherits an `@invariant` method. Put a rule on its data in field constraints and validators.
 - a concrete event or command has a `version` keyword other than `None` that is not a positive integer.
 - a concrete event or command has a `version` keyword other than `None` and declares a `__version__` class attribute.
 
@@ -111735,7 +111673,11 @@ Aggregates, entities, value objects and domain services declare rules as `@invar
 
 A subclass inherits every invariant of its parents. An `@invariant.pre` or `@invariant.post` method with the name of an inherited invariant replaces it and runs under its own stage. A value object runs only `post` invariants, so a `pre` method in a value object subclass removes the inherited rule.
 
-A plain method with the name of an inherited invariant raises `IncorrectUsageError` when Protean registers the class. An entity or value object class that is never registered raises when it is first instantiated.
+Protean checks the invariants of a class as it registers the class. It raises `IncorrectUsageError` when a plain method has the name of an inherited invariant, and when an `@invariant` method is wrapped in `@classmethod` or `@staticmethod`. A value object that is never registered raises the same error when it is first instantiated. The message for a plain method names both classes:
+
+```
+IncorrectUsageError: `WholesaleOrder.total_within_limit` shadows the invariant `total_within_limit` of `Order` with a plain method. Mark `total_within_limit` with `@invariant.pre` or `@invariant.post` to replace the inherited invariant.
+```
 
 ### Invariants of an entity before it joins
 
@@ -112845,6 +112787,18 @@ A field named `id` on an aggregate, an entity or a projection is always the iden
 
 Protean generates a value for the added `id` and for an [`auto()`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#auto) field when the caller passes none. Any other identifier field, such as `email` above, is required unless it has a `default_factory`. The [`identity_strategy`](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy) setting picks how Protean generates the value, and [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) picks its type. With the default settings, the value is a UUID string.
 
+An identifier cannot change once it is set. Assigning another value raises `InvalidOperationError`:
+
+```
+In [1]: p = Person(email='john.doe@example.com', name='John Doe')
+
+In [2]: p.email = 'jane.doe@example.com'
+...
+InvalidOperationError: Identifiers cannot be changed once set
+```
+
+On an event-sourced aggregate, an assignment to the identifier outside an `@apply` method raises `IncorrectUsageError`, as an assignment to any other field does.
+
 ### Identifiers declared with `field()`
 
 Protean checks each identifier declared with `field(identifier=True)` or `auto(identifier=True)` when the class is created. It raises `IncorrectUsageError` when the declaration breaks one of these rules:
@@ -113239,7 +113193,7 @@ class Employee(Aggregate):
     )
 ```
 
-If the field value fails a validator, Protean raises a `ValidationError` with the validator's custom error message. A validator that raises a dict has its keys joined to the field name with a dot. The [error shape](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/#error-shape) section lists each form. A field built with `Reference(...)` and a child entity field run every validator and report each failure. Any other field stops at the first validator that fails. A `ValueError` from a validator on a value object field is reported under the field name too.
+If the field value fails a validator, Protean raises a `ValidationError` with the validator's custom error message. A validator that raises a dict has its keys joined to the field name with a dot. [Error shape](#error-shape) lists each form.
 
 ```
 In [1]: e = Employee(email="john@mydomain.com")
@@ -113251,6 +113205,49 @@ In [3]: e2 = Employee(email="john@otherdomain.com")
 ...
 ValidationError: {'email': ['Email does not belong to mydomain.com']}
 ```
+
+A validator raises `ValueError` or `ValidationError`. Only a `ValidationError` carries error codes and dict messages. A `ValueError` gives its string as the message under the field name, on a value object field too.
+
+Protean runs the validators of a field in the order of the list. On a simple field such as `str` or `int`, and on a value object field, the first failure stops the run. A field built with `Reference(...)` and a child entity field run every validator and report each failure. The child entity field is one declared by annotation, such as `items: list[OrderItem]`. A field declared with `HasOne(...)` or `HasMany(...)` runs no validator.
+
+`protean.fields.validators` holds ready-made validators: `MinLengthValidator`, `MaxLengthValidator`, `MinValueValidator`, `MaxValueValidator`, `RegexValidator` and `PatternValidator`.
+
+### Error shape
+
+`e.messages` on the raised `ValidationError` is a plain `dict` that maps a key to a list of message strings, on every field that runs validators. A validator that raises a string or a list of strings puts them under the field name.
+
+On a simple field, a value object field and a `Reference` field, a validator that raises a dict has each of its keys joined to the field name with a dot. A dict nested inside it, or inside a list, is joined the same way. An empty dict or list goes under the field name as its string form, so the field still fails. For a field named `address`:
+
+| The validator raises                          | `e.messages`                    |
+| --------------------------------------------- | ------------------------------- |
+| `ValidationError("has x")`                    | `{'address': ['has x']}`        |
+| `ValidationError(["m1", "m2"])`               | `{'address': ['m1', 'm2']}`     |
+| `ValidationError({"code": ["a", "b"]})`       | `{'address.code': ['a', 'b']}`  |
+| `ValidationError({"code": {"inner": ["m"]}})` | `{'address.code.inner': ['m']}` |
+
+A code the validator passes, as in `ValidationError("has x", code="PRT-X")`, appears in `e.codes`. Each code appears once, however many validators raise it.
+
+A child entity field declared by annotation, single or a list, drops the dict keys and the codes. `e.codes` is empty when one of its validators fails. For a field declared as `items: list[OrderItem]`:
+
+| The validator raises                           | Result                                          |
+| ---------------------------------------------- | ----------------------------------------------- |
+| `ValidationError({"code": ["a", "b"]})`        | `{'items': ['a', 'b']}`                         |
+| `ValidationError({"code": {"inner": ["m"]}})`  | `{'items': ['inner']}`, without the message `m` |
+| `ValidationError({})` or `ValidationError([])` | No error. The field accepts the value           |
+
+In a validator for such a field, raise a string or a list of strings.
+
+When several fields fail while an aggregate or an entity is constructed, the error lists every failing simple field and value object field. A keyword with a value object column name, such as `address_city`, appears in the same error with the message `Pass address=Address(...) instead`. An attribute assignment raises on the field being set, so the error holds that one field. An update through the repository's DAO assigns each value in turn and reports every failing field, with its codes.
+
+`from_dict` builds each nested dict before the aggregate's own validators run. When a field of the nested object fails, the form of the outer field sets the key. For an outer field named `address` and a failing `city`:
+
+| Outer field                                                           | Error key      |
+| --------------------------------------------------------------------- | -------------- |
+| A field annotated with a child entity                                 | `address.city` |
+| A field annotated with a value object, such as `address: Address`     | `city`         |
+| A list, a set or a dict of value objects, or a list of child entities | `city`         |
+
+The error keeps the codes that the nested object raised.
 
 ## `error_messages`
 
@@ -115713,9 +115710,29 @@ In [3]: order.status = "SHIPPED"
 ValidationError: {'status': ["Invalid status transition from 'PLACED' to 'SHIPPED'. Allowed transitions: CONFIRMED, CANCELLED"]}
 ```
 
+A refused move raises `ValidationError` with one of three messages, unless [`error_messages`](https://docs.proteanhq.com/dev/reference/fields/arguments/#error_messages) replaces the text:
+
+| Move                                                                                   | Message                                                                                                                           |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| To a state outside the target list                                                     | `Invalid status transition from 'PLACED' to 'SHIPPED'. Allowed transitions: CONFIRMED, CANCELLED`                                 |
+| Out of a terminal state                                                                | `Invalid status transition from 'DELIVERED'. 'DELIVERED' is a terminal state with no allowed transitions`                         |
+| To the current state, when the state is a key of the map and not among its own targets | `Re-entry into 'DRAFT' is not allowed. If this operation should be idempotent, add 'DRAFT' to its own target list in transitions` |
+
+A state with an empty target list, such as `APPROVED: []`, refuses every move too. It gives the first message, with nothing after `Allowed transitions:`, or the third.
+
+These paths differ from a single assignment:
+
+- **First value.** A move from `None` is always allowed.
+- **`atomic_change` block.** Protean checks one move for each status field when the block ends. See [Transitions in an `atomic_change` block](#transitions-in-atomic-change).
+- **Replay of stored events.** Protean checks no move. After the last event it checks the aggregate's fields and `post` invariants once.
+
 ### Transitions in an `atomic_change` block
 
 An `atomic_change` block checks the move from the state at entry to the state at exit, and leaves the states between them unchecked. The check covers the fields with `transitions` of the aggregate and of its child entities, including a child added or removed inside the block. For a child added inside the block, the check starts from its state when it was added. An illegal move raises `ValidationError` and restores the aggregate and its children to their state at entry.
+
+A field with the same value at both ends passes.
+
+A block inside another block checks its own moves when it ends, and the outer block then checks the whole move. An `@apply` method that `raise_()` calls runs in its own block, so Protean checks the move of each event.
 
 ### Programmatic checking
 
@@ -115738,7 +115755,7 @@ The method raises `IncorrectUsageError` when the field name is not a field of th
 Protean checks the declaration when it creates the class:
 
 - The annotation must be an Enum class, alone or with `| None`. Any other annotation raises `IncorrectUsageError`.
-- Every key and every target must be a member of the annotated Enum. A string or a member of another Enum raises `IncorrectUsageError`.
+- Every key and every target must be a member of the annotated Enum. A string or a member of another Enum raises `IncorrectUsageError`. mypy and pyright also report a map whose members belong to another Enum.
 - The declaration must be a mapping. Any other value, such as `[]`, raises `IncorrectUsageError`.
 - Each value in the map must be an iterable of states, such as a list, tuple or set. A `str`, a `bytes` value or a value that is not iterable raises `IncorrectUsageError`.
 
@@ -115748,7 +115765,7 @@ Commands, events, queries and value objects never change after they are built. A
 
 Projections and process managers enforce the map on each assignment after they are built. A repository load, and a process manager rebuilt from its transition events, restore the stored state without the check.
 
-Refer to the [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md) guide for detailed usage patterns including `atomic_change` and event-sourced aggregates.
+Refer to the [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md) guide for the steps to declare a map and change a status.
 
 ## JSON forms
 

@@ -2,11 +2,11 @@
 
 DDD CQRS ES
 
-An aggregate rarely exists in isolation. Its state changes often mean that other parts of the system have to update as well. When an order is placed, the system has to reserve inventory. When a user changes their email, the system has to update downstream projections. Without a mechanism to communicate these changes, aggregates become tightly coupled, and the system loses its ability to evolve independently. In DDD, aggregates communicate these changes through **Domain Events**.
+Here is how to raise an event from an aggregate or an entity, store it, and change an event-sourced aggregate with it. To learn what an event is for, see [Events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md).
 
-## Delta Events
+## Raise an event from an aggregate
 
-When an aggregate mutates, it should also raise one or more events that record the state change in time. These events carry the state change within and beyond the bounded context.
+Define the event with `part_of` set to the aggregate. Call `self.raise_()` in the method that changes the state:
 
 ```
 from protean import Aggregate, Domain, Event, invariant
@@ -39,7 +39,7 @@ class Account(Aggregate):
         self.raise_(AccountWithdrawn(account_number=self.account_number, amount=amount))
 ```
 
-The generated events are collected in the mutated aggregate:
+The aggregate collects its events in `_events`:
 
 ```
 In [1]: account = Account(account_number="1234", balance=1000.0, overdraft_limit=50.0)
@@ -55,18 +55,14 @@ Out[3]:
  '_version': -1}
 
 In [4]: account._events
-Out[4]: [<AccountWithdrawn: AccountWithdrawn object (
-{'account_number': '1234',
- 'amount': 500.0})>]
+Out[4]: [AccountWithdrawn(account_number='1234', amount=500.0)]
 ```
 
-Events accumulate in `_events` until the aggregate is persisted. If an aggregate is never persisted (e.g. you construct it in a test and don't save it), the events remain in memory and are never dispatched.
+The events stay in memory until you save the aggregate. Raising an event that belongs to another aggregate raises `ConfigurationError`.
 
-## Raising Events from Entities
+## Raise an event from an entity
 
-Any entity in the aggregate cluster can raise events. But the events are collected in the aggregate alone. Aggregates are also responsible for consuming events and performing state changes on underlying entities (see [below](#es-raise-apply)).
-
-An entity that generates an event can reach its parent through the `_owner` property. `_owner` is the aggregate only when the entity is a direct child of the aggregate. Once the entity belongs to an aggregate, `_root` is always that aggregate:
+Call `self.raise_()` in the entity's method. Protean collects the event on the aggregate. Read the aggregate from `self._root`, for example to put its identifier on the event:
 
 ```
 from datetime import date
@@ -113,58 +109,29 @@ class Hold(Entity, part_of="Patron"):
         )
 ```
 
-1. `Hold` is a direct child of `Patron`, so `self._owner` here is the owning `Patron` object. `self._root` returns the same object.
+1. `Hold` is a direct child of `Patron`, so `self._owner` is the same `Patron` object as `self._root`. For an entity held by another entity, `_owner` is that entity.
 
-## How `raise_()` Works
+## Save the aggregate to store its events
 
-When you call `self.raise_(event)`, Protean:
-
-1. **Verifies** the event is associated with this aggregate (`event.meta_.part_of` must match the aggregate class).
-1. **Enriches** the event with metadata: the aggregate's identity, stream name, a monotonically increasing `sequence_id`, and a checksum.
-1. **Appends** the event to `self._events`.
-1. For **event-sourced aggregates**, additionally invokes the corresponding `@apply` handler inside `atomic_change()` to mutate state (see [below](#es-raise-apply)).
-
-Events within a single aggregate are ordered by `sequence_id`, ensuring consumers process them in the order they were raised.
-
-Note
-
-`raise_()` cannot be called on a temporally-loaded aggregate (one loaded with a point-in-time query). Temporal aggregates are read-only.
-
-## Dispatching Events
-
-Events are dispatched automatically when the aggregate is persisted through a repository. You do not need to publish events manually. When you call `domain.repository_for(Aggregate).add(aggregate)` within a Unit of Work, Protean persists the aggregate's accumulated events to the event store and forwards them to registered brokers.
-
-Events are published to streams based on the aggregate's [stream category](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md). Each event is stored in a stream named `<domain>::<stream_category>-<aggregate_id>`, ensuring that all events for a specific aggregate instance are grouped together and can be processed in order.
-
-Learn more about how stream categories organize message flows in the [Stream Categories](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md) guide.
+Add the aggregate to its repository. The commit stores the events in the event store and clears `_events`:
 
 ```
 In [1]: account = Account(account_number="1234", balance=1000.0, overdraft_limit=50.0)
 
 In [2]: account.withdraw(500.0)
 
-In [3]: account._events
-Out[3]: [<AccountWithdrawn: AccountWithdrawn object (
-{'account_number': '1234', 'amount': 500.0})>]
-
-In [4]: domain.repository_for(Account).add(account)  # Events are dispatched here
+In [3]: domain.repository_for(Account).add(account)
 ```
 
-The events accumulated in `account._events` are written to the event store and forwarded to brokers as part of the repository's persistence operation. After persistence, the event list is cleared.
+Inside a Unit of Work, such as a command handler, the events are stored when the Unit of Work commits. Outside one, `add()` commits by itself.
 
-### What Happens Next
+Protean stores the events that one aggregate object raises with `raise_()` in one stream, named `<stream_category>-<aggregate_id>`. [Fact events](#fact-events) have a stream of their own. To choose the category, see [Stream Categories](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md).
 
-From there, the [async processing engine](https://docs.proteanhq.com/dev/concepts/async-processing/engine/index.md) reads events through subscriptions and delivers them to:
+To react to a stored event, write an [event handler](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md) or a [projector](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md). To publish events to a message broker as well, turn on the [outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md).
 
-- **[Event handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md)**: React to events and orchestrate side effects (e.g. syncing another aggregate, sending a notification).
-- **[Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md)**: Maintain read-optimized projections by processing events into denormalized views.
-- **[Subscribers](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md)**: Consume messages from external brokers at the domain boundary.
+## Change state with `@apply`
 
-The event store is the **source of truth** for the async processing engine. Events are persisted durably before being delivered, so handlers can process them even after restarts.
-
-## Event Sourced Aggregates: `raise_()` and `@apply`
-
-For **event-sourced aggregates** (`event_sourced=True`), `raise_()` does more than collect events. It automatically invokes the corresponding `@apply` handler to mutate the aggregate's state in-place. This makes `@apply` the **single source of truth** for all state mutations, whether the aggregate is processing live commands or being reconstructed from stored events.
+On an aggregate with `event_sourced=True`, only raise the event in the business method. Change the fields in a method marked `@apply`, which takes the event:
 
 ```
 class OrderPlaced(Event, part_of="Order"):
@@ -205,41 +172,20 @@ class Order(Aggregate, event_sourced=True):
         self.status = "CONFIRMED"
 ```
 
-Key points for ES aggregates:
+`raise_()` calls the `@apply` method. Follow these rules:
 
-- Business methods **only raise events**, and the `@apply` handler changes the state. Assigning or deleting a field outside an `@apply` handler raises `IncorrectUsageError`, on the aggregate and on each of its entities. So does an in-place change to a list, dict or set field, such as `append()` or `add()`. A list call that changes a `list[Child]` field, such as `self.items.append(item)`, raises it too.
-- `raise_()` wraps the `@apply` call inside `atomic_change()`, so **invariants are checked** before and after the state change.
-- Every event raised **must** have a corresponding `@apply` handler. Raising an event without one throws `IncorrectUsageError`.
-- If the `@apply` handler or an invariant check raises, the event is not recorded. `raise_()` leaves the pending events and the version as they were. It then re-raises the error. When an invariant check fails, the field changes the handler made are undone too. When the handler raises its own error while it runs on this aggregate, its field changes stay. The identifier is the exception: it goes back to its earlier value when the first event's handler raises. If the handler breaks a post-invariant there and then raises, the invariant's `ValidationError` replaces the handler's error.
-- Factory methods use `_create_new()` to create a blank aggregate with identity. The creation event's `@apply` handler populates all remaining state.
-- The first event must set the identifier and every other field that starts as `None` and does not accept `None`. The identifier starts as `None`, even when it has a constant default. Any other field with a constant default, or with a `list`, `set` or `dict` factory, starts with a value. Protean sets a `timestamp()` field from the event's time. When the `@apply` handler leaves such a field unset, `raise_()` raises `ValidationError` keyed by the field.
-- The state the first event gives a blank aggregate must pass every field check and every post-invariant. `raise_()` refuses the event when a check fails, even when a value passed to the constructor satisfies it. Carry that value on the event. A second `raise_()` call after the first one returns cannot complete the state.
-- The first event's `@apply` handler runs once when each value of the aggregate has the type of a blank aggregate's value and equals (`==`) it. An identifier that Protean generated or that `_create_new()` set does not count. The handler runs twice when a value differs, when the aggregate holds a child entity, or when the constructor received an identifier. `raise_()` then applies the event to a blank aggregate first. An error in that first run propagates as it is, and the aggregate's own fields stay unchanged.
-- The identifier reads as `None` in the first event's `@apply` handler until the handler assigns it, as it does on a load. Read the identifier from the event.
+- Write an `@apply` method for every event. `raise_()` raises `IncorrectUsageError` for an event without one.
+- Create a new aggregate with `_create_new()` in a factory method, and raise its first event there.
+- Set the identifier in the first event's `@apply` method, from a value on the event. The identifier reads as `None` until you set it.
+- Set every other field that refuses `None` there too. You can leave out a field with a constant default, a field with a `list`, `set` or `dict` factory, and a `timestamp()` field. The first event must carry all the values that make the aggregate valid.
 
-Note
+When an invariant fails after the `@apply` method runs, `raise_()` raises `ValidationError`, undoes the field changes and drops the event. The raise\_() reference covers the other errors. [The first event](https://docs.proteanhq.com/dev/concepts/internals/event-sourcing/#the-first-event) explains how Protean checks a new aggregate.
 
-For standard (non-ES) aggregates, `raise_()` only collects events. It does not call `@apply` handlers. State is mutated directly in the business method, and `@apply` is not used.
+On an aggregate that is not event-sourced, change the fields in the business method itself. Protean calls no `@apply` method there.
 
-## Fact Events
+## Raise fact events
 
-[Fact events](https://docs.proteanhq.com/dev/guides/domain-definition/events/#fact-events) are automatically generated by Protean when an aggregate opts in with `fact_events=True`. Unlike delta events (which you raise explicitly in business methods), fact events are generated during **repository persistence**. A fact event carries the full state of the aggregate at that save.
-
-An event-sourced aggregate gets one fact event each time the repository saves it with new events, however many events the save holds.
-
-A state-stored aggregate gets a fact event when the repository saves:
-
-- a new aggregate
-- a change to the aggregate's own fields
-- a change to the fields of a child entity
-- a single child entity that is set, replaced or cleared
-- a child entity that is added to a list or removed from it, or a new list assigned to the field
-
-A change to a child counts at any depth. A save that holds several of these changes raises one fact event. A save with none of them raises no fact event, unless an earlier `add()` of the same object stored the aggregate's row and failed before it raised the fact event.
-
-The repository raises the event after it saves the child entities. The event holds the same `timestamp()` values for each child as the stored rows.
-
-The event name has the format `<AggregateName>FactEvent`. The stream name is `<stream_category>-fact-<aggregate_id>`, where `stream_category` is the aggregate's [stream category](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md).
+Set `fact_events=True` on the aggregate. The repository then raises a [fact event](https://docs.proteanhq.com/dev/concepts/building-blocks/events/#fact-events), which holds the full state, when it saves a change:
 
 ```
 import json
@@ -315,7 +261,19 @@ with domain.domain_context():
     """
 ```
 
-The fact event for the `User` aggregate in the above example is `UserFactEvent`. The store returns it as a `Message`, and `to_domain_object()` turns it back into a `UserFactEvent`. The output stream is `authentication::user-fact-<user id>`, where `authentication` is the domain name.
+The event is named `<AggregateName>FactEvent`, here `UserFactEvent`. Its stream is `<stream_category>-fact-<aggregate_id>`, here `authentication::user-fact-<user id>`. The store returns a `Message`, and `to_domain_object()` turns it into a `UserFactEvent`.
+
+An event-sourced aggregate gets one fact event for each save that holds new events. Any other aggregate gets one fact event for a save that holds at least one of these:
+
+- a new aggregate
+- a change to the aggregate's own fields
+- a change to the fields of a child entity, at any depth
+- a single child entity that is set, replaced or cleared
+- a child entity added to a list or removed from it, or a new list assigned to the field
+
+A save with none of them raises no fact event. The exception follows an `add()` that stored the aggregate's row and then failed before it raised the fact event. The next `add()` of the same object raises it.
+
+The repository raises the event after it saves the child entities, so each child in the event has the same `timestamp()` values as its stored row.
 
 ______________________________________________________________________
 

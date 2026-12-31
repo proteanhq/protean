@@ -153,7 +153,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md): Set the tenant per request, filter queries by it, and read it in async handlers.
 - [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
 - [Explore Your Domain in the Observatory](https://docs.proteanhq.com/dev/guides/observability/exploring-your-domain/index.md): Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.
-- [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md): Complex domain logic that spans multiple aggregates.
+- [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md): Define an operation that checks rules across several aggregates and changes one of them.
 - [Error Handling](https://docs.proteanhq.com/dev/guides/domain-behavior/error-handling/index.md): Raise, propagate, and handle domain exceptions.
 
 ### Change State

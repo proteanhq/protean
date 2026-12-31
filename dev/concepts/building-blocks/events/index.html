@@ -1883,6 +1883,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#enrichers-add-metadata-of-your-own" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enrichers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#events-are-versioned" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3494,6 +3505,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#enrichers-add-metadata-of-your-own" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enrichers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#events-are-versioned" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3878,6 +3900,20 @@ its own.</p>
 <h3 id="events-have-metadata">Events have <strong>metadata</strong>.</h3>
 <p>Protean adds metadata such as timestamps, unique event identifiers, and version
 numbers to each event, so consumers can track and process events precisely.</p>
+<h3 id="enrichers-add-metadata-of-your-own">Enrichers add metadata of your own.</h3>
+<p>A reader of an event often needs to know who made the change, or for which tenant.
+Those values describe the request, and the business fact is the same without them.
+Protean keeps them out of the payload, in <code>metadata.extensions</code>, a dict that your
+application fills.</p>
+<p>An event enricher is a function that you register on the domain. <code>raise_()</code> calls it
+with the event and the aggregate, before it adds the event to the aggregate. A
+command enricher takes only the command. <code>domain.process()</code> calls it before it stores
+the command. An enricher can read the payload. The message id and the stream name in
+the metadata are still <code>None</code> at that point. <code>extensions</code> is empty when no enricher
+adds a value.</p>
+<p><a href="../../../guides/domain-behavior/message-enrichment/">Message Enrichment</a> shows how to
+write one. The <a href="../../../patterns/message-enrichment/">pattern page</a> discusses what
+belongs in the metadata.</p>
 <h3 id="events-are-versioned">Events are <strong>versioned</strong>.</h3>
 <p>Each event carries a schema version number, so producers and consumers can
 manage compatibility as the event's structure changes.</p>
@@ -3890,6 +3926,8 @@ the event and the unique identity of the aggregate that generated the event.</p>
 <h3 id="events-are-written-into-streams">Events are written into streams.</h3>
 <p>Events are written to and read from streams. Review the section on
 <a href="../../foundations/streams/">Streams</a> for a detailed explanation.</p>
+<p>The metadata of each event holds a <code>sequence_id</code>. Within the stream of one aggregate
+object, it follows the order in which the aggregate raised the events.</p>
 <h2 id="event-types">Event Types</h2>
 <p>Events are categorized into two different types based on their purpose and the
 kind of information they carry.</p>
@@ -4011,7 +4049,10 @@ the sequence of events from the Event Store, ensuring a complete and accurate
 history.</p>
 <h3 id="events-are-part-of-the-transaction-boundary">Events are part of the transaction boundary.</h3>
 <p>Events are typically included in the transaction boundary, so they are
-published only if the transaction is successful.</p>
+published only if the transaction is successful. In a domain with an
+<a href="../../async-processing/outbox/">outbox</a>, the commit stores an outbox row for each
+event with the aggregate's change. The Protean server publishes the row to the
+message broker later.</p>
 <h3 id="events-trigger-side-effects">Events trigger side effects.</h3>
 <p>Events often lead to side effects, such as updating read models, triggering
 workflows, or invoking external systems. These side effects are managed by
@@ -4026,7 +4067,8 @@ sender because the sender's state could have already mutated.</p>
 <p>For practical details on defining and using events in Protean, see the guides:</p>
 <ul>
 <li><a href="../../../guides/domain-definition/events/">Events</a>: Defining events, setting when their handlers run, reading the payload and versioning.</li>
-<li><a href="../../../guides/domain-behavior/raising-events/">Raising Events</a>: Raising events from aggregates and entities, dispatching, and event sourcing patterns.</li>
+<li><a href="../../../guides/domain-behavior/raising-events/">Raising Events</a>: Raising events from aggregates and entities, storing them, and changing an event-sourced aggregate.</li>
+<li><a href="../../../guides/domain-behavior/message-enrichment/">Message Enrichment</a>: Adding metadata to every event and command.</li>
 <li><a href="../../../guides/consume-state/event-handlers/">Event Handlers</a>: Consuming events and performing side effects.</li>
 </ul>
 <p>For design guidance:</p>

@@ -5967,7 +5967,7 @@ shows how to reload every module of a domain.</p>
   class or a class it names, and it runs in the domain's folder after
   <code>domain.init()</code>.</li>
 <li>a command, event, query or projection declares or inherits an <code>@invariant</code>
-  method.</li>
+  method. Put a rule on its data in field constraints and validators.</li>
 <li>a concrete event or command has a <code>version</code> keyword other than <code>None</code>
   that is not a positive integer.</li>
 <li>a concrete event or command has a <code>version</code> keyword other than <code>None</code>
@@ -6011,9 +6011,13 @@ them.</p>
 <code>@invariant.post</code> method with the name of an inherited invariant replaces it and
 runs under its own stage. A value object runs only <code>post</code> invariants, so a <code>pre</code>
 method in a value object subclass removes the inherited rule.</p>
-<p>A plain method with the name of an inherited invariant raises
-<code>IncorrectUsageError</code> when Protean registers the class. An entity or value object
-class that is never registered raises when it is first instantiated.</p>
+<p>Protean checks the invariants of a class as it registers the class. It raises
+<code>IncorrectUsageError</code> when a plain method has the name of an inherited invariant,
+and when an <code>@invariant</code> method is wrapped in <code>@classmethod</code> or <code>@staticmethod</code>. A
+value object that is never registered raises the same error when it is first
+instantiated. The message for a plain method names both classes:</p>
+<div class="highlight"><pre><span></span><code>IncorrectUsageError: `WholesaleOrder.total_within_limit` shadows the invariant `total_within_limit` of `Order` with a plain method. Mark `total_within_limit` with `@invariant.pre` or `@invariant.post` to replace the inherited invariant.
+</code></pre></div>
 <h3 id="invariants-before-an-entity-joins">Invariants of an entity before it joins</h3>
 <p>Until an entity first joins an aggregate, a change to it runs its field checks and
 the checks of its <code>transitions</code>. Its invariants wait:</p>
