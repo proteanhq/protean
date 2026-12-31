@@ -1167,15 +1167,18 @@ findings needs. One case under `CUSTOM_OPTION_MISSING` needs no change:
 - `CONVERTER_ON_LEGAL_TYPE`: Remove `converter=` and `serializer=`, and check the
   value with `validators=[...]`.
 - `SERIALIZER_RETURN_UNANNOTATED`: The serializer has no return annotation. The finding
-  covers a lambda written in the call, a lambda assigned to a module-level name, and an
-  undecorated module-level function. Replace a lambda with a function that has a
-  return annotation. Add a return annotation to a function that has none.
+  covers every lambda written in the call. Except in the cases listed below, it also
+  covers a lambda assigned to a module-level name and an undecorated module-level
+  function. Replace a lambda with a function that has a return annotation. Add a return
+  annotation to a function that has none.
 
     The pass follows a name only when one module-level statement binds it. The command
-    reports no finding for a named serializer in these cases:
+    does not report `SERIALIZER_RETURN_UNANNOTATED` for a named serializer in these cases:
 
     - A class body in the module, or a function around the class, also binds the name.
     - A module-level `from ... import *` is below the statement that binds the name.
+    - The serializer is an `async def`, a generator function, or a lambda with `yield` in
+      its body. The class raises for that reason, with or without a return annotation.
     - The field type needs no serializer. The finding `CONVERTER_ON_LEGAL_TYPE` covers
       that field.
 

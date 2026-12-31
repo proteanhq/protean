@@ -1980,7 +1980,7 @@ class _CustomStatement(_Statement):
         return found
 
     def _unannotated_fix(self, serializer: ast.expr) -> str | None:
-        """Return the fix for a serializer that the module shows has no return annotation, or ``None``."""
+        """Return the text of ``SERIALIZER_RETURN_UNANNOTATED``, or ``None`` when it does not apply."""
         assert self.site.cls is not None
         stated = self.functions.return_type
         if isinstance(serializer, ast.Lambda):
@@ -2007,7 +2007,8 @@ class _CustomStatement(_Statement):
         """Return the module-level lambda or unannotated function that ``serializer`` names.
 
         ``None`` means that the source does not show one, or that the class raises for
-        another reason: the type takes no serializer, or the function is a generator.
+        another reason: the type takes no serializer, or the function is a generator or
+        an ``async def``.
         """
         assert self.site.cls is not None
         if not self.type.needs_functions or shadows(
