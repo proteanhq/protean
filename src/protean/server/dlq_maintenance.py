@@ -81,7 +81,9 @@ def _checked_enabled(value: Any) -> bool:
         if spelling in FALSY_FLAG_SPELLINGS:
             return False
     accepted = ", ".join(
-        sorted(TRUTHY_FLAG_SPELLINGS) + sorted(FALSY_FLAG_SPELLINGS - {""})
+        repr(spelling)
+        for spelling in sorted(TRUTHY_FLAG_SPELLINGS)
+        + sorted(FALSY_FLAG_SPELLINGS - {""})
     )
     raise ConfigurationError(
         f"server.dlq.enabled must be a boolean, got {value!r}. "

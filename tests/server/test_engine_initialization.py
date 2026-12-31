@@ -365,7 +365,7 @@ class TestEngineDlqMaintenanceConfig:
         assert _init_skipped_records(caplog) == []
 
     @pytest.mark.parametrize(
-        "value", [True, "true", "1", "yes", "on", " TRUE "], ids=repr
+        "value", [True, "true", "1", "yes", "on", " TRUE ", "true\n"], ids=repr
     )
     def test_true_value_of_enabled_builds_the_task(self, test_domain, value):
         engine = self._engine(test_domain, enabled=value)
@@ -373,7 +373,9 @@ class TestEngineDlqMaintenanceConfig:
         assert isinstance(engine._dlq_maintenance, DLQMaintenanceTask)
 
     @pytest.mark.parametrize(
-        "value", [False, "false", "0", "no", "off", "", "  ", " Off "], ids=repr
+        "value",
+        [False, "false", "0", "no", "off", "", "  ", " Off ", "\toff\n"],
+        ids=repr,
     )
     def test_false_value_of_enabled_builds_no_task(self, test_domain, value):
         # The invalid retention would raise if the engine read ``value`` as true.
@@ -389,7 +391,26 @@ class TestEngineDlqMaintenanceConfig:
         assert engine._dlq_maintenance is None
 
     @pytest.mark.parametrize(
-        "value", [0, 1, 0.0, None, [], {}, "maybe", "tru"], ids=repr
+        "value",
+        [
+            0,
+            1,
+            2,
+            0.0,
+            1.0,
+            None,
+            [],
+            ["true"],
+            {},
+            {"on": True},
+            "maybe",
+            " Maybe ",
+            "tru",
+            "enabled",
+            "y",
+            "10",
+        ],
+        ids=repr,
     )
     def test_enabled_that_is_not_a_boolean_or_a_spelling_raises(
         self, test_domain, value
@@ -399,7 +420,8 @@ class TestEngineDlqMaintenanceConfig:
 
         assert str(exc.value) == (
             f"server.dlq.enabled must be a boolean, got {value!r}. "
-            "Accepted string spellings: 1, on, true, yes, 0, false, no, off, "
+            "Accepted string spellings: '1', 'on', 'true', 'yes', "
+            "'0', 'false', 'no', 'off', "
             "and the empty string, which reads as false."
         )
 
@@ -570,14 +592,14 @@ class TestEngineDlqMaintenanceConfig:
 
     @pytest.mark.no_test_domain
     def test_the_error_shows_an_enabled_value_that_is_a_string(self):
-        domain = _domain_with_brokers("true", default="redis_pubsub")
+        domain = _domain_with_brokers(" ON ", default="redis_pubsub")
 
         with domain.domain_context(), pytest.raises(ConfigurationError) as exc:
             Engine(domain, test_mode=True)
 
         message = str(exc.value)
         assert "[server.dlq] is enabled" in message
-        assert "The value of 'enabled' is 'true', which reads as true." in message
+        assert "The value of 'enabled' is ' ON ', which reads as true." in message
 
     @pytest.mark.no_test_domain
     @pytest.mark.parametrize("value", [0, 1, None, "maybe"], ids=repr)
