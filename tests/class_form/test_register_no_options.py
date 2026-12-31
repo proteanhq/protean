@@ -4,7 +4,6 @@ import pytest
 
 from protean import Aggregate, Domain, Entity
 from protean.exceptions import (
-    ConfigurationError,
     IncorrectUsageError,
     NotSupportedError,
 )
@@ -93,57 +92,6 @@ def test_a_class_on_no_element_base_raises():
         shop.register(Order)
 
 
-def test_register_with_options_keeps_the_class_keywords():
-    shop = Domain(name="Shop")
-
-    class Order(Aggregate, stream_category="orders"):
-        name: str | None = None
-
-    shop.register(Order, limit=10)
-    shop.init(traverse=False)
-
-    records = list(shop.registry.aggregates.values())
-    assert len(records) == 1
-    assert records[0].cls.meta_.stream_category == "shop::orders"
-    assert records[0].cls.meta_.limit == 10
-
-
-def test_a_decorator_keeps_the_class_keywords():
-    shop = Domain(name="Shop")
-
-    @shop.aggregate
-    class Order(Aggregate, stream_category="orders"):
-        name: str | None = None
-
-    shop.init(traverse=False)
-
-    assert Order.meta_.stream_category == "shop::orders"
-
-
-def test_an_option_that_changes_a_class_keyword_raises():
-    shop = Domain(name="Shop")
-
-    class Order(Aggregate, stream_category="orders"):
-        name: str | None = None
-
-    with pytest.raises(
-        ConfigurationError, match="`stream_category` as a class keyword"
-    ):
-        shop.register(Order, stream_category="ledger")
-
-
-def test_an_option_that_repeats_a_class_keyword_registers():
-    shop = Domain(name="Shop")
-
-    class Order(Aggregate, stream_category="orders"):
-        name: str | None = None
-
-    shop.register(Order, stream_category="orders")
-    shop.init(traverse=False)
-
-    assert Order.meta_.stream_category == "shop::orders"
-
-
 def test_another_domain_cannot_register_a_class_with_a_domain():
     shop = Domain(name="Shop")
     billing = Domain(name="Billing")
@@ -151,48 +99,7 @@ def test_another_domain_cannot_register_a_class_with_a_domain():
     class Order(Aggregate, domain=shop):
         name: str | None = None
 
-    with pytest.raises(IncorrectUsageError, match="cannot register it"):
-        billing.register(Order, limit=10)
-    with pytest.raises(IncorrectUsageError, match="cannot register it"):
-        billing.aggregate(Order)
+    with pytest.raises(IncorrectUsageError, match="`Shop` through its class statement"):
+        billing.register(Order)
 
     assert list(billing.registry.aggregates) == []
-
-
-def test_another_domain_cannot_decorate_a_subclass_of_a_class_with_a_domain():
-    shop = Domain(name="Shop")
-    billing = Domain(name="Billing")
-
-    class Order(Aggregate, domain=shop):
-        name: str | None = None
-
-    with pytest.raises(IncorrectUsageError, match="domain `Shop`"):
-
-        @billing.aggregate
-        class Special(Order):
-            code: str | None = None
-
-
-def test_a_decorator_abstract_class_raises():
-    shop = Domain(name="Shop")
-
-    @shop.aggregate(abstract=True)
-    class Tracked:
-        name: str | None = None
-
-    with pytest.raises(IncorrectUsageError, match="`Tracked` is abstract"):
-        shop.register(Tracked)
-
-    assert Tracked.meta_.abstract is True
-
-
-def test_register_auto_generated_keeps_the_option_path():
-    shop = Domain(name="Shop")
-    try:
-        shop.register(AbstractOrder, auto_generated=True)
-
-        records = list(shop.registry.aggregates.values())
-        assert len(records) == 1
-        assert records[0].auto_generated is True
-    finally:
-        shop.close()

@@ -181,15 +181,15 @@ class TaggedOther(TagsMixin, Aggregate):
     pass
 
 
-class TaggedEntity(TagsMixin, Entity):
+class TaggedEntity(TagsMixin, Entity, part_of=Tagged):
     pass
 
 
-class TaggedEvent(TagsMixin, Event):
+class TaggedEvent(TagsMixin, Event, part_of=Tagged):
     pass
 
 
-class TaggedCommand(TagsMixin, Command):
+class TaggedCommand(TagsMixin, Command, part_of=Tagged):
     pass
 
 
@@ -201,7 +201,7 @@ class TaggedProjection(TagsMixin, Projection):
     pass
 
 
-class TaggedQuery(TagsMixin, Query):
+class TaggedQuery(TagsMixin, Query, part_of=TaggedProjection):
     pass
 
 
@@ -209,7 +209,7 @@ class TaggingStarted(Event, part_of=Tagged):
     order_id: str
 
 
-class TaggedProcess(TagsMixin, ProcessManager):
+class TaggedProcess(TagsMixin, ProcessManager, stream_categories=["tagged"]):
     order_id: str | None = None
 
     @handle(TaggingStarted, start=True, correlate="order_id")
@@ -221,7 +221,7 @@ class PlainlyTagged(TagsMixin, BaseModel):
     pass
 
 
-class Slot(Entity):
+class Slot(Entity, part_of="Calendar"):
     name: str
 
 
@@ -263,10 +263,10 @@ _EMPTY = {"note": ["String should have at least 1 character"]}
 
 @pytest.fixture
 def register(test_domain):
-    """Return a function that registers ``cls``, with its options, and initializes the domain."""
+    """Return a function that registers ``cls`` and initializes the domain."""
 
-    def _register(cls, **options):
-        test_domain.register(cls, **options)
+    def _register(cls):
+        test_domain.register(cls)
         test_domain.init(traverse=False)
         return cls
 
@@ -287,18 +287,11 @@ def register(test_domain):
     ids=lambda cls: cls.__name__,
 )
 def tagged_cls(request, test_domain):
-    owner_options = {
-        TaggedEntity: {"part_of": Tagged},
-        TaggedEvent: {"part_of": Tagged},
-        TaggedCommand: {"part_of": Tagged},
-        TaggedQuery: {"part_of": TaggedProjection},
-        TaggedProcess: {"stream_categories": ["tagged"]},
-    }
     test_domain.register(Tagged)
     test_domain.register(TaggedProjection)
     test_domain.register(TaggingStarted)
     if request.param not in (Tagged, TaggedProjection):
-        test_domain.register(request.param, **owner_options.get(request.param, {}))
+        test_domain.register(request.param)
     test_domain.init(traverse=False)
     return request.param
 
@@ -899,21 +892,6 @@ class TestAFieldNamedElementType:
             class Book(Aggregate):
                 element_type: Category | None = None
 
-    def test_a_decorated_plain_class_raises(self, test_domain):
-        with pytest.raises(IncorrectUsageError, match=self.in_body):
-
-            @test_domain.aggregate
-            class Book:
-                element_type: str = "ab"
-
-    def test_a_decorated_plain_class_drops_the_field_of_its_mixin(self, test_domain):
-        @test_domain.aggregate
-        class Book(LabelMixin):
-            pass
-
-        assert "element_type" not in Book.model_fields
-        assert Book().element_type == DomainObjects.AGGREGATE
-
     def test_a_subclass_of_a_class_with_a_link_of_that_name_is_created(
         self, test_domain
     ):
@@ -1187,7 +1165,7 @@ class TestChildEntitiesOnAPlainMixin:
         assert isinstance(vars(Calendar)["slots"], HasMany)
 
         test_domain.register(Calendar)
-        test_domain.register(Slot, part_of=Calendar)
+        test_domain.register(Slot)
         test_domain.init(traverse=False)
 
         calendar = Calendar()
@@ -1222,20 +1200,21 @@ class TestChildEntitiesOnAPlainMixin:
         class Calendar(Base, mixin):
             pass
 
-        class Weekly(Calendar):
-            week: int = 1
+        if from_subclass:
+            # The owner keeps the name that ``Slot`` gives in ``part_of``.
+            class Calendar(Calendar):
+                week: int = 1
 
-        owner = Weekly if from_subclass else Calendar
-        test_domain.register(owner)
-        test_domain.register(Slot, part_of=owner)
+        test_domain.register(Calendar)
+        test_domain.register(Slot)
         test_domain.init(traverse=False)
 
-        calendar = owner()
+        calendar = Calendar()
         assert calendar.slots == []
         calendar.slots = [Slot(name="a")]
 
         assert [slot.name for slot in calendar.slots] == ["a"]
-        assert "slots" not in owner.model_fields
+        assert "slots" not in Calendar.model_fields
         with pytest.raises(ValidationError) as exc:
             calendar.slots.append(Slot(name="b"))
         assert exc.value.messages == {"slots": ["should have at most 1 item"]}
@@ -1248,7 +1227,7 @@ class TestChildEntitiesOnAPlainMixin:
             slots = HasMany(Slot)
 
         test_domain.register(Calendar)
-        test_domain.register(Slot, part_of=Calendar)
+        test_domain.register(Slot)
         test_domain.init(traverse=False)
 
         calendar = Calendar()

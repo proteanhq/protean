@@ -52,11 +52,6 @@ class OrderPlacedAtVersion1(Event, part_of=Order):  # The default version is 1.
     name: str | None = None
 
 
-class BaseOrderEvent(Event, part_of=Order, abstract=True):
-    __version__ = 2
-    name: str | None = None
-
-
 class UpcastV1ToV2(
     Upcaster,
     event_type=OrderPlaced,
@@ -152,17 +147,6 @@ class TestUpcasterGapDiagnostic:
         try:
             domain.register(Order)
             domain.register(OrderPlacedAtVersion1)
-
-            assert self._gaps(domain) == []
-        finally:
-            domain.close()
-
-    def test_abstract_event_is_not_a_gap(self):
-        """An abstract event is a base class with no stored payloads, so the check skips it at any version."""
-        domain = Domain(name="AbsGap")
-        try:
-            domain.register(Order)
-            domain.register(BaseOrderEvent, abstract=True)
 
             assert self._gaps(domain) == []
         finally:

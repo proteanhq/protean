@@ -34,8 +34,8 @@ from protean.utils.reflection import (
 )
 
 if TYPE_CHECKING:
-    from protean.core.aggregate import BaseAggregate
-    from protean.core.entity import BaseEntity
+    from protean.core.aggregate import Aggregate
+    from protean.core.entity import Entity
 
 _COLLECTION_FACTORIES = (list, set, dict)
 
@@ -44,7 +44,7 @@ _DEFAULT_CONVERTERS: weakref.WeakKeyDictionary[type, dict[str, SchemaValidator]]
 )
 
 
-def starting_values(cls: type["BaseAggregate"]) -> dict[str, Any]:
+def starting_values(cls: type["Aggregate"]) -> dict[str, Any]:
     """Return a new value for each model field of ``cls`` that a replay starts with.
 
     A constant default passes through the field's own type and validators. A
@@ -65,7 +65,7 @@ def starting_values(cls: type["BaseAggregate"]) -> dict[str, Any]:
     return values
 
 
-def _repeatable_default(cls: type["BaseEntity"], name: str) -> Any:
+def _repeatable_default(cls: type["Entity"], name: str) -> Any:
     """Return the default of ``name`` when each call gives the same value, else ``PydanticUndefined``."""
     info = cls.model_fields[name]
     factory: Any = info.default_factory
@@ -88,7 +88,7 @@ def _repeatable_default(cls: type["BaseEntity"], name: str) -> Any:
 
 
 def unstored_factory_fields(
-    entity_cls: type["BaseEntity"], values: Mapping[str, Any]
+    entity_cls: type["Entity"], values: Mapping[str, Any]
 ) -> list[str]:
     """Return the fields absent from the data ``values`` that only a non-repeatable factory could fill.
 
@@ -117,7 +117,7 @@ def unstored_factory_fields(
     return list(dict.fromkeys(names))
 
 
-def _converted_default(cls: type["BaseAggregate"], name: str, default: Any) -> Any:
+def _converted_default(cls: type["Aggregate"], name: str, default: Any) -> Any:
     """Return ``default`` as the constructor converts it.
 
     A default that fails its own field's checks comes back unconverted, because
@@ -131,7 +131,7 @@ def _converted_default(cls: type["BaseAggregate"], name: str, default: Any) -> A
         return default
 
 
-def _default_converter(cls: type["BaseAggregate"], name: str) -> SchemaValidator:
+def _default_converter(cls: type["Aggregate"], name: str) -> SchemaValidator:
     """Return a validator that takes field ``name`` of ``cls`` alone, built once per class.
 
     It runs the schema that Pydantic compiled for the field, so every validator
@@ -149,7 +149,7 @@ def _default_converter(cls: type["BaseAggregate"], name: str) -> SchemaValidator
     return converters[name]
 
 
-def _compiled_fields(cls: type["BaseAggregate"]) -> tuple[Any, list[Any], Any]:
+def _compiled_fields(cls: type["Aggregate"]) -> tuple[Any, list[Any], Any]:
     """Return the field schemas, shared definitions and config that Pydantic compiled for ``cls``."""
     definitions: list[Any] = []
     config: Any = None
@@ -163,7 +163,7 @@ def _compiled_fields(cls: type["BaseAggregate"]) -> tuple[Any, list[Any], Any]:
     return node["fields"], definitions, config
 
 
-def holds_starting_state(aggregate: "BaseAggregate", blank: "BaseAggregate") -> bool:
+def holds_starting_state(aggregate: "Aggregate", blank: "Aggregate") -> bool:
     """Return whether ``aggregate`` holds the values of ``blank``, its identity aside.
 
     An identifier the caller passed to the constructor gives ``False``. One that
@@ -182,7 +182,7 @@ def holds_starting_state(aggregate: "BaseAggregate", blank: "BaseAggregate") -> 
     return next(_held_children(aggregate), None) is None
 
 
-def _stored_names(cls: type["BaseEntity"]) -> list[str]:
+def _stored_names(cls: type["Entity"]) -> list[str]:
     """Return the names under which ``__dict__`` holds the fields and links of ``cls``."""
     names = [
         name
@@ -206,7 +206,7 @@ def _same_value(left: Any, right: Any) -> bool:
         return False
 
 
-def _held_children(entity: "BaseEntity") -> Iterator["BaseEntity"]:
+def _held_children(entity: "Entity") -> Iterator["Entity"]:
     for descriptor in association_fields(entity).values():
         held = cast(Association, descriptor).get_cached_value(entity, None)
         if isinstance(held, list):
@@ -215,7 +215,7 @@ def _held_children(entity: "BaseEntity") -> Iterator["BaseEntity"]:
             yield held
 
 
-def fields_left_none(aggregate: "BaseAggregate") -> list[str]:
+def fields_left_none(aggregate: "Aggregate") -> list[str]:
     """Return the fields of ``aggregate`` that refuse ``None`` and hold ``None``.
 
     The scan reads ``__dict__`` and the loaded children, because reading a time
@@ -231,7 +231,7 @@ def fields_left_none(aggregate: "BaseAggregate") -> list[str]:
     ]
 
 
-def _holds_none(aggregate: "BaseAggregate", name: str, declared: Any) -> bool:
+def _holds_none(aggregate: "Aggregate", name: str, declared: Any) -> bool:
     if isinstance(declared, Reference):
         return all(
             aggregate.__dict__.get(link) is None for link, _ in declared.link_fields()
@@ -254,7 +254,7 @@ def _refuses_none(declared: Any) -> bool:
     return not isinstance(declared, HasMany) and bool(declared.required)
 
 
-def rebuild_values(entity: "BaseEntity") -> dict[str, Any]:
+def rebuild_values(entity: "Entity") -> dict[str, Any]:
     """Return ``to_dict()`` of ``entity`` with the link of each ``Reference`` in its tree.
 
     ``to_dict()`` leaves links out, and rebuild mode refuses an absent required
@@ -282,7 +282,7 @@ def _drop_computed_values(cls: type, values: dict[str, Any]) -> None:
                 _drop_computed_values(nested.target, item)
 
 
-def checked_values(entity: "BaseEntity") -> dict[str, Any]:
+def checked_values(entity: "Entity") -> dict[str, Any]:
     """Return ``rebuild_values()`` of ``entity`` with each object of a subclass built.
 
     A field also takes an instance of a subclass of its class. The field's class
@@ -367,7 +367,7 @@ def _drop_unset_lists(element: Any, values: dict[str, Any]) -> None:
 
 
 def _complete_values(
-    entity: "BaseEntity", values: dict[str, Any], parent_link: str | None
+    entity: "Entity", values: dict[str, Any], parent_link: str | None
 ) -> None:
     """Add the links of ``entity`` and its children to ``values``, and drop their unset lists."""
     values.update(_links(entity, parent_link))
@@ -387,7 +387,7 @@ def _complete_values(
             _complete_values(held, values[name], link_to_entity)
 
 
-def _links(entity: "BaseEntity", parent_link: str | None) -> dict[str, Any]:
+def _links(entity: "Entity", parent_link: str | None) -> dict[str, Any]:
     """Return the links ``entity`` holds in JSON form, without a ``parent_link`` that is optional."""
     return {
         name: json_form(entity.__dict__[name])
@@ -398,7 +398,7 @@ def _links(entity: "BaseEntity", parent_link: str | None) -> dict[str, Any]:
     }
 
 
-def _written_children(held: list["BaseEntity"], written: Any) -> list[dict[str, Any]]:
+def _written_children(held: list["Entity"], written: Any) -> list[dict[str, Any]]:
     """Return ``written`` when it holds one dict for each child in ``held``, else the ``to_dict()`` of each."""
     if (
         isinstance(written, list)

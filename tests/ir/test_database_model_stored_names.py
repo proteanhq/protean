@@ -1666,7 +1666,7 @@ def _modelled_child_ir(
     """
     domain = Domain(name="ModelledLinks", root_path=".")
 
-    class Part(Entity):
+    class Part(Entity, part_of="Product"):
         name: str
 
     namespace: dict = {
@@ -1687,7 +1687,7 @@ def _modelled_child_ir(
         database_type="memory",
     )
     domain.register(Product)
-    domain.register(Part, part_of=Product)
+    domain.register(Part)
     domain.register(PartModel)
     domain.init(traverse=False)
     ir = IRBuilder(domain).build()
@@ -1712,7 +1712,7 @@ def _two_link_ir(
     domain = Domain(name="TwoLinks", root_path=".")
     link = f"product_{identifier}"
     declared = {link: String(max_length=20)} if declares_link else {}
-    Part = type("Part", (Entity,), {"name": String(), **declared})
+    Part = type("Part", (Entity,), {"name": String(), **declared}, part_of="Product")
 
     namespace: dict = {
         "__annotations__": {identifier: str},
@@ -1730,7 +1730,7 @@ def _two_link_ir(
         "PartModel", (DatabaseModel,), columns, part_of=Part, database_type="memory"
     )
     domain.register(Product)
-    domain.register(Part, part_of=Product)
+    domain.register(Part)
     domain.register(PartModel)
     domain.init(traverse=False)
     ir = IRBuilder(domain).build()
@@ -1916,7 +1916,10 @@ def _holding_ir(
     """
     domain = Domain(name="Holding", root_path=".")
     Part = type(
-        "Part", (Entity,), {name: String(max_length=20) for name in ("name", *declared)}
+        "Part",
+        (Entity,),
+        {name: String(max_length=20) for name in ("name", *declared)},
+        part_of="Product",
     )
     namespace: dict = {
         "__annotations__": {identifier: str},
@@ -1931,7 +1934,7 @@ def _holding_ir(
             namespace[name] = field(default_factory=list, **options)
     Product = type("Product", (Aggregate,), namespace)
     domain.register(Product)
-    domain.register(Part, part_of=Product)
+    domain.register(Part)
     if modelled:
         PartModel = type(
             "PartModel",
@@ -1984,15 +1987,17 @@ class TestTheLinksOfAGeneratedReference:
     def test_a_declared_reference_records_no_links(self):
         domain = Domain(name="Explicit", root_path=".")
 
-        @domain.aggregate
-        class Product:
+        class Product(Aggregate):
             sku = String(identifier=True, max_length=20)
             parts = HasMany("Part")
 
-        @domain.entity(part_of=Product)
-        class Part:
+        domain.register(Product)
+
+        class Part(Entity, part_of=Product):
             name = String(max_length=20)
             product = Reference(Product)
+
+        domain.register(Part)
 
         domain.init(traverse=False)
 
@@ -2116,10 +2121,10 @@ class TestTheLinksOfAGeneratedReference:
         def build(column: str | None = None) -> dict:
             domain = Domain(name="Colliding", root_path=".")
 
-            class Part(Entity):
+            class Part(Entity, part_of="Product"):
                 name: str
 
-            class ProductLine(Entity):
+            class ProductLine(Entity, part_of="Product"):
                 label: str
                 parts: list[Part] = field(default_factory=list)
 
@@ -2137,8 +2142,8 @@ class TestTheLinksOfAGeneratedReference:
                 database_type="memory",
             )
             domain.register(Product)
-            domain.register(ProductLine, part_of=Product)
-            domain.register(Part, part_of=Product)
+            domain.register(ProductLine)
+            domain.register(Part)
             domain.register(PartModel)
             domain.init(traverse=False)
             ir = IRBuilder(domain).build()

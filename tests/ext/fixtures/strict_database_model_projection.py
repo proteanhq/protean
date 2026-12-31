@@ -30,10 +30,10 @@ def check(
 ) -> None:
     model = provider.model_for(Summary)
     model.from_entity(summary)
-    reveal_type(model.to_entity(record))  # R: BaseEntity | BaseProjection
+    reveal_type(model.to_entity(record))  # R: Entity | Projection
     model.to_entity(record).raise_  # E: union-attr
 
-    reveal_type(SummaryModel.to_entity(record))  # R: BaseEntity | BaseProjection
+    reveal_type(SummaryModel.to_entity(record))  # R: Entity | Projection
 
     order_model = provider.model_for(Order)
     order_model.from_entity(order)

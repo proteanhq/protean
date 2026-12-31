@@ -259,6 +259,9 @@ the transcripts for every 0.19.x release. The replay lane enforces these rules:
   and the message names the file. A scripted record never carries the mark, so
   it fails. The guard checks the two fields only, so a file someone edits by
   hand to add them passes; review a transcript's diff before you commit it.
+- The 0.18.0 recording declares its elements with decorators, which the
+  framework no longer has. The tests that replay it are marked as expected
+  failures until a new recording replaces it.
 - A transcript's `pack_version` must equal its directory name, and its `task_id`
   must equal its file name.
 

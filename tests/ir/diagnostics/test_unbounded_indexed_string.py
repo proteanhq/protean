@@ -90,10 +90,16 @@ class Location(Aggregate, indexes=[Index("meta__note")]):
     name = String(max_length=50)
 
 
-class Base(Aggregate, indexes=[Index("body")]):
-    """Registered ``abstract`` by the test that reads it."""
-
+class BaseNote(Aggregate, abstract=True, indexes=[Index("body")]):
     body = Text()
+
+
+class ShortNote(BaseNote, indexes=[Index("title")]):
+    title = String(max_length=40)
+
+
+class LongNote(BaseNote, indexes=[Index("body")]):
+    pass
 
 
 class ArticleWithSummaryIndex(Aggregate, indexes=[Index("summary")]):
@@ -337,20 +343,15 @@ class TestUnboundedIndexedString:
             domain.close()
 
     def test_abstract_aggregate_not_flagged(self):
-        """An abstract aggregate emits no table.
-
-        A past regression flagged the indexes of an abstract aggregate. This is
-        the only rule that iterates over clusters and has to skip an abstract
-        aggregate.
-        """
+        """The indexes of an abstract aggregate count only where a subclass sets them."""
         domain = Domain(name="AbstractBase", root_path=".")
         try:
-            domain.register(Base, abstract=True)
-
+            domain.register(ShortNote)
+            domain.register(LongNote)
             domain.init(traverse=False)
             ir = IRBuilder(domain).build()
 
-            assert _unbounded_findings(ir) == []
+            assert [f["element"] for f in _unbounded_findings(ir)] == [fqn(LongNote)]
         finally:
             domain.close()
 

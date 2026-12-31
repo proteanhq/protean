@@ -32,7 +32,7 @@ from .tempdata import (
 )
 
 if TYPE_CHECKING:
-    from protean.core.entity import BaseEntity
+    from protean.core.entity import Entity
     from protean.domain import Domain
 
 
@@ -575,7 +575,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         return self._to_cls
 
     @property
-    def _target_cls(self) -> "type[BaseEntity]":
+    def _target_cls(self) -> "type[Entity]":
         """Return the resolved target entity class.
 
         At registration, ``_resolve_to_cls`` replaces the ``to_cls`` name string with

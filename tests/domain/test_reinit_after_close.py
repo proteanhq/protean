@@ -207,13 +207,14 @@ class TestInitAfterClose:
         assert HELD_BY not in Order.__dict__
 
 
-class TestADecoratedClass:
+class TestAClassThatMoves:
     def test_moves_to_another_domain_and_back(self, domains: list[Domain]) -> None:
         alpha = _domain(domains, "Alpha")
 
-        @alpha.aggregate
-        class Basket:
+        class Basket(Aggregate):
             name: str | None = None
+
+        alpha.register(Basket)
 
         alpha.init(traverse=False)
         alpha.close()
@@ -227,26 +228,22 @@ class TestADecoratedClass:
 
         assert Basket.meta_.stream_category == "alpha::basket"
 
-    def test_keeps_the_stream_category_the_factory_built(
-        self, domains: list[Domain]
-    ) -> None:
-        # The factory builds a new class, so the earliest values of that class
-        # already carry the first domain's prefix, and the declared option
-        # lives only in the first registration.
+    def test_keeps_its_own_stream_category(self, domains: list[Domain]) -> None:
         alpha = _domain(domains, "Alpha")
 
-        @alpha.aggregate(stream_category="baskets")
-        class Basket:
+        class Basket(Aggregate, stream_category="baskets"):
             name: str | None = None
 
+        alpha.register(Basket)
+
         alpha.init(traverse=False)
+        assert Basket.meta_.stream_category == "alpha::baskets"
         alpha.close()
 
-        assert Basket.meta_.stream_category == "alpha::baskets"
         beta = _domain(domains, "Beta")
         beta.register(Basket)
         beta.init(traverse=False)
-        assert Basket.meta_.stream_category == "beta::basket"
+        assert Basket.meta_.stream_category == "beta::baskets"
 
 
 class TestAFolder:

@@ -9,9 +9,9 @@ from collections.abc import Callable, Collection
 from datetime import timedelta
 from typing import Any, ClassVar, TypeVar, cast, override
 
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
-from protean.core.query import BaseQuery
+from protean.core.command import Command
+from protean.core.event import Event
+from protean.core.query import Query
 from protean.core.unit_of_work import UnitOfWork, _uow_stack
 from protean.exceptions import (
     ConfigurationError,
@@ -46,7 +46,7 @@ _VERSION_RETRY_DEFAULTS = {
 # Examples are a dropped connection, a timeout and a failed send to an external
 # service. Version retry above re-runs a handler after a version conflict. Transient
 # retry is off by default. ``server.transient_retry`` turns it on for the domain.
-# ``@domain.command_handler(retries=...)`` turns it on for one handler.
+# The class keyword ``retries`` turns it on for one command handler.
 #
 # Each default exception must be transient, so that a retry can succeed.
 # ``ConnectionError`` and ``TimeoutError`` are builtin I/O failures. Application code
@@ -711,7 +711,7 @@ class HandlerMixin:
         super().__init_subclass__(**kwargs)
 
     @classmethod
-    def _handle(cls, item: Message | BaseCommand | BaseEvent | BaseQuery[Any]) -> Any:
+    def _handle(cls, item: Message | Command | Event | Query[Any]) -> Any:
         """Run the handler methods for *item*, a message, command, event or query.
 
         Falls back to the ``$any`` methods when no method handles the item's type.
@@ -770,7 +770,7 @@ class HandlerMixin:
     def _dispatch_handlers(
         cls,
         handlers: Collection[Callable[..., Any]],
-        item: BaseCommand | BaseEvent | BaseQuery[Any],
+        item: Command | Event | Query[Any],
     ) -> Any:
         """Dispatch *item* to the registered handler methods.
 

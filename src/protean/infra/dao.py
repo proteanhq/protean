@@ -9,10 +9,10 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, cast, override
 
 from protean._deprecation import deprecated_from_registry
-from protean.core.aggregate import BaseAggregate
+from protean.core.aggregate import Aggregate
 from protean.core.database_model import value_object_from_columns
 from protean.core.entity import (
-    BaseEntity,
+    Entity,
     _EntitySnapshot,
     _EventMark,
     _post_invariants_off,
@@ -22,7 +22,7 @@ from protean.core.entity import (
     raise_post_invariants,
     rebuild_without_invariants,
 )
-from protean.core.projection import BaseProjection
+from protean.core.projection import Projection
 from protean.core.queryset import QuerySet, ResultSet
 from protean.exceptions import ConfigurationError
 from protean.fields.embedded import _ShadowField
@@ -238,7 +238,7 @@ def _try_claim(
     undo.add(_snapshot_entity_trees([entity]))
     with undo.on_failure():
         _apply_values(dao.query_names, entity, copy, claim_fields)
-        if isinstance(entity, BaseEntity):
+        if isinstance(entity, Entity):
             raise_post_invariants(entity)
         # The portable claim already holds ``claim_lock()``, so the write must
         # not take it again: a custom adapter's lock need not be reentrant.
@@ -268,13 +268,13 @@ def _claim_held_back(
     hold_back: HoldBack,
     try_claim: Callable[[Any], bool],
     read_page: Callable[[Q, int, int, Sequence[str]], list[Any]],
-) -> list[BaseEntity]:
+) -> list[Entity]:
     """Claim up to ``limit`` rows page by page, skipping the rows ``hold_back`` holds.
 
     This call skips a grouped row while an earlier holding row of its group is
     unclaimed.
     """
-    claimed: list[BaseEntity] = []
+    claimed: list[Entity] = []
     # A row is claimed only after every earlier holding row of its group
     # is, so the rows a group has claimed here all sort before any of its
     # rows still to be checked.
@@ -407,7 +407,7 @@ def _entity_id_name(dao: DAO) -> str:
 class _HeldBefore(NamedTuple):
     """The state of an aggregate the Unit of Work holds, from before a claim."""
 
-    aggregate: BaseAggregate
+    aggregate: Aggregate
     snapshots: list[_EntitySnapshot]
     version: int
     next_version: int
@@ -440,7 +440,7 @@ def _held_versions_match(dao: DAO) -> Q:
     A row whose aggregate the Unit of Work does not hold matches.
     """
     id_name = _entity_id_name(dao)
-    held = current_uow._tracked_instances(cast("type[BaseAggregate]", dao.entity_cls))
+    held = current_uow._tracked_instances(cast("type[Aggregate]", dao.entity_cls))
     return Q(
         *(
             ~_lookup(id_name, getattr(aggregate, id_name))
@@ -452,10 +452,10 @@ def _held_versions_match(dao: DAO) -> Q:
 
 def _take_claim(
     dao: DAO,
-    loaded: BaseAggregate,
+    loaded: Aggregate,
     claim_fields: Mapping[str, Any],
     before: list[_HeldBefore],
-) -> BaseAggregate:
+) -> Aggregate:
     """Return the instance the Unit of Work holds for the claimed row ``loaded``.
 
     A held aggregate takes ``claim_fields`` and the claimed version, and its
@@ -470,7 +470,7 @@ def _take_claim(
     if held is None:
         # The claim added one to the version of the row.
         _keep_version_for_rollback(dao, loaded, loaded._version - 1)
-        return cast(BaseAggregate, dao.track(loaded))
+        return cast(Aggregate, dao.track(loaded))
     before.append(
         _HeldBefore(
             held,
@@ -537,7 +537,7 @@ def portable_claim(
     limit: int,
     order_by: Sequence[str] = (),
     hold_back: HoldBack | None = None,
-) -> list[BaseEntity]:
+) -> list[Entity]:
     """Claim rows on any adapter, with the promises :meth:`DAO.claim` states.
 
     The function reads candidates, then claims each one with a guarded update
@@ -630,7 +630,7 @@ class DAO:
         self.domain = domain
         self.provider = provider
         self._adapter = adapter
-        self.entity_cls: type[BaseEntity | BaseProjection] = adapter.entity_cls
+        self.entity_cls: type[Entity | Projection] = adapter.entity_cls
         self.database_model_cls: type[DatabaseModelPort] = adapter.database_model_cls
         self.schema_name: str = adapter.schema_name
         self.query = QuerySet(self, domain, self.entity_cls)
@@ -725,7 +725,7 @@ class DAO:
         with self.session_scope() as session:
             self.provider._flush_early(session)
 
-    def track(self, entity: BaseEntity) -> BaseEntity:
+    def track(self, entity: Entity) -> Entity:
         """Return the instance that a load by this DAO returns for ``entity``.
 
         The instance is the aggregate the active Unit of Work already tracks, or
@@ -734,7 +734,7 @@ class DAO:
         """
         return dao_tracking.track(self, entity)
 
-    def tracked_instance(self, entity: BaseEntity) -> BaseAggregate | None:
+    def tracked_instance(self, entity: Entity) -> Aggregate | None:
         """Return the Unit of Work's tracked instance of ``entity``'s aggregate.
 
         Returns ``None`` when this DAO works outside a Unit of Work, or the Unit
@@ -871,7 +871,7 @@ class DAO:
         limit: int,
         order_by: str | Sequence[str] | None = None,
         hold_back: HoldBack | None = None,
-    ) -> list[BaseEntity]:
+    ) -> list[Entity]:
         """Claim up to ``limit`` rows that match ``criteria`` and return them.
 
         Each claimed row gets ``claim_fields`` written to it, and the returned
@@ -1012,7 +1012,7 @@ class DAO:
                 return adapter.delete_top(session, stored_criteria, limit, stored_order)
         return portable_delete_top(self, criteria, limit, order_by)
 
-    def get(self, identifier: Any) -> BaseEntity:
+    def get(self, identifier: Any) -> Entity:
         """Return the one entity whose identity is ``identifier``.
 
         Raises:
@@ -1021,7 +1021,7 @@ class DAO:
         """
         return dao_read.get(self, identifier)
 
-    def find_by(self, **kwargs: Any) -> BaseEntity:
+    def find_by(self, **kwargs: Any) -> Entity:
         """Return the one entity whose attributes equal ``kwargs``.
 
         Raises:
@@ -1034,7 +1034,7 @@ class DAO:
         """Return whether any entity matches ``filters`` and none of ``excludes_``."""
         return dao_read.exists(self, excludes_, **filters)
 
-    def create(self, *args: Any, **kwargs: Any) -> BaseEntity:
+    def create(self, *args: Any, **kwargs: Any) -> Entity:
         """Build an entity from ``kwargs`` and write it as a new row.
 
         Inside a Unit of Work, the DAO tracks an aggregate in it as saved,
@@ -1188,7 +1188,7 @@ class DAO:
         *data: Any,
         apply_hooks: bool = True,
         **kwargs: Any,
-    ) -> BaseEntity:
+    ) -> Entity:
         """Apply a field patch to an existing entity and persist it.
 
         .. deprecated:: 0.18.0
@@ -1241,7 +1241,7 @@ class DAO:
         *data: Any,
         apply_hooks: bool = True,
         **kwargs: Any,
-    ) -> BaseEntity:
+    ) -> Entity:
         """Apply a field patch to an existing entity and persist it, with no warning.
 
         :meth:`update` raises the deprecation warning and calls this method.

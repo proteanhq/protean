@@ -495,164 +495,17 @@ class TestModelValidator:
         ]
 
 
-class TestDecoratorForms:
-    @pytest.fixture(params=["decorator", "register"])
-    def declare(self, request, shop):
-        return shop.aggregate if request.param == "decorator" else shop.register
-
-    def test_a_plain_class_warns_once(self, shop):
-        with pytest.warns(RemovedInProtean021Warning) as record:
-
-            @shop.aggregate
-            class Account:
-                model_config = ConfigDict(str_to_lower=True)
-
-                name: str | None = None
-
-                @field_validator("name")
-                @classmethod
-                def check_name(cls, value):
-                    return value
-
-        warning = _only(record)
-        assert "`check_name`" in str(warning.message)
-        assert "`str_to_lower` on `Account`" in str(warning.message)
-        assert warning.filename == __file__
-
-    def test_a_class_on_a_protean_base_warns_at_its_statement_only(self, shop, declare):
+class TestRegister:
+    def test_a_class_warns_at_its_statement_only(self, shop):
         with warnings.catch_warnings(record=True) as record:
             warnings.simplefilter("always")
 
             class Account(LowersName, Aggregate):
                 name: str | None = None
 
-            declare(Account)
+            shop.register(Account)
 
         assert "`lower_name` on `Account`" in str(_only(record).message)
-
-    def test_a_pydantic_model_that_declares_a_validator_warns_once(self, shop):
-        class Account(BaseModel):
-            name: str
-
-            @field_validator("name", mode="before")
-            @classmethod
-            def lower_name(cls, value):
-                return _lower(value)
-
-        with pytest.warns(RemovedInProtean021Warning) as record:
-            element = shop.value_object(Account)
-
-        assert "`lower_name` on `Account`" in str(_only(record).message)
-        assert element(name="XYZ").name == "xyz"
-
-    def test_a_pydantic_model_that_inherits_a_validator_warns_once(self, shop):
-        class Account(LowersName):
-            name: str
-
-        with pytest.warns(RemovedInProtean021Warning) as record:
-            element = shop.value_object(Account)
-
-        assert "`lower_name` on `Account`" in str(_only(record).message)
-        assert element(name="XYZ").name == "xyz"
-
-    def test_a_pydantic_model_with_a_weaker_setting_from_a_base_raises(self, shop):
-        class Open(BaseModel):
-            model_config = ConfigDict(extra="allow")
-
-        class Account(Open):
-            name: str
-
-        with pytest.raises(IncorrectUsageError, match="`extra='allow'`"):
-            shop.value_object(Account)
-
-    def test_a_validator_on_a_plain_base_has_no_effect(self, shop, no_warning):
-        class PlainBase(PlainLowersName):
-            model_config = ConfigDict(extra="allow", str_to_lower=True)
-
-        class Account(PlainBase):
-            name: str
-
-        element = shop.value_object(Account)
-
-        assert element(name="XYZ").name == "XYZ"
-        assert element.model_config["extra"] == "forbid"
-
-    def test_a_plain_class_with_a_model_validator_raises(self, shop):
-        with pytest.raises(IncorrectUsageError, match="`Account`.*`check_all`"):
-
-            @shop.aggregate
-            class Account:
-                name: str | None = None
-
-                @model_validator(mode="after")
-                def check_all(self):
-                    return self
-
-    @pytest.mark.parametrize("mixin", [ModelRule, PlainRule])
-    def test_a_plain_class_that_inherits_a_model_validator_raises(self, shop, mixin):
-        class Account(mixin):
-            pass
-
-        with pytest.raises(IncorrectUsageError, match="`Account`.*`check_all`"):
-            shop.aggregate(Account)
-
-    def test_a_plain_class_that_replaces_a_model_validator_is_accepted(
-        self, shop, no_warning
-    ):
-        class Account(PlainRule):
-            name: str
-
-            def check_all(self):
-                return self
-
-        element = shop.value_object(Account)
-
-        assert element(name="Ann").name == "Ann"
-
-    def test_a_validator_that_replaces_one_of_the_same_name_raises(self, shop):
-        class Account(PlainRule):
-            @model_validator(mode="after")
-            def check_all(self):
-                return self
-
-        with pytest.raises(IncorrectUsageError, match="`Account`.*`check_all`"):
-            shop.aggregate(Account)
-
-    def test_a_pydantic_model_keeps_the_validation_pydantic_compiled(self, shop):
-        class Account(BaseModel):
-            name: str
-            opened: int = "not a number"
-
-        account = shop.value_object(Account)(name="Ann", unknown=1)
-
-        assert not hasattr(account, "unknown")
-        assert account.opened == "not a number"
-
-    def test_a_pydantic_model_keeps_the_settings_it_was_compiled_with(self, shop):
-        class Account(BaseModel):
-            model_config = ConfigDict(extra="forbid", validate_default=True)
-
-            name: str
-            opened: int = "not a number"
-
-        element = shop.value_object(Account)
-
-        with pytest.raises(ValidationError) as undeclared:
-            element(name="Ann", opened=1, unknown=1)
-        assert list(undeclared.value.messages) == ["unknown"]
-
-        with pytest.raises(ValidationError) as bad_default:
-            element(name="Ann")
-        assert list(bad_default.value.messages) == ["opened"]
-
-    def test_a_plain_class_with_a_weaker_setting_raises(self, shop):
-        with pytest.raises(IncorrectUsageError, match="`extra='allow'`"):
-
-            @shop.aggregate
-            class Account:
-                model_config = ConfigDict(extra="allow")
-
-                name: str | None = None
 
 
 @pytest.mark.usefixtures("no_warning")

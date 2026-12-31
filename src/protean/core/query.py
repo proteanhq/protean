@@ -54,9 +54,9 @@ if TYPE_CHECKING:
     from protean.domain import Domain
 
 # A phantom type parameter for the type a query's handler returns. It appears
-# in no field and has no runtime effect. ``BaseQuery[OrderSummary]`` lets
+# in no field and has no runtime effect. ``Query[OrderSummary]`` lets
 # ``domain.dispatch`` resolve the result type statically. The ``Any`` default
-# (PEP 696) makes a bare ``BaseQuery`` subclass ``BaseQuery[Any]``, so a checker
+# (PEP 696) makes a bare ``Query`` subclass ``Query[Any]``, so a checker
 # running ``disallow_any_generics`` does not ask users to spell the parameter.
 # ``typing.TypeVar`` takes a default only from Python 3.13.
 TResult = TypeVar("TResult", default=Any)
@@ -65,7 +65,7 @@ TResult = TypeVar("TResult", default=Any)
 _QUERY_IMMUTABLE = "Query objects are immutable and cannot be modified once created"
 
 
-class BaseQuery(
+class Query(
     Element,
     ReadOnlyFields,
     OptionsMixin,
@@ -81,8 +81,8 @@ class BaseQuery(
     ``IncorrectUsageError`` when the class is defined.
 
     A query may declare the type its handler returns by subscripting the base:
-    ``class GetOrderSummary(BaseQuery[OrderSummary])``. ``domain.dispatch`` then
-    returns ``OrderSummary`` to a type checker. A bare ``BaseQuery`` subclass
+    ``class GetOrderSummary(Query[OrderSummary])``. ``domain.dispatch`` then
+    returns ``OrderSummary`` to a type checker. A bare ``Query`` subclass
     dispatches to ``Any``.
 
     **Meta Options**
@@ -178,13 +178,13 @@ class BaseQuery(
     ]
 
     @override
-    def __new__(cls, *args: Any, **kwargs: Any) -> "BaseQuery[Any]":
-        # ``BaseQuery[Result]`` is a distinct class that pydantic builds for the
-        # parametrized base, so ``cls is BaseQuery`` alone would let it through.
-        # Its generic metadata still points back at ``BaseQuery`` as the origin,
+    def __new__(cls, *args: Any, **kwargs: Any) -> "Query[Any]":
+        # ``Query[Result]`` is a distinct class that pydantic builds for the
+        # parametrized base, so ``cls is Query`` alone would let it through.
+        # Its generic metadata still points back at ``Query`` as the origin,
         # which a real subclass never does.
-        if cls is BaseQuery or cls.__pydantic_generic_metadata__["origin"] is BaseQuery:
-            raise NotSupportedError("BaseQuery cannot be instantiated")
+        if cls is Query or cls.__pydantic_generic_metadata__["origin"] is Query:
+            raise NotSupportedError("Query cannot be instantiated")
         if not cls.meta_.abstract:
             check_held(cls)
         return super().__new__(cls)
@@ -285,7 +285,7 @@ class BaseQuery(
 
     @override
     def __eq__(self, other: object) -> bool:
-        if not isinstance(other, BaseQuery) or type(other) is not type(self):
+        if not isinstance(other, Query) or type(other) is not type(self):
             return False
         return self.payload == other.payload
 
@@ -299,14 +299,14 @@ class BaseQuery(
 
 
 def query_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build a query class from ``element_cls`` and the decorator options."""
-    base_cls = BaseQuery
+    """Build a query class from ``element_cls`` and its options."""
+    base_cls = Query
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
 
     # The cast exposes ``meta_`` to type checkers. The function returns
     # ``element_cls`` to keep the unbounded ``T`` return type.
-    query_cls = cast("type[BaseQuery[Any]]", element_cls)
+    query_cls = cast("type[Query[Any]]", element_cls)
 
     if not query_cls.meta_.part_of and not query_cls.meta_.abstract:
         raise IncorrectUsageError(

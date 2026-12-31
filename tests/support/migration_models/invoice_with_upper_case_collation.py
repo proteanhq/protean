@@ -2,16 +2,14 @@ from decimal import Decimal
 
 from sqlalchemy import Column, String
 
-from protean import Domain
+from protean import Aggregate, DatabaseModel, Domain
 
 domain = Domain(name="Shop")
 
 
-@domain.aggregate
-class Invoice:
+class Invoice(Aggregate):
     total: Decimal
 
 
-@domain.database_model(part_of=Invoice)
-class InvoiceModel:
+class InvoiceModel(DatabaseModel, part_of=Invoice):
     total = Column(String(collation="PROTEAN_DECIMAL"))

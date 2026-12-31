@@ -18,9 +18,9 @@ from protean.utils.consume_idempotency import (
 from protean.utils.outbox import OUTBOX_INDEXES, Outbox, OutboxRepository
 
 if TYPE_CHECKING:
-    from protean.core.aggregate import BaseAggregate
+    from protean.core.aggregate import Aggregate
     from protean.core.index import Index
-    from protean.core.repository import BaseRepository
+    from protean.core.repository import Repository
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
@@ -38,16 +38,16 @@ class InfrastructureManager:
 
     def __init__(self, domain: Domain) -> None:
         self._domain = domain
-        self.outbox_repos: dict[str, BaseRepository] = {}
-        self.processed_message_repos: dict[str, BaseRepository] = {}
+        self.outbox_repos: dict[str, Repository] = {}
+        self.processed_message_repos: dict[str, Repository] = {}
 
     def _initialize_per_provider(
         self,
-        base_cls: type[BaseAggregate],
-        repo_cls: type[BaseRepository],
+        base_cls: type[Aggregate],
+        repo_cls: type[Repository],
         schema_name: str,
         indexes: list[Index],
-        target: dict[str, BaseRepository],
+        target: dict[str, Repository],
         label: str,
     ) -> None:
         """Clone and register a framework aggregate and repository per managed provider.
@@ -121,7 +121,7 @@ class InfrastructureManager:
             "outbox",
         )
 
-    def get_outbox_repo(self, provider_name: str) -> BaseRepository:
+    def get_outbox_repo(self, provider_name: str) -> Repository:
         """Return a provider's outbox repository.
 
         The first call creates the repositories.
@@ -147,7 +147,7 @@ class InfrastructureManager:
             "consume-side idempotency",
         )
 
-    def get_processed_message_repo(self, provider_name: str) -> BaseRepository:
+    def get_processed_message_repo(self, provider_name: str) -> Repository:
         """Return a provider's ``ProcessedMessage`` repository.
 
         The first call creates the repositories.

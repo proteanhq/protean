@@ -22,10 +22,12 @@ class AccountWithFactEvents(Aggregate, event_sourced=True, fact_events=True):
     balance: float | None = None
 
 
-class BaseAccount(Aggregate, event_sourced=True):
-    """Registered ``abstract`` by the test that reads it."""
-
+class BaseAccount(Aggregate, abstract=True, event_sourced=True):
     balance: float | None = None
+
+
+class SavingsAccount(BaseAccount, event_sourced=True):
+    pass
 
 
 class AccountWithSuppressChecks(
@@ -111,17 +113,20 @@ class TestESAggregateNoEvents:
         finally:
             domain.close()
 
-    def test_abstract_es_aggregate_not_flagged(self):
-        """The rule skips an abstract aggregate, because nothing instantiates it."""
+    def test_only_the_concrete_subclass_of_an_abstract_aggregate_is_flagged(self):
         domain = Domain(name="ESAbstract", root_path=".")
         try:
-            domain.register(BaseAccount, abstract=True)
+            domain.register(SavingsAccount)
 
             domain.init(traverse=False)
             ir = IRBuilder(domain).build()
 
-            codes = [d["code"] for d in ir["diagnostics"]]
-            assert "ES_AGGREGATE_NO_EVENTS" not in codes
+            flagged = [
+                d["element"]
+                for d in ir["diagnostics"]
+                if d["code"] == "ES_AGGREGATE_NO_EVENTS"
+            ]
+            assert flagged == [fqn(SavingsAccount)]
         finally:
             domain.close()
 

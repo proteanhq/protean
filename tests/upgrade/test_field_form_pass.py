@@ -263,7 +263,7 @@ def test_a_rewritten_value_object_field_needs_no_alias(tmp_path):
 
     assert result.exit_code == 0, result.stdout
     text = path.read_text()
-    assert "ValueObjectField" not in text
+    assert "EmbeddedValueObject" not in text
     assert "class Money(ValueObject):" in text
     assert "amount: float | None = None" in text
     assert "name: str | None = None" in text

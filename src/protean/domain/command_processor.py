@@ -9,9 +9,9 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard
 from uuid import uuid4
 
-from protean.core.command import BaseCommand
+from protean.core.command import Command
 from protean.core.command_handler import (
-    BaseCommandHandler,
+    CommandHandler,
     derive_command_stream_category,
 )
 from protean.core.unit_of_work import (
@@ -194,7 +194,7 @@ class _CommandLineage(NamedTuple):
     deadline: datetime | None
 
 
-def _stream_identifier(command: BaseCommand) -> Any:
+def _stream_identifier(command: Command) -> Any:
     """Return the identity value that names the command's stream, or a fresh UUID4."""
     identity_field = id_field(command)
     if identity_field is not None and identity_field.field_name is not None:
@@ -241,7 +241,7 @@ def _root_correlation_id(correlation_id: str | None) -> str:
     return correlation_id
 
 
-def _command_fqn(command: BaseCommand) -> str | None:
+def _command_fqn(command: Command) -> str | None:
     command_fqn: str | None = None
     if command._metadata.domain:
         command_fqn = command._metadata.domain.fqn
@@ -252,7 +252,7 @@ def _command_fqn(command: BaseCommand) -> str | None:
 
 def _apply_command_enrichers(
     enrichers: list[Callable[..., Any]],
-    command: BaseCommand,
+    command: Command,
     metadata: Metadata,
 ) -> Metadata:
     """Return ``metadata`` with the enrichers' output merged into its extensions.
@@ -345,7 +345,7 @@ class CommandProcessor:
         """Resolve each command subscription's type again on its next use."""
         self._reads_from_broker.clear()
 
-    def _default_deadline_for(self, command: BaseCommand) -> datetime | None:
+    def _default_deadline_for(self, command: Command) -> datetime | None:
         """Return the default deadline for ``command``, or ``None`` when none is set.
 
         The ``timeout`` option of the command's handler takes precedence over the
@@ -365,13 +365,13 @@ class CommandProcessor:
 
     def enrich(
         self,
-        command: BaseCommand,
+        command: Command,
         asynchronous: bool,
         idempotency_key: str | None = None,
         priority: int = 0,
         correlation_id: str | None = None,
         deadline: datetime | None = None,
-    ) -> BaseCommand:
+    ) -> Command:
         """Return a copy of ``command`` with headers, lineage and enricher metadata."""
         tracer = self._domain.tracer
         with tracer.start_as_current_span("protean.command.enrich") as span:
@@ -480,7 +480,7 @@ class CommandProcessor:
         command too.
 
         Args:
-            command: Instance of a ``@domain.command``-decorated class.
+            command: An instance of a ``Command`` subclass.
             asynchronous: Whether to handle the command later. Defaults to the
                 ``command_processing`` config.
             idempotency_key: Key for deduplicating submissions. When the
@@ -618,7 +618,7 @@ class CommandProcessor:
             )
 
     def _leave_to_engine(
-        self, command: BaseCommand, idempotency_key: str | None, process_start: float
+        self, command: Command, idempotency_key: str | None, process_start: float
     ) -> int | None:
         """Store an enriched command for the engine and return its stream position.
 
@@ -653,7 +653,7 @@ class CommandProcessor:
 
         return position
 
-    def _needs_outbox_row(self, command: BaseCommand) -> bool:
+    def _needs_outbox_row(self, command: Command) -> bool:
         """Return whether the engine gets ``command`` from the broker, through the outbox."""
         domain_meta = command._metadata.domain
         if domain_meta is None or not domain_meta.asynchronous:
@@ -688,7 +688,7 @@ class CommandProcessor:
                 for record in self._domain.registry.command_handlers.values()
                 if record.cls.meta_.stream_category == category
             ),
-            BaseCommandHandler,
+            CommandHandler,
         )
         # The engine subscribes a dispatcher, and the settings under
         # ``server.subscriptions`` are looked up by the subscriber's name.
@@ -699,7 +699,7 @@ class CommandProcessor:
         return config.subscription_type == SubscriptionType.STREAM
 
     def _queue_outbox_row(
-        self, command: BaseCommand, idempotency_key: str | None, position: int | None
+        self, command: Command, idempotency_key: str | None, position: int | None
     ) -> None:
         """Save the outbox row of ``command`` with the active unit of work, or at once.
 
@@ -753,7 +753,7 @@ class CommandProcessor:
 
         run_after_commit(save_row_and_accept_key)
 
-    def _save_outbox_row(self, command: BaseCommand) -> None:
+    def _save_outbox_row(self, command: Command) -> None:
         with self._own_context(), UnitOfWork() as uow:
             uow._queued_commands.append(command)
 
@@ -789,8 +789,8 @@ class CommandProcessor:
     def _defer(
         self,
         uow: UnitOfWork,
-        command: BaseCommand,
-        handler_class: type[BaseCommandHandler],
+        command: Command,
+        handler_class: type[CommandHandler],
         idempotency_key: str | None,
         priority: int,
     ) -> None:
@@ -813,8 +813,8 @@ class CommandProcessor:
 
     def _run_deferred(
         self,
-        command: BaseCommand,
-        handler_class: type[BaseCommandHandler],
+        command: Command,
+        handler_class: type[CommandHandler],
         idempotency_key: str | None,
         priority: int,
     ) -> None:
@@ -868,8 +868,8 @@ class CommandProcessor:
 
     def _run_handler(
         self,
-        command: BaseCommand,
-        handler_class: type[BaseCommandHandler],
+        command: Command,
+        handler_class: type[CommandHandler],
         span: Any,
         idempotency_key: str | None,
         priority: int,
@@ -966,7 +966,7 @@ class CommandProcessor:
             _record_after_commit(store.record_success, idempotency_key, result)
         return result
 
-    def handler_for(self, command: Any) -> type[BaseCommandHandler] | None:
+    def handler_for(self, command: Any) -> type[CommandHandler] | None:
         """Return the handler class registered for ``command``, or ``None``."""
         return self._domain._router.command_handler_for(command)
 

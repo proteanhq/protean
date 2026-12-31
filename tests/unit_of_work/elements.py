@@ -12,5 +12,5 @@ class PersonRepository(Repository, part_of=Person):
     pass
 
 
-class PersonRegistered(Event):
+class PersonRegistered(Event, part_of="Person"):
     person_id: str

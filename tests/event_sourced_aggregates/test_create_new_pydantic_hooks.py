@@ -3,7 +3,7 @@
 from uuid import UUID
 
 import pytest
-from pydantic import BaseModel, ConfigDict, field_validator, validator
+from pydantic import ConfigDict, field_validator, validator
 from pydantic.warnings import PydanticDeprecatedSince20
 
 from protean import Aggregate, Event
@@ -25,7 +25,7 @@ class TicketOpened(Event, part_of="Ticket"):
 
 with pytest.warns(RemovedInProtean021Warning):
 
-    class Ticket(Aggregate):
+    class Ticket(Aggregate, event_sourced=True):
         ref: str = auto(identifier=True)
         name: str | None = None
 
@@ -43,7 +43,7 @@ with pytest.warns(RemovedInProtean021Warning):
 
 with pytest.warns(RemovedInProtean021Warning):
 
-    class LowerCased(Aggregate):
+    class LowerCased(Aggregate, event_sourced=True):
         ref: str = field(identifier=True, max_length=50)
 
         model_config = ConfigDict(str_to_lower=True)
@@ -51,7 +51,7 @@ with pytest.warns(RemovedInProtean021Warning):
 
 def register(test_domain, *classes):
     for cls in classes:
-        test_domain.register(cls, event_sourced=True)
+        test_domain.register(cls)
     test_domain.init(traverse=False)
 
 
@@ -93,7 +93,7 @@ class TestValidatorOnTheIdentifier:
     def test_raises_for_a_validator_on_every_field(self, test_domain):
         with pytest.warns(RemovedInProtean021Warning):
 
-            class Parcel(Aggregate):
+            class Parcel(Aggregate, event_sourced=True):
                 ref: str = auto(identifier=True)
 
                 @field_validator("*")
@@ -107,23 +107,23 @@ class TestValidatorOnTheIdentifier:
             Parcel._create_new(ref="abc")
 
     @pytest.mark.parametrize("target", ["id", "*"])
-    def test_raises_for_a_validator_of_a_decorated_pydantic_model(
+    def test_raises_for_an_unchecked_validator_on_the_added_id(
         self, test_domain, target
     ):
-        class Parcel(BaseModel):
-            name: str
-
-            @field_validator(target, check_fields=False)
-            @classmethod
-            def check_id(cls, value):
-                return value
-
         with pytest.warns(RemovedInProtean021Warning):
-            element = test_domain.aggregate(Parcel, event_sourced=True)
-        test_domain.init(traverse=False)
+
+            class Parcel(Aggregate, event_sourced=True):
+                name: str
+
+                @field_validator(target, check_fields=False)
+                @classmethod
+                def check_id(cls, value):
+                    return value
+
+        register(test_domain, Parcel)
 
         with pytest.raises(IncorrectUsageError, match="`check_id` applies to `id`"):
-            element._create_new(id="abc")
+            Parcel._create_new(id="abc")
 
     def test_raises_for_a_pydantic_v1_style_validator(self, test_domain):
         with (
@@ -131,7 +131,7 @@ class TestValidatorOnTheIdentifier:
             pytest.warns(PydanticDeprecatedSince20, match="@validator"),
         ):
 
-            class Parcel(Aggregate):
+            class Parcel(Aggregate, event_sourced=True):
                 ref: str = auto(identifier=True)
 
                 @validator("ref")
@@ -148,7 +148,7 @@ class TestValidatorOnTheIdentifier:
     ):
         with pytest.warns(RemovedInProtean021Warning):
 
-            class Parcel(Aggregate):
+            class Parcel(Aggregate, event_sourced=True):
                 ref: str = auto(identifier=True)
                 name: str | None = None
 
@@ -171,7 +171,7 @@ class TestValidatorOnTheIdentifier:
 
         with pytest.warns(RemovedInProtean021Warning):
 
-            class Parcel(Aggregate):
+            class Parcel(Aggregate, event_sourced=True):
                 ref: str = field(
                     identifier=True, max_length=50, default_factory=next_ref
                 )
@@ -191,7 +191,7 @@ class TestValidatorOnTheIdentifier:
     def test_names_every_cause(self, test_domain):
         with pytest.warns(RemovedInProtean021Warning):
 
-            class Parcel(Aggregate):
+            class Parcel(Aggregate, event_sourced=True):
                 ref: str = auto(identifier=True)
 
                 model_config = ConfigDict(str_to_lower=True)
@@ -218,7 +218,7 @@ class TestValidatorOnTheIdentifier:
     def test_raises_for_a_validator_on_the_added_id(self, test_domain):
         with pytest.warns(RemovedInProtean021Warning):
 
-            class Parcel(Aggregate):
+            class Parcel(Aggregate, event_sourced=True):
                 name: str | None = None
 
                 @field_validator("id", check_fields=False)
@@ -248,7 +248,7 @@ class TestModelConfig:
     def test_raises_for_any_setting_that_differs(self, test_domain, config):
         with pytest.warns(RemovedInProtean021Warning):
 
-            class Parcel(Aggregate):
+            class Parcel(Aggregate, event_sourced=True):
                 ref: str = auto(identifier=True)
 
                 model_config = config
@@ -277,7 +277,7 @@ class TestClassesThatStillCreate:
     def test_a_validator_on_another_field_and_an_equal_config(self, test_domain):
         with pytest.warns(RemovedInProtean021Warning):
 
-            class Parcel(Aggregate):
+            class Parcel(Aggregate, event_sourced=True):
                 ref: str = auto(identifier=True)
                 name: str | None = None
 
@@ -308,7 +308,7 @@ class TestClassesThatStillCreate:
         assert NamedTicket._create_new(ref="xyz").ref == "xyz"
 
     def test_field_validators_run_on_the_identity(self, test_domain):
-        class Parcel(Aggregate):
+        class Parcel(Aggregate, event_sourced=True):
             ref: str = field(
                 identifier=True, max_length=50, validators=[refuse_leading_x]
             )
@@ -321,7 +321,7 @@ class TestClassesThatStillCreate:
         assert Parcel._create_new(ref="abc").ref == "abc"
 
     def test_auto_validators_run_on_a_generated_identity(self, test_domain):
-        class Parcel(Aggregate):
+        class Parcel(Aggregate, event_sourced=True):
             ref: str = auto(identifier=True, validators=[refuse_leading_x])
 
         register(test_domain, Parcel)

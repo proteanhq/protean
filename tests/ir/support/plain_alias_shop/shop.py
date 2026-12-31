@@ -2,7 +2,7 @@
 
 from enum import Enum, StrEnum
 
-from protean import Domain
+from protean import Aggregate, Domain, ValueObject
 
 domain = Domain(name="PlainAliasShop")
 
@@ -15,8 +15,7 @@ class Channel(StrEnum):
     WEB = "web"
 
 
-@domain.value_object
-class Address:
+class Address(ValueObject):
     city: str
 
 
@@ -27,8 +26,7 @@ CustomerId = str
 
 
 # The alias of ``str`` is then the only warning, so it alone sets the exit code.
-@domain.aggregate(suppress_checks=["AGGREGATE_WITHOUT_COMMAND_HANDLER"])
-class Order:
+class Order(Aggregate, suppress_checks=["AGGREGATE_WITHOUT_COMMAND_HANDLER"]):
     status: StatusAlias
     channel: ChannelAlias
     address: AddressAlias

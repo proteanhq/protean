@@ -38,12 +38,13 @@ def test_a_subclass_path_element_gets_no_added_id(test_domain, element):
     assert id_field(element).field_name == "code"
 
 
-def test_a_decorated_projection_gets_no_added_id(test_domain):
-    @test_domain.projection
-    class Summary:
+def test_an_identifier_deferred_until_init_stops_the_added_id(test_domain):
+    class Summary(Projection):
         # ``SummaryCode`` is bound only during ``init()``, so the field is deferred.
         code: "SummaryCode" = field(identifier=True, max_length=20)  # noqa: F821
         name: str = field()
+
+    test_domain.register(Summary)
 
     globals()["SummaryCode"] = str
     try:
@@ -82,19 +83,3 @@ def test_a_deferred_identifier_named_id_builds(test_domain, base):
         del globals()["KeyedCode"]
 
     assert id_field(Keyed).field_name == "id"
-
-
-@pytest.mark.parametrize("base", [Projection, Aggregate])
-def test_an_abstract_element_skips_the_identifier_count(test_domain, base):
-    class Keyed(base, abstract=True):
-        # ``KeyedCode`` is bound only during ``init()``, so the field is deferred.
-        code: "KeyedCode" = field(identifier=True)  # noqa: F821
-
-    test_domain.register(Keyed, abstract=True)
-    globals()["KeyedCode"] = str
-    try:
-        test_domain.init(traverse=False)
-    finally:
-        del globals()["KeyedCode"]
-
-    assert getattr(Keyed, _FIELDS)["code"].identifier

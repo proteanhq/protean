@@ -4,7 +4,7 @@ import logging
 from abc import abstractmethod
 from typing import TYPE_CHECKING, Any, ClassVar, Self, override
 
-from protean.core.event import BaseEvent
+from protean.core.event import Event
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _derive_element_class
 from protean.utils.container import Element, OptionsMixin
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class BaseUpcaster(Element, OptionsMixin):
+class Upcaster(Element, OptionsMixin):
     """Base class for upcasters, which convert stored event payloads to a newer schema.
 
     A subclass implements ``upcast()``. It takes the raw event payload as the
@@ -34,8 +34,9 @@ class BaseUpcaster(Element, OptionsMixin):
 
     Example::
 
-        @domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-        class UpcastOrderPlacedV1ToV2(BaseUpcaster):
+        class UpcastOrderPlacedV1ToV2(
+            Upcaster, event_type=OrderPlaced, from_version=1, to_version=2
+        ):
             def upcast(self, data: dict) -> dict:
                 data["currency"] = "USD"
                 return data
@@ -59,8 +60,8 @@ class BaseUpcaster(Element, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseUpcaster:
-            raise NotSupportedError("BaseUpcaster cannot be instantiated")
+        if cls is Upcaster:
+            raise NotSupportedError("Upcaster cannot be instantiated")
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
@@ -83,8 +84,8 @@ class BaseUpcaster(Element, OptionsMixin):
 def upcaster_factory[T: OptionsMixin](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build an upcaster class from ``element_cls`` and the decorator options."""
-    element_cls = _derive_element_class(element_cls, BaseUpcaster, **opts)
+    """Build an upcaster class from ``element_cls`` and its options."""
+    element_cls = _derive_element_class(element_cls, Upcaster, **opts)
 
     if not element_cls.meta_.event_type:
         raise IncorrectUsageError(
@@ -106,7 +107,7 @@ def upcaster_factory[T: OptionsMixin](
     # chain, and raises ``ConfigurationError`` there for an unregistered name.
     event_type = element_cls.meta_.event_type
     if not isinstance(event_type, str) and not (
-        isinstance(event_type, type) and issubclass(event_type, BaseEvent)
+        isinstance(event_type, type) and issubclass(event_type, Event)
     ):
         raise IncorrectUsageError(
             f"Upcaster `{element_cls.__name__}` event_type must be an Event class "

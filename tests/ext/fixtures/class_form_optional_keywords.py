@@ -1,28 +1,7 @@
 """Fixture: constructor keywords that the plugin leaves optional."""
 
-from protean import Aggregate, Domain, ValueObject
-from protean.fields import String, field
-
-domain = Domain()
-
-
-@domain.aggregate
-class Order:
-    name: str
-
-
-@domain.aggregate
-class Audited(Order):
-    note: str = field(max_length=5)
-
-
-class Sized(Order):
-    size: int
-
-
-Order()
-Audited()
-Sized()
+from protean import Aggregate, ValueObject
+from protean.fields import String
 
 
 class OldForm(Aggregate):

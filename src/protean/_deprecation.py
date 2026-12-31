@@ -134,9 +134,8 @@ def external_stacklevel() -> int:
     stack and ``warnings.warn`` attributes the warning to ``sys``.
     """
     # A fixed ``stacklevel`` fails here because entry points reach the warn
-    # site through different numbers of framework frames: the direct call
-    # ``domain.aggregate(Cls)`` passes through more of them than
-    # ``@domain.aggregate`` or ``domain.register(Cls)``.
+    # site through different numbers of framework frames. A class statement with
+    # ``domain=`` and a ``domain.register(Cls)`` call differ in that number.
     frame: types.FrameType | None = sys._getframe(1)
     stacklevel = 1
     while frame is not None and _is_protean_module(frame.f_globals.get("__name__")):

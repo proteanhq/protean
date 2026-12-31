@@ -40,33 +40,33 @@ class OldForm(Aggregate):
     code = Auto()
 
 
-class Ledger(Aggregate):
+class Ledger(Aggregate, event_sourced=True):
     balance: str | None = field(max_length=10, default=None)
 
 
-class Book(Aggregate):
+class Book(Aggregate, event_sourced=True):
     ref: UUID = auto(identifier=True)
 
 
-class OldFormBook(Aggregate):
+class OldFormBook(Aggregate, event_sourced=True):
     ref = Auto(identifier=True)
 
 
-class TextBook(Aggregate):
+class TextBook(Aggregate, event_sourced=True):
     ref: str = auto(identifier=True)
 
 
-class Catalogue(Aggregate):
+class Catalogue(Aggregate, event_sourced=True):
     isbn: str = auto(
         identifier=True, max_length=13, error_messages={"max_length": "Too long"}
     )
 
 
-class Tag(Aggregate):
+class Tag(Aggregate, event_sourced=True):
     name = String(identifier=True)
 
 
-class Journal(Aggregate):
+class Journal(Aggregate, event_sourced=True):
     ref: str = field(identifier=True, max_length=50)
 
 
@@ -74,15 +74,15 @@ def next_invoice_ref() -> str:
     return "INV-1"
 
 
-class Invoice(Aggregate):
+class Invoice(Aggregate, event_sourced=True):
     ref: str = field(identifier=True, default_factory=next_invoice_ref, max_length=50)
 
 
-class Made(Event):
+class Made(Event, part_of="Stamp"):
     ref: str | None = None
 
 
-class Stamp(Aggregate):
+class Stamp(Aggregate, event_sourced=True):
     ref: UUID = auto(identifier=True)
 
     @classmethod
@@ -96,7 +96,7 @@ class Stamp(Aggregate):
         self.ref = event.ref
 
 
-class Minted(Event):
+class Minted(Event, part_of="FactoryStamp"):
     ref: str | None = None
 
 
@@ -114,12 +114,12 @@ class FactoryStamp(Aggregate, event_sourced=True):
         self.ref = event.ref
 
 
-class Opened(Event):
+class Opened(Event, part_of="Account"):
     account_id: str | None = None
     name: str | None = None
 
 
-class Closed(Event):
+class Closed(Event, part_of="Account"):
     account_id: UUID | None = None
 
 
@@ -239,12 +239,13 @@ class TestAddedIdOnAUUIDDomain:
         assert type(old.code) is str
 
 
-class TestDecoratorRegisteredAggregateOnAUUIDDomain:
+class TestRegisteredAggregateOnAUUIDDomain:
     @pytest.fixture
     def widget_cls(self, uuid_domain):
-        @uuid_domain.aggregate
-        class Widget:
+        class Widget(Aggregate):
             name: str | None = field(max_length=50, default=None)
+
+        uuid_domain.register(Widget)
 
         uuid_domain.init(traverse=False)
         return Widget
@@ -308,7 +309,7 @@ class TestCreateNewOnAUUIDDomain:
     @pytest.fixture(autouse=True)
     def register(self, uuid_domain):
         for cls in (Ledger, Book, OldFormBook, TextBook, Catalogue, Tag):
-            uuid_domain.register(cls, event_sourced=True)
+            uuid_domain.register(cls)
         uuid_domain.init(traverse=False)
 
     def test_the_added_id_is_a_uuid(self):
@@ -365,7 +366,7 @@ class TestCreateNewWithAFieldIdentifier:
     @pytest.fixture(autouse=True)
     def register(self, test_domain):
         for cls in (Journal, Invoice, Ledger, Tag):
-            test_domain.register(cls, event_sourced=True)
+            test_domain.register(cls)
         test_domain.init(traverse=False)
 
     def test_no_default_factory_and_no_value_raises_naming_the_field(self):
@@ -390,8 +391,8 @@ class TestCreateNewWithAFieldIdentifier:
 class TestCreateNewWithADeclaredUUIDIdentifier:
     @pytest.fixture(autouse=True)
     def register(self, uuid_domain):
-        uuid_domain.register(Stamp, event_sourced=True)
-        uuid_domain.register(Made, part_of=Stamp)
+        uuid_domain.register(Stamp)
+        uuid_domain.register(Made)
         uuid_domain.init(traverse=False)
 
     def test_a_generated_identity_is_a_uuid(self):
@@ -408,7 +409,7 @@ class TestCreateNewWithAUUIDFactoryOnAStringDomain:
     def register(self):
         with _domain("string") as domain:
             domain.register(FactoryStamp)
-            domain.register(Minted, part_of=FactoryStamp)
+            domain.register(Minted)
             domain.init(traverse=False)
             yield
 
@@ -441,13 +442,13 @@ class TestToIdentityForm:
 
 class TestIdentityValue:
     def test_none_passes_for_a_uuid_identifier(self, uuid_domain):
-        uuid_domain.register(Stamp, event_sourced=True)
+        uuid_domain.register(Stamp)
 
         assert identity_value(id_field(Stamp), None) is None
 
     @pytest.mark.parametrize("value", [10**31, 5, b"0" * 16])
     def test_a_value_that_is_neither_text_nor_a_uuid_raises(self, uuid_domain, value):
-        uuid_domain.register(Stamp, event_sourced=True)
+        uuid_domain.register(Stamp)
 
         with pytest.raises(ValidationError) as exc:
             identity_value(id_field(Stamp), value)
@@ -459,8 +460,8 @@ class TestEventSourcedAggregateOnAUUIDDomain:
     @pytest.fixture(autouse=True)
     def register(self, uuid_domain):
         uuid_domain.register(Account)
-        uuid_domain.register(Opened, part_of=Account)
-        uuid_domain.register(Closed, part_of=Account)
+        uuid_domain.register(Opened)
+        uuid_domain.register(Closed)
         uuid_domain.init(traverse=False)
 
     @pytest.fixture
@@ -663,11 +664,11 @@ class TestIdOnAnIntegerDomain:
         assert copy_cls().id is None
         assert copy_cls(id=None).id is None
 
-    def test_a_decorated_class_follows_the_rule(self, integer_domain):
-        @integer_domain.aggregate
-        class Widget:
+    def test_a_class_registered_later_follows_the_rule(self, integer_domain):
+        class Widget(Aggregate):
             name: str | None = None
 
+        integer_domain.register(Widget)
         integer_domain.init(traverse=False)
 
         assert Widget(id="42").id == 42
@@ -963,8 +964,8 @@ class TestEventSourcedAggregateOnAnIntegerDomain:
     def repo(self):
         with _domain("integer") as domain:
             domain.register(Account)
-            domain.register(Opened, part_of=Account)
-            domain.register(Closed, part_of=Account)
+            domain.register(Opened)
+            domain.register(Closed)
             domain.init(traverse=False)
             yield domain.repository_for(Account)
 

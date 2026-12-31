@@ -222,12 +222,12 @@ def test_the_guide_states_the_limit_of_the_startup_scan():
     assert int(limit.replace(",", "")) == default
 
 
-class AccountOpened(Event):
+class AccountOpened(Event, part_of="Account"):
     account_id: Identifier(required=True)
     balance: Float(required=True)
 
 
-class Account(Aggregate):
+class Account(Aggregate, event_sourced=True):
     account_id: Identifier(identifier=True)
     balance: Float(default=0.0)
 
@@ -243,12 +243,12 @@ class Account(Aggregate):
         self.balance = event.balance
 
 
-class OpenAccount(Command):
+class OpenAccount(Command, part_of=Account):
     account_id: Identifier(identifier=True)
     balance: Float(required=True)
 
 
-class AccountCommandHandler(CommandHandler):
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(OpenAccount)
     def open_account(self, command: OpenAccount) -> None:
         account = Account.open(command.account_id, command.balance)
@@ -268,10 +268,10 @@ def ledger():
             },
         },
     )
-    domain.register(Account, event_sourced=True)
-    domain.register(AccountOpened, part_of=Account)
-    domain.register(OpenAccount, part_of=Account)
-    domain.register(AccountCommandHandler, part_of=Account)
+    domain.register(Account)
+    domain.register(AccountOpened)
+    domain.register(OpenAccount)
+    domain.register(AccountCommandHandler)
     domain.init(traverse=False)
     with domain.domain_context():
         yield domain

@@ -903,8 +903,8 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
             "plain class has no element type for the domain to register."
         ),
         fix=(
-            "Decorate the class as a domain element (e.g. `@domain.aggregate`) "
-            "before registering it, or register a valid element class."
+            "Declare the class on a Protean base, as in `class Order(Aggregate):`, "
+            "before registering it."
         ),
     ),
     DiagnosticCode.UNUSED_COMMAND: CodeMeta(
@@ -1016,10 +1016,7 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
             "event-sourced repository, so a standard repository registered for "
             "it would never be used."
         ),
-        fix=(
-            "Subclass `BaseEventSourcedRepository` and register it with "
-            "`domain.register(<Repository>, part_of=<Aggregate>)`."
-        ),
+        fix=("Declare `class <Name>(EventSourcedRepository, part_of=<Aggregate>)`."),
     ),
     DiagnosticCode.USAGE_UNKNOWN_ELEMENT_TYPE: CodeMeta(
         category="usage",

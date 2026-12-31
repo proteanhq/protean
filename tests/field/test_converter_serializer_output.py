@@ -530,12 +530,12 @@ class TestPredicates:
         assert [row.item for row in found.all().items] == [[LetterPair("a", "b")]]
 
 
-class LedgerOpened(Event):
+class LedgerOpened(Event, part_of="Ledger"):
     ledger_id: str = field(identifier=True)
     coupon: Coupon
 
 
-class CouponSpent(Event):
+class CouponSpent(Event, part_of="Ledger"):
     ledger_id: str = field(identifier=True)
     coupon: Coupon
 
@@ -566,8 +566,8 @@ class Ledger(Aggregate, event_sourced=True):
 class TestEventSourcing:
     def test_replay_and_a_snapshot_give_equal_values(self, test_domain):
         test_domain.register(Ledger)
-        test_domain.register(LedgerOpened, part_of=Ledger)
-        test_domain.register(CouponSpent, part_of=Ledger)
+        test_domain.register(LedgerOpened)
+        test_domain.register(CouponSpent)
         test_domain.init(traverse=False)
         repo = test_domain.repository_for(Ledger)
         ledger = Ledger.open("SAVE10")

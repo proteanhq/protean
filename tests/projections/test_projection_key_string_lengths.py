@@ -112,12 +112,27 @@ class TestDatabaseProjection:
 
         assert set(exc.value.messages) == {"total"}
 
-    def test_an_abstract_projection_passes(self, test_domain):
-        @test_domain.projection(abstract=True)
-        class Balance:
+    def test_a_subclass_of_an_abstract_projection_needs_the_max_length(
+        self, test_domain
+    ):
+        class Balance(Projection, abstract=True):
             account: str = field(identifier=True)
 
+        class DailyBalance(Balance):
+            pass
+
+        class MonthlyBalance(Balance):
+            account: str = field(identifier=True, max_length=20)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(DailyBalance)
+        test_domain.register(MonthlyBalance)
         test_domain.init(traverse=False)
+
+        assert "Projection `DailyBalance` declares `account` as an identifier" in str(
+            exc.value
+        )
+        assert MonthlyBalance(account="ACC-1").account == "ACC-1"
 
     def test_a_37_character_added_id_raises(self, test_domain):
         class Balance(Projection):

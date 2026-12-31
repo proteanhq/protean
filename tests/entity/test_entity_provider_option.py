@@ -204,23 +204,6 @@ class TestEntityRefusesTheDatabaseOption:
         test_domain.register(Department)
 
     @pytest.mark.parametrize("option", ["database", "provider"])
-    def test_decorator_refuses_the_option(self, test_domain, option):
-        with pytest.raises(ConfigurationError) as exc:
-
-            @test_domain.entity(part_of=Department, **{option: "other"})
-            class Item:
-                name: str | None = None
-
-        assert exc.value.args[0] == f"Unknown option(s) {{'{option}'}}"
-
-    @pytest.mark.parametrize("option", ["database", "provider"])
-    def test_register_refuses_the_option(self, test_domain, option):
-        with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(Dean, part_of=Department, **{option: "other"})
-
-        assert exc.value.args[0] == f"Unknown option(s) {{'{option}'}}"
-
-    @pytest.mark.parametrize("option", ["database", "provider"])
     def test_class_statement_refuses_the_keyword(self, test_domain, option):
         with pytest.raises(ConfigurationError) as exc:
 

@@ -64,7 +64,9 @@ type LayeredCoupon = Annotated[
 ]
 
 
-def declare(annotation: Any, value: Any = None, base: type = Aggregate) -> type:
+def declare(
+    annotation: Any, value: Any = None, base: type = Aggregate, **keywords: Any
+) -> type:
     """Return an element class ``Basket`` with one field ``coupon``."""
     namespace: dict[str, Any] = {
         "__annotations__": {"coupon": annotation},
@@ -72,15 +74,15 @@ def declare(annotation: Any, value: Any = None, base: type = Aggregate) -> type:
     }
     if value is not None:
         namespace["coupon"] = value
-    return type("Basket", (base,), namespace)
+    return type("Basket", (base,), namespace, **keywords)
 
 
 @pytest.fixture
 def held(test_domain):
     """Return a function that registers a class in the domain and returns it."""
 
-    def hold(cls: type, **options: Any) -> type:
-        test_domain.register(cls, **options)
+    def hold(cls: type) -> type:
+        test_domain.register(cls)
         test_domain.init(traverse=False)
         return cls
 
@@ -554,7 +556,7 @@ class TestConversion:
         if base in (Entity, Projection):
             namespace["key"] = field(identifier=True, max_length=20)
         options = {} if base in (ValueObject, Projection) else {"part_of": Order}
-        cls = held(type("Basket", (base,), namespace), **options)
+        cls = held(type("Basket", (base,), namespace, **options))
         element = cls(key="1", coupon="SAVE10")
         assert element.coupon == CouponCode("SAVE10")
         assert element.to_dict()["coupon"] == "SAVE10"
@@ -853,17 +855,26 @@ class TestKeys:
         assert "takes no `max_length`" in message
 
     def test_an_index_on_a_field_stored_as_text_is_refused(self, held):
-        cls = declare(CouponCode, field(converter=make_coupon, serializer=dump_coupon))
+        cls = declare(
+            CouponCode,
+            field(converter=make_coupon, serializer=dump_coupon),
+            indexes=[Index("coupon")],
+        )
         with pytest.raises(IncorrectUsageError) as exc:
-            held(cls, indexes=[Index("coupon")])
+            held(cls)
         message = str(exc.value)
         assert "`coupon`" in message
         assert "takes no `max_length`" in message
 
     def test_an_index_includes_a_field_stored_as_text(self, held):
-        cls = declare(CouponCode, field(converter=make_coupon, serializer=dump_coupon))
         index = Index("id", include=("coupon",))
-        held(cls, indexes=[index])
+        cls = held(
+            declare(
+                CouponCode,
+                field(converter=make_coupon, serializer=dump_coupon),
+                indexes=[index],
+            )
+        )
         assert index in cls.meta_.indexes
 
     def test_a_unique_field_stored_as_an_integer_refuses_a_duplicate(
@@ -1133,24 +1144,29 @@ class TestSerialization:
         assert schema["properties"]["coupon"]["type"] == expected
 
 
+class Purchase(Aggregate, fact_events=True):
+    number: str = field(identifier=True, max_length=20)
+    coupon: CouponCode = field(converter=make_coupon, serializer=dump_coupon)
+
+
 class TestProjectedElements:
     def test_a_fact_event_carries_the_serialized_value(self, test_domain):
-        test_domain.register(Order, fact_events=True)
+        test_domain.register(Purchase)
         test_domain.init(traverse=False)
-        order = Order(number="1", coupon="SAVE10")
-        fact = Order._fact_event_cls(**{**order.to_dict(), "_version": 0})
+        purchase = Purchase(number="1", coupon="SAVE10")
+        fact = Purchase._fact_event_cls(**{**purchase.to_dict(), "_version": 0})
         assert fact.coupon == CouponCode("SAVE10")
         assert fact.payload["coupon"] == "SAVE10"
-        rebuilt = Order._fact_event_cls(**fact.payload)
+        rebuilt = Purchase._fact_event_cls(**fact.payload)
         assert rebuilt.coupon == CouponCode("SAVE10")
 
     def test_a_published_fact_event_rebuilds(self, test_domain):
-        test_domain.register(Order, fact_events=True)
+        test_domain.register(Purchase)
         test_domain.init(traverse=False)
-        order = Order(number="1", coupon="SAVE10")
-        test_domain.repository_for(Order).add(order)
+        purchase = Purchase(number="1", coupon="SAVE10")
+        test_domain.repository_for(Purchase).add(purchase)
         messages = test_domain.event_store.read(
-            f"{Order.meta_.stream_category}-fact-{order.id}"
+            f"{Purchase.meta_.stream_category}-fact-{purchase.number}"
         )
         assert len(messages) == 1
         assert messages[0].data["coupon"] == "SAVE10"

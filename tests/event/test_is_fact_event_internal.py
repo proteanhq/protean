@@ -20,17 +20,6 @@ class SomeEvent(Event, part_of=User):
 
 
 class TestIsFactEventRejected:
-    def test_register_event_with_is_fact_event_raises(self, test_domain):
-        class SomeEvent(Event):
-            id: str = field(identifier=True)
-            name: str | None = None
-
-        with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(SomeEvent, part_of=User, is_fact_event=True)
-
-        assert "is_fact_event" in str(exc.value)
-        assert "framework" in str(exc.value)
-
     def test_event_class_keyword_is_fact_event_raises(self):
         with pytest.raises(ConfigurationError) as exc:
 

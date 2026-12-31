@@ -156,32 +156,6 @@ class TestASharedValueObject:
         with pytest.raises(IncorrectUsageError, match="registered in domain `Alpha`"):
             beta.register(Badge)
 
-    def test_a_part_of_option_raises_while_another_domain_shares_it(
-        self, alpha: Domain, beta: Domain
-    ) -> None:
-        beta.register(Address)
-        beta.init(traverse=False)
-        alpha.register(Customer)
-
-        with pytest.raises(IncorrectUsageError, match="registered in domain `Beta`"):
-            alpha.register(Address, part_of=Customer)
-
-        assert Address.meta_.part_of is None
-        assert Address.__dict__[HELD_BY] is beta
-
-    def test_a_part_of_option_raises_in_the_holder_while_another_domain_shares_it(
-        self, alpha: Domain, beta: Domain
-    ) -> None:
-        alpha.register(Address)
-        beta.register(Address)
-        beta.register(Customer)
-        assert Address.__dict__[HELD_BY] is beta
-
-        with pytest.raises(IncorrectUsageError, match="registered in domain `Alpha`"):
-            beta.register(Address, part_of=Customer)
-
-        assert Address.meta_.part_of is None
-
     def test_the_holder_closing_hands_it_to_the_other_sharer(
         self, alpha: Domain, beta: Domain
     ) -> None:

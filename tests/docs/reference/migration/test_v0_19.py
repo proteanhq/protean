@@ -1,3 +1,4 @@
+import ast
 import contextlib
 import functools
 import importlib
@@ -6,6 +7,7 @@ import pathlib
 import pickle
 import re
 import shlex
+import shutil
 import sqlite3
 import textwrap
 import types
@@ -17,38 +19,54 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import Column, create_engine, inspect, text
 from sqlalchemy.dialects.postgresql import JSONB
+from typer.testing import CliRunner
 
+import protean
 from protean import (
     Aggregate,
+    ApplicationService,
     Command,
+    CommandHandler,
     DatabaseModel,
+    DomainService,
+    Entity,
     Event,
     EventHandler,
+    ProcessManager,
     Projection,
     Projector,
+    Query,
+    QueryHandler,
+    Repository,
+    Subscriber,
+    Upcaster,
     ValueObject,
     on,
 )
 from protean import fields as field_functions
 from protean._deprecation import RemovedInProtean021Warning
 from protean.adapters.database.sqlalchemy import render_index_ddl
+from protean.cli import app
 from protean.core.entity import invariant
 from protean.domain import Domain
 from protean.exceptions import (
     ConfigurationError,
     DeserializationError,
     IncorrectUsageError,
+    NotSupportedError,
     TransactionError,
     ValidationError,
 )
 from protean.fields import auto, field
 from protean.infra import EventStore
 from protean.port.event_store import EventStorePort
+from protean.server import Engine
+from protean.utils.class_form import public_options
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.mixins import handle
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
 from protean.utils.reflection import fields
-from tests.docs.support import load_example
+from tests.docs.support import DOCS_SRC, load_example
 from tests.shared import MSSQL_URI, POSTGRES_URI, provider_adapter
 from tests.support.anchors import anchors, declared_ids, headings, slug, unfenced_lines
 from tests.support.migrations import (
@@ -62,6 +80,7 @@ pytestmark = pytest.mark.no_test_domain
 
 PAGE = pathlib.Path(__file__).parents[4] / "docs" / "guides" / "migration" / "v0-19.md"
 MIGRATION_MODELS = pathlib.Path(__file__).parents[3] / "support" / "migration_models"
+UPGRADE_TREES = pathlib.Path(__file__).parents[3] / "support" / "upgrade_trees"
 OLD_ANCHORS = pathlib.Path(__file__).with_name("v0_19_anchors.txt")
 
 
@@ -266,6 +285,259 @@ class TestFillStreamCategory:
         assert '--8<-- "reference/migration/v0-19/001/domain.py:fill"' in _section(
             BACKFILL
         )
+
+
+class TestElementDecoratorsAreRemoved:
+    HEADING = "## The element decorators are removed"
+
+    def test_the_example_places_an_order(self):
+        example = load_example("reference/migration/v0-19/007/domain.py")
+
+        with example.domain.domain_context():
+            order_id = example.domain.process(
+                example.PlaceOrder(customer_name="Jane"), asynchronous=False
+            )
+            order = example.domain.repository_for(example.Order).get(order_id)
+
+        assert order.customer_name == "Jane"
+        assert example.Order.meta_.stream_category == "shop::orders"
+
+    def test_each_old_form_raises_the_error_in_the_table(self):
+        class Order(Aggregate):
+            customer_name: str | None = None
+
+        def import_the_old_name():
+            from protean.core.aggregate import BaseAggregate  # noqa: F401
+
+        domain = Domain(name="Shop")
+        old_forms = {
+            "`@domain.aggregate`": lambda: domain.aggregate,
+            "`domain.register_database_model(...)`": lambda: (
+                domain.register_database_model
+            ),
+            "`domain.register(Order, event_sourced=True)`": lambda: domain.register(
+                Order, event_sourced=True
+            ),
+            "`BaseAggregate`": import_the_old_name,
+        }
+        rows = [
+            line
+            for line in _section(self.HEADING).splitlines()
+            if line.startswith("|") and "Error`" in line
+        ]
+
+        assert len(rows) == len(old_forms)
+        for row, (old_form, use) in zip(rows, old_forms.items(), strict=True):
+            assert old_form in row
+            with pytest.raises(Exception) as exc:
+                use()
+            assert row.endswith(f"| `{type(exc.value).__name__}` |")
+        domain.close()
+
+    def test_register_raises_for_each_class_whose_call_the_steps_delete(self):
+        domain = Domain(name="Shop")
+
+        class BaseOrder(Aggregate, abstract=True):
+            customer_name: str | None = None
+
+        class Order(BaseOrder, domain=domain):
+            pass
+
+        class GiftOrder(Order):
+            pass
+
+        class OrderCommandHandler(CommandHandler, part_of=Order):
+            pass
+
+        for element in (BaseOrder, Order, GiftOrder, OrderCommandHandler):
+            with pytest.raises(IncorrectUsageError):
+                domain.register(element)
+        domain.close()
+
+    def test_a_class_statement_refuses_each_option_in_the_table(self):
+        kinds = {
+            "Aggregate": Aggregate,
+            "Application service": ApplicationService,
+            "Command": Command,
+            "Command handler": CommandHandler,
+            "Database model": DatabaseModel,
+            "Domain service": DomainService,
+            "Entity": Entity,
+            "Event": Event,
+            "Event handler": EventHandler,
+            "Process manager": ProcessManager,
+            "Projection": Projection,
+            "Projector": Projector,
+            "Query": Query,
+            "Query handler": QueryHandler,
+            "Repository": Repository,
+            "Subscriber": Subscriber,
+            "Upcaster": Upcaster,
+            "Value object": ValueObject,
+        }
+        table = _page().split("| Old option | Element kind | Change |")[1]
+        rows = [
+            [cell.strip() for cell in line.strip("|").split("|")]
+            for line in table.split("\n\n")[0].splitlines()[2:]
+        ]
+
+        assert len(rows) == 10
+        for options, kind_names, change in rows:
+            names = [name.strip().capitalize() for name in kind_names.split(",")]
+            bases = (
+                list(kinds.values())
+                if names == ["Every kind"]
+                else [kinds[name] for name in names]
+            )
+            new_name = re.match(r"Rename to `(\w+)`$", change)
+            for base in bases:
+                for option in re.findall(r"`(\w+)`", options):
+                    with pytest.raises(ConfigurationError, match=f"`{option}`"):
+                        types.new_class("Shop", (base,), {option: "x"})
+                if new_name:
+                    assert new_name[1] in public_options(base)
+
+    def test_protean_upgrade_copies_each_refused_option_the_guide_names(self, tmp_path):
+        module = tmp_path / "domain.py"
+        shutil.copy(UPGRADE_TREES / "refused_options.py", module)
+
+        result = CliRunner().invoke(app, ["upgrade", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        assert "0 form(s) left unchanged" in result.output
+        rewritten = module.read_text(encoding="utf-8")
+        copied = set()
+        for node in ast.parse(rewritten).body:
+            if isinstance(node, ast.ClassDef):
+                kind = node.bases[-1].id
+                allowed = public_options(getattr(protean, kind))
+                copied |= {
+                    (kind, keyword.arg)
+                    for keyword in node.keywords
+                    if keyword.arg not in {*allowed, "domain"}
+                }
+
+        section = _page().split(f"\n{self.HEADING}\n")[1]
+        sentence = section.split("does not report\nthem:")[1].split(". On the")[0]
+        named = set(re.findall(r"`(\w+)`", sentence))
+        table = section.split("| Old option | Element kind | Change |")[1]
+        listed = set()
+        for line in table.split("\n\n")[0].splitlines()[2:]:
+            options, kinds, _ = [cell.strip() for cell in line.strip("|").split("|")]
+            listed |= {
+                (kind.strip().title().replace(" ", ""), option)
+                for kind in kinds.split(",")
+                for option in re.findall(r"`(\w+)`", options)
+                if option in named
+            }
+        assert copied == listed
+        with pytest.raises(ConfigurationError):
+            exec(compile(rewritten, str(module), "exec"), {"__name__": "shop"})
+
+    def test_register_refuses_a_class_that_names_no_element_base(self):
+        class LabelMixin:
+            label: str
+
+        class Book(LabelMixin):
+            name: str
+
+        domain = _domain()
+        with pytest.raises(NotSupportedError):
+            domain.register(Book)
+
+    def test_a_moved_command_handler_stream_category_raises(self, tmp_path):
+        module = tmp_path / "domain.py"
+        shutil.copy(UPGRADE_TREES / "command_handler_stream_category.py", module)
+
+        result = CliRunner().invoke(app, ["upgrade", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        rewritten = module.read_text(encoding="utf-8")
+        keyword = ', stream_category="orders"'
+        assert keyword in rewritten
+        with pytest.raises(ConfigurationError, match="`stream_category`"):
+            exec(compile(rewritten, str(module), "exec"), {"__name__": "shop"})
+        namespace = {"__name__": "shop"}
+        exec(
+            compile(rewritten.replace(keyword, ""), str(module), "exec"),
+            namespace,
+        )
+        assert namespace["OrderCommandHandler"].meta_.part_of is namespace["Order"]
+
+    def test_a_class_statement_keeps_the_fields_and_methods_of_a_mixin(self):
+        class LabelMixin:
+            label: str
+
+            def shout(self) -> str:
+                return self.label.upper()
+
+        domain = _domain()
+
+        class Book(LabelMixin, Aggregate, domain=domain):
+            name: str
+
+        domain.init(traverse=False)
+        with domain.domain_context():
+            assert Book(name="Emma", label="classic").shout() == "CLASSIC"
+            with pytest.raises(ValidationError) as error:
+                Book(name="Emma")
+        assert "label" in error.value.messages
+
+    def test_qualname_keeps_the_position_stream_of_a_nested_handler(self):
+        domain = _domain()
+        domain.config["event_processing"] = "async"
+
+        class Order(Aggregate, domain=domain, stream_category="orders"):
+            name: str
+
+        class Placed(Event, part_of=Order):
+            name: str
+
+        class Outer:
+            class Kept(EventHandler, part_of=Order):
+                __qualname__ = "Kept"
+
+                @handle(Placed)
+                def on_placed(self, event: Placed) -> None: ...
+
+            class Renamed(EventHandler, part_of=Order):
+                @handle(Placed)
+                def on_placed(self, event: Placed) -> None: ...
+
+        domain.init(traverse=False)
+        with domain.domain_context():
+            streams = {
+                subscription.handler.__name__: subscription.subscriber_stream_name
+                for subscription in Engine(
+                    domain, test_mode=True
+                )._subscriptions.values()
+            }
+
+        category = Order.meta_.stream_category
+        assert streams == {
+            "Kept": f"position-{__name__}.Kept-{category}",
+            "Renamed": f"position-{__name__}.{Outer.__qualname__}.Renamed-{category}",
+        }
+
+    def test_protean_upgrade_rewrites_the_before_block(self, tmp_path):
+        before = (UPGRADE_TREES / "removed_decorators.py").read_text(encoding="utf-8")
+        section = _page().split(f"\n{self.HEADING}\n")[1]
+        block = section.split("```python\n# fragment\n")[1].split("```")[0]
+        assert before.endswith(block)
+        module = tmp_path / "domain.py"
+        module.write_text(before, encoding="utf-8")
+
+        result = CliRunner().invoke(app, ["upgrade", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        after = (DOCS_SRC / "reference/migration/v0-19/007/domain.py").read_text(
+            encoding="utf-8"
+        )
+        headers = re.compile(r"^class .*:$", flags=re.MULTILINE)
+        rewritten = module.read_text(encoding="utf-8")
+        assert headers.findall(rewritten) == headers.findall(after)
+        assert "@domain" not in rewritten
+        assert "domain.register" not in rewritten
 
 
 class TestValueObjectAnnotations:
@@ -743,10 +1015,8 @@ def _positional_construction() -> None:
 
 
 def _is_event_sourced_option() -> None:
-    class Account:
+    class Account(Aggregate, is_event_sourced=True):
         balance: float | None = None
-
-    Domain(name="Banking").aggregate(is_event_sourced=True)(Account)
 
 
 def _caching_a_projection_with_no_identifier() -> None:
@@ -1995,6 +2265,7 @@ class TestPageShape:
         "a-reference-field-raises-for-an-object-of-the-wrong-class": "A child's parent field raises for an object of the wrong class",
         "a-unique-field-with-referenced_as-rejects-a-duplicate": "A unique field with a stored name rejects a duplicate",
         "a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys": "A dict passed to `from_dict` for a child entity gets dotted error keys",
+        "mypy-with-the-plugin-applies-auto_add_id_fieldfalse-to-a-decorated-class": "mypy with the plugin adds no `id` for `auto_add_id_field=False` or `abstract=True`",
     }
 
     def test_each_row_id_is_the_slug_of_its_label(self):

@@ -782,16 +782,19 @@ for _name, (_item_type, _items) in ITEM_CHOICES.items():
     ITEM_VALUES[f"{_name}_dict"] = dict(zip("ab", _items, strict=True))
 
 
-def _with_item_fields(base, name):
+def _with_item_fields(base, name, **keywords):
     return type(
-        name, (base,), {"__module__": __name__, "__annotations__": dict(ITEM_FIELDS)}
+        name,
+        (base,),
+        {"__module__": __name__, "__annotations__": dict(ITEM_FIELDS)},
+        **keywords,
     )
 
 
 Branch = _with_item_fields(Aggregate, "Branch")
 BranchTerms = _with_item_fields(ValueObject, "BranchTerms")
-OpenBranch = _with_item_fields(Command, "OpenBranch")
-BranchOpened = _with_item_fields(Event, "BranchOpened")
+OpenBranch = _with_item_fields(Command, "OpenBranch", part_of=Branch)
+BranchOpened = _with_item_fields(Event, "BranchOpened", part_of=Branch)
 
 
 def _items_of(value):
@@ -803,8 +806,8 @@ class TestItemsOfASharedTypeWithChoices:
     def register_elements(self, test_domain):
         test_domain.register(Branch)
         test_domain.register(BranchTerms)
-        test_domain.register(OpenBranch, part_of=Branch)
-        test_domain.register(BranchOpened, part_of=Branch)
+        test_domain.register(OpenBranch)
+        test_domain.register(BranchOpened)
         test_domain.init(traverse=False)
 
     @pytest.mark.parametrize("name", ITEM_FIELDS)
@@ -943,6 +946,7 @@ def _calendar(content_type, base=ValueObject, **namespace):
             "items": List(content_type=content_type),
             **namespace,
         },
+        **({"part_of": Slot} if base in (Command, Event) else {}),
     )
 
 
@@ -986,9 +990,7 @@ class TestItemsOfAListFieldFunctionWithChoices:
         element_cls = _calendar(content_type, base)
         if base in (Command, Event):
             test_domain.register(Slot)
-            test_domain.register(element_cls, part_of=Slot)
-        else:
-            test_domain.register(element_cls)
+        test_domain.register(element_cls)
         test_domain.init(traverse=False)
         items = (
             [NEW_YEAR] if content_type.python_type is datetime.date else [[NEW_YEAR]]
@@ -1000,7 +1002,7 @@ class TestItemsOfAListFieldFunctionWithChoices:
     def test_raise_accepts_an_event_with_choice_items(self, test_domain):
         event_cls = _calendar(Date(choices=[NEW_YEAR]), Event)
         test_domain.register(Slot)
-        test_domain.register(event_cls, part_of=Slot)
+        test_domain.register(event_cls)
         test_domain.init(traverse=False)
         slot = Slot(**SLOT)
 

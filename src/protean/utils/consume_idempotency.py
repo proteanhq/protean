@@ -23,9 +23,9 @@ from uuid import uuid4
 
 from pydantic_core import to_json
 
-from protean.core.aggregate import BaseAggregate
+from protean.core.aggregate import Aggregate
 from protean.core.index import Index
-from protean.core.repository import BaseRepository
+from protean.core.repository import Repository
 from protean.core.unit_of_work import UnitOfWork, _uow_stack
 from protean.exceptions import InsufficientDataError
 from protean.fields import field
@@ -59,7 +59,7 @@ _queued_markers: ContextVar[
 ] = ContextVar("_queued_markers", default=None)
 
 
-class ProcessedMessage(BaseAggregate):
+class ProcessedMessage(Aggregate):
     """A record that a handler has processed a message.
 
     ``handler`` is the fully qualified name of the handler: ``module.Class.method``
@@ -105,7 +105,7 @@ PROCESSED_MESSAGE_INDEXES = [
 ]
 
 
-class ProcessedMessageRepository(BaseRepository):
+class ProcessedMessageRepository(Repository):
     """Store the markers that record which handler processed which message."""
 
     # The class statement registers this class in no domain.

@@ -1,4 +1,4 @@
-"""The query dispatch fixtures run through mypy in strict mode and pyright in standard mode.
+"""The query dispatch fixture runs through mypy in strict mode and pyright in standard mode.
 
 mypy runs twice, with the Protean plugin and without it. The typed dispatch
 ADR (ADR-0043) states that the feature works without the plugin. The run
@@ -27,7 +27,6 @@ _MYPY_NO_PLUGIN_CONFIG = (
 # Each fixture's reveals, in the order the fixture writes them.
 _EXPECTED_REVEALS = {
     "typed_query_dispatch.py": ["OrderSummary", "Any"],
-    "decorator_query_dispatch.py": ["Any"],
 }
 
 

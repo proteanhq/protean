@@ -5,8 +5,8 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any, override
 
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event_handler import BaseEventHandler
+from protean.core.command_handler import CommandHandler
+from protean.core.event_handler import EventHandler
 from protean.port.broker import LeaseLostError
 from protean.utils.eventing import Message
 from protean.utils.telemetry import get_domain_metrics
@@ -122,7 +122,7 @@ class PartitionedStreamSubscription(StreamSubscription):
         self,
         engine: "Engine",
         stream_category: str,
-        handler: type[BaseEventHandler | BaseCommandHandler],
+        handler: type[EventHandler | CommandHandler],
         stream_categories: list[str] | None = None,
         correlated: bool = False,
         messages_per_tick: int | None = None,
@@ -180,7 +180,7 @@ class PartitionedStreamSubscription(StreamSubscription):
         cls,
         engine: "Engine",
         stream_category: str,
-        handler: type[BaseEventHandler | BaseCommandHandler],
+        handler: type[EventHandler | CommandHandler],
         config: "SubscriptionConfig",
         stream_categories: list[str] | None = None,
         correlated: bool = False,

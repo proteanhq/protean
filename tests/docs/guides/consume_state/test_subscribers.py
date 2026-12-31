@@ -96,9 +96,7 @@ def test_a_subscriber_on_an_unconfigured_broker_fails_init():
     example = load_example("guides/consume-state/subscribers/001/domain.py")
     example.domain.close()
     domain = Domain(name="NoAnalytics")
-    domain.register(
-        example.AnalyticsSubscriber, stream="analytics_events", broker="analytics"
-    )
+    domain.register(example.AnalyticsSubscriber)
 
     with pytest.raises(ConfigurationError, match="Broker `analytics`"):
         domain.init(traverse=False)

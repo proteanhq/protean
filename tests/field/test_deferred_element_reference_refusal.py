@@ -9,21 +9,19 @@ from __future__ import annotations
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Command, Entity
 from protean.exceptions import IncorrectUsageError
 from protean.fields import String
 
 
-class Item(BaseEntity):
+class Item(Entity):
     sku: str | None = None
 
 
 def test_command_names_an_entity_beside_a_field_function():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class ShipItem(BaseCommand):
+        class ShipItem(Command):
             item: Item | None = String()
 
     assert str(exc.value) == (
@@ -36,18 +34,20 @@ def test_command_names_an_entity_beside_a_field_function():
 def test_quoted_name_beside_a_field_function():
     with pytest.raises(IncorrectUsageError, match="names the entity `Item`"):
 
-        class ShipItem(BaseCommand):
+        class ShipItem(Command):
             item: "Item | None" = String()  # noqa: UP037 - the form under test
 
 
 def test_aggregate_names_an_aggregate_declared_later(test_domain):
-    @test_domain.aggregate
-    class Shipment(BaseAggregate):
+    class Shipment(Aggregate):
         customer: Customer | None = None
 
-    @test_domain.aggregate
-    class Customer(BaseAggregate):
+    test_domain.register(Shipment)
+
+    class Customer(Aggregate):
         name: str | None = None
+
+    test_domain.register(Customer)
 
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.init(traverse=False)

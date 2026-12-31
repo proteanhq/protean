@@ -35,7 +35,7 @@ class Address(ValueObject):
     ref: str = field(default_factory=make_ref, init=False)
 
 
-class LineItem(Entity):
+class LineItem(Entity, part_of="Order"):
     sku: str = field(default="", min_length=0)
     checked: bool = field(default=False, init=False)
 
@@ -81,18 +81,18 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         pass
 
 
-class AccountOpened(Event):
+class AccountOpened(Event, part_of="Account"):
     account_id: str | None = None
     holder: str | None = None
     address: Address | None = None
     ref: str = field(default_factory=make_ref, init=False)
 
 
-class AccountFrozen(Event):
+class AccountFrozen(Event, part_of="Account"):
     account_id: str | None = None
 
 
-class FreezeAccount(Command):
+class FreezeAccount(Command, part_of="Account"):
     account_id: str | None = None
 
 
@@ -168,15 +168,15 @@ def register_elements(test_domain):
     loaded_shipping.clear()
     test_domain.register(Address)
     test_domain.register(Order)
-    test_domain.register(LineItem, part_of=Order)
+    test_domain.register(LineItem)
     test_domain.register(OrderPlaced)
     test_domain.register(PlaceOrder)
     test_domain.register(ShipOrder)
     test_domain.register(OrderCommandHandler)
     test_domain.register(Account)
-    test_domain.register(AccountOpened, part_of=Account)
-    test_domain.register(AccountFrozen, part_of=Account)
-    test_domain.register(FreezeAccount, part_of=Account)
+    test_domain.register(AccountOpened)
+    test_domain.register(AccountFrozen)
+    test_domain.register(FreezeAccount)
     test_domain.register(AccountCommandHandler)
     test_domain.register(OrderSummary)
     test_domain.register(OrderShipped)

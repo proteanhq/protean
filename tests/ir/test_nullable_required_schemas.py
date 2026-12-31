@@ -205,7 +205,7 @@ class Happened(Event, part_of=Thing):
 def ir(test_domain) -> dict[str, Any]:
     test_domain.register(Address)
     test_domain.register(Thing)
-    test_domain.register(Happened, part_of=Thing)
+    test_domain.register(Happened)
     test_domain.init(traverse=False)
     return test_domain.to_ir()
 

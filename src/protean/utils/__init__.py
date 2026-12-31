@@ -8,7 +8,6 @@ import functools
 import importlib.metadata
 import inspect
 import keyword
-import logging
 import re
 import types
 from collections.abc import Callable, Mapping
@@ -29,19 +28,21 @@ from typing import (
 )
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, BeforeValidator
-from pydantic import Field as PydanticField
+from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
-from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    NotSupportedError,
+)
+from protean.ir.diagnostics import DiagnosticCode
 from protean.utils.container import Options, OptionsMixin
 from protean.utils.globals import current_domain
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
 
 if TYPE_CHECKING:
     from protean.utils.container import Element
-
-logger = logging.getLogger(__name__)
 
 
 class IdentityStrategy(Enum):
@@ -301,7 +302,7 @@ def _check_part_of_kind(element_cls: type[OptionsMixin]) -> None:
     A missing ``part_of`` is left to the factory's own check. A string
     ``part_of`` is skipped here: elements that accept one check it when it
     resolves during ``Domain.init()``. An entity also cannot belong to an
-    abstract owner or a base class such as ``BaseAggregate``: its reference
+    abstract owner or a base class such as ``Aggregate``: its reference
     field needs the owner's identity field.
     """
     part_of = element_cls.meta_.part_of
@@ -354,7 +355,7 @@ def _reject_invariants(cls: type, element_type: str) -> None:
     if element_type not in _INVARIANT_FREE_KINDS:
         return
     kind = DomainObjects(element_type)
-    # The scan reads class dicts the way ``BaseEntity._discover_invariants`` does.
+    # The scan reads class dicts the way ``Entity._discover_invariants`` does.
     for klass in cls.__mro__:
         for name, attr in vars(klass).items():
             # ``classmethod`` and ``staticmethod`` hide the marker on the wrapped function.
@@ -599,7 +600,7 @@ def _fix_function_class_cell(
 def _rebind_class_cells(new_cls: type, original_cls: type) -> None:
     """Rebind the ``__class__`` cells in the methods of *new_cls* to *new_cls*.
 
-    ``_derive_element_class`` and ``clone_class`` rebuild a class with ``type()``.
+    ``clone_class`` creates the copy with ``type()``.
     The copied methods keep ``__class__`` cells that point to *original_cls*.
     Those cells break zero-argument ``super()`` (PEP 3135).
     """
@@ -610,12 +611,6 @@ def _rebind_class_cells(new_cls: type, original_cls: type) -> None:
             # A C-extension or read-only descriptor can refuse the write.
             with contextlib.suppress(AttributeError, TypeError):
                 type.__setattr__(new_cls, attr_name, fixed)
-
-
-def _public_items(mapping: dict[str, Any]) -> list[tuple[str, Any]]:
-    return [
-        (name, value) for name, value in mapping.items() if not name.startswith("_")
-    ]
 
 
 def _field_info_is_identifier(value: Any) -> bool:
@@ -653,35 +648,6 @@ def _annotated_is_identifier(annotation: Any) -> bool:
         or (isinstance(arg, FieldSpec) and arg.identifier)
         or (isinstance(arg, _FieldDeclaration) and arg.options.get("identifier"))
         for arg in get_args(annotation)[1:]
-    )
-
-
-def _namespace_declares_identifier(
-    new_dict: dict[str, Any], annots: dict[str, Any]
-) -> bool:
-    """Return whether the class namespace already declares an identifier field.
-
-    The check skips names that start with an underscore.
-    """
-    from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
-
-    public_values = _public_items(new_dict)
-    public_annots = _public_items(annots)
-
-    if any(isinstance(v, FieldSpec) and v.identifier for _, v in public_values):
-        return True
-    if any(
-        isinstance(v, _FieldDeclaration) and v.options.get("identifier")
-        for _, v in public_values
-    ):
-        return True
-    if any(isinstance(a, FieldSpec) and a.identifier for _, a in public_annots):
-        return True
-    return any(
-        _string_annotation_is_identifier(annotation)
-        or _annotated_is_identifier(annotation)
-        or _field_info_is_identifier(new_dict.get(attr_name))
-        for attr_name, annotation in public_annots
     )
 
 
@@ -758,73 +724,11 @@ def computed_id_message(owner: str) -> str:
     )
 
 
-def _inject_auto_id(new_dict: dict[str, Any], annots: dict[str, Any]) -> None:
-    """Add a Pydantic-compatible auto-generated ``id`` field to the namespace."""
-    annots["id"] = Annotated[str | int | UUID, BeforeValidator(_to_identity_form)]
-    new_dict["id"] = PydanticField(
-        default_factory=_generate_identity,
-        validate_default=True,
-        json_schema_extra={
-            "identifier": True,
-            "_auto_generated": True,
-        },
-    )
-
-
-def _prepare_pydantic_namespace(
-    new_dict: dict[str, Any],
-    base_cls: type[OptionsMixin],
-    opts: dict[str, Any],
-    owner: str,
-) -> None:
-    """Prepare a class namespace for dynamic Pydantic class creation.
-
-    ``_derive_element_class`` calls it when it moves a plain class onto a Pydantic
-    base. Pydantic rejects an attribute that has no annotation and is not ignored.
-    So the function annotates ``meta_`` as a ``ClassVar``. For an entity
-    or aggregate base, it adds an auto-generated ``id`` field when the namespace
-    declares no identifier and ``auto_add_id_field`` is not ``False``. For a
-    projection base, it adds the field when the namespace declares no
-    identifier and the projection is not abstract. ``owner`` is the class
-    name the error text uses.
-
-    Raises:
-        IncorrectUsageError: On an entity, aggregate or projection base, the
-            namespace declares a field named ``id`` that is not its identifier.
-    """
-    annots = new_dict.get("__annotations__", {}).copy()
-
-    annots["meta_"] = ClassVar[Options]
-
-    needs_identity = any(
-        name == "auto_add_id_field" for name, _ in base_cls._default_options
-    )
-    is_projection = getattr(base_cls, "element_type", None) == DomainObjects.PROJECTION
-    if needs_identity or is_projection:
-        refuse_id_without_identifier_role(owner, new_dict, annots)
-
-    if is_projection:
-        # A projection takes no ``auto_add_id_field``, and an abstract one is
-        # a base that needs no identifier.
-        adds_id = not opts.get("abstract")
-    else:
-        adds_id = needs_identity and opts.get("auto_add_id_field", True) is not False
-
-    if adds_id and not _namespace_declares_identifier(new_dict, annots):
-        _inject_auto_id(new_dict, annots)
-
-    new_dict["__annotations__"] = annots
-
-    # The namespace already applied ``auto_add_id_field``, so this marker stops
-    # BaseEntity.__init_subclass__ from injecting the id again.
-    new_dict["__auto_id_handled__"] = True
-
-
 def _track_id_field(cls: type) -> None:
     """Record the name of the identifier field of *cls* when it has exactly one.
 
-    It mirrors the ``__track_id_field`` classmethods on ``BaseEntity`` and
-    ``BaseProjection``. :func:`_derive_element_class` calls it to track identity
+    It mirrors the ``__track_id_field`` classmethods on ``Entity`` and
+    ``Projection``. :func:`_derive_element_class` calls it to track identity
     again after ``meta_.abstract`` is cleared.
     """
     id_fields = [
@@ -867,7 +771,7 @@ def _require_version_string(key: str, value: object, subject: str) -> str:
 
 
 def _normalize_deprecated(value: str | dict[str, Any] | None) -> dict[str, str] | None:
-    """Normalize the ``deprecated`` value of an element decorator or a field.
+    """Normalize the ``deprecated`` value of an element or a field.
 
     ``None`` stays ``None``. A version string such as ``"0.15"`` becomes
     ``{"since": "0.15"}``. A dict with ``since``, and optionally ``removal``,
@@ -939,41 +843,6 @@ def _check_element_options(
         )
 
 
-def _rebuild_on_base[T](
-    element_cls: type[T], base_cls: type[OptionsMixin], opts: dict[str, Any]
-) -> type[T]:
-    """Return a copy of *element_cls* with *base_cls* as its only base.
-
-    The copy carries a ``meta_`` built from *opts*.
-    """
-    try:
-        original_cls = element_cls
-
-        new_dict = element_cls.__dict__.copy()
-        new_dict.pop("__dict__", None)  # Remove __dict__ to prevent recursion
-
-        # Under PEP 649 and PEP 749 (Python 3.14+), a descriptor holds the
-        # annotations, and ``__dict__`` lacks them. Helpers such as
-        # ``_prepare_pydantic_namespace`` read them from new_dict.
-        if "__annotations__" not in new_dict:
-            new_dict["__annotations__"] = getattr(
-                element_cls, "__annotations__", {}
-            ).copy()
-
-        new_dict["meta_"] = Options(opts)
-
-        if issubclass(base_cls, BaseModel):
-            _prepare_pydantic_namespace(new_dict, base_cls, opts, element_cls.__name__)
-
-        element_cls = cast("type[T]", type(element_cls.__name__, (base_cls,), new_dict))
-
-        _rebind_class_cells(element_cls, original_cls)
-    except BaseException as exc:
-        logger.debug("Error during Element registration: %s", repr(exc))
-        raise
-    return element_cls
-
-
 def _set_meta_on_subclass(
     element_cls: type[Any], base_cls: type[OptionsMixin], opts: dict[str, Any]
 ) -> None:
@@ -1006,9 +875,8 @@ def _finalize_element_meta(
     # default logic.
     element_with_meta.meta_.deprecated = normalized_deprecated
 
-    # The decorator and `register` paths both pass through here. So this check
-    # rejects a bad event-only `superseded_by` value, such as an event instance or
-    # a dict, before it reaches IR serialization or warning text.
+    # A bad event-only `superseded_by` value, such as an event instance or a dict,
+    # would otherwise reach IR serialization and warning text.
     superseded_by = getattr(element_with_meta.meta_, "superseded_by", None)
     if superseded_by is not None and not isinstance(superseded_by, (str, type)):
         raise ConfigurationError(
@@ -1016,16 +884,14 @@ def _finalize_element_meta(
             f"got {superseded_by!r}"
         )
 
-    # The decorator and `register` paths both pass through here, after ``meta_``
-    # is set. So the message `version` option reaches ``__version__`` on every
-    # path, including a class that subclasses ``BaseEvent`` or ``BaseCommand``.
+    # The message `version` option reaches ``__version__`` once ``meta_`` is set.
     # Only message classes define the resolver.
     resolve_version = getattr(element_with_meta, "_resolve_declared_version", None)
     if resolve_version is not None:
         resolve_version()
 
-    # A class that was abstract can be registered as concrete, as through
-    # domain.register(). During class creation, __pydantic_init_subclass__
+    # A framework registration can make an abstract class concrete through its
+    # options. During class creation, __pydantic_init_subclass__
     # skipped __track_id_field(), because the inherited meta_.abstract was still
     # True then.
     if not element_with_meta.meta_.abstract and not hasattr(
@@ -1039,6 +905,15 @@ def _derive_element_class[T](
     base_cls: type[OptionsMixin],
     **opts: Any,
 ) -> type[T]:
+    # A class body can set ``element_type`` to the type of another kind.
+    if not issubclass(element_cls, base_cls):
+        raise NotSupportedError(
+            f"Element `{element_cls.__name__}` is not a valid element class: "
+            f"its `element_type` needs the base class `{base_cls.__name__}`",
+            code=DiagnosticCode.UNSUPPORTED_ELEMENT_CLASS,
+            location="Domain._register_element",
+        )
+
     # Extract and normalize the universal `deprecated` option before
     # checking against element-specific known options.
     raw_deprecated = opts.pop("deprecated", None)
@@ -1046,28 +921,7 @@ def _derive_element_class[T](
 
     _check_element_options(base_cls, opts, element_cls.__name__)
 
-    if not issubclass(element_cls, base_cls):
-        # The rebuilt class drops the user's bases, so scan them first.
-        _reject_invariants(element_cls, getattr(base_cls, "element_type", ""))
-        if issubclass(base_cls, BaseModel):
-            # ``class_form`` imports this module, so this import breaks the cycle.
-            from protean.utils.class_form import (  # noqa: PLC0415
-                refuse_plain_class_model_validators,
-                refuse_pydantic_computed_fields,
-            )
-
-            refuse_plain_class_model_validators(element_cls)
-            refuse_pydantic_computed_fields(
-                element_cls.__name__,
-                [vars(held) for held in element_cls.__mro__],
-                getattr(base_cls, "element_type", None),
-            )
-        element_cls = _rebuild_on_base(element_cls, base_cls, opts)
-    else:
-        _set_meta_on_subclass(element_cls, base_cls, opts)
-
-    # `element_cls` is now guaranteed to be an ``OptionsMixin`` subclass
-    # (either it already was, or it was rebuilt on top of ``base_cls``).
+    _set_meta_on_subclass(element_cls, base_cls, opts)
     _finalize_element_meta(
         cast("type[OptionsMixin]", element_cls), normalized_deprecated
     )

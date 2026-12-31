@@ -198,14 +198,6 @@ class TestTheRuleStaysSilent:
 
         assert _findings(IRBuilder(domain).build(), CODE) == []
 
-    def test_an_event_on_an_abstract_aggregate_is_not_flagged(self):
-        domain = _domain("UnraisedAbstract")
-        domain.register(m.AbstractBase, abstract=True)
-        domain.register(m.BaseCreated)
-        domain.init(traverse=False)
-
-        assert _findings(IRBuilder(domain).build(), CODE) == []
-
     def test_it_fails_open_when_the_cluster_classes_are_unreachable(self):
         domain = _domain("UnraisedFailOpen")
         ghost = type(

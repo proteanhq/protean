@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from protean.domain import Domain
 
 CacheEntry = dict[str, Any]
-"""The value stored under one key: whatever `BaseProjection.to_dict()` returns."""
+"""The value stored under one key: whatever `Projection.to_dict()` returns."""
 
 
 class CacheCapabilities(Flag):

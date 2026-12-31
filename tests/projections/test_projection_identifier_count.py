@@ -27,10 +27,6 @@ class AbstractCustomerKeyed(Projection, abstract=True):
     customer_id: str = auto(identifier=True)
 
 
-class ExplicitAbstractCustomerKeyed(Projection):
-    customer_id: str = auto(identifier=True)
-
-
 class AbstractPairKeyed(Projection, abstract=True):
     customer_id: str = auto(identifier=True)
     product_id: str = auto(identifier=True)
@@ -131,21 +127,6 @@ def test_subclass_of_abstract_base_with_one_identifier_registers(test_domain):
     assert id_field(PairOnAbstractBase).field_name == "customer_id"
 
 
-def test_subclass_of_explicit_abstract_base_adding_second_identifier_raises(
-    test_domain,
-):
-    """A second identifier on a subclass of a base registered with ``abstract=True`` raises."""
-    test_domain.register(ExplicitAbstractCustomerKeyed, abstract=True)
-
-    with pytest.raises(NotSupportedError) as exc:
-
-        class Pair(ExplicitAbstractCustomerKeyed, Projection):
-            product_id: str = auto(identifier=True)
-
-    message = exc.value.args[0]["_projection"][0]
-    assert "projection Pair: customer_id, product_id." in message
-
-
 @pytest.fixture
 def uuid_domain():
     domain = Domain(name="Test")
@@ -162,35 +143,25 @@ class Tally(Projection):
 
 
 class TestAddedId:
-    def test_a_subclass_path_projection_gets_a_uuid_id(self, uuid_domain):
+    def test_a_projection_gets_a_uuid_id(self, uuid_domain):
         uuid_domain.register(Tally)
         uuid_domain.init(traverse=False)
 
         assert id_field(Tally).field_name == "id"
         assert type(Tally().id) is UUID
 
-    def test_a_decorator_registered_projection_gets_a_uuid_id(self, uuid_domain):
-        @uuid_domain.projection
-        class Score:
-            points: int = 0
-
-        uuid_domain.init(traverse=False)
-
-        assert id_field(Score).field_name == "id"
-        assert type(Score().id) is UUID
-
     def test_auto_add_id_field_false_raises(self, test_domain):
         with pytest.raises(ConfigurationError) as exc:
 
-            @test_domain.projection(auto_add_id_field=False)
-            class Score:
+            class Score(Projection, auto_add_id_field=False):
                 points: int = 0
+
+            test_domain.register(Score)
 
         assert "auto_add_id_field" in str(exc.value)
 
-    def test_a_subclass_of_an_abstract_decorator_base_gets_an_id(self, uuid_domain):
-        @uuid_domain.projection(abstract=True)
-        class Base:
+    def test_a_subclass_of_an_abstract_base_gets_an_id(self, uuid_domain):
+        class Base(Projection, abstract=True):
             age: int = 0
 
         class View(Base):
@@ -216,44 +187,13 @@ class TestAddedId:
 
         assert "found in projection Pair: id, pair_id." in str(exc.value)
 
-    def test_a_decorated_subclass_declaring_an_identifier_under_a_registered_abstract_base_raises(
-        self, test_domain
-    ):
-        class Base(Projection):
-            name: str
-
-        test_domain.register(Base, abstract=True)
-
-        with pytest.raises(NotSupportedError) as exc:
-
-            @test_domain.projection
-            class Pair(Base):
-                pair_id: str = field(identifier=True, max_length=50)
-
-        assert "found in projection Pair: id, pair_id." in str(exc.value)
-
 
 class KeyMixin:
     code: str = field(identifier=True, max_length=50)
 
 
 class TestIdentifierOnAPlainBase:
-    def test_a_decorated_projection_raises(self, test_domain):
-        with pytest.raises(IncorrectUsageError) as exc:
-
-            @test_domain.projection
-            class Prices(KeyMixin):
-                name: str
-
-        assert str(exc.value) == (
-            "Projection `Prices` inherits the identifier `code` from `KeyMixin`, "
-            "which is not a projection. `Prices` does not take that identifier. "
-            "Declare `code` on `Prices` or on an abstract projection base."
-        )
-
-    def test_a_subclass_path_projection_takes_a_field_call_identifier(
-        self, test_domain
-    ):
+    def test_a_projection_takes_a_field_call_identifier(self, test_domain):
         class Prices(KeyMixin, Projection):
             name: str
 
@@ -263,7 +203,7 @@ class TestIdentifierOnAPlainBase:
         assert id_field(Prices).field_name == "code"
         assert set(Prices.model_fields) == {"code", "name"}
 
-    def test_a_subclass_path_projection_raises_for_a_field_function(self):
+    def test_a_projection_raises_for_a_field_function(self):
         class KeyMixin:
             code = Identifier(identifier=True)
 
@@ -274,21 +214,7 @@ class TestIdentifierOnAPlainBase:
 
         assert "inherits the identifier `code` from `KeyMixin`" in str(exc.value)
 
-    def test_a_decorated_projection_that_redeclares_the_identifier_builds(
-        self, test_domain
-    ):
-        @test_domain.projection
-        class Prices(KeyMixin):
-            code: str = field(identifier=True, max_length=50)
-            name: str
-
-        test_domain.init(traverse=False)
-
-        assert id_field(Prices).field_name == "code"
-
-    def test_a_subclass_path_projection_that_redeclares_the_identifier_builds(
-        self, test_domain
-    ):
+    def test_a_projection_that_redeclares_the_identifier_builds(self, test_domain):
         class Prices(KeyMixin, Projection):
             code: str = field(identifier=True, max_length=50)
             name: str
@@ -302,9 +228,10 @@ class TestIdentifierOnAPlainBase:
         class NameMixin:
             label = "x"
 
-        @test_domain.projection
-        class Prices(NameMixin):
+        class Prices(NameMixin, Projection):
             name: str
+
+        test_domain.register(Prices)
 
         test_domain.init(traverse=False)
 

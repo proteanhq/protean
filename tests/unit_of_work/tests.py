@@ -149,7 +149,7 @@ class TestUnitOfWorkAdditionalCoverage:
 
         # The drain sets the event as the current message, so the event must be
         # a real one that belongs to an aggregate.
-        test_domain.register(PersonRegistered, part_of=Person)
+        test_domain.register(PersonRegistered)
         test_domain.init(traverse=False)
         person = Person(first_name="John", last_name="Doe")
         person.raise_(PersonRegistered(person_id=person.id))

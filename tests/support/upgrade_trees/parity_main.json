@@ -3,7 +3,7 @@
     "code": "OPPORTUNITY_QUERY_API",
     "level": "info",
     "title": "2 raw `sqlalchemy.text()` SQL site(s)",
-    "detail": "The query API shipped in 0.16.0 covers most of what raw SQL is reached for: `Q(field__isnull=)`, `F()` column comparisons, `QuerySet.count()`, `.only()`, and `.all(with_total=False)`, dispatched through `@domain.query_handler` and `domain.dispatch()`. Found at: opportunities.domain_text:21, opportunities.domain_text:25.",
+    "detail": "The query API shipped in 0.16.0 covers most of what raw SQL is reached for: `Q(field__isnull=)`, `F()` column comparisons, `QuerySet.count()`, `.only()`, and `.all(with_total=False)`, dispatched through a `QueryHandler` and `domain.dispatch()`. Found at: opportunities.domain_text:21, opportunities.domain_text:25.",
     "remediation": "Review each site: where it is a filter, count, or projection, the query API expresses it without hand-written SQL and stays portable across adapters.",
     "element": null,
     "sql": null

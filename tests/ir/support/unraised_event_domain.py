@@ -109,20 +109,6 @@ class Basket(Aggregate):
     lines: list[BasketLine] = field(default_factory=list)
 
 
-class AbstractBase(Aggregate):
-    """Aggregate registered ``abstract``, so the rule skips its ``BaseCreated`` event.
-
-    Every other rule that walks clusters also excludes an abstract aggregate's
-    cluster.
-    """
-
-    name: str | None = field(max_length=50, default=None)
-
-
-class BaseCreated(Event, part_of="AbstractBase"):
-    base_id: str | None = None
-
-
 class Ledger(Aggregate, fact_events=True):
     """Aggregate registered with ``fact_events``.
 

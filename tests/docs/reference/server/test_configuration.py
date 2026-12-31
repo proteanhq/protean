@@ -465,9 +465,13 @@ def test_unknown_external_broker_fails_engine_startup(tmp_path):
 def test_published_events_without_external_brokers_log_a_warning(caplog):
     example = load_example("reference/server/configuration/002/domain.py")
     example.domain.register(
-        type("OrderPaid", (example.OrderCreated,), {}),
-        part_of=example.Order,
-        published=True,
+        type(
+            "OrderPaid",
+            (example.OrderCreated,),
+            {},
+            part_of=example.Order,
+            published=True,
+        )
     )
 
     with caplog.at_level(logging.WARNING):

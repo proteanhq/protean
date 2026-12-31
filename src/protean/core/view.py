@@ -11,9 +11,9 @@ from protean.fields.resolved import identity_value
 from protean.utils.reflection import id_field
 
 if TYPE_CHECKING:
-    from protean.core.entity import BaseEntity
-    from protean.core.projection import BaseProjection
-    from protean.core.repository import BaseRepository
+    from protean.core.entity import Entity
+    from protean.core.projection import Projection
+    from protean.core.repository import Repository
     from protean.domain import Domain
     from protean.infra.cache import Cache
 
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 # Defaults to ``Any`` (PEP 696) so a bare ``ReadView`` annotation stays valid
 # under ``disallow_any_generics``. ``TypeVar`` comes from ``typing_extensions``
 # because parameter defaults only reached ``typing.TypeVar`` in Python 3.13.
-_ProjectionT = TypeVar("_ProjectionT", bound="BaseProjection", default=Any)
+_ProjectionT = TypeVar("_ProjectionT", bound="Projection", default=Any)
 
 
 class ReadView(Generic[_ProjectionT]):
@@ -53,7 +53,7 @@ class ReadView(Generic[_ProjectionT]):
         backend = "cache" if self._is_cache_backed else "database"
         return f"<ReadView for {self._projection_cls.__name__} ({backend})>"
 
-    def _repo(self) -> "BaseRepository":
+    def _repo(self) -> "Repository":
         return self._domain.databases.repository_for(self._projection_cls)
 
     def _cache(self) -> "Cache":
@@ -73,14 +73,14 @@ class ReadView(Generic[_ProjectionT]):
                 f"Use get() for key-based lookups."
             )
         repo = self._domain.databases.repository_for(self._projection_cls)
-        # ``QuerySet`` is typed against ``type[BaseEntity]`` but operates on any
+        # ``QuerySet`` is typed against ``type[Entity]`` but operates on any
         # persistable ``Element`` (both entities and projections share the same
         # ``meta_``/reflection surface). Cast until that public signature is
         # widened to accept projections.
         return ReadOnlyQuerySet(
             repo._dao,
             self._domain,
-            cast("type[BaseEntity]", self._projection_cls),
+            cast("type[Entity]", self._projection_cls),
         )
 
     def get(self, identifier: Any) -> _ProjectionT:
@@ -108,7 +108,7 @@ class ReadView(Generic[_ProjectionT]):
                 )
             return cast(_ProjectionT, result)
         else:
-            # ``DAO.get`` is typed to return ``BaseEntity``. For a projection's
+            # ``DAO.get`` is typed to return ``Entity``. For a projection's
             # repository, it returns the projection instance.
             return cast(_ProjectionT, self._repo()._dao.get(identifier))
 
@@ -126,7 +126,7 @@ class ReadView(Generic[_ProjectionT]):
                 f"projection `{self._projection_cls.__name__}`. "
                 f"Use get() for key-based lookups."
             )
-        # ``DAO.find_by`` is typed to return ``BaseEntity``. For a projection's
+        # ``DAO.find_by`` is typed to return ``Entity``. For a projection's
         # repository, it returns the projection instance.
         return cast(_ProjectionT, self._repo()._dao.find_by(**kwargs))
 

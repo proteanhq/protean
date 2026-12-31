@@ -37,6 +37,7 @@ import asyncio
 import json
 import logging
 import sys
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -69,9 +70,9 @@ def _record(out_path: Path) -> int:
     # Imported here, not at module top, so the `to-tla` subcommand (which only needs
     # the stdlib) runs under a bare python3 without `protean` installed.
     from protean import Domain, apply  # noqa: PLC0415
-    from protean.core.aggregate import BaseAggregate  # noqa: PLC0415
-    from protean.core.event import BaseEvent  # noqa: PLC0415
-    from protean.core.event_handler import BaseEventHandler  # noqa: PLC0415
+    from protean.core.aggregate import Aggregate  # noqa: PLC0415
+    from protean.core.event import Event  # noqa: PLC0415
+    from protean.core.event_handler import EventHandler  # noqa: PLC0415
     from protean.fields import Identifier, String  # noqa: PLC0415
     from protean.server import Engine  # noqa: PLC0415
     from protean.utils import recovery_trace  # noqa: PLC0415
@@ -82,7 +83,9 @@ def _record(out_path: Path) -> int:
     )
     from protean.utils.mixins import handle  # noqa: PLC0415
 
-    class Registered(BaseEvent):
+    domain = Domain(name="Recovery trace", config={"identity_type": "uuid"})
+
+    class Registered(Event, domain=domain, part_of="User"):
         id = Identifier()
         email = String()
         name = String()
@@ -92,16 +95,17 @@ def _record(out_path: Path) -> int:
     # there (the module-level definition the aggregate suite relies on, done inline).
     globals()["Registered"] = Registered
 
-    class User(BaseAggregate):
+    class User(Aggregate, domain=domain, event_sourced=True):
         email = String()
         name = String()
 
         @apply
         def on_registered(self, event: Registered) -> None:
+            self.id = event.id
             self.email = event.email
             self.name = event.name
 
-    class RecoveringHandler(BaseEventHandler):
+    class RecoveringHandler(EventHandler, part_of=User):
         # Fail on the first read and again on the crash-resume re-read (the
         # redelivery), then succeed on the recovery-pass retry. Two failures then a
         # success is the minimal shape that lands a crash after the record but before
@@ -114,13 +118,9 @@ def _record(out_path: Path) -> int:
                 RecoveringHandler.remaining_failures -= 1
                 raise RuntimeError("transient handler failure")
 
-    domain = Domain(name="Recovery trace", config={"identity_type": "uuid"})
-    domain.register(User, event_sourced=True)
-    domain.register(Registered, part_of=User)
-    domain.register(RecoveringHandler, part_of=User)
     domain.init(traverse=False)
 
-    user_id = "recovery-trace-user"
+    user_id = str(uuid.uuid4())
     stream_name = f"test-{user_id}"
 
     def build_message() -> Message:
@@ -135,7 +135,7 @@ def _record(out_path: Path) -> int:
             metadata_dict["headers"]["stream"] = stream_name
         else:
             metadata_dict["headers"] = {"stream": stream_name}
-        message.metadata = Metadata(**metadata_dict)
+        message.metadata = Metadata.from_dict(metadata_dict)
         return message
 
     def make_subscription() -> Any:
@@ -160,11 +160,11 @@ def _record(out_path: Path) -> int:
 
     async def drive() -> list[dict[str, Any]]:
         with domain.domain_context():
-            store = domain.event_store.store
+            store = domain.event_store._adapter
             msg = build_message()
             # Persist the event so the crash-resume re-read and the recovery pass can
             # read it back from the store.
-            store._write(
+            store.write_message(
                 stream_name,
                 msg.metadata.headers.type,
                 msg.data,

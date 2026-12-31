@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class BaseEvent(BaseMessageType):
+class Event(BaseMessageType):
     """Base class for domain events, the immutable facts of state changes in the domain.
 
     Name events in the past tense (``OrderPlaced``, ``CustomerRegistered``).
@@ -105,8 +105,8 @@ class BaseEvent(BaseMessageType):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseEvent:
-            raise NotSupportedError("BaseEvent cannot be instantiated")
+        if cls is Event:
+            raise NotSupportedError("Event cannot be instantiated")
         return super().__new__(cls)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -231,15 +231,15 @@ def _raised_domain_fields(existing_domain: DomainMeta | None) -> dict[str, Any]:
 
 
 def domain_event_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build an event class from ``element_cls`` and the decorator options."""
-    base_cls = BaseEvent
+    """Build an event class from ``element_cls`` and its options."""
+    base_cls = Event
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
 
-    # ``_derive_element_class`` returns a ``BaseEvent`` subclass. The cast
+    # ``_derive_element_class`` returns an ``Event`` subclass. The cast
     # shows ``meta_`` to the type checkers. The function returns
     # ``element_cls`` to keep the ``T`` return type.
-    event_cls = cast("type[BaseEvent]", element_cls)
+    event_cls = cast("type[Event]", element_cls)
 
     if not event_cls.meta_.part_of and not event_cls.meta_.abstract:
         raise IncorrectUsageError(

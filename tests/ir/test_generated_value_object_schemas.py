@@ -41,8 +41,15 @@ ITEM_VO = "abc.ItemValueObject"
 
 
 # A registered class belongs to one domain at a time, so each test builds its own.
-def _entity(name: str, /, module: str = __name__, **attrs: Any) -> type:
-    return type(name, (Entity,), {"__module__": module, **field_namespace(attrs)})
+def _entity(
+    name: str, /, module: str = __name__, part_of: str = "Order", **attrs: Any
+) -> type:
+    return type(
+        name,
+        (Entity,),
+        {"__module__": module, **field_namespace(attrs)},
+        part_of=part_of,
+    )
 
 
 def _copy_field(entity_cls: type) -> tuple[Any, Any]:
@@ -70,6 +77,7 @@ def _cart_item() -> type:
     return _entity(
         "Item",
         module="shop.carts",
+        part_of="Cart",
         sku=(str | None, field(max_length=20, default=None)),
     )
 
@@ -90,18 +98,21 @@ def _money() -> type:
     )
 
 
-def _aggregate(name: str, /, **attrs: Any) -> type:
-    return type(name, (Aggregate,), {"__module__": __name__, **field_namespace(attrs)})
+def _aggregate(name: str, /, *, fact_events: bool = False, **attrs: Any) -> type:
+    return type(
+        name,
+        (Aggregate,),
+        {"__module__": __name__, **field_namespace(attrs)},
+        fact_events=fact_events,
+    )
 
 
 def _domain(children: dict[str, Any], *elements: type) -> Domain:
     """Return a domain of ``elements`` and an ``Order`` with ``children`` and fact events."""
     domain = Domain(name="Shop")
-    order = _aggregate("Order", **children)
-    domain.register(order, fact_events=True)
+    domain.register(_aggregate("Order", fact_events=True, **children))
     for element in elements:
-        options = {} if issubclass(element, ValueObject) else {"part_of": order}
-        domain.register(element, **options)
+        domain.register(element)
     domain.init(traverse=False)
     return domain
 
@@ -224,7 +235,7 @@ class TestFieldEntry:
     def test_a_registered_copy_of_an_entity_carries_none(self):
         copied = _value_object_from_entity(_item())
 
-        class AddItem(Command):
+        class AddItem(Command, part_of="Order"):
             item: copied | None = None
 
         ir = _domain({"name": (str | None, None)}, copied, AddItem).to_ir()
@@ -236,7 +247,7 @@ class TestFieldEntry:
         class ItemData(_value_object_from_entity(_item())):
             note: str | None = None
 
-        class AddItem(Command):
+        class AddItem(Command, part_of="Order"):
             item: ItemData | None = None
 
         domain = _domain({"name": (str | None, None)}, AddItem)
@@ -244,13 +255,12 @@ class TestFieldEntry:
         assert "fields" not in _message(domain.to_ir(), "AddItem")["fields"]["item"]
 
     def test_a_published_contract_carries_the_fields_and_diffs_clean(self):
-        class OrderPlaced(Event):
+        class OrderPlaced(Event, part_of="Order", published=True):
             items: list[_value_object_from_entity(_item())]
 
         domain = Domain(name="Shop")
-        order = _aggregate("Order")
-        domain.register(order)
-        domain.register(OrderPlaced, part_of=order, published=True)
+        domain.register(_aggregate("Order"))
+        domain.register(OrderPlaced)
         domain.init(traverse=False)
         ir = domain.to_ir()
         contract = ir["contracts"]["events"][0]
@@ -342,17 +352,22 @@ class TestGeneratedSchemas:
         )
 
     def test_a_child_with_its_own_child(self, tmp_path):
-        discount = _entity("Discount", percent=(int | None, None))
+        discount = _entity("Discount", part_of="Line", percent=(int | None, None))
         line = _entity(
             "Line",
             quantity=(int | None, None),
             discounts=(list[discount], field(default_factory=list)),
         )
         domain = Domain(name="Shop")
-        order = _aggregate("Order", lines=(list[line], field(default_factory=list)))
-        domain.register(order, fact_events=True)
-        domain.register(line, part_of=order)
-        domain.register(discount, part_of=line)
+        domain.register(
+            _aggregate(
+                "Order",
+                fact_events=True,
+                lines=(list[line], field(default_factory=list)),
+            )
+        )
+        domain.register(line)
+        domain.register(discount)
         domain.init(traverse=False)
         expected = {
             "LineValueObject": {"id", "quantity", "discounts"},
@@ -374,6 +389,7 @@ class TestGeneratedSchemas:
             "AddItem",
             (Command,),
             {"__module__": __name__, **field_namespace({"item": make_field()})},
+            part_of="Order",
         )
         ir = _domain({"name": (str | None, None)}, add_item).to_ir()
         _assert_lists(ir, "AddItem", {"ItemValueObject": {"id", "quantity"}}, tmp_path)
@@ -384,6 +400,7 @@ class TestGeneratedSchemas:
             "AddItem",
             (Command,),
             {"__module__": __name__, "__annotations__": {"item": held}},
+            part_of="Order",
         )
         ir = _domain({"name": (str | None, None)}, add_item).to_ir()
         assert _message(ir, "AddItem")["fields"]["item"]["kind"] == "value_object_set"
@@ -396,6 +413,7 @@ class TestGeneratedSchemas:
             "AddItem",
             (Command,),
             {"__module__": __name__, "__annotations__": {"item": ItemData}},
+            part_of="Order",
         )
         ir = _domain({"name": (str | None, None)}, add_item).to_ir()
         validate(ir, load_schema())
@@ -410,11 +428,14 @@ class TestGeneratedSchemas:
         domain = Domain(name="Shop")
         pairs = [("Order", _item()), ("Cart", _cart_item())]
         for name, child in reversed(pairs) if reverse else pairs:
-            aggregate = _aggregate(
-                name, items=(list[child], field(default_factory=list))
+            domain.register(
+                _aggregate(
+                    name,
+                    fact_events=True,
+                    items=(list[child], field(default_factory=list)),
+                )
             )
-            domain.register(aggregate, fact_events=True)
-            domain.register(child, part_of=aggregate)
+            domain.register(child)
         domain.init(traverse=False)
         ir = domain.to_ir()
         orders = {"ItemValueObject": {"id", "quantity"}}
@@ -550,8 +571,9 @@ class TestValueObjectWithAComputedMethod:
                 "__annotations__": annotations,
                 **dict.fromkeys(annotations),
             },
+            fact_events=True,
         )
-        domain.register(order, fact_events=True)
+        domain.register(order)
         for element in elements:
             domain.register(element)
         domain.init(traverse=False)
@@ -620,7 +642,7 @@ class TestNameClash:
 
     @pytest.mark.parametrize("fmt", SUPPORTED_FORMATS)
     def test_two_entities_of_one_name_in_a_command_raise(self, fmt, tmp_path):
-        class MoveItem(Command):
+        class MoveItem(Command, part_of="Order"):
             ordered: _value_object_from_entity(_item()) | None = None
             carted: _value_object_from_entity(_cart_item()) | None = None
 
@@ -641,7 +663,12 @@ class TestNameClash:
                     {"full": _copy_field(item), "lite": (lite | None, None)}
                 ),
             }
-            command = type("AddItem", (Command,), {"__module__": __name__, **attrs})
+            command = type(
+                "AddItem",
+                (Command,),
+                {"__module__": __name__, **attrs},
+                part_of="Order",
+            )
             return _domain({"name": (str | None, None)}, command).to_ir()
 
         with pytest.raises(ValueError, match="distinct names"):
@@ -654,7 +681,7 @@ class TestNameClash:
 
     @pytest.mark.parametrize("fmt", [*SUPPORTED_FORMATS, None])
     def test_a_clash_leaves_the_files_of_the_last_run(self, fmt, tmp_path):
-        class MoveItem(Command):
+        class MoveItem(Command, part_of="Order"):
             ordered: _value_object_from_entity(_item()) | None = None
             carted: _value_object_from_entity(_cart_item()) | None = None
 
@@ -678,7 +705,7 @@ class TestNameClash:
     def test_two_fields_of_one_entity_share_a_definition(self, tmp_path):
         item = _item()
 
-        class SwapItem(Command):
+        class SwapItem(Command, part_of="Order"):
             old: _value_object_from_entity(item) | None = None
             new: _value_object_from_entity(item) | None = None
 
@@ -691,7 +718,7 @@ class TestNameClash:
         item = _item()
         registered = _value_object_from_entity(item)
 
-        class SwapItem(Command):
+        class SwapItem(Command, part_of="Order"):
             old: registered | None = None
             new: _value_object_from_entity(item) | None = None
 
@@ -1011,6 +1038,7 @@ def _placed_ir(make_field: Any = _copy_field, /, **attrs: Any) -> dict:
             "__module__": __name__,
             **field_namespace({"item": make_field(_entity("Item", **attrs))}),
         },
+        part_of="Order",
     )
     return _domain({"name": (str | None, None)}, placed).to_ir()
 
@@ -1093,7 +1121,9 @@ class TestCompatibility:
         def ir(name: str, **attrs: Any) -> dict[str, Any]:
             address = make_field(_entity(name, **attrs))
             namespace = field_namespace({"address": address})
-            holder = type("Ship", (base,), {"__module__": __name__, **namespace})
+            holder = type(
+                "Ship", (base,), {"__module__": __name__, **namespace}, part_of="Order"
+            )
             return _domain({"name": (str | None, None)}, holder).to_ir()
 
         older = ir("Home", street=(str | None, None), zip=(str | None, None))
@@ -1103,13 +1133,18 @@ class TestCompatibility:
 
     def test_a_grandchild_is_compared(self):
         def ir(**attrs: Any) -> dict[str, Any]:
-            part = _entity("Part", **attrs)
+            part = _entity("Part", part_of="Item", **attrs)
             item = _entity("Item", parts=(list[part], field(default_factory=list)))
             domain = Domain(name="Shop")
-            order = _aggregate("Order", items=(list[item], field(default_factory=list)))
-            domain.register(order, fact_events=True)
-            domain.register(item, part_of=order)
-            domain.register(part, part_of=item)
+            domain.register(
+                _aggregate(
+                    "Order",
+                    fact_events=True,
+                    items=(list[item], field(default_factory=list)),
+                )
+            )
+            domain.register(item)
+            domain.register(part)
             domain.init(traverse=False)
             return domain.to_ir()
 

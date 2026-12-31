@@ -32,16 +32,6 @@ class UniqueIndexOnAccount:
         email: str | None = field(max_length=50, default=None)
 
 
-class UniqueIndexOnAbstractAccount:
-    class Account(
-        Aggregate,
-        event_sourced=True,
-        abstract=True,
-        indexes=[Index("email", unique=True)],
-    ):
-        email: str | None = field(max_length=50, default=None)
-
-
 class Customer(Aggregate, indexes=[Index("email", unique=True)]):
     email: str | None = field(max_length=50, default=None)
 
@@ -51,19 +41,6 @@ class UniqueIndexOnEmail:
         emails: list["Email"] = field(default_factory=list)  # noqa: F821
 
     class Email(Entity, part_of=Account, indexes=[Index("address", unique=True)]):
-        address: str | None = field(max_length=50, default=None)
-
-
-class UniqueIndexOnAbstractEmail:
-    class Account(Aggregate, event_sourced=True):
-        email: str | None = field(max_length=50, default=None)
-
-    class Email(
-        Entity,
-        part_of=Account,
-        abstract=True,
-        indexes=[Index("address", unique=True)],
-    ):
         address: str | None = field(max_length=50, default=None)
 
 
@@ -123,14 +100,6 @@ class TestUniqueIndexOnEventSourcedAggregate:
             test_domain.init(traverse=False)
 
         assert "`Account` declares `Index('phone', unique=True)`" in str(exc.value)
-
-    def test_unique_index_on_abstract_aggregate_raises_at_init(self, test_domain):
-        test_domain.register(UniqueIndexOnAbstractAccount.Account, abstract=True)
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
-
-        assert "`Account` declares `Index('email', unique=True)`" in str(exc.value)
 
     def test_a_raw_index_is_refused_as_misplaced(self, test_domain):
         raw = Index.from_sql(
@@ -250,17 +219,6 @@ class TestUniqueIndexOnEntityOfEventSourcedAggregate:
         assert (
             "`Email` belongs to the event-sourced aggregate `Account`"
             in (errors[0]["message"])
-        )
-
-    def test_unique_index_on_abstract_entity_raises_at_init(self, test_domain):
-        test_domain.register(UniqueIndexOnAbstractEmail.Account)
-        test_domain.register(UniqueIndexOnAbstractEmail.Email, abstract=True)
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
-
-        assert "`Email` belongs to the event-sourced aggregate `Account`" in str(
-            exc.value
         )
 
     def test_unique_index_on_nested_entity_raises_at_init(self, test_domain):

@@ -83,7 +83,7 @@ class TestQuotedTarget:
     def test_a_quoted_child_defined_earlier_resolves_at_domain_init(self, test_domain):
         # Pydantic resolves these names from the defining function when the
         # class is created, so the annotations reach the domain as types.
-        class Line(Entity):
+        class Line(Entity, part_of="Basket"):
             sku: str
 
         class Parcel(Entity, part_of="Basket"):
@@ -94,7 +94,7 @@ class TestQuotedTarget:
             parcel: "Parcel | None" = None
 
         test_domain.register(Basket)
-        test_domain.register(Line, part_of=Basket)
+        test_domain.register(Line)
         test_domain.register(Parcel)
         test_domain.init(traverse=False)
 
@@ -108,14 +108,14 @@ class TestQuotedTarget:
     def test_a_quoted_child_defined_earlier_is_checked_at_domain_init(
         self, test_domain
     ):
-        class Line(Entity):
+        class Line(Entity, part_of="Basket"):
             sku: str
 
         class Basket(Aggregate):
             lines: "list[Line] | None" = None
 
         test_domain.register(Basket)
-        test_domain.register(Line, part_of=Basket)
+        test_domain.register(Line)
 
         with pytest.raises(
             IncorrectUsageError, match="field\\(default_factory=list\\)"
@@ -341,7 +341,7 @@ class TestLinkNames:
     def test_a_reference_to_a_same_named_aggregate_keeps_the_parent_link(
         self, test_domain, form
     ):
-        other_basket = test_domain.aggregate(
+        other_basket = test_domain.register(
             type("Basket", (Aggregate,), {"__module__": "tests.elsewhere"})
         )
         if form == "annotation":
@@ -957,7 +957,7 @@ class TestDescriptorParentReference:
     def test_a_reference_named_as_the_parent_to_a_same_named_class_raises(
         self, test_domain
     ):
-        other_order = test_domain.aggregate(
+        other_order = test_domain.register(
             type("Order", (Aggregate,), {"__module__": "tests.elsewhere"})
         )
 

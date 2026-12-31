@@ -13,7 +13,7 @@ from protean.utils import DomainObjects
 from protean.utils.reflection import declared_fields
 
 if TYPE_CHECKING:
-    from protean.core.value_object import BaseValueObject
+    from protean.core.value_object import ValueObject
 
 
 class _ShadowField(Field):
@@ -63,7 +63,7 @@ class _ShadowField(Field):
 
 
 def _build_columns(
-    owner: Any, value_object_cls: "type[BaseValueObject]", field_name: str
+    owner: Any, value_object_cls: "type[ValueObject]", field_name: str
 ) -> dict[str, _ShadowField]:
     """Return a ``_ShadowField`` per field of ``value_object_cls``, keyed by its name.
 
@@ -78,18 +78,18 @@ def _build_columns(
     return columns
 
 
-def embedded_value_object_cls(field_obj: Any) -> "type[BaseValueObject] | None":
+def embedded_value_object_cls(field_obj: Any) -> "type[ValueObject] | None":
     """Return the value object class ``field_obj`` embeds, or ``None``.
 
     A field annotated with one value object class, alone or with ``| None``,
     embeds it. A framework field stored in one column returns ``None``.
     """
-    from protean.core.value_object import BaseValueObject  # noqa: PLC0415
+    from protean.core.value_object import ValueObject  # noqa: PLC0415
     from protean.fields.resolved import ResolvedField, _sole_member  # noqa: PLC0415
 
     if isinstance(field_obj, ResolvedField) and not field_obj._stored_whole:
         python_type = _sole_member(field_obj._python_type)
-        if isinstance(python_type, type) and issubclass(python_type, BaseValueObject):
+        if isinstance(python_type, type) and issubclass(python_type, ValueObject):
             return python_type
     return None
 

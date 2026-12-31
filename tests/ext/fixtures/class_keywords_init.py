@@ -6,10 +6,7 @@ An abstract element, or one with ``auto_add_id_field=False``, gets no ``id``.
 from collections.abc import Callable
 
 from protean import Aggregate
-from protean.domain import Domain
 from protean.fields import Integer, String, field
-
-domain = Domain(__file__, "TestDomain")
 
 
 class Order(Aggregate):
@@ -61,8 +58,6 @@ class Note(Aggregate, auto_add_id_field=False):
 Note(id="x", code="a")  # E: Unexpected keyword argument "id" for "Note"
 
 
-# The class keywords also count on a class that carries a decorator.
-@domain.aggregate
 class Memo(Aggregate, auto_add_id_field=False):
     text: str | None = None
 
@@ -72,7 +67,6 @@ reveal_type(memo.id)  # E: Revealed type is "Any"
 Memo(id="x", text="a")  # E: Unexpected keyword argument "id" for "Memo"
 
 
-@domain.aggregate
 class Draft(Aggregate, abstract=True):
     text: str | None = None
 
@@ -82,7 +76,6 @@ def read_id(draft: Draft) -> None:
 
 
 # ``Receipt`` inherits a generated ``__init__``, so the plugin writes its own.
-@domain.aggregate
 class Receipt(Base, auto_add_id_field=False):
     total: int | None = None
 

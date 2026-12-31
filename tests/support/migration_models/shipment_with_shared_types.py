@@ -2,13 +2,12 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from protean import Domain
+from protean import Aggregate, Domain
 
 domain = Domain(name="Shop")
 
 
-@domain.aggregate
-class Shipment:
+class Shipment(Aggregate):
     starts_at: Moment | None = None
     due_on: Day | None = None
     quantity: Count | None = None

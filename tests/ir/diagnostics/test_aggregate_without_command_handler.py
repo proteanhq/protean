@@ -60,9 +60,7 @@ class TestAggregateWithoutCommandHandler:
             domain.close()
 
 
-class Tracked(Aggregate):
-    """Registered ``abstract`` by the tests that read it."""
-
+class Tracked(Aggregate, abstract=True):
     created_by: str | None = field(max_length=50, default=None)
 
 
@@ -91,30 +89,9 @@ def _flagged_elements(diagnostics: list[dict]) -> list[str]:
 class TestAbstractAggregateIsNotFlagged:
     """An abstract base aggregate is never instantiated, so it needs no handler."""
 
-    def test_abstract_base_with_handled_subclass_is_not_flagged(self):
-        domain = Domain(name="AbstractBaseHandled", root_path=".")
-        try:
-            domain.register(Tracked, abstract=True)
-            domain.register(Ticket)
-            domain.register(OpenTicket)
-            domain.register(TicketCommandHandler)
-
-            domain.init(traverse=False)
-            ir = IRBuilder(domain).build()
-
-            # The abstract base has its own cluster, so the rule sees it and must skip it.
-            assert any(fqn.endswith(".Tracked") for fqn in ir["clusters"])
-
-            flagged = _flagged_elements(ir["diagnostics"])
-            assert not any(element.endswith(".Tracked") for element in flagged)
-            assert not any(element.endswith(".Ticket") for element in flagged)
-        finally:
-            domain.close()
-
     def test_abstract_base_is_not_flagged_through_domain_check(self):
         domain = Domain(name="AbstractBaseCheck", root_path=".")
         try:
-            domain.register(Tracked, abstract=True)
             domain.register(Ticket)
             domain.register(OpenTicket)
             domain.register(TicketCommandHandler)
@@ -129,7 +106,6 @@ class TestAbstractAggregateIsNotFlagged:
     def test_unhandled_concrete_subclass_is_flagged_but_not_its_abstract_base(self):
         domain = Domain(name="AbstractBaseUnhandled", root_path=".")
         try:
-            domain.register(Tracked, abstract=True)
             domain.register(Ticket)
 
             domain.init(traverse=False)

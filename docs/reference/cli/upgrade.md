@@ -1678,8 +1678,8 @@ it was:
   that holds the call.
 - A decorator or call that passes `internal`, `auto_generated` or `framework`, such as
   `test_domain.register(Order, internal=True)`. A class statement has no keyword for
-  them. Drop an argument that is `False`. The release that removes the old forms also
-  removes these arguments from `register()`.
+  them. Drop an argument that is `False`. In 0.19, `register()` raises `TypeError` for
+  each of these arguments.
 - A decorator or call that gives a class its element kind or its options, when the
   command leaves another such statement of the same class.
 - A class whose `abstract` option is a constant other than `True` or `False`, such as

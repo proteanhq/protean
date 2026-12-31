@@ -361,16 +361,3 @@ class TestSuppression:
     ):
         """``suppress_checks`` holds per element, as on every other rule."""
         assert set(ledger_findings) == {("LedgerLine", "amend", "memo")}
-
-
-def test_an_abstract_aggregate_is_not_reported():
-    domain = Domain(name="EsStateAbstract", root_path=".")
-    _built.append(domain)
-    domain.register(mod.BaseLedger, abstract=True)
-    report = domain.check(traverse=False)
-    assert report["errors"] == []
-    assert not [
-        d
-        for d in report["diagnostics"]
-        if d["code"] == CODE and d["element"] == fqn(mod.BaseLedger)
-    ]

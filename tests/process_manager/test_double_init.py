@@ -3,8 +3,8 @@
 The first ``init()`` generates a transition event, such as
 ``_OrderFulfillmentPMTransition``, whose ``part_of`` is the PM class. On the
 second ``init()``, ``_assign_aggregate_clusters`` followed the ``part_of`` links
-until it reached a ``BaseAggregate``. A ``BaseProcessManager`` is not a
-``BaseAggregate``, so the loop raised
+until it reached an ``Aggregate``. A ``ProcessManager`` is not an
+``Aggregate``, so the loop raised
 ``AttributeError: 'Options' object has no attribute 'part_of'``.
 """
 

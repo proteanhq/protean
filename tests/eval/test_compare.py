@@ -22,6 +22,7 @@ from tests.eval.compare import (
 from tests.eval.gold import GoldProject
 from tests.eval.runner import RunResult, eval_root
 from tests.eval.spec import TaskSpec
+from tests.eval.stale import replays_removed_decorators
 from tests.eval.transcript import (
     LIVE_LANE_COMMAND,
     Transcript,
@@ -83,6 +84,7 @@ def test_missing_place_order_fails_when_the_minor_has_other_transcripts(
         _require_committed_place_order(tmp_path, "0.19.1")
 
 
+@replays_removed_decorators
 def test_reports_both_approaches(comparison: Comparison) -> None:
     assert comparison.task_id == "place_order"
     for approach in (comparison.deterministic, comparison.context_driven):
@@ -93,6 +95,7 @@ def test_reports_both_approaches(comparison: Comparison) -> None:
         assert 0.0 <= approach.recovery.context <= 1.0
 
 
+@replays_removed_decorators
 def test_deterministic_approach_is_green_and_perfect(comparison: Comparison) -> None:
     assert comparison.deterministic.verify_green is True
     assert comparison.deterministic.correctness.score == 1.0
@@ -104,6 +107,7 @@ def test_deterministic_approach_is_green_and_perfect(comparison: Comparison) -> 
     assert comparison.deterministic.recovery.placement_expected >= 1
 
 
+@replays_removed_decorators
 def test_context_driven_approach_verifies_and_scores_in_range(
     comparison: Comparison,
 ) -> None:

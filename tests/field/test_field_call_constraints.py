@@ -192,16 +192,6 @@ class TestKeywordsReachFieldSpec:
 
 
 class TestIdentifier:
-    def test_identifier_through_the_decorator_adds_no_id(self, test_domain):
-        @test_domain.aggregate
-        class Book:
-            isbn: str = field(identifier=True, max_length=13)
-
-        test_domain.init(traverse=False)
-
-        assert id_field(Book).field_name == "isbn"
-        assert "id" not in Book.__container_fields__
-
     def test_identifier_on_a_subclass_adds_no_id(self, test_domain):
         test_domain.register(Book)
         test_domain.init(traverse=False)
@@ -484,18 +474,6 @@ class TestValueObjectRefusesIdentity:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Money(ValueObject):
-                currency: str = field(**{keyword: True})
-
-        assert str(exc.value) == (
-            f"Value Objects cannot contain fields marked '{keyword}' (field 'currency')"
-        )
-
-    @pytest.mark.parametrize("keyword", ["unique", "identifier"])
-    def test_the_decorator_refuses_the_keyword(self, test_domain, keyword):
-        with pytest.raises(IncorrectUsageError) as exc:
-
-            @test_domain.value_object
-            class Money:
                 currency: str = field(**{keyword: True})
 
         assert str(exc.value) == (

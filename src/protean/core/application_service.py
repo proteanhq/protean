@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class BaseApplicationService(Element, OptionsMixin):
+class ApplicationService(Element, OptionsMixin):
     """Base class for application services, which run one aggregate's use cases.
 
     API endpoints, CLI commands and background jobs call a use-case method
@@ -42,8 +42,7 @@ class BaseApplicationService(Element, OptionsMixin):
 
     Example::
 
-        @domain.application_service(part_of=Order)
-        class OrderService(BaseApplicationService):
+        class OrderService(ApplicationService, part_of=Order):
 
             @use_case
             def place_order(self, order_data: dict) -> Order:
@@ -70,8 +69,8 @@ class BaseApplicationService(Element, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseApplicationService:
-            raise NotSupportedError("BaseApplicationService cannot be instantiated")
+        if cls is ApplicationService:
+            raise NotSupportedError("ApplicationService cannot be instantiated")
         if not cls.meta_.abstract:
             check_held(cls)
         # `object.__new__` takes only the class. Forwarding the caller's
@@ -87,11 +86,11 @@ class BaseApplicationService(Element, OptionsMixin):
     ]
 
 
-def application_service_factory[T: BaseApplicationService](
+def application_service_factory[T: ApplicationService](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build an application service class from ``element_cls`` and the decorator options."""
-    element_cls = _derive_element_class(element_cls, BaseApplicationService, **opts)
+    """Build an application service class from ``element_cls`` and its options."""
+    element_cls = _derive_element_class(element_cls, ApplicationService, **opts)
 
     if not element_cls.meta_.part_of:
         raise IncorrectUsageError(

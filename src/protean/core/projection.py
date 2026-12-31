@@ -95,7 +95,7 @@ logger = logging.getLogger(__name__)
 _projection_init_context: threading.local = threading.local()
 
 
-class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass):
+class Projection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass):
     """Base class for projections, read-optimized views that projectors update from events.
 
     Projections are mutable. Two projections are equal when their
@@ -111,7 +111,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
-    | ``abstract`` | ``bool`` | ``False`` | The class is a base for other projections. It cannot be instantiated. Set as a class keyword, or with ``@domain.projection(abstract=True)`` on a plain class, it gets no added ``id``. |
+    | ``abstract`` | ``bool`` | ``False`` | The class is a base for other projections. It cannot be instantiated, and it gets no added ``id``. |
     | ``cache`` | ``str`` | ``None`` | The cache that stores the projection, by its name in the cache config. When set, it replaces ``database``. |
     | ``externally_populated`` | ``bool`` | ``False`` | A subscriber or event handler fills the projection, instead of a ``@projector`` in this domain. Turns off the ``PROJECTION_WITHOUT_PROJECTOR`` check. |
     | ``indexes`` | ``tuple`` | ``()`` | ``Index`` declarations for the persistence layer. A raw SQL index from ``Index.from_sql`` raises ``IncorrectUsageError``, because it belongs in a database model's ``indexes``. |
@@ -132,8 +132,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     Example::
 
-        @domain.projection
-        class OrderSummary(BaseProjection):
+        class OrderSummary(Projection):
             order_id: OrderId = field(identifier=True, max_length=36)
             customer_name: str = field(max_length=100)
             total_amount: float
@@ -216,8 +215,8 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseProjection:
-            raise NotSupportedError("BaseProjection cannot be instantiated")
+        if cls is Projection:
+            raise NotSupportedError("Projection cannot be instantiated")
         # Here and not in ``__init__``, so ``model_construct`` checks too.
         if not cls.meta_.abstract:
             check_held(cls)
@@ -489,7 +488,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
 
 @contextmanager
-def _restore_on_failure(projection: BaseProjection) -> Iterator[None]:
+def _restore_on_failure(projection: Projection) -> Iterator[None]:
     """Put back the field values and the changed mark when the block raises, then re-raise.
 
     A Pydantic validator can change another field before it refuses the value. An
@@ -596,7 +595,7 @@ def _track_projection_id_field(cls: type) -> None:
 
 
 def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build a projection class from ``element_cls`` and the decorator options.
+    """Build a projection class from ``element_cls`` and its options.
 
     A negative ``limit`` becomes ``None``. A ``cache`` option clears ``database``.
 
@@ -614,15 +613,15 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
     if "limit" in opts and opts["limit"] is not None and opts["limit"] < 0:
         opts["limit"] = None
 
-    base_cls = BaseProjection
+    base_cls = Projection
 
     _refuse_identifier_on_plain_base(element_cls)
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
     reject_raw_indexes(element_cls)
 
-    # ``_derive_element_class`` returns a ``BaseProjection`` subclass. The cast
+    # ``_derive_element_class`` returns a ``Projection`` subclass. The cast
     # shows ``meta_`` to the type checker.
-    projection_cls = cast(type[BaseProjection], element_cls)
+    projection_cls = cast(type[Projection], element_cls)
 
     if not projection_cls.meta_.abstract:
         # A subclass of an abstract projection skipped the count check at class
@@ -649,7 +648,7 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
     return element_cls
 
 
-def validate_order_by(projection_cls: type[BaseProjection]) -> None:
+def validate_order_by(projection_cls: type[Projection]) -> None:
     """Validate the ``order_by`` option of a projection.
 
     Call it after the projection's string references are resolved, as
@@ -686,7 +685,7 @@ def validate_order_by(projection_cls: type[BaseProjection]) -> None:
         _check_sort_field(projection_cls, entry)
 
 
-def _check_sort_field(projection_cls: type[BaseProjection], entry: str) -> None:
+def _check_sort_field(projection_cls: type[Projection], entry: str) -> None:
     """Raise ``IncorrectUsageError`` unless ``entry`` names a sortable attribute."""
     # ``name_translation`` imports modules that import this one.
     from protean.infra.name_translation import QueryNames  # noqa: PLC0415

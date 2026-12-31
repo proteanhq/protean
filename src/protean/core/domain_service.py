@@ -7,7 +7,7 @@ from collections.abc import Callable
 from functools import wraps
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
-from protean.core.aggregate import BaseAggregate
+from protean.core.aggregate import Aggregate
 from protean.core.entity import _invariant_code
 from protean.exceptions import IncorrectUsageError, NotSupportedError, ValidationError
 from protean.utils import (
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class BaseDomainService(Element, OptionsMixin):
+class DomainService(Element, OptionsMixin):
     """Base class for domain services, which hold business logic spanning aggregates.
 
     Domain services are stateless. A service instance takes the aggregate
@@ -46,8 +46,7 @@ class BaseDomainService(Element, OptionsMixin):
 
     Example::
 
-        @domain.domain_service(part_of=[Order, Inventory])
-        class PlaceOrderService(BaseDomainService):
+        class PlaceOrderService(DomainService, part_of=[Order, Inventory]):
 
             @invariant.post
             def order_should_have_items(self):
@@ -95,8 +94,8 @@ class BaseDomainService(Element, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseDomainService:
-            raise NotSupportedError("BaseDomainService cannot be instantiated")
+        if cls is DomainService:
+            raise NotSupportedError("DomainService cannot be instantiated")
         if not cls.meta_.abstract:
             check_held(cls)
         return super().__new__(cls)
@@ -107,12 +106,12 @@ class BaseDomainService(Element, OptionsMixin):
         ("suppress_checks", ()),
     ]
 
-    def __init__(self, *aggregates: BaseAggregate | list[BaseAggregate]):
+    def __init__(self, *aggregates: Aggregate | list[Aggregate]):
         self._aggregates = aggregates
 
 
 def _run_invariants(
-    service: "BaseDomainService",
+    service: "DomainService",
     stage: str,
     errors: dict[str, list[str]],
     codes: list[str],
@@ -146,7 +145,7 @@ def _make_invariant_wrapper(
     """
 
     @wraps(original_method)
-    def wrapped_call(self: "BaseDomainService", *args: Any, **kwargs: Any) -> Any:
+    def wrapped_call(self: "DomainService", *args: Any, **kwargs: Any) -> Any:
         errors: dict[str, list[str]] = {}
         codes: list[str] = []
 
@@ -195,16 +194,16 @@ def wrap_methods_with_invariant_calls[T](cls: type[T]) -> type[T]:
 def domain_service_factory[T](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build a domain service class from ``element_cls`` and the decorator options.
+    """Build a domain service class from ``element_cls`` and its options.
 
     The returned class records its ``@invariant`` methods and runs them around
     each public method and ``__call__``.
     """
-    element_cls = _derive_element_class(element_cls, BaseDomainService, **opts)
+    element_cls = _derive_element_class(element_cls, DomainService, **opts)
 
-    # The derived class is always a ``BaseDomainService`` subclass at runtime.
+    # The derived class is always a ``DomainService`` subclass at runtime.
     # The cast lets mypy and pyright see ``meta_`` and ``_invariants``.
-    service_cls = cast("type[BaseDomainService]", element_cls)
+    service_cls = cast("type[DomainService]", element_cls)
 
     if not service_cls.meta_.part_of or len(service_cls.meta_.part_of) < 2:
         raise IncorrectUsageError(

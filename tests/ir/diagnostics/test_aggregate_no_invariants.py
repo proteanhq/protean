@@ -14,10 +14,12 @@ class Order(Aggregate):
     total: float | None = None
 
 
-class BaseThing(Aggregate):
-    """Registered ``abstract`` by the test that reads it."""
-
+class BaseThing(Aggregate, abstract=True):
     total: float | None = None
+
+
+class Thing(BaseThing):
+    pass
 
 
 class OrderWithSuppressChecks(Aggregate, suppress_checks=["AGGREGATE_NO_INVARIANTS"]):
@@ -91,16 +93,20 @@ class TestAggregateNoInvariants:
         finally:
             domain.close()
 
-    def test_abstract_aggregate_not_flagged(self):
+    def test_only_the_concrete_subclass_of_an_abstract_aggregate_is_flagged(self):
         domain = Domain(name="AbstractAgg", root_path=".")
         try:
-            domain.register(BaseThing, abstract=True)
+            domain.register(Thing)
 
             domain.init(traverse=False)
             ir = IRBuilder(domain).build()
 
-            codes = [d["code"] for d in ir["diagnostics"]]
-            assert "AGGREGATE_NO_INVARIANTS" not in codes
+            flagged = [
+                d["element"]
+                for d in ir["diagnostics"]
+                if d["code"] == "AGGREGATE_NO_INVARIANTS"
+            ]
+            assert flagged == [fqn(Thing)]
         finally:
             domain.close()
 

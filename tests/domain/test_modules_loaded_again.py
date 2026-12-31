@@ -455,7 +455,6 @@ class TestSomeModulesLoadedAgain:
         [
             ("product_and_gone", "../fa_shop/product"),
             ("bound_product_and_gone", "bound_product"),
-            ("decorated_product_and_gone", "decorated_product"),
         ],
     )
     def test_a_domain_whose_own_module_was_not_reloaded_raises(
@@ -472,9 +471,8 @@ class TestSomeModulesLoadedAgain:
         assert "Domain `Shop` holds `" in _message(exc)
         assert "Reload the module that creates the domain too" in _message(exc)
 
-    @pytest.mark.parametrize("variant", ["bound_handler", "decorated_handler"])
-    def test_a_module_that_holds_the_old_domain_raises(self, shop, variant):
-        shop.write("handler", variant)
+    def test_a_module_that_holds_the_old_domain_raises(self, shop):
+        shop.write("handler", "bound_handler")
         shop.first_load()
         shop.reload("domain", "product")
 

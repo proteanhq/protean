@@ -17,6 +17,8 @@ from protean import (
     Event,
     Projection,
     Projector,
+    Query,
+    QueryHandler,
     ValueObject,
 )
 from protean.domain import _forget_pending_resolutions
@@ -105,30 +107,29 @@ class TestClassStatements:
         assert _records(shop) == {trees.module("fa_shop.order").Order}
 
 
-def _register_replaced_pair(domain) -> tuple[type, type]:
-    @domain.aggregate
-    class Order:
+def _register_pair(domain, part_of_by_name: bool) -> tuple[type, type]:
+    """Register an ``Order`` and a ``LineItem``. Each call builds two new classes."""
+
+    class Order(Aggregate):
         items: list["LineItem"] = field(default_factory=list)
 
-    @domain.entity(part_of="Order")
-    class LineItem:
+    domain.register(Order)
+
+    class LineItem(Entity, part_of="Order" if part_of_by_name else Order):
         sku: str | None = None
 
-    first_order, first_item = Order, LineItem
-
-    @domain.aggregate
-    class Order:
-        items: list["LineItem"] = field(default_factory=list)
-
-    @domain.entity(part_of=Order)
-    class LineItem:
-        sku: str | None = None
-
-    assert (first_order, first_item) != (Order, LineItem)
+    domain.register(LineItem)
     return Order, LineItem
 
 
-class TestDecoratedClasses:
+def _register_replaced_pair(domain) -> tuple[type, type]:
+    first_pair = _register_pair(domain, part_of_by_name=True)
+    pair = _register_pair(domain, part_of_by_name=False)
+    assert first_pair != pair
+    return pair
+
+
+class TestReplacedClasses:
     def test_the_registry_holds_the_replacing_classes(self, test_domain):
         order_cls, item_cls = _register_replaced_pair(test_domain)
 
@@ -146,12 +147,8 @@ class TestDecoratedClasses:
         assert [item.sku for item in placed.items] == ["A1"]
 
     def test_the_replacing_aggregate_refuses_the_replaced_entity(self, test_domain):
-        @test_domain.entity(part_of="Order")
-        class LineItem:
-            sku: str | None = None
-
-        first_item = LineItem
-        order_cls, item_cls = _register_replaced_pair(test_domain)
+        _, first_item = _register_pair(test_domain, part_of_by_name=True)
+        order_cls, item_cls = _register_pair(test_domain, part_of_by_name=False)
         assert item_cls is not first_item
 
         test_domain.init(traverse=False)
@@ -196,30 +193,35 @@ class TestDecoratedClasses:
     def test_a_value_object_only_the_replaced_class_named_is_not_checked(
         self, test_domain
     ):
-        @test_domain.aggregate
-        class Order:
+        class Order(Aggregate):
             address: "Missing | None" = None  # noqa: F821
 
-        @test_domain.aggregate
-        class Order:  # noqa: F811
+        test_domain.register(Order)
+
+        class Order(Aggregate):
             name: str | None = None
+
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
 
         assert test_domain.registry.aggregates[fqn(Order)].cls is Order
 
     def test_a_part_of_only_the_replaced_class_named_is_not_checked(self, test_domain):
-        @test_domain.aggregate
-        class Order:
+        class Order(Aggregate):
             name: str | None = None
 
-        @test_domain.entity(part_of="Missing")
-        class LineItem:
+        test_domain.register(Order)
+
+        class LineItem(Entity, part_of="Missing"):
             sku: str | None = None
 
-        @test_domain.entity(part_of=Order)
-        class LineItem:  # noqa: F811
+        test_domain.register(LineItem)
+
+        class LineItem(Entity, part_of=Order):
             sku: str | None = None
+
+        test_domain.register(LineItem)
 
         test_domain.init(traverse=False)
 
@@ -302,25 +304,23 @@ class TestOtherEntryTypes:
         assert test_domain.registry.aggregates[fqn(Order)].cls is Order
 
     @pytest.mark.parametrize(
-        "element, records", [("query", "queries"), ("query_handler", "query_handlers")]
+        "base, records", [(Query, "queries"), (QueryHandler, "query_handlers")]
     )
-    def test_a_part_of_only_the_replaced_reader_named(
-        self, test_domain, element, records
-    ):
+    def test_a_part_of_only_the_replaced_reader_named(self, test_domain, base, records):
         class Board(Projection):
             id: str = auto(identifier=True)
 
         test_domain.register(Board)
 
-        register = getattr(test_domain, element)
-
-        @register(part_of="Missing")
-        class Reader:
+        class Reader(base, part_of="Missing"):
             pass
 
-        @register(part_of=Board)
-        class Reader:  # noqa: F811
+        test_domain.register(Reader)
+
+        class Reader(base, part_of=Board):
             pass
+
+        test_domain.register(Reader)
 
         test_domain.init(traverse=False)
 
@@ -612,20 +612,23 @@ class TestReferencesThatKeepTheReplacedClass:
 
 class TestReplacementAfterInit:
     def test_a_replacement_after_init_raises_at_the_next_init(self, test_domain):
-        @test_domain.aggregate
-        class Order:
+        class Order(Aggregate):
             items: list["LineItem"] = field(default_factory=list)
 
-        @test_domain.entity(part_of="Order")
-        class LineItem:
+        test_domain.register(Order)
+
+        class LineItem(Entity, part_of="Order"):
             sku: str | None = None
+
+        test_domain.register(LineItem)
 
         first_item = LineItem
         test_domain.init(traverse=False)
 
-        @test_domain.entity(part_of="Order")
-        class LineItem:
+        class LineItem(Entity, part_of="Order"):
             sku: str | None = None
+
+        test_domain.register(LineItem)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -635,36 +638,41 @@ class TestReplacementAfterInit:
         }
 
     def test_a_class_registered_again_is_no_longer_replaced(self, test_domain):
-        @test_domain.entity(part_of="Order")
-        class LineItem:
+        class LineItem(Entity, part_of="Order"):
             sku: str | None = None
+
+        test_domain.register(LineItem)
 
         first_item = LineItem
 
-        @test_domain.aggregate
-        class Order:
+        class Order(Aggregate):
             items: list[first_item] = field(default_factory=list)
 
-        @test_domain.entity(part_of=Order)
-        class LineItem:
+        test_domain.register(Order)
+
+        class LineItem(Entity, part_of=Order):
             sku: str | None = None
 
-        test_domain.register(first_item, part_of="Order")
+        test_domain.register(LineItem)
+
+        test_domain.register(first_item)
 
         test_domain.init(traverse=False)
 
         assert test_domain.registry.entities[fqn(LineItem)].cls is first_item
 
     def test_a_replaced_aggregate_with_fact_events_passes_init(self, test_domain):
-        @test_domain.aggregate(fact_events=True)
-        class Order:
+        class Order(Aggregate, fact_events=True):
             name: str | None = None
+
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
 
-        @test_domain.aggregate(fact_events=True)
-        class Order:  # noqa: F811
+        class Order(Aggregate, fact_events=True):
             name: str | None = None
+
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
 

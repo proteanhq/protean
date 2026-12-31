@@ -15,12 +15,12 @@ from pathlib import Path
 import pytest
 from mypy import api as mypy_api
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.value_object import BaseValueObject
+from protean.core.aggregate import Aggregate
+from protean.core.entity import Entity
+from protean.core.process_manager import ProcessManager
+from protean.core.projection import Projection
+from protean.core.query import Query
+from protean.core.value_object import ValueObject
 from protean.fields import HasMany, HasOne, Reference, auto, field, timestamp
 from protean.fields.spec import _ARGUMENT_KEYS, ErrorMessages, FieldSpec
 from protean.utils.eventing import BaseMessageType
@@ -163,7 +163,7 @@ class TestRequiredKeywordsAcrossInheritance:
         ]
 
     def test_diamond_matches_the_running_program(self) -> None:
-        class Root(BaseValueObject):
+        class Root(ValueObject):
             name: str
 
         class Same(Root):
@@ -210,46 +210,36 @@ class TestKeywordsTheTwoMypyRunsTreatDifferently:
             'Unexpected keyword argument "id" for "Order"  [call-arg]'
         ]
 
-    def test_plugin_keeps_decorated_and_old_form_keywords_optional(self) -> None:
+    def test_plugin_keeps_factory_field_keywords_optional(self) -> None:
         path = _EXT_DIR / "fixtures" / "class_form_optional_keywords.py"
         assert _call_errors(path, _PLUGIN) == [
-            'Missing named argument "size" for "Sized"  [call-arg]',
             'Missing named argument "size" for "OldForm"  [call-arg]',
-        ]
-
-    @pytest.mark.parametrize("config", [_PLUGIN, _NO_PLUGIN])
-    def test_decorated_subclass_of_a_base_requires_a_field_with_no_default(
-        self, config: str
-    ) -> None:
-        path = _EXT_DIR / "fixtures" / "class_form_decorated_subclass.py"
-        assert _call_errors(path, config) == [
-            'Missing named argument "city" for "Address"  [call-arg]'
         ]
 
 
 class TestDataclassTransform:
     def test_metaclass_lists_field_as_the_specifier(self) -> None:
-        transform = type(BaseValueObject).__dataclass_transform__
+        transform = type(ValueObject).__dataclass_transform__
         assert transform["field_specifiers"] == (field,)
         assert transform["kw_only_default"] is True
 
     @pytest.mark.parametrize(
         "base",
         [
-            BaseAggregate,
-            BaseEntity,
+            Aggregate,
+            Entity,
             BaseMessageType,
-            BaseProcessManager,
-            BaseProjection,
-            BaseQuery,
+            ProcessManager,
+            Projection,
+            Query,
         ],
     )
     def test_every_base_shares_the_metaclass(self, base: type) -> None:
         # The metaclass of entities is a subclass, and it inherits the transform.
-        assert isinstance(base, type(BaseValueObject))
+        assert isinstance(base, type(ValueObject))
 
     def test_entity_lists_its_associations_too(self) -> None:
-        transform = BaseEntity.__dict__["__dataclass_transform__"]
+        transform = Entity.__dict__["__dataclass_transform__"]
         assert transform["kw_only_default"] is True
         specifiers = transform["field_specifiers"]
         assert {field, FieldSpec, HasMany, HasOne, Reference} <= set(specifiers)

@@ -126,22 +126,21 @@ def add_slot(module, owner, annotation, call, place, value, mode):
         values["check"] = field_validator("x", mode=mode)(classmethod(check))
 
     add_class(module, "Window", ValueObject, {"label": ("str", "a")})
+    keywords = {"part_of": "Root"} if base in (Entity, Event, Command) else {}
     held = add_class(
-        module, "Slot", base, {"x": (annotation, *own), **embeds}, **values
+        module, "Slot", base, {"x": (annotation, *own), **embeds}, keywords, **values
     )
     if place == "subclass body":
-        add_class(module, "Slot", held, x=value)
+        add_class(module, "Slot", held, None, keywords, x=value)
     elif place == "mixin":
         mixin = add_class(module, "Mixin", object, x=value)
-        add_class(module, "Slot", (mixin, held))
+        add_class(module, "Slot", (mixin, held), None, keywords)
 
 
 def register(domain, module, base):
     if base in (Entity, Event, Command):
         domain.register(module.Root)
-        domain.register(module.Slot, part_of=module.Root)
-    else:
-        domain.register(module.Slot)
+    domain.register(module.Slot)
 
 
 def raised(owner, annotation, late, call, place, value, mode=None):

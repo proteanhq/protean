@@ -13,11 +13,11 @@ from protean.server.subscription.profiles import SubscriptionConfig, Subscriptio
 from protean.server.subscription.stream_subscription import StreamSubscription
 
 if TYPE_CHECKING:
-    from protean.core.command import BaseCommand
-    from protean.core.command_handler import BaseCommandHandler
-    from protean.core.event import BaseEvent
-    from protean.core.event_handler import BaseEventHandler
-    from protean.core.process_manager import BaseProcessManager
+    from protean.core.command import Command
+    from protean.core.command_handler import CommandHandler
+    from protean.core.event import Event
+    from protean.core.event_handler import EventHandler
+    from protean.core.process_manager import ProcessManager
     from protean.domain import Domain
     from protean.server import Engine
     from protean.utils.container import Options
@@ -42,12 +42,10 @@ class CommandDispatcherProtocol(Protocol):
     meta_: "Options"
 
     def resolve_handler(
-        self, message: "Message | BaseCommand | BaseEvent"
-    ) -> "type[BaseCommandHandler] | None": ...
+        self, message: "Message | Command | Event"
+    ) -> "type[CommandHandler] | None": ...
 
-    def _handle(
-        self, message: "Message | BaseCommand | BaseEvent"
-    ) -> object | None: ...
+    def _handle(self, message: "Message | Command | Event") -> object | None: ...
 
     def handle_error(self, exc: Exception, message: "Message") -> None: ...
 
@@ -167,7 +165,7 @@ class SubscriptionFactory:
         # ``from_config`` declares the narrower handler-class type. At run time it also
         # accepts the engine's ``CommandDispatcher`` instance. It reads only
         # ``__name__``, ``__module__``, ``__qualname__`` and the routing methods.
-        handler_arg = cast("type[BaseEventHandler | BaseCommandHandler]", handler)
+        handler_arg = cast("type[EventHandler | CommandHandler]", handler)
 
         if config.subscription_type == SubscriptionType.STREAM:
             if self._is_partitioned_category(stream_category):
@@ -213,7 +211,7 @@ class SubscriptionFactory:
         return broker_supports_partitioning(domain)
 
     def create_partitioned_pm_subscription(
-        self, pm_cls: "type[BaseProcessManager]"
+        self, pm_cls: "type[ProcessManager]"
     ) -> "BaseSubscription":
         """Build one partitioned subscription that spans a process manager's categories.
 
@@ -225,7 +223,7 @@ class SubscriptionFactory:
         categories = list(pm_cls.meta_.stream_categories)
         primary = categories[0]
         config = self._config_resolver.resolve(pm_cls, stream_category=primary)
-        handler_arg = cast("type[BaseEventHandler | BaseCommandHandler]", pm_cls)
+        handler_arg = cast("type[EventHandler | CommandHandler]", pm_cls)
         return PartitionedStreamSubscription.from_partitioned_config(
             engine=self._engine,
             stream_category=primary,

@@ -649,13 +649,12 @@ class TestWhenATypedColumnForALinkIsChecked:
 
 
 @pytest.mark.sqlite
-@pytest.mark.parametrize("parent_by_name", [False, True], ids=["class", "string"])
 class TestALinkToAParentWithAnotherIdentifier:
     """The parent's identifier is ``sku``, and the link of its child is ``product_id``."""
 
     @staticmethod
-    def _create(domain, parent_by_name, **declared):
-        class Part(Entity, **({"part_of": "Product"} if parent_by_name else {})):
+    def _create(domain, **declared):
+        class Part(Entity, part_of="Product"):
             name: str
 
         class Product(Aggregate):
@@ -671,10 +670,7 @@ class TestALinkToAParentWithAnotherIdentifier:
             schema_name="linked_parts",
         )
         domain.register(Product)
-        if parent_by_name:
-            domain.register(Part)
-        else:
-            domain.register(Part, part_of=Product)
+        domain.register(Part)
         domain.register(PartModel)
         inspector = _create_tables(domain, Product, Part)
         return Product, Part, _columns(inspector, "linked_parts")
@@ -685,18 +681,16 @@ class TestALinkToAParentWithAnotherIdentifier:
         repo.add(product_cls(sku="A1", parts=[part_cls(name="bolt")]))
         return repo.get("A1")
 
-    def test_a_renamed_link_is_saved_and_loaded(self, test_domain, parent_by_name):
-        Product, Part, columns = self._create(
-            test_domain, parent_by_name, product_id=sa.Column("ref")
-        )
+    def test_a_renamed_link_is_saved_and_loaded(self, test_domain):
+        Product, Part, columns = self._create(test_domain, product_id=sa.Column("ref"))
 
         assert set(columns) == {"id", "name", "ref"}
         loaded = self._save_and_load(test_domain, Product, Part)
         assert [(p.name, p.product_id) for p in loaded.parts] == [("bolt", "A1")]
 
-    def test_a_typed_link_column_is_the_only_link(self, test_domain, parent_by_name):
+    def test_a_typed_link_column_is_the_only_link(self, test_domain):
         Product, Part, columns = self._create(
-            test_domain, parent_by_name, product_id=sa.Column(sa.String(40))
+            test_domain, product_id=sa.Column(sa.String(40))
         )
 
         assert set(columns) == {"id", "name", "product_id"}

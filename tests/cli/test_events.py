@@ -1104,7 +1104,7 @@ class TestEventsAgainstARealStore:
         assert f"Found {expected} event(s) for correlation ID" in output
 
 
-class Invoice(Aggregate):
+class Invoice(Aggregate, fact_events=True):
     number: Identifier(identifier=True)
 
 
@@ -1126,7 +1126,7 @@ class InvoiceCommandHandler(CommandHandler, part_of=Invoice):
 
 @pytest.mark.eventstore
 def test_the_trace_tree_shows_a_fact_event_beside_the_domain_event(test_domain):
-    test_domain.register(Invoice, fact_events=True)
+    test_domain.register(Invoice)
     for element in (InvoiceIssued, IssueInvoice, InvoiceCommandHandler):
         test_domain.register(element)
     test_domain.init(traverse=False)

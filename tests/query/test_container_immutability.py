@@ -38,7 +38,7 @@ class FindPeople(Query, part_of=PersonView):
 def register_elements(test_domain):
     test_domain.register(PersonView)
     test_domain.register(Person)
-    test_domain.register(FindPeople, part_of=PersonView)
+    test_domain.register(FindPeople)
     test_domain.init(traverse=False)
 
 

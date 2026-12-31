@@ -3,7 +3,7 @@
 # annotations of its own, ``cls.__annotations__`` then returns the parent's dict
 # through the MRO. Field resolution has to read only the class's own annotations.
 # Otherwise Protean writes a nested value object declared in assignment style into
-# ``BaseValueObject``, and every later value object inherits the field.
+# ``ValueObject``, and every later value object inherits the field.
 
 import inspect
 from collections.abc import Iterator

@@ -15,14 +15,12 @@ definitions. A common case is ``try: class X(CImpl)`` with ``except ImportError:
 class X(PyImpl)``. Neither branch is the correct answer there, and the index takes
 the first because it is stable.
 
-``derive_element_class`` rebuilds an element that does not subclass its base with
-``type(name, (base,), dict)``, and the rebuild resets ``__qualname__`` to the bare
-class name. A registered element written inside a function or another class then
-has a module-level qualname, and a module-level class of the same name would
-match it. Element lookup therefore matches a bare qualname against every class in
+An element that code builds with ``type(name, bases, dict)`` has the bare class
+name as its ``__qualname__``. A module-level class of the same name would match
+it. Element lookup therefore matches a bare qualname against every class in
 the module whose last name segment equals it. More than one class can match. The
 lookup then picks one by the ``co_qualname`` of the element's own functions,
-which the rebuild keeps. When that does not single out one class, for example for
+which ``type()`` keeps. When that does not single out one class, for example for
 an element with no methods of its own, the lookup returns ``None``. A dotted
 qualname is matched in full, ``<locals>`` segments included.
 
@@ -223,8 +221,8 @@ class ElementIndex:
     def element_class_entry(self, cls: type) -> ClassEntry | None:
         """Return the indexed class for a Python class object, or ``None``.
 
-        The lookup uses ``(__module__, __qualname__)``. For a rebuilt element's
-        flattened qualname, it uses the fallback the module docstring describes.
+        The lookup uses ``(__module__, __qualname__)``. For a bare qualname, it
+        uses the fallback the module docstring describes.
         It returns ``None`` when:
 
         - the class's module has no source (built-in, created at run time, not
@@ -242,7 +240,7 @@ class ElementIndex:
 
         index = self._module_index(module)
         if "." in qualname:
-            # A dotted qualname was not flattened by a rebuild, so it matches
+            # A dotted qualname is the full path in the source, so it matches
             # exactly or not at all.
             return index.get(qualname)
 
@@ -362,10 +360,8 @@ class ElementIndex:
 def _registered_element_types(domain: Domain) -> dict[type, str]:
     """Map each registered element class to its element type.
 
-    The key is the class object. Registration returns the class it registered, so
-    identity holds even where Protean rebuilds an element with ``type()``. The
-    rebuild changes the ``(module, qualname)`` pair, so the pair cannot serve as
-    the key.
+    The key is the class object, because two classes can share a
+    ``(module, qualname)`` pair.
     """
     types: dict[type, str] = {}
     for element_type, records in domain._domain_registry._elements.items():
@@ -384,8 +380,8 @@ def _written_qualname(cls: type) -> str | None:
     """Return the qualname ``cls`` was written under, read from its own functions.
 
     ``co_qualname`` is the path the compiler recorded for a function, with the
-    enclosing classes and ``<locals>`` segments. It survives the ``type()`` rebuild
-    that flattens the class's own ``__qualname__``. Only a function whose parent
+    enclosing classes and ``<locals>`` segments. ``type()`` keeps it and
+    sets only a bare ``__qualname__`` on the class. Only a function whose parent
     segment is the class's name counts. A function the framework attached to the
     class then cannot change the answer. Returns ``None`` unless the counted
     functions name exactly one parent.

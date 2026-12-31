@@ -14,7 +14,7 @@ from protean.exceptions import (
 from protean.utils import DomainObjects
 
 if TYPE_CHECKING:
-    from protean.core.aggregate import BaseAggregate
+    from protean.core.aggregate import Aggregate
     from protean.domain import Domain
 
 app = typer.Typer(no_args_is_help=True)
@@ -63,13 +63,13 @@ def create(
 
 def _resolve_aggregate(
     domain: "Domain", aggregate_name: str
-) -> "type[BaseAggregate] | None":
+) -> "type[Aggregate] | None":
     """Find an aggregate class by name, or print an error and return None."""
     for record in domain.registry._elements[DomainObjects.AGGREGATE.value].values():
         if record.cls.__name__ == aggregate_name:
             # The registry stores element classes as ``Any``, and the snapshot
             # APIs expect an aggregate class.
-            return cast("type[BaseAggregate]", record.cls)
+            return cast("type[Aggregate]", record.cls)
 
     print(f"Error: Aggregate '{aggregate_name}' not found in domain.")
     return None

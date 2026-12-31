@@ -20,11 +20,11 @@ class Geo(ValueObject):
     lat: float
 
 
-class Part(Entity):
+class Part(Entity, part_of="Slot"):
     label: str = "part"
 
 
-class Tab(Entity):
+class Tab(Entity, part_of="Slot"):
     """Holds the name of the link to an owner called ``Slot``."""
 
     slot_id: str

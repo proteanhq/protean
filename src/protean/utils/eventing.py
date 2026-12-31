@@ -20,7 +20,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 
-from protean.core.value_object import BaseValueObject, ReadOnlyFields
+from protean.core.value_object import ReadOnlyFields, ValueObject
 from protean.exceptions import (
     ConfigurationError,
     DeserializationError,
@@ -65,8 +65,8 @@ from protean.utils.reflection import (
 )
 
 if TYPE_CHECKING:
-    from protean.core.command import BaseCommand
-    from protean.core.event import BaseEvent
+    from protean.core.command import Command
+    from protean.core.event import Event
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +90,7 @@ class MessageType(Enum):
     READ_POSITION = "READ_POSITION"
 
 
-class MessageEnvelope(BaseValueObject):
+class MessageEnvelope(ValueObject):
     """The integrity checksum and format version of a message."""
 
     specversion: str = "1.0"
@@ -108,7 +108,7 @@ class MessageEnvelope(BaseValueObject):
         return hashlib.sha256(json_data.encode("utf-8")).hexdigest()
 
 
-class TraceParent(BaseValueObject):
+class TraceParent(ValueObject):
     """The W3C trace context of a message, compatible with OpenTelemetry.
 
     The ``traceparent`` header format is ``00-<trace_id>-<parent_id>-<trace_flags>``.
@@ -161,7 +161,7 @@ class TraceParent(BaseValueObject):
         return self.parent_id
 
 
-class MessageHeaders(BaseValueObject):
+class MessageHeaders(ValueObject):
     """The transport headers of a message.
 
     A process manager stores its state in transition events. Some attributes
@@ -235,7 +235,7 @@ def new_correlation_id() -> str:
     return uuid4().hex
 
 
-class DomainMeta(BaseValueObject):
+class DomainMeta(ValueObject):
     """The domain context of a message: its class, stream and causal chain.
 
     A process manager stores its state in transition events. Some attributes
@@ -298,7 +298,7 @@ class DomainMeta(BaseValueObject):
     causation_id: str | None = None
 
 
-class EventStoreMeta(BaseValueObject):
+class EventStoreMeta(ValueObject):
     """The positions of a stored message in the event store."""
 
     # The position in the whole store, which may have gaps.
@@ -309,7 +309,7 @@ class EventStoreMeta(BaseValueObject):
     position: int | None = None
 
 
-class Metadata(BaseValueObject):
+class Metadata(ValueObject):
     """All the metadata of a command or event.
 
     ``event_store`` is set after persistence. Message enrichers fill ``extensions``.
@@ -544,8 +544,7 @@ class BaseMessageType(
         """Apply the ``version=`` option to ``__version__``.
 
         ``__init_subclass__`` calls this method for a class statement that is not
-        abstract. Registration calls it again, after the decorator or ``register``
-        options fill ``meta_``.
+        abstract. Registration calls it again, after its options fill ``meta_``.
 
         Raises:
             IncorrectUsageError: When the class declares its version both ways, or
@@ -1039,7 +1038,7 @@ class Message(Element, BaseModel, OptionsMixin):
                 {"kind": ["Message type is not supported for deserialization"]}
             )
 
-    def _get_element_class(self) -> "type[BaseCommand | BaseEvent]":
+    def _get_element_class(self) -> "type[Command | Event]":
         assert self.metadata is not None
         message_type = self.metadata.headers.type
         element_cls = (
@@ -1180,7 +1179,7 @@ class Message(Element, BaseModel, OptionsMixin):
         kept = {key: value for key, value in data.items() if key in known}
         return kept, dropped
 
-    def to_domain_object(self) -> Union["BaseEvent", "BaseCommand"]:
+    def to_domain_object(self) -> Union["Event", "Command"]:
         """Convert the message back to its event or command.
 
         When the stored type matches no registered event or command, such as an
@@ -1203,7 +1202,7 @@ class Message(Element, BaseModel, OptionsMixin):
             data, metadata = self._drop_fields_when_lenient(element_cls, data)
 
             return cast(
-                "BaseEvent | BaseCommand",
+                "Event | Command",
                 build_from_dict(
                     element_cls,
                     self._stored_values(element_cls, data, metadata),
@@ -1318,7 +1317,7 @@ class Message(Element, BaseModel, OptionsMixin):
 
     @classmethod
     def _validate_aggregate_association(
-        cls, message_object: Union["BaseEvent", "BaseCommand"]
+        cls, message_object: Union["Event", "Command"]
     ) -> None:
         if not message_object.meta_.part_of:
             raise ConfigurationError(
@@ -1327,7 +1326,7 @@ class Message(Element, BaseModel, OptionsMixin):
 
     @classmethod
     def _determine_expected_version(
-        cls, message_object: Union["BaseEvent", "BaseCommand"]
+        cls, message_object: Union["Event", "Command"]
     ) -> int | None:
         if (
             message_object._metadata.domain
@@ -1338,9 +1337,7 @@ class Message(Element, BaseModel, OptionsMixin):
         return None
 
     @classmethod
-    def _ensure_headers(
-        cls, message_object: Union["BaseEvent", "BaseCommand"]
-    ) -> Metadata:
+    def _ensure_headers(cls, message_object: Union["Event", "Command"]) -> Metadata:
         if not message_object._metadata.headers:
             headers = MessageHeaders(
                 type=message_object.__class__.__type__,
@@ -1365,9 +1362,7 @@ class Message(Element, BaseModel, OptionsMixin):
         return metadata.replace(envelope=envelope, event_store=None, domain=domain_meta)
 
     @classmethod
-    def from_domain_object(
-        cls, message_object: Union["BaseEvent", "BaseCommand"]
-    ) -> "Message":
+    def from_domain_object(cls, message_object: Union["Event", "Command"]) -> "Message":
         """Build a message from an event or a command.
 
         Raises:
@@ -1678,8 +1673,7 @@ class Message(Element, BaseModel, OptionsMixin):
 
         Example, consuming an external CloudEvent in a subscriber::
 
-            @domain.subscriber(stream="orders")
-            class OrderEventsSubscriber:
+            class OrderEventsSubscriber(Subscriber, stream="orders"):
                 def __call__(self, payload: dict) -> None:
                     message = Message.from_cloudevent(payload)
                     # Access data

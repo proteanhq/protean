@@ -3789,10 +3789,10 @@ class TestEventFieldChecks:
         """Protean generates the class at version 1, so no upcaster can cover it."""
 
         def build(min_length: int) -> dict:
-            class Order(Aggregate):
+            class Order(Aggregate, fact_events=True):
                 note: str = field(min_length=min_length)
 
-            return shared.build_ir((Order, {"fact_events": True}))
+            return shared.build_ir(Order)
 
         (change,) = [
             c

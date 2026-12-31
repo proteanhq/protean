@@ -166,7 +166,7 @@ def _schema_hashes_by_value(
         )
     if kind == "model":
         # A nested value object's hash agrees with its own ``==``.
-        return issubclass(schema["cls"], BaseValueObject)
+        return issubclass(schema["cls"], ValueObject)
     if kind == "definition-ref":
         ref = schema["schema_ref"]
         if ref in resolving or ref not in definitions:
@@ -351,7 +351,7 @@ _VALUE_OBJECT_IMMUTABLE = (
 )
 
 
-class BaseValueObject(
+class ValueObject(
     Element, ReadOnlyFields, OptionsMixin, metaclass=ElementModelMetaclass
 ):
     """Base class for value objects, immutable domain elements without identity.
@@ -453,8 +453,8 @@ class BaseValueObject(
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseValueObject:
-            raise NotSupportedError("BaseValueObject cannot be instantiated")
+        if cls is ValueObject:
+            raise NotSupportedError("ValueObject cannot be instantiated")
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
@@ -736,17 +736,17 @@ class BaseValueObject(
 
 
 def value_object_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build a value object class from ``element_cls`` and the decorator options.
+    """Build a value object class from ``element_cls`` and its options.
 
     The returned class records its ``@invariant`` methods.
     """
-    base_cls = BaseValueObject
+    base_cls = ValueObject
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
 
-    # ``_derive_element_class`` returns a ``BaseValueObject`` subclass. The cast
+    # ``_derive_element_class`` returns a ``ValueObject`` subclass. The cast
     # makes the ``_invariants`` registry visible to static checkers.
-    vo_cls = cast(type[BaseValueObject], element_cls)
+    vo_cls = cast(type[ValueObject], element_cls)
 
     _check_part_of_kind(vo_cls)
 
@@ -807,7 +807,7 @@ class _Projection:
     """
 
     def __init__(self) -> None:
-        self._classes: dict[type, type[BaseValueObject]] = {}
+        self._classes: dict[type, type[ValueObject]] = {}
         self._building: dict[type, str] = {}
         self._names_itself = False
 
@@ -815,7 +815,7 @@ class _Projection:
         """Return ``annotation`` with the projected class in place of each such value object."""
         if find_computed_value_object(annotation) is None:
             return annotation
-        if isinstance(annotation, type) and issubclass(annotation, BaseValueObject):
+        if isinstance(annotation, type) and issubclass(annotation, ValueObject):
             return self._class_for(annotation)
         origin = get_origin(annotation)
         args = tuple(self.annotation(arg) for arg in get_args(annotation))
@@ -823,7 +823,7 @@ class _Projection:
             return reduce(or_, args)
         return origin[args]
 
-    def _class_for(self, vo_cls: type[BaseValueObject]) -> Any:
+    def _class_for(self, vo_cls: type[ValueObject]) -> Any:
         if vo_cls in self._classes:
             return self._classes[vo_cls]
         if vo_cls in self._building:
@@ -1021,7 +1021,7 @@ def _make_identity_fields_optional(
             )
 
 
-def project_resolved_names(cls: type[BaseValueObject]) -> bool:
+def project_resolved_names(cls: type[ValueObject]) -> bool:
     """Project the fields of ``cls`` whose value object was still a name when Protean made ``cls`` from an entity.
 
     Returns whether a field changed. The caller then rebuilds ``cls``.
@@ -1042,7 +1042,7 @@ def _value_object_from_entity(
     entity_cls: type[Any],
     name: str | None = None,
     exclude: set[str] | None = None,
-) -> type[BaseValueObject]:
+) -> type[ValueObject]:
     """Create a value object class whose fields mirror ``entity_cls``.
 
     A fact event class holds each child entity as an object of such a class.
@@ -1067,7 +1067,7 @@ def _value_object_from_entity(
 
 def _project(
     entity_cls: type[Any], vo_name: str, exclude: set[str], projection: _Projection
-) -> type[BaseValueObject]:
+) -> type[ValueObject]:
     """Build the value object class ``vo_name`` from the fields of ``entity_cls``."""
     annotations: dict[str, Any] = {}
     namespace: dict[str, Any] = {}
@@ -1097,7 +1097,7 @@ def _project(
     _make_identity_fields_optional(entity_cls, annotations, namespace)
 
     ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}
-    value_object_cls = type(vo_name, (BaseValueObject,), ns)
+    value_object_cls = type(vo_name, (ValueObject,), ns)
     setattr(value_object_cls, COPIED_FROM, entity_cls)
 
     return value_object_cls

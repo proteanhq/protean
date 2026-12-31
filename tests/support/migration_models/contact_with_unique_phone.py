@@ -1,15 +1,13 @@
-from protean import Domain
+from protean import Aggregate, Domain, ValueObject
 from protean.fields import field
 
 domain = Domain(name="Contacts")
 
 
-@domain.value_object
-class Phone:
+class Phone(ValueObject):
     country_code: str = field(max_length=4)
     number: str = field(max_length=15)
 
 
-@domain.aggregate
-class Contact:
+class Contact(Aggregate):
     phone: Phone | None = field(unique=True, default=None)

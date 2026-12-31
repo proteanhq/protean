@@ -26,7 +26,7 @@ from protean.core._replay import (
     starting_values,
 )
 from protean.core.entity import (
-    BaseEntity,
+    Entity,
     _add_to_open_writes,
     _ApplyRun,
     _bind_reference_shadows,
@@ -41,7 +41,7 @@ from protean.core.entity import (
     _stamp_mark,
     applying,
 )
-from protean.core.event import BaseEvent
+from protean.core.event import Event
 from protean.core.index import refuse_unbounded_key_strings, reject_raw_indexes
 from protean.core.value_object import (
     _project_resolved_field,
@@ -107,7 +107,7 @@ _IDENTITY_VALIDATORS: weakref.WeakKeyDictionary[type, type[PydanticBaseModel]] =
 
 
 def _identity_validator(
-    cls: type["BaseAggregate"], id_field_name: str
+    cls: type["Aggregate"], id_field_name: str
 ) -> type[PydanticBaseModel]:
     """Return a model that validates *cls*'s identifier field alone, built once per class."""
     model = _IDENTITY_VALIDATORS.get(cls)
@@ -125,21 +125,21 @@ def _identity_validator(
 
 
 def _refuse_pydantic_hooks_on_identity(
-    cls: type["BaseAggregate"], id_field_name: str
+    cls: type["Aggregate"], id_field_name: str
 ) -> None:
     """Raise when *cls* has a Pydantic validator on its identifier, or a ``model_config`` that differs from Protean's.
 
     Raises:
         IncorrectUsageError: A ``@field_validator`` or ``@validator`` of *cls*
             names the identifier or ``"*"``, or the ``model_config`` of *cls*
-            differs from the one ``BaseAggregate`` sets.
+            differs from the one ``Aggregate`` sets.
     """
     causes = [
         f"its Pydantic validator `{name}` applies to `{id_field_name}`"
         for name, names in fields_by_validator(cls).items()
         if id_field_name in names or "*" in names
     ]
-    if cls.model_config != BaseAggregate.model_config:
+    if cls.model_config != Aggregate.model_config:
         causes.append("its `model_config` differs from the one Protean sets")
     if not causes:
         return
@@ -157,7 +157,7 @@ def _refuse_pydantic_hooks_on_identity(
     )
 
 
-def _takes_identity_from_caller(cls: type["BaseAggregate"], id_field_name: str) -> bool:
+def _takes_identity_from_caller(cls: type["Aggregate"], id_field_name: str) -> bool:
     """Return whether *cls* declares its identifier with ``field(identifier=True)``.
 
     Only a spec that ``field()`` builds from an annotation records whether the
@@ -225,7 +225,7 @@ class _DroppedChildList:
 
 
 def _next_event_identity(
-    aggregate: "BaseAggregate", event: Any, stream: str
+    aggregate: "Aggregate", event: Any, stream: str
 ) -> tuple[str, str]:
     """Return the ``(message id, sequence id)`` pair for an event the aggregate raises.
 
@@ -247,7 +247,7 @@ def _next_event_identity(
     )
 
 
-def _next_event_number(aggregate: "BaseAggregate", aggregate_version: int) -> int:
+def _next_event_number(aggregate: "Aggregate", aggregate_version: int) -> int:
     """Return the number after every number ``_events`` holds for ``aggregate_version``."""
     # A rollback removes a fact event from ``_events``, so the count alone
     # could give a later event the number of an event raised after the fact
@@ -290,7 +290,7 @@ def _recorded_event_headers(
 
 
 def _run_event_enrichers(
-    event: Any, aggregate: "BaseAggregate", metadata: Metadata
+    event: Any, aggregate: "Aggregate", metadata: Metadata
 ) -> Metadata:
     """Return ``metadata`` with the domain's event enrichers' extensions added.
 
@@ -317,14 +317,14 @@ def _run_event_enrichers(
     )
 
 
-def _identity_of(aggregate: "BaseAggregate") -> Any:
+def _identity_of(aggregate: "Aggregate") -> Any:
     """Return the identity of ``aggregate``, or ``None`` when its class declares no identifier."""
     name = getattr(type(aggregate), _ID_FIELD_NAME, None)
     return aggregate.__dict__.get(name) if name else None
 
 
 @contextmanager
-def _held_identity_shown(aggregate: "BaseAggregate") -> Iterator[None]:
+def _held_identity_shown(aggregate: "Aggregate") -> Iterator[None]:
     """Show the held identity while the first event's handler has not assigned the identifier."""
     name = getattr(type(aggregate), _ID_FIELD_NAME, None)
     if (
@@ -341,7 +341,7 @@ def _held_identity_shown(aggregate: "BaseAggregate") -> Iterator[None]:
         aggregate.__dict__[name] = None
 
 
-class BaseAggregate(BaseEntity):
+class Aggregate(Entity):
     """Base class for aggregate roots, which own a cluster of domain objects.
 
     An aggregate enforces the consistency rules of its cluster and marks a
@@ -432,12 +432,12 @@ class BaseAggregate(BaseEntity):
     if TYPE_CHECKING:
         # Declared for static checkers only. The fact event factory sets it on
         # each aggregate that opts into fact events.
-        _fact_event_cls: ClassVar[type[BaseEvent]]
+        _fact_event_cls: ClassVar[type[Event]]
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> typing.Self:
-        if cls is BaseAggregate:
-            raise NotSupportedError("BaseAggregate cannot be instantiated")
+        if cls is Aggregate:
+            raise NotSupportedError("Aggregate cannot be instantiated")
         return super().__new__(cls, *args, **kwargs)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
@@ -689,7 +689,7 @@ class BaseAggregate(BaseEntity):
                 self._apply_handler(event_with_metadata)
 
     @staticmethod
-    def _warn_if_deprecated(event_cls: type[BaseEvent]) -> None:
+    def _warn_if_deprecated(event_cls: type[Event]) -> None:
         """Warn once per event type per domain when a deprecated event is raised.
 
         The domain records the warned types. Each run builds a new domain.
@@ -834,7 +834,7 @@ class BaseAggregate(BaseEntity):
         default it uses to its field's type, and a default that fails its field's checks
         stays unconverted. The method sets up the internal state that lets
         ``@apply`` handlers change fields through ``__setattr__``. The Pydantic
-        internals are set up the same way as in ``BaseEntity.__deepcopy__``, so
+        internals are set up the same way as in ``Entity.__deepcopy__``, so
         a change to one needs the same change in the other.
         """
         check_held(cls)
@@ -1032,7 +1032,7 @@ _UNSET_BY_FIRST_EVENT = (
 
 
 def _refuse_unset_fields(
-    aggregate: BaseAggregate, message: str, also_unset: str | None = None
+    aggregate: Aggregate, message: str, also_unset: str | None = None
 ) -> None:
     """Raise one ``ValidationError`` for all fields that refuse ``None`` and hold ``None``.
 
@@ -1045,7 +1045,7 @@ def _refuse_unset_fields(
         raise ValidationError({name: [message] for name in names})
 
 
-def _run_rebuild_checks(aggregate: BaseAggregate) -> None:
+def _run_rebuild_checks(aggregate: Aggregate) -> None:
     """Build a copy of ``aggregate`` in rebuild mode, which raises when a load of its state would."""
     # A class can define its own ``from_dict(cls, data)``.
     build_from_dict(type(aggregate), checked_values(aggregate), rebuild=True)
@@ -1105,7 +1105,7 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
     ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}
     event_cls = type(
         f"{element_cls.__name__}FactEvent",
-        (BaseEvent,),
+        (Event,),
         ns,
     )
     setattr(event_cls, COPIED_FROM, element_cls)
@@ -1142,7 +1142,7 @@ def _fact_event_association(
 
 
 def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build an aggregate class from ``element_cls`` and the decorator options.
+    """Build an aggregate class from ``element_cls`` and its options.
 
     Domain registration calls it. The returned class records its
     ``@invariant`` and ``@apply`` methods, and its stream category gets the
@@ -1155,16 +1155,16 @@ def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type
     """
     _normalize_aggregate_opts(opts)
 
-    base_cls = BaseAggregate
+    base_cls = Aggregate
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
     reject_raw_indexes(element_cls)
 
-    # The derived class is always a ``BaseAggregate`` subclass at run time.
+    # The derived class is always an ``Aggregate`` subclass at run time.
     # The cast makes the injected class attributes (``_invariants``,
     # ``meta_``, ``_projections``, ``_events_cls_map``) visible to both type
     # checkers.
-    aggregate_cls = cast("type[BaseAggregate]", element_cls)
+    aggregate_cls = cast("type[Aggregate]", element_cls)
 
     _normalize_reserved_names(aggregate_cls)
 
@@ -1233,9 +1233,7 @@ def _normalize_aggregate_opts(opts: dict[str, Any]) -> None:
 
     # The internal storage key is ``is_event_sourced``, so
     # ``_check_element_options`` would accept it as a known option. The check
-    # runs here, before ``event_sourced`` moves into that key. The
-    # ``@domain.aggregate`` decorator and ``domain.register`` both route
-    # through this factory.
+    # runs here, before ``event_sourced`` moves into that key.
     if "is_event_sourced" in opts:
         raise ConfigurationError(
             "Renamed option(s): `is_event_sourced` is now `event_sourced`"
@@ -1247,7 +1245,7 @@ def _normalize_aggregate_opts(opts: dict[str, Any]) -> None:
         opts["is_event_sourced"] = bool(opts.pop("event_sourced"))
 
 
-def _normalize_reserved_names(aggregate_cls: type["BaseAggregate"]) -> None:
+def _normalize_reserved_names(aggregate_cls: type["Aggregate"]) -> None:
     """Store the aggregate's ``reserved`` option as a tuple of field names.
 
     Raises:
@@ -1255,8 +1253,8 @@ def _normalize_reserved_names(aggregate_cls: type["BaseAggregate"]) -> None:
             field name, or is declared as a live field.
     """
     # Replay drops assignments to reserved names and list calls that change them
-    # (see ``_apply``, ``BaseEntity.__setattr__`` and
-    # ``BaseAggregate.__getattr__``).
+    # (see ``_apply``, ``Entity.__setattr__`` and
+    # ``Aggregate.__getattr__``).
     reserved = aggregate_cls.meta_.reserved
     if isinstance(reserved, str):
         reserved = (reserved,)
@@ -1305,7 +1303,7 @@ def _normalize_reserved_names(aggregate_cls: type["BaseAggregate"]) -> None:
         )
 
 
-def _register_apply_handlers(aggregate_cls: type["BaseAggregate"]) -> None:
+def _register_apply_handlers(aggregate_cls: type["Aggregate"]) -> None:
     """Map each event class to the aggregate's ``@apply`` methods for it."""
     for klass in aggregate_cls.__mro__:
         for method_name, method in vars(klass).items():
@@ -1504,7 +1502,7 @@ def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
     A projection, or an entity saved on its own, has no aggregate, so it passes.
     """
     root = getattr(entity_obj, "_root", None) or entity_obj
-    if not isinstance(root, BaseAggregate):
+    if not isinstance(root, Aggregate):
         return
     if root._open_writes:
         raise _SaveInsideAtomicChangeError(
@@ -1549,10 +1547,10 @@ class _pre_persist_change(atomic_change):
 
     def __init__(
         self,
-        aggregate: "BaseAggregate",
+        aggregate: "Aggregate",
         location: str,
         *,
-        writes_only: BaseEntity | None = None,
+        writes_only: Entity | None = None,
     ) -> None:
         super().__init__(aggregate)
         self._location = location
@@ -1669,7 +1667,7 @@ def apply[F: typing.Callable[..., None]](fn: F) -> F:
                 {
                     value
                     for value in typing.get_type_hints(fn).values()
-                    if inspect.isclass(value) and issubclass(value, BaseEvent)
+                    if inspect.isclass(value) and issubclass(value, Event)
                 }
             )
         )

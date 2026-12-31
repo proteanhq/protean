@@ -5,16 +5,13 @@ Protean's ``field()`` is not imported here.
 
 from typing import Any
 
-from protean import Domain
-
-domain = Domain()
+from protean import Aggregate
 
 
 def field(**kwargs: Any) -> Any: ...
 
 
-@domain.aggregate
-class Plain:
+class Plain(Aggregate):
     note: str = field(init=False)
 
 

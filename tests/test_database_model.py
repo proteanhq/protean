@@ -39,7 +39,7 @@ class TestDatabaseModelInitialization:
     def test_base_database_model_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError) as exception:
             DatabaseModel()
-        assert str(exception.value) == "BaseDatabaseModel cannot be instantiated"
+        assert str(exception.value) == "DatabaseModel cannot be instantiated"
 
     def test_database_model_should_be_associated_with_an_aggregate_or_entity(
         self, test_domain

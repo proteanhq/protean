@@ -457,10 +457,10 @@ class TestWholeIr:
         assert resolved["fields"]["ship_to"]["max_length"] == 254
 
     def test_an_index_on_a_shared_type_field_keeps_its_field_names(self):
-        class Order(Aggregate):
+        class Order(Aggregate, indexes=[Index("code")]):
             code: Code = field(unique=True)
 
-        ir = build_ir((Order, {"indexes": [Index("code")]}))
+        ir = build_ir(Order)
         (cluster,) = resolve_shared_types(ir)["clusters"].values()
         assert (
             cluster["aggregate"]["indexes"]
@@ -498,10 +498,10 @@ def _process_manager_ir(annotation) -> dict:
     class Order(Aggregate):
         name: str = field(max_length=5)
 
-    class OrderPlaced(Event):
+    class OrderPlaced(Event, part_of=Order):
         order_id: str
 
-    class Shipping(ProcessManager):
+    class Shipping(ProcessManager, stream_categories=["shop::order"]):
         order_id: str
         ship_to: annotation | None = None
 
@@ -509,12 +509,7 @@ def _process_manager_ir(annotation) -> dict:
         def on_placed(self, event: OrderPlaced) -> None:
             self.order_id = event.order_id
 
-    return build_ir(
-        Address,
-        Order,
-        (OrderPlaced, {"part_of": Order}),
-        (Shipping, {"stream_categories": ["shop::order"]}),
-    )
+    return build_ir(Address, Order, OrderPlaced, Shipping)
 
 
 def _placed_ir(
@@ -527,11 +522,11 @@ def _placed_ir(
         customer_id: id_type = declare_id()
         quantity: quantity_type = declare_quantity()
 
-    class OrderPlaced(Event):
+    class OrderPlaced(Event, part_of=Order, published=True):
         customer_id: id_type = declare_id()
         quantity: quantity_type = declare_quantity()
 
-    return build_ir(Order, (OrderPlaced, {"part_of": Order, "published": True}))
+    return build_ir(Order, OrderPlaced)
 
 
 @pytest.fixture

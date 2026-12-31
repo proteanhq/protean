@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
-from protean.core.aggregate import BaseAggregate, _reject_save_inside_atomic_change
+from protean.core.aggregate import Aggregate, _reject_save_inside_atomic_change
 from protean.core.unit_of_work import UnitOfWork, _reject_add_of
 from protean.exceptions import (
     IncorrectUsageError,
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _raise_fact_event_if_enabled(aggregate: BaseAggregate) -> None:
+def _raise_fact_event_if_enabled(aggregate: Aggregate) -> None:
     if not aggregate.meta_.fact_events:
         return
     payload = aggregate.to_dict()
@@ -32,7 +32,7 @@ def _raise_fact_event_if_enabled(aggregate: BaseAggregate) -> None:
     aggregate.raise_(aggregate._fact_event_cls.from_dict(payload, rebuild=True))
 
 
-class BaseEventSourcedRepository(Element, OptionsMixin):
+class EventSourcedRepository(Element, OptionsMixin):
     """Base class for repositories of event-sourced aggregates.
 
     An event-sourced repository loads an aggregate from its event stream.
@@ -67,14 +67,14 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseEventSourcedRepository:
-            raise NotSupportedError("BaseEventSourcedRepository cannot be instantiated")
+        if cls is EventSourcedRepository:
+            raise NotSupportedError("EventSourcedRepository cannot be instantiated")
         return super().__new__(cls)
 
     def __init__(self, domain: "Domain") -> None:
         self._domain = domain
 
-    def add(self, aggregate: BaseAggregate) -> None:
+    def add(self, aggregate: Aggregate) -> None:
         """Track ``aggregate`` so that the Unit of Work appends its events on commit.
 
         An aggregate without events is left out. Outside a Unit of Work,
@@ -112,7 +112,7 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
                 set_span_error(span, exc)
                 raise
 
-    def _do_add(self, aggregate: BaseAggregate) -> None:
+    def _do_add(self, aggregate: Aggregate) -> None:
         if aggregate is None:
             raise IncorrectUsageError("Aggregate object to persist is invalid")
 
@@ -303,12 +303,12 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
 def event_sourced_repository_factory[T](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build an event-sourced repository class from ``element_cls`` and the decorator options."""
-    element_cls = _derive_element_class(element_cls, BaseEventSourcedRepository, **opts)
+    """Build an event-sourced repository class from ``element_cls`` and its options."""
+    element_cls = _derive_element_class(element_cls, EventSourcedRepository, **opts)
 
     # The element metaclass injects ``meta_``, which the unbound TypeVar does
     # not show. The cast lets mypy and pyright see it.
-    repository_cls = cast("type[BaseEventSourcedRepository]", element_cls)
+    repository_cls = cast("type[EventSourcedRepository]", element_cls)
 
     if not repository_cls.meta_.part_of:
         raise IncorrectUsageError(

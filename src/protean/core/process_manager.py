@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, PrivateAttr, ValidationError
 from pydantic_core import PydanticUndefined, to_jsonable_python
 
 from protean.core.entity import check_status_assignment, refuse_frozen_assignment
-from protean.core.event import BaseEvent
+from protean.core.event import Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
     ConfigurationError,
@@ -83,8 +83,8 @@ from protean.utils.reflection import (
 from protean.utils.reflection import fields as get_fields
 
 if TYPE_CHECKING:
-    from protean.core.command import BaseCommand
-    from protean.core.query import BaseQuery
+    from protean.core.command import Command
+    from protean.core.query import Query
     from protean.domain import Domain
     from protean.server.subscription.profiles import (
         SubscriptionProfile,
@@ -95,7 +95,7 @@ logger = logging.getLogger(__name__)
 
 
 def _resolve_correlation_value(
-    event: Union["BaseCommand", BaseEvent, "BaseQuery[Any]"],
+    event: Union["Command", Event, "Query[Any]"],
     correlate_spec: str | dict[str, str],
 ) -> str:
     """Return the correlation value of ``event`` as a string.
@@ -119,7 +119,7 @@ def transition_event_name(pm_cls: type[Any]) -> str:
     return f"_{pm_cls.__name__}Transition"
 
 
-def _generate_pm_transition_event(pm_cls: type[Any]) -> type[BaseEvent]:
+def _generate_pm_transition_event(pm_cls: type[Any]) -> type[Event]:
     """Create the transition event class of ``pm_cls``.
 
     The event records the full field state of the process manager after each
@@ -136,12 +136,12 @@ def _generate_pm_transition_event(pm_cls: type[Any]) -> type[BaseEvent]:
     }
 
     # ``type(...)`` has the return type ``type``. The cast narrows it to
-    # ``type[BaseEvent]``, which the ``BaseEvent`` base guarantees.
+    # ``type[Event]``, which the ``Event`` base guarantees.
     event_cls = cast(
-        "type[BaseEvent]",
+        "type[Event]",
         type(
             transition_event_name(pm_cls),
-            (BaseEvent,),
+            (Event,),
             ns,
         ),
     )
@@ -149,7 +149,7 @@ def _generate_pm_transition_event(pm_cls: type[Any]) -> type[BaseEvent]:
     return event_cls
 
 
-class BaseProcessManager(
+class ProcessManager(
     Element, BaseModel, HandlerMixin, OptionsMixin, metaclass=ElementModelMetaclass
 ):
     """Base class for process managers, which coordinate a business process across aggregates.
@@ -185,8 +185,10 @@ class BaseProcessManager(
 
     Example::
 
-        @domain.process_manager(stream_categories=["ecommerce::order", "ecommerce::payment"])
-        class OrderFulfillmentPM:
+        class OrderFulfillmentPM(
+            ProcessManager,
+            stream_categories=["ecommerce::order", "ecommerce::payment"],
+        ):
             order_id: OrderId | None = None
             status: str = "new"
 
@@ -276,7 +278,7 @@ class BaseProcessManager(
     _initialized: bool = PrivateAttr(default=False)
 
     # ``_setup_process_managers`` sets this to the generated transition event class.
-    _transition_event_cls: ClassVar[type[BaseEvent] | None] = None
+    _transition_event_cls: ClassVar[type[Event] | None] = None
 
     # The factory sets this when ``stream_categories`` comes from
     # ``aggregates``, and ``Domain.init()`` then reads the categories again from
@@ -285,8 +287,8 @@ class BaseProcessManager(
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseProcessManager:
-            raise NotSupportedError("BaseProcessManager cannot be instantiated")
+        if cls is ProcessManager:
+            raise NotSupportedError("ProcessManager cannot be instantiated")
         # Here and not in ``__init__``, so ``model_construct`` checks too.
         if not cls.meta_.abstract:
             check_held(cls)
@@ -476,9 +478,7 @@ class BaseProcessManager(
 
     @classmethod
     @override
-    def _handle(
-        cls, item: Union[Message, "BaseCommand", BaseEvent, "BaseQuery[Any]"]
-    ) -> Any:
+    def _handle(cls, item: Union[Message, "Command", Event, "Query[Any]"]) -> Any:
         """Run each matching handler on the instance that the message correlates to.
 
         For each handler, the process manager loads the instance from its event
@@ -488,7 +488,7 @@ class BaseProcessManager(
         stream.
         """
         check_not_pending(cls)
-        domain_object: BaseCommand | BaseEvent | BaseQuery[Any] = (
+        domain_object: Command | Event | Query[Any] = (
             item.to_domain_object() if isinstance(item, Message) else item
         )
 
@@ -552,7 +552,7 @@ class BaseProcessManager(
     @classmethod
     def _load_or_create(
         cls, correlation_value: str, is_start: bool
-    ) -> Optional["BaseProcessManager"]:
+    ) -> Optional["ProcessManager"]:
         """Load the instance from its event store stream, or create it when ``is_start`` is true.
 
         Returns:
@@ -618,7 +618,7 @@ class BaseProcessManager(
             return None
 
     @staticmethod
-    def _apply_defaults(pm: "BaseProcessManager", defaults: dict[str, Any]) -> None:
+    def _apply_defaults(pm: "ProcessManager", defaults: dict[str, Any]) -> None:
         """Validate each default in ``defaults`` and write the result to ``pm``.
 
         Raises:
@@ -644,7 +644,7 @@ class BaseProcessManager(
     @classmethod
     def _from_transitions(
         cls, messages: list[Message], correlation_value: str
-    ) -> "BaseProcessManager":
+    ) -> "ProcessManager":
         """Rebuild an instance from the transition events in ``messages``."""
         pm = cls.__new__(cls)
         object.__setattr__(pm, "__dict__", {})
@@ -706,7 +706,7 @@ class BaseProcessManager(
 
     @classmethod
     def _persist_transition(
-        cls, pm_instance: "BaseProcessManager", handler_name: str
+        cls, pm_instance: "ProcessManager", handler_name: str
     ) -> None:
         """Append the field state of ``pm_instance`` to its stream as a transition event.
 
@@ -795,9 +795,9 @@ def _state_value(field: Any, value: Any) -> Any:
 def process_manager_factory[T: OptionsMixin](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build a process manager class from ``element_cls`` and the decorator options."""
-    element_cls = _derive_element_class(element_cls, BaseProcessManager, **opts)
-    cast("type[BaseProcessManager]", element_cls)._stream_categories_from_aggregates = (
+    """Build a process manager class from ``element_cls`` and its options."""
+    element_cls = _derive_element_class(element_cls, ProcessManager, **opts)
+    cast("type[ProcessManager]", element_cls)._stream_categories_from_aggregates = (
         "stream_categories" not in opts
     )
 

@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from protean.core.repository import BaseRepository
+from protean import Repository
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
     ObjectNotFoundError,
@@ -220,14 +220,14 @@ def _load_wheel(wheel_id):
 def _writes_of_save(monkeypatch, repo, aggregate):
     """Save ``aggregate``, and return the count of child writes per child identity."""
     writes = Counter()
-    persist_child = BaseRepository._persist_child
+    persist_child = Repository._persist_child
 
     def record(child_repo, child_cls, item):
         writes[item.id] += 1
         persist_child(child_repo, child_cls, item)
 
     with monkeypatch.context() as patch:
-        patch.setattr(BaseRepository, "_persist_child", record)
+        patch.setattr(Repository, "_persist_child", record)
         repo.add(aggregate)
     return writes
 

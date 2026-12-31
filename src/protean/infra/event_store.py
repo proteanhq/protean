@@ -34,9 +34,9 @@ from protean.utils.reflection import id_field
 from protean.utils.telemetry import set_span_error
 
 if TYPE_CHECKING:
-    from protean.core.aggregate import BaseAggregate
-    from protean.core.command import BaseCommand
-    from protean.core.event import BaseEvent
+    from protean.core.aggregate import Aggregate
+    from protean.core.command import Command
+    from protean.core.event import Event
     from protean.domain import Domain
     from protean.infra.causation import CausationNode
     from protean.infra.integrity import IntegrityReport
@@ -118,7 +118,7 @@ def _is_fact_stream_identifier(identifier: str) -> bool:
 
 
 def _log_snapshot_discarded(
-    part_of: type[BaseAggregate], identifier: str, error: ValidationError
+    part_of: type[Aggregate], identifier: str, error: ValidationError
 ) -> None:
     """Log a warning that a stored snapshot no longer fits the aggregate's schema.
 
@@ -136,7 +136,7 @@ def _log_snapshot_discarded(
 
 
 def _log_failed_check(
-    part_of: type[BaseAggregate], identifier: str, error: Exception
+    part_of: type[Aggregate], identifier: str, error: Exception
 ) -> None:
     """Log a warning that a bulk snapshot run skips an aggregate that fails its checks.
 
@@ -152,9 +152,7 @@ def _log_failed_check(
     )
 
 
-def _rebuild_snapshot(
-    part_of: type[BaseAggregate], data: Mapping[str, Any]
-) -> BaseAggregate:
+def _rebuild_snapshot(part_of: type[Aggregate], data: Mapping[str, Any]) -> Aggregate:
     """Build the aggregate a stored snapshot holds.
 
     Raises:
@@ -180,7 +178,7 @@ def _rebuild_snapshot(
 
 
 def _apply_after_snapshot(
-    aggregate: BaseAggregate, event_stream: deque[RawMessage]
+    aggregate: Aggregate, event_stream: deque[RawMessage]
 ) -> None:
     """Apply the events of ``event_stream`` to ``aggregate`` with invariant checks off, then check the final state as ``from_events`` does.
 
@@ -206,11 +204,11 @@ def _apply_after_snapshot(
 
 def _aggregate_from_snapshot(
     service: EventStore,
-    part_of: type[BaseAggregate],
+    part_of: type[Aggregate],
     identifier: str,
     stream: str,
     at_version: int,
-) -> BaseAggregate | None:
+) -> Aggregate | None:
     """Build the aggregate at ``at_version`` from its latest snapshot and later events.
 
     Returns ``None`` when there is no snapshot, the snapshot is past
@@ -249,10 +247,10 @@ def _aggregate_from_snapshot(
 
 def _aggregate_from_events(
     service: EventStore,
-    part_of: type[BaseAggregate],
+    part_of: type[Aggregate],
     stream: str,
     at_version: int,
-) -> BaseAggregate | None:
+) -> Aggregate | None:
     """Replay the first ``at_version + 1`` events of ``stream`` into an aggregate.
 
     Returns ``None`` when the stream is empty.
@@ -281,7 +279,7 @@ def _first_missing_position(
 
 
 def _check_not_pruned(
-    part_of: type[BaseAggregate],
+    part_of: type[Aggregate],
     stream: str,
     event_stream: deque[RawMessage],
     start_position: int = 0,
@@ -319,7 +317,7 @@ def _written_by(event_stream: deque[RawMessage], as_of: datetime) -> list[RawMes
 
 
 def _check_written_in_order(
-    part_of: type[BaseAggregate],
+    part_of: type[Aggregate],
     identifier: str,
     event_stream: deque[RawMessage],
     written: list[RawMessage],
@@ -677,7 +675,7 @@ class EventStore:
         message = self._read_last_raw(category)
         return message["global_position"] if message else -1
 
-    def append(self, message_object: BaseEvent | BaseCommand) -> int | None:
+    def append(self, message_object: Event | Command) -> int | None:
         """Write an event or command to its stream and return its stream position.
 
         Returns ``None`` when the adapter holds the message to write when the
@@ -726,12 +724,12 @@ class EventStore:
 
     def load_aggregate(
         self,
-        part_of: type[BaseAggregate],
+        part_of: type[Aggregate],
         identifier: str,
         *,
         at_version: int | None = None,
         as_of: datetime | None = None,
-    ) -> BaseAggregate | None:
+    ) -> Aggregate | None:
         """Load an aggregate by replaying its events.
 
         By default, rebuilds the aggregate in its current (latest) state. When
@@ -801,8 +799,8 @@ class EventStore:
         return rows
 
     def _load_aggregate_current(
-        self, part_of: type[BaseAggregate], identifier: str
-    ) -> BaseAggregate | None:
+        self, part_of: type[Aggregate], identifier: str
+    ) -> Aggregate | None:
         """Load the aggregate at its latest version.
 
         The load writes a new snapshot once the events past the last snapshot
@@ -813,7 +811,7 @@ class EventStore:
             f"{part_of.meta_.stream_category}:snapshot-{identifier}"
         )
 
-        aggregate: BaseAggregate | None = None
+        aggregate: Aggregate | None = None
         position_in_snapshot: int = 0
         event_stream: deque[RawMessage] = deque()
 
@@ -847,7 +845,7 @@ class EventStore:
                 return None
 
             _check_not_pruned(part_of, stream, event_stream)
-            events: list[BaseEvent | BaseCommand] = [
+            events: list[Event | Command] = [
                 Message.deserialize(event_message).to_domain_object()
                 for event_message in event_stream
             ]
@@ -876,10 +874,10 @@ class EventStore:
 
     def _load_aggregate_at_version(
         self,
-        part_of: type[BaseAggregate],
+        part_of: type[Aggregate],
         identifier: str,
         at_version: int,
-    ) -> BaseAggregate | None:
+    ) -> Aggregate | None:
         """Load the aggregate at ``at_version``, counting the first event as version 0.
 
         The load starts from the latest snapshot when its version is at most
@@ -906,10 +904,10 @@ class EventStore:
 
     def _load_aggregate_as_of(
         self,
-        part_of: type[BaseAggregate],
+        part_of: type[Aggregate],
         identifier: str,
         as_of: datetime,
-    ) -> BaseAggregate | None:
+    ) -> Aggregate | None:
         """Load the aggregate from the events written at or before ``as_of``.
 
         The load reads the stream from position 0 and ignores snapshots. On a
@@ -962,7 +960,7 @@ class EventStore:
 
         return aggregate
 
-    def create_snapshot(self, part_of: type[BaseAggregate], identifier: str) -> bool:
+    def create_snapshot(self, part_of: type[Aggregate], identifier: str) -> bool:
         """Create a snapshot for a specific event-sourced aggregate instance.
 
         Rebuilds the aggregate from its full event stream and writes its current
@@ -1000,8 +998,8 @@ class EventStore:
         return True
 
     def _full_stream_events(
-        self, part_of: type[BaseAggregate], identifier: str
-    ) -> list[BaseEvent | BaseCommand]:
+        self, part_of: type[Aggregate], identifier: str
+    ) -> list[Event | Command]:
         """Read every event of one aggregate.
 
         Raises:
@@ -1024,7 +1022,7 @@ class EventStore:
         return [Message.deserialize(msg).to_domain_object() for msg in event_stream]
 
     def _write_snapshot(
-        self, part_of: type[BaseAggregate], identifier: str, aggregate: BaseAggregate
+        self, part_of: type[Aggregate], identifier: str, aggregate: Aggregate
     ) -> None:
         self._require_adapter().write_message(
             f"{part_of.meta_.stream_category}:snapshot-{identifier}",
@@ -1032,7 +1030,7 @@ class EventStore:
             rebuild_values(aggregate),
         )
 
-    def create_snapshots(self, part_of: type[BaseAggregate]) -> int:
+    def create_snapshots(self, part_of: type[Aggregate]) -> int:
         """Create snapshots for all instances of an event-sourced aggregate.
 
         Discovers all unique aggregate identifiers in the stream category,
@@ -1080,7 +1078,7 @@ class EventStore:
         return count
 
     def _create_snapshot_or_warn(
-        self, part_of: type[BaseAggregate], identifier: str
+        self, part_of: type[Aggregate], identifier: str
     ) -> bool:
         """Write one snapshot of a bulk run, or log a warning and return ``False``."""
         try:

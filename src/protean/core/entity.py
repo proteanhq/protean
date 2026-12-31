@@ -153,7 +153,7 @@ from protean.utils.reflection import (
 
 if TYPE_CHECKING:
     from protean.core.index import Index
-    from protean.core.value_object import BaseValueObject
+    from protean.core.value_object import ValueObject
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
@@ -165,7 +165,7 @@ logger = logging.getLogger(__name__)
 _init_context: threading.local = threading.local()
 
 # The aggregate whose ``@apply`` handler is running, and ``None`` outside every
-# handler. ``BaseAggregate._apply_handler`` sets it on the live path and in
+# handler. ``Aggregate._apply_handler`` sets it on the live path and in
 # replay. While it is set, ``refuse_frozen_assignment`` and
 # ``refuse_event_sourced_assignment`` let a write through on that aggregate and
 # on the entities attached to it. They also let one through on an unattached
@@ -388,7 +388,7 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
     )
 
 
-def _loaded_trees(entities: list[Any]) -> list["BaseEntity"]:
+def _loaded_trees(entities: list[Any]) -> list["Entity"]:
     """Return each entity in ``entities`` and every child loaded below it, each once.
 
     The first item is ``entities[0]``. The walk reads the fields cache, so it
@@ -398,7 +398,7 @@ def _loaded_trees(entities: list[Any]) -> list["BaseEntity"]:
     pending = list(reversed(entities))
     while pending:
         entity = pending.pop()
-        if not isinstance(entity, BaseEntity) or id(entity) in seen:
+        if not isinstance(entity, Entity) or id(entity) in seen:
             continue
         seen[id(entity)] = entity
         cache = entity._state.fields_cache
@@ -481,7 +481,7 @@ class _SuppliedChildren:
 
     def __init__(self) -> None:
         self._captured: dict[int, _SuppliedChild] = {}
-        self._newly_joined: list[BaseEntity] = []
+        self._newly_joined: list[Entity] = []
 
     def capture(self, association_values: Mapping[str, Any]) -> None:
         """Keep the state of each child in ``association_values`` and of every child loaded below it.
@@ -505,7 +505,7 @@ class _SuppliedChildren:
                     stamped=run is not None and id(entity) in run.stamped,
                 )
 
-    def mark_joined(self, aggregate: "BaseEntity") -> None:
+    def mark_joined(self, aggregate: "Entity") -> None:
         """Mark every loaded child of ``aggregate`` as joined.
 
         The aggregate becomes the root of its children only after its
@@ -832,7 +832,7 @@ class _EntityState:
     kw_only_default=True,
     field_specifiers=(FieldSpec, HasMany, HasOne, Reference, field),
 )
-class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
+class Entity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     """Base class for entities, domain objects with a unique identity inside an aggregate.
 
     Entities are mutable. Two entities are equal when they have the same
@@ -965,16 +965,16 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     # each entity.
     _open_writes: list[list["_EntitySnapshot"]] = PrivateAttr(default_factory=list)
     # Set True only for the duration of an ``@apply`` handler during event
-    # replay (by ``BaseAggregate._apply``). While set, ``__setattr__`` drops an
+    # replay (by ``Aggregate._apply``). While set, ``__setattr__`` drops an
     # assignment to a reserved (removed) field name instead of raising, and
-    # ``BaseAggregate.__getattr__`` turns the list calls that add or remove a child
+    # ``Aggregate.__getattr__`` turns the list calls that add or remove a child
     # on a reserved name into no-ops.
     _replaying: bool = PrivateAttr(default=False)
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseEntity:
-            raise NotSupportedError("BaseEntity cannot be instantiated")
+        if cls is Entity:
+            raise NotSupportedError("Entity cannot be instantiated")
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
@@ -1037,11 +1037,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     def _maybe_inject_auto_id(cls) -> None:
         """Refuse an ``id`` that is not the identifier, and inject ``id`` when the class declares no identifier field.
 
-        The method runs for classes that subclass ``BaseEntity`` or
-        ``BaseAggregate`` directly. It skips both base classes and classes
-        that ``_prepare_pydantic_namespace`` marks with
-        ``__auto_id_handled__``. It adds no ``id`` to a class whose own class
-        keywords set ``abstract=True`` or ``auto_add_id_field=False``.
+        It skips the ``Entity`` and ``Aggregate`` base classes. It adds no
+        ``id`` to a class whose own class keywords set ``abstract=True`` or
+        ``auto_add_id_field=False``.
 
         Raises:
             IncorrectUsageError: The class declares a field named ``id`` that
@@ -1487,7 +1485,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
 
         return target in transitions[current]
 
-    def _snapshot_assignment(self, target: "BaseEntity") -> list[_EntitySnapshot]:
+    def _snapshot_assignment(self, target: "Entity") -> list[_EntitySnapshot]:
         """Snapshot this entity before a plain, value object or ``Reference`` write.
 
         With invariant checks off on ``target``, the post-check after the
@@ -1507,7 +1505,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         return snapshots
 
     def _snapshot_association_change(
-        self, target: "BaseEntity", name: str, descriptor: Any, incoming: Any
+        self, target: "Entity", name: str, descriptor: Any, incoming: Any
     ) -> list[_EntitySnapshot]:
         """Snapshot what a change to the association ``name`` can touch.
 
@@ -1593,7 +1591,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
 
     def _snapshot_late_children(
         self,
-        target: "BaseEntity",
+        target: "Entity",
         field_obj: HasMany,
         children: list[Any],
         undo: _WriteUndo,
@@ -1619,7 +1617,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         # ``_replaying``, so a live write to a removed field still raises under
         # ``extra="forbid"``. A name that is neither a field nor reserved raises
         # too. A typo in a retained handler then stays an error.
-        # ``BaseAggregate.__getattr__`` drops the list calls that change a
+        # ``Aggregate.__getattr__`` drops the list calls that change a
         # reserved name.
         if _drops_reserved_on_replay(self, name):
             return
@@ -1729,7 +1727,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         """Raise an event in the aggregate cluster.
 
         The event is always registered on the aggregate root, wherever in the
-        cluster it is raised. BaseAggregate overrides this method.
+        cluster it is raised. Aggregate overrides this method.
         """
         if event.meta_.part_of != self._root.__class__:
             raise ConfigurationError(
@@ -1780,18 +1778,18 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         return result
 
     @classmethod
-    def from_value_object(cls, vo: "BaseValueObject") -> Self:
+    def from_value_object(cls, vo: "ValueObject") -> Self:
         """Build an entity from a value object.
 
         A command or an event carries the values of an entity as a value object
         class that declares the same fields. The method turns such a value object
         back into an entity::
 
-            class OrderItemData(BaseValueObject):
+            class OrderItemData(ValueObject):
                 sku: str
                 quantity: int
 
-            class PlaceOrder(BaseCommand, part_of=Order):
+            class PlaceOrder(Command, part_of=Order):
                 items: list[OrderItemData]
 
             items = [OrderItem.from_value_object(item) for item in command.items]
@@ -1844,7 +1842,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         self._state = value
 
     @override
-    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> "BaseEntity":
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> "Entity":
         """Copy the entity deeply, keeping its circular ``_root`` and ``_owner`` references."""
         # Pydantic's default ``__deepcopy__`` recurses without end on a back
         # reference in ``__pydantic_private__``. ``_root`` and ``_owner`` on an
@@ -1852,7 +1850,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         if memo is None:
             memo = {}
 
-        existing: BaseEntity | None = memo.get(id(self))
+        existing: Entity | None = memo.get(id(self))
         if existing is not None:
             return existing
         return self._deep_copy(memo)
@@ -1965,8 +1963,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
 # A user class may take one of these names, so the module names them too.
 _ELEMENT_BASES = frozenset(
     {
-        ("protean.core.entity", "BaseEntity"),
-        ("protean.core.aggregate", "BaseAggregate"),
+        ("protean.core.entity", "Entity"),
+        ("protean.core.aggregate", "Aggregate"),
     }
 )
 
@@ -1978,16 +1976,12 @@ _ELEMENT_BASES = frozenset(
 def maybe_inject_auto_id(cls: type[BaseModel]) -> None:
     """Refuse a field named ``id`` that is not the identifier, then add ``id`` when *cls* declares no identifier.
 
-    A class built by ``_prepare_pydantic_namespace``, which carries
-    ``__auto_id_handled__``, is left alone, because that function already ran
-    both steps. See ``inject_id_when_undeclared`` for when ``id`` is added.
+    See ``inject_id_when_undeclared`` for when ``id`` is added.
 
     Raises:
         IncorrectUsageError: *cls* declares a field named ``id`` that is not
             its identifier, also with ``abstract`` or ``auto_add_id_field=False``.
     """
-    if vars(cls).get("__auto_id_handled__"):
-        return
     refuse_id_without_identifier_role(
         cls.__name__,
         {**vars(cls), **deferred_fields(cls)},
@@ -1999,13 +1993,10 @@ def maybe_inject_auto_id(cls: type[BaseModel]) -> None:
 def inject_id_when_undeclared(cls: type[BaseModel]) -> None:
     """Add an ``id`` field to *cls* when it and its ancestors declare no identifier field.
 
-    A class that carries ``__auto_id_handled__``, a class whose own class
-    keywords set ``abstract`` or turn ``auto_add_id_field`` off, and a class
-    that annotates ``id`` itself are left alone.
+    A class whose own class keywords set ``abstract`` or turn
+    ``auto_add_id_field`` off, and a class that annotates ``id`` itself, are
+    left alone.
     """
-    if vars(cls).get("__auto_id_handled__"):
-        return
-
     keywords = cls.__dict__.get(CLASS_KEYWORDS, {})
     if keywords.get("abstract") or keywords.get("auto_add_id_field") is False:
         return
@@ -2087,7 +2078,7 @@ class _InitValues(NamedTuple):
     shadow_kwargs: dict[str, Any]
 
 
-def _shadow_field_names(entity_cls: type[BaseEntity]) -> set[str]:
+def _shadow_field_names(entity_cls: type[Entity]) -> set[str]:
     """Return the link field names of the ``Reference`` fields, such as ``post_id``.
 
     A link that the class declares as a field is left out, so Pydantic checks it.
@@ -2102,7 +2093,7 @@ def _shadow_field_names(entity_cls: type[BaseEntity]) -> set[str]:
 
 
 def _declared_link_values(
-    entity_cls: type[BaseEntity], descriptor_kwargs: dict[str, Any]
+    entity_cls: type[Entity], descriptor_kwargs: dict[str, Any]
 ) -> dict[str, Any]:
     """Return the identifier of each given parent object whose link is a declared field, keyed by link.
 
@@ -2300,12 +2291,12 @@ def _merge_validation_error(
 
 
 def _split_association_values(
-    entity_cls: type[BaseEntity], descriptor_kwargs: dict[str, Any]
+    entity_cls: type[Entity], descriptor_kwargs: dict[str, Any]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     field_values: dict[str, Any] = {}
     association_values: dict[str, Any] = {}
     for name, value in descriptor_kwargs.items():
-        descriptor = BaseEntity._get_class_descriptor(entity_cls, name)
+        descriptor = Entity._get_class_descriptor(entity_cls, name)
         if isinstance(descriptor, Association):
             association_values[name] = value
         else:
@@ -2314,7 +2305,7 @@ def _split_association_values(
 
 
 def _collect_descriptor_errors(
-    entity_cls: type[BaseEntity],
+    entity_cls: type[Entity],
     descriptor_kwargs: dict[str, Any],
     collected_errors: dict[str, list[str]],
     collected_codes: list[str],
@@ -2326,7 +2317,7 @@ def _collect_descriptor_errors(
     never assigned, so the entity is left untouched.
     """
     for name, value in descriptor_kwargs.items():
-        descriptor = BaseEntity._get_class_descriptor(entity_cls, name)
+        descriptor = Entity._get_class_descriptor(entity_cls, name)
         if not isinstance(descriptor, Field):
             continue
         try:
@@ -2415,7 +2406,7 @@ def _pop_init_context(local: threading.local) -> dict[str, Any]:
     return {"descriptor_kwargs": {}, "shadow_kwargs": {}, "owner": None, "root": None}
 
 
-def _apply_hierarchy(entity: BaseEntity, ctx: dict[str, Any]) -> None:
+def _apply_hierarchy(entity: Entity, ctx: dict[str, Any]) -> None:
     """Set the owner, root and version the init context carries."""
     owner = ctx["owner"]
     root = ctx["root"]
@@ -2434,7 +2425,7 @@ def _write_shadow_values(instance: BaseModel, shadow_kwargs: dict[str, Any]) -> 
         instance.__dict__[name] = value  # pyright: ignore[reportIndexIssue]
 
 
-def _init_reference_shadows(entity: BaseEntity) -> None:
+def _init_reference_shadows(entity: Entity) -> None:
     """Set each ``Reference`` shadow field not yet in ``__dict__`` to ``None``."""
     for base_ref_obj in reference_fields(entity).values():
         ref_obj = cast(Reference, base_ref_obj)
@@ -2443,13 +2434,13 @@ def _init_reference_shadows(entity: BaseEntity) -> None:
                 entity.__dict__[shadow_name] = None  # pyright: ignore[reportIndexIssue]
 
 
-def _load_associations(entity: BaseEntity) -> None:
+def _load_associations(entity: Entity) -> None:
     """Load each association of ``entity``."""
     for field_name in association_fields(entity):
         getattr(entity, field_name)  # Reading the attribute loads the association.
 
 
-def _refuse_association_update(entity: BaseEntity, name: str) -> None:
+def _refuse_association_update(entity: Entity, name: str) -> None:
     """Raise ``IncorrectUsageError`` when ``name`` is a ``HasOne`` or ``HasMany`` field of ``entity``."""
     association = association_fields(entity).get(name)
     if association is None:
@@ -2464,13 +2455,13 @@ def _refuse_association_update(entity: BaseEntity, name: str) -> None:
     )
 
 
-def _write_copy_update(copied: BaseEntity, update: Mapping[str, Any]) -> None:
+def _write_copy_update(copied: Entity, update: Mapping[str, Any]) -> None:
     """Write ``update`` into ``copied`` without validation, as Pydantic's ``model_copy`` does."""
     copied.__dict__.update(update)
     copied.__pydantic_fields_set__.update(update)
 
 
-def _raise_child_rule_errors(entity: BaseEntity) -> None:
+def _raise_child_rule_errors(entity: Entity) -> None:
     """Raise one error for every child field of ``entity`` that breaks its rules."""
     errors = child_rule_errors(entity)
     if errors:
@@ -2511,9 +2502,7 @@ def rebuild_without_invariants[T](element_cls: type[T], values: Mapping[str, Any
         return build_from_dict(element_cls, dict(values), rebuild=True)
 
 
-def _raise_post_init_invariants(
-    entity: BaseEntity, children: _SuppliedChildren
-) -> None:
+def _raise_post_init_invariants(entity: Entity, children: _SuppliedChildren) -> None:
     """Run the checks that follow construction and raise their errors.
 
     An aggregate runs its post invariants and those of its children. A child
@@ -2526,7 +2515,7 @@ def _raise_post_init_invariants(
     raise_post_invariants(entity)
 
 
-def raise_post_invariants(entity: BaseEntity) -> None:
+def raise_post_invariants(entity: Entity) -> None:
     """Run the post invariants of ``entity`` and its children and raise their errors.
 
     An unattached child runs its child field checks only.
@@ -2544,7 +2533,7 @@ def raise_post_invariants(entity: BaseEntity) -> None:
         )
 
 
-def _is_unattached(entity: BaseEntity) -> bool:
+def _is_unattached(entity: Entity) -> bool:
     """Return whether ``entity`` is a child that no aggregate has held yet.
 
     A child whose link an association is writing counts as unattached while it
@@ -2556,7 +2545,7 @@ def _is_unattached(entity: BaseEntity) -> bool:
     return not entity._has_joined or is_linked_now(entity)
 
 
-def check_before(target: BaseEntity) -> None:
+def check_before(target: Entity) -> None:
     """Run the ``pre`` invariants of ``target`` before a change.
 
     An unattached child runs none, because its invariants can read the parent.
@@ -2565,7 +2554,7 @@ def check_before(target: BaseEntity) -> None:
         target._precheck()
 
 
-def _check_before_write(target: BaseEntity) -> _WriteUndo:
+def _check_before_write(target: Entity) -> _WriteUndo:
     """Run ``check_before`` and return what undoes the changes of the invariants.
 
     When one of them raises, their changes to the aggregate of ``target`` are undone.
@@ -2576,7 +2565,7 @@ def _check_before_write(target: BaseEntity) -> _WriteUndo:
     return undo
 
 
-def check_after(target: BaseEntity) -> None:
+def check_after(target: Entity) -> None:
     """Run the ``post`` invariants of ``target`` after a change.
 
     An unattached child runs its child field checks only.
@@ -2588,7 +2577,7 @@ def check_after(target: BaseEntity) -> None:
 
 
 def _collect_setattr_errors(
-    entity: BaseEntity,
+    entity: Entity,
     values: dict[str, Any],
     errors: dict[str, list[str]],
     codes: list[str],
@@ -2601,7 +2590,7 @@ def _collect_setattr_errors(
 
 
 def _run_own_invariants(
-    entity: BaseEntity,
+    entity: Entity,
     stage: str,
     errors: dict[str, list[str]],
     codes: list[str],
@@ -2632,7 +2621,7 @@ def _association_items(value: Any) -> list[Any]:
 
 
 def _child_invariant_errors(
-    item: BaseEntity, stage: str, codes: list[str]
+    item: Entity, stage: str, codes: list[str]
 ) -> dict[str, list[str]] | None:
     """Run a child entity's invariants for ``stage`` and return its errors."""
     if stage == "pre":
@@ -2641,7 +2630,7 @@ def _child_invariant_errors(
 
 
 def _run_association_invariants(
-    entity: BaseEntity,
+    entity: Entity,
     stage: str,
     errors: dict[str, list[str]],
     codes: list[str],
@@ -2660,7 +2649,7 @@ def _run_association_invariants(
                     errors[sub_field].extend(error_list)
 
 
-def _drops_reserved_on_replay(entity: BaseEntity, name: str) -> bool:
+def _drops_reserved_on_replay(entity: Entity, name: str) -> bool:
     """Return ``True`` when event replay must drop a write to a reserved name."""
     return bool(getattr(entity, "_replaying", False)) and name in getattr(
         type(entity).meta_, "reserved", ()
@@ -2680,8 +2669,8 @@ def _as_identity(entity: Element, name: str, value: Any) -> Any:
 
 
 def _precheck_model_field(
-    entity: BaseEntity, name: str, value: Any
-) -> tuple[BaseEntity, _WriteUndo]:
+    entity: Entity, name: str, value: Any
+) -> tuple[Entity, _WriteUndo]:
     """Run the checks before a model field write and snapshot ``entity``.
 
     Returns the entity whose invariants guard the write (the aggregate root,
@@ -2706,7 +2695,7 @@ def _precheck_model_field(
 
 
 def _set_descriptor_field(
-    entity: BaseEntity, name: str, descriptor: Any, value: Any
+    entity: Entity, name: str, descriptor: Any, value: Any
 ) -> None:
     """Write a descriptor field through the descriptor protocol, with checks.
 
@@ -2747,7 +2736,7 @@ def _set_descriptor_field(
     entity._state.mark_changed()
 
 
-def _is_field_name(entity: BaseEntity, name: str) -> bool:
+def _is_field_name(entity: Entity, name: str) -> bool:
     """Return whether ``name`` is a model field, a descriptor field or a shadow field of ``entity``."""
     return (
         name in type(entity).model_fields
@@ -2756,7 +2745,7 @@ def _is_field_name(entity: BaseEntity, name: str) -> bool:
     )
 
 
-def _is_shadow_field_write(entity: BaseEntity, name: str) -> bool:
+def _is_shadow_field_write(entity: Entity, name: str) -> bool:
     """Return ``True`` when ``name`` is a shadow field set in ``model_post_init``.
 
     For example ``post_id`` for a ``Reference`` descriptor.
@@ -2768,7 +2757,7 @@ def _is_shadow_field_write(entity: BaseEntity, name: str) -> bool:
     )
 
 
-def _drop_stale_links(entity: BaseEntity, name: str, before: Any, after: Any) -> None:
+def _drop_stale_links(entity: Entity, name: str, before: Any, after: Any) -> None:
     """Drop each linked object whose foreign key ``name`` moved from ``before`` to ``after``."""
     for field_obj in reference_fields(entity).values():
         reference = cast(Reference, field_obj)
@@ -2776,7 +2765,7 @@ def _drop_stale_links(entity: BaseEntity, name: str, before: Any, after: Any) ->
             reference.drop_link_if_changed(entity, name, before, after)
 
 
-def _refuse_clearing_required_link(entity: BaseEntity, name: str, value: Any) -> None:
+def _refuse_clearing_required_link(entity: Entity, name: str, value: Any) -> None:
     """Raise ``ValidationError`` when a ``value`` of ``None`` in ``name`` leaves a required ``Reference`` with no link.
 
     ``name`` is the ``Reference`` or one of its links. The rule covers an
@@ -2802,7 +2791,7 @@ def _refuse_clearing_required_link(entity: BaseEntity, name: str, value: Any) ->
             reference.fail("required")
 
 
-def _snapshot_unchecked_write(entity: BaseEntity) -> None:
+def _snapshot_unchecked_write(entity: Entity) -> None:
     """Add a snapshot of ``entity`` to every open write of its aggregate that lacks one.
 
     A shadow field write and a ``del`` of a field take no snapshot of their own, so
@@ -2817,7 +2806,7 @@ def _snapshot_unchecked_write(entity: BaseEntity) -> None:
         _add_to_open_writes(target, [_snapshot_entity(entity)])
 
 
-def _set_shadow_field(entity: BaseEntity, name: str, value: Any) -> None:
+def _set_shadow_field(entity: Entity, name: str, value: Any) -> None:
     """Write a shadow field straight into ``__dict__`` and mark ``entity`` changed.
 
     Writing to ``__dict__`` bypasses Pydantic's ``validate_assignment``.
@@ -2828,12 +2817,12 @@ def _set_shadow_field(entity: BaseEntity, name: str, value: Any) -> None:
         entity._state.mark_changed()
 
 
-def _takes_none(entity_cls: type[BaseEntity], name: str) -> bool:
+def _takes_none(entity_cls: type[Entity], name: str) -> bool:
     annotation = entity_cls.model_fields[name].annotation
     return annotation is Any or _split_optional(annotation)[1]
 
 
-def _write_declared_link(entity: BaseEntity, name: str, value: Any) -> None:
+def _write_declared_link(entity: Entity, name: str, value: Any) -> None:
     """Write ``value`` to ``name``, a declared field that holds the link of a ``Reference``.
 
     On a built entity, the field's own checks run. The caller runs the
@@ -2851,7 +2840,7 @@ def _write_declared_link(entity: BaseEntity, name: str, value: Any) -> None:
         entity.__dict__[name] = None  # pyright: ignore[reportIndexIssue]
 
 
-def _clear_declared_link(entity: BaseEntity, name: str) -> None:
+def _clear_declared_link(entity: Entity, name: str) -> None:
     """Set the declared link field ``name`` to ``None``, unless the field is frozen or takes no ``None``."""
     if _takes_none(type(entity), name) and not _is_frozen_now(entity, name):
         # An assignment would run the invariants halfway through the change.
@@ -2859,7 +2848,7 @@ def _clear_declared_link(entity: BaseEntity, name: str) -> None:
 
 
 def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
-    """Build an entity class from ``element_cls`` and the decorator options.
+    """Build an entity class from ``element_cls`` and its options.
 
     Domain registration calls it. A negative ``limit`` becomes ``None``. A
     concrete entity gets a ``Reference`` to its ``part_of`` element unless it
@@ -2877,15 +2866,15 @@ def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]
     if "limit" in opts and opts["limit"] is not None and opts["limit"] < 0:
         opts["limit"] = None
 
-    base_cls = BaseEntity
+    base_cls = Entity
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
     reject_raw_indexes(element_cls)
 
-    # ``_derive_element_class`` returns a ``BaseEntity`` subclass. The cast
+    # ``_derive_element_class`` returns an ``Entity`` subclass. The cast
     # makes the entity-only surface (``meta_``, ``_invariants``,
     # ``declared_fields``) visible to static checkers.
-    entity_cls = cast(type[BaseEntity], element_cls)
+    entity_cls = cast(type[Entity], element_cls)
 
     # An abstract entity is a base for other entities, which name the aggregate.
     if not entity_cls.meta_.abstract:
@@ -2915,7 +2904,7 @@ def _reference_field_name(part_of: Any) -> str:
 
 
 def _is_inherited_parent_reference(
-    entity_cls: type[BaseEntity], name: str, field_obj: Any
+    entity_cls: type[Entity], name: str, field_obj: Any
 ) -> bool:
     return (
         isinstance(field_obj, Reference)
@@ -2925,7 +2914,7 @@ def _is_inherited_parent_reference(
     )
 
 
-def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
+def _ensure_part_of_reference(entity_cls: type[Entity]) -> None:
     """Add a ``Reference`` to the ``part_of`` element unless one is declared.
 
     A declared field under the ``Reference``'s name also stops it. When a field
@@ -2964,7 +2953,7 @@ def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
     setattr(entity_cls, _FIELDS, field_objects)
 
 
-def _bind_reference_shadows(entity_cls: type[BaseEntity]) -> None:
+def _bind_reference_shadows(entity_cls: type[Entity]) -> None:
     """Bind the shadow field of each ``Reference`` field to ``entity_cls``."""
     for field_obj in getattr(entity_cls, _FIELDS, {}).values():
         if isinstance(field_obj, Reference):
@@ -3044,7 +3033,7 @@ class invariant:
         return decorate(func) if func is not None else decorate
 
 
-def refuse_frozen_child_change(entity: BaseEntity, field_name: str) -> None:
+def refuse_frozen_child_change(entity: Entity, field_name: str) -> None:
     """Raise ``ValidationError`` when ``field_name`` is a frozen child entity field of a built entity.
 
     The constructor, a load, a rebuild and an ``@apply`` handler set the field.
@@ -3090,7 +3079,7 @@ def refuse_frozen_assignment(element: Any, field_name: str) -> None:
     raise ValidationError({field_name: [text]})
 
 
-def refuse_event_sourced_assignment(element: BaseEntity, field_name: str) -> None:
+def refuse_event_sourced_assignment(element: Entity, field_name: str) -> None:
     """Raise ``IncorrectUsageError`` when a field of a built event-sourced element changes outside an ``@apply`` handler.
 
     The rule covers an event-sourced aggregate and its entities. A write passes
@@ -3170,7 +3159,7 @@ def unset_time_roles(entity_cls: type, values: Mapping[str, Any]) -> list[str]:
     return list(dict.fromkeys(unset))
 
 
-def _loaded_children(entity: BaseEntity) -> Iterator[BaseEntity]:
+def _loaded_children(entity: Entity) -> Iterator[Entity]:
     """Yield each child entity that ``entity`` holds in memory."""
     for descriptor in association_fields(entity).values():
         value = cast(Association, descriptor).get_cached_value(entity, None)
@@ -3179,7 +3168,7 @@ def _loaded_children(entity: BaseEntity) -> Iterator[BaseEntity]:
                 yield child
 
 
-def refuse_moving_child(child: BaseEntity, parent: BaseEntity) -> None:
+def refuse_moving_child(child: Entity, parent: Entity) -> None:
     """Raise ``IncorrectUsageError`` when an aggregate that does not hold ``parent`` holds ``child``.
 
     A child already under the root of ``parent`` passes. A child with no root

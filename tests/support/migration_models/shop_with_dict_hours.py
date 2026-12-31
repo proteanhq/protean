@@ -1,8 +1,7 @@
-from protean import Domain
+from protean import Aggregate, Domain
 
 domain = Domain(name="Shop")
 
 
-@domain.aggregate
-class Shop:
+class Shop(Aggregate):
     opens: dict[str, int] | None = None

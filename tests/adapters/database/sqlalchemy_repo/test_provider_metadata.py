@@ -54,10 +54,12 @@ class Invoice(Aggregate, database="other"):
     number: str
 
 
-# `register()` refuses a class declared abstract, so this one takes the
-# `abstract` option at registration instead.
-class AbstractRecord(Aggregate):
+class AbstractRecord(Aggregate, abstract=True):
     created_by: str | None = None
+
+
+class ConcreteRecord(AbstractRecord):
+    pass
 
 
 class PersonRenamed(Event, part_of=Person):
@@ -157,18 +159,19 @@ class TestMetadataContents:
             "provider": "sqlite",
             "database_uri": "sqlite:///:memory:",
         }
-        domain.register(AbstractRecord, abstract=True)
         domain.register(Person)
         domain.register(Address)
         domain.register(PersonSummary)
+        domain.register(ConcreteRecord)
         domain.init(traverse=False)
 
+        tables = ELEMENT_TABLES | {"concrete_record"}
         with domain.domain_context():
             provider = provider_adapter(domain, "default")
-            assert _table_names(provider.metadata) == ELEMENT_TABLES
+            assert _table_names(provider.metadata) == tables
 
             domain.setup_database()
-            assert set(inspect(provider._engine).get_table_names()) == ELEMENT_TABLES
+            assert set(inspect(provider._engine).get_table_names()) == tables
 
     def test_holds_outbox_table_when_outbox_is_enabled(self):
         domain = _domain(outbox=True)

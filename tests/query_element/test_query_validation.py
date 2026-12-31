@@ -48,12 +48,19 @@ class TestQueryPartOfValidation:
         ):
             test_domain.register(BadQuery)
 
-    def test_abstract_query_without_part_of_is_allowed(self, test_domain):
-        """An abstract query with no `part_of` registers and the domain initializes."""
-        test_domain.register(AbstractQuery, abstract=True)
+    def test_an_abstract_query_needs_no_part_of(self, test_domain):
+        class ItemView(Projection):
+            item_id: str = auto(identifier=True)
+
+        class FindItemsByKeyword(AbstractQuery, part_of=ItemView):
+            pass
+
+        test_domain.register(ItemView)
+        test_domain.register(FindItemsByKeyword)
         test_domain.init(traverse=False)
 
         assert AbstractQuery.meta_.abstract is True
+        assert FindItemsByKeyword(keyword="pen").keyword == "pen"
 
     def test_part_of_must_reference_projection(self, test_domain):
         test_domain.register(User)
@@ -77,11 +84,11 @@ class TestQueryPartOfValidation:
 
 class TestBaseQueryInstantiation:
     def test_base_query_cannot_be_instantiated(self):
-        with pytest.raises(NotSupportedError, match="BaseQuery cannot be instantiated"):
+        with pytest.raises(NotSupportedError, match="Query cannot be instantiated"):
             Query()
 
     def test_parametrized_base_query_cannot_be_instantiated(self):
-        with pytest.raises(NotSupportedError, match="BaseQuery cannot be instantiated"):
+        with pytest.raises(NotSupportedError, match="Query cannot be instantiated"):
             Query[Any]()
 
 

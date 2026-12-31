@@ -41,10 +41,14 @@ runner = CliRunner()
 SHIPPING_FQN = fqn(ShippingAddress)
 
 
-def _ir(*elements: type, **options: Any) -> dict[str, Any]:
+def _ir(*elements: type, internal: type | None = None) -> dict[str, Any]:
     domain = Domain(name="Unplaced", root_path=".")
     for element in elements:
-        domain.register(element, **options.get(element.__name__, {}))
+        domain.register(element)
+    if internal is not None:
+        domain._register_framework_element(
+            internal, internal=True, auto_generated=False
+        )
     try:
         domain.init(traverse=False)
         with domain.domain_context():
@@ -111,10 +115,6 @@ class HolderWithLabel(Aggregate):
 
 class DimensionsOfHolderWithLabel(ValueObject, part_of=HolderWithLabel):
     weight: float | None = None
-
-
-class Base(ValueObject):
-    label: str | None = None
 
 
 class Tracker(ValueObject):
@@ -189,15 +189,9 @@ class TestBuilderSection:
         flat = _build_flat_elements(ir)
         assert cluster_vos | set(ir["value_objects"]) <= set(flat)
 
-    def test_abstract_value_object_is_left_out(self):
-
-        ir = _ir(Base, ShippingAddress, CustomerCard, Base={"abstract": True})
-
-        assert list(ir["value_objects"]) == [SHIPPING_FQN]
-
     def test_internal_value_object_is_left_out(self):
 
-        ir = _ir(Tracker, ShippingAddress, CustomerCard, Tracker={"internal": True})
+        ir = _ir(ShippingAddress, CustomerCard, internal=Tracker)
 
         assert list(ir["value_objects"]) == [SHIPPING_FQN]
 

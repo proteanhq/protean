@@ -38,12 +38,7 @@ class Duplicate:
 
 
 class Rebuilt:
-    """A module-level decoy for the rebuilt element test.
-
-    ``derive_element_class`` flattens a rebuilt element's ``__qualname__`` to the bare
-    class name, so a function-local ``Rebuilt`` registered through a decorator carries
-    this class's qualname.
-    """
+    """A module-level decoy with the qualname of a ``Rebuilt`` that ``type()`` builds."""
 
     def decoy(self) -> None:
         pass
@@ -388,62 +383,62 @@ class TestQualnameBinding:
         assert index.element_methods(cls) == ()
 
 
-class TestRebuiltElements:
-    # Protean rebuilds a registered class that does not subclass its base with
-    # ``type()``. ``type()`` resets ``__qualname__`` to the bare class name. The index
-    # still finds the class's own definition.
+def _built_with_type(written: type) -> type[Aggregate]:
+    """Return an aggregate that ``type()`` builds from the body of ``written``.
 
-    @staticmethod
-    def _domain():
-        return Domain(name="Rebuilt", root_path=PACKAGE_ROOT)
+    ``type()`` sets ``__qualname__`` to the bare class name.
+    """
+    dropped = {"__dict__", "__weakref__", "__qualname__"}
+    namespace = {
+        key: value for key, value in vars(written).items() if key not in dropped
+    }
+    return type(Aggregate)(written.__name__, (Aggregate,), namespace)
 
-    def test_a_rebuilt_element_does_not_bind_to_its_module_level_twin(self):
-        domain = self._domain()
 
-        @domain.aggregate
+class TestElementsBuiltWithType:
+    @pytest.fixture
+    def domain(self):
+        domain = Domain(name="Rebuilt", root_path=PACKAGE_ROOT)
+        yield domain
+        domain.close()
+
+    def test_an_element_does_not_bind_to_its_module_level_twin(self, domain):
         class Rebuilt:
             rebuilt_id: str = auto(identifier=True)
 
             def real_behavior(self) -> None:
                 pass
 
+        element = domain.register(_built_with_type(Rebuilt))
         domain.init(traverse=False)
         index = ElementIndex(domain)
-        entry = index.element_class_entry(Rebuilt)
+        entry = index.element_class_entry(element)
 
-        # Protean reset the qualname to the bare class name at registration, so the
-        # module-level ``Rebuilt`` in this file could match by mistake.
-        assert Rebuilt.__qualname__ == "Rebuilt"
-        assert Rebuilt.__module__ == TEST_MODULE
+        assert element.__qualname__ == "Rebuilt"
+        assert element.__module__ == TEST_MODULE
         assert entry is not None
         assert entry.qualname.endswith(".<locals>.Rebuilt")
         assert [m.name for m in entry.methods] == ["real_behavior"]
-        assert index.roles(Rebuilt) == {"real_behavior": MethodRole.AGGREGATE_BEHAVIOR}
+        assert index.roles(element) == {"real_behavior": MethodRole.AGGREGATE_BEHAVIOR}
 
-    def test_an_element_written_inside_a_class_body_resolves(self):
-        domain = self._domain()
-
+    def test_an_element_written_inside_a_class_body_resolves(self, domain):
         class Enclosing:
-            @domain.aggregate
             class Ledger:
                 ledger_id: str = auto(identifier=True)
 
                 def post_entry(self) -> None:
                     pass
 
+        element = domain.register(_built_with_type(Enclosing.Ledger))
         domain.init(traverse=False)
-        entry = ElementIndex(domain).element_class_entry(Enclosing.Ledger)
+        entry = ElementIndex(domain).element_class_entry(element)
 
         assert entry is not None
         assert entry.qualname.endswith(".Enclosing.Ledger")
 
-    def test_a_rebuilt_element_is_pinned_through_descriptors(self):
-        # A ``classmethod`` or ``property`` wraps its function in a descriptor. The index
-        # reads the function through the descriptor. Without that step, the index finds
-        # no methods to compare and matches the module-level decoy.
-        domain = self._domain()
-
-        @domain.aggregate
+    def test_an_element_is_pinned_through_descriptors(self, domain):
+        # Every function of ``Wrapped`` is inside a descriptor. An index that did
+        # not read through the descriptor would find no methods to compare.
         class Wrapped:
             wrapped_id: str = auto(identifier=True)
 
@@ -455,28 +450,25 @@ class TestRebuiltElements:
             def shown(self) -> str:
                 return "shown"
 
+        element = domain.register(_built_with_type(Wrapped))
         domain.init(traverse=False)
-        entry = ElementIndex(domain).element_class_entry(Wrapped)
+        entry = ElementIndex(domain).element_class_entry(element)
 
         assert entry is not None
         assert entry.qualname.endswith(".<locals>.Wrapped")
         assert [m.name for m in entry.methods] == ["build", "shown"]
 
-    def test_an_ambiguous_rebuilt_element_with_no_methods_resolves_to_nothing(self):
-        # The two ``Fieldless`` classes have the same module and qualname. The index
-        # cannot tell them apart and returns ``None``.
-        domain = self._domain()
-
-        @domain.aggregate
+    def test_an_ambiguous_element_with_no_methods_resolves_to_nothing(self, domain):
         class Fieldless:
             fieldless_id: str = auto(identifier=True)
 
+        element = domain.register(_built_with_type(Fieldless))
         domain.init(traverse=False)
         index = ElementIndex(domain)
 
-        assert index.element_class_entry(Fieldless) is None
-        assert index.element_methods(Fieldless) == ()
-        assert index.roles(Fieldless) == {}
+        assert index.element_class_entry(element) is None
+        assert index.element_methods(element) == ()
+        assert index.roles(element) == {}
 
 
 class TestFailOpen:

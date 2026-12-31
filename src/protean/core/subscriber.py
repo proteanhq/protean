@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class BaseSubscriber(Element, OptionsMixin):
+class Subscriber(Element, OptionsMixin):
     """Base class for subscribers, which consume messages from an external broker.
 
     A subscriber is an anti-corruption layer at the domain boundary. It listens
@@ -55,8 +55,8 @@ class BaseSubscriber(Element, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        if cls is BaseSubscriber:
-            raise NotSupportedError("BaseSubscriber cannot be instantiated")
+        if cls is Subscriber:
+            raise NotSupportedError("Subscriber cannot be instantiated")
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
@@ -97,8 +97,8 @@ class BaseSubscriber(Element, OptionsMixin):
 def subscriber_factory[T: OptionsMixin](
     element_cls: type[T], domain: Any, **opts: Any
 ) -> type[T]:
-    """Build a subscriber class from ``element_cls`` and the decorator options."""
-    element_cls = _derive_element_class(element_cls, BaseSubscriber, **opts)
+    """Build a subscriber class from ``element_cls`` and its options."""
+    element_cls = _derive_element_class(element_cls, Subscriber, **opts)
 
     if not element_cls.meta_.stream:
         raise IncorrectUsageError(

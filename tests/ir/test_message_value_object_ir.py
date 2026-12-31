@@ -248,9 +248,7 @@ class TagRight(Command, part_of=Right):
     tagged: Tagged | None = None
 
 
-class Tagging(Event):
-    """Registered ``abstract`` by the test that reads it."""
-
+class Tagging(Event, abstract=True):
     tagged: Tagged | None = None
 
 
@@ -271,12 +269,11 @@ class TestClusterOrder:
         assert list(clusters[fqn(Right)]["value_objects"]) == [fqn(Tagged)]
         assert list(clusters[fqn(Left)]["value_objects"]) == []
 
-    def test_abstract_base_event_does_not_hide_its_subclass_cluster(self, test_domain):
-        # The abstract base registers first and has no aggregate. The value
-        # object must still join the cluster of the concrete subclass.
+    def test_a_field_from_an_abstract_event_joins_its_subclass_cluster(
+        self, test_domain
+    ):
         test_domain.register(Tagged)
         test_domain.register(Left)
-        test_domain.register(Tagging, abstract=True)
         test_domain.register(LeftTagged)
         test_domain.init(traverse=False)
         clusters = test_domain.to_ir()["clusters"]

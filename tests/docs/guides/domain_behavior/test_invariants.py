@@ -237,7 +237,7 @@ def test_a_subclass_invariant_replaces_the_inherited_one():
     assert len(blocks) == 1
 
     namespace = {
-        "BaseAggregate": Aggregate,
+        "Aggregate": Aggregate,
         "Float": Float,
         "ValidationError": ValidationError,
         "invariant": invariant,

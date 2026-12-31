@@ -34,7 +34,7 @@ class Address(ValueObject):
     source: str = field(default="typed", max_length=20, init=False)
 
 
-class Item(Entity):
+class Item(Entity, part_of="Order"):
     sku: str = field(max_length=20)
     checked: bool = field(default=False, init=False)
 
@@ -109,7 +109,7 @@ def register_elements(test_domain):
     )
     test_domain.register(Address)
     test_domain.register(Order)
-    test_domain.register(Item, part_of=Order)
+    test_domain.register(Item)
     test_domain.register(OrderSummary)
     test_domain.register(Customer)
     test_domain.register(CustomerLabel)

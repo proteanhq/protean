@@ -10,8 +10,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple, override
 
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event_handler import BaseEventHandler
+from protean.core.command_handler import CommandHandler
+from protean.core.event_handler import EventHandler
 from protean.exceptions import ConfigurationError
 from protean.infra.broker import Broker
 from protean.port.broker import BrokerCapabilities, BrokerMessage
@@ -80,7 +80,7 @@ class StreamSubscription(BaseSubscription):
         self,
         engine: "Engine",
         stream_category: str,
-        handler: type[BaseEventHandler | BaseCommandHandler],
+        handler: type[EventHandler | CommandHandler],
         messages_per_tick: int | None = None,
         blocking_timeout_ms: int | None = None,
         max_retries: int | None = None,
@@ -193,7 +193,7 @@ class StreamSubscription(BaseSubscription):
         cls,
         engine: "Engine",
         stream_category: str,
-        handler: type[BaseEventHandler | BaseCommandHandler],
+        handler: type[EventHandler | CommandHandler],
         config: "SubscriptionConfig",
     ) -> "StreamSubscription":
         """Create a StreamSubscription from a SubscriptionConfig.

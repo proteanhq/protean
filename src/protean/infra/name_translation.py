@@ -345,7 +345,7 @@ def query_names(model_cls: Any) -> QueryNames:
             model_cls.meta_.part_of,
             model_cls.stored_names(),
             # ``_version_stored_name`` is not a ``DatabaseModelPort`` member, but
-            # every ``BaseDatabaseModel`` has it.
+            # every ``DatabaseModel`` has it.
             getattr(model_cls, "_version_stored_name", lambda: _VERSION)(),
         )
         _names_by_model[model_cls] = names

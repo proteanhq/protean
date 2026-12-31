@@ -1,4 +1,4 @@
-"""Mypy plugin that types Protean field declarations and decorator-registered elements.
+"""Mypy plugin that types Protean field declarations and domain element classes.
 
 Enable it in the mypy configuration::
 
@@ -19,7 +19,6 @@ from functools import lru_cache
 from pathlib import Path
 from typing import override
 
-from mypy.mro import calculate_mro
 from mypy.nodes import (
     ARG_NAMED,
     ARG_NAMED_OPT,
@@ -176,92 +175,43 @@ def _resolve_association_fullname(fullname: str) -> str | None:
     return None
 
 
-# The base class that ``_derive_element_class()`` gives each element at runtime.
-DECORATOR_BASE_CLASS_MAP: dict[str, str] = {
-    "aggregate": "protean.core.aggregate.BaseAggregate",
-    "entity": "protean.core.entity.BaseEntity",
-    "value_object": "protean.core.value_object.BaseValueObject",
-    "command": "protean.core.command.BaseCommand",
-    "event": "protean.core.event.BaseEvent",
-    "domain_service": "protean.core.domain_service.BaseDomainService",
-    "command_handler": "protean.core.command_handler.BaseCommandHandler",
-    "event_handler": "protean.core.event_handler.BaseEventHandler",
-    "application_service": "protean.core.application_service.BaseApplicationService",
-    "subscriber": "protean.core.subscriber.BaseSubscriber",
-    "projection": "protean.core.projection.BaseProjection",
-    "projector": "protean.core.projector.BaseProjector",
-    "query": "protean.core.query.BaseQuery",
-    "query_handler": "protean.core.query_handler.BaseQueryHandler",
-    "upcaster": "protean.core.upcaster.BaseUpcaster",
-    "process_manager": "protean.core.process_manager.BaseProcessManager",
-    "repository": "protean.core.repository.BaseRepository",
-    "database_model": "protean.core.database_model.BaseDatabaseModel",
+# The kind of element that each framework base declares.
+_BASE_KINDS: dict[str, str] = {
+    "protean.core.aggregate.Aggregate": "aggregate",
+    "protean.core.entity.Entity": "entity",
+    "protean.core.value_object.ValueObject": "value_object",
+    "protean.core.command.Command": "command",
+    "protean.core.event.Event": "event",
+    "protean.core.domain_service.DomainService": "domain_service",
+    "protean.core.command_handler.CommandHandler": "command_handler",
+    "protean.core.event_handler.EventHandler": "event_handler",
+    "protean.core.application_service.ApplicationService": "application_service",
+    "protean.core.subscriber.Subscriber": "subscriber",
+    "protean.core.projection.Projection": "projection",
+    "protean.core.projector.Projector": "projector",
+    "protean.core.query.Query": "query",
+    "protean.core.query_handler.QueryHandler": "query_handler",
+    "protean.core.upcaster.Upcaster": "upcaster",
+    "protean.core.process_manager.ProcessManager": "process_manager",
+    "protean.core.repository.Repository": "repository",
+    "protean.core.event_sourced_repository.EventSourcedRepository": "event_sourced_repository",
+    "protean.core.database_model.DatabaseModel": "database_model",
 }
 
-_BASE_CLASS_FQNS: frozenset[str] = frozenset(DECORATOR_BASE_CLASS_MAP.values())
+_BASE_CLASS_FQNS: frozenset[str] = frozenset(_BASE_KINDS)
 
 # ``field()``, the one factory whose ``init`` the plugin reads. mypy resolves
 # each re-export, such as ``protean.fields.field``, to this name.
 _FIELD_FUNCTION_FULLNAME = "protean.fields.spec.field"
 
-# Elements from these decorators get an ``id`` field at runtime.
-_AUTO_ID_DECORATORS: set[str] = {"aggregate", "entity", "projection"}
-
-_DOMAIN_FQN = "protean.domain.Domain"
+# Elements of these kinds get an ``id`` field at runtime.
+_AUTO_ID_KINDS: set[str] = {"aggregate", "entity", "projection"}
 
 _DEBUG = os.environ.get("PROTEAN_MYPY_DEBUG", "") == "1"
 
 
-def _extract_decorator_name(fullname: str) -> str | None:
-    """Return the decorator name in *fullname*, or ``None`` for an unknown name.
-
-    ``protean.domain.Domain.aggregate`` gives ``"aggregate"``.
-    """
-    _DOMAIN_CLASS_PREFIXES = (
-        "protean.domain.Domain.",
-        "protean.domain.__init__.Domain.",
-    )
-    for prefix in _DOMAIN_CLASS_PREFIXES:
-        if fullname.startswith(prefix):
-            method = fullname[len(prefix) :]
-            if method in DECORATOR_BASE_CLASS_MAP:
-                return method
-    return None
-
-
-def _extract_decorator_name_from_expr(decorator: object) -> str | None:
-    """Return the Protean decorator name used by a decorator expression, or ``None``.
-
-    Matches ``@domain.aggregate`` and ``@domain.aggregate(...)``.
-    """
-    if isinstance(decorator, CallExpr):
-        decorator = decorator.callee
-
-    if not isinstance(decorator, MemberExpr):
-        return None
-
-    method_name = decorator.name
-    if method_name not in DECORATOR_BASE_CLASS_MAP:
-        return None
-
-    # Name resolution may be incomplete at MRO time. When the receiver resolves to
-    # a type other than ``Domain``, the match fails. An unresolved receiver
-    # matches on the method name alone, because a false match is rare.
-    expr = decorator.expr
-    if isinstance(expr, NameExpr) and expr.node is not None:
-        node_type = getattr(expr.node, "type", None)
-        if node_type is not None:
-            type_type = getattr(node_type, "type", None)
-            if type_type is not None:
-                fqn = getattr(type_type, "fullname", None)
-                if fqn is not None and fqn != _DOMAIN_FQN:
-                    return None
-
-    return method_name
-
-
 class ProteanPlugin(Plugin):
-    """Mypy plugin for Protean field factories and decorator base injection."""
+    """Mypy plugin for Protean field factories and domain element classes."""
 
     @override
     def get_function_hook(
@@ -333,80 +283,44 @@ class ProteanPlugin(Plugin):
         return None
 
     @override
-    def get_class_decorator_hook(
-        self, fullname: str
-    ) -> Callable[[ClassDefContext], None] | None:
-        """Inject the base class when mypy calls the class decorator hook.
-
-        Mypy skips this hook for the ``Domain`` methods, because they carry
-        ``@dataclass_transform()``. ``get_customize_class_mro_hook`` does the work
-        instead.
-        """
-        decorator_name = _extract_decorator_name(fullname)
-        if decorator_name is None:
-            return None
-
-        base_fqn = DECORATOR_BASE_CLASS_MAP[decorator_name]
-
-        def callback(ctx: ClassDefContext) -> None:
-            _inject_base_class(ctx, base_fqn, decorator_name)
-
-        return callback
-
-    @override
     def get_customize_class_mro_hook(
         self, fullname: str
     ) -> Callable[[ClassDefContext], None] | None:
-        """Inject the base class of a decorated class, or complete a Protean subclass.
+        """Return the callback that completes a class with a Protean base.
 
-        Mypy calls this hook for every class during MRO calculation. Mypy skips
-        ``get_class_decorator_hook`` for the ``Domain`` methods, because they carry
-        ``@dataclass_transform()``. This hook reads the decorators instead. The
-        callback returns early for a class with no Protean decorator and no
-        Protean base, so the hook filters no class out.
+        Mypy calls this hook for every class. The callback leaves a class with no
+        Protean base as it is.
         """
         return _customize_class_mro_callback
 
 
 def _customize_class_mro_callback(ctx: ClassDefContext) -> None:
-    """Give a decorated class its Protean base, or complete a Protean subclass."""
-    for decorator in ctx.cls.decorators:
-        decorator_name = _extract_decorator_name_from_expr(decorator)
-        if decorator_name is not None:
-            if _DEBUG:
-                print(
-                    f"[protean-mypy-debug] injecting base for "
-                    f"@domain.{decorator_name} on {ctx.cls.fullname}",
-                    file=sys.stderr,
-                )
-            base_fqn = DECORATOR_BASE_CLASS_MAP[decorator_name]
-            _inject_base_class(ctx, base_fqn, decorator_name)
-            return
-
+    """Complete a class with a Protean base, and leave any other class as it is."""
     info = ctx.cls.info
-    decorator_name = _detect_protean_base_class(info)
-    if decorator_name is not None:
-        add_id = not _class_form_skips_auto_id(ctx)
-        if add_id:
-            _maybe_inject_auto_id(ctx, info, decorator_name)
-        _synthesize_init(ctx, decorator_name, add_id=add_id)
-        _check_class_keywords(ctx)
-        # Last, because the steps above read the rejected annotations' notes.
-        _strip_rejected_field_annotations(ctx)
+    kind = _detect_protean_base_class(info)
+    if kind is None:
+        return
+    add_id = not _class_form_skips_auto_id(ctx)
+    if add_id:
+        _maybe_inject_auto_id(ctx, info, kind)
+    _synthesize_init(ctx, kind, add_id=add_id)
+    _check_class_keywords(ctx)
+    # Last, because the steps above read the rejected annotations' notes.
+    _strip_rejected_field_annotations(ctx)
 
 
 # The bases whose metaclass extends Pydantic's ``ModelMetaclass``. mypy checks the
 # class keywords of the other Protean bases itself.
 _PYDANTIC_BASE_FQNS: frozenset[str] = frozenset(
     {
-        "protean.core.aggregate.BaseAggregate",
-        "protean.core.entity.BaseEntity",
-        "protean.core.value_object.BaseValueObject",
-        "protean.core.command.BaseCommand",
-        "protean.core.event.BaseEvent",
-        "protean.core.query.BaseQuery",
-        "protean.core.projection.BaseProjection",
-        "protean.core.process_manager.BaseProcessManager",
+        "protean.core.aggregate.Aggregate",
+        "protean.core.entity.Entity",
+        "protean.core.value_object.ValueObject",
+        "protean.core.command.Command",
+        "protean.core.event.Event",
+        "protean.core.query.Query",
+        "protean.core.projection.Projection",
+        "protean.core.process_manager.ProcessManager",
     }
 )
 
@@ -502,97 +416,24 @@ def _init_subclass_call(
     return stmt
 
 
-def _inject_base_class(
-    ctx: ClassDefContext, base_fqn: str, decorator_name: str
-) -> None:
-    """Make *base_fqn* the base of the decorated class, so mypy sees its members."""
-    info: TypeInfo = ctx.cls.info
-
-    base_sym = ctx.api.lookup_fully_qualified_or_none(base_fqn)
-    if _DEBUG:
-        print(
-            f"[protean-mypy-debug] lookup {base_fqn}: "
-            f"sym={base_sym}, "
-            f"node_type={type(base_sym.node).__name__ if base_sym and base_sym.node else 'N/A'}",
-            file=sys.stderr,
-        )
-    if base_sym is None or not isinstance(base_sym.node, TypeInfo):
-        if _DEBUG:
-            print(
-                f"[protean-mypy-debug] base class not found: {base_fqn}",
-                file=sys.stderr,
-            )
-        return
-
-    base_info: TypeInfo = base_sym.node
-
-    if _is_subclass(info, base_info):
-        add_id = not _class_form_skips_auto_id(ctx)
-        if add_id:
-            _maybe_inject_auto_id(ctx, info, decorator_name)
-        # A class that extends a decorated element (``class Account(Auditable)``
-        # with ``Auditable`` abstract) inherits the parent's ``__init__``. A
-        # synthesized one lacks this class's own fields, and a hand-written one
-        # must win over the dataclass transform's.
-        if _nearest_parent_init(info) is not None:
-            _synthesize_init(ctx, decorator_name, add_id=add_id)
-        _strip_rejected_field_annotations(ctx)
-        return
-
-    _replace_bases(info, base_info)
-
-    _maybe_inject_auto_id(ctx, info, decorator_name, rebuilt=True)
-
-    _synthesize_init(ctx, decorator_name, rebuilt=True)
-
-    # Last, because the steps above read the rejected annotations' notes.
-    _strip_rejected_field_annotations(ctx)
-
-
-def _replace_bases(info: TypeInfo, base_info: TypeInfo) -> None:
-    """Make ``base_info`` the class's only base and recompute its MRO.
-
-    The decorator rebuilds the class at runtime as
-    ``type(name, (base_cls,), namespace)``, so the class's own bases are
-    dropped there too. Mirroring that makes the decorated class a real
-    subtype of its base, accepted wherever the base is expected.
-
-    The metaclass is set as well, for the ``get_class_decorator_hook`` path.
-    On the MRO-hook path mypy recalculates it right after this hook.
-    """
-    any_type = AnyType(TypeOfAny.special_form)
-    info.bases = [Instance(base_info, [any_type] * len(base_info.defn.type_vars))]
-    # calculate_mro returns the cached MRO when one is already set.
-    info.mro = []
-    calculate_mro(info)
-    info.metaclass_type = info.calculate_metaclass_type()
-
-
 def _detect_protean_base_class(info: TypeInfo) -> str | None:
-    """Return the decorator name of the Protean base *info* inherits, or ``None``."""
-    _BASE_TO_DECORATOR = {v: k for k, v in DECORATOR_BASE_CLASS_MAP.items()}
-
-    for mro_entry in info.mro:
-        if mro_entry.fullname in _BASE_TO_DECORATOR:
-            return _BASE_TO_DECORATOR[mro_entry.fullname]
-    return None
-
-
-def _is_subclass(info: TypeInfo, base_info: TypeInfo) -> bool:
-    return any(base.fullname == base_info.fullname for base in info.mro)
+    """Return the kind of the Protean base *info* inherits, or ``None``."""
+    return next(
+        (
+            _BASE_KINDS[entry.fullname]
+            for entry in info.mro
+            if entry.fullname in _BASE_KINDS
+        ),
+        None,
+    )
 
 
-def _maybe_inject_auto_id(
-    ctx: ClassDefContext, info: TypeInfo, decorator_name: str, *, rebuilt: bool = False
-) -> None:
+def _maybe_inject_auto_id(ctx: ClassDefContext, info: TypeInfo, kind: str) -> None:
     """Declare ``id`` on an aggregate, entity or projection that declares neither ``id`` nor an identifier.
 
-    ``_prepare_pydantic_namespace()`` adds the field at runtime. A decorator
-    call that passes ``auto_add_id_field=False``, or a projection decorator
-    call that passes ``abstract=True``, gets no ``id``. ``rebuilt`` is described
-    in ``_body_declares_identifier``.
+    ``maybe_inject_auto_id()`` adds the field at runtime.
     """
-    if decorator_name not in _AUTO_ID_DECORATORS:
+    if kind not in _AUTO_ID_KINDS:
         return
 
     # The class body is not analyzed yet when this hook runs, so read its
@@ -600,8 +441,7 @@ def _maybe_inject_auto_id(
     if (
         "id" in info.names
         or _body_declares(ctx, "id")
-        or _body_declares_identifier(ctx, rebuilt=rebuilt)
-        or _decorator_skips_auto_id(ctx)
+        or _body_declares_identifier(ctx)
         or any(
             "id" in entry.names
             for entry in info.mro[1:]
@@ -637,35 +477,23 @@ def _body_declares(ctx: ClassDefContext, name: str) -> bool:
     )
 
 
-def _body_declares_identifier(ctx: ClassDefContext, *, rebuilt: bool = False) -> bool:
+def _body_declares_identifier(ctx: ClassDefContext) -> bool:
     """Check whether the class body declares a field with the literal ``identifier=True``.
 
     The call can be assigned (``pid = Identifier(identifier=True)``) or written
     as the annotation (``pid: Identifier(identifier=True)``). An annotation call
     counts only when the module's source file can be read and shows it.
 
-    ``rebuilt`` says that a decorator builds the element from a class with no
-    Protean base. At runtime such an element drops a name that starts with an
-    underscore and gets ``id``. A class that extends a Protean base gets no
-    ``id`` beside that name.
-
-    When a class that extends a Protean base assigns a field to a name, that
-    field replaces the one its annotation declares. A rebuilt element gets no
-    ``id`` when either one is an identifier.
+    A field assigned to a name replaces the one its annotation declares.
     """
     statements = [
-        stmt
-        for stmt in ctx.cls.defs.body
-        if isinstance(stmt, AssignmentStmt)
-        and not (rebuilt and _assigns_only_underscored_names(stmt))
+        stmt for stmt in ctx.cls.defs.body if isinstance(stmt, AssignmentStmt)
     ]
     return any(
         isinstance(stmt.rvalue, CallExpr)
         and _get_call_kwarg_bool(stmt.rvalue, "identifier", default=False)
         for stmt in statements
-    ) or _annotates_identifier(
-        ctx, statements, replaced=set() if rebuilt else _assigned_field_names(ctx)
-    )
+    ) or _annotates_identifier(ctx, statements, replaced=_assigned_field_names(ctx))
 
 
 def _assigned_field_names(ctx: ClassDefContext) -> set[str]:
@@ -680,13 +508,6 @@ def _assigned_field_names(ctx: ClassDefContext) -> set[str]:
         for lvalue in stmt.lvalues
         if isinstance(lvalue, NameExpr)
     }
-
-
-def _assigns_only_underscored_names(stmt: AssignmentStmt) -> bool:
-    return all(
-        isinstance(lvalue, NameExpr) and lvalue.name.startswith("_")
-        for lvalue in stmt.lvalues
-    )
 
 
 def _annotates_identifier(
@@ -768,34 +589,12 @@ def _passes_identifier_true(call: ast.Call) -> bool:
     )
 
 
-def _decorator_skips_auto_id(ctx: ClassDefContext) -> bool:
-    """Tell whether a Protean decorator call turns off the added ``id``.
-
-    ``auto_add_id_field=False`` turns it off on any decorator. ``abstract=True``
-    turns it off only on ``@domain.projection``: an abstract aggregate or
-    entity registered with a decorator still gets ``id`` at runtime.
-    """
-    for decorator in ctx.cls.decorators:
-        if not isinstance(decorator, CallExpr):
-            continue
-        name = _extract_decorator_name_from_expr(decorator)
-        if name is None:
-            continue
-        if not _get_call_kwarg_bool(decorator, "auto_add_id_field", default=True):
-            return True
-        if name == "projection" and _get_call_kwarg_bool(
-            decorator, "abstract", default=False
-        ):
-            return True
-    return False
-
-
 def _make_symbol_table_node(var: Var) -> SymbolTableNode:
     return SymbolTableNode(MDEF, var)
 
 
 # Elements built with keyword arguments get an ``__init__`` from their fields.
-_INIT_SYNTHESIS_DECORATORS: set[str] = {
+_INIT_SYNTHESIS_KINDS: set[str] = {
     "aggregate",
     "entity",
     "value_object",
@@ -913,29 +712,16 @@ def _extract_field_factory_from_annotation(stmt: object) -> str | None:
     return _SHORT_NAME_TO_CANONICAL.get(short_name)
 
 
-def _synthesize_init(
-    ctx: ClassDefContext,
-    decorator_name: str,
-    *,
-    add_id: bool = True,
-    rebuilt: bool = False,
-) -> None:
+def _synthesize_init(ctx: ClassDefContext, kind: str, *, add_id: bool) -> None:
     """Add an ``__init__`` built from the field declarations of the class.
 
     An aggregate, entity or projection gets no ``id`` keyword unless it declares
-    one when ``add_id`` is false, when it marks another field as its identifier,
-    or when its decorator call skips the automatic ``id``. ``rebuilt`` is
-    described in ``_body_declares_identifier``. A keyword is required when
-    ``_required_field_names`` returns its name, or when a parent's generated
-    ``__init__`` requires it and the class does not redeclare it. A parent that has
-    no ``__init__`` yet when this runs adds no keywords. A class with an element
-    decorator requires none.
-
-    Mypy does not support ``@dataclass_transform()`` on instance methods, so a class
-    registered with a decorator such as ``@domain.aggregate`` gets no ``__init__``
-    from it.
+    one when ``add_id`` is false or when it marks another field as its identifier.
+    A keyword is required when ``_required_field_names`` returns its name, or when
+    a parent's generated ``__init__`` requires it and the class does not redeclare
+    it. A parent that has no ``__init__`` yet when this runs adds no keywords.
     """
-    if decorator_name not in _INIT_SYNTHESIS_DECORATORS:
+    if kind not in _INIT_SYNTHESIS_KINDS:
         return
 
     info: TypeInfo = ctx.cls.info
@@ -955,7 +741,7 @@ def _synthesize_init(
     excluded = _init_false_field_names(ctx)
     fields = [field for field in fields if field[0] not in excluded]
 
-    # Fields declared on decorated parent elements, unless redeclared here.
+    # Fields declared on parent elements, unless redeclared here.
     inherited: list[tuple[str, Type]] = []
     parent_init = _nearest_parent_init(info)
     if parent_init is not None:
@@ -973,19 +759,11 @@ def _synthesize_init(
         (name, field_type) for name, field_type in inherited if name not in own_names
     ] + fields
 
-    # mypy ignores the dataclass transform on an element decorator.
-    required: set[str] = set()
-    if not _has_element_decorator(ctx):
-        inherited_required = _generated_init_required_names(info) - own_names
-        required = _required_field_names(ctx) | inherited_required
+    inherited_required = _generated_init_required_names(info) - own_names
+    required = _required_field_names(ctx) | inherited_required
 
     id_added = "id" not in own_names and _parent_id_is_added(info)
-    if (
-        add_id
-        and decorator_name in _AUTO_ID_DECORATORS
-        and not _body_declares_identifier(ctx, rebuilt=rebuilt)
-        and not _decorator_skips_auto_id(ctx)
-    ):
+    if add_id and kind in _AUTO_ID_KINDS and not _body_declares_identifier(ctx):
         has_id = "id" in excluded or any(f[0] == "id" for f in fields)
         if not has_id:
             with contextlib.suppress(KeyError, AssertionError):
@@ -1017,13 +795,6 @@ def _field_statements(block: Block) -> Iterator[Statement]:
         for branch in branches:
             if not branch.is_unreachable:
                 yield from _field_statements(branch)
-
-
-def _has_element_decorator(ctx: ClassDefContext) -> bool:
-    return any(
-        _extract_decorator_name_from_expr(decorator) is not None
-        for decorator in ctx.cls.decorators
-    )
 
 
 def _required_field_names(ctx: ClassDefContext) -> set[str]:
@@ -1391,10 +1162,10 @@ def _is_generated_init(parent: TypeInfo, init_sym: SymbolTableNode) -> bool:
     """Tell whether a parent's ``__init__`` was built from its fields.
 
     This plugin flags its own ``__init__`` in the parent's metadata. mypy's
-    dataclass transform builds one for a class that subclasses a Protean base
-    without a decorator, and marks the symbol ``plugin_generated``. mypy keeps
-    both in its cache, so a parent loaded from the cache is told apart from
-    one with a hand-written ``__init__`` too.
+    dataclass transform builds one for a class that subclasses a Protean base,
+    and marks the symbol ``plugin_generated``. mypy keeps both in its cache, so
+    a parent loaded from the cache is told apart from one with a hand-written
+    ``__init__`` too.
     """
     return init_sym.plugin_generated or bool(
         parent.metadata.get(_METADATA_KEY, {}).get(_SYNTHESIZED_INIT)

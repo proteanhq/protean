@@ -108,7 +108,7 @@ def upgrade(
     The command reads the source and imports none of it. It rewrites each
     element decorator, element call such as ``domain.aggregate(Order)``,
     ``register()`` call that passes options or sits in the domain's folder,
-    ``register_database_model()`` call, ``Base*`` name and supported type-named
+    call that registers a database model, ``Base*`` name and supported type-named
     field function assigned directly in a class body. It moves ``schema_name``,
     ``Index.from_sql(...)`` and the ``referenced_as`` of a field function from an
     element to its database models. It writes a model when the element has none for

@@ -52,12 +52,12 @@ from elasticsearch.dsl._sync.document import IndexMeta
 from elasticsearch.exceptions import ConflictError, NotFoundError
 
 from protean.core.database_model import (
-    BaseDatabaseModel,
+    DatabaseModel,
     string_renames,
     value_object_from_columns,
 )
 from protean.core.queryset import Record, ResultSet
-from protean.core.value_object import BaseValueObject
+from protean.core.value_object import ValueObject
 from protean.exceptions import (
     ConfigurationError,
     DatabaseError,
@@ -104,8 +104,8 @@ from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
 from protean.utils.reflection import id_field, value_object_fields
 
 if typing.TYPE_CHECKING:
-    from protean.core.entity import BaseEntity
-    from protean.core.projection import BaseProjection
+    from protean.core.entity import Entity
+    from protean.core.projection import Projection
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
@@ -318,7 +318,7 @@ def _client_json_form(value: _Any) -> _Any:
     writes a ``Decimal`` as a float. A value alone, in a list or tuple, or in a
     dict is converted.
     """
-    if isinstance(value, (BaseValueObject, bytes)):
+    if isinstance(value, (ValueObject, bytes)):
         return json_form(value)
     if isinstance(value, decimal.Decimal):
         return _decimal_text(value)
@@ -720,8 +720,7 @@ class _ElasticsearchModelMeta(IndexMeta):
         if "Meta" in attrs:
             raise ConfigurationError(
                 f"`{name}` declares an inner `class Meta:`. Protean takes options "
-                f"as class keywords on the class statement, or as decorator "
-                f"arguments."
+                f"as class keywords on the class statement."
             )
         if kwargs:
             attrs[PASSED_KEYWORDS] = kwargs
@@ -732,9 +731,7 @@ class _ElasticsearchModelMeta(IndexMeta):
         return cls
 
 
-class ElasticsearchModel(
-    Document, BaseDatabaseModel, metaclass=_ElasticsearchModelMeta
-):
+class ElasticsearchModel(Document, DatabaseModel, metaclass=_ElasticsearchModelMeta):
     """The database model for an Elasticsearch index.
 
     The class satisfies ``DatabaseModelPort`` structurally. Subclassing the
@@ -759,7 +756,7 @@ class ElasticsearchModel(
 
     @classmethod
     @override
-    def _declared_renames(cls, model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
+    def _declared_renames(cls, model_cls: type[DatabaseModel]) -> dict[str, str]:
         """Read ``name = "full_name"`` as a rename of ``name``.
 
         An elasticsearch-dsl field declares a type and reports no rename.
@@ -768,7 +765,7 @@ class ElasticsearchModel(
 
     @classmethod
     @override
-    def _check_declarations(cls, model_cls: type[BaseDatabaseModel]) -> None:
+    def _check_declarations(cls, model_cls: type[DatabaseModel]) -> None:
         """Refuse a stored name that Elasticsearch reserves for its metadata.
 
         Raises:
@@ -1025,7 +1022,7 @@ def _refuse_decimal_text_order(model_cls: _Any, stored_name: str) -> None:
 def _holds_value_objects(field_obj: _Any) -> bool:
     """Return whether each stored item of ``field_obj`` is a value object."""
     item_type = _without_optional(field_obj._stored_content_type)
-    return isinstance(item_type, type) and issubclass(item_type, BaseValueObject)
+    return isinstance(item_type, type) and issubclass(item_type, ValueObject)
 
 
 def _refuse_whole_collection(
@@ -1677,8 +1674,8 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
     @override
     def model_for(
         self,
-        entity_cls: "type[BaseEntity | BaseProjection]",
-        model_cls: type[BaseDatabaseModel] | None = None,
+        entity_cls: "type[Entity | Projection]",
+        model_cls: type[DatabaseModel] | None = None,
     ) -> type[DatabaseModelPort]:
         if model_cls is None:
             return self._build_model(entity_cls)

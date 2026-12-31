@@ -1,4 +1,4 @@
-"""The shop the class form declares, for the parity tests."""
+"""Declare a shop with every public option of each domain kind."""
 
 from protean import (
     Aggregate,

@@ -7,10 +7,9 @@ from enum import Enum
 from typing import Any
 
 import protean.fields as pf
-from protean import Aggregate, Domain
+from protean import Aggregate
 from protean.fields import field
 
-domain = Domain()
 FLAG = False
 
 
@@ -36,34 +35,21 @@ Order(name="a", status=OrderStatus.PLACED)  # class form passes
 Order(name="a")  # class form omits
 
 
-@domain.aggregate
-class Invoice:
-    name: str = field(max_length=50)
-    status: OrderStatus = field(default=OrderStatus.DRAFT, init=False, transitions={OrderStatus.DRAFT: [OrderStatus.PLACED]})  # fmt: skip
-
-
-Invoice(name="a", status=OrderStatus.PLACED)  # decorator form passes
-Invoice(name="a")  # decorator form omits
-
-
-@domain.aggregate
-class Shipment(Invoice):
+class Shipment(Order):
     carrier: str = field(max_length=50)
 
 
-Shipment(carrier="x", status=OrderStatus.PLACED)  # subclass passes
+Shipment(carrier="x", name="a", status=OrderStatus.PLACED)  # subclass passes
 Shipment(carrier="x", name="a")  # subclass omits
 
 
-@domain.aggregate
-class Redeclared(Invoice):
+class Redeclared(Order):
     name: str = field(max_length=50, init=False, default="a")
 
 
 Redeclared(name="b")  # redeclared passes
 
 
-@domain.aggregate
 class Restored(Redeclared):
     name: str = field(max_length=50)
 
@@ -71,7 +57,6 @@ class Restored(Redeclared):
 Restored(name="b")  # restored keeps
 
 
-@domain.aggregate
 class Extended(Redeclared):
     extra: str = field(max_length=50)
 
@@ -79,22 +64,19 @@ class Extended(Redeclared):
 Extended(extra="e", name="b")  # grandchild passes
 
 
-@domain.aggregate
-class Labelled:
+class Labelled(Aggregate):
     label: str = field(max_length=50)
     status: OrderStatus = field(default=OrderStatus.DRAFT)
 
 
-@domain.aggregate
-class Combined(Invoice, Labelled):
+class Combined(Order, Labelled):
     pass
 
 
-Combined(label="a", status=OrderStatus.PLACED)  # nearest parent passes
+Combined(name="a", label="a", status=OrderStatus.PLACED)  # nearest parent passes
 
 
-@domain.aggregate
-class Kept:
+class Kept(Aggregate):
     label: str = field(max_length=50, init=True)
     note: str = field(max_length=50)
     flagged: str = field(max_length=50, init=FLAG, default="a")
@@ -104,8 +86,7 @@ class Kept:
 Kept(label="a", note="b", flagged="c", other="d")  # kept keywords
 
 
-@domain.aggregate
-class Bound:
+class Bound(Aggregate):
     field = staticmethod(userfield)
     note: str = field(init=False)
 
@@ -113,23 +94,20 @@ class Bound:
 Bound(note="a")  # class binding keeps
 
 
-@domain.aggregate
-class Qualified:
+class Qualified(Aggregate):
     code: str = pf.field(max_length=50, init=False, default="a")
 
 
 Qualified(code="b")  # qualified passes
 
 
-@domain.aggregate
-class Stamped:
+class Stamped(Aggregate):
     id: str = field(identifier=True, init=False, default="x", max_length=50)
 
 
 Stamped(id="y")  # identifier passes
 
 
-@domain.aggregate
 class StampedChild(Stamped):
     note: str = field(max_length=50)
 
@@ -138,16 +116,14 @@ StampedChild(id="y")  # inherited identifier passes
 StampedChild(note="y")  # inherited identifier omits
 
 
-@domain.aggregate
-class SelfNamed:
+class SelfNamed(Aggregate):
     field: str = field(init=False, default="x")
 
 
 SelfNamed(field="y")  # own name passes
 
 
-@domain.aggregate
-class BoundQualified:
+class BoundQualified(Aggregate):
     pf = helpers
     note: str = pf.field(init=False)
 
@@ -155,8 +131,7 @@ class BoundQualified:
 BoundQualified(note="a")  # qualified class binding keeps
 
 
-@domain.aggregate
-class DeclaredOnly:
+class DeclaredOnly(Aggregate):
     field: Any
     status: str = field(init=False, default="x")
 
@@ -164,8 +139,7 @@ class DeclaredOnly:
 DeclaredOnly(field="a", status="y")  # annotation-only name passes
 
 
-@domain.aggregate
-class ImportedInClass:
+class ImportedInClass(Aggregate):
     from types import SimpleNamespace as field
 
     note: Any = field(init=False)
@@ -174,8 +148,7 @@ class ImportedInClass:
 ImportedInClass(note="a")  # class import keeps
 
 
-@domain.aggregate
-class ModuleImportedInClass:
+class ModuleImportedInClass(Aggregate):
     import dataclasses as pf
 
     note: Any = pf.field(init=False)

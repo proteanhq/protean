@@ -7,13 +7,15 @@ from protean import (
     Aggregate,
     Command,
     CommandHandler,
-    Domain,
+    DatabaseModel,
     Entity,
     Event,
+    Projection,
+    Repository,
+    Subscriber,
     ValueObject,
 )
 from protean.exceptions import ConfigurationError
-from protean.fields import field
 from protean.utils.container import Options
 
 pytestmark = pytest.mark.no_test_domain
@@ -59,6 +61,22 @@ def test_a_renamed_keyword_names_its_new_name():
 
         class Order(Aggregate, provider="default"):
             name: str | None = None
+
+
+@pytest.mark.parametrize("base", [Projection, Subscriber])
+def test_provider_names_database(base):
+    with pytest.raises(ConfigurationError, match="`provider` is now `database`"):
+
+        class Invoice(base, provider="default"):
+            pass
+
+
+@pytest.mark.parametrize("base", [Repository, DatabaseModel])
+def test_database_names_database_type(base):
+    with pytest.raises(ConfigurationError, match="`database` is now `database_type`"):
+
+        class OrderStore(base, part_of=HandledOrder, database="postgresql"):
+            pass
 
 
 def test_a_domain_name_in_place_of_a_domain_raises():
@@ -113,47 +131,15 @@ def test_another_pydantic_setting_raises_without_the_value_object_line():
 
 
 def test_an_inner_meta_on_a_class_statement_raises():
-    with pytest.raises(ConfigurationError, match="class keywords"):
+    with pytest.raises(
+        ConfigurationError, match="as class keywords on the class statement"
+    ):
 
         class Address(ValueObject):
             city: str | None = None
 
             class Meta:
                 abstract = True
-
-
-def test_an_inner_meta_on_a_decorated_class_raises():
-    shop = Domain(name="Shop")
-
-    @shop.aggregate
-    class Order:
-        items: list["LineItem"] = field(default_factory=list)
-
-    with pytest.raises(ConfigurationError, match="class keywords"):
-
-        @shop.entity(part_of=Order)
-        class LineItem:
-            sku: str | None = None
-
-            class Meta:
-                schema_name = "items"
-
-
-def test_a_decorated_class_without_meta_or_keywords_registers():
-    shop = Domain(name="Shop")
-
-    @shop.aggregate
-    class Order:
-        items: list["LineItem"] = field(default_factory=list)
-
-    @shop.entity(part_of=Order)
-    class LineItem:
-        sku: str | None = None
-
-    shop.init(traverse=False)
-
-    assert [record.name for record in shop.registry.entities.values()] == ["LineItem"]
-    assert issubclass(LineItem, Entity)
 
 
 @pytest.mark.parametrize("setting", sorted(ConfigDict.__annotations__))

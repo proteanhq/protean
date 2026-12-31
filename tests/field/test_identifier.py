@@ -180,20 +180,6 @@ class TestRefusedIdentifierAnnotations:
         )
         assert "Multiple identifier fields" not in message
 
-    def test_a_decorator_registered_aggregate_with_a_decimal_identifier_raises(
-        self, test_domain
-    ):
-        with pytest.raises(IncorrectUsageError) as exc:
-
-            @test_domain.aggregate
-            class Order:
-                ref: Decimal = field(identifier=True)
-
-        assert str(exc.value) == (
-            "Field `Order.ref` is the identifier, and its annotation is "
-            "`Decimal`. An identifier is annotated `str`, `int` or `uuid.UUID`."
-        )
-
     def test_a_str_subclass_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
@@ -269,14 +255,14 @@ class TestRefusedIdentifierAnnotations:
 
 class TestMissingIdentifierValue:
     def test_an_entity_raises_naming_the_field(self, test_domain):
-        class Line(Entity):
+        class Line(Entity, part_of="Basket"):
             line_id: str = field(identifier=True, max_length=50)
 
         class Basket(Aggregate):
             lines: list[Line] = field(default_factory=list)
 
         test_domain.register(Basket)
-        test_domain.register(Line, part_of=Basket)
+        test_domain.register(Line)
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError) as exc:
@@ -359,11 +345,11 @@ class TestOldFactoryForms:
         class Order(Aggregate):
             name: str
 
-        class PlaceOrder(Command):
+        class PlaceOrder(Command, part_of=Order):
             order_id = Identifier(identifier=True)
 
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
+        test_domain.register(PlaceOrder)
         test_domain.init(traverse=False)
 
         assert PlaceOrder().order_id

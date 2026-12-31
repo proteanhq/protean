@@ -442,7 +442,7 @@ class Season(Enum):
     AUTUMN = datetime(2024, 9, 1)
 
 
-class Room(Entity):
+class Room(Entity, part_of="Building"):
     opens: time = field(choices=[time(9), time(11)])
     day: date = field(choices=[date(2024, 5, 1), date(2024, 6, 1)])
     length: timedelta = field(choices=[timedelta(hours=1), timedelta(hours=2)])
@@ -476,7 +476,7 @@ class TestFieldsWithChoices:
             name: String()
 
         test_domain.register(Building)
-        test_domain.register(Room, part_of=Building)
+        test_domain.register(Room)
         test_domain.init(traverse=False)
         return Room(**ROOM)
 
