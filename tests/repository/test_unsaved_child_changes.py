@@ -7,7 +7,7 @@ A stored child that was replaced or removed is deleted once.
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import Auto, auto
+from protean.fields import FieldSpec, auto
 
 from .child_entities import Comment, Post, PostMeta
 
@@ -216,7 +216,9 @@ class Receipt(Entity, part_of=Ticket):
 
 
 class Refund(Entity, part_of=Ticket):
-    number = Auto(identifier=True, default=None)
+    number = FieldSpec(
+        str, field_kind="auto", identifier=True, required=False, default=None
+    )
     note: str | None = None
 
 

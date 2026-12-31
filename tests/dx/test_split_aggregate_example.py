@@ -96,15 +96,6 @@ def test_after_asset_clears_aggregate_too_large():
     )
 
 
-def test_after_asset_clears_cross_aggregate_reference():
-    ir = _build_ir("split_order_after/domain.py")
-
-    assert _findings(ir, "CROSS_AGGREGATE_REFERENCE") == [], (
-        "the after asset links Shipment to Order by an Identifier field, not a "
-        "Reference, so CROSS_AGGREGATE_REFERENCE must not fire"
-    )
-
-
 def test_after_asset_reports_no_warnings():
     # The skill tells readers to resolve what ``check`` reports. Its fix asset
     # therefore has no diagnostic of its own, at warning or advisory level. Such

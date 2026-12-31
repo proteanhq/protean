@@ -1,7 +1,7 @@
 import pytest
 
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, HasOne
+from protean.fields.association import _HasMany, _HasOne
 from protean.utils import DomainObjects
 from protean.utils.reflection import declared_fields
 from tests.docs.support import load_example
@@ -20,10 +20,10 @@ def _annotation(cls, name):
 
 
 def _no_cross_aggregate_associations(cls):
-    # HasMany/HasOne are only for entities inside the aggregate. None may
+    # Every association holds an entity inside the aggregate. None may
     # point at another aggregate.
     for field in declared_fields(cls).values():
-        if isinstance(field, (HasMany, HasOne)):
+        if isinstance(field, (_HasMany, _HasOne)):
             assert field.to_cls.element_type.name == "ENTITY"
             assert field.to_cls.meta_.part_of is cls
 
@@ -297,7 +297,7 @@ def test_the_loyalty_hand_off_stays_with_the_order():
         assert "EVENT_HANDLER_FOREIGN_EVENT" not in _check_codes(example)
         _no_cross_aggregate_associations(example.Order)
         assert not any(
-            isinstance(f, (HasMany, HasOne))
+            isinstance(f, (_HasMany, _HasOne))
             for f in declared_fields(example.CustomerLoyalty).values()
         )
 

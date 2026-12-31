@@ -100,8 +100,6 @@ class ResolvedField:
         self.identifier = extra.get("identifier", False)
         self.unique = extra.get("unique", False)
         self.sanitize = extra.get("sanitize", False)
-        self.auto_now = extra.get("auto_now", False)
-        self.auto_now_add = extra.get("auto_now_add", False)
         self.field_kind = extra.get("field_kind", "standard")
         self.precision: int | None = extra.get("precision")
         self.scale: int | None = extra.get("scale")
@@ -114,10 +112,6 @@ class ResolvedField:
         self._added_id_copy: bool = extra.get("_added_id_copy", False)
         self._annotated_auto = extra.get("_annotated_auto", False)
         self._from_annotation: bool = extra.get("_from_annotation", False)
-        # The ``identity_type`` an ``Auto`` field sets in place of the domain's.
-        self._identity_type: str | None = extra.get("_identity_type")
-        # The ``identity_strategy`` an ``Auto`` field sets in place of the domain's.
-        self._identity_strategy: str | None = extra.get("_identity_strategy")
         # An identifier with no default of its own, whose value Protean generates.
         self._generated_identity: bool = extra.get("_generated_identity", False)
         self.transitions: dict[Any, list[Any]] | None = extra.get("transitions", None)
@@ -132,7 +126,7 @@ class ResolvedField:
 
         # Whether the author wrote ``unique=True``, which an identifier implies.
         self._declared_unique: bool = self.unique
-        # An identifier is unique, as in ``Field``.
+        # An identifier is unique, as in ``_Field``.
         if self.identifier:
             self.unique = True
 
@@ -424,7 +418,7 @@ def is_free_form_list(field: Any) -> bool:
 
     A free-form list is ``list``, ``list[Any]``, ``list[object]`` or
     ``list[dict[str, Any]]``, with or without ``| None`` on the list or on its
-    item. ``List()`` declares ``list[Any]``. A union of a list with another type,
+    item. A list field with no item type declares ``list[Any]``. A union of a list with another type,
     such as ``list[Any] | dict[str, Any]``, is not a list. A field that is not a
     ``ResolvedField``, such as a value object or an association, returns ``False``.
     """
@@ -549,8 +543,8 @@ def is_unbounded_annotated_str(
 
     The annotation can carry ``field()`` or ``auto()``, or stand on a plain
     mixin of ``owner``. A ``str`` field with ``choices`` resolves to a
-    ``Literal`` of strings and counts as a ``str``. ``String()``, ``Text()``,
-    ``Identifier()``, ``Auto()``, the added ``id`` and a field of a class that
+    ``Literal`` of strings and counts as a ``str``. ``FieldSpec(str)``, a ``FieldSpec`` of
+    kind ``text``, ``identifier`` or ``auto``, the added ``id`` and a field of a class that
     ``_value_object_from_entity`` builds return ``False``.
     """
     if not isinstance(field, ResolvedField) or field.max_length is not None:
@@ -582,10 +576,10 @@ def generated_uuid_text_length(
     """Return 36 when Protean generates ``field``'s value as UUID text, else ``None``.
 
     The field is an identifier with no ``max_length`` of its own: the added
-    ``id``, an ``auto`` identifier annotated ``str``, or an ``Auto`` or
-    ``Identifier`` identifier with no default. The identity strategy and type
-    are the field's own when it sets them, and ``config``'s otherwise. An
-    ``auto`` field annotated ``str`` holds text on every identity type.
+    ``id``, an ``auto`` identifier annotated ``str``, or an identifier of kind
+    ``auto`` or ``identifier`` with no default. ``config`` gives the identity
+    strategy and type. An ``auto`` field annotated ``str`` holds text on every
+    identity type.
     """
     if (
         not isinstance(field, ResolvedField)
@@ -593,20 +587,15 @@ def generated_uuid_text_length(
         or field.max_length is not None
     ):
         return None
-    if field._auto_generated:
-        strategy, identity_type = None, None
-    elif field._annotated_auto:
+    identity_type = config["identity_type"]
+    if field._annotated_auto and not field._auto_generated:
         if not holds_one_str(field):
             return None
-        strategy, identity_type = None, IdentityType.STRING.value
-    elif field._generated_identity:
-        strategy, identity_type = field._identity_strategy, field._identity_type
-    else:
+        identity_type = IdentityType.STRING.value
+    elif not (field._auto_generated or field._generated_identity):
         return None
-    strategy = strategy or config["identity_strategy"]
-    identity_type = identity_type or config["identity_type"]
     if (
-        strategy == IdentityStrategy.UUID.value
+        config["identity_strategy"] == IdentityStrategy.UUID.value
         and identity_type == IdentityType.STRING.value
     ):
         return GENERATED_UUID_TEXT_LENGTH
@@ -1033,7 +1022,7 @@ def identity_value(id_field_obj: Any, value: Any) -> Any:
     - The added ``id`` gets ``_to_identity_form``, by the domain's ``identity_type``.
     - A field annotated ``uuid.UUID`` turns UUID text into a ``UUID`` on every
       domain, and rejects a value that is neither text nor a ``UUID``.
-    - An ``Auto`` or ``Identifier`` field turns a ``UUID`` into its text.
+    - A field of kind ``auto`` or ``identifier`` turns a ``UUID`` into its text.
     - Any other field returns *value* unchanged.
 
     ``None`` passes unchanged.

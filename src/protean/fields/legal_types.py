@@ -34,7 +34,7 @@ from typing import (
 )
 
 from protean.exceptions import IncorrectUsageError
-from protean.fields.association import Association, Reference
+from protean.fields.association import Association, _Reference
 from protean.fields.conversion import callable_name, return_annotation
 from protean.fields.embedded import _RefusesDict
 from protean.fields.resolved import enum_value_type
@@ -58,10 +58,7 @@ _ENTITY_KINDS = (DomainObjects.ENTITY, DomainObjects.AGGREGATE)
 
 _NONE = type(None)
 
-_FIELD_CALL = (
-    "Write the plain type and state its rules in `field(...)`, or keep an "
-    "old-form field function such as `String(max_length=...)`."
-)
+_FIELD_CALL = "Write the plain type and state its rules in `field(...)`."
 _VALUE_OBJECT = "Declare a value object that holds the parts, and use it as the type."
 _VALUE_OBJECT_OR_CONVERSION = (
     "Declare a value object that holds the parts, and use it as the type, or "
@@ -289,9 +286,9 @@ def named_elements(annotation: Any) -> list[type]:
 
 
 def refuse_association_field(owner: str, kind: Any, name: str, value: Any) -> None:
-    """Raise when ``value`` is a ``HasOne``, ``HasMany`` or ``Reference`` field on an element of ``kind`` that holds no entity or aggregate.
+    """Raise when ``value`` is a ``_HasOne``, ``_HasMany`` or ``_Reference`` field on an element of ``kind`` that holds no entity or aggregate.
 
-    On a process manager, a ``Reference`` gets the identifier advice and the
+    On a process manager, a ``_Reference`` gets the identifier advice and the
     other fields the value object advice. On the other kinds that hold
     neither, every association field gets the value object advice.
 
@@ -300,12 +297,12 @@ def refuse_association_field(owner: str, kind: Any, name: str, value: Any) -> No
             is a command, an event, a value object, a projection, a query or
             a process manager.
     """
-    if kind not in _DATA_KINDS or not isinstance(value, (Association, Reference)):
+    if kind not in _DATA_KINDS or not isinstance(value, (Association, _Reference)):
         return
     target = value.to_cls
     target_name = target if isinstance(target, str) else target.__name__
-    subject = f"is a `{type(value).__name__}` field of `{target_name}`"
-    if kind == DomainObjects.PROCESS_MANAGER and isinstance(value, Reference):
+    subject = f"is a {value.noun} of type `{target_name}`"
+    if kind == DomainObjects.PROCESS_MANAGER and isinstance(value, _Reference):
         raise IncorrectUsageError(
             _identifier_message(owner, name, subject, target_name)
         )

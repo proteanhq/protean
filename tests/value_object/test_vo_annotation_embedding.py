@@ -24,7 +24,8 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import HasOne, String, auto, field
+from protean.fields import FieldSpec, auto, field
+from protean.fields.association import _HasOne
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from protean.utils.mixins import handle
@@ -348,7 +349,7 @@ class TestFieldCall:
         class Order(Aggregate):
             shipment: Shipment = field()
 
-        assert isinstance(fields(Order)["shipment"], HasOne)
+        assert isinstance(fields(Order)["shipment"], _HasOne)
 
 
 class TestCollections:
@@ -508,7 +509,7 @@ class TestQuotedNames:
         ]
         assert _names_in(Literal["Addres"]) == []
         assert _names_in(Annotated[str, "metadata"]) == []
-        assert _names_in("String('Addres')") == ["String"]
+        assert _names_in("FieldSpec('Addres')") == ["FieldSpec"]
 
     def test_value_object_reports_an_undefined_quoted_generic_argument(
         self, test_domain
@@ -657,7 +658,7 @@ class TestQuotedNames:
         test_domain.register(Shipment)
         test_domain.init(traverse=False)
 
-        assert isinstance(fields(Order)["shipment"], HasOne)
+        assert isinstance(fields(Order)["shipment"], _HasOne)
         assert Order(shipment=Shipment(code="S-1")).shipment.code == "S-1"
 
     def test_field_call_with_an_earlier_entity_name_builds_a_child_field(
@@ -673,7 +674,7 @@ class TestQuotedNames:
         test_domain.register(Shipment)
         test_domain.init(traverse=False)
 
-        assert isinstance(fields(Order)["shipment"], HasOne)
+        assert isinstance(fields(Order)["shipment"], _HasOne)
         assert Order(shipment=Shipment(code="S-1")).shipment.code == "S-1"
 
     def test_name_in_another_module_resolves(self, test_domain):
@@ -964,7 +965,7 @@ class TestInheritedDeferredFieldCall:
             address: "Destination | None" = field(default=None, description="parent")
 
         class Order(Base):
-            address = String(default="final", description="child")
+            address = FieldSpec(str, default="final", description="child")
 
         class Destination(ValueObject):
             city: str
@@ -1125,7 +1126,7 @@ class TestLookup:
         test_domain.register(vo_annotation_elements.Crate)
         test_domain.init(traverse=False)
 
-        assert isinstance(fields(vo_annotation_elements.Depot)["crate"], HasOne)
+        assert isinstance(fields(vo_annotation_elements.Depot)["crate"], _HasOne)
         assert "crate" not in vo_annotation_elements.Depot.model_fields
 
     def test_a_module_value_object_wins_over_an_unrelated_entity_name(

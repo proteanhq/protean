@@ -3,11 +3,11 @@
 from cyc.b import field
 
 from protean import Aggregate
-from protean.fields import Identifier
+from protean.fields import FieldSpec
 
 
 class A(Aggregate):
-    pid: Identifier(identifier=True)
+    pid: FieldSpec(str, identifier=True)
     s: str = field(default="x")
 
 

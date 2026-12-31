@@ -21,7 +21,7 @@ from sqlalchemy.exc import DatabaseError
 
 from protean import Aggregate, Domain, Entity, Index, UnitOfWork, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Text, field
+from protean.fields import field
 from tests.shared import MARIADB_URI, MYSQL_URI, provider_adapter
 
 pytestmark = [pytest.mark.mysql, pytest.mark.no_test_domain]
@@ -42,7 +42,7 @@ class Note(Aggregate):
 
 
 class Profile(ValueObject):
-    handle: Text()
+    handle: str | None = None
 
 
 class Author(Aggregate, indexes=[Index("profile__handle", name="ix_handle")]):

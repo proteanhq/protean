@@ -31,7 +31,7 @@ from protean.cli.events import (
 from protean.cli.result import EXIT_USAGE
 from protean.core.aggregate import apply
 from protean.exceptions import NoDomainException
-from protean.fields import Identifier, field
+from protean.fields import auto, field
 from tests.cli._envelope import assert_envelope
 from tests.shared import change_working_directory_to
 
@@ -1105,15 +1105,15 @@ class TestEventsAgainstARealStore:
 
 
 class Invoice(Aggregate, fact_events=True):
-    number: Identifier(identifier=True)
+    number: str = auto(identifier=True)
 
 
 class InvoiceIssued(Event, part_of=Invoice):
-    number: Identifier(required=True)
+    number: str
 
 
 class IssueInvoice(Command, part_of=Invoice):
-    number: Identifier(identifier=True)
+    number: str = field(identifier=True)
 
 
 class InvoiceCommandHandler(CommandHandler, part_of=Invoice):

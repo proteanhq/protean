@@ -9,7 +9,8 @@ import pytest
 from protean import Aggregate, Entity, Event, ValueObject, invariant
 from protean.core.aggregate import apply
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import HasMany, Reference, ValueObjectList, field
+from protean.fields import ValueObjectList, field
+from protean.fields.association import _HasMany, _Reference
 from protean.utils import fqn
 from protean.utils.eventing import (
     DomainMeta,
@@ -451,17 +452,17 @@ class Coach(Aggregate):
 
 
 class Loan(Entity, part_of="Player"):
-    team = Reference(Team, required=True)
+    team = _Reference(Team, required=True)
 
 
 class Agent(Entity, part_of="Player"):
-    team = Reference(Team, required=True)
+    team = _Reference(Team, required=True)
 
 
 class Player(Aggregate, event_sourced=True):
     nickname: str = "none"
-    team = Reference(Team, required=True)
-    coach = Reference(Coach)
+    team = _Reference(Team, required=True)
+    coach = _Reference(Coach)
     loans: list[Loan] = field(default_factory=list)
     agent: Agent | None = None
 
@@ -574,7 +575,7 @@ class ParcelSent(Event, part_of="Parcel"):
 
 class Item(Entity, part_of="Parcel"):
     name: str
-    parcel = Reference("Parcel", required=True)
+    parcel = _Reference("Parcel", required=True)
 
 
 class Gift(Entity, part_of="Parcel"):
@@ -602,9 +603,9 @@ class SignedCard(Card, part_of="Parcel"):
 
 
 class Parcel(Aggregate, event_sourced=True):
-    items = HasMany(Item)
+    items = _HasMany(Item)
     first: Gift | None = None
-    cards = HasMany(Card)
+    cards: list[Card] = field(default_factory=list)
     stops = ValueObjectList(content_type=str, default=["Pune"])
 
     @invariant.post

@@ -9,7 +9,7 @@ from pydantic_core import PydanticCustomError, PydanticKnownError
 
 from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import List, String, field
+from protean.fields import FieldSpec, field
 
 
 def check(value: str) -> None:
@@ -542,16 +542,16 @@ class TestClassCreation:
         assert "`value`" in str(exc.value)
         assert f"`{key}`" in str(exc.value)
 
-    def test_a_code_key_on_a_field_function_raises(self):
+    def test_a_code_key_on_a_field_spec_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
-            declare(name=String(error_messages={"invalid": "Bad"}))
+            declare(name=FieldSpec(str, error_messages={"invalid": "Bad"}))
 
         assert "`name`" in str(exc.value)
         assert "`invalid`" in str(exc.value)
 
-    def test_required_on_a_field_function_that_is_not_required_raises(self):
+    def test_required_on_a_field_spec_that_is_not_required_raises(self):
         with pytest.raises(IncorrectUsageError, match="`required`"):
-            declare(name=String(error_messages={"required": "Bad"}))
+            declare(name=FieldSpec(str, error_messages={"required": "Bad"}))
 
     def test_a_placeholder_that_names_another_value_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
@@ -671,9 +671,13 @@ class TestClassCreation:
             "transitions",
         }
 
-    def test_a_list_field_function_takes_no_required_text_without_a_floor(self):
+    def test_a_list_field_spec_takes_no_required_text_without_a_floor(self):
         with pytest.raises(IncorrectUsageError, match="`required`"):
-            declare(tags=List(content_type=String, error_messages={"required": "X"}))
+            declare(
+                tags=FieldSpec(
+                    list[str], default=list, error_messages={"required": "X"}
+                )
+            )
 
 
 class TestReviewedPaths:
@@ -769,9 +773,13 @@ class TestReviewedPaths:
 
 
 class TestReviewedClassCreation:
-    def test_an_invalid_choice_key_on_a_field_function_raises(self):
+    def test_an_invalid_choice_key_on_a_field_spec_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
-            declare(name=String(choices=["a"], error_messages={"invalid_choice": "X"}))
+            declare(
+                name=FieldSpec(
+                    str, choices=["a"], error_messages={"invalid_choice": "X"}
+                )
+            )
 
         assert "`name`" in str(exc.value)
         assert "`invalid_choice`" in str(exc.value)
@@ -785,7 +793,13 @@ class TestReviewedClassCreation:
 
     def test_texts_on_a_content_type_raise(self):
         with pytest.raises(IncorrectUsageError) as exc:
-            declare(tags=List(content_type=String(error_messages={"max_length": "X"})))
+            declare(
+                tags=FieldSpec(
+                    list[str],
+                    content_type=FieldSpec(str, error_messages={"max_length": "X"}),
+                    default=list,
+                )
+            )
 
         assert "`tags`" in str(exc.value)
         assert "`content_type`" in str(exc.value)

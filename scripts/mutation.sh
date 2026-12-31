@@ -46,10 +46,6 @@ case "$TARGET" in
     MODULE="src/protean/core/entity.py"
     TESTS="tests/field/test_status.py tests/field/test_status_transitions.py tests/entity/invariants tests/value_object/test_vo_invariants.py"
     ;;
-  status-field)
-    MODULE="src/protean/fields/simple.py"
-    TESTS="tests/field/test_status.py tests/field/test_status_transitions.py"
-    ;;
   event-sourcing)
     MODULE="src/protean/core/event_sourced_repository.py"
     TESTS="tests/event_sourced_repository tests/event_sourced_aggregates"
@@ -103,7 +99,7 @@ case "$TARGET" in
     ;;
   *)
     echo "Unknown mutation target: '$TARGET'" >&2
-    echo "Known targets: outbox, entity, status-field, event-sourcing, repositories-dao, upcaster, unit-of-work, sync-dispatch, checkpoint, ir-builder, ir-diff, observatory-api, observatory-timeline, observatory-metrics" >&2
+    echo "Known targets: outbox, entity, event-sourcing, repositories-dao, upcaster, unit-of-work, sync-dispatch, checkpoint, ir-builder, ir-diff, observatory-api, observatory-timeline, observatory-metrics" >&2
     exit 2
     ;;
 esac

@@ -1,13 +1,14 @@
-"""``setup_database`` creates the table for a class-target ``Reference`` (#2296).
+"""``setup_database`` creates the table for a class-target ``_Reference`` (#2296).
 
-The table belongs to an aggregate whose ``Reference`` names its target by
+The table belongs to an aggregate whose ``_Reference`` names its target by
 class, and the row round-trips.
 """
 
 import pytest
 
 from protean import Aggregate
-from protean.fields import Reference, field
+from protean.fields import field
+from protean.fields.association import _Reference
 
 # The class names are unique in this directory. Other tests leave their
 # tables in the shared SQLite file, and ``setup_database`` skips a table that
@@ -20,7 +21,7 @@ class Shopper(Aggregate):
 
 
 class ShopperBasket(Aggregate):
-    shopper = Reference(Shopper)
+    shopper = _Reference(Shopper)
 
 
 @pytest.mark.sqlite

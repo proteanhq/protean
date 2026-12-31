@@ -17,7 +17,8 @@ from protean import (
 )
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import Reference, auto, field, timestamp
+from protean.fields import auto, field, timestamp
+from protean.fields.association import _Reference
 from protean.port.database import DatabaseCapabilities
 from tests.shared import FrozenClock, provider_adapter
 
@@ -83,7 +84,7 @@ class Booking(Aggregate):
     """A class with a ``from_dict`` of its own, as 0.18 allowed."""
 
     seats: int = 1
-    _customer = Reference(Customer)
+    _customer = _Reference(Customer)
     label: CustomerLabel | None = None
 
     @classmethod

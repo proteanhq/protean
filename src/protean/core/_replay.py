@@ -8,8 +8,7 @@ from typing import TYPE_CHECKING, Any, cast
 from pydantic_core import PydanticUndefined, SchemaValidator, core_schema
 
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, HasOne, Reference
-from protean.fields.association import Association
+from protean.fields.association import Association, _HasMany, _HasOne, _Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.canonical_json import canonical_json
 from protean.fields.child import child_rules
@@ -75,7 +74,7 @@ def _repeatable_default(cls: type["Entity"], name: str) -> Any:
         return factory()
     specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
     spec = specs.get(name)
-    # ``List(default=["a"])`` declares a constant, and its field holds a
+    # ``FieldSpec(list, default=["a"])`` declares a constant, and its field holds a
     # factory that copies the constant.
     if (
         spec is not None
@@ -187,12 +186,12 @@ def _stored_names(cls: type["Entity"]) -> list[str]:
     names = [
         name
         for name, declared in declared_fields(cls).items()
-        if not isinstance(declared, (Association, Reference))
+        if not isinstance(declared, (Association, _Reference))
     ]
     return names + [
         link
         for reference in reference_fields(cls).values()
-        for link, _ in cast(Reference, reference).link_fields()
+        for link, _ in cast(_Reference, reference).link_fields()
     ]
 
 
@@ -232,11 +231,11 @@ def fields_left_none(aggregate: "Aggregate") -> list[str]:
 
 
 def _holds_none(aggregate: "Aggregate", name: str, declared: Any) -> bool:
-    if isinstance(declared, Reference):
+    if isinstance(declared, _Reference):
         return all(
             aggregate.__dict__.get(link) is None for link, _ in declared.link_fields()
         )
-    if isinstance(declared, HasOne):
+    if isinstance(declared, _HasOne):
         return declared.get_cached_value(aggregate, None) is None
     return aggregate.__dict__.get(name) is None
 
@@ -248,14 +247,14 @@ def _refuses_none(declared: Any) -> bool:
     """
     if isinstance(declared, ResolvedField):
         return not _accepts_none(declared)
-    if isinstance(declared, HasOne):
+    if isinstance(declared, _HasOne):
         rules = child_rules(declared)
         return rules is not None and not rules.accepts_none
-    return not isinstance(declared, HasMany) and bool(declared.required)
+    return not isinstance(declared, _HasMany) and bool(declared.required)
 
 
 def rebuild_values(entity: "Entity") -> dict[str, Any]:
-    """Return ``to_dict()`` of ``entity`` with the link of each ``Reference`` in its tree.
+    """Return ``to_dict()`` of ``entity`` with the link of each ``_Reference`` in its tree.
 
     ``to_dict()`` leaves links out, and rebuild mode refuses an absent required
     one. A child's link to the parent that holds it is left out unless it is
@@ -392,7 +391,7 @@ def _links(entity: "Entity", parent_link: str | None) -> dict[str, Any]:
     return {
         name: json_form(entity.__dict__[name])
         for reference in reference_fields(entity).values()
-        for name, _ in cast(Reference, reference).link_fields()
+        for name, _ in cast(_Reference, reference).link_fields()
         if entity.__dict__.get(name) is not None
         and (name != parent_link or reference.required)
     }

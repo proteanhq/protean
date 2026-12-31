@@ -11,7 +11,7 @@ import pytest
 
 from protean import Aggregate, Event, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import List, field
+from protean.fields import FieldSpec, field
 from tests.support.read_only_containers import (
     DICT_VALUE,
     FIELD_CHANGES,
@@ -39,11 +39,11 @@ class Settings(ValueObject):
 
 
 class Layout(ValueObject):
-    cells = List()
+    cells = FieldSpec(list[Any], default=list)
 
 
 class Board(Aggregate):
-    cells = List()
+    cells = FieldSpec(list[Any], default=list)
 
 
 class Person(Aggregate):

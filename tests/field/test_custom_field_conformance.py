@@ -17,7 +17,6 @@ from typing import Annotated, Any
 import pytest
 
 import protean.fields
-import protean.fields.simple
 from protean import Aggregate, Entity, ValueObject
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import (
@@ -25,7 +24,7 @@ from protean.exceptions import (
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import HasOne, String, auto, field
+from protean.fields import field
 from protean.integrations.pytest.custom_field_conformance import (
     run_custom_field_conformance,
 )
@@ -180,13 +179,13 @@ class Location(ValueObject):
 
 
 class MarkerWithLocation(Aggregate):
-    label: str = String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
     place: Location | None = None
 
 
 class Route(Aggregate, fact_events=True):
-    label: str = String(required=True)
-    stop = HasOne("Waypoint")
+    label: str
+    stop: Waypoint | None = None
 
 
 class Waypoint(Entity, part_of=Route):
@@ -197,7 +196,7 @@ Place = _value_object_from_entity(Marker)
 
 
 class Trip(Aggregate):
-    label: str = String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
     place: Place | None = None
 
 
@@ -206,12 +205,8 @@ class TestCustomIsRemoved:
         with pytest.raises(ImportError, match="Custom"):
             from protean.fields import Custom  # noqa: F401
 
-    def test_the_package_and_the_simple_module_do_not_name_it(self):
+    def test_the_package_does_not_name_it(self):
         assert "Custom" not in protean.fields.__all__
-        assert not hasattr(protean.fields.simple, "Custom")
-
-    def test_auto_still_comes_from_the_same_module(self):
-        assert protean.fields.simple.auto is auto
 
 
 class TestConvertedField:

@@ -6,7 +6,8 @@ import pytest
 
 from protean import Aggregate, Entity, UnitOfWork
 from protean.core import repository
-from protean.fields import HasMany, HasOne, Identifier, String, field
+from protean.fields import field
+from protean.fields.association import _HasMany, _HasOne
 from protean.infra.dao import DAO
 from protean.utils.globals import current_domain
 
@@ -35,26 +36,26 @@ class Customer(Aggregate, fact_events=True):
 
 
 class Binder(Aggregate, fact_events=True):
-    front = HasOne(f"{_MODULE}.Page", via="front_id")
-    back = HasOne(f"{_MODULE}.Page", via="back_id")
-    loose = HasMany(f"{_MODULE}.Page", via="loose_id")
+    front = _HasOne(f"{_MODULE}.Page", via="front_id")
+    back = _HasOne(f"{_MODULE}.Page", via="back_id")
+    loose = _HasMany(f"{_MODULE}.Page", via="loose_id")
 
 
 class Page(Entity, part_of=Binder):
-    city: String()
-    front_id: Identifier()
-    back_id: Identifier()
-    loose_id: Identifier()
-    stamp = HasOne(f"{_MODULE}.PageStamp")
-    tags = HasMany(f"{_MODULE}.PageTag")
+    city: str | None = None
+    front_id: str | None = None
+    back_id: str | None = None
+    loose_id: str | None = None
+    stamp: "PageStamp | None" = None
+    tags: list["PageTag"] = field(default_factory=list)
 
 
 class PageStamp(Entity, part_of=Page):
-    name: String()
+    name: str | None = None
 
 
 class PageTag(Entity, part_of=Page):
-    name: String()
+    name: str | None = None
 
 
 class Shelf(Aggregate):
@@ -101,11 +102,11 @@ class Node(Entity, part_of=Tree):
 
 
 class Grove(Aggregate):
-    # ``HasOne`` lets two fields hold one child, and an annotated field does not.
-    first = HasOne("Plant", via="first_id")
-    second = HasOne("Plant", via="second_id")
-    spare = HasOne("Plant", via="spare_id")
-    loose = HasMany("Plant", via="loose_id")
+    # ``_HasOne`` lets two fields hold one child, and an annotated field does not.
+    first = _HasOne("Plant", via="first_id")
+    second = _HasOne("Plant", via="second_id")
+    spare = _HasOne("Plant", via="spare_id")
+    loose = _HasMany("Plant", via="loose_id")
 
 
 class Plant(Entity, part_of=Grove):

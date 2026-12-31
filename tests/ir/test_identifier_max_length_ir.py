@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from protean import Aggregate, Command, Domain, Entity, Event, Projection
-from protean.fields import Auto, Identifier, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.ir.builder import IRBuilder
 
 pytestmark = pytest.mark.no_test_domain
@@ -48,13 +48,6 @@ def test_an_auto_str_identifier_records_36_characters():
     entry = _identifier_entry(
         "ref", {"__annotations__": {"ref": str}, "ref": auto(identifier=True)}
     )
-
-    assert entry["max_length"] == 36
-
-
-@pytest.mark.parametrize("factory", [Auto, Identifier])
-def test_an_auto_or_identifier_field_records_36_characters(factory):
-    entry = _identifier_entry("ref", {"ref": factory(identifier=True)})
 
     assert entry["max_length"] == 36
 
@@ -109,7 +102,7 @@ def test_an_integer_identity_records_no_max_length():
 def test_an_auto_identifier_on_the_function_strategy_records_no_max_length():
     entry = _identifier_entry(
         "ref",
-        {"ref": Auto(identifier=True)},
+        {"ref": FieldSpec(str, field_kind="auto", identifier=True)},
         config={"identity_strategy": "function"},
     )
 

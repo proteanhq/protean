@@ -1,7 +1,8 @@
 from datetime import datetime
 
 from protean import Aggregate, Entity, Repository
-from protean.fields import HasMany, HasOne, Reference, auto, field
+from protean.fields import auto, field
+from protean.fields.association import _Reference
 
 
 class Role(Aggregate):
@@ -48,28 +49,25 @@ class ConcreteRole(AbstractRole):
 
 class Post(Aggregate):
     content: str
-    comments = HasMany("tests.aggregate.elements.Comment")
-    author = Reference("tests.aggregate.elements.Author")
+    comments: list["Comment"] = field(default_factory=list)
+    author = _Reference("tests.aggregate.elements.Author")
 
 
 class Comment(Entity, part_of=Post):
     content: str | None = None
     added_on: datetime | None = None
 
-    post = Reference("tests.aggregate.elements.Post")
-
 
 class Account(Aggregate):
     email: str = field(identifier=True, max_length=255, unique=True)
     password: str = field(max_length=255)
     username: str | None = field(max_length=255, unique=True, default=None)
-    author = HasOne("tests.aggregate.elements.Author")
+    author: "Author | None" = None
 
 
 class Author(Entity, part_of=Account):
     first_name: str = field(max_length=25)
     last_name: str | None = field(max_length=25, default=None)
-    account = Reference("tests.aggregate.elements.Account")
 
 
 class Profile(Entity, part_of=Account):
@@ -80,9 +78,9 @@ class AccountWithId(Aggregate):
     email: str = field(max_length=255, unique=True)
     password: str = field(max_length=255)
     username: str | None = field(max_length=255, unique=True, default=None)
-    author = HasOne("tests.aggregate.elements.Author")
+    author: "Author | None" = None
 
 
 class ProfileWithAccountId(Entity):
     about_me: str | None = None
-    account = Reference("tests.aggregate.elements.AccountWithId")
+    account = _Reference("tests.aggregate.elements.AccountWithId")

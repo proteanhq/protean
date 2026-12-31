@@ -12,7 +12,8 @@ from protean.core.aggregate import atomic_change
 from protean.core.entity import invariant
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasOne, Reference, field
+from protean.fields import field
+from protean.fields.association import _Reference
 
 
 class Money(ValueObject):
@@ -89,7 +90,7 @@ class Customer(Aggregate):
 
 class Invoice(Aggregate):
     amount: float | None = None
-    customer = Reference(Customer)
+    customer = _Reference(Customer)
 
     @invariant.post
     def blocked_customer_cannot_be_billed(self):
@@ -179,17 +180,17 @@ pending = []
 pending_after = []
 
 
-# ``size``, ``plate`` and ``cover`` keep the old field form, because its writes and
-# deletes go through a descriptor and the new form's do not.
+# ``plate`` and ``cover`` name their link with ``via``. The write of a named link runs
+# the pre-check of the machine again, and the write of a default link does not.
 class Machine(Aggregate):
     touched: int = 0
     label: str | None = field(max_length=50, default=None)
     speed: int = 1
     tags: list[str] = field(default_factory=list)
     size: Size | None = None
-    maker = Reference(Maker)
+    maker = _Reference(Maker)
     units: list["Unit"] = field(default_factory=list)
-    plate = HasOne("Plate")
+    plate: "Plate | None" = field(default=None, via="fixed_to")
 
     @invariant.pre
     def run_pending_change(self):
@@ -253,9 +254,9 @@ class Unit(Entity, part_of=Machine):
         default=UnitState.IDLE,
     )
     size: Size | None = None
-    maker = Reference(Maker)
+    maker = _Reference(Maker)
     bolts: list["Bolt"] = field(default_factory=list)
-    cover = HasOne("Cover")
+    cover: "Cover | None" = field(default=None, via="fixed_to")
 
 
 class Bolt(Entity, part_of=Unit):
@@ -1480,7 +1481,7 @@ class TestPreCheckChangeRollsBack:
     @pytest.mark.parametrize("write", ["field", "has_one"])
     def test_save_error_names_the_invariant(self, machine, write, test_domain):
         repository = test_domain.repository_for(Machine)
-        # A ``HasOne`` assignment also refuses a save in its post-check.
+        # An assignment to a single child field also refuses a save in its post-check.
         (pending if write == "field" else pending_after).append(repository.add)
 
         with pytest.raises(IncorrectUsageError, match="inside an invariant"):

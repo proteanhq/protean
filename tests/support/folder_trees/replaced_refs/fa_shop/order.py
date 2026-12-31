@@ -1,9 +1,9 @@
 from protean import Aggregate, Entity
-from protean.fields import HasMany
+from protean.fields.association import _HasMany
 
 
 class Order(Aggregate):
-    items = HasMany("LineItem")
+    items = _HasMany("LineItem")
 
 
 class LineItem(Entity, part_of="Order"):
@@ -11,7 +11,7 @@ class LineItem(Entity, part_of="Order"):
 
 
 class Order(Aggregate):  # noqa: F811
-    items = HasMany("LineItem")
+    items = _HasMany("LineItem")
 
 
 class LineItem(Entity, part_of=Order):  # noqa: F811

@@ -4,7 +4,7 @@ The rule reports each such field, except the one on ``SuppressedOrder``.
 """
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
-from protean.fields import String
+from protean.fields import FieldSpec
 from tests.ir.support import plain_alias_domain as package
 from tests.ir.support.plain_alias_domain import CustomerId as ReexportedId
 from tests.ir.support.plain_alias_domain import types
@@ -93,7 +93,7 @@ class TwoAliasOrder(Aggregate):
 
 
 class FieldFunctionOrder(Aggregate):
-    customer_id: CustomerId = String(max_length=36)
+    customer_id: CustomerId = FieldSpec(str, max_length=36)
 
 
 class OrderLine(Entity, part_of=Order):

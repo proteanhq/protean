@@ -43,7 +43,7 @@ class Command(BaseMessageType):
 
     Name a command with an imperative verb (``PlaceOrder``, ``RegisterUser``).
     A command handler processes it. Declare fields with type annotations and
-    optional ``Field`` constraints. A command carries tracing metadata:
+    optional ``field()`` rules. A command carries tracing metadata:
     correlation ID, causation ID and origin stream.
 
     **Meta Options**

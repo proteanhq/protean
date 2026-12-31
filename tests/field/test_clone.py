@@ -3,12 +3,14 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from protean.fields import Text, ValueObjectList
+from protean.fields import FieldSpec, ValueObjectList
 
 
 class TestFieldSpecCopy:
     def test_copy_basic_fieldspec(self):
-        field = Text(
+        field = FieldSpec(
+            str,
+            field_kind="text",
             description="Test Text",
             identifier=True,
             default="default_value",
@@ -32,7 +34,9 @@ class TestFieldSpecCopy:
 
     def test_copy_with_choices(self):
         choices_mock = MagicMock()
-        field = Text(
+        field = FieldSpec(
+            str,
+            field_kind="text",
             description="Test Text",
             identifier=False,
             default=None,
@@ -52,7 +56,9 @@ class TestFieldSpecCopy:
 
     def test_copy_with_validators(self):
         validators = [lambda x: x > 0]
-        field = Text(
+        field = FieldSpec(
+            str,
+            field_kind="text",
             description="Test Text",
             identifier=False,
             default=None,
@@ -71,7 +77,9 @@ class TestFieldSpecCopy:
         )
 
     def test_copy_with_default_callable(self):
-        field = Text(
+        field = FieldSpec(
+            str,
+            field_kind="text",
             description="Test Text",
             identifier=False,
             default=lambda: "dynamic_default",

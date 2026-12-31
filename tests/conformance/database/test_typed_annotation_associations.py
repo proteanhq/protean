@@ -1,7 +1,7 @@
 import pytest
 
 from protean import Aggregate, Entity, ValueObject
-from protean.fields import HasMany, HasOne, Reference, field
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
@@ -12,14 +12,13 @@ class Price(ValueObject):
 
 class Parcel(Aggregate):
     name: str = field(max_length=50)
-    items: list["ParcelItem"] = HasMany("ParcelItem")
-    label: "ParcelLabel | None" = HasOne("ParcelLabel")
+    items: list["ParcelItem"] = field(default_factory=list)
+    label: "ParcelLabel | None" = None
     price: Price | None = None
 
 
 class ParcelItem(Entity, part_of=Parcel):
     sku: str = field(max_length=50)
-    parcel: "Parcel | None" = Reference("Parcel")
 
 
 class ParcelLabel(Entity, part_of=Parcel):

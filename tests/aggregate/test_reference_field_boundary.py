@@ -2,7 +2,7 @@ import inspect
 
 import pytest
 
-from protean.fields.association import Reference
+from protean.fields.association import _Reference
 
 from .elements import Account, Author
 
@@ -17,12 +17,12 @@ def register_elements(test_domain):
 class TestReferenceFetchUsesRepository:
     def test_fetch_objects_delegates_through_repository_not_dao(self):
         """The repository keeps a reference field's load within the aggregate boundary."""
-        source = inspect.getsource(Reference._fetch_objects)
+        source = inspect.getsource(_Reference._fetch_objects)
         assert ".find_by(" in source, (
-            "Reference._fetch_objects should call repo.find_by()"
+            "_Reference._fetch_objects should call repo.find_by()"
         )
         assert "._dao." not in source, (
-            "Reference._fetch_objects should not bypass the repository "
+            "_Reference._fetch_objects should not bypass the repository "
             "by accessing ._dao directly"
         )
 

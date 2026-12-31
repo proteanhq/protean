@@ -56,7 +56,7 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne, Reference
+from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.fields.resolved import (
     ResolvedField,
     generated_identity_overflow,
@@ -934,7 +934,7 @@ class Aggregate(Entity):
         A given value, or one from the field's default factory, goes through the
         identifier field's validation. A ``field(identifier=True)`` identifier
         with no default factory takes its value from the caller only. Any other
-        identifier with no default factory, such as ``String(identifier=True)``,
+        identifier with no default factory, such as ``FieldSpec(str, identifier=True)``,
         gets a generated identity in the form the field holds, validated the
         same way.
 
@@ -958,7 +958,7 @@ class Aggregate(Entity):
             # Validation of no value raises the field's "required" error.
             values = {}
         else:
-            # A field with no default factory, such as ``String(identifier=True)``,
+            # A field with no default factory, such as ``FieldSpec(str, identifier=True)``,
             # gets the generated identity in the form the field holds.
             generated = _generate_identity()
             if isinstance(generated, UUID):
@@ -1061,8 +1061,8 @@ def element_to_fact_event(element_cls: type[Any]) -> Any:
 
     A fact event stores the state of an aggregate at a point in time. Domain
     initialization calls this function for each aggregate registered for
-    fact events. A ``HasOne`` association becomes a value object built from
-    its target class, and a ``HasMany`` association becomes a list of them.
+    fact events. A single child becomes a value object built from its
+    class, and a child list becomes a list of them.
     """
     return _pydantic_element_to_fact_event(element_cls)
 
@@ -1085,10 +1085,10 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
     for key, value in fields(element_cls).items():
         # Pydantic treats a ``_`` prefix as private, so internal fields such as
         # ``_version`` stay out.
-        if isinstance(value, Reference) or key.startswith("_"):
+        if isinstance(value, _Reference) or key.startswith("_"):
             continue
 
-        if isinstance(value, (HasOne, HasMany)):
+        if isinstance(value, (_HasOne, _HasMany)):
             _fact_event_association(key, value, annotations, namespace)
 
         elif isinstance(value, ResolvedField):
@@ -1122,11 +1122,11 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
 
 def _fact_event_association(
     key: str,
-    value: HasOne | HasMany,
+    value: _HasOne | _HasMany,
     annotations: dict[str, Any],
     namespace: dict[str, Any],
 ) -> None:
-    """Add a fact event field for a ``HasOne`` or ``HasMany`` association.
+    """Add a fact event field for a ``_HasOne`` or ``_HasMany`` association.
 
     The function turns the associated entity into a value object. It adds the
     field's annotation and default to ``annotations`` and ``namespace``.
@@ -1137,7 +1137,7 @@ def _fact_event_association(
     assert not isinstance(value.to_cls, str)
     vo_cls = element_to_fact_event(value.to_cls)
 
-    if isinstance(value, HasOne):
+    if isinstance(value, _HasOne):
         annotations[key] = vo_cls | None
         namespace[key] = None
         return
@@ -1296,7 +1296,7 @@ def _normalize_reserved_names(aggregate_cls: type["Aggregate"]) -> None:
     aggregate_cls.meta_.reserved = reserved
 
     # Only ``declared_fields`` holds the value object and association fields
-    # (``HasMany``, ``HasOne``, ``Reference``). A scan of ``model_fields``
+    # (``_HasMany``, ``_HasOne``, ``_Reference``). A scan of ``model_fields``
     # would miss them. A live value object or association could then share a
     # reserved name and be dropped on every replay.
     collisions = [name for name in declared_fields(aggregate_cls) if name in reserved]
@@ -1376,7 +1376,7 @@ class atomic_change:
             self.aggregate._precheck()
         self._entity_snapshots = self._take_snapshots()
         self._stamps = _stamp_mark()
-        # A plain, value object or ``Reference`` assignment in the block takes no
+        # A plain, value object or ``_Reference`` assignment in the block takes no
         # snapshot. When a ``pre`` invariant opens the block, the write that runs
         # the invariant needs these to undo it.
         _add_to_open_writes(self.aggregate, self._entity_snapshots)
@@ -1512,8 +1512,8 @@ class _SaveInsideAtomicChangeError(IncorrectUsageError):
 def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
     """Raise ``IncorrectUsageError`` when ``entity_obj``'s aggregate is inside an open ``atomic_change`` block or write.
 
-    A write is open while its ``pre`` invariants run. A ``HasOne`` assignment is
-    open until it returns, and a change to a child list is open while its ``post``
+    A write is open while its ``pre`` invariants run. An assignment of
+    one child is open until it returns, and a change to a child list is open while its ``post``
     invariants run too.
 
     A projection, or an entity saved on its own, has no aggregate, so it passes.
@@ -1536,7 +1536,7 @@ def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
 class _pre_persist_change(atomic_change):
     """An ``atomic_change`` block for one pre-persist hook of ``DAO.save``.
 
-    An ``auto_now`` stamp or an enricher's audit field is not a business
+    A ``timestamp(on="save")`` value or an enricher's audit field is not a business
     change. The ``@invariant.pre`` checks guard a business change against the
     current state, so they do not run on entry. The exit checks run as in
     ``atomic_change``. When they fail, or when the hook itself raises, the
@@ -1552,9 +1552,8 @@ class _pre_persist_change(atomic_change):
     Args:
         aggregate: The aggregate that the hook writes to.
         location: The name of the hook, used as the error ``location``.
-        writes_only: The one entity the hook writes to. The ``auto_now``
-            stamp and the ``timestamp(on="save")`` refresh write fields of one
-            entity. The block then snapshots only the
+        writes_only: The one entity the hook writes to. The
+            ``timestamp(on="save")`` refresh writes fields of one entity. The block then snapshots only the
             aggregate and that entity. Without ``writes_only``, the block
             snapshots the whole tree, because an enricher can change any
             child.

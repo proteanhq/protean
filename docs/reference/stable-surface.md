@@ -110,8 +110,6 @@ disappears.
 - **`REQUIRED_LOOKUPS`** in `protean.port.dao`, the set of lookups every
   database adapter registers. It is a module constant, so `__all__` and the
   export index leave it out.
-- **`Field`** as the base class for custom field types.
-- **`FieldBase`**, the common ancestor of the field hierarchy.
 - **`ResolvedField`**, the field-reflection API adapter authors read.
 - **Observatory HTTP and JSON endpoints**: Useful for tooling, but the
   dashboard's payloads are shaped for the dashboard.
@@ -131,7 +129,7 @@ disappears.
   `fetch_element_cls_from_registry`, and the observability accessors. These
   exist for the framework's own wiring.
 - **Direct `FieldSpec` instantiation**: `FieldSpec` is the declaration carrier
-  the field factories build for you.
+  `field()` builds for you.
 - **`ValueObjectList`**, an internal helper for lists of plain values.
 
 ---
@@ -224,26 +222,8 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `processing_priority` | `protean` | Stable |
 | `read` | `protean` | Stable |
 | `use_case` | `protean` | Stable |
-| `Auto` | `protean.fields` | Stable |
-| `Boolean` | `protean.fields` | Stable |
-| `Date` | `protean.fields` | Stable |
-| `DateTime` | `protean.fields` | Stable |
-| `Decimal` | `protean.fields` | Stable |
-| `Dict` | `protean.fields` | Stable |
-| `Field` | `protean.fields` | Provisional |
-| `FieldBase` | `protean.fields` | Provisional |
 | `FieldSpec` | `protean.fields` | Internal |
-| `Float` | `protean.fields` | Stable |
-| `HasMany` | `protean.fields` | Stable |
-| `HasOne` | `protean.fields` | Stable |
-| `Identifier` | `protean.fields` | Stable |
-| `Integer` | `protean.fields` | Stable |
-| `List` | `protean.fields` | Stable |
-| `Reference` | `protean.fields` | Stable |
 | `ResolvedField` | `protean.fields` | Provisional |
-| `Status` | `protean.fields` | Stable |
-| `String` | `protean.fields` | Stable |
-| `Text` | `protean.fields` | Stable |
 | `ValueObjectList` | `protean.fields` | Internal |
 | `auto` | `protean.fields` | Stable |
 | `computed` | `protean.fields` | Stable |

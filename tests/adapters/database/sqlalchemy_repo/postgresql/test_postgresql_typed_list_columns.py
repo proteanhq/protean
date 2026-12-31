@@ -14,15 +14,10 @@ from hooks.migration_guide import assemble
 from protean import Aggregate, ValueObject
 from protean.domain import Domain
 from protean.exceptions import TransactionError, ValidationError
-from protean.fields import (
-    Boolean,
-    Date,
-    DateTime,
-    Decimal,
-    Integer,
-    List,
-    Status,
-    field,
+from protean.fields import FieldSpec, field
+from tests.adapters.database.sqlalchemy_repo.test_enum_and_uuid_column_types import (
+    list_field,
+    status_item,
 )
 from tests.shared import POSTGRES_URI, provider_adapter
 
@@ -147,15 +142,17 @@ class ChosenItems(Aggregate):
     unique_digests: set[DigestChoice] | None = None
     sizes: list[SizeChoice] | None = None
     unique_sizes: set[SizeChoice] | None = None
-    integers = List(content_type=Integer(choices=[2, 10]))
-    days = List(content_type=Date(choices=[NEW_YEAR]))
-    decimals = List(content_type=Decimal(choices=[decimal.Decimal("1.50")]))
-    statuses = List(content_type=Status(Size))
-    aliased = List(content_type=CountLiteral)
-    optional_aliased = List(content_type=CountLiteral | None)
-    joined = List(content_type=Literal[2] | Literal[10])  # noqa: PYI030
-    literal_with_none = List(content_type=Literal[2, None] | None)  # noqa: PYI061
-    large = List(content_type=Integer(choices=[2147483647, 2147483648]))
+    integers = list_field(FieldSpec(int, choices=[2, 10], required=True))
+    days = list_field(FieldSpec(datetime.date, choices=[NEW_YEAR], required=True))
+    decimals = list_field(
+        FieldSpec(decimal.Decimal, choices=[decimal.Decimal("1.50")], required=True)
+    )
+    statuses = list_field(status_item(Size))
+    aliased = list_field(CountLiteral)
+    optional_aliased = list_field(CountLiteral | None)
+    joined = list_field(Literal[2] | Literal[10])  # noqa: PYI030
+    literal_with_none = list_field(Literal[2, None] | None)  # noqa: PYI061
+    large = list_field(FieldSpec(int, choices=[2147483647, 2147483648], required=True))
 
 
 class OptionalItems(Aggregate):
@@ -173,7 +170,7 @@ class OptionalItems(Aggregate):
 
 
 class Reading(Aggregate):
-    values = List(content_type=int | float)
+    values = list_field(int | float)
 
 
 class Shift(Aggregate):
@@ -203,32 +200,33 @@ class Shift(Aggregate):
     pay_rates: list[RateChoice] | None = None
     uniforms: list[SizeChoice] | None = None
     notes: set[LabelChoice] | None = None
-    stations = List(content_type=Integer(choices=[2, 10]))
-    approvals = List(content_type=Boolean(choices=[True]))
-    holidays = List(content_type=Date(choices=[NEW_YEAR]))
-    gates = List(content_type=Literal[2, 10] | None)
-    clearances = List(content_type=Literal[True] | None)
-    teams = List(content_type=CountLiteral)
-    closures = List(content_type=Literal[NEW_YEAR] | None)
-    alarms = List(content_type=Literal[datetime.time(9, 30)] | None)
-    reviews = List(
-        content_type=Literal[datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC)]
-        | None
+    stations = list_field(FieldSpec(int, choices=[2, 10], required=True))
+    approvals = list_field(FieldSpec(bool, choices=[True], required=True))
+    holidays = list_field(FieldSpec(datetime.date, choices=[NEW_YEAR], required=True))
+    gates = list_field(Literal[2, 10] | None)
+    clearances = list_field(Literal[True] | None)
+    teams = list_field(CountLiteral)
+    closures = list_field(Literal[NEW_YEAR] | None)
+    alarms = list_field(Literal[datetime.time(9, 30)] | None)
+    reviews = list_field(
+        Literal[datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC)] | None
     )
-    aware_reviews = List(
-        content_type=Literal[datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC)]
+    aware_reviews = list_field(
+        Literal[datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC)]
     )
-    delays = List(content_type=Literal[TWO_DAYS_TWO_HOURS] | None)
-    stages = List(content_type=Status(Size))
-    audits = List(content_type=DateTime(choices=[NINE_IN_CAIRO]))
-    holiday_statuses = List(content_type=Status(Holiday))
-    opening_statuses = List(content_type=Status(Opening))
-    rest_statuses = List(content_type=Status(Rest))
-    review_statuses = List(content_type=Status(Review))
-    grade_statuses = List(content_type=Status(Grade))
-    grade_literals = List(content_type=Literal[Grade.JUNIOR] | None)
-    size_literals = List(content_type=Literal[Size.SMALL] | None)
-    local_reviews = List(content_type=Literal[datetime.datetime(2026, 1, 1, 9)] | None)
+    delays = list_field(Literal[TWO_DAYS_TWO_HOURS] | None)
+    stages = list_field(status_item(Size))
+    audits = list_field(
+        FieldSpec(datetime.datetime, choices=[NINE_IN_CAIRO], required=True)
+    )
+    holiday_statuses = list_field(status_item(Holiday))
+    opening_statuses = list_field(status_item(Opening))
+    rest_statuses = list_field(status_item(Rest))
+    review_statuses = list_field(status_item(Review))
+    grade_statuses = list_field(status_item(Grade))
+    grade_literals = list_field(Literal[Grade.JUNIOR] | None)
+    size_literals = list_field(Literal[Size.SMALL] | None)
+    local_reviews = list_field(Literal[datetime.datetime(2026, 1, 1, 9)] | None)
     grades: list[Grade] | None = None
     chosen_grades: list[GradeChoice] | None = None
 

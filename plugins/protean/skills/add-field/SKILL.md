@@ -196,15 +196,16 @@ class User(Aggregate, indexes=[Index("email")]):
     name: str | None = field(max_length=100, default=None)
 ```
 
-An indexed `String` field should carry a `max_length`. An index over an unbounded string is
-unportable: the DDL fails on SQL Server, needs a prefix length on MySQL, and is inefficient
-on PostgreSQL. Size the length to the field's domain.
+An indexed `str` field needs a `max_length`, or `domain.init()` raises. An index over an
+unbounded string is unportable: the DDL fails on SQL Server, needs a prefix length on MySQL,
+and is inefficient on PostgreSQL. Size the length to the field's domain.
 
 - **`UNINDEXED_FILTER_PATH`**: a repository filter on a field with no covering index. Add
   an index led by that field (`indexes=[Index("field")]`), or leave it alone when the table
   stays small or the query is a one-off.
-- **`UNBOUNDED_INDEXED_STRING`**: an indexed `String` field with no `max_length`. Give it a
-  bounded length, or drop it from the index if it does not need indexing.
+- **`UNBOUNDED_INDEXED_STRING`**: an indexed `bytes` field, or an indexed enum field with
+  string values. Neither gets a column length. Remove the field from the index, or declare a
+  sized column for it in a custom database model.
 
 ## Changing a list of child entities
 

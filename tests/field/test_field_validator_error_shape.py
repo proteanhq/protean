@@ -3,7 +3,7 @@
 ``ValidationError.messages`` is a plain ``dict[str, list[str]]``. A validator
 that raises a dict has its keys merged under the field as dotted keys.
 Construction reports every failing simple, value object, value object list and
-``Reference`` field. Attribute assignment reports the field being set.
+``_Reference`` field. Attribute assignment reports the field being set.
 """
 
 from typing import Any
@@ -13,7 +13,8 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean._deprecation import RemovedInProtean020Warning
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, HasOne, Reference, auto, field
+from protean.fields import auto, field
+from protean.fields.association import _Reference
 
 
 def _contains_x(value: Any) -> bool:
@@ -129,7 +130,7 @@ def _fields() -> dict[str, Any]:
             for name, validators in value_object_validators.items()
         },
         "l": field(validators=[no_x], default=None),
-        "r": Reference(Target, validators=[no_x]),
+        "r": _Reference(Target, validators=[no_x]),
     }
 
 
@@ -314,7 +315,7 @@ class Line(Entity, part_of="Basket"):
 
 class Basket(Aggregate):
     label: str | None = field(validators=[no_x], default=None)
-    lines = HasMany(Line)
+    lines: list[Line] = field(default_factory=list)
     a: Addr | None = field(validators=[no_x], default=None)
 
 
@@ -550,30 +551,3 @@ def test_a_child_entity_field_accepts_the_value_on_an_empty_error(build_parcel, 
 
     held = parcel.items[0] if isinstance(parcel.items, list) else parcel.items
     assert held.code == "b"
-
-
-class Lid(Entity, part_of="Crate"):
-    code: str | None = None
-
-
-class Bottle(Entity, part_of="Crate"):
-    code: str | None = None
-
-
-class Crate(Aggregate):
-    lid = HasOne(Lid, validators=[_raise(ValidationError("refused"))])
-    bottles = HasMany(Bottle, validators=[_raise(ValidationError("refused"))])
-
-
-def test_a_has_one_or_has_many_field_runs_no_validator(test_domain):
-    test_domain.register(Crate)
-    test_domain.register(Lid)
-    test_domain.register(Bottle)
-    test_domain.init(traverse=False)
-
-    crate = Crate(lid=Lid(code="a"), bottles=[Bottle(code="b")])
-    crate.lid = Lid(code="c")
-    crate.bottles.append(Bottle(code="d"))
-
-    assert crate.lid.code == "c"
-    assert [bottle.code for bottle in crate.bottles] == ["b", "d"]

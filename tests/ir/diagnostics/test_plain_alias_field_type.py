@@ -255,7 +255,7 @@ class TestReportedFields:
                 "orders.py": """
                     from enum import Enum
                     from protean import Aggregate
-                    from protean.fields import Dict
+                    from protean.fields import FieldSpec
 
                     class Status(Enum):
                         OPEN = "open"
@@ -264,7 +264,7 @@ class TestReportedFields:
                     Latest = dict[str, Status]
 
                     class Order(Aggregate):
-                        counts: Counts = Dict()
+                        counts: Counts = FieldSpec(dict)
                         latest: Latest
                 """
             },
@@ -350,11 +350,11 @@ class TestReportedFields:
                 "names.py": "CustomerId = str\n",
                 "orders.py": """
                     from protean import Aggregate
-                    from protean.fields import String
+                    from protean.fields import FieldSpec
                     from alias_shop.names import CustomerId, CustomerId as BuyerId
 
                     class Order(Aggregate):
-                        customer_id: CustomerId | BuyerId = String()
+                        customer_id: CustomerId | BuyerId = FieldSpec(str)
                 """,
             },
             "orders:Order",
@@ -719,7 +719,7 @@ class TestInheritedFields:
     @pytest.mark.parametrize(
         "cls", [inherited.ReplacedOrder, inherited.ReplacedOrderChild]
     )
-    def test_a_field_function_in_a_subclass_replaces_the_annotation(self, cls):
+    def test_a_field_with_a_value_in_a_subclass_replaces_the_annotation(self, cls):
         assert _found(_build(cls)) == []
 
     def test_an_association_in_a_subclass_replaces_the_annotation(self, shop):
@@ -727,7 +727,7 @@ class TestInheritedFields:
             {
                 "orders.py": """
                     from protean import Aggregate, Entity
-                    from protean.fields import HasOne
+                    from protean.fields.association import _HasOne
 
                     CustomerId = str
 
@@ -735,7 +735,7 @@ class TestInheritedFields:
                         customer: CustomerId
 
                     class LinkedOrder(Order):
-                        customer = HasOne("Customer")
+                        customer = _HasOne("Customer")
 
                     class Customer(Entity, part_of=LinkedOrder):
                         name: str
@@ -795,7 +795,7 @@ class TestInheritedFields:
 
         assert _fields(ir) == [("Order", "inherited")]
 
-    def test_an_annotated_field_beside_an_inherited_field_function(self, shop):
+    def test_an_annotated_field_beside_an_inherited_replacement(self, shop):
         """A plain default in the subclass keeps the annotation of the parent."""
         ir = shop(
             {
@@ -974,7 +974,7 @@ class TestFieldsThatAreNotReported:
                 "orders.py": f"""
                     from typing import Annotated, Dict, Literal
                     from protean import Aggregate
-                    from protean.fields import String
+                    from protean.fields import FieldSpec
 
                     CustomerId = str
                     Items = list
@@ -983,7 +983,7 @@ class TestFieldsThatAreNotReported:
                         CustomerId = str
 
                     class Order(Aggregate):
-                        customer_id: {annotation} = String()
+                        customer_id: {annotation} = FieldSpec(str)
                         buyer_id: CustomerId
                 """
             },
@@ -995,16 +995,16 @@ class TestFieldsThatAreNotReported:
     @pytest.mark.parametrize(
         "annotation",
         [
-            'String(choices=["CustomerId"])',
-            'String(default="CustomerId")',
-            "List(content_type=CustomerId)",
+            'FieldSpec(str, choices=["CustomerId"])',
+            'FieldSpec(str, default="CustomerId")',
+            "FieldSpec(list, content_type=CustomerId)",
         ],
     )
-    def test_an_argument_of_a_field_function_in_the_annotation(self, shop, annotation):
+    def test_an_argument_of_a_field_spec_in_the_annotation(self, shop, annotation):
         ir = shop(
             {
                 "orders.py": _order(
-                    "from protean.fields import List, String\n    CustomerId = str",
+                    "from protean.fields import FieldSpec\n    CustomerId = str",
                     annotation,
                 )
             },
@@ -1018,14 +1018,14 @@ class TestFieldsThatAreNotReported:
         [
             "customer_id: CustomerId\n    customer_id: str",
             "if True:\n        customer_id: CustomerId",
-            "customer_id: CustomerId.upper = String()",
+            "customer_id: CustomerId.upper = FieldSpec(str)",
         ],
         ids=["annotated_again", "inside_if", "attribute_of_the_alias"],
     )
     def test_a_class_body_the_rule_reports_nothing_for(self, shop, body):
         source = (
             "from protean import Aggregate\n"
-            "from protean.fields import String\n"
+            "from protean.fields import FieldSpec\n"
             "CustomerId = str\n"
             "class Order(Aggregate):\n"
             f"    {body}\n"
@@ -1078,12 +1078,12 @@ class TestFieldsThatAreNotReported:
                 "orders.py": """
                     import alias_shop_vendor
                     from protean import Aggregate
-                    from protean.fields import String
+                    from protean.fields import FieldSpec
 
                     BuyerId = str
 
                     class Order(Aggregate):
-                        customer_id: "alias_shop_vendor.lazy.names.CustomerId" = String()
+                        customer_id: "alias_shop_vendor.lazy.names.CustomerId" = FieldSpec(str)
                         buyer_id: BuyerId
                 """,
             },
@@ -1112,7 +1112,7 @@ class TestFieldsThatAreNotReported:
                 "names.py": "CustomerId = str\n",
                 "orders.py": """
                     from protean import Aggregate
-                    from protean.fields import String
+                    from protean.fields import FieldSpec
 
                     CustomerId = str
 
@@ -1139,7 +1139,7 @@ class TestFieldsThatAreNotReported:
 
                     def by_type_parameter[CustomerId]():
                         class GenericOrder(Aggregate):
-                            customer_id: CustomerId = String()
+                            customer_id: CustomerId = FieldSpec(str)
                         return GenericOrder
 
                     def unshadowed():
@@ -1240,7 +1240,7 @@ class TestReadErrors:
     def test_a_module_getattr_that_raises_does_not_stop_the_build(self, shop):
         source = """
             from protean import Aggregate
-            from protean.fields import String
+            from protean.fields import FieldSpec
 
             CustomerId = str
             BuyerId = str
@@ -1250,7 +1250,7 @@ class TestReadErrors:
                 raise RuntimeError(name)
 
             class Order(Aggregate):
-                buyer_id: "BuyerId" = String()
+                buyer_id: "BuyerId" = FieldSpec(str)
                 customer_id: CustomerId
         """
 

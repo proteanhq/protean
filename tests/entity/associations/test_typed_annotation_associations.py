@@ -3,76 +3,76 @@ from typing import Any
 import pytest
 
 from protean import Aggregate, Entity, ValueObject
-from protean.fields import Float, HasMany, HasOne, Reference, String
+from protean.fields import field
+from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.utils.reflection import attributes, declared_fields
 
 
 # Defined before the aggregates so the unquoted annotations can name them.
 class Entry(Entity, part_of="Cart"):
-    sku: str = String(required=True)
+    sku: str
 
 
 class Note(Entity, part_of="Cart"):
-    text: str | None = String()
+    text: str | None = None
 
 
 class Money(ValueObject):
-    amount: float | None = Float()
-    currency: str | None = String(max_length=3)
+    amount: float | None = None
+    currency: str | None = field(max_length=3, default=None)
 
 
 class Cart(Aggregate):
     """Unquoted annotations naming classes that already exist."""
 
-    name: str | None = String()
-    entries: list[Entry] = HasMany(Entry)
-    note: Note | None = HasOne(Note)
+    name: str | None = None
+    entries: list[Entry] = field(default_factory=list)
+    note: Note | None = None
     total: Money | None = None
 
 
 class Basket(Aggregate):
     """Quoted inner names, as written for forward references."""
 
-    name: str | None = String()
-    lines: list["Line"] = HasMany("Line")
-    memo: "Memo | None" = HasOne("Memo")
+    name: str | None = None
+    lines: list["Line"] = field(default_factory=list)
+    memo: "Memo | None" = None
     total: "Money | None" = None
 
 
 class Line(Entity, part_of=Basket):
-    sku: str = String(required=True)
+    sku: str
 
 
 class Memo(Entity, part_of=Basket):
-    text: str | None = String()
+    text: str | None = None
 
 
 class Crate(Aggregate):
     """The whole annotation quoted."""
 
-    name: str | None = String()
-    parts: "list[Part]" = HasMany("Part")
+    name: str | None = None
+    parts: "list[Part]" = field(default_factory=list)
 
 
 class Part(Entity, part_of=Crate):
-    sku: str = String(required=True)
+    sku: str
 
 
 class Shipment(Aggregate):
-    """An entity that owns a ``HasMany`` in the typed-annotation style."""
+    """An aggregate whose single child holds a list of its own."""
 
-    tracking_id: str | None = String()
-    order: "Order | None" = HasOne("Order")
+    tracking_id: str | None = None
+    order: "Order | None" = None
 
 
 class Order(Entity, part_of=Shipment):
-    reference: str | None = String()
-    items: list["OrderItem"] = HasMany("OrderItem")
-    shipment: "Shipment | None" = Reference("Shipment")
+    reference: str | None = None
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    sku: str = String(required=True)
+    sku: str
 
 
 @pytest.fixture(autouse=True)
@@ -104,14 +104,13 @@ HAS_ONE_FORMS = [
 ]
 
 
-# The type annotation serves only type checkers.
 class TestFieldDeclaration:
     @pytest.mark.parametrize("aggregate_cls, field_name, child_cls", HAS_MANY_FORMS)
     def test_has_many_is_a_descriptor_and_not_a_pydantic_field(
         self, aggregate_cls: Any, field_name: str, child_cls: Any
     ) -> None:
         field = declared_fields(aggregate_cls)[field_name]
-        assert isinstance(field, HasMany)
+        assert isinstance(field, _HasMany)
         assert field.to_cls is child_cls
         assert field_name not in aggregate_cls.model_fields
 
@@ -120,20 +119,20 @@ class TestFieldDeclaration:
         self, aggregate_cls: Any, field_name: str, child_cls: Any
     ) -> None:
         field = declared_fields(aggregate_cls)[field_name]
-        assert isinstance(field, HasOne)
+        assert isinstance(field, _HasOne)
         assert field.to_cls is child_cls
         assert field_name not in aggregate_cls.model_fields
 
-    def test_reference_is_a_descriptor_with_a_shadow_field(self) -> None:
+    def test_the_parent_link_is_a_descriptor_with_a_shadow_field(self) -> None:
         field = declared_fields(Order)["shipment"]
-        assert isinstance(field, Reference)
+        assert isinstance(field, _Reference)
         assert field.to_cls is Shipment
         assert "shipment" not in Order.model_fields
         assert "shipment_id" in attributes(Order)
 
     def test_entity_owned_has_many_is_a_descriptor(self) -> None:
         field = declared_fields(Order)["items"]
-        assert isinstance(field, HasMany)
+        assert isinstance(field, _HasMany)
         assert field.to_cls is OrderItem
         assert "items" not in Order.model_fields
 

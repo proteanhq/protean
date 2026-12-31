@@ -1,10 +1,10 @@
 import pytest
 
 from protean.exceptions import ValidationError
-from protean.fields import Field
+from protean.fields.base import _Field
 
 
-class DummyStringField(Field):
+class DummyStringField(_Field):
     default_error_messages = {
         "invalid_type": "Field value must be of str type.",
         "invalid_type_formatted": "Field value must be of {type} type.",

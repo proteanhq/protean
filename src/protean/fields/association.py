@@ -21,7 +21,7 @@ from protean.utils.reflection import (
     id_field,
 )
 
-from .base import Field, FieldBase, dict_refusal_message
+from .base import _Field, _FieldBase, dict_refusal_message
 from .mixins import FieldCacheMixin, FieldDescriptorMixin, refuse_referenced_as
 from .tempdata import (
     HasManyChanges,
@@ -107,10 +107,10 @@ def _is_still_first(held: str, before: list[Any], after: list[Any]) -> bool:
     return set(ahead) <= set(takewhile(lambda value: value != held, old))
 
 
-class _ReferenceField(Field):
-    """Hold the identifier of a ``Reference`` target as a shadow attribute."""
+class _ReferenceField(_Field):
+    """Hold the identifier of a ``_Reference`` target as a shadow attribute."""
 
-    def __init__(self, reference: "Reference", **kwargs: Any) -> None:
+    def __init__(self, reference: "_Reference", **kwargs: Any) -> None:
         self.reference = reference
         super().__init__(**kwargs)
 
@@ -168,7 +168,7 @@ class _ReferenceField(Field):
         self.reference.delete_cached_value(instance)
 
 
-class Reference(FieldCacheMixin, Field):
+class _Reference(FieldCacheMixin, _Field):
     """A field that refers to another entity, the reverse side of an association.
 
     The entity holds the referenced entity's identifier in an attribute named
@@ -182,8 +182,10 @@ class Reference(FieldCacheMixin, Field):
 
     Args:
         to_cls: The target entity class, or its name.
-        **kwargs: Options passed on to ``Field``.
+        **kwargs: The options every field takes, such as ``required``.
     """
+
+    noun = "parent link"
 
     #: The paired ``_ReferenceField`` clears it on reset. Nothing reads it. The
     #: declaration lets the reset path type-check.
@@ -249,7 +251,7 @@ class Reference(FieldCacheMixin, Field):
 
     def _child_has_attribute(self, name: str) -> bool:
         """Return whether the child has a field, or stores an attribute, named ``name``."""
-        # A value object field or a ``Reference`` stores attributes under names that
+        # A value object field or a ``_Reference`` stores attributes under names that
         # are not its own, so the child can hold ``name`` in either map.
         return name in declared_fields(self._entity_cls) or name in attributes(
             self._entity_cls
@@ -550,7 +552,7 @@ class Reference(FieldCacheMixin, Field):
         raise NotImplementedError
 
 
-class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
+class Association(_FieldBase, FieldDescriptorMixin, FieldCacheMixin):
     """Base class for the fields that link an entity to its child entities."""
 
     #: The pending change of a HasOne association, as in ``HasOneChanges.change``.
@@ -594,7 +596,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
     def _cast_to_type(self, value: Any) -> Any:
         """Return ``value`` without validation.
 
-        ``HasOne.__set__``, ``HasMany.__set__`` and the child list check the type
+        ``_HasOne.__set__``, ``_HasMany.__set__`` and the child list check the type
         against ``to_cls``.
         """
         return value
@@ -633,7 +635,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
                 # in the event store, so an empty cache means it has no children.
                 root = getattr(instance, "_root", None) or instance
                 if getattr(getattr(root, "meta_", None), "is_event_sourced", False):
-                    reference_obj = [] if isinstance(self, HasMany) else None
+                    reference_obj = [] if isinstance(self, _HasMany) else None
                     self.set_cached_value(instance, reference_obj)
                 else:
                     id_fld = id_field(instance)
@@ -710,7 +712,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         return self
 
 
-class HasOne(Association):
+class _HasOne(Association):
     """A field that holds at most one child entity of an aggregate.
 
     The field takes an object of the target entity and refuses a dict.
@@ -726,7 +728,7 @@ class HasOne(Association):
     replacement leaves the recorded child in place.
     A new object that carries the stored child's identity replaces the stored child
     and the entities enclosed in it, also when ``None`` is assigned in between.
-    ``Repository.add`` raises ``ValidationError`` when another ``HasOne`` field of the
+    ``Repository.add`` raises ``ValidationError`` when another ``_HasOne`` field of the
     parent still holds the stored child.
     Assigning a stored, unchanged child back to a stored parent records no change for
     the child and marks the parent changed. A new parent records a change for it, so
@@ -752,6 +754,8 @@ class HasOne(Association):
             aggregate object that does not hold the parent.
         ValidationError: An assigned value is not an instance of the target entity.
     """
+
+    noun = "child entity"
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
@@ -812,7 +816,7 @@ class HasOne(Association):
 
 
 class _ChildList(list[Any]):
-    """The list of child entities that a ``HasMany`` field returns.
+    """The list of child entities that a ``_HasMany`` field returns.
 
     ``append``, ``extend``, ``+=``, ``remove``, ``pop``, ``clear`` and ``del``
     record each added and removed child on the parent, link an added child to it
@@ -837,7 +841,7 @@ class _ChildList(list[Any]):
 
     __slots__ = ("_field", "_owner")
 
-    def __init__(self, owner: Any, field: "HasMany", items: Iterable[Any]) -> None:
+    def __init__(self, owner: Any, field: "_HasMany", items: Iterable[Any]) -> None:
         super().__init__(items)
         self._owner = owner
         self._field = field
@@ -985,7 +989,7 @@ class _ChildList(list[Any]):
         _replace_children(self._field, self._owner, self, with_items)
 
 
-class HasMany(Association):
+class _HasMany(Association):
     """A field that holds the many child entities of an aggregate.
 
     Reading the field returns a list that records its changes. ``append``,
@@ -1014,6 +1018,8 @@ class HasMany(Association):
             the field is frozen, or a rule or an invariant fails.
     """
 
+    noun = "child list"
+
     @override
     def __get__(self, instance: Any, owner: Any) -> Any:
         value = super().__get__(instance, owner)
@@ -1039,7 +1045,7 @@ class HasMany(Association):
 
         # The rules of an annotated field report a child given twice to the
         # constructor, with the parent's other errors. A field declared with
-        # ``HasMany`` has no rules. Its constructor accepts an unsaved child twice,
+        # ``_HasMany`` has no rules. Its constructor accepts an unsaved child twice,
         # and keeps the last object given for a stored one.
         if instance._initialized:
             _refuse_duplicates(self, instance, values)
@@ -1117,20 +1123,20 @@ def _check_item_types(field: Association, items: list[Any]) -> None:
 def check_assigned_type(field: Association, value: Any) -> None:
     """Check that ``value`` holds built objects of the class ``field`` names, and link nothing.
 
-    ``HasOne`` also accepts ``None``, and ``HasMany`` a list of objects.
+    ``_HasOne`` also accepts ``None``, and ``_HasMany`` a list of objects.
 
     Raises:
-        ValidationError: ``value``, or an item of a ``HasMany`` list, is not an
+        ValidationError: ``value``, or an item of a ``_HasMany`` list, is not an
             object of that class. A dict is refused too.
     """
-    if isinstance(field, HasMany):
+    if isinstance(field, _HasMany):
         items = value if isinstance(value, list) else [value]
     else:
         items = [] if value is None else [value]
     _check_item_types(field, items)
 
 
-def _hold(field: HasMany, instance: Any, children: _ChildList) -> None:
+def _hold(field: _HasMany, instance: Any, children: _ChildList) -> None:
     # The undo of a failed change relies on the two places holding one list.
     instance.__dict__[field.field_name] = children
     field.set_cached_value(instance, children)
@@ -1154,7 +1160,7 @@ def _describe_child(child: Any) -> str:
     return f"{name} `{identity}`" if identity is not None else f"unsaved {name}"
 
 
-def _refuse_duplicates(field: HasMany, instance: Any, items: list[Any]) -> None:
+def _refuse_duplicates(field: _HasMany, instance: Any, items: list[Any]) -> None:
     """Raise ``IncorrectUsageError`` when ``items`` holds one identity twice."""
     seen: set[Any] = set()
     for item in items:
@@ -1169,7 +1175,7 @@ def _refuse_duplicates(field: HasMany, instance: Any, items: list[Any]) -> None:
 
 
 def _refuse_held_identities(
-    field: HasMany, instance: Any, held: list[Any], items: list[Any]
+    field: _HasMany, instance: Any, held: list[Any], items: list[Any]
 ) -> None:
     """Raise ``IncorrectUsageError`` when an item is another object with the identity of a child in ``held``."""
     held_by_key = {child_key(child): child for child in held}
@@ -1184,7 +1190,7 @@ def _refuse_held_identities(
 
 
 def _replace_children(
-    field: HasMany,
+    field: _HasMany,
     instance: Any,
     held: _ChildList,
     edit: Callable[[list[Any]], list[Any]],
@@ -1247,7 +1253,7 @@ def _replace_children(
     instance._change_children(field, plan)
 
 
-def _stored_keys(field: HasMany, items: list[Any]) -> set[Any]:
+def _stored_keys(field: _HasMany, items: list[Any]) -> set[Any]:
     """Return the key of each stored item, or no key when ``field`` has child rules."""
     from protean.fields.child import child_rules  # noqa: PLC0415
 
@@ -1296,7 +1302,7 @@ def _cancels_removal(cache: HasManyChanges, child: Any) -> bool:
 
 
 def _record_added(
-    field: HasMany, instance: Any, cache: HasManyChanges, item: Any
+    field: _HasMany, instance: Any, cache: HasManyChanges, item: Any
 ) -> None:
     # When one item is added twice, the cache keeps the last one.
     cache.added[child_key(item)] = item
@@ -1304,14 +1310,14 @@ def _record_added(
 
 
 def _record_loaded(cache: HasManyChanges, items: Iterable[Any]) -> None:
-    # The record tells the save that the caller gave these children. When a ``HasOne``
+    # The record tells the save that the caller gave these children. When a ``_HasOne``
     # holds the new parent, the save drops a loaded child that has no record.
     for item in items:
         if has_row(item) and child_key(item) not in cache.added:
             cache.updated[child_key(item)] = item
 
 
-def _link_added(field: HasMany, instance: Any, item: Any) -> None:
+def _link_added(field: _HasMany, instance: Any, item: Any) -> None:
     _link_has_many_child(field, instance, item, _id_field_name(instance))
     item._stamp_added()
 
@@ -1342,12 +1348,12 @@ def _identity_or_none(entity: Any) -> Any:
     return getattr(entity, _id_field_name(entity))
 
 
-def _link_has_one_child(field: HasOne, instance: Any, value: Any) -> None:
+def _link_has_one_child(field: _HasOne, instance: Any, value: Any) -> None:
     with _changing_links(value, field._linked_attribute(type(instance))):
         _write_has_one_links(field, instance, value)
 
 
-def _write_has_one_links(field: HasOne, instance: Any, value: Any) -> None:
+def _write_has_one_links(field: _HasOne, instance: Any, value: Any) -> None:
     id_value = getattr(instance, _id_field_name(instance))
     linked_attribute = field._linked_attribute(instance.__class__)
     # Each write marks a stored child changed, so a write of an equal value would make
@@ -1392,7 +1398,7 @@ def _record_has_one_change(
         and _identity_or_none(stored_old) == value_id
         and has_row(value)
     ):
-        # The stored child is assigned back, so it stays stored. When a ``HasOne``
+        # The stored child is assigned back, so it stays stored. When a ``_HasOne``
         # holds the new parent, the save drops a loaded child that has no record.
         recorded = value.state_.is_changed or instance.state_.is_new
         cache.change = "UPDATED" if recorded else None
@@ -1408,7 +1414,7 @@ def _record_has_one_change(
 
 
 def _link_has_many_child(
-    field: HasMany, instance: Any, item: Any, instance_id_name: str
+    field: _HasMany, instance: Any, item: Any, instance_id_name: str
 ) -> None:
     link = field._linked_attribute(type(instance))
     with _changing_links(item, link):
@@ -1422,13 +1428,13 @@ def _link_parent_object(field: Association, instance: Any, child: Any) -> None:
     linked_reference = field._linked_reference(type(instance))
     reference = fields(child).get(linked_reference)
     link = field._linked_attribute(type(instance))
-    if isinstance(reference, Reference) and (
+    if isinstance(reference, _Reference) and (
         getattr(field, "_from_annotation", False)
         or link in reference.extra_links
         or link in reference._declared_links
     ):
         # The child already holds the link. Assigning the parent through the
-        # ``Reference`` writes the reference's own link, which belongs to another
+        # ``_Reference`` writes the reference's own link, which belongs to another
         # field of the parent when the child sits in two of them.
         _cache_link(reference, child, instance)
     else:
@@ -1455,8 +1461,8 @@ def _unlink_from_shared_child(field: Association, instance: Any, child: Any) -> 
 def _changing_links(child: Any, link: str) -> Iterator[None]:
     """Record the links the block writes on a stored ``child`` that has no other change.
 
-    ``link`` is the link the block sets. It can be in no ``Reference`` of ``child``.
-    ``link`` and each link of a ``Reference`` count when their value changes.
+    ``link`` is the link the block sets. It can be in no ``_Reference`` of ``child``.
+    ``link`` and each link of a ``_Reference`` count when their value changes.
     """
     state = child.state_
     before = state.changed_links
@@ -1466,7 +1472,7 @@ def _changing_links(child: Any, link: str) -> Iterator[None]:
     names = {link} | {
         name
         for reference in fields(child).values()
-        if isinstance(reference, Reference)
+        if isinstance(reference, _Reference)
         for name, _ in reference.link_fields()
     }
     held = {name: child.__dict__.get(name) for name in names}
@@ -1479,7 +1485,7 @@ def _changing_links(child: Any, link: str) -> Iterator[None]:
 def _is_shared(field: Association, instance: Any, child: Any) -> bool:
     """Return whether two fields of the aggregate can hold ``child`` through different links."""
     reference = fields(child).get(field._linked_reference(type(instance)))
-    if isinstance(reference, Reference) and reference.extra_links:
+    if isinstance(reference, _Reference) and reference.extra_links:
         return True
     root = instance._root if instance._root is not None else instance
     return len(_links_to(field._target_cls, type(root))) > 1
@@ -1509,7 +1515,7 @@ def _is_same_child(child: Any, other: Any) -> bool:
     )
 
 
-def _pending_removals(field: HasMany, instance: Any) -> set[Any]:
+def _pending_removals(field: _HasMany, instance: Any) -> set[Any]:
     """Return the key of each stored child that ``field`` removed since the last save."""
     cache = instance._temp_cache.get(field.field_name)
     if cache is None:
@@ -1620,9 +1626,9 @@ def _write_copy_link(field: Association, instance: Any, child: Any, value: Any) 
 
     owner = type(instance)
     link = field._linked_attribute(owner)
-    # A child of two parent classes can have no ``Reference`` to one of them.
+    # A child of two parent classes can have no ``_Reference`` to one of them.
     reference = cast(
-        "Reference | None", fields(child).get(field._linked_reference(owner))
+        "_Reference | None", fields(child).get(field._linked_reference(owner))
     )
     parent = reference.get_cached_value(child, None) if reference else None
     if value is None and link in type(child).model_fields:
@@ -1650,7 +1656,7 @@ def _clear_other_links(field: Association, instance: Any, child: Any) -> None:
     """
     owner = type(instance)
     reference = fields(child).get(field._linked_reference(owner))
-    if not isinstance(reference, Reference) or not reference.extra_links:
+    if not isinstance(reference, _Reference) or not reference.extra_links:
         return
     others = cast("Iterable[Association]", association_fields(instance).values())
     kept = {
@@ -1700,7 +1706,7 @@ def _link_loaded_child(field: Association, instance: Any, child: Any, key: str) 
     references = [
         link
         for link in fields(child).values()
-        if isinstance(link, Reference) and link.to_cls is type(instance)
+        if isinstance(link, _Reference) and link.to_cls is type(instance)
     ]
     # A ``via`` attribute that is no Reference's own link, such as an extra link,
     # falls back to the Reference that adding the child links.
@@ -1713,8 +1719,8 @@ def _link_loaded_child(field: Association, instance: Any, child: Any, key: str) 
         _cache_link(reference, child, instance)
 
 
-def _cache_link(reference: Reference, child: Any, parent: Any) -> None:
-    # Unlike ``Reference._set_own_value``, this skips ``mark_changed()``. The child
+def _cache_link(reference: _Reference, child: Any, parent: Any) -> None:
+    # Unlike ``_Reference._set_own_value``, this skips ``mark_changed()``. The child
     # already holds the parent's identifier, so the link changes nothing a save writes.
     assert reference.field_name is not None
     child.__dict__[reference.field_name] = parent

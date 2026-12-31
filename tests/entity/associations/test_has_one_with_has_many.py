@@ -32,11 +32,11 @@ def register_elements(test_domain):
 
 
 def test_1st_level_associations():
-    assert declared_fields(Shipment)["order"].__class__.__name__ == "HasOne"
+    assert declared_fields(Shipment)["order"].__class__.__name__ == "_HasOne"
     assert declared_fields(Shipment)["order"].field_name == "order"
     assert declared_fields(Shipment)["order"].to_cls == Order
 
-    assert declared_fields(Order)["items"].__class__.__name__ == "HasMany"
+    assert declared_fields(Order)["items"].__class__.__name__ == "_HasMany"
     assert declared_fields(Order)["items"].field_name == "items"
     assert declared_fields(Order)["items"].to_cls == OrderItem
 

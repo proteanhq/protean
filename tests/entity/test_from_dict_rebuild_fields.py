@@ -22,7 +22,8 @@ from protean import (
 from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Identifier, Reference, auto, field, timestamp
+from protean.fields import FieldSpec, auto, field, timestamp
+from protean.fields.association import _Reference
 from protean.utils.mixins import handle
 from tests.shared import FrozenClock
 
@@ -71,11 +72,11 @@ class LooserCopy(MachineCopy):
 
 
 class LooseKey(Aggregate):
-    key = Identifier(identifier=True, default=None)
+    key = FieldSpec(str, field_kind="identifier", identifier=True, default=None)
 
 
 class LooseChild(Entity, part_of="LooseParent"):
-    key = Identifier(identifier=True, default=None)
+    key = FieldSpec(str, field_kind="identifier", identifier=True, default=None)
 
 
 class LooseParent(Aggregate):
@@ -83,11 +84,11 @@ class LooseParent(Aggregate):
 
 
 class LooseSummary(Projection):
-    key = Identifier(identifier=True, default=None)
+    key = FieldSpec(str, field_kind="identifier", identifier=True, default=None)
 
 
 class LooseKeyNoted(Event, part_of=LooseKey):
-    key = Identifier(identifier=True, default=None)
+    key = FieldSpec(str, field_kind="identifier", identifier=True, default=None)
 
 
 class CopyHolder(Aggregate):
@@ -105,8 +106,8 @@ class Template(Aggregate, abstract=True):
 
 
 class DefaultedAuto(Aggregate):
-    constant = Auto(default="DD")
-    computed = Auto(default=lambda: "FF")
+    constant = FieldSpec(str, field_kind="auto", required=False, default="DD")
+    computed = FieldSpec(str, field_kind="auto", required=False, default=lambda: "FF")
 
 
 class Stamp(ValueObject):
@@ -182,7 +183,7 @@ class Customer(Aggregate):
 
 
 class Booking(Aggregate):
-    _customer = Reference(Customer)
+    _customer = _Reference(Customer)
 
 
 with pytest.warns(RemovedInProtean021Warning):

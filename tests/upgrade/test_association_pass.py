@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import removed_fields
 from tests.support.upgrade_cases import Result, case
 from tests.support.upgrade_cases import modules as _modules
 from tests.support.upgrade_cases import python as _python
@@ -44,12 +45,18 @@ def _followed(tmp_path: Path, imported: str, code: str) -> Result:
     return _run(tmp_path, modules, STRING)
 
 
-def _imports(tmp_path: Path, text: str) -> None:
-    """Import a rewritten module in a fresh process and initialize its domain."""
+def _imports(tmp_path: Path, text: str, *launcher: str) -> None:
+    """Import a rewritten module in a fresh process and initialize its domain.
+
+    ``launcher`` is a script that runs the module in place of Python.
+    """
     path = tmp_path / "rewritten.py"
     path.write_text(f"{text}\n\nd.init(traverse=False)\n")
     done = subprocess.run(
-        [sys.executable, str(path)], capture_output=True, text=True, check=False
+        [sys.executable, *launcher, str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert done.returncode == 0, done.stderr
 
@@ -1423,7 +1430,7 @@ class TestAssociations:
         if left:
             assert "Name `order_badge_code` in the index" in result.left("oref = ")
         else:
-            _imports(tmp_path, result.after["shop.py"])
+            _imports(tmp_path, result.after["shop.py"], removed_fields.__file__)
 
     @pytest.mark.parametrize(
         ("inherited", "own"),

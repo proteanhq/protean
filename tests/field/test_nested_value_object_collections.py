@@ -5,7 +5,8 @@ import pytest
 from protean import Aggregate, ValueObject
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import List, auto, field
+from protean.fields import auto, field
+from tests.field.list_specs import list_spec
 
 
 class Address(ValueObject):
@@ -15,11 +16,11 @@ class Address(ValueObject):
 
 class Route(Aggregate):
     route_id: str = auto(identifier=True)
-    rows: List(content_type=List(content_type=Address))
-    cubes: List(content_type=List(content_type=List(content_type=Address)))
-    named: List(content_type=dict[str, Address])
-    unique: List(content_type=set[Address])
-    gaps: List(content_type=list[Address] | None)
+    rows: list_spec(list_spec(Address))
+    cubes: list_spec(list_spec(list_spec(Address)))
+    named: list_spec(dict[str, Address])
+    unique: list_spec(set[Address])
+    gaps: list_spec(list[Address] | None)
 
 
 OSLO = {"city": "Oslo"}

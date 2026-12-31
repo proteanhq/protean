@@ -1,6 +1,6 @@
 ---
 name: split-aggregate
-description: Split an oversized aggregate into two along its consistency boundary. Detects an aggregate that has grown two concerns and too many entities, extracts the second concern into its own aggregate, links the two by identity, and carries the cross-aggregate step with a domain event. Use when the user says "split this aggregate", "my aggregate is too big", "extract an aggregate", "aggregate has too many entities", "AGGREGATE_TOO_LARGE", "CROSS_AGGREGATE_REFERENCE", "one aggregate two concerns", "break up a large aggregate", or when an audit reports an aggregate over the size limit or a reference that crosses an aggregate boundary.
+description: Split an oversized aggregate into two along its consistency boundary. Detects an aggregate that has grown two concerns and too many entities, extracts the second concern into its own aggregate, links the two by identity, and carries the cross-aggregate step with a domain event. Use when the user says "split this aggregate", "my aggregate is too big", "extract an aggregate", "aggregate has too many entities", "AGGREGATE_TOO_LARGE", "one aggregate two concerns", "break up a large aggregate", or when an audit reports an aggregate over the size limit or a reference that crosses an aggregate boundary.
 license: Apache-2.0
 compatibility: "Requires Python 3.12+, protean framework"
 metadata:
@@ -8,7 +8,7 @@ metadata:
   version: "0.1"
   category: workflow
   composes: [aggregate, refactor-move-logic-to-aggregate, event, domain-service]
-  diagnostic_codes: [AGGREGATE_TOO_LARGE, CROSS_AGGREGATE_REFERENCE]
+  diagnostic_codes: [AGGREGATE_TOO_LARGE]
 ---
 
 # Split Aggregate
@@ -110,8 +110,7 @@ class DeliveryAttempt(Entity, part_of="Shipment"):
 
 `Shipment` names the order it fulfils by holding the order's id in its
 `order_id: str` field. An annotation that names the `Order` root raises
-`IncorrectUsageError`. An old `Reference` field to the root would reach across the
-boundary, which is what `check` reports as `CROSS_AGGREGATE_REFERENCE`:
+`IncorrectUsageError`:
 
 ```python
 # fragment
@@ -250,5 +249,4 @@ both aggregates.
 ## Verify your work
 
 - [Verify with check](../../references/verify-with-check.md): run `check` and
-  resolve what it reports, including any `AGGREGATE_TOO_LARGE` or
-  `CROSS_AGGREGATE_REFERENCE`.
+  resolve what it reports, including any `AGGREGATE_TOO_LARGE`.

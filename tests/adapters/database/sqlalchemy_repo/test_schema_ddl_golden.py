@@ -39,14 +39,7 @@ from protean.adapters.database.sqlalchemy import (
     render_index_ddl,
 )
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import (
-    Dict,
-    List,
-    Text,
-    ValueObjectList,
-    auto,
-    field,
-)
+from protean.fields import FieldSpec, ValueObjectList, auto, field
 from tests.conformance.database import (
     test_complex_fields,
     test_datetime_offsets,
@@ -118,7 +111,11 @@ class Catalogue(Aggregate):
     labels: list[Text20] = field(default_factory=list)
     counts: list[int] = field(default_factory=list)
     plain_counts: list[int] = field(default_factory=list)
-    blobs: List(content_type=Dict())
+    blobs: FieldSpec(
+        list[dict],
+        content_type=FieldSpec(dict | list, default=dict),
+        default=list,
+    )
     measures: list[Measure] = field(default_factory=list)
     ratings: list[float] = field(default_factory=list)
     legacy_measures: list[Measure] = field(default_factory=list)
@@ -157,7 +154,7 @@ class KeyedByString(Aggregate):
 
 
 class UnboundedUnique(Aggregate):
-    handle: Text(unique=True)
+    handle: FieldSpec(str, field_kind="text", unique=True)
 
 
 class WideUnique(Aggregate):
@@ -165,7 +162,7 @@ class WideUnique(Aggregate):
 
 
 class KeyedByLabels(Aggregate):
-    labels: List(identifier=True)
+    labels: FieldSpec(list[Any], default=list, identifier=True)
 
 
 class PickledKey(Aggregate, auto_add_id_field=False):
@@ -265,7 +262,7 @@ class JsonKey(Aggregate, indexes=[Index("tags")]):
 
 
 class TextKey(Aggregate, indexes=[Index("body")]):
-    body: Text()
+    body: FieldSpec(str, field_kind="text")
 
 
 class WideKey(Aggregate, indexes=[Index("first", "second")]):

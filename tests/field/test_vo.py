@@ -2,7 +2,8 @@ import pytest
 
 from protean import Aggregate, Entity, Projection, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Reference, String, field
+from protean.fields import FieldSpec, field
+from protean.fields.association import _Reference
 from protean.fields.embedded import (
     _ShadowField,
     embedded_value_object_cls,
@@ -17,7 +18,7 @@ class Address(ValueObject):
 
 
 class User(Aggregate):
-    email: String()
+    email: str | None = None
     address: Address | None = None
 
 
@@ -65,7 +66,7 @@ class Owner(Aggregate):
 
 
 class Post(Entity, part_of=Owner):
-    owner = Reference(Owner, validators=[_RaisesValueError()])
+    owner = _Reference(Owner, validators=[_RaisesValueError()])
 
 
 class MoneyWithRequiredAmount(ValueObject):
@@ -86,7 +87,7 @@ def test_value_object_associated_class(test_domain):
 class TestShadowField:
     def test_shadow_field_as_dict_raises_not_implemented_error(self):
         shadow_field = _ShadowField(
-            owner=None, field_name="test_field", field_obj=String()
+            owner=None, field_name="test_field", field_obj=FieldSpec(str)
         )
 
         with pytest.raises(NotImplementedError):
@@ -94,7 +95,7 @@ class TestShadowField:
 
     def test_shadow_field_cast_to_type_returns_value_as_is(self):
         shadow_field = _ShadowField(
-            owner=None, field_name="test_field", field_obj=String()
+            owner=None, field_name="test_field", field_obj=FieldSpec(str)
         )
 
         assert shadow_field._cast_to_type("test") == "test"
@@ -218,7 +219,7 @@ class TestEmbeddedValueObjectValidatorErrors:
 
 
 class TestReferenceFieldValidatorErrors:
-    """A validator's ``ValueError`` on a ``Reference`` field is reported under the field name."""
+    """A validator's ``ValueError`` on a ``_Reference`` field is reported under the field name."""
 
     @pytest.fixture
     def post_cls(self, test_domain):

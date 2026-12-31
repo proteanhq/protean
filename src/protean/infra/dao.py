@@ -45,7 +45,7 @@ from protean.utils.reflection import id_field, reference_fields, value_object_fi
 
 if TYPE_CHECKING:
     from protean.domain import Domain
-    from protean.fields import Reference
+    from protean.fields.association import _Reference
     from protean.infra.database import Database
     from protean.port.database import SessionProtocol
 
@@ -163,7 +163,7 @@ def _apply_values(
     links = [
         (reference, reference.link_identifiers(entity))
         for reference in cast(
-            "Iterable[Reference]", reference_fields(type(entity)).values()
+            "Iterable[_Reference]", reference_fields(type(entity)).values()
         )
     ]
     for field_name in changed:
@@ -1050,8 +1050,7 @@ class DAO:
     def apply_pre_persist_hooks(self, entity_obj: Any) -> None:
         """Stamp lifecycle timestamp fields, then run aggregate enrichers.
 
-        The stamp sets ``auto_now``, ``auto_now_add`` and
-        ``timestamp(on="save")`` fields.
+        The stamp sets the ``timestamp(on="save")`` fields.
 
         Enrichers run only on aggregates the user registered. They never run on
         the framework's internal aggregates, such as outbox rows.
@@ -1076,9 +1075,8 @@ class DAO:
 
         Args:
             entity_obj: The entity to persist.
-            apply_hooks: ``False`` skips the pre-persist hooks, which stamp
-                ``auto_now``, ``auto_now_add`` and ``timestamp(on="save")``
-                fields and run aggregate enrichers. A bulk migration passes
+            apply_hooks: ``False`` skips the pre-persist hooks, which set
+                the ``timestamp(on="save")`` fields and run aggregate enrichers. A bulk migration passes
                 ``False`` to keep audit fields unchanged. The
                 optimistic-concurrency version check still applies.
 
@@ -1088,8 +1086,8 @@ class DAO:
         Raises:
             IncorrectUsageError: The entity's aggregate is inside an open
                 ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
-                write to the aggregate runs, and inside a ``post`` invariant that a
-                ``HasOne`` assignment or a change to a child list runs.
+                write to the aggregate runs, and inside a ``post`` invariant that assigning
+                one child or changing a child list runs.
                 Nothing is written and no hook runs.
             ValidationError: A field value or a uniqueness constraint fails
                 validation.
@@ -1111,8 +1109,8 @@ class DAO:
         key field declared ``unique=True`` fails its own check before the
         write. The method then returns ``None`` on that ``ValidationError`` when
         another row holds the key. The pre-persist hooks run before the adapter
-        checks the key. On ``None``, the entity keeps its ``auto_now`` stamps
-        and its enrichers' changes. The method restores only the aggregate's
+        checks the key. On ``None``, the entity keeps its
+        ``timestamp(on="save")`` values and its enrichers' changes. The method restores only the aggregate's
         version.
 
         Inside a Unit of Work the memory adapter only stages the row. Another
@@ -1144,8 +1142,8 @@ class DAO:
         Raises:
             IncorrectUsageError: The entity's aggregate is inside an open
                 ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
-                write to the aggregate runs, and inside a ``post`` invariant that a
-                ``HasOne`` assignment or a change to a child list runs.
+                write to the aggregate runs, and inside a ``post`` invariant that assigning
+                one child or changing a child list runs.
                 Nothing is written, even when another row holds the unique key.
             ValidationError: ``save`` rejected the entity, and no other row
                 holds the unique key.
@@ -1169,8 +1167,8 @@ class DAO:
         Raises:
             IncorrectUsageError: An aggregate is inside an open ``atomic_change`` block.
                 Also raised inside a ``pre`` invariant that a write to the aggregate
-                runs, and inside a ``post`` invariant that a ``HasOne`` assignment or
-                a change to a child list runs.
+                runs, and inside a ``post`` invariant that assigning
+                one child or changing a child list runs.
         """
         dao_write._save_all_if_absent(self, aggregates)
 
@@ -1197,8 +1195,8 @@ class DAO:
             change, and persist it with ``repository.add()`` instead.
 
         Applies the values, checks uniqueness, then persists the entity the
-        way :meth:`save` does. An aggregate update advances its version, stamps
-        ``auto_now`` fields, and runs pre-persist enrichers.
+        way :meth:`save` does. An aggregate update advances its version, sets
+        the ``timestamp(on="save")`` fields, and runs pre-persist enrichers.
 
         Takes the values as a dictionary or as keyword arguments::
 
@@ -1223,8 +1221,8 @@ class DAO:
         Raises:
             IncorrectUsageError: The entity's aggregate is inside an open
                 ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
-                write to the aggregate runs, and inside a ``post`` invariant that a
-                ``HasOne`` assignment or a change to a child list runs.
+                write to the aggregate runs, and inside a ``post`` invariant that assigning
+                one child or changing a child list runs.
                 Nothing is applied or written.
             ObjectNotFoundError: ``entity_obj`` was never persisted.
             TransactionError: The Unit of Work started in another domain than

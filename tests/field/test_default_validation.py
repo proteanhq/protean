@@ -31,7 +31,7 @@ from protean import (
 )
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import DateTime, Identifier, Integer, List, String, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.mixins import handle
 
@@ -243,7 +243,7 @@ def test_a_field_with_a_default_of_none_accepts_a_later_none(test_domain, kind):
 DATETIME_LISTS = [
     pytest.param((list[datetime.datetime] | None, None), id="flat"),
     pytest.param(
-        (List(content_type=List(content_type=DateTime()), default=None),), id="nested"
+        (FieldSpec(list[list[datetime.datetime]], default=None),), id="nested"
     ),
 ]
 
@@ -261,7 +261,13 @@ def test_a_datetime_list_with_a_default_of_none_starts_as_none(
 
 def test_an_identifier_with_a_default_of_none_starts_as_none(test_domain):
     cls = _build(
-        test_domain, "aggregate", {"code": (Identifier(identifier=True, default=None),)}
+        test_domain,
+        "aggregate",
+        {
+            "code": (
+                FieldSpec(str, field_kind="identifier", identifier=True, default=None),
+            )
+        },
     )
 
     assert _construct(cls).code is None
@@ -692,7 +698,7 @@ def test_a_subclass_that_redeclares_an_inherited_field_with_a_field_function_bui
         label: str = "draft"
 
     class Child(Parent):
-        label = String(default="final")
+        label: str = field(default="final")
 
     test_domain.register(Child)
     test_domain.init(traverse=False)
@@ -757,16 +763,18 @@ def test_a_class_the_framework_builds_keeps_its_copied_defaults():
     assert cls.model_fields["tags"].default == []
 
 
-OLD_FORM_DEFAULTS = [
-    pytest.param(String(default=lambda: "generated"), "generated", id="callable"),
-    pytest.param(List(content_type=String, default=[]), [], id="list"),
-    pytest.param(Integer(default=None), None, id="none"),
+FIELD_SPEC_DEFAULTS = [
+    pytest.param(
+        FieldSpec(str, default=lambda: "generated"), "generated", id="callable"
+    ),
+    pytest.param(FieldSpec(list[str], default=[]), [], id="list"),
+    pytest.param(FieldSpec(int, default=None), None, id="none"),
 ]
 
 
 @pytest.mark.parametrize("kind", ALL_KINDS)
-@pytest.mark.parametrize(("declaration", "expected"), OLD_FORM_DEFAULTS)
-def test_an_old_form_default_keeps_its_behaviour(
+@pytest.mark.parametrize(("declaration", "expected"), FIELD_SPEC_DEFAULTS)
+def test_a_field_spec_default_keeps_its_behaviour(
     test_domain, kind, declaration, expected
 ):
     cls = _build(test_domain, kind, {"value": (declaration,)})
@@ -774,9 +782,9 @@ def test_an_old_form_default_keeps_its_behaviour(
     assert _construct(cls).value == expected
 
 
-def test_an_old_form_list_default_is_copied_for_each_instance(test_domain):
+def test_a_field_spec_list_default_is_copied_for_each_instance(test_domain):
     cls = _build(
-        test_domain, "aggregate", {"tags": (List(content_type=String, default=[]),)}
+        test_domain, "aggregate", {"tags": (FieldSpec(list[str], default=[]),)}
     )
     first, second = _construct(cls), _construct(cls)
 

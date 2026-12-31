@@ -28,7 +28,7 @@ from protean import (
 from protean.cli import app
 from protean.cli.ir import EXIT_DIFF_NON_BREAKING
 from protean.core.value_object import _value_object_from_entity
-from protean.fields import Auto, auto
+from protean.fields import FieldSpec, auto
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schemas
@@ -68,12 +68,8 @@ class Device(Aggregate):
 
 
 class Parcel(Aggregate):
-    parcel_id = Auto(identifier=True)
-    tracking_id = Auto()
-
-
-class Shipment(Aggregate):
-    shipment_id = Auto(identifier=True, identity_type="integer")
+    parcel_id = FieldSpec(str, field_kind="auto", identifier=True)
+    tracking_id = FieldSpec(str, field_kind="auto")
 
 
 class Sensor(Aggregate):
@@ -81,11 +77,11 @@ class Sensor(Aggregate):
 
 
 class Invoice(Aggregate, indexes=[Index("reference")]):
-    reference = Auto()
+    reference = FieldSpec(str, field_kind="auto")
 
 
 class Receipt(Aggregate, indexes=[Index("receipt_id")]):
-    receipt_id = Auto(identifier=True)
+    receipt_id = FieldSpec(str, field_kind="auto", identifier=True)
 
 
 class Address(Entity, part_of=Customer):
@@ -109,7 +105,7 @@ class Member(Aggregate, fact_events=True):
 
 
 class Badge(Aggregate, fact_events=True):
-    id = Auto(identifier=True)
+    id = FieldSpec(str, field_kind="auto", identifier=True)
 
 
 class ScanReading(BaseModel):
@@ -121,7 +117,7 @@ class ScanRecorded(Event, ScanReading, part_of=Customer):
 
 
 class CustomerJoined(Event, part_of=Customer, published=True):
-    customer_ref = Auto()
+    customer_ref = FieldSpec(str, field_kind="auto")
 
 
 @contextmanager
@@ -188,7 +184,6 @@ def _proto_lines(ir: dict, cls: type) -> dict[str, str]:
         ("uuid", Device, {"device_id": "UUID", "label": "String"}),
         ("uuid", Sensor, {"id": "UUID", "trace": "UUID"}),
         ("integer", Parcel, {"parcel_id": "String", "tracking_id": "String"}),
-        ("string", Shipment, {"shipment_id": "String"}),
     ],
 )
 def test_the_ir_records_the_type_of_the_value(identity_type, cls, expected):

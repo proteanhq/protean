@@ -640,13 +640,13 @@ def _field_parts(cls: type, *, inherited: bool) -> list[Any]:
 
 def _with_nested_descriptor(field: Any) -> list[Any]:
     """Return *field* and the field its ``content_type`` holds, when it holds one."""
-    from protean.fields.base import FieldBase  # noqa: PLC0415
+    from protean.fields.base import _FieldBase  # noqa: PLC0415
     from protean.fields.spec import FieldSpec  # noqa: PLC0415
 
     objects = [field] if hasattr(field, "__dict__") else []
     # ``content_type`` can also name a class or a field factory.
     nested = getattr(field, "content_type", None)
-    if isinstance(nested, (FieldBase, FieldSpec)):
+    if isinstance(nested, (_FieldBase, FieldSpec)):
         objects.append(nested)
     return objects
 
@@ -678,14 +678,14 @@ def restore_class(
     the class stay as they are, and so does each field object whose ``id`` is
     in *keep*.
     """
-    from protean.fields.base import FieldBase  # noqa: PLC0415
+    from protean.fields.base import _FieldBase  # noqa: PLC0415
 
     for name, value in list(cls.__dict__.items()):
         if name in snapshot.attributes:
             continue
         if (
             name in _ADDED_BY_DOMAIN
-            or isinstance(value, FieldBase)
+            or isinstance(value, _FieldBase)
             or getattr(value, ADDED_BY_DOMAIN, False) is True
         ):
             delattr(cls, name)

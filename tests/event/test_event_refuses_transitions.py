@@ -6,7 +6,7 @@ import pytest
 
 from protean import Event
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Status, field
+from protean.fields import field
 
 
 class OrderStatus(Enum):
@@ -30,15 +30,6 @@ def test_field_form_raises():
     )
 
 
-def test_status_form_raises():
-    with pytest.raises(IncorrectUsageError) as exc:
-
-        class PlaceOrder(Event):
-            status = Status(OrderStatus, transitions=TRANSITIONS)
-
-    assert "Field `status` of `PlaceOrder` declares `transitions`" in str(exc.value)
-
-
 def test_empty_map_raises():
     with pytest.raises(IncorrectUsageError):
 
@@ -48,7 +39,7 @@ def test_empty_map_raises():
 
 def test_status_field_with_no_map_is_accepted():
     class PlaceOrder(Event):
-        status = Status(OrderStatus)
+        status: OrderStatus | None = field(default=None)
         kind: OrderStatus = field(default=OrderStatus.DRAFT)
 
     assert "status" in PlaceOrder.__protean_field_meta__

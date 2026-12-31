@@ -58,7 +58,7 @@ _BASE_CLASSES: dict[str, type] = {
 
 # Protean refuses any class attribute of this name as an inner options class. The
 # generated annotation binds no attribute, but the field fails at class creation
-# once a developer writes it as an assignment (``Meta = String()``) or gives it a
+# once a developer writes it as an assignment (``Meta = FieldSpec(str)``) or gives it a
 # default.
 _OPTIONS_CLASS = "Meta"
 

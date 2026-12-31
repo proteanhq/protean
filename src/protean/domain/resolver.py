@@ -89,7 +89,7 @@ logger = logging.getLogger(__name__)
 class ElementResolver:
     """Resolve string references in domain elements and assign aggregate clusters.
 
-    A string reference such as ``HasMany("Comment")`` resolves to the registered
+    A string reference such as ``list["Comment"]`` resolves to the registered
     ``Comment`` class. ``Domain.__init__()`` creates one resolver, and
     ``Domain.init()`` calls it.
 
@@ -292,7 +292,7 @@ class ElementResolver:
 
         A field such as ``shipping_address: "Address | None"``, a ``field()``
         whose annotation did not resolve when the class was created, and a
-        ``List(content_type="Address")`` field hold a name. Each name
+        ``FieldSpec(list, content_type="Address")`` field hold a name. Each name
         resolves from the defining function, then the registered value
         objects, then the defining module, then the other registered
         elements. A deferred ``field()`` declaration then builds its spec,
@@ -301,7 +301,7 @@ class ElementResolver:
         ``field()``.
 
         On an aggregate or entity, an annotation that names a child entity
-        becomes a ``HasMany`` or ``HasOne`` field, also when Pydantic
+        becomes a ``_HasMany`` or ``_HasOne`` field, also when Pydantic
         resolved the name from the defining function. An annotation that
         names an aggregate, or an entity on any other kind of element, raises
         an error. This check also covers a value object, and a name that

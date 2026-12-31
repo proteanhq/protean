@@ -4,7 +4,8 @@ import pytest
 
 from protean import Aggregate, Domain, Entity
 from protean.exceptions import ConfigurationError
-from protean.fields import HasMany
+from protean.fields import field
+from protean.fields.association import _HasMany
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -52,7 +53,7 @@ def test_an_association_inherited_from_a_concrete_aggregate_names_the_parent():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, domain=shop):
-        items = HasMany("LineItem")
+        items = _HasMany("LineItem")
 
     class LineItem(Entity, domain=shop, part_of=Order):
         sku: str | None = None
@@ -72,11 +73,13 @@ def test_an_unresolved_association_on_its_own_class_gives_no_inheritance_hint():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, domain=shop):
-        items = HasMany("LineItem")
+        items: list["LineItem"] = field(default_factory=list)  # noqa: F821
 
     with pytest.raises(ConfigurationError) as error:
         shop.init(traverse=False)
 
     message = str(error.value)
-    assert "`Order.items` references `LineItem`" in message
+    assert (
+        "`Order.items` has a type annotation that names undefined `LineItem`" in message
+    )
     assert "inherits it from" not in message

@@ -6,7 +6,8 @@ from sqlalchemy import orm
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import HasMany, Reference, auto, field
+from protean.fields import auto, field
+from protean.fields.association import _HasMany, _Reference
 from tests.shared import provider_adapter
 
 SQLITE_CONFIG = {
@@ -458,7 +459,7 @@ class TestWhenATypedColumnForALinkIsChecked:
             lead: "Worker | None" = field(default=None, via="chief_id")
 
         class Worker(Entity, part_of=Person):
-            office = Reference(Office)
+            office = _Reference(Office)
 
         test_domain.register(Office)
         test_domain.register(Person)
@@ -592,7 +593,7 @@ class TestWhenATypedColumnForALinkIsChecked:
     ):
         class Product(Aggregate):
             sku: str = field(identifier=True, max_length=20)
-            parts = HasMany("Part", via="ref_code")
+            parts = _HasMany("Part", via="ref_code")
 
         class Part(Entity, part_of=Product):
             ref_code: str | None = field(max_length=20, default=None)
@@ -611,7 +612,7 @@ class TestWhenATypedColumnForALinkIsChecked:
     ):
         class Product(Aggregate):
             sku: str = field(identifier=True, max_length=20)
-            parts = HasMany("Part", via="ref_code")
+            parts = _HasMany("Part", via="ref_code")
             spare: "Part | None" = field(default=None, via="spare_code")
 
         class Part(Entity, part_of=Product):

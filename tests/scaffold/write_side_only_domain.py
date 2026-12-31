@@ -1,22 +1,22 @@
 """The Order slice with no projection or projector."""
 
 from protean import Aggregate, Command, Domain, Event
-from protean.fields.simple import String
+from protean.fields import field
 
 domain = Domain(name="Ordering", root_path=".")
 
 
 class OrderCreated(Event, part_of="Order", domain=domain):
-    order_id = String(max_length=None, required=True)
-    name = String(max_length=100, required=True)
+    order_id: str
+    name: str = field(max_length=100)
 
 
 class Order(Aggregate, domain=domain):
-    name = String(max_length=100, required=True)
+    name: str = field(max_length=100)
 
 
 class CreateOrder(Command, part_of="Order", domain=domain):
-    name = String(max_length=100, required=True)
+    name: str = field(max_length=100)
 
 
 def build_ir() -> dict:

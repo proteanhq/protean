@@ -16,7 +16,7 @@ from protean import (
     ValueObject,
 )
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import List, String, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.ir.builder import IRBuilder
 from protean.utils.mixins import handle
 
@@ -216,9 +216,9 @@ class TestAnEmptyStringDefault:
 
         assert Member().nick == ""
 
-    def test_a_string_factory_with_an_empty_default_builds(self, test_domain):
+    def test_a_field_spec_with_an_empty_default_builds(self, test_domain):
         class Member(Aggregate):
-            title = String(default="")
+            title = FieldSpec(str, default="")
 
         test_domain.register(Member)
         test_domain.init(traverse=False)
@@ -414,9 +414,9 @@ class TestACollectionWithNoDefaultRefusesTheEmptyValue:
         assert "kinds" not in Document.model_fields
         assert Document(body="b").body == "b"
 
-    def test_a_list_factory_with_required_true_holds_the_empty_list(self, test_domain):
+    def test_a_required_list_field_spec_holds_the_empty_list(self, test_domain):
         class Calendar(Aggregate):
-            slots = List(content_type=String, required=True)
+            slots = FieldSpec(list[str], required=True)
 
         test_domain.register(Calendar)
         test_domain.init(traverse=False)
@@ -468,9 +468,9 @@ class TestAFloorThatRefusesADeclaredValue:
 
         assert Member(rank="").rank == ""
 
-    def test_a_string_factory_with_an_empty_choice_builds(self, test_domain):
+    def test_a_field_spec_with_an_empty_choice_builds(self, test_domain):
         class Member(Aggregate):
-            rank = String(choices=["", "a"], required=True)
+            rank = FieldSpec(str, choices=["", "a"], required=True)
 
         test_domain.register(Member)
         test_domain.init(traverse=False)
@@ -484,7 +484,7 @@ class TestTheSliceGeneratorForms:
     ):
         class Order(Aggregate):
             ref: str
-            code: str = String(required=True, max_length=10)
+            code: str = field(max_length=10)
 
         test_domain.register(Order)
         test_domain.init(traverse=False)
@@ -510,9 +510,9 @@ class TestTheIRRecordsTheFloor:
         assert fields["caption"]["min_length"] == 0
         assert fields["slots"]["content_type"] == "String"
 
-    def test_a_list_factory_with_required_true_has_no_min_length(self, test_domain):
+    def test_a_required_list_field_spec_has_no_min_length(self, test_domain):
         class Calendar(Aggregate):
-            slots = List(content_type=String, required=True)
+            slots = FieldSpec(list[str], required=True)
 
         test_domain.register(Calendar)
         test_domain.init(traverse=False)
@@ -889,7 +889,7 @@ class TestWhichClassDeclaresAPlainMixinField:
             body: str
 
         class Note(BodyMixin, Aggregate):
-            body = String()
+            body: str | None = field(default=None)
 
         test_domain.register(Note)
         test_domain.init(traverse=False)
@@ -975,9 +975,9 @@ class TestWhichClassDeclaresAPlainMixinField:
         assert Kinded()._note == ""
         assert set(Kinded.model_fields) == {"id"}
 
-    def test_a_field_function_on_the_mixin_gets_no_floor(self, test_domain):
+    def test_an_optional_field_call_on_the_mixin_gets_no_floor(self, test_domain):
         class BodyMixin:
-            body: str = String()
+            body: str | None = field(default=None)
 
         class Note(BodyMixin, Aggregate):
             pass

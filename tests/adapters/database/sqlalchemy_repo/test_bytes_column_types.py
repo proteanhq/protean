@@ -20,7 +20,7 @@ from protean.adapters.database.sqlalchemy import (
     render_index_ddl,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import FieldSpec, String, ValueObjectList, field
+from protean.fields import FieldSpec, ValueObjectList, field
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
     compiled_type,
     host_domain,
@@ -232,7 +232,7 @@ def bytes_index_aggregate(*fields):
 
     class Scan(Aggregate, indexes=[Index(*fields, name="ix_scan")]):
         payload: bytes
-        note: String(max_length=None)
+        note = FieldSpec(str)
         name: str | None = field(max_length=20, default=None)
         seal: Seal | None = None
 

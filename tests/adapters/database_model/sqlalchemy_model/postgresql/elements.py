@@ -1,12 +1,13 @@
 import re
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import Column, Text
 
 from protean import Aggregate, DatabaseModel, ValueObject
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import List, field
+from protean.fields import FieldSpec, field
 
 
 class Person(Aggregate):
@@ -53,7 +54,8 @@ class Receiver(Aggregate):
 
 class ListUser(Aggregate):
     email: str = field(max_length=255, unique=True)
-    roles: List()  # Takes a datetime item, which list[Any] refuses.
+    # Takes a datetime item, which a ``list[Any]`` annotation refuses.
+    roles = FieldSpec(list[Any], default=list)
 
 
 class IntegerListUser(Aggregate):

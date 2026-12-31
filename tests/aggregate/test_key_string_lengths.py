@@ -10,7 +10,7 @@ from protean.core.aggregate import apply
 from protean.core.value_object import _value_object_from_entity
 from protean.domain.context import has_domain_context
 from protean.exceptions import ConfigurationError, IncorrectUsageError, ValidationError
-from protean.fields import Auto, Identifier, String, Text, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.integrations.logging import SNAPSHOT_EVENT_DISCARDED
 
 
@@ -163,7 +163,7 @@ class TestUniqueStr:
 
     def test_a_unique_text_field_passes(self, test_domain):
         class Article(Aggregate):
-            title = Text(unique=True)
+            title = FieldSpec(str, field_kind="text", unique=True)
 
         test_domain.register(Article)
         test_domain.init(traverse=False)
@@ -587,13 +587,18 @@ class TestGeneratedUuidTextLength:
 
         assert Customer(id="a" * 36).id == "a" * 36
 
-    @pytest.mark.parametrize("factory", [Auto, Identifier])
+    @pytest.mark.parametrize("field_kind", ["auto", "identifier"])
     @pytest.mark.parametrize("option", ["default", "default_factory"])
     def test_an_identifier_with_its_own_default_has_no_cap(
-        self, test_domain, factory, option
+        self, test_domain, field_kind, option
     ):
         class Customer(Aggregate):
-            ref = factory(identifier=True, **{option: lambda: "a" * 60})
+            ref = FieldSpec(
+                str,
+                field_kind=field_kind,
+                identifier=True,
+                **{option: lambda: "a" * 60},
+            )
 
         test_domain.register(Customer)
         test_domain.init(traverse=False)
@@ -617,11 +622,11 @@ class TestGeneratedUuidTextLength:
     @pytest.mark.parametrize(
         "declaration",
         [
-            {"ref": Auto(identifier=True)},
-            {"ref": Identifier(identifier=True)},
+            {"ref": FieldSpec(str, field_kind="auto", identifier=True)},
+            {"ref": FieldSpec(str, field_kind="identifier", identifier=True)},
             {"__annotations__": {"ref": str}, "ref": auto(identifier=True)},
         ],
-        ids=["Auto", "Identifier", "auto"],
+        ids=["auto_kind", "identifier_kind", "auto"],
     )
     def test_a_37_character_value_raises_on_each_form(self, test_domain, declaration):
         Customer = type(
@@ -1002,7 +1007,7 @@ class TestIndexKeyStrings:
 
     def test_a_string_field_with_no_length_stays_outside_the_rule(self, test_domain):
         class Customer(Aggregate, indexes=[Index("bio", name="ix_bio")]):
-            bio = String(max_length=None)
+            bio = FieldSpec(str, max_length=None)
 
         test_domain.register(Customer)
 

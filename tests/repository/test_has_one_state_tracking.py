@@ -2,7 +2,8 @@ import pytest
 
 from protean import Aggregate, Entity, UnitOfWork, invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasOne, field
+from protean.fields import field
+from protean.fields.association import _HasOne
 from protean.utils.globals import current_domain
 
 from .child_entities import Comment, Post, PostMeta
@@ -69,10 +70,10 @@ class PageSeal(Entity, part_of=Page):
 
 class Department(Aggregate):
     # The association with ``via`` comes first on purpose.
-    deputy = HasOne("Manager", via="deputy_of")
-    head = HasOne("Manager")
-    acting = HasOne("Manager", via="acting_of")
-    assistant = HasOne("Assistant")
+    deputy = _HasOne("Manager", via="deputy_of")
+    head = _HasOne("Manager")
+    acting = _HasOne("Manager", via="acting_of")
+    assistant = _HasOne("Assistant")
     former: list["Manager"] = field(default_factory=list, via="former_of")
 
 
@@ -98,15 +99,15 @@ class Company(Aggregate):
 
 class Office(Entity, part_of=Company):
     name: str = "o"
-    second = HasOne("Clerk", via="second_of")
-    first = HasOne("Clerk")
+    second = _HasOne("Clerk", via="second_of")
+    first = _HasOne("Clerk")
 
 
 class Clerk(Entity, part_of=Office):
     name: str | None = None
     second_of: str | None = None
-    spare = HasOne("Key", via="spare_of")
-    main = HasOne("Key")
+    spare = _HasOne("Key", via="spare_of")
+    main = _HasOne("Key")
 
 
 class Key(Entity, part_of=Clerk):

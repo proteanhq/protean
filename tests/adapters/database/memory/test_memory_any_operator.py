@@ -1,5 +1,5 @@
 from protean import Aggregate
-from protean.fields import List, field
+from protean.fields import FieldSpec, field
 
 
 class User(Aggregate):
@@ -7,7 +7,7 @@ class User(Aggregate):
 
 
 class Record(Aggregate):
-    items: List(content_type=dict)
+    items = FieldSpec(list[dict], content_type=dict, default=list)
 
 
 def test_for_any_lookup(test_domain):

@@ -1,21 +1,21 @@
-"""``Auto()`` declarations for the type-checker test.
+"""``auto()`` declarations for the type-checker test.
 
 The checkers read this file and never run it. Each line marked ``bad`` is a
 call a checker reports.
 """
 
 from protean import Aggregate
-from protean.fields import Auto
+from protean.fields import auto
 
 
 class Ticket(Aggregate):
-    ticket_id = Auto(identifier=True)
-    batch = Auto(identity_type="integer")
+    ticket_id: str = auto(identifier=True)
+    batch: int = auto(min_value=1)
 
 
 class NumberedTicket(Aggregate):
-    number = Auto(increment=True)  # bad: removed keyword
+    number: int = auto(increment=True)  # bad: removed keyword
 
 
 class UnnumberedTicket(Aggregate):
-    number = Auto(increment=False)  # bad: removed keyword
+    number: int = auto(increment=False)  # bad: removed keyword

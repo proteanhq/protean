@@ -78,6 +78,9 @@ holds its Meta Options table. A test checks that the table names every option.
 **Examples**: A docstring may include an example.
 
 ```python
+from decimal import Decimal
+
+
 def withdraw(self, amount: Decimal) -> None:
     """Take money out of the account and raise `FundsWithdrawn`.
 

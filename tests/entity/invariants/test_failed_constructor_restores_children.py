@@ -20,7 +20,7 @@ from protean import (
 )
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, HasOne, Identifier, Integer, field, timestamp
+from protean.fields import FieldSpec, field, timestamp
 from tests.shared import FrozenClock
 
 T0 = datetime.datetime(2020, 1, 1, tzinfo=UTC)
@@ -121,10 +121,10 @@ class Label(Entity, part_of=Order):
 
 
 class Basket(Aggregate):
-    cap = Integer(default=10)
+    cap: int = 10
     badge: Badge
-    fruits = HasMany("Fruit")
-    card = HasOne("Card")
+    fruits: list["Fruit"] = field(default_factory=list)
+    card: "Card | None" = None
 
     @invariant.post
     def cap_must_be_positive(self):
@@ -133,16 +133,16 @@ class Basket(Aggregate):
 
 
 class Fruit(Entity, part_of=Basket):
-    weight = Integer(default=1)
+    weight: int = 1
 
 
 class Card(Entity, part_of=Basket):
-    size = Integer(default=1)
+    size: int = 1
 
 
 class Tray(Aggregate):
-    cups = HasMany("Cup")
-    lid = HasOne("Lid")
+    cups: list["Cup"] = field(default_factory=list)
+    lid: "Lid | None" = None
 
     def __init__(self, **values):
         for change in changes_before_save:
@@ -151,13 +151,13 @@ class Tray(Aggregate):
 
 
 class Cup(Entity, part_of=Tray):
-    code = Identifier(identifier=True, default=None)
-    size = Integer()
+    code = FieldSpec(str, field_kind="identifier", identifier=True, default=None)
+    size: int | None = None
 
 
 class Lid(Entity, part_of=Tray):
-    code = Identifier(identifier=True, default=None)
-    size = Integer()
+    code = FieldSpec(str, field_kind="identifier", identifier=True, default=None)
+    size: int | None = None
 
 
 class Shipment(Aggregate):
@@ -428,7 +428,7 @@ class TestEachFailurePoint:
         assert label.order_id is None
 
 
-def test_children_of_has_many_and_has_one_descriptors_stay_with_their_aggregate():
+def test_direct_children_stay_with_their_aggregate():
     fruit, card = Fruit(), Card()
     first = Basket(badge=Badge(), fruits=[fruit], card=card)
 
@@ -456,9 +456,7 @@ def test_children_of_has_many_and_has_one_descriptors_stay_with_their_aggregate(
         pytest.param({}, {"badge": ["is required"]}, id="missing value object"),
     ],
 )
-def test_new_children_of_has_many_and_has_one_descriptors_can_join_later(
-    values, messages
-):
+def test_new_direct_children_can_join_later(values, messages):
     fruit, card = Fruit(), Card()
 
     with pytest.raises(ValidationError) as exc:

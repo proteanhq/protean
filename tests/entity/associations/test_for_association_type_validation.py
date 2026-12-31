@@ -2,7 +2,8 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import ValidationError
-from protean.fields import Reference, field
+from protean.fields import field
+from protean.fields.association import _Reference
 from protean.utils.reflection import fields
 
 
@@ -32,7 +33,7 @@ def _reads_departments(value):
 
 class Book(Entity, part_of=Library):
     title: str | None = field(max_length=50, default=None)
-    university = Reference("University", validators=[_reads_departments])
+    university = _Reference("University", validators=[_reads_departments])
 
 
 @pytest.fixture(autouse=True)

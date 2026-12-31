@@ -3,14 +3,14 @@
 from collections import deque
 from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from enum import Enum, StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import pytest
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from protean import Aggregate, Event, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Date, DateTime, List, field
+from protean.fields import FieldSpec, field
 from protean.ir.builder import IRBuilder
 from protean.utils.query import Q
 from protean.utils.reflection import fields
@@ -38,20 +38,27 @@ class _NoOffset(tzinfo):
         return None
 
 
+def _list_spec(item):
+    """Return the spec of a list whose items follow the spec ``item``."""
+    return FieldSpec(list[item.resolve_type()], content_type=item, default=list)
+
+
+def _nine_oclock_spec():
+    return FieldSpec(datetime, choices=[datetime(2026, 1, 1, 9)], required=True)
+
+
 class Meeting(Aggregate):
     at: datetime | None = None
     moment: datetime | None = field(choices=[datetime(2026, 1, 1, 9)], default=None)
     slot: datetime = field(choices=[datetime(2026, 1, 1, 9)])
-    named = DateTime(choices=_Moments)
-    booked = DateTime(choices={datetime(2026, 1, 1, 9)})
-    keyed = DateTime(choices={datetime(2026, 1, 1, 9): "morning"}.keys())
+    named = FieldSpec(datetime, choices=_Moments)
+    booked = FieldSpec(datetime, choices={datetime(2026, 1, 1, 9)})
+    keyed = FieldSpec(datetime, choices={datetime(2026, 1, 1, 9): "morning"}.keys())
     default_at: datetime = datetime(2026, 1, 1, 9)
     slots: list[datetime] = field(default_factory=list)
-    weeks = List(content_type=List(content_type=DateTime()))
-    picked = List(content_type=DateTime(choices=[datetime(2026, 1, 1, 9)]))
-    picked_weeks = List(
-        content_type=List(content_type=DateTime(choices=[datetime(2026, 1, 1, 9)]))
-    )
+    weeks = _list_spec(FieldSpec(list[datetime], required=True))
+    picked = _list_spec(_nine_oclock_spec())
+    picked_weeks = _list_spec(_list_spec(_nine_oclock_spec()))
     day: date | None = field(choices=[date(2026, 1, 1)], default=None)
 
 
@@ -82,7 +89,7 @@ class PydanticMixed(PydanticMixin, Aggregate):
 
 
 class Rota(Aggregate):
-    starts = List(content_type=Literal[datetime(2026, 1, 1, 9)] | None)
+    starts = FieldSpec(list[Literal[datetime(2026, 1, 1, 9)] | None], default=list)
 
 
 @pytest.fixture(autouse=True)
@@ -182,10 +189,12 @@ class TestChoices:
         with pytest.raises(IncorrectUsageError, match="`iso`.*of type `str`"):
 
             class IsoMeeting(Aggregate):
-                iso = DateTime(choices=_IsoMoments)
+                iso = FieldSpec(datetime, choices=_IsoMoments)
 
     def test_a_spec_outside_a_class_keeps_string_choices_unparsed(self):
-        adapter = TypeAdapter(DateTime(choices=_IsoMoments).resolve_annotated())
+        adapter = TypeAdapter(
+            FieldSpec(datetime, choices=_IsoMoments).resolve_annotated()
+        )
 
         assert adapter.validate_python("2026-01-01T09:00:00") == "2026-01-01T09:00:00"
 
@@ -206,19 +215,19 @@ class TestChoices:
 
 class TestDeclaredChoices:
     def test_spec_holds_each_choice_as_utc_aware(self):
-        spec = DateTime(choices=[NAIVE_NINE])
+        spec = FieldSpec(datetime, choices=[NAIVE_NINE])
 
         assert spec.choices == [NINE_UTC]
         assert spec.choices[0].tzinfo is UTC
 
     def test_spec_keeps_a_tuple_of_choices_a_tuple(self):
-        spec = DateTime(choices=(NAIVE_NINE, ELEVEN_PLUS_TWO))
+        spec = FieldSpec(datetime, choices=(NAIVE_NINE, ELEVEN_PLUS_TWO))
 
         assert spec.choices == (NINE_UTC, NINE_UTC)
         assert [choice.tzinfo for choice in spec.choices] == [UTC, UTC]
 
     def test_spec_keeps_a_frozenset_of_choices_a_frozenset(self):
-        spec = DateTime(choices=frozenset({NAIVE_NINE}))
+        spec = FieldSpec(datetime, choices=frozenset({NAIVE_NINE}))
 
         assert spec.choices == frozenset({NINE_UTC})
         assert [choice.tzinfo for choice in spec.choices] == [UTC]
@@ -233,7 +242,7 @@ class TestDeclaredChoices:
         ids=["dict", "dict-keys", "generator"],
     )
     def test_spec_holds_other_iterables_as_a_tuple_in_utc(self, choices):
-        spec = DateTime(choices=choices)
+        spec = FieldSpec(datetime, choices=choices)
 
         assert spec.choices == (NINE_UTC,)
         assert spec.choices[0].tzinfo is UTC
@@ -343,7 +352,7 @@ class TestBareAnnotation:
 
 class TestDateField:
     def test_date_value_and_choices_are_unchanged(self):
-        assert Date(choices=[date(2026, 1, 1)]).choices == [date(2026, 1, 1)]
+        assert FieldSpec(date, choices=[date(2026, 1, 1)]).choices == [date(2026, 1, 1)]
 
         day = _meeting(day=date(2026, 1, 1)).day
 
@@ -394,10 +403,10 @@ class Account(Aggregate):
     one: set[datetime] | None = field(default=None, max_length=1)
     two: set[datetime] | None = field(default=None, min_length=2)
     hours: Hours | None = None
-    free = List()
-    sets = List(content_type=set[datetime])
-    dicts = List(content_type=dict[str, datetime])
-    maybe_lists = List(content_type=list[datetime | None])
+    free = FieldSpec(list[Any], default=list)
+    sets = FieldSpec(list[set[datetime]], default=list)
+    dicts = FieldSpec(list[dict[str, datetime]], default=list)
+    maybe_lists = FieldSpec(list[list[datetime | None]], default=list)
     shared: set[NineOClock] = field(default_factory=set)
 
 

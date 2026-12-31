@@ -34,12 +34,10 @@ class TestHasOne:
         updated_account = test_domain.repository_for(Account).get(account.email)
         updated_author = updated_account.author
 
-        updated_author.account  # Triggers lazy load via Reference.__get__
-        assert all(
-            key in updated_author.__dict__ for key in ["account", "account_email"]
-        )
+        updated_author.account  # Triggers lazy load via _Reference.__get__
+        assert all(key in updated_author.__dict__ for key in ["account", "account_id"])
         assert updated_author.account.email == account.email
-        assert updated_author.account_email == account.email
+        assert updated_author.account_id == account.email
 
         assert updated_account.author.id == updated_author.id
         assert updated_account.author == updated_author
@@ -130,4 +128,4 @@ class TestReference:
         test_domain.init(traverse=False)
 
     def test_that_reference_field_attribute_name_is_set_properly(self):
-        assert attributes(Author)["account_email"].attribute_name is not None
+        assert attributes(Author)["account_id"].attribute_name is not None

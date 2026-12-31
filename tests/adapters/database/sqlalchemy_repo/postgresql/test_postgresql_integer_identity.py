@@ -1,7 +1,7 @@
 """psycopg 3 binds a Python ``str`` as text, and PostgreSQL has no ``integer = text`` operator.
 
-An old ``Auto`` or ``Identifier`` holds its value as a string, and an ``int``
-field holds an integer. These tests cover both for an integer identity.
+A ``FieldSpec`` of ``str`` holds the identity as a string, and an ``int`` field
+holds an integer. These tests cover both for an integer identity.
 """
 
 import itertools
@@ -10,7 +10,7 @@ import pytest
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Auto, Identifier, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.utils.query import Q
 from protean.utils.reflection import id_field
 from tests.shared import POSTGRES_URI, provider_adapter
@@ -37,7 +37,7 @@ class FieldFunction(Aggregate):
 
 
 class IdentifierDefault(Aggregate):
-    ticket_id: Identifier(identifier=True, default="7")
+    ticket_id = FieldSpec(str, field_kind="identifier", identifier=True, default="7")
     title: str | None = field(max_length=50, default=None)
 
 
@@ -108,14 +108,14 @@ def test_an_integer_identity_saves_and_loads_back(
 
 
 class TiedJob(Aggregate):
-    job_id: Auto(identifier=True)
+    job_id = FieldSpec(str, field_kind="auto", identifier=True)
     status: str = field(max_length=20, default="ready")
     seq: int
 
 
 @pytest.mark.postgresql
 def test_a_claim_breaks_order_ties_by_the_integer_id_value():
-    # ``Auto`` holds the id as a ``str``, and "10" sorts before "2", so the
+    # The field holds the id as a ``str``, and "10" sorts before "2", so the
     # claim must order its rows by the column's integer values.
     ids = iter([10, 2])
     domain = Domain(

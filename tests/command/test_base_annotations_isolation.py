@@ -14,7 +14,7 @@ import pytest
 from pydantic._internal._model_construction import ModelMetaclass
 
 from protean import Command, Event
-from protean.fields import String
+from protean.fields import FieldSpec
 from protean.utils.reflection import declared_fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -35,7 +35,7 @@ def test_assignment_style_field_does_not_reach_the_base(base_cls):
     base_annotations = inspect.get_annotations(base_cls)
 
     class WithAddress(base_cls):
-        address = String()
+        address = FieldSpec(str)
 
     class Later(base_cls):
         note: str | None = None

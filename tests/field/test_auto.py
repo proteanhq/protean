@@ -6,19 +6,13 @@ from uuid import UUID
 import pytest
 
 from protean import Aggregate, Projection
-from protean.exceptions import IncorrectUsageError
-from protean.fields import Auto, String, auto
+from protean.fields import FieldSpec, auto
 from tests.shared import assert_int_is_uuid, assert_str_is_uuid
 
 
 def gen_ids() -> str:
     timestamp = int(time.time() * 1000)
     return f"id-{timestamp}-{random.randint(0, 1000)}"
-
-
-def gen_ids2() -> str:
-    timestamp = int(time.time() * 1000)
-    return f"foo-{timestamp}-{random.randint(0, 1000)}"
 
 
 def gen_ids3() -> int:
@@ -44,36 +38,23 @@ class AutoTestProjectionWithAutoField(Projection):
 
 
 class AutoTestWithStringIdentity(Aggregate):
-    auto_field: Auto(identifier=True, identity_type="string")
+    auto_field: str = auto(identifier=True)
 
 
 class AutoTestWithIntegerIdentity(Aggregate):
-    auto_field: Auto(identifier=True, identity_type="integer")
+    auto_field: int = auto(identifier=True)
 
 
 class AutoTestWithUuidIdentity(Aggregate):
-    auto_field: Auto(identifier=True, identity_type="uuid")
+    auto_field: UUID = auto(identifier=True)
 
 
 class AutoTestWithFunctionStrategy(Aggregate):
-    auto_field: Auto(identifier=True, identity_strategy="function")
-
-
-class AutoTestWithIdentityFunction(Aggregate):
-    auto_field: Auto(
-        identifier=True,
-        identity_strategy="function",
-        identity_function=gen_ids2,
-    )
+    auto_field: str = auto(identifier=True, max_length=50)
 
 
 class AutoTestWithIntegerIdentityFunction(Aggregate):
-    auto_field: Auto(
-        identifier=True,
-        identity_strategy="function",
-        identity_function=gen_ids3,
-        identity_type="integer",
-    )
+    auto_field: int = auto(identifier=True)
 
 
 class DefaultIdAggregate(Aggregate):
@@ -81,15 +62,15 @@ class DefaultIdAggregate(Aggregate):
 
 
 class UuidAggregate(Aggregate):
-    auto_id: Auto(identifier=True, identity_type="uuid")
+    auto_id: str = auto(identifier=True)
 
 
 class StrAggregate(Aggregate):
-    auto_id: Auto(identifier=True, identity_type="string")
+    auto_id: str = auto(identifier=True)
 
 
 class CoerceAggregate(Aggregate):
-    auto_id: Auto(identifier=True)
+    auto_id = FieldSpec(str, field_kind="auto", identifier=True)
 
 
 class RoundTripAggregate(Aggregate):
@@ -97,42 +78,11 @@ class RoundTripAggregate(Aggregate):
 
 
 class UuidRoundTrip(Aggregate):
-    auto_id: Auto(identifier=True, identity_type="uuid")
+    auto_id: str = auto(identifier=True)
 
 
 class EqualityAggregate(Aggregate):
     name: str | None = None
-
-
-class TestIncrementIsRemoved:
-    @pytest.mark.parametrize(
-        "arguments",
-        [
-            {"increment": True},
-            {"identifier": True, "increment": True},
-            {"increment": False},
-            {"increment": None},
-        ],
-        ids=[
-            "increment",
-            "increment-identifier",
-            "increment-false",
-            "increment-none",
-        ],
-    )
-    def test_a_field_with_increment_raises_and_names_the_replacement(self, arguments):
-        with pytest.raises(IncorrectUsageError) as exc:
-
-            class Ticket(Aggregate):
-                number = Auto(**arguments)
-
-        message = str(exc.value)
-        assert "field(default_factory=..., unique=True)" in message
-        assert "Leave `unique=True` out on an event-sourced aggregate" in message
-
-    def test_a_positional_argument_raises(self):
-        with pytest.raises(TypeError):
-            Auto(True)
 
 
 class TestValueGeneration:
@@ -217,30 +167,26 @@ class TestCustomIdentityType:
             assert_str_is_uuid(auto.auto_field)
 
     def test_integer_identity_type(self, test_domain):
+        test_domain.config["identity_type"] = "integer"
         test_domain.register(AutoTestWithIntegerIdentity)
         test_domain.init(traverse=False)
 
         with test_domain.domain_context():
             auto = AutoTestWithIntegerIdentity()
 
-            # identity_type="integer" generates ``uuid4().int``. The field's
-            # python_type is str, so ``validate_default`` coerces the value to a
-            # string. A value loaded from the database is a string too.
-            assert isinstance(auto.auto_field, str)
-            assert_int_is_uuid(int(auto.auto_field))
+            assert isinstance(auto.auto_field, int)
+            assert_int_is_uuid(auto.auto_field)
 
     def test_uuid_identity_type(self, test_domain):
+        test_domain.config["identity_type"] = "uuid"
         test_domain.register(AutoTestWithUuidIdentity)
         test_domain.init(traverse=False)
 
         with test_domain.domain_context():
             auto = AutoTestWithUuidIdentity()
 
-            # identity_type="uuid" generates a UUID. The field's python_type is
-            # str, so ``validate_default`` coerces the value to a string. A value
-            # loaded from the database is a string too.
-            assert isinstance(auto.auto_field, str)
-            assert UUID(auto.auto_field).version == 4
+            assert isinstance(auto.auto_field, UUID)
+            assert auto.auto_field.version == 4
 
 
 class TestCustomIdentityStrategy:
@@ -262,29 +208,19 @@ class TestCustomIdentityStrategy:
             assert isinstance(auto.auto_field, str)
             assert bool(re.match(r"^id-\d{13}-\d+$", auto.auto_field)) is True
 
-    def test_custom_identity_strategy_with_lambda(self, customized_domain):
-        customized_domain.register(AutoTestWithIdentityFunction)
-        customized_domain.init(traverse=False)
-
-        with customized_domain.domain_context():
-            auto = AutoTestWithIdentityFunction()
-
-            assert isinstance(auto.auto_field, str)
-            assert bool(re.match(r"^foo-\d{13}-\d+$", auto.auto_field)) is True
-
     def test_function_identity_strategy_with_custom_identity_type_and_custom_function(
         self, customized_domain
     ):
+        customized_domain.config["identity_type"] = "integer"
+        customized_domain._identity_function = gen_ids3
         customized_domain.register(AutoTestWithIntegerIdentityFunction)
         customized_domain.init(traverse=False)
 
         with customized_domain.domain_context():
             auto = AutoTestWithIntegerIdentityFunction()
 
-            # The custom function returns int. The field's python_type is str,
-            # so ``validate_default`` coerces the value to str.
-            assert isinstance(auto.auto_field, str)
-            assert int(auto.auto_field) > 0
+            assert isinstance(auto.auto_field, int)
+            assert auto.auto_field > 0
 
 
 class TestIdentityCoercionConsistency:
@@ -299,6 +235,7 @@ class TestIdentityCoercionConsistency:
             assert isinstance(agg.id, str)
 
     def test_uuid_identity_type_coerced_to_str(self, test_domain):
+        test_domain.config["identity_type"] = "uuid"
         test_domain.register(UuidAggregate)
         test_domain.init(traverse=False)
 
@@ -331,6 +268,7 @@ class TestIdentityCoercionConsistency:
     def test_upper_case_uuid_text_is_kept_as_given(self, test_domain):
         from uuid import uuid4
 
+        test_domain.config["identity_type"] = "uuid"
         test_domain.register(UuidAggregate)
         test_domain.init(traverse=False)
 
@@ -359,6 +297,7 @@ class TestIdentityConsistencyAcrossPersistence:
             assert type(loaded.id) is type(original_id)
 
     def test_uuid_identity_consistent_after_round_trip(self, test_domain):
+        test_domain.config["identity_type"] = "uuid"
         test_domain.register(UuidRoundTrip)
         test_domain.init(traverse=False)
 
@@ -387,27 +326,3 @@ class TestIdentityConsistencyAcrossPersistence:
 
             assert loaded.id == in_memory_id
             assert type(loaded.id) is type(in_memory_id) is str
-
-
-def test_legacy_auto_surrogate_keys_use_identity_settings(test_domain):
-    """Surrogate ``Auto`` fields use domain or field identity settings.
-
-    #2352
-    """
-
-    class Account(Aggregate):
-        email = String(identifier=True)
-        account_key = Auto()
-        invoice_key = Auto(
-            identity_strategy="function", identity_function=lambda: "INV-1"
-        )
-
-    test_domain.config["identity_strategy"] = "function"
-    test_domain._identity_function = lambda: "DOMAIN-1"
-    test_domain.register(Account)
-    test_domain.init(traverse=False)
-
-    account = Account(email="account@example.com")
-
-    assert account.account_key == "DOMAIN-1"
-    assert account.invoice_key == "INV-1"

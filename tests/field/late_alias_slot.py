@@ -1,7 +1,8 @@
-"""Elements with a ``List`` of a ``type`` statement whose value names something the module binds below the classes."""
+"""Elements with a list of a ``type`` statement whose value names something the module binds below the classes."""
 
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
-from protean.fields import Identifier, List
+from protean.fields import auto
+from tests.field.list_specs import list_spec
 
 type Clock = Later
 type Break = Clock
@@ -9,13 +10,13 @@ type Note = LateText
 
 
 class AliasWindow(ValueObject):
-    breaks = List(content_type=Clock)
+    breaks = list_spec(Clock)
 
 
 class AliasSlot(Aggregate, fact_events=True):
-    breaks = List(content_type=Clock, max_length=2, description="Break times")
-    nested = List(content_type=List(content_type=Break))
-    notes = List(content_type=Note)
+    breaks = list_spec(Clock, max_length=2, description="Break times")
+    nested = list_spec(list_spec(Break))
+    notes = list_spec(Note)
     window: AliasWindow | None = None
 
 
@@ -32,20 +33,20 @@ class AliasDefaultSlot(DefaultBreaks, AliasSlot):
 
 
 class AliasShift(Entity, part_of=AliasSlot):
-    breaks = List(content_type=Clock)
+    breaks = list_spec(Clock)
 
 
 class PlanBreaks(Command, part_of=AliasSlot):
-    breaks = List(content_type=Clock)
+    breaks = list_spec(Clock)
 
 
 class BreaksPlanned(Event, part_of=AliasSlot):
-    breaks = List(content_type=Clock)
+    breaks = list_spec(Clock)
 
 
 class BreakBoard(Projection):
-    slot_id = Identifier(identifier=True)
-    breaks = List(content_type=Clock)
+    slot_id: str = auto(identifier=True)
+    breaks = list_spec(Clock)
 
 
 from datetime import time as Later

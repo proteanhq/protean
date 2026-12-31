@@ -191,7 +191,8 @@ from enum import Enum
 from typing import Annotated
 
 from protean import Aggregate, Command, CommandHandler, Entity, ValueObject, handle
-from protean.fields import DateTime, Identifier, Reference, String, auto, computed, field, timestamp
+from protean.fields import FieldSpec, auto, computed, field, timestamp
+from protean.fields.association import _Reference
 
 
 class Order(Aggregate):
@@ -312,7 +313,7 @@ class TestTypeDifferences:
 
     def test_an_enum_class_given_as_choices_is_compared(self, shop):
         [finding] = shop(
-            "size = String(choices=Size, max_length=10)",
+            "size = FieldSpec(str, choices=Size, max_length=10)",
             "size: str = field(max_length=10)",
         )
 
@@ -400,13 +401,12 @@ class TestSkippedFields:
         "line",
         [
             "line_id: str = auto(identifier=True)",
-            "created = DateTime(auto_now_add=True)",
-            "updated = DateTime(auto_now=True)",
+            'created: datetime = timestamp(on="create")',
             'saved: datetime = timestamp(on="save")',
-            "order = Reference(Order)",
+            "order = _Reference(Order)",
             "@computed\n    def total(self) -> int:\n        return 1",
         ],
-        ids=["auto", "auto_now_add", "auto_now", "timestamp", "parent", "computed"],
+        ids=["auto", "create", "save", "parent", "computed"],
     )
     def test_a_skipped_field_is_not_reported(self, shop, line):
         assert shop(line, "") == []
@@ -425,7 +425,7 @@ class TestSkippedFields:
     def test_an_identifier_field_is_reported_although_it_generates_its_value(
         self, shop
     ):
-        findings = shop("code = Identifier(identifier=True)", "")
+        findings = shop("code: str = field(identifier=True, max_length=36)", "")
 
         assert [d["field"] for d in findings] == ["code"]
 
@@ -451,7 +451,7 @@ class TestSkippedFields:
 
     def test_a_reference_to_another_aggregate_is_reported(self, shop):
         findings = shop(
-            "vendor = Reference(Vendor)",
+            "vendor = _Reference(Vendor)",
             "",
             extra="class Vendor(Aggregate):\n    name: str\n",
             also=("Vendor",),
@@ -461,7 +461,7 @@ class TestSkippedFields:
 
     def test_a_reference_differs_from_another_field_of_the_same_name(self, shop):
         [finding] = shop(
-            "vendor = Reference(Vendor)",
+            "vendor = _Reference(Vendor)",
             "vendor: str",
             extra="class Vendor(Aggregate):\n    name: str\n",
             also=("Vendor",),

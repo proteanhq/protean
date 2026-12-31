@@ -44,7 +44,6 @@ from protean import (
     ValueObject,
     on,
 )
-from protean import fields as field_functions
 from protean._deprecation import RemovedInProtean021Warning
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.cli import app
@@ -58,7 +57,7 @@ from protean.exceptions import (
     TransactionError,
     ValidationError,
 )
-from protean.fields import auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.infra import EventStore
 from protean.port.event_store import EventStorePort
 from protean.server import Engine
@@ -1022,7 +1021,7 @@ def _is_event_sourced_option() -> None:
 
 def _caching_a_projection_with_no_identifier() -> None:
     class CartSummary(Projection, cache="default"):
-        cart_id = field_functions.Auto(identifier=True, default=None)
+        cart_id = FieldSpec(str, identifier=True, default=None)
 
     domain = _domain()
     domain.register(CartSummary)
@@ -2563,6 +2562,7 @@ class TestPageShape:
         "a-unique-field-with-referenced_as-rejects-a-duplicate": "A unique field with a stored name rejects a duplicate",
         "a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys": "A dict passed to `from_dict` for a child entity gets dotted error keys",
         "mypy-with-the-plugin-applies-auto_add_id_fieldfalse-to-a-decorated-class": "mypy with the plugin adds no `id` for `auto_add_id_field=False` or `abstract=True`",
+        "a-child-removed-from-one-of-two-fields-stays-in-the-other": "A child links to one field of its parent",
     }
 
     def test_each_row_id_is_the_slug_of_its_label(self):

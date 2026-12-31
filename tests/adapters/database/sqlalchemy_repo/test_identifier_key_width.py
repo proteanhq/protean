@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 
 from protean import Aggregate, Entity
@@ -9,7 +11,8 @@ from protean.adapters.database.sqlalchemy import (
     _mysql_field_key_width,
 )
 from protean.domain import Domain
-from protean.fields import DateTime, Reference, field
+from protean.fields import FieldSpec, field
+from protean.fields.association import _Reference
 from protean.utils.reflection import attributes, fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -45,7 +48,7 @@ class Note(Entity, part_of=Ticket):
 
 
 class Reading(Aggregate):
-    taken_at: DateTime(identifier=True)
+    taken_at = FieldSpec(datetime, identifier=True)
 
 
 @pytest.fixture(params=["string", "integer", "uuid"])
@@ -110,7 +113,7 @@ def test_a_datetime_identifier_takes_a_datetime_6_key(domain):
 
 
 class Loan(Entity):
-    borrower = Reference("Borrower")
+    borrower = _Reference("Borrower")
 
 
 def test_a_link_to_an_unresolved_class_takes_the_domain_identity_width(domain):

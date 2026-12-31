@@ -2,12 +2,12 @@ import copy
 
 import pytest
 
-from protean.fields import String
-from protean.fields.base import Field, normalize_field_renamed_from
+from protean.fields import FieldSpec
+from protean.fields.base import _Field, normalize_field_renamed_from
 
 
-class ConcreteField(Field):
-    """Field is abstract, so the tests need a concrete subclass."""
+class ConcreteField(_Field):
+    """_Field is abstract, so the tests need a concrete subclass."""
 
     def _cast_to_type(self, value):
         return value
@@ -45,7 +45,7 @@ class TestNormalizeRenamedFrom:
             normalize_field_renamed_from(["a", 5])
 
 
-class TestClassicFieldRenamedFrom:
+class TestFieldRenamedFrom:
     def test_field_stores_single_alias_as_list(self):
         assert ConcreteField(renamed_from="old").renamed_from == ["old"]
 
@@ -61,33 +61,34 @@ class TestClassicFieldRenamedFrom:
 
 
 class TestFieldSpecRenamedFrom:
-    """``String()`` (and the other field factories) return a ``FieldSpec``."""
-
     def test_normalizes_renamed_from(self):
-        assert String(renamed_from="old").renamed_from == ["old"]
+        assert FieldSpec(str, renamed_from="old").renamed_from == ["old"]
 
     def test_without_renamed_from_is_none(self):
-        assert String().renamed_from is None
+        assert FieldSpec(str).renamed_from is None
 
     def test_renamed_from_in_json_schema_extra(self):
         extra = (
-            String(renamed_from=["old"])
+            FieldSpec(str, renamed_from=["old"])
             .resolve_field_kwargs()
             .get("json_schema_extra", {})
         )
         assert extra.get("_renamed_from") == ["old"]
 
     def test_no_renamed_from_key_when_unset(self):
-        extra = String().resolve_field_kwargs().get("json_schema_extra", {})
+        extra = FieldSpec(str).resolve_field_kwargs().get("json_schema_extra", {})
         assert "_renamed_from" not in extra
 
     def test_copy_preserves_renamed_from(self):
-        assert copy.copy(String(renamed_from=["a", "b"])).renamed_from == ["a", "b"]
+        assert copy.copy(FieldSpec(str, renamed_from=["a", "b"])).renamed_from == [
+            "a",
+            "b",
+        ]
 
     def test_wrong_type_raises_type_error(self):
         with pytest.raises(TypeError, match="Invalid `renamed_from` value"):
-            String(renamed_from=123)
+            FieldSpec(str, renamed_from=123)
 
     def test_empty_alias_raises_value_error(self):
         with pytest.raises(ValueError, match="Invalid `renamed_from` alias"):
-            String(renamed_from=[""])
+            FieldSpec(str, renamed_from=[""])

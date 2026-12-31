@@ -23,7 +23,8 @@ from protean.exceptions import (
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import DateTime, HasMany, HasOne, Reference, auto, field, timestamp
+from protean.fields import auto, field, timestamp
+from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.infra.dao import DAO
 from protean.port.database import DatabaseCapabilities
 from protean.utils.reflection import attributes
@@ -33,12 +34,11 @@ REFUSED = "refused-writer"
 
 class Writer(Aggregate):
     name: str | None = field(max_length=50, default=None)
-    posts = HasMany("Post", via="writer_uuid")
+    posts: list["Post"] = field(via="writer_uuid", default_factory=list)
 
 
 class Post(Entity, part_of=Writer):
     title: str | None = field(max_length=100, default=None)
-    writer_uuid: str | None = None
 
     @invariant.post
     def writer_is_not_refused(self):
@@ -66,14 +66,12 @@ class Note(Entity, part_of=Blog):
 
 class Author(Aggregate):
     name: str | None = field(max_length=50, default=None)
-    posts_default = HasMany("BlogPost")
-    posts_custom = HasMany("BlogPost", via="author_uuid")
+    posts_default: list["BlogPost"] = field(default_factory=list)
+    posts_custom: list["BlogPost"] = field(via="author_uuid", default_factory=list)
 
 
 class BlogPost(Entity, part_of=Author):
     title: str | None = field(max_length=100, default=None)
-    author_id: str | None = None
-    author_uuid: str | None = None
 
 
 class Profile(Aggregate):
@@ -98,12 +96,46 @@ class Pin(Entity, part_of=Profile):
 
 class Department(Aggregate):
     name: str | None = None
-    # The association with ``via`` comes first on purpose.
-    deputy = HasOne("Manager", via="deputy_of")
-    head = HasOne("Manager")
+    deputy: "Manager | None" = field(via="deputy_of", default=None)
+    head: "Manager | None" = None
 
 
 class Manager(Entity, part_of=Department):
+    name: str | None = None
+
+
+# ``Publisher``, ``Editor`` and ``Office`` hold their children through hand-written
+# descriptors, and each child declares its links as fields of its own.
+class Publisher(Aggregate):
+    name: str | None = None
+    books = _HasMany("Book", via="publisher_uuid")
+
+
+class Book(Entity, part_of=Publisher):
+    title: str | None = None
+    publisher_uuid: str | None = None
+
+
+class Editor(Aggregate):
+    name: str | None = field(max_length=50, default=None)
+    posts_default = _HasMany("Article")
+    posts_custom = _HasMany("Article", via="editor_uuid")
+
+
+class Article(Entity, part_of=Editor):
+    title: str | None = field(max_length=100, default=None)
+    editor_id: str | None = None
+    editor_uuid: str | None = None
+
+
+class Office(Aggregate):
+    name: str | None = None
+    # The association with ``via`` comes first on purpose.
+    deputy = _HasOne("Clerk", via="deputy_of")
+    head = _HasOne("Clerk")
+
+
+class Clerk(Entity, part_of=Office):
     name: str | None = None
     deputy_of: str | None = None
 
@@ -133,6 +165,12 @@ ELEMENTS = [
     Pin,
     Department,
     Manager,
+    Publisher,
+    Book,
+    Editor,
+    Article,
+    Office,
+    Clerk,
     Organization,
     Person,
 ]
@@ -160,11 +198,14 @@ class TestStoredAttributes:
     @pytest.mark.parametrize(
         ("child", "expected"),
         [
-            (Post, ["title", "writer_uuid", "id"]),
+            (Post, ["title", "id", "writer_uuid"]),
             (Manual, ["content", "id", "manual_sku"]),
             (Note, ["text", "id", "blog_id"]),
-            (BlogPost, ["title", "author_id", "author_uuid", "id"]),
-            (Manager, ["name", "deputy_of", "id", "department_id"]),
+            (BlogPost, ["title", "id", "author_id", "author_uuid"]),
+            (Manager, ["name", "id", "deputy_of", "department_id"]),
+            (Book, ["title", "publisher_uuid", "id"]),
+            (Article, ["title", "editor_id", "editor_uuid", "id"]),
+            (Clerk, ["name", "deputy_of", "id", "office_id"]),
             (Person, ["name", "id", "employer_code", "contractor_for"]),
         ],
         ids=lambda value: value.__name__ if isinstance(value, type) else "",
@@ -180,9 +221,9 @@ class TestStoredAttributes:
         assert {element: list(attributes(element)) for element in ELEMENTS} == before
 
     def test_the_association_without_via_keeps_the_own_link(self):
-        reference = attributes(Manager)["department_id"].reference
+        reference = attributes(Clerk)["office_id"].reference
 
-        assert reference.get_attribute_name() == "department_id"
+        assert reference.get_attribute_name() == "office_id"
         assert list(reference.extra_links) == ["deputy_of"]
 
 
@@ -274,9 +315,11 @@ class TestAssignedParent:
 
     def test_the_constructor_checks_the_via_attribute(self):
         with pytest.raises(ValidationError) as exc:
-            Post(title="p", writer_uuid=["not text"])
+            Book(title="p", publisher_uuid=["not text"])
 
-        assert exc.value.messages == {"writer_uuid": ["Input should be a valid string"]}
+        assert exc.value.messages == {
+            "publisher_uuid": ["Input should be a valid string"]
+        }
 
     def test_a_failed_invariant_restores_the_link(self, test_domain):
         writer = Writer(name="a1", posts=[Post(title="p")])
@@ -486,8 +529,8 @@ class TestChangesOfASharedChild:
 
 class Studio(Aggregate):
     name: str | None = None
-    films = HasMany("Film", via="studio_ref")
-    drafts = HasMany("Film")
+    films = _HasMany("Film", via="studio_ref")
+    drafts = _HasMany("Film")
 
 
 class Film(Entity, part_of=Studio):
@@ -497,8 +540,8 @@ class Film(Entity, part_of=Studio):
 
 class Gallery(Aggregate):
     name: str | None = None
-    shown = HasMany("Painting")
-    stored = HasMany("Painting", via="store_ref")
+    shown = _HasMany("Painting")
+    stored = _HasMany("Painting", via="store_ref")
 
 
 class Painting(Entity, part_of=Gallery):
@@ -509,7 +552,7 @@ class Painting(Entity, part_of=Gallery):
 
 class Museum(Aggregate):
     name: str | None = None
-    exhibits = HasMany("Exhibit", via="museum_ref")
+    exhibits = _HasMany("Exhibit", via="museum_ref")
 
 
 class Exhibit(Entity, part_of=Museum):
@@ -519,8 +562,8 @@ class Exhibit(Entity, part_of=Museum):
 
 class Archive(Aggregate):
     name: str | None = None
-    papers = HasMany("Scroll")
-    seal = HasOne("Scroll", via="sealed_in")
+    papers = _HasMany("Scroll")
+    seal = _HasOne("Scroll", via="sealed_in")
 
 
 class Scroll(Entity, part_of=Archive):
@@ -748,45 +791,6 @@ class TestEventSourcedParent:
         assert ledger.entries[0].flagged_in is None
 
 
-class Track(Entity, part_of="Album"):
-    title: str | None = None
-    bonus_of: str | None = None
-
-
-class Album(Aggregate):
-    code: str = field(identifier=True, max_length=10)
-    bonus = HasMany("Track", via="bonus_of")
-    tracks: list[Track] = field(default_factory=list)
-
-
-class TestDescriptorBesideAnnotation:
-    def test_each_field_reads_its_own_link(self, test_domain):
-        test_domain.register(Album)
-        test_domain.register(Track)
-        test_domain.init(traverse=False)
-        assert list(attributes(Track)) == ["title", "bonus_of", "id", "album_id"]
-
-        album = Album(code="a-1", bonus=[Track(title="b")], tracks=[Track(title="t")])
-        test_domain.repository_for(Album).add(album)
-        loaded = test_domain.repository_for(Album).get("a-1")
-
-        assert _titles(loaded.bonus) == ["b"]
-        assert _titles(loaded.tracks) == ["t"]
-        assert loaded.bonus[0].album_id is None
-        # The annotated field sets no ``via``, so its link is the own one.
-        assert Track(title="x", album=album).album_id == "a-1"
-        assert loaded.tracks[0].album is loaded
-
-
-class Garage(Aggregate):
-    name: str | None = None
-    cars = HasMany("Car", via="garage_uuid")
-
-
-class Car(Entity, part_of=Garage):
-    plate: str | None = None
-
-
 class Shelf(Aggregate):
     code: str = field(identifier=True, max_length=10)
     items: list["Item"] = field(via="shelf_code", default_factory=list)
@@ -797,18 +801,6 @@ class Item(Entity, part_of=Shelf):
 
 
 class TestOtherChildren:
-    def test_a_child_that_does_not_declare_its_via_still_raises(self, test_domain):
-        test_domain.register(Garage)
-        test_domain.register(Car)
-        test_domain.init(traverse=False)
-
-        assert "garage_id" in attributes(Car)
-        with pytest.raises(ValidationError) as exc:
-            Garage(name="g", cars=[Car(plate="p")])
-        assert exc.value.messages == {
-            "garage_uuid": ["Object has no attribute 'garage_uuid'"]
-        }
-
     def test_a_declared_reference_keeps_its_link(self, test_domain):
         test_domain.register(Shelf)
         test_domain.register(Item)
@@ -823,16 +815,26 @@ class TestQueries:
             test_domain.repository_for(child)._dao.query.filter(**criteria).all()
         return exc.value.args[0]
 
-    def test_a_query_filters_on_the_via_attribute(self, test_domain):
+    def test_a_query_filters_on_the_domain_name_of_the_link(self, test_domain):
         writer = _stored(test_domain, Writer(name="a1", posts=[Post(title="p")]))
         dao = test_domain.repository_for(Post)._dao
 
-        assert _titles(dao.query.filter(writer_uuid=writer.id).all().items) == ["p"]
+        assert _titles(dao.query.filter(writer_id=writer.id).all().items) == ["p"]
 
-    def test_a_query_on_the_reference_names_the_via_attribute(self, test_domain):
+    def test_a_query_filters_on_a_declared_via_attribute(self, test_domain):
+        publisher = _stored(test_domain, Publisher(name="a1", books=[Book(title="p")]))
+        dao = test_domain.repository_for(Book)._dao
+
+        found = dao.query.filter(publisher_uuid=publisher.id).all().items
+        assert _titles(found) == ["p"]
+
+    def test_a_query_on_the_reference_names_the_link(self, test_domain):
         assert self._message(test_domain, Post, writer="w-1") == (
-            "`writer` on `Post` is a reference, and a query names its link: "
-            "`writer_uuid`"
+            "`writer` on `Post` is a reference, and a query names its link: `writer_id`"
+        )
+        assert self._message(test_domain, Book, publisher="w-1") == (
+            "`publisher` on `Book` is a reference, and a query names its link: "
+            "`publisher_uuid`"
         )
 
     def test_a_query_on_the_reference_names_each_link(self, test_domain):
@@ -841,8 +843,8 @@ class TestQueries:
         )
 
     def test_a_query_on_the_dropped_link_is_refused(self, test_domain):
-        assert "`writer_id` is not a field on `Post`" in self._message(
-            test_domain, Post, writer_id="w-1"
+        assert "`publisher_id` is not a field on `Book`" in self._message(
+            test_domain, Book, publisher_id="w-1"
         )
 
 
@@ -907,26 +909,26 @@ class TestChildThatAlreadyHasItsParent:
         assert post.author is second
 
     def test_a_child_in_two_fields_keeps_both_links(self, test_domain):
-        author = Author(name="a", posts_default=[BlogPost(title="p")])
-        post = author.posts_default[0]
+        editor = Editor(name="a", posts_default=[Article(title="p")])
+        post = editor.posts_default[0]
 
-        author.posts_custom.append(post)
+        editor.posts_custom.append(post)
 
-        assert (post.author_id, post.author_uuid) == (author.id, author.id)
+        assert (post.editor_id, post.editor_uuid) == (editor.id, editor.id)
 
-        author.posts_default.remove(post)
+        editor.posts_default.remove(post)
 
-        assert (post.author_id, post.author_uuid) == (None, author.id)
-        # The author is not stored, so a read could not fetch it again.
-        assert post.author is author
+        assert (post.editor_id, post.editor_uuid) == (None, editor.id)
+        # The editor is not stored, so a read could not fetch it again.
+        assert post.editor is editor
 
     def test_a_has_one_child_in_two_fields_keeps_both_links(self):
-        department = Department(name="d", deputy=Manager(name="m"))
-        manager = department.deputy
+        office = Office(name="d", deputy=Clerk(name="m"))
+        clerk = office.deputy
 
-        department.head = manager
+        office.head = clerk
 
-        assert manager.department_id == manager.deputy_of == department.id
+        assert clerk.office_id == clerk.deputy_of == office.id
 
     @pytest.mark.parametrize(
         "sibling",
@@ -958,26 +960,26 @@ class TestChildThatAlreadyHasItsParent:
     def test_another_object_of_the_same_child_keeps_the_link_of_its_field(
         self, test_domain
     ):
-        author = _stored(
-            test_domain, Author(name="a", posts_default=[BlogPost(title="p")])
+        editor = _stored(
+            test_domain, Editor(name="a", posts_default=[Article(title="p")])
         )
-        held = author.posts_default[0]
-        copy = BlogPost(id=held.id, title="p", author=author)
+        held = editor.posts_default[0]
+        copy = Article(id=held.id, title="p", editor=editor)
 
-        author.posts_custom.append(copy)
+        editor.posts_custom.append(copy)
 
-        assert (copy.author_id, copy.author_uuid) == (author.id, author.id)
+        assert (copy.editor_id, copy.editor_uuid) == (editor.id, editor.id)
 
     def test_a_stored_child_assigned_back_stays_unchanged(self, test_domain):
-        department = Department(name="d", deputy=Manager(name="m"))
-        manager = department.deputy
-        department.head = manager
-        loaded = _stored(test_domain, department)
+        office = Office(name="d", deputy=Clerk(name="m"))
+        clerk = office.deputy
+        office.head = clerk
+        loaded = _stored(test_domain, office)
         head = loaded.head
 
         loaded.head = head
 
-        assert head.deputy_of == department.id
+        assert head.deputy_of == office.id
         assert head.state_.is_changed is False
 
 
@@ -1038,8 +1040,8 @@ class Band(Aggregate):
 
 class Depot(Aggregate):
     name: str | None = None
-    stored = HasMany("Crate", via="store_ref")
-    lent = HasMany("Crate", via="lent_ref")
+    stored = _HasMany("Crate", via="store_ref")
+    lent = _HasMany("Crate", via="lent_ref")
 
 
 class Crate(Entity, part_of=Depot):
@@ -1048,16 +1050,14 @@ class Crate(Entity, part_of=Depot):
     lent_ref: str | None = None
 
 
-class TestEmptyVia:
-    @pytest.mark.parametrize("via", ["", None])
-    def test_an_empty_via_keeps_the_default_link(self, test_domain, via):
+class TestViaOfNone:
+    def test_it_keeps_the_default_link(self, test_domain):
         class School(Aggregate):
             name: str | None = None
-            pupils = HasMany("Pupil", via=via)
+            pupils: list["Pupil"] = field(via=None, default_factory=list)
 
         class Pupil(Entity, part_of=School):
             name: str | None = None
-            school_id: str | None = None
 
         test_domain.register(School)
         test_domain.register(Pupil)
@@ -1119,38 +1119,40 @@ class TestLinkWithADefault:
         assert depot.stored[0].depot is depot
 
 
-class Library(Aggregate):
-    name: str | None = None
-    photos = HasMany("Photo", via="photo_of")
-    videos = HasMany("Video", via="video_of")
-
-
 class TestSubclassOfAChild:
-    @pytest.fixture(params=[Library, "Library"], ids=["class", "name"])
-    def children(self, test_domain, request):
+    @pytest.fixture(params=[True, False], ids=["class", "name"])
+    def library_elements(self, test_domain, request):
+        class Library(Aggregate):
+            name: str | None = None
+            photos: list["Photo"] = field(via="photo_of", default_factory=list)
+            videos: list["Video"] = field(via="video_of", default_factory=list)
+
         test_domain.register(Library)
+        parent = Library if request.param else "Library"
 
         # Each subclass is declared after its base is registered, so it inherits
-        # the ``Reference`` that registration gave the base.
-        class Media(Entity, part_of=request.param):
+        # the parent link that registration gave the base.
+        class Media(Entity, part_of=parent):
             title: str | None = None
 
         test_domain.register(Media)
 
-        class Photo(Media, Entity, part_of=request.param):
-            photo_of: str | None = None
+        class Photo(Media, Entity, part_of=parent):
+            pass
 
         test_domain.register(Photo)
 
-        class Video(Media, Entity, part_of=request.param):
-            video_of: str | None = None
+        class Video(Media, Entity, part_of=parent):
+            pass
 
         test_domain.register(Video)
 
         test_domain.init(traverse=False)
-        return {Media: "library_id", Photo: "photo_of", Video: "video_of"}
+        return Library, {Media: "library_id", Photo: "photo_of", Video: "video_of"}
 
-    def test_each_class_keeps_its_own_link_only(self, test_domain, children):
+    def test_each_class_keeps_its_own_link_only(self, test_domain, library_elements):
+        _, children = library_elements
+
         def links():
             return {
                 child: set(attributes(child)) - {"title", "id"} for child in children
@@ -1163,8 +1165,11 @@ class TestSubclassOfAChild:
 
         assert links() == expected
 
-    def test_each_class_reads_and_writes_its_own_link(self, test_domain, children):
-        library = _stored(test_domain, Library(name="l"))
+    def test_each_class_reads_and_writes_its_own_link(
+        self, test_domain, library_elements
+    ):
+        library_cls, children = library_elements
+        library = _stored(test_domain, library_cls(name="l"))
         assert len(children) == 3
         for child, link in children.items():
             built = child(title="t", library=library)
@@ -1178,7 +1183,7 @@ class TestSubclassOfAChild:
 
 class Kiosk(Aggregate):
     name: str | None = None
-    papers = HasMany("Paper", via="kiosk_ref")
+    papers = _HasMany("Paper", via="kiosk_ref")
 
 
 class Paper(Entity, part_of=Kiosk):
@@ -1188,7 +1193,7 @@ class Paper(Entity, part_of=Kiosk):
 
 class Tower(Aggregate):
     name: str | None = None
-    floors = HasMany("Floor", via="tower_id")
+    floors = _HasMany("Floor", via="tower_id")
 
 
 class Floor(Entity, part_of=Tower):
@@ -1198,12 +1203,11 @@ class Floor(Entity, part_of=Tower):
 
 class Slot(Aggregate):
     number: int = field(identifier=True)
-    coins = HasMany("Coin", via="slot_number")
+    coins: list["Coin"] = field(via="slot_number", default_factory=list)
 
 
 class Coin(Entity, part_of=Slot):
     title: str | None = None
-    slot_number: int | None = None
 
 
 class CoinModel(DatabaseModel, part_of=Coin, database_type="memory"):
@@ -1303,39 +1307,6 @@ class TestParentGivenToADeclaredLink:
         assert sailor.crew is other
 
 
-class Stamp(Entity, part_of="Binder"):
-    title: str | None = None
-    rare_in: str | None = None
-
-
-class Binder(Aggregate):
-    code: str = field(identifier=True, max_length=10)
-    # The annotated field comes first on purpose.
-    loose: list[Stamp] = field(default_factory=list)
-    rare = HasMany("Stamp", via="rare_in")
-    sorted_in = HasMany("Stamp")
-
-
-class TestAnnotationBeforeDescriptors:
-    def test_the_descriptor_without_via_keeps_the_own_link(self, test_domain):
-        test_domain.register(Binder)
-        test_domain.register(Stamp)
-        test_domain.init(traverse=False)
-        binder = Binder(
-            code="b-1",
-            loose=[Stamp(title="l")],
-            rare=[Stamp(title="r")],
-            sorted_in=[Stamp(title="s")],
-        )
-
-        assert Stamp(title="x", binder=binder).binder_code == "b-1"
-        test_domain.repository_for(Binder).add(binder)
-        loaded = test_domain.repository_for(Binder).get("b-1")
-        assert _titles(loaded.loose) == ["l"]
-        assert _titles(loaded.rare) == ["r"]
-        assert _titles(loaded.sorted_in) == ["s"]
-
-
 class Leaflet(Entity, part_of="Rack"):
     title: str | None = None
 
@@ -1361,10 +1332,10 @@ class TestTwoAnnotatedFields:
 
 class Shelter(Aggregate):
     name: str | None = None
-    guests = HasMany("Guest")
-    regulars = HasMany("Guest", via="regular_at")
-    host = HasOne("Guest", via="host_at")
-    pets = HasMany("Pet")
+    guests = _HasMany("Guest")
+    regulars = _HasMany("Guest", via="regular_at")
+    host = _HasOne("Guest", via="host_at")
+    pets = _HasMany("Pet")
 
     @invariant.post
     def has_a_guest_and_a_host(self):
@@ -1386,8 +1357,8 @@ class Pet(Entity, part_of=Shelter):
 
 class Board(Aggregate):
     name: str | None = None
-    cards = HasMany("Card")
-    card_of_the_day = HasOne("Card", via="daily_for")
+    cards = _HasMany("Card")
+    card_of_the_day = _HasOne("Card", via="daily_for")
     closed_at: datetime.datetime | None = None
 
     @invariant.post
@@ -1401,19 +1372,19 @@ class Card(Entity, part_of=Board):
     title: str | None = None
     daily_for: str | None = None
     saved_at: datetime.datetime = timestamp(on="save")
-    updated_at = DateTime(auto_now=True)
+    updated_at: datetime.datetime = timestamp(on="save")
 
 
 class Machine(Aggregate):
     name: str | None = None
-    parts = HasMany("Part")
+    parts = _HasMany("Part")
 
 
 class Part(Entity, part_of=Machine):
     name: str | None = None
-    main = HasOne("Bolt", via="main_of")
-    a = HasMany("Bolt")
-    b = HasMany("Bolt", via="b_of")
+    main = _HasOne("Bolt", via="main_of")
+    a = _HasMany("Bolt")
+    b = _HasMany("Bolt", via="b_of")
 
 
 class Bolt(Entity, part_of=Part):
@@ -1423,14 +1394,14 @@ class Bolt(Entity, part_of=Part):
 
 
 class Fleet(Aggregate):
-    trucks = HasMany("Truck")
-    spares = HasMany("Tyre", via="spare_of")
-    winter_tyres = HasMany("Tyre", via="winter_of")
+    trucks = _HasMany("Truck")
+    spares = _HasMany("Tyre", via="spare_of")
+    winter_tyres = _HasMany("Tyre", via="winter_of")
 
 
 class Truck(Entity, part_of=Fleet):
     name: str | None = None
-    tyres = HasMany("Tyre")
+    tyres = _HasMany("Tyre")
 
 
 class Tyre(Entity, part_of=Truck):
@@ -1448,17 +1419,17 @@ def _pop(children):
 
 
 def _in_both_fields(test_domain):
-    """Return a stored author whose two fields each hold their own object of one post."""
-    author = Author(name="a", posts_default=[BlogPost(title="p")])
-    author.posts_default[0].author_uuid = author.id
-    loaded = _stored(test_domain, author)
+    """Return a stored editor whose two fields each hold their own object of one post."""
+    editor = Editor(name="a", posts_default=[Article(title="p")])
+    editor.posts_default[0].editor_uuid = editor.id
+    loaded = _stored(test_domain, editor)
     assert loaded.posts_default[0] is not loaded.posts_custom[0]
     assert loaded.posts_default[0].id == loaded.posts_custom[0].id
     return loaded
 
 
 def _with_a_card_of_the_day(test_domain):
-    """Return a stored board whose list and ``HasOne`` each hold their own object of one card."""
+    """Return a stored board whose list and single child field each hold their own object of one card."""
     board = Board(name="b", cards=[Card(title="p")])
     board.cards[0].daily_for = board.id
     loaded = _stored(test_domain, board)
@@ -1524,71 +1495,71 @@ class TestRemovalFromOneOfTwoFields:
     @pytest.mark.parametrize(
         ("name", "other", "link", "other_link"),
         [
-            ("posts_default", "posts_custom", "author_id", "author_uuid"),
-            ("posts_custom", "posts_default", "author_uuid", "author_id"),
+            ("posts_default", "posts_custom", "editor_id", "editor_uuid"),
+            ("posts_custom", "posts_default", "editor_uuid", "editor_id"),
         ],
         ids=["default", "via"],
     )
     def test_the_removed_child_loads_in_the_other_field_only(
         self, test_domain, drop, name, other, link, other_link
     ):
-        author = _in_both_fields(test_domain)
+        editor = _in_both_fields(test_domain)
 
         if drop is None:
-            setattr(author, name, [])
+            setattr(editor, name, [])
         else:
-            drop(getattr(author, name))
-        loaded = _stored(test_domain, author)
+            drop(getattr(editor, name))
+        loaded = _stored(test_domain, editor)
 
         assert getattr(loaded, name) == []
         assert _titles(getattr(loaded, other)) == ["p"]
         post = getattr(loaded, other)[0]
         assert getattr(post, link) is None
-        assert getattr(post, other_link) == author.id
+        assert getattr(post, other_link) == editor.id
 
     def test_the_kept_object_loses_the_link_before_a_save(self, test_domain):
-        author = _in_both_fields(test_domain)
-        kept = author.posts_custom[0]
+        editor = _in_both_fields(test_domain)
+        kept = editor.posts_custom[0]
 
-        author.posts_default.pop()
+        editor.posts_default.pop()
 
-        assert (kept.author_id, kept.author_uuid) == (None, author.id)
+        assert (kept.editor_id, kept.editor_uuid) == (None, editor.id)
         assert kept.state_.is_changed is True
-        assert kept.author is author
+        assert kept.editor is editor
 
     def test_removal_from_both_fields_deletes_the_child(self, test_domain):
         """Guards the row deletion in ``_remove_with_descendants``, which clears no link."""
-        author = _in_both_fields(test_domain)
-        post_id = author.posts_default[0].id
+        editor = _in_both_fields(test_domain)
+        post_id = editor.posts_default[0].id
 
-        author.posts_default.pop()
-        author.posts_custom.pop()
-        loaded = _stored(test_domain, author)
+        editor.posts_default.pop()
+        editor.posts_custom.pop()
+        loaded = _stored(test_domain, editor)
 
         assert (loaded.posts_default, loaded.posts_custom) == ([], [])
         with pytest.raises(ObjectNotFoundError):
-            test_domain.repository_for(BlogPost).get(post_id)
+            test_domain.repository_for(Article).get(post_id)
 
     def test_other_children_of_the_other_field_stay_unchanged(self, test_domain):
-        author = _in_both_fields(test_domain)
-        author.posts_custom.append(BlogPost(title="q"))
-        author = _stored(test_domain, author)
-        shared, single = sorted(author.posts_custom, key=lambda post: post.title)
+        editor = _in_both_fields(test_domain)
+        editor.posts_custom.append(Article(title="q"))
+        editor = _stored(test_domain, editor)
+        shared, single = sorted(editor.posts_custom, key=lambda post: post.title)
 
-        author.posts_default.pop()
+        editor.posts_default.pop()
 
         assert shared.state_.is_changed is True
         assert single.state_.is_changed is False
-        assert single.author_uuid == author.id
+        assert single.editor_uuid == editor.id
 
     def test_a_kept_object_with_an_edited_link_keeps_the_edit(self, test_domain):
-        author = _in_both_fields(test_domain)
-        kept = author.posts_custom[0]
-        kept.author_id = "another"
+        editor = _in_both_fields(test_domain)
+        kept = editor.posts_custom[0]
+        kept.editor_id = "another"
 
-        author.posts_default.pop()
+        editor.posts_default.pop()
 
-        assert kept.author_id == "another"
+        assert kept.editor_id == "another"
 
     def test_none_in_a_has_one_field_keeps_the_child_in_the_list(self, test_domain):
         loaded = _with_a_card_of_the_day(test_domain)
@@ -1716,19 +1687,19 @@ class TestRemovalFromOneOfTwoFields:
 
     @pytest.mark.parametrize("name", ["posts_default", "posts_custom"])
     def test_a_child_put_back_loads_in_both_fields(self, test_domain, name):
-        author = _in_both_fields(test_domain)
+        editor = _in_both_fields(test_domain)
         other = "posts_custom" if name == "posts_default" else "posts_default"
-        kept = getattr(author, other)[0]
-        post = getattr(author, name).pop()
-        assert None in (kept.author_id, kept.author_uuid)
+        kept = getattr(editor, other)[0]
+        post = getattr(editor, name).pop()
+        assert None in (kept.editor_id, kept.editor_uuid)
 
         post.title = "edited"
-        getattr(author, name).append(post)
+        getattr(editor, name).append(post)
 
-        assert (kept.author_id, kept.author_uuid) == (author.id, author.id)
-        assert kept.author is author
+        assert (kept.editor_id, kept.editor_uuid) == (editor.id, editor.id)
+        assert kept.editor is editor
         assert kept.state_.is_changed is False
-        loaded = _stored(test_domain, author)
+        loaded = _stored(test_domain, editor)
         assert _titles(loaded.posts_default) == ["edited"]
         assert _titles(loaded.posts_custom) == ["edited"]
 
@@ -1736,20 +1707,20 @@ class TestRemovalFromOneOfTwoFields:
     def test_a_put_back_keeps_an_edit_of_the_other_object(
         self, test_domain, edit_first
     ):
-        author = _in_both_fields(test_domain)
-        kept = author.posts_custom[0]
+        editor = _in_both_fields(test_domain)
+        kept = editor.posts_custom[0]
         if edit_first:
             kept.title = "edited"
-        post = author.posts_default.pop()
-        assert kept.author_id is None
+        post = editor.posts_default.pop()
+        assert kept.editor_id is None
 
         if not edit_first:
             kept.title = "edited"
-        author.posts_default.append(post)
+        editor.posts_default.append(post)
 
         assert kept.state_.is_changed is True
-        assert kept.author_id == author.id
-        loaded = _stored(test_domain, author)
+        assert kept.editor_id == editor.id
+        loaded = _stored(test_domain, editor)
         assert _titles(loaded.posts_default) == ["edited"]
         assert _titles(loaded.posts_custom) == ["edited"]
 
@@ -2132,30 +2103,30 @@ class TestRemovalFromOneOfTwoFields:
         assert _titles(loaded.regulars) == ["edited"]
 
     def test_a_put_back_keeps_a_link_edited_to_another_parent(self, test_domain):
-        author = _in_both_fields(test_domain)
-        kept = author.posts_custom[0]
-        kept.author_id = "another"
-        post = author.posts_default.pop()
+        editor = _in_both_fields(test_domain)
+        kept = editor.posts_custom[0]
+        kept.editor_id = "another"
+        post = editor.posts_default.pop()
 
-        author.posts_default.append(post)
+        editor.posts_default.append(post)
 
-        assert kept.author_id == "another"
+        assert kept.editor_id == "another"
 
     def test_a_removal_leaves_the_second_shared_child_in_both_fields(self, test_domain):
-        author = Author(
-            name="a", posts_default=[BlogPost(title="p"), BlogPost(title="q")]
+        editor = Editor(
+            name="a", posts_default=[Article(title="p"), Article(title="q")]
         )
-        for post in author.posts_default:
-            post.author_uuid = author.id
-        author = _stored(test_domain, author)
-        removed = next(post for post in author.posts_default if post.title == "p")
-        other = next(post for post in author.posts_custom if post.title == "q")
+        for post in editor.posts_default:
+            post.editor_uuid = editor.id
+        editor = _stored(test_domain, editor)
+        removed = next(post for post in editor.posts_default if post.title == "p")
+        other = next(post for post in editor.posts_custom if post.title == "q")
 
-        author.posts_default.remove(removed)
+        editor.posts_default.remove(removed)
 
-        assert (other.author_id, other.author_uuid) == (author.id, author.id)
+        assert (other.editor_id, other.editor_uuid) == (editor.id, editor.id)
         assert other.state_.is_changed is False
-        loaded = _stored(test_domain, author)
+        loaded = _stored(test_domain, editor)
         assert _titles(loaded.posts_default) == ["q"]
         assert sorted(_titles(loaded.posts_custom)) == ["p", "q"]
 
@@ -2298,11 +2269,22 @@ class TestRemovalFromOneOfTwoFields:
         assert _titles(loaded.stored) == ["edited"]
 
 
+# An annotated field refuses a child that another field holds, so the classes below
+# declare ``_HasMany`` and ``_HasOne`` fields.
+class Columnist(Aggregate):
+    name: str | None = None
+    posts_default = _HasMany("Column")
+    posts_custom = _HasMany("Column", via="listed_by")
+
+
+class Column(Entity, part_of=Columnist):
+    title: str | None = None
+    listed_by: str | None = None
+
+
 class Billboard(Aggregate):
-    # An annotated field refuses a child that another field holds, so these fields
-    # use ``HasMany`` and ``HasOne``.
-    notices = HasMany("Notice")
-    notice_of_the_day = HasOne("Notice", via="daily_for")
+    notices = _HasMany("Notice")
+    notice_of_the_day = _HasOne("Notice", via="daily_for")
 
 
 class Notice(Entity, part_of=Billboard):
@@ -2312,12 +2294,12 @@ class Notice(Entity, part_of=Billboard):
 
 class Festival(Aggregate):
     name: str | None = None
-    # The ``HasOne`` comes before the lists on purpose.
-    headliner = HasOne("Act", via="headlines")
-    acts = HasMany("Act")
-    encores = HasMany("Act", via="encore_for")
-    extras = HasMany("Act", via="extra_for")
-    closer = HasOne("Act", via="closes")
+    # The ``_HasOne`` comes before the lists on purpose.
+    headliner = _HasOne("Act", via="headlines")
+    acts = _HasMany("Act")
+    encores = _HasMany("Act", via="encore_for")
+    extras = _HasMany("Act", via="extra_for")
+    closer = _HasOne("Act", via="closes")
 
 
 class Act(Entity, part_of=Festival):
@@ -2326,7 +2308,7 @@ class Act(Entity, part_of=Festival):
     encore_for: str | None = None
     extra_for: str | None = None
     closes: str | None = None
-    members = HasMany("Member")
+    members = _HasMany("Member")
 
 
 class Member(Entity, part_of=Act):
@@ -2334,8 +2316,8 @@ class Member(Entity, part_of=Act):
 
 
 class Marina(Aggregate):
-    vessels = HasMany("Vessel")
-    yachts = HasMany("Yacht", via="yacht_marina")
+    vessels = _HasMany("Vessel")
+    yachts = _HasMany("Yacht", via="yacht_marina")
 
 
 class Vessel(Entity, part_of=Marina):
@@ -2348,20 +2330,20 @@ class Yacht(Vessel, part_of=Marina):
 
 
 class Recipe(Aggregate):
-    steps = HasMany("Step")
-    first_step = HasOne("Step", via="first_of")
+    steps = _HasMany("Step")
+    first_step = _HasOne("Step", via="first_of")
 
 
 class Step(Entity, part_of=Recipe):
     name: str | None = None
     first_of: str | None = None
-    variant = Reference("Variant")
-    alternative = HasOne("Variant")
+    variant = _Reference("Variant")
+    alternative = _HasOne("Variant")
 
 
 class Variant(Entity, part_of=Step):
     name: str | None = None
-    first = HasOne("Step")
+    first = _HasOne("Step")
 
 
 def _by_append(parent, name, child):
@@ -2418,6 +2400,12 @@ BOTH_ORDERS = pytest.mark.parametrize(
 class TestSaveOfAChildInTwoFields:
     """A child object that two fields of its parent hold has one row, written once (#3170)."""
 
+    @pytest.fixture(autouse=True)
+    def register_columnist(self, test_domain):
+        test_domain.register(Columnist)
+        test_domain.register(Column)
+        test_domain.init(traverse=False)
+
     def _register_festival(self, test_domain):
         for element in (Festival, Act, Member):
             test_domain.register(element)
@@ -2436,17 +2424,17 @@ class TestSaveOfAChildInTwoFields:
         for name in ("posts_default", "posts_custom"):
             [post] = getattr(loaded, name)
             assert post.title == "p"
-            assert post.author_id == post.author_uuid == loaded.id
-        assert len(_rows(test_domain, BlogPost)) == 1
+            assert post.columnist_id == post.listed_by == loaded.id
+        assert len(_rows(test_domain, Column)) == 1
 
     @BOTH_ORDERS
     def test_a_new_child_is_inserted_once(self, test_domain, writes, first, second):
-        author = Author(name="a")
-        post = BlogPost(title="p")
-        getattr(author, first).append(post)
-        getattr(author, second).append(post)
+        columnist = Columnist(name="a")
+        post = Column(title="p")
+        getattr(columnist, first).append(post)
+        getattr(columnist, second).append(post)
 
-        loaded = _stored(test_domain, author)
+        loaded = _stored(test_domain, columnist)
 
         self._assert_in_both(test_domain, loaded)
         assert writes == {"p": 1}
@@ -2456,26 +2444,26 @@ class TestSaveOfAChildInTwoFields:
     def test_a_stored_child_is_updated_once(
         self, test_domain, writes, put, first, second
     ):
-        author = _stored(
-            test_domain, Author(name="a", **{first: [BlogPost(title="p")]})
+        columnist = _stored(
+            test_domain, Columnist(name="a", **{first: [Column(title="p")]})
         )
-        version = author._version
+        version = columnist._version
         writes.clear()
 
-        put(author, second, getattr(author, first)[0])
-        loaded = _stored(test_domain, author)
+        put(columnist, second, getattr(columnist, first)[0])
+        loaded = _stored(test_domain, columnist)
 
         self._assert_in_both(test_domain, loaded)
         assert writes == {"p": 1}
         assert loaded._version == version + 1
 
     def test_a_later_save_writes_nothing(self, test_domain, writes):
-        author = Author(name="a", posts_default=[BlogPost(title="p")])
-        author.posts_custom.append(author.posts_default[0])
-        _stored(test_domain, author)
+        columnist = Columnist(name="a", posts_default=[Column(title="p")])
+        columnist.posts_custom.append(columnist.posts_default[0])
+        _stored(test_domain, columnist)
         writes.clear()
 
-        loaded = _stored(test_domain, author)
+        loaded = _stored(test_domain, columnist)
 
         self._assert_in_both(test_domain, loaded)
         assert writes == {}
@@ -2523,57 +2511,57 @@ class TestSaveOfAChildInTwoFields:
 
     @BOTH_ORDERS
     def test_an_edit_made_with_the_add_is_stored(self, test_domain, first, second):
-        author = _stored(
-            test_domain, Author(name="a", **{first: [BlogPost(title="old")]})
+        columnist = _stored(
+            test_domain, Columnist(name="a", **{first: [Column(title="old")]})
         )
-        post = getattr(author, first)[0]
+        post = getattr(columnist, first)[0]
 
-        getattr(author, second).append(post)
+        getattr(columnist, second).append(post)
         post.title = "p"
 
-        self._assert_in_both(test_domain, _stored(test_domain, author))
+        self._assert_in_both(test_domain, _stored(test_domain, columnist))
 
     @BOTH_ORDERS
     def test_a_child_then_removed_from_the_first_field_loads_in_the_second_only(
         self, test_domain, first, second
     ):
-        author = _stored(
-            test_domain, Author(name="a", **{first: [BlogPost(title="p")]})
+        columnist = _stored(
+            test_domain, Columnist(name="a", **{first: [Column(title="p")]})
         )
-        post = getattr(author, first)[0]
+        post = getattr(columnist, first)[0]
 
-        getattr(author, second).append(post)
-        getattr(author, first).remove(post)
-        loaded = _stored(test_domain, author)
+        getattr(columnist, second).append(post)
+        getattr(columnist, first).remove(post)
+        loaded = _stored(test_domain, columnist)
 
         assert getattr(loaded, first) == []
         assert _titles(getattr(loaded, second)) == ["p"]
-        assert len(_rows(test_domain, BlogPost)) == 1
+        assert len(_rows(test_domain, Column)) == 1
 
     @BOTH_ORDERS
     def test_another_object_with_the_identity_of_a_held_child_is_refused(
         self, test_domain, first, second
     ):
-        author = _stored(
-            test_domain, Author(name="a", **{first: [BlogPost(title="p")]})
+        columnist = _stored(
+            test_domain, Columnist(name="a", **{first: [Column(title="p")]})
         )
-        copy = BlogPost(id=getattr(author, first)[0].id, title="other")
-        getattr(author, second).append(copy)
+        copy = Column(id=getattr(columnist, first)[0].id, title="other")
+        getattr(columnist, second).append(copy)
 
         with pytest.raises(ValidationError, match="is already present"):
-            test_domain.repository_for(Author).add(author)
+            test_domain.repository_for(Columnist).add(columnist)
 
-        assert _titles(_rows(test_domain, BlogPost)) == ["p"]
+        assert _titles(_rows(test_domain, Column)) == ["p"]
 
     @pytest.mark.parametrize("stored", [False, True], ids=["new", "stored"])
     def test_a_retry_after_a_failed_save_stores_one_row_and_both_links(
         self, test_domain, monkeypatch, stored
     ):
-        author = Author(name="a", posts_default=[BlogPost(title="p")])
+        columnist = Columnist(name="a", posts_default=[Column(title="p")])
         if stored:
-            author = _stored(test_domain, author)
-        author.posts_custom.append(author.posts_default[0])
-        author.posts_custom.append(BlogPost(title="last"))
+            columnist = _stored(test_domain, columnist)
+        columnist.posts_custom.append(columnist.posts_default[0])
+        columnist.posts_custom.append(Column(title="last"))
         persist_child = Repository._persist_child
 
         def fail_on_last(repo, child_cls, item):
@@ -2584,13 +2572,13 @@ class TestSaveOfAChildInTwoFields:
         with monkeypatch.context() as patch:
             patch.setattr(Repository, "_persist_child", fail_on_last)
             with pytest.raises(RuntimeError, match="save failed"):
-                test_domain.repository_for(Author).add(author)
+                test_domain.repository_for(Columnist).add(columnist)
 
-        loaded = _stored(test_domain, author)
+        loaded = _stored(test_domain, columnist)
 
         assert _titles(loaded.posts_default) == ["p"]
         assert sorted(_titles(loaded.posts_custom)) == ["last", "p"]
-        assert len(_rows(test_domain, BlogPost)) == 2
+        assert len(_rows(test_domain, Column)) == 2
 
     @pytest.mark.parametrize(
         ("added", "edited"), [("acts", "encores"), ("encores", "acts")]

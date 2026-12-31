@@ -13,7 +13,7 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import Auto, auto, field, timestamp
+from protean.fields import FieldSpec, auto, field, timestamp
 from protean.fields.tempdata import HasManyChanges, _merge_has_many
 from protean.utils.globals import current_domain
 
@@ -67,7 +67,9 @@ class Cart(Aggregate):
 
 
 class Ticket(Entity, part_of="Queue"):
-    number = Auto(identifier=True, default=None)
+    number = FieldSpec(
+        str, field_kind="auto", identifier=True, required=False, default=None
+    )
     title: str
 
 

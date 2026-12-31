@@ -1,4 +1,4 @@
-"""A ``String`` with ``choices`` keeps its ``max_length`` on a SQL Server key column.
+"""A ``str`` field with ``choices`` keeps its ``max_length`` on a SQL Server key column.
 
 SQL Server needs a length on a key column. The provider is built without a
 connection, so these tests compile the table and stop there. They need
@@ -10,7 +10,7 @@ import pytest
 from protean import Aggregate, Domain
 from protean.adapters.database.sqlalchemy import MssqlDatabase
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String, field
+from protean.fields import FieldSpec, field
 from tests.shared import MSSQL_URI
 
 pytestmark = [pytest.mark.mssql, pytest.mark.no_test_domain]
@@ -23,7 +23,7 @@ class UniqueStatus(Aggregate):
 
 
 class UnboundedStatus(Aggregate):
-    status: String(max_length=None, choices=["draft", "published"], unique=True)
+    status = FieldSpec(str, choices=["draft", "published"], unique=True)
 
 
 def build_table(aggregate_cls):

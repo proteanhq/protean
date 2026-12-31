@@ -15,7 +15,8 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import Reference, field
+from protean.fields import field
+from protean.fields.association import _Reference
 from protean.utils.reflection import attributes, fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -29,7 +30,7 @@ class Code(Enum):
 
 
 class Loan(Entity):
-    borrower = Reference("Borrower")
+    borrower = _Reference("Borrower")
 
 
 class Invoice(Aggregate):

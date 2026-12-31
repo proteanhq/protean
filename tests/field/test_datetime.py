@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta, timezone
 
 from protean import ValueObject
-from protean.fields import DateTime, List, field
+from protean.fields import FieldSpec, field
 from protean.utils.reflection import fields
 
 
@@ -15,7 +15,7 @@ class Timestamped(ValueObject):
 
 class Schedule(ValueObject):
     slots: list[datetime] = field(default_factory=list)
-    weeks: List(content_type=List(content_type=DateTime()))
+    weeks = FieldSpec(list[list[datetime]], content_type=list[datetime], default=list)
 
 
 def _serialize(value):
@@ -23,10 +23,10 @@ def _serialize(value):
 
 
 def test_datetime_repr_and_str():
-    dt_obj1 = DateTime()
-    dt_obj2 = DateTime(required=True)
-    dt_obj3 = DateTime(default="2020-01-01T00:00:00")
-    dt_obj4 = DateTime(default=utc_now)
+    dt_obj1 = FieldSpec(datetime)
+    dt_obj2 = FieldSpec(datetime, required=True)
+    dt_obj3 = FieldSpec(datetime, default="2020-01-01T00:00:00")
+    dt_obj4 = FieldSpec(datetime, default=utc_now)
 
     assert repr(dt_obj1) == str(dt_obj1) == "DateTime()"
     assert repr(dt_obj2) == str(dt_obj2) == "DateTime(required=True)"

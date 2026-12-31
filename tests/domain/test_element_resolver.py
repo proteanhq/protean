@@ -15,7 +15,8 @@ from protean import (
 )
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import HasMany, HasOne, Reference, field
+from protean.fields import field
+from protean.fields.association import _HasMany, _Reference
 from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.mixins import handle
 from protean.utils.reflection import declared_fields
@@ -43,7 +44,7 @@ class Email(ValueObject):
 
 class Blog(Aggregate):
     title: str | None = field(max_length=100, default=None)
-    comments = HasMany("BlogComment")
+    comments: list["BlogComment"] = field(default_factory=list)
 
 
 class BlogComment(Entity, part_of=Blog):
@@ -52,7 +53,7 @@ class BlogComment(Entity, part_of=Blog):
 
 class Article(Aggregate):
     title: str | None = field(max_length=100, default=None)
-    featured_tag = HasOne("Tag")
+    featured_tag: "Tag | None" = None
 
 
 class Tag(Entity, part_of=Article):
@@ -61,7 +62,7 @@ class Tag(Entity, part_of=Article):
 
 class Bookmark(Entity, part_of=Post):
     note: str | None = field(max_length=200, default=None)
-    post = Reference("Post")
+    post = _Reference("Post")
 
 
 class Author(Aggregate):
@@ -135,7 +136,7 @@ class CommentRepository(Repository, part_of="Comment"):
 
 class Catalog(Aggregate):
     name: str | None = field(max_length=100, default=None)
-    items = HasMany("CatalogItem")
+    items = _HasMany("CatalogItem")
 
 
 class Order(Aggregate):
@@ -170,8 +171,8 @@ class Shelf(Entity, part_of=Warehouse):
 
 class Store(Aggregate):
     name: str | None = field(max_length=100, default=None)
-    products = HasMany("Product")
-    manager = HasOne("Manager")
+    products: list["Product"] = field(default_factory=list)
+    manager: "Manager | None" = None
 
 
 class Product(Entity, part_of=Store):
@@ -185,7 +186,7 @@ class Manager(Entity, part_of=Store):
 class Contact(Aggregate):
     name: str | None = field(max_length=100, default=None)
     email: "Email | None" = None
-    notes = HasMany("Note")
+    notes: list["Note"] = field(default_factory=list)
 
 
 class Note(Entity, part_of=Contact):
@@ -194,7 +195,7 @@ class Note(Entity, part_of=Contact):
 
 class Company(Aggregate):
     name: str | None = field(max_length=100, default=None)
-    employees = HasMany("Employee")
+    employees: list["Employee"] = field(default_factory=list)
 
 
 class Employee(Entity, part_of=Company):

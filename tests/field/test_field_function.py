@@ -1,8 +1,7 @@
 """A field declared by its annotation, bare or with ``field()``.
 
 ``name: str = field()`` and ``count: int`` build a ``FieldSpec`` with the checks
-of the matching factory. A bare ``str`` sets no ``max_length``, and ``String()``
-sets it to 255.
+of its type. A bare ``str`` sets no ``max_length``.
 """
 
 import datetime
@@ -32,19 +31,9 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import (
-    Boolean,
-    Date,
-    DateTime,
-    Float,
-    HasMany,
-    Integer,
-    String,
-    auto,
-    field,
-)
-from protean.fields import Decimal as DecimalField
-from protean.fields.spec import FieldSpec, resolve_fieldspecs
+from protean.fields import FieldSpec, auto, field
+from protean.fields.association import _HasMany
+from protean.fields.spec import resolve_fieldspecs
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from protean.utils.mixins import handle
@@ -282,7 +271,7 @@ class TestRequiredAndOptional:
 
         assert calls == []
 
-    def test_callable_default_in_a_factory_is_still_called(
+    def test_default_factory_is_called_for_each_instance(
         self, test_domain, monkeypatch
     ):
         monkeypatch.setitem(globals(), "numbers", iter(range(10, 20)))
@@ -319,10 +308,6 @@ class BareDateTimeHolder(Aggregate):
     at: datetime.datetime
 
 
-class FactoryDateTimeHolder(Aggregate):
-    at = DateTime(required=True)
-
-
 class Note(ValueObject):
     content: str
 
@@ -331,11 +316,7 @@ class BareNameHolder(Aggregate):
     name: str
 
 
-class FactoryNameHolder(Aggregate):
-    name: String(required=True)
-
-
-class TestValidationMatchesTheFactories:
+class TestValidationByType:
     def test_bare_int_refuses_a_bool(self):
         with pytest.raises(ValidationError) as exc_info:
             CustomerWithCount(count=True)
@@ -382,16 +363,13 @@ class TestValidationMatchesTheFactories:
         finally:
             domain.close()
 
-    def test_bare_datetime_gets_a_stdlib_time_zone_like_the_factory(self, test_domain):
+    def test_bare_datetime_gets_a_stdlib_time_zone(self, test_domain):
         test_domain.register(BareDateTimeHolder)
-        test_domain.register(FactoryDateTimeHolder)
         test_domain.init(traverse=False)
 
         bare = BareDateTimeHolder(at="2026-01-01T12:00:00+05:30").at
-        factory = FactoryDateTimeHolder(at="2026-01-01T12:00:00+05:30").at
 
         assert type(bare.tzinfo) is datetime.timezone
-        assert bare == factory
         assert bare == datetime.datetime(2026, 1, 1, 6, 30, tzinfo=datetime.UTC)
         assert bare.utcoffset() == datetime.timedelta(0)
 
@@ -410,16 +388,12 @@ class TestValidationMatchesTheFactories:
         finally:
             domain.close()
 
-    def test_bare_str_has_no_max_length_unlike_the_factory(self, test_domain):
+    def test_bare_str_has_no_max_length(self, test_domain):
         test_domain.register(BareNameHolder)
-        test_domain.register(FactoryNameHolder)
         test_domain.init(traverse=False)
 
         assert _meta(BareNameHolder)["name"].max_length is None
         assert BareNameHolder(name="x" * 300).name == "x" * 300
-        with pytest.raises(ValidationError) as exc_info:
-            FactoryNameHolder(name="x" * 300)
-        assert "name" in _errors(exc_info)
 
 
 class CustomerWithEllipsisName(Aggregate):
@@ -454,7 +428,7 @@ class AccountWithTagsAndFactEvents(Aggregate, fact_events=True):
 
 
 class OrderWithShortSkuItems(Aggregate):
-    items = HasMany("ShortSkuLineItem")
+    items: list["ShortSkuLineItem"] = field(default_factory=list)
 
 
 class ShortSkuLineItem(Entity, part_of=OrderWithShortSkuItems):
@@ -565,7 +539,7 @@ class TestEachType:
 
 
 class Order(Aggregate):
-    items = HasMany("LineItem")
+    items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of=Order):
@@ -835,7 +809,7 @@ class TestFieldCallRefusals:
         with pytest.raises(IncorrectUsageError, match="`items`"):
 
             class Order(Aggregate):
-                items: HasMany("LineItem") = field()
+                items: _HasMany("LineItem") = field()
 
     def test_default_factory_that_is_not_callable(self):
         with pytest.raises(IncorrectUsageError, match="default_factory"):
@@ -855,7 +829,7 @@ class TestFieldCallRefusals:
         with pytest.raises(IncorrectUsageError, match="`email`"):
 
             class Customer(Aggregate):
-                email: String(max_length=50) = field()
+                email: FieldSpec(str, max_length=50) = field()
 
     @pytest.mark.parametrize(
         "base",
@@ -898,18 +872,18 @@ class TestStrEnum:
 
 class CustomerWithMixedStyles(Aggregate):
     name: str = field()
-    age = Integer()
-    email: String(max_length=50)
+    age = FieldSpec(int)
+    email: FieldSpec(str, max_length=50)
 
 
 class Reference(Aggregate):
-    age = Integer()
-    email: String(max_length=50)
+    age = FieldSpec(int)
+    email: FieldSpec(str, max_length=50)
 
 
 class Parent(Aggregate):
-    code = String(max_length=5)
-    label = String(max_length=5)
+    code: str | None = field(max_length=5, default=None)
+    label: str | None = field(max_length=5, default=None)
 
 
 class Child(Parent):
@@ -928,14 +902,14 @@ class TestMixedAndInherited:
             warnings.simplefilter("always")
 
             class Customer(Aggregate):
-                name: String(max_length=10) = String(max_length=20)
+                name: FieldSpec(str, max_length=10) = FieldSpec(str, max_length=20)
 
         assert any("both assignment and annotation" in str(w.message) for w in caught)
         assert _meta(Customer)["name"].max_length == 20
 
     def test_conflict_warning_points_at_the_caller_of_resolve_fieldspecs(self):
         class Plain:
-            name: String(max_length=10) = String(max_length=20)
+            name: FieldSpec(str, max_length=10) = FieldSpec(str, max_length=20)
 
         with pytest.warns(UserWarning, match="both assignment") as record:
             resolve_fieldspecs(Plain)
@@ -947,7 +921,7 @@ class TestMixedAndInherited:
             warnings.simplefilter("always")
 
             class Customer(Aggregate):
-                name: str = String(max_length=20)
+                name: str = FieldSpec(str, max_length=20)
 
         assert not [w for w in caught if "both assignment" in str(w.message)]
         assert _meta(Customer)["name"].max_length == 20
@@ -974,32 +948,29 @@ class TestIR:
         }
 
     @pytest.mark.parametrize(
-        "annotation, factory",
+        "annotation, type_name",
         [
-            (int, Integer),
-            (float, Float),
-            (bool, Boolean),
-            (datetime.date, Date),
-            (datetime.datetime, DateTime),
-            (decimal.Decimal, DecimalField),
+            (int, "Integer"),
+            (float, "Float"),
+            (bool, "Boolean"),
+            (datetime.date, "Date"),
+            (datetime.datetime, "DateTime"),
+            (decimal.Decimal, "Decimal"),
         ],
     )
-    def test_field_call_ir_matches_the_factory(self, test_domain, annotation, factory):
-        class ByField(Aggregate):
+    def test_field_call_ir_names_each_type(self, test_domain, annotation, type_name):
+        class Holder(Aggregate):
             __annotations__ = {"value": annotation}
             value = field()
 
-        class ByFactory(Aggregate):
-            value = factory(required=True)
-
-        test_domain.register(ByField)
-        test_domain.register(ByFactory)
+        test_domain.register(Holder)
         test_domain.init(traverse=False)
 
-        assert (
-            _ir_fields(test_domain, ByField)["value"]
-            == _ir_fields(test_domain, ByFactory)["value"]
-        )
+        assert _ir_fields(test_domain, Holder)["value"] == {
+            "kind": "standard",
+            "required": True,
+            "type": type_name,
+        }
 
     def test_default_factory_ir_entry(self, test_domain):
         test_domain.register(CustomerWithTags)
@@ -1120,7 +1091,7 @@ class TestOtherTypes:
             class Holder(Aggregate):
                 tags: list[int] = [1]
 
-    def test_field_call_on_a_type_outside_the_factory_list(self, test_domain):
+    def test_field_call_on_a_set(self, test_domain):
         test_domain.register(CustomerWithBadges)
         test_domain.init(traverse=False)
 
@@ -1143,4 +1114,4 @@ class TestRepr:
         def next_number() -> int:
             return 1
 
-        assert "default=next_number" in repr(Integer(default=next_number))
+        assert "default=next_number" in repr(FieldSpec(int, default=next_number))

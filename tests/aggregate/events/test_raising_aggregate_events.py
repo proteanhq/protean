@@ -5,7 +5,7 @@ import pytest
 from protean import Aggregate, Entity, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.utils.globals import current_domain
 
 
@@ -64,7 +64,7 @@ class OrderPlaced(Event, part_of=Order):
 
 
 class Coupon(Aggregate):
-    code: Identifier(identifier=True, default=None)
+    code = FieldSpec(str, field_kind="identifier", identifier=True, default=None)
     name: str | None = None
 
 

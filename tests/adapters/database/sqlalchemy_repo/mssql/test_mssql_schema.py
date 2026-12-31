@@ -315,7 +315,7 @@ class TestMSSQLSchemaHandling:
 
         id_column = next(col for col in columns if col["name"] == "id")
 
-        # An Auto field needs a valid MSSQL length. A UUID Auto field maps to
+        # An auto identifier needs a valid MSSQL length. A UUID identifier maps to
         # ``UNIQUEIDENTIFIER``. That type has no length, so the test checks only its name.
         assert str(id_column["type"]).upper() in ["UNIQUEIDENTIFIER", "VARCHAR(255)"]
 

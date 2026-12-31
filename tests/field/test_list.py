@@ -1,11 +1,11 @@
-from typing import Annotated, Any, Literal, Optional, Union
+from typing import Any, Literal
 
 import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Integer, List, field
-from protean.fields.spec import FieldSpec
+from protean.fields import field
+from tests.field.list_specs import list_spec
 
 
 class StringListVO(ValueObject):
@@ -99,41 +99,10 @@ class TestListFieldThroughAggregates:
         assert result["items"] == [{"foo": "bar"}, {"foo": "baz"}]
 
 
-class TestListFieldFactory:
-    def test_list_with_raw_type_content(self):
-        spec = List(content_type=int)
-        assert isinstance(spec, FieldSpec)
-        assert spec.python_type == list[int]
-
-    def test_list_with_fieldspec_non_union_type(self):
-        # A required Integer resolves to `int`, so the list type has no Optional.
-        spec = List(content_type=Integer(required=True))
-        assert isinstance(spec, FieldSpec)
-        assert spec.python_type == list[int]
-
-    @pytest.mark.parametrize(
-        "content_type",
-        [
-            Literal[2, 10],
-            Literal[2] | Literal[10],  # noqa: PYI030
-            Union[int, str],  # noqa: UP007
-            Optional[int],  # noqa: UP045
-            int | None,
-            Annotated[int, "crew size"],
-            list[int],
-            dict[str, int],
-        ],
-        ids=str,
-    )
-    def test_a_typing_form_is_the_item_type(self, content_type):
-        spec = List(content_type=content_type)
-
-        assert spec.python_type == list[content_type]
-        assert spec.content_type == content_type
-
+class TestListOfLiterals:
     def test_items_are_checked_against_a_literal_content_type(self):
         class Crew(ValueObject):
-            sizes: List(content_type=Literal[2, 10])
+            sizes: list_spec(Literal[2, 10])
 
         assert Crew(sizes=[2, 10]).sizes == [2, 10]
         with pytest.raises(ValidationError):

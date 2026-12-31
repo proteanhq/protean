@@ -1,23 +1,24 @@
-"""An aggregate's ``Reference`` binds its shadow identifier for class and string targets (#2296)."""
+"""A link to another aggregate binds its shadow identifier for class and string targets (#2296)."""
 
 import pytest
 
 from protean import Aggregate, DatabaseModel
-from protean.fields import Identifier, Reference, String
+from protean.fields import auto, field
+from protean.fields.association import _Reference
 from protean.utils.reflection import attributes
 
 
 class Customer(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Buyer(Aggregate):
-    buyer_key = Identifier(identifier=True)
-    name = String(max_length=50)
+    buyer_key: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
 
 
 class RenamedOrder(Aggregate):
-    buyer = Reference(Customer)
+    buyer = _Reference(Customer)
 
 
 class RenamedOrderModel(DatabaseModel, part_of=RenamedOrder, database_type="memory"):
@@ -25,12 +26,12 @@ class RenamedOrderModel(DatabaseModel, part_of=RenamedOrder, database_type="memo
 
 
 class OrderOfBuyer(Aggregate):
-    buyer = Reference(Buyer)
+    buyer = _Reference(Buyer)
 
 
 def _order_cls(target):
     class Order(Aggregate):
-        buyer = Reference(target)
+        buyer = _Reference(target)
 
     return Order
 

@@ -1,11 +1,10 @@
 """Most element kinds are declared three times, once for each field style.
 
-An ``Assign`` class uses assignment, such as ``name = String(...)``, which puts
-the FieldSpec in ``vars(cls)``. Protean recommends this style. An ``Annot``
-class uses annotation, such as ``name: String(...)``, which puts the FieldSpec
-in ``__annotations__``. A ``Plain`` class uses a bare type, such as
-``name: str``. The bare type builds the spec of the matching factory with no
-option such as max_length, min_value or choices.
+An ``Assign`` class assigns a spec, as in ``name = FieldSpec(str)``, which puts
+the spec in ``vars(cls)``. An ``Annot`` class annotates with one, as in
+``name: FieldSpec(str)``, which puts the spec in ``__annotations__``. A
+``Plain`` class uses a bare type, such as ``name: str``. The bare type builds a
+spec with no option such as max_length, min_value or choices.
 
 This file declares the command and event classes that hold a value object in
 two styles only, ``Assign`` and ``Plain``.
@@ -18,9 +17,13 @@ import pytest
 
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Boolean, Float, Identifier, Integer, String
+from protean.fields import FieldSpec, field
 from protean.fields.resolved import ResolvedField
 from protean.utils.reflection import declared_fields
+
+
+def _identifier() -> FieldSpec:
+    return FieldSpec(str, field_kind="identifier", identifier=True)
 
 
 class Status(enum.Enum):
@@ -29,15 +32,15 @@ class Status(enum.Enum):
 
 
 class AggAssign(Aggregate):
-    name = String(max_length=50, required=True)
-    age = Integer(default=21)
-    active = Boolean(default=True)
+    name = FieldSpec(str, max_length=50, required=True)
+    age = FieldSpec(int, default=21)
+    active = FieldSpec(bool, default=True)
 
 
 class AggAnnot(Aggregate):
-    name: String(max_length=50, required=True)
-    age: Integer(default=21)
-    active: Boolean(default=True)
+    name: FieldSpec(str, max_length=50, required=True)
+    age: FieldSpec(int, default=21)
+    active: FieldSpec(bool, default=True)
 
 
 class AggPlain(Aggregate):
@@ -47,13 +50,13 @@ class AggPlain(Aggregate):
 
 
 class EntAssign(Entity, part_of=AggAssign):
-    label = String(max_length=30, required=True)
-    weight = Float(default=0.0)
+    label = FieldSpec(str, max_length=30, required=True)
+    weight = FieldSpec(float, default=0.0)
 
 
 class EntAnnot(Entity, part_of=AggAnnot):
-    label: String(max_length=30, required=True)
-    weight: Float(default=0.0)
+    label: FieldSpec(str, max_length=30, required=True)
+    weight: FieldSpec(float, default=0.0)
 
 
 class EntPlain(Entity, part_of=AggPlain):
@@ -62,13 +65,13 @@ class EntPlain(Entity, part_of=AggPlain):
 
 
 class VOAssign(ValueObject):
-    street = String(max_length=100, required=True)
-    zip_code = String(max_length=10)
+    street = FieldSpec(str, max_length=100, required=True)
+    zip_code = FieldSpec(str, max_length=10)
 
 
 class VOAnnot(ValueObject):
-    street: String(max_length=100, required=True)
-    zip_code: String(max_length=10)
+    street: FieldSpec(str, max_length=100, required=True)
+    zip_code: FieldSpec(str, max_length=10)
 
 
 class VOPlain(ValueObject):
@@ -77,13 +80,13 @@ class VOPlain(ValueObject):
 
 
 class CmdAssign(Command, part_of=AggAssign):
-    user_id = Identifier(identifier=True)
-    email = String(required=True)
+    user_id = _identifier()
+    email = FieldSpec(str, required=True)
 
 
 class CmdAnnot(Command, part_of=AggAnnot):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
+    user_id: _identifier()
+    email: FieldSpec(str, required=True)
 
 
 class CmdPlain(Command, part_of=AggPlain):
@@ -92,25 +95,25 @@ class CmdPlain(Command, part_of=AggPlain):
 
 
 class CmdVOAssign(Command, part_of=AggAssign):
-    user_id = Identifier(identifier=True)
-    email = String(required=True)
+    user_id = _identifier()
+    email = FieldSpec(str, required=True)
     address: VOAssign | None = None
 
 
 class CmdVOPlain(Command, part_of=AggPlain):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
+    user_id: _identifier()
+    email: FieldSpec(str, required=True)
     address: VOPlain | None = None
 
 
 class EvtAssign(Event, part_of=AggAssign):
-    user_id = Identifier(identifier=True)
-    email = String(required=True)
+    user_id = _identifier()
+    email = FieldSpec(str, required=True)
 
 
 class EvtAnnot(Event, part_of=AggAnnot):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
+    user_id: _identifier()
+    email: FieldSpec(str, required=True)
 
 
 class EvtPlain(Event, part_of=AggPlain):
@@ -119,29 +122,29 @@ class EvtPlain(Event, part_of=AggPlain):
 
 
 class EvtVOAssign(Event, part_of=AggAssign):
-    user_id = Identifier(identifier=True)
-    email = String(required=True)
+    user_id = _identifier()
+    email = FieldSpec(str, required=True)
     address: VOAssign | None = None
 
 
 class EvtVOPlain(Event, part_of=AggPlain):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
+    user_id: _identifier()
+    email: FieldSpec(str, required=True)
     address: VOPlain | None = None
 
 
 class ProjAssign(Projection):
-    proj_id = Identifier(identifier=True)
-    title = String(max_length=100, required=True)
+    proj_id = _identifier()
+    title = FieldSpec(str, max_length=100, required=True)
 
 
 class ProjAnnot(Projection):
-    proj_id: Identifier(identifier=True)
-    title: String(max_length=100, required=True)
+    proj_id: _identifier()
+    title: FieldSpec(str, max_length=100, required=True)
 
 
 class ProjPlain(Projection):
-    proj_id: str = Identifier(identifier=True)
+    proj_id: str = field(identifier=True, max_length=255)
     title: str
 
 
@@ -518,13 +521,13 @@ class TestCrossStyleEquivalence:
 
 
 class AggWithAssignedIdentifier(Aggregate):
-    my_id = Identifier(identifier=True)
-    name = String()
+    my_id = _identifier()
+    name = FieldSpec(str)
 
 
 class AggWithAnnotatedIdentifier(Aggregate):
-    my_id: Identifier(identifier=True)
-    name: String()
+    my_id: _identifier()
+    name: FieldSpec(str)
 
 
 class TestIdentifierFieldStyles:
@@ -540,43 +543,43 @@ class TestIdentifierFieldStyles:
 
 
 class VOMinCountAssign(ValueObject):
-    count = Integer(min_value=0)
+    count = FieldSpec(int, min_value=0)
 
 
 class VOMinCountAnnot(ValueObject):
-    count: Integer(min_value=0)
+    count: FieldSpec(int, min_value=0)
 
 
 class VOMaxCountAssign(ValueObject):
-    count = Integer(max_value=100)
+    count = FieldSpec(int, max_value=100)
 
 
 class VOMaxCountAnnot(ValueObject):
-    count: Integer(max_value=100)
+    count: FieldSpec(int, max_value=100)
 
 
 class VOScoreAssign(ValueObject):
-    score = Float(min_value=0.0, max_value=10.0)
+    score = FieldSpec(float, min_value=0.0, max_value=10.0)
 
 
 class VOScoreAnnot(ValueObject):
-    score: Float(min_value=0.0, max_value=10.0)
+    score: FieldSpec(float, min_value=0.0, max_value=10.0)
 
 
 class VOCodeAssign(ValueObject):
-    code = String(min_length=3, max_length=10)
+    code = FieldSpec(str, min_length=3, max_length=10)
 
 
 class VOCodeAnnot(ValueObject):
-    code: String(min_length=3, max_length=10)
+    code: FieldSpec(str, min_length=3, max_length=10)
 
 
 class VOStatusAssign(ValueObject):
-    status = String(max_length=10, choices=Status)
+    status = FieldSpec(str, max_length=10, choices=Status)
 
 
 class VOStatusAnnot(ValueObject):
-    status: String(max_length=10, choices=Status)
+    status: FieldSpec(str, max_length=10, choices=Status)
 
 
 class TestConstraintEnforcement:
@@ -626,18 +629,18 @@ class TestConstraintEnforcement:
 
 
 class MixedAgg(Aggregate):
-    name = String(max_length=50, required=True)
+    name = FieldSpec(str, max_length=50, required=True)
     description: str | None = None
-    count = Integer(default=0)
+    count = FieldSpec(int, default=0)
 
 
 class MixedVO(ValueObject):
-    label = String(max_length=30, required=True)
+    label = FieldSpec(str, max_length=30, required=True)
     note: str | None = None
 
 
 class MixedConstrainedAgg(Aggregate):
-    constrained = String(max_length=5, required=True)
+    constrained = FieldSpec(str, max_length=5, required=True)
     unconstrained: str | None = None
 
 
@@ -682,13 +685,13 @@ def _deferred_module_code(file_name: str):
 
 
 class TestDeferredAnnotations:
-    """``from __future__ import annotations`` turns an annotation-style FieldSpec into a string.
+    """``from __future__ import annotations`` turns each annotation into a string.
 
     The class evaluates that string when it builds its fields.
     """
 
-    def test_assignment_style_works_with_deferred_annotations(self):
-        """An assignment-style FieldSpec is in ``vars(cls)``, which deferred annotations do not touch."""
+    def test_a_field_call_in_an_executed_module_works_with_deferred_annotations(self):
+        """The options passed to ``field()`` reach a field whose annotation is a string."""
         import sys
         import types
 
@@ -719,8 +722,8 @@ class TestDeferredAnnotations:
         finally:
             del sys.modules["_test_deferred_plain"]
 
-    def test_annotation_style_works_with_deferred_annotations(self):
-        """The class evaluates a deferred ``String(...)`` annotation to its spec."""
+    def test_a_field_call_works_with_deferred_annotations(self):
+        """The class evaluates a deferred type of a ``field()`` declaration."""
         from .deferred_annotation_elements import Label
 
         spec = Label.__protean_field_meta__["name"]
@@ -731,103 +734,103 @@ class TestDeferredAnnotations:
 
 
 class AggWithCustomId(Aggregate):
-    custom_id: Identifier(identifier=True)
-    name: String(max_length=50)
+    custom_id: _identifier()
+    name: FieldSpec(str, max_length=50)
 
 
 class OrderAggWithoutAutoId(Aggregate, auto_add_id_field=False):
-    order_id: Identifier(identifier=True)
-    total: Float(default=0.0)
+    order_id: _identifier()
+    total: FieldSpec(float, default=0.0)
 
 
 class OrderAgg(Aggregate):
-    order_id: Identifier(identifier=True)
-    total: Float(default=0.0)
+    order_id: _identifier()
+    total: FieldSpec(float, default=0.0)
 
 
 class NamedOrderAgg(Aggregate):
-    order_id: Identifier(identifier=True)
-    name: String(max_length=50)
+    order_id: _identifier()
+    name: FieldSpec(str, max_length=50)
 
 
 class OrderView(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String(max_length=100)
+    order_id: _identifier()
+    customer_name: FieldSpec(str, max_length=100)
 
 
 class DashboardView(Projection):
-    view_id: Identifier(identifier=True)
-    title: String(max_length=100)
-    count: Integer(default=0)
+    view_id: _identifier()
+    title: FieldSpec(str, max_length=100)
+    count: FieldSpec(int, default=0)
 
 
 class ProjA(Projection):
-    pid = Identifier(identifier=True)
-    label = String(max_length=50)
+    pid = _identifier()
+    label = FieldSpec(str, max_length=50)
 
 
 class ProjB(Projection):
-    pid: Identifier(identifier=True)
-    label: String(max_length=50)
+    pid: _identifier()
+    label: FieldSpec(str, max_length=50)
 
 
 class UnattachedEnt(Entity):
-    ent_id: Identifier(identifier=True)
-    label: String(max_length=30)
+    ent_id: _identifier()
+    label: FieldSpec(str, max_length=30)
 
 
 class Parent(Aggregate):
-    name: String(max_length=30)
+    name: FieldSpec(str, max_length=30)
 
 
 class Ent(Entity, part_of=Parent):
-    ent_id: Identifier(identifier=True)
-    label: String(max_length=30)
+    ent_id: _identifier()
+    label: FieldSpec(str, max_length=30)
 
 
 class Cmd(Command):
-    cmd_id: Identifier(identifier=True)
-    body: String(max_length=200)
+    cmd_id: _identifier()
+    body: FieldSpec(str, max_length=200)
 
 
 class Evt(Event):
-    evt_id: Identifier(identifier=True)
-    detail: String(max_length=200)
+    evt_id: _identifier()
+    detail: FieldSpec(str, max_length=200)
 
 
 class AggWithCustomIdAndRequiredName(Aggregate):
-    custom_id: Identifier(identifier=True)
-    name: String(max_length=50, required=True)
+    custom_id: _identifier()
+    name: FieldSpec(str, max_length=50, required=True)
 
 
 class AggA(Aggregate):
-    my_id = Identifier(identifier=True)
-    name = String(max_length=50, required=True)
+    my_id = _identifier()
+    name = FieldSpec(str, max_length=50, required=True)
 
 
 class AggB(Aggregate):
-    my_id: Identifier(identifier=True)
-    name: String(max_length=50, required=True)
+    my_id: _identifier()
+    name: FieldSpec(str, max_length=50, required=True)
 
 
 class AggWithAnnotatedFields(Aggregate):
-    agg_id: Identifier(identifier=True)
-    name: String(max_length=100, required=True)
-    score: Float(min_value=0.0, max_value=100.0)
-    count: Integer(default=0)
-    active: Boolean(default=True)
+    agg_id: _identifier()
+    name: FieldSpec(str, max_length=100, required=True)
+    score: FieldSpec(float, min_value=0.0, max_value=100.0)
+    count: FieldSpec(int, default=0)
+    active: FieldSpec(bool, default=True)
 
 
 class AggWithAnnotatedIdAndAssignedFields(Aggregate):
-    agg_id: Identifier(identifier=True)
-    name = String(max_length=50, required=True)
-    count = Integer(default=0)
+    agg_id: _identifier()
+    name = FieldSpec(str, max_length=50, required=True)
+    count = FieldSpec(int, default=0)
 
 
 class AggWithAssignedIdAndAnnotatedFields(Aggregate):
-    agg_id = Identifier(identifier=True)
-    name: String(max_length=50, required=True)
-    count: Integer(default=0)
+    agg_id = _identifier()
+    name: FieldSpec(str, max_length=50, required=True)
+    count: FieldSpec(int, default=0)
 
 
 class TestAnnotationIdentifier:
@@ -916,8 +919,6 @@ class TestAnnotationIdentifier:
         assert df["evt_id"].identifier is True
 
     def test_annot_fieldspec_metadata_preserved(self):
-        from protean.fields.spec import FieldSpec
-
         meta = getattr(AggWithCustomIdAndRequiredName, "__protean_field_meta__", {})
         assert "custom_id" in meta
         assert "name" in meta
@@ -927,8 +928,6 @@ class TestAnnotationIdentifier:
         assert meta["name"].required is True
 
     def test_annot_fieldspec_metadata_matches_assignment_style(self):
-        from protean.fields.spec import FieldSpec
-
         meta_a = getattr(AggA, "__protean_field_meta__", {})
         meta_b = getattr(AggB, "__protean_field_meta__", {})
 

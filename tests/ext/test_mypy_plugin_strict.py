@@ -21,7 +21,6 @@ _STRICT_CONFIG = Path(__file__).parent / "mypy_plugin_strict_config.ini"
 _STRICT_FIXTURES = [
     "strict_typed_annotation.py",
     "strict_annotation_only.py",
-    "strict_mismatch.py",
     "strict_dict_annotation.py",
     "strict_base_class_params.py",
     "strict_element_types.py",

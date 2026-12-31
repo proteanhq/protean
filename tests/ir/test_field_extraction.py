@@ -9,9 +9,8 @@ import pytest
 
 from protean import Aggregate, Domain, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Dict, auto, computed, field
+from protean.fields import FieldSpec, auto, computed, field
 from protean.fields.basic import ValueObjectList
-from protean.fields.simple import Integer, Status, String
 from protean.ir import SCHEMA_PATH, load_schema
 from protean.ir.builder import IRBuilder
 from protean.ir.shared_types import resolve_shared_types
@@ -136,7 +135,7 @@ class TestFieldKinds:
 
 
 class Packing(Aggregate):
-    details = Dict()
+    details = FieldSpec(dict | list, default=dict)
 
 
 class Note(Aggregate):
@@ -585,7 +584,7 @@ class TestChoicesKeepTheirType:
         assert choices == ["a", "b", "c"]
 
     def test_tuple_choices_are_accepted(self):
-        choices = _choices_ir(size=Integer(choices=(4, 2)))["size"]["choices"]
+        choices = _choices_ir(size=FieldSpec(int, choices=(4, 2)))["size"]["choices"]
         assert choices == [2, 4]
 
 
@@ -609,14 +608,16 @@ class TestMixedTypeChoices:
         )["ratio"]["choices"]
         assert choices == [0.5, 1.0, 2.5]
 
-    def test_status_values_of_mixed_types_sort_by_type_name_then_value(self):
+    def test_enum_values_of_mixed_types_sort_by_type_name_then_value(self):
         class Mixed(Enum):
             B = "b"
             THREE = 3
             A = "a"
             ONE = 1
 
-        choices = _choices_ir(state=Status(Mixed))["state"]["choices"]
+        choices = _choices_ir(state=FieldSpec(str, field_kind="status", choices=Mixed))[
+            "state"
+        ]["choices"]
         assert choices == [1, 3, "a", "b"]
 
     def test_a_bool_choice_on_an_integer_field_fails_at_class_creation(self):
@@ -1059,8 +1060,10 @@ class TestSharedTypeFields:
         supplied = {"max_length", "min_length", "error_messages", "validators"}
         assert supplied <= emails["Child"].keys()
 
-    def test_a_field_function_records_no_shared_type(self):
-        ir, entry = _shared_ir_and_field(shared.BareId, lambda: String(max_length=5))
+    def test_a_field_spec_records_no_shared_type(self):
+        ir, entry = _shared_ir_and_field(
+            shared.BareId, lambda: FieldSpec(str, max_length=5)
+        )
         assert "shared_type" not in entry
         assert entry["type"] == "String"
         assert "shared_types" not in ir

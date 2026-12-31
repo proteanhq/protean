@@ -12,7 +12,7 @@ from sqlalchemy import String as SAString
 from protean import Aggregate, DatabaseModel, Entity, Event, Projection
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Auto, Identifier, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.utils.reflection import id_field
 from tests.shared import provider_adapter
 
@@ -59,19 +59,9 @@ class Ticket(Aggregate):
 # The refusal tests assert the class names ``Ticket``, ``Tiny`` and ``Book``.
 # Each namespace class holds one set of these names beside the module-level
 # ``Ticket``, ``Tiny`` and ``Book``.
-class IntegerTypeOnTheField:
-    class Ticket(Aggregate):
-        ticket_id: Auto(identifier=True, identity_type="integer")
-
-
-class UuidStrategyOnTheField:
-    class Ticket(Aggregate):
-        ticket_id: Auto(identifier=True, identity_strategy="uuid")
-
-
 class IdentifierWithNoDefault:
     class Ticket(Aggregate):
-        ticket_id: Identifier(identifier=True)
+        ticket_id = FieldSpec(str, field_kind="identifier", identifier=True)
 
 
 class InMemory(Aggregate):
@@ -100,28 +90,13 @@ class Late(Aggregate):
     title: str | None = field(max_length=50, default=None)
 
 
-def ticket_with_identity_type(identity_type: str) -> type:
-    class Ticket(Aggregate):
-        ticket_id: Auto(identifier=True, identity_type=identity_type)
-
-    return Ticket
-
-
 class TicketWithIntegerFactory(Aggregate):
     ticket_id: int = field(identifier=True, default_factory=next_int)
     title: str | None = field(max_length=50, default=None)
 
 
-class TicketWithFunctionStrategy(Aggregate):
-    ticket_id: Auto(
-        identifier=True,
-        identity_strategy="function",
-        identity_function=next_int,
-    )
-
-
 class TicketWithDefault(Aggregate):
-    ticket_id: Identifier(identifier=True, default="1")
+    ticket_id = FieldSpec(str, field_kind="identifier", identifier=True, default="1")
 
 
 class TicketWithDefaultFactory(Aggregate):
@@ -155,14 +130,6 @@ class IntegerAsText(TypeDecorator):
 
 class TicketCustomModel(DatabaseModel, part_of=TicketWithCustomModel):
     ticket_id = Column(IntegerAsText, primary_key=True)
-
-
-class StringTicketWithCustomModel(Aggregate):
-    ticket_id: Auto(identifier=True, identity_type="string")
-
-
-class StringTicketCustomModel(DatabaseModel, part_of=StringTicketWithCustomModel):
-    ticket_id = Column(SAString(50), primary_key=True)
 
 
 class CustomModelWithoutTheIdentityColumn:
@@ -298,31 +265,6 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
 
         _assert_refused(exc, "Ticket")
 
-    def test_the_integer_type_from_the_field_is_refused(self, sqlite_domain):
-        domain = sqlite_domain()  # A string identity with the uuid strategy.
-        domain.register(IntegerTypeOnTheField.Ticket)
-
-        with pytest.raises(ConfigurationError) as exc:
-            domain.init(traverse=False)
-
-        _assert_refused(exc, "Ticket")
-        # The field's own integer type gives an integer column.
-        assert "no SQL integer column holds it" in str(exc.value)
-        assert "follows the" not in str(exc.value)
-
-    def test_the_uuid_strategy_from_the_field_is_refused(self, sqlite_domain):
-        domain = sqlite_domain(
-            identity_type="integer",
-            identity_strategy="function",
-            identity_function=next_int,
-        )
-        domain.register(UuidStrategyOnTheField.Ticket)
-
-        with pytest.raises(ConfigurationError) as exc:
-            domain.init(traverse=False)
-
-        _assert_refused(exc, "Ticket")
-
     def test_an_identifier_field_with_no_default_is_refused(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
         domain.register(IdentifierWithNoDefault.Ticket)
@@ -384,54 +326,6 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
 
 
 @pytest.mark.sqlite
-class TestANonIntegerIdentityOnAnIntegerDomainIsStored:
-    @pytest.mark.parametrize(
-        "identity_type, column_type", [("string", "VARCHAR(36)"), ("uuid", "CHAR(32)")]
-    )
-    def test_a_field_that_overrides_the_type(
-        self, sqlite_domain, identity_type, column_type
-    ):
-        domain = sqlite_domain(identity_type="integer")
-        ticket_cls = ticket_with_identity_type(identity_type)
-        domain.register(ticket_cls)
-
-        domain.init(traverse=False)
-        ticket, loaded = round_trip(domain, ticket_cls)
-        with domain.domain_context():
-            dao = domain.repository_for(ticket_cls)._dao
-            column = dao.database_model_cls.__table__.columns["ticket_id"]
-            dialect = provider_adapter(domain, "default")._engine.dialect
-
-        assert column.type.compile(dialect=dialect) == column_type
-        assert loaded.ticket_id == ticket.ticket_id
-        assert type(loaded.ticket_id) is str
-
-
-@pytest.mark.sqlite
-class TestAnIntegerIdentityOnAnotherDomainGetsAnIntegerColumn:
-    @pytest.mark.parametrize("domain_type", ["string", "uuid"])
-    def test_a_field_that_sets_the_integer_type(self, sqlite_domain, domain_type):
-        domain = sqlite_domain(
-            identity_type=domain_type,
-            identity_strategy="function",
-            identity_function=next_int,
-        )
-        domain.register(IntegerTypeOnTheField.Ticket)
-
-        domain.init(traverse=False)
-        ticket, loaded = round_trip(domain, IntegerTypeOnTheField.Ticket)
-        with domain.domain_context():
-            dao = domain.repository_for(IntegerTypeOnTheField.Ticket)._dao
-            column = dao.database_model_cls.__table__.columns["ticket_id"]
-            dialect = provider_adapter(domain, "default")._engine.dialect
-
-        assert column.type.compile(dialect=dialect) == "INTEGER"
-        assert loaded.ticket_id == ticket.ticket_id
-        # The field holds an ``Auto`` identity as a string.
-        assert type(loaded.ticket_id) is str
-
-
-@pytest.mark.sqlite
 class TestIntegerIdentityThatSqliteStores:
     def test_an_integer_identifier_with_a_default_factory(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
@@ -443,15 +337,6 @@ class TestIntegerIdentityThatSqliteStores:
         assert type(loaded.ticket_id) is int
         assert loaded.ticket_id == ticket.ticket_id
         assert loaded.title == "first"
-
-    def test_a_field_that_overrides_the_strategy_to_function(self, sqlite_domain):
-        domain = sqlite_domain(identity_type="integer")
-        domain.register(TicketWithFunctionStrategy)
-
-        domain.init(traverse=False)
-        ticket, loaded = round_trip(domain, TicketWithFunctionStrategy)
-
-        assert loaded.ticket_id == ticket.ticket_id
 
     def test_an_identifier_with_its_own_default(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
@@ -512,16 +397,6 @@ class TestACustomModelThatDeclaresTheIdentityColumn:
 
         assert loaded.ticket_id == ticket.ticket_id
         assert int(ticket.ticket_id) >= 2**64
-
-    def test_a_field_that_overrides_the_type_is_stored(self, sqlite_domain):
-        domain = sqlite_domain(identity_type="integer")
-        domain.register(StringTicketWithCustomModel)
-        domain.register(StringTicketCustomModel)
-
-        domain.init(traverse=False)
-        ticket, loaded = round_trip(domain, StringTicketWithCustomModel)
-
-        assert loaded.ticket_id == ticket.ticket_id
 
     def test_a_custom_model_without_the_identity_column_is_refused(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")

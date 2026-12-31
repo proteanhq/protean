@@ -46,23 +46,6 @@ The coded exceptions raised at init and by runtime accessors (the `kind =
 
 Rules on the design of aggregates and of the other elements in a domain.
 
-### CROSS_AGGREGATE_REFERENCE { #cross-aggregate-reference }
-
-| | |
-|---|---|
-| **Category** | `aggregate_design` |
-| **Level** | `warning` |
-
-**Why.** Aggregates coordinate other aggregates by identity, not by object
-reference (Vernon's Rule 3). A `Reference` to another aggregate's root couples
-the two into one object graph and invites a single transaction to span both
-clusters.
-
-**Fix.** Hold the other aggregate by its identifier instead of a `Reference`.
-Replace the `Reference` with a field of the other aggregate's shared identity
-type (for example `<other>_id: <Other>Id`) and load the other aggregate through
-its own repository when needed.
-
 ### ES_AGGREGATE_NO_EVENTS { #es-aggregate-no-events }
 
 | | |
@@ -1005,15 +988,13 @@ doubt, keep the external call out of any method that also persists. See
 | **Category** | `persistence` |
 | **Level** | `warning` |
 
-**Why.** An index over an unbounded string or `bytes` field is unportable: the
-DDL fails on SQL Server, needs a prefix length on MySQL and MariaDB, and is
+**Why.** An index over an enum or `bytes` field whose column has no length is
+unportable: the DDL fails on SQL Server, needs a prefix length on MySQL and MariaDB, and is
 inefficient on PostgreSQL. The SQL Server and MySQL providers raise `IncorrectUsageError` when
 they hit one, so this rule is the build-time warning for the same mismatch.
 
-**Fix.** Give the field a bounded length (`field(max_length=N)`) sized to its
-domain, or remove it from the index if it does not need to be indexed. A `bytes`
-field takes no `max_length`, so remove it from the index or declare a sized
-column for it in a custom database model.
+**Fix.** Remove the field from the index, or declare a sized column for it in a
+custom database model.
 
 See the [UNBOUNDED_INDEXED_STRING reference](check-rules/unbounded-indexed-string.md)
 for the exact scope, limits, and per-engine behaviour.

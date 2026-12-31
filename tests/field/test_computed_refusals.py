@@ -24,7 +24,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     InvalidOperationError,
 )
-from protean.fields import String, computed, field
+from protean.fields import FieldSpec, computed, field
 from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.reflection import attributes, fields
 
@@ -321,7 +321,7 @@ class TestTheMethod:
 
         assert "`Cart` declares `total` both as a field" in _refusal(build)
 
-    @pytest.mark.parametrize("declared", [String(), field(default=1)])
+    @pytest.mark.parametrize("declared", [FieldSpec(str), field(default=1)])
     def test_a_name_that_a_plain_mixin_assigns_a_field_to(self, declared):
         class Totalled:
             total = declared

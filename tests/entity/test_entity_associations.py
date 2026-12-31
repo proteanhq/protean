@@ -3,7 +3,8 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import HasMany, HasOne, Reference, field
+from protean.fields import field
+from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import (
     _FIELDS,
@@ -16,8 +17,8 @@ class Order(Aggregate):
         identifier=True, default_factory=lambda: str(uuid4()), max_length=50
     )
     order_number: str = field(default="", min_length=0)
-    items = HasMany("tests.entity.test_entity_associations.OrderItem")
-    shipping = HasOne("tests.entity.test_entity_associations.ShippingInfo")
+    items: list["OrderItem"] = field(default_factory=list)
+    shipping: "ShippingInfo | None" = None
 
 
 class OrderItem(Entity, part_of=Order):
@@ -26,7 +27,6 @@ class OrderItem(Entity, part_of=Order):
     )
     product_name: str = field(default="", min_length=0)
     quantity: int = 1
-    order = Reference("tests.entity.test_entity_associations.Order")
 
 
 class ShippingInfo(Entity, part_of=Order):
@@ -34,7 +34,6 @@ class ShippingInfo(Entity, part_of=Order):
         identifier=True, default_factory=lambda: str(uuid4()), max_length=50
     )
     address: str = field(default="", min_length=0)
-    order = Reference("tests.entity.test_entity_associations.Order")
 
 
 @pytest.fixture(autouse=True)
@@ -54,17 +53,17 @@ class TestContainerFieldsBridge:
     def test_has_many_descriptor_in_container_fields(self):
         cf = getattr(Order, _FIELDS, {})
         assert "items" in cf
-        assert isinstance(cf["items"], HasMany)
+        assert isinstance(cf["items"], _HasMany)
 
     def test_has_one_descriptor_in_container_fields(self):
         cf = getattr(Order, _FIELDS, {})
         assert "shipping" in cf
-        assert isinstance(cf["shipping"], HasOne)
+        assert isinstance(cf["shipping"], _HasOne)
 
     def test_reference_descriptor_in_container_fields(self):
         cf = getattr(OrderItem, _FIELDS, {})
         assert "order" in cf
-        assert isinstance(cf["order"], Reference)
+        assert isinstance(cf["order"], _Reference)
 
     def test_association_fields_utility(self):
         af = association_fields(Order)
@@ -182,10 +181,10 @@ class TestHasMany:
         assert cached == []
 
     def test_set_initializes_cache_before_add(self, monkeypatch):
-        # ``HasMany.__set__`` sets an empty cache when none exists. ``add()`` then
+        # ``_HasMany.__set__`` sets an empty cache when none exists. ``add()`` then
         # triggers no database fetch.
         monkeypatch.setattr(
-            HasMany, "_fetch_objects", lambda *args: pytest.fail("fetched")
+            _HasMany, "_fetch_objects", lambda *args: pytest.fail("fetched")
         )
 
         order = Order(order_number="ORD-054", items=[OrderItem(product_name="Widget")])
@@ -202,7 +201,7 @@ class TestHasMany:
 
         items_field.delete_cached_value(order)
         monkeypatch.setattr(
-            HasMany, "_fetch_objects", lambda *args: pytest.fail("fetched")
+            _HasMany, "_fetch_objects", lambda *args: pytest.fail("fetched")
         )
 
         result = order.items

@@ -12,7 +12,7 @@ import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import String, field
+from protean.fields import field
 from tests.field.coupons import (
     CouponCode,
     dump_coupon,
@@ -50,7 +50,7 @@ def color_number(color: Color) -> int:
 
 
 class Brand(Aggregate):
-    name = String(max_length=50, required=True)
+    name: str = field(max_length=50)
     # A unique field refuses a serializer that returns ``str``.
     color: Color = field(
         converter=color_from_number, serializer=color_number, unique=True
@@ -107,7 +107,7 @@ class Palette(ValueObject):
 
 
 class Product(Aggregate):
-    title = String(max_length=50, required=True)
+    title: str = field(max_length=50)
     palette: Palette | None = None
 
 

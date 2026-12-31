@@ -248,7 +248,7 @@ def test_the_prelude_provides_domain_protean_names_and_fields(tmp_path):
     root = _skill(
         tmp_path,
         "assert isinstance(domain, Domain)\n"
-        "assert handle is not None and String is not None and __file__.endswith('SKILL.md')",
+        "assert handle is not None and field is not None and __file__.endswith('SKILL.md')",
     )
     assert _run(root, tmp_path)[0]["failure"] is None
 
@@ -256,8 +256,8 @@ def test_the_prelude_provides_domain_protean_names_and_fields(tmp_path):
 def test_a_forward_reference_resolved_by_a_later_block_passes(tmp_path):
     root = _skill(
         tmp_path,
-        "class OrderPlaced(Event, part_of='Order'):\n    order_id = Identifier()",
-        "class Order(Aggregate):\n    name = String()",
+        "class OrderPlaced(Event, part_of='Order'):\n    order_id: str",
+        "class Order(Aggregate):\n    name: str | None",
     )
     assert _run(root, tmp_path)[0]["failure"] is None
 
@@ -265,7 +265,7 @@ def test_a_forward_reference_resolved_by_a_later_block_passes(tmp_path):
 def test_an_unresolved_part_of_fails_at_the_init_step(tmp_path):
     root = _skill(
         tmp_path,
-        "class OrderPlaced(Event, part_of='Order'):\n    order_id = Identifier()",
+        "class OrderPlaced(Event, part_of='Order'):\n    order_id: str",
     )
     results = _run(root, tmp_path)
     failure = results[0]["failure"]
@@ -278,17 +278,17 @@ def test_a_domain_the_blocks_declare_is_initialized_too(tmp_path):
     root = _skill(
         tmp_path,
         "other = Domain(name='Other')\n"
-        "class Happened(Event, part_of='Missing'):\n    x = String()",
+        "class Happened(Event, part_of='Missing'):\n    x: str | None",
     )
     assert _run(root, tmp_path)[0]["failure"].startswith("init: ConfigurationError")
 
 
 _UPCASTER_PRELUDE = (
-    "class Order(Aggregate):\n    name = String()\n"
+    "class Order(Aggregate):\n    name: str | None\n"
     "class OrderPlaced(Event, part_of=Order):\n"
-    "    __version__ = 2\n    order_id = Identifier()\n"
+    "    __version__ = 2\n    order_id: str\n"
     "class OrderShipped(Event, part_of=Order):\n"
-    "    __version__ = 2\n    order_id = Identifier()"
+    "    __version__ = 2\n    order_id: str"
 )
 
 
@@ -446,7 +446,7 @@ def test_a_dataclass_with_a_string_annotation_runs(tmp_path):
 def test_a_domain_the_namespace_no_longer_holds_is_initialized(tmp_path, rebind):
     root = _skill(
         tmp_path,
-        "class OrderPlaced(Event, part_of='Order'):\n    order_id = Identifier()",
+        "class OrderPlaced(Event, part_of='Order'):\n    order_id: str",
         rebind,
     )
     assert _run(root, tmp_path)[0]["failure"].startswith("init: ConfigurationError")

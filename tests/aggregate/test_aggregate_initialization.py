@@ -12,7 +12,9 @@ from protean.utils import _fully_qualified_name
 from protean.utils.reflection import attributes, declared_fields
 
 from .elements import (
+    Account,
     AccountWithId,
+    Author,
     Comment,
     ConcreteRole,
     Person,
@@ -26,8 +28,8 @@ from .elements import (
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     # Only `Role`, `Person` and `ConcreteRole` get instantiated in this file.
-    # `Post`, `Comment`, `AccountWithId` and `ProfileWithAccountId` are used
-    # for field reflection only, which needs no registration.
+    # `AccountWithId` and `ProfileWithAccountId` are used for field reflection
+    # only, which needs no registration.
     test_domain.register(Role)
     test_domain.register(ConcreteRole)
     test_domain.register(Person)
@@ -76,7 +78,7 @@ class TestAggregateStructure:
         )
         assert "author" not in attributes(AccountWithId)
 
-        # `account` is a Reference field, so it should be present as:
+        # `account` refers to another element, so it should be present as:
         #   `account_id` in attributes
         #   `account` in declared_fields
         assert all(
@@ -88,7 +90,11 @@ class TestAggregateStructure:
             for key in ["about_me", "account_id"]
         )
 
-    def test_declared_has_many_fields_in_an_aggregate(self, test_domain):
+    def test_declared_child_list_of_an_aggregate(self, test_domain):
+        for element in (Post, Comment, Account, Author):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
         # `comments` holds a list of child entities, so it should be:
         #   absent in attributes
         #   present as `comments` in declared_fields
@@ -99,7 +105,7 @@ class TestAggregateStructure:
         assert all(key in attributes(Post) for key in ["content", "id", "author_id"])
         assert "comments" not in attributes(Post)
 
-        # `post` is a Reference field, so it should be present as:
+        # `post` is the link to the parent, so it should be present as:
         #   `post_id` in attributes
         #   `post` in declared_fields
         assert all(

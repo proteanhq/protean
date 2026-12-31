@@ -12,7 +12,7 @@ from protean.core.aggregate import atomic_change
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Auto, field
+from protean.fields import FieldSpec, field
 from protean.port.dao import InsertIfAbsentPort
 from protean.port.database import DatabaseCapabilities
 from protean.utils import occ_trace
@@ -34,7 +34,7 @@ class UniqueFieldKeyRow(Aggregate, indexes=[Index("email", unique=True)]):
 
 
 class UnnumberedRow(Aggregate):
-    row_no = Auto(identifier=True, default=None)
+    row_no = FieldSpec(str, field_kind="auto", identifier=True, default=None)
     code: str | None = field(max_length=50, default=None)
 
 

@@ -11,7 +11,7 @@ from protean.exceptions import IncorrectUsageError
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from protean.fields.base import Field
+    from protean.fields.base import _Field
     from protean.utils.container import Element
 
 _FIELDS = "__container_fields__"
@@ -22,21 +22,21 @@ _ignores_failed_methods: ContextVar[bool] = ContextVar(
 )
 
 
-def fields(class_or_instance: type[Element] | Element) -> dict[str, Field]:
+def fields(class_or_instance: type[Element] | Element) -> dict[str, _Field]:
     """Return the fields of the element, keyed by name.
 
     Raises:
         IncorrectUsageError: When the element has no fields.
     """
     try:
-        fields_dict: dict[str, Field] = getattr(class_or_instance, _FIELDS)
+        fields_dict: dict[str, _Field] = getattr(class_or_instance, _FIELDS)
     except AttributeError as e:
         raise IncorrectUsageError(f"{class_or_instance} does not have fields") from e
 
     return fields_dict
 
 
-def data_fields(class_or_instance: type[Element] | Element) -> dict[str, Field]:
+def data_fields(class_or_instance: type[Element] | Element) -> dict[str, _Field]:
     """Return the fields of the element without the internal ``_metadata`` field.
 
     Raises:
@@ -51,7 +51,7 @@ def data_fields(class_or_instance: type[Element] | Element) -> dict[str, Field]:
     return fields_dict
 
 
-def id_field(class_or_instance: type[Element] | Element) -> Field | None:
+def id_field(class_or_instance: type[Element] | Element) -> _Field | None:
     """Return the identity field of the element, or None when it has none."""
     try:
         field_name = getattr(class_or_instance, _ID_FIELD_NAME)
@@ -71,13 +71,13 @@ def has_fields(class_or_instance: type[Element] | Element) -> bool:
     return hasattr(class_or_instance, _FIELDS)
 
 
-def attributes(class_or_instance: type[Element] | Element) -> dict[str, Field]:
+def attributes(class_or_instance: type[Element] | Element) -> dict[str, _Field]:
     """Return the stored attributes of the element, keyed by attribute name.
 
     Raises:
         IncorrectUsageError: When the element has no fields.
     """
-    attributes_dict: dict[str, Field] = {}
+    attributes_dict: dict[str, _Field] = {}
 
     for field_obj in fields(class_or_instance).values():
         attributes_dict.update(_field_attributes(field_obj))
@@ -85,9 +85,9 @@ def attributes(class_or_instance: type[Element] | Element) -> dict[str, Field]:
     return attributes_dict
 
 
-def _field_attributes(field_obj: Field) -> dict[str, Field]:
+def _field_attributes(field_obj: _Field) -> dict[str, _Field]:
     """Return the attributes that *field_obj* stores, keyed by attribute name."""
-    from protean.fields.association import Association, Reference  # noqa: PLC0415
+    from protean.fields.association import Association, _Reference  # noqa: PLC0415
     from protean.fields.embedded import (  # noqa: PLC0415
         embedded_value_object_cls,
         stored_columns,
@@ -99,7 +99,7 @@ def _field_attributes(field_obj: Field) -> dict[str, Field]:
             for column in stored_columns(field_obj).values()
             if column.attribute_name is not None
         }
-    if isinstance(field_obj, Reference):
+    if isinstance(field_obj, _Reference):
         # A link the element declares as a field comes from that field.
         return dict(field_obj._shadow_links())
     if isinstance(field_obj, Association):
@@ -108,7 +108,7 @@ def _field_attributes(field_obj: Field) -> dict[str, Field]:
     return {attr_name: field_obj} if attr_name is not None else {}
 
 
-def unique_fields(class_or_instance: type[Element] | Element) -> dict[str, Field]:
+def unique_fields(class_or_instance: type[Element] | Element) -> dict[str, _Field]:
     """Return the attributes marked ``unique``, keyed by attribute name."""
     return {
         field_name: field_obj
@@ -119,7 +119,7 @@ def unique_fields(class_or_instance: type[Element] | Element) -> dict[str, Field
 
 def declared_fields(
     class_or_instance: type[Element] | Element,
-) -> dict[str, Field]:
+) -> dict[str, _Field]:
     """Return the declared fields of the element, keyed by name.
 
     The internal ``_version`` and ``_metadata`` fields are left out.
@@ -139,8 +139,8 @@ def declared_fields(
 
 def association_fields(
     class_or_instance: type[Element] | Element,
-) -> dict[str, Field]:
-    """Return the ``HasOne`` and ``HasMany`` fields of the element, keyed by name."""
+) -> dict[str, _Field]:
+    """Return the ``_HasOne`` and ``_HasMany`` fields of the element, keyed by name."""
     from protean.fields.association import Association  # noqa: PLC0415
 
     return {
@@ -151,26 +151,26 @@ def association_fields(
 
 
 def has_association_fields(class_or_instance: type[Element] | Element) -> bool:
-    """Return whether the element has ``HasOne`` or ``HasMany`` fields."""
+    """Return whether the element has ``_HasOne`` or ``_HasMany`` fields."""
     return bool(association_fields(class_or_instance))
 
 
 def reference_fields(
     class_or_instance: type[Element] | Element,
-) -> dict[str, Field]:
-    """Return the ``Reference`` fields of the element, keyed by name."""
-    from protean.fields.association import Reference  # noqa: PLC0415
+) -> dict[str, _Field]:
+    """Return the ``_Reference`` fields of the element, keyed by name."""
+    from protean.fields.association import _Reference  # noqa: PLC0415
 
     return {
         field_name: field_obj
         for field_name, field_obj in declared_fields(class_or_instance).items()
-        if isinstance(field_obj, Reference)
+        if isinstance(field_obj, _Reference)
     }
 
 
 def value_object_fields(
     class_or_instance: type[Element] | Element,
-) -> dict[str, Field]:
+) -> dict[str, _Field]:
     """Return the fields that embed one value object, keyed by name.
 
     Such a field is annotated with a value object class, alone or with ``| None``.

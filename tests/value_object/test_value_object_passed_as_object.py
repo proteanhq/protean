@@ -10,7 +10,7 @@ import pytest
 
 from protean import Aggregate, Entity, Index, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import String, field
+from protean.fields import FieldSpec, field
 from protean.fields.embedded import embedded_value_object_cls, stored_columns
 from protean.utils.outbox import Outbox
 from protean.utils.reflection import attributes, declared_fields
@@ -162,7 +162,7 @@ class TestEmbeddedValueObjectHelpers:
         assert embedded_value_object_cls(billing_address) is Address
 
     def test_scalar_field_has_no_columns(self):
-        assert stored_columns(String(max_length=50)) == {}
+        assert stored_columns(FieldSpec(str, max_length=50)) == {}
 
 
 class TestAttributeAccess:

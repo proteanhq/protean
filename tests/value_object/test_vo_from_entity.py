@@ -10,60 +10,48 @@ import pytest
 from protean import Aggregate, Entity, ValueObject
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import (
-    Date,
-    DateTime,
-    Float,
-    HasMany,
-    HasOne,
-    Identifier,
-    Integer,
-    List,
-    Status,
-    String,
-    field,
-)
-from protean.fields import Decimal as DecimalField
+from protean.fields import FieldSpec, field
+from protean.fields.association import _HasMany, _HasOne
 from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.reflection import declared_fields
 
 
 class LineItem(Entity, part_of="Cart"):
-    product_id: Identifier(required=True)
-    price: Float(required=True)
-    quantity: Integer(required=True)
+    product_id: str
+    price: float
+    quantity: int
 
 
 class Address(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
+    street: str
+    city: str
 
 
 class ShippingDetail(Entity, part_of="Cart"):
-    tracking_number: String(required=True)
+    tracking_number: str
     address: Address
 
 
 class Delivery(Entity):
-    destination: String(required=True)
+    destination: str
     address: Address | None = None
 
 
 class Invoice(Entity, part_of="Cart"):
-    invoice_number: String(identifier=True)
-    amount: Float(required=True)
-    note: String()
+    invoice_number: str = field(identifier=True, max_length=255)
+    amount: float
+    note: str | None = None
 
 
 class TimestampedEntity(Entity):
-    label: String(required=True)
-    created_at: DateTime(default=lambda: datetime.now(UTC))
+    label: str
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 class Cart(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany(LineItem)
-    shipping = HasOne(ShippingDetail)
+    customer_id: str
+    items: list[LineItem] = field(default_factory=list)
+    shipping: ShippingDetail | None = None
 
 
 class LineItemData(ValueObject):
@@ -79,58 +67,58 @@ class InvoiceData(ValueObject):
 
 
 class Notebook(Aggregate):
-    title: String()
-    note = HasOne("Note")
+    title: str | None = None
+    note = _HasOne("Note")
 
 
 class Article(Aggregate):
-    title: String()
-    tags = HasMany("Tag")
+    title: str | None = None
+    tags = _HasMany("Tag")
 
 
 class Shelf(Entity):
-    label: String()
-    books = HasMany("Book")
+    label: str | None = None
+    books = _HasMany("Book")
 
 
 class Library(Aggregate):
-    name: String()
-    shelf = HasOne(Shelf)
+    name: str | None = None
+    shelf: Shelf | None = None
 
 
 class Diary(Aggregate):
-    title: String()
-    page = HasOne("Page")
+    title: str | None = None
+    page = _HasOne("Page")
 
 
 class Ledger(Aggregate):
-    title: String()
-    memo = HasOne("Memo")
-    lines = HasMany("LedgerLine")
+    title: str | None = None
+    memo: "Memo | None" = None
+    lines: list["LedgerLine"] = field(default_factory=list)
 
 
 class Memo(Entity, part_of=Ledger):
-    text: String()
+    text: str | None = None
 
 
 class LedgerLine(Entity, part_of=Ledger):
-    amount: Float()
+    amount: float | None = None
 
 
 class Product(Aggregate, fact_events=True):
-    name: String(required=True)
-    price: Float(required=True)
-    tags = HasMany("Tag")
+    name: str
+    price: float
+    tags: list["Tag"] = field(default_factory=list)
 
 
 class Tag(Entity, part_of=Product):
-    label: String(required=True)
+    label: str
 
 
 class Order(Aggregate, fact_events=True):
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
-    ordered_at: DateTime(default=lambda: datetime.now(UTC))
+    customer_id: str
+    total: float
+    ordered_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 class TestEntityProjection:
@@ -259,7 +247,7 @@ class TestUnresolvedAssociationTarget:
         message = str(exc.value)
         assert "Notebook.note" in message
         assert "'Note'" in message
-        assert "Pass the class itself to HasOne" in message
+        assert "Name the class itself in the annotation" in message
         assert "project after domain.init()" in message
 
     def test_has_many_with_string_target_raises(self):
@@ -270,7 +258,7 @@ class TestUnresolvedAssociationTarget:
         message = str(exc.value)
         assert "Article.tags" in message
         assert "'Tag'" in message
-        assert "Pass the class itself to HasMany" in message
+        assert "Name the class itself in the annotation" in message
         assert "project after domain.init()" in message
 
     def test_string_target_on_nested_entity_raises(self):
@@ -473,7 +461,7 @@ class TestFieldsWithChoices:
     @pytest.fixture(autouse=True)
     def room(self, test_domain):
         class Building(Aggregate):
-            name: String()
+            name: str | None = None
 
         test_domain.register(Building)
         test_domain.register(Room)
@@ -532,7 +520,7 @@ class TestFieldsWithChoices:
 
     def test_a_status_over_naive_datetimes_keeps_its_value(self, test_domain):
         class Planting(Aggregate):
-            season = Status(Season)
+            season = FieldSpec(str, field_kind="status", choices=Season)
 
         test_domain.register(Planting)
         test_domain.init(traverse=False)
@@ -550,15 +538,32 @@ type Shift = Annotated[
 type Fare = Annotated[Decimal, field(choices=[Decimal("1.50"), Decimal("2.00")])]
 
 
+def _list_spec(content_type: FieldSpec) -> FieldSpec:
+    """Return a spec of a list whose items follow ``content_type``.
+
+    An item spec is required, so its type has no ``| None``.
+    """
+    item_type = content_type.resolve_type()
+    return FieldSpec(list[item_type], content_type=content_type, default=list)
+
+
+def _status_item(enum_cls: type[Enum]) -> FieldSpec:
+    return FieldSpec(str, field_kind="status", choices=enum_cls, required=True)
+
+
 class Branch(Aggregate):
     opens: list[OpeningTime]
     closed_on: list[Holiday]
     shifts: list[Shift]
     fares: list[Fare]
-    holidays = List(content_type=Date(choices=[date(2024, 12, 25), date(2025, 1, 1)]))
-    prices = List(content_type=DecimalField(choices=[Decimal("2.00")]))
-    starts = List(content_type=DateTime(choices=[datetime(2025, 1, 1, 9)]))
-    levels = List(content_type=List(content_type=Integer(choices=[1, 2])))
+    holidays = _list_spec(
+        FieldSpec(date, required=True, choices=[date(2024, 12, 25), date(2025, 1, 1)])
+    )
+    prices = _list_spec(FieldSpec(Decimal, required=True, choices=[Decimal("2.00")]))
+    starts = _list_spec(
+        FieldSpec(datetime, required=True, choices=[datetime(2025, 1, 1, 9)])
+    )
+    levels = _list_spec(_list_spec(FieldSpec(int, required=True, choices=[1, 2])))
     zones: set[Holiday]
     rates: dict[str, Fare]
 
@@ -649,8 +654,8 @@ class TestStatusItems:
         self, test_domain, name, value, text
     ):
         class Panel(Aggregate):
-            lamps = List(content_type=Status(Lamp))
-            rows = List(content_type=List(content_type=Status(Lamp)))
+            lamps = _list_spec(_status_item(Lamp))
+            rows = _list_spec(_list_spec(_status_item(Lamp)))
 
         class WallPanel(Panel):
             wall: str | None = None
@@ -672,7 +677,7 @@ class TestStatusItems:
         self, test_domain
     ):
         class Garden(Aggregate):
-            seasons = List(content_type=Status(Season))
+            seasons = _list_spec(_status_item(Season))
 
         test_domain.register(Garden)
         test_domain.init(traverse=False)
@@ -687,7 +692,7 @@ class TestStatusItems:
         self, test_domain
     ):
         class Course(Aggregate):
-            terms = List(content_type=Status(Term))
+            terms = _list_spec(_status_item(Term))
 
         test_domain.register(Course)
         test_domain.init(traverse=False)

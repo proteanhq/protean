@@ -23,7 +23,7 @@ from protean import (
 )
 from protean.domain import _forget_pending_resolutions
 from protean.exceptions import ConfigurationError, NotSupportedError, ValidationError
-from protean.fields import HasMany, auto, field
+from protean.fields import auto, field
 from protean.utils import fqn
 from tests.domain import test_folder_assignment as folder_assignment
 
@@ -231,23 +231,26 @@ class TestReplacedClasses:
 class TestUnresolvedReferences:
     def test_a_class_nothing_replaced_still_raises(self, test_domain):
         class Order(Aggregate):
-            gone = HasMany("Removed")
+            gone: list["Removed"] = field(default_factory=list)  # noqa: F821
 
         test_domain.register(Order)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
 
-        assert "`Order.gone` references `Removed`" in str(exc.value)
+        assert (
+            "`Order.gone` has a type annotation that names undefined `Removed`"
+            in str(exc.value)
+        )
 
     def test_the_replacing_class_s_own_reference_still_raises(self, test_domain):
         class Order(Aggregate):
-            gone = HasMany("Removed")
+            gone: list["Removed"] = field(default_factory=list)  # noqa: F821
 
         test_domain.register(Order)
 
         class Order(Aggregate):
-            gone = HasMany("Removed")
+            gone: list["Removed"] = field(default_factory=list)  # noqa: F821
 
         test_domain.register(Order)
 
@@ -255,7 +258,12 @@ class TestUnresolvedReferences:
             test_domain.init(traverse=False)
 
         message = str(exc.value)
-        assert message.count("`Order.gone` references `Removed`") == 1
+        assert (
+            message.count(
+                "`Order.gone` has a type annotation that names undefined `Removed`"
+            )
+            == 1
+        )
 
 
 class TestForgetPendingResolutions:

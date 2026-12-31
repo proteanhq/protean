@@ -7,17 +7,13 @@ from pydantic import Field as PydanticField
 from protean import Aggregate, ValueObject
 from protean.fields import (
     FieldSpec,
-    HasMany,
-    HasOne,
-    List,
-    Reference,
-    String,
     ValueObjectList,
     auto,
     field,
     timestamp,
 )
-from protean.fields.base import Field
+from protean.fields.association import _HasMany, _HasOne, _Reference
+from protean.fields.base import _Field
 from protean.utils.reflection import declared_fields
 
 REMOVED = (
@@ -36,12 +32,10 @@ CONSTRUCTORS = {
     "auto": lambda **options: auto(**options),
     "timestamp": lambda **options: timestamp(on="create", **options),
     "FieldSpec": lambda **options: FieldSpec(str, **options),
-    "String": lambda **options: String(max_length=50, **options),
-    "List": lambda **options: List(content_type=str, **options),
     "ValueObjectList": lambda **options: ValueObjectList(content_type=str, **options),
-    "Reference": lambda **options: Reference("Customer", **options),
-    "HasOne": lambda **options: HasOne("Customer", **options),
-    "HasMany": lambda **options: HasMany("Customer", **options),
+    "_Reference": lambda **options: _Reference("Customer", **options),
+    "_HasOne": lambda **options: _HasOne("Customer", **options),
+    "_HasMany": lambda **options: _HasMany("Customer", **options),
 }
 
 ANNOTATION_FUNCTIONS = {"field", "auto", "timestamp"}
@@ -131,19 +125,19 @@ def test_setting_it_on_a_bound_field_raises():
 
 
 def test_a_field_subclass_that_sets_it_raises():
-    class LegacyReference(Reference):
+    class NamedReference(_Reference):
         def __init__(self, to_cls, **options):
             super().__init__(to_cls, **options)
             self.referenced_as = "full_name"
 
     with pytest.raises(TypeError) as exc:
-        LegacyReference("Customer")
+        NamedReference("Customer")
 
     assert str(exc.value) == REMOVED
 
 
 def test_a_field_subclass_takes_keywords_only():
-    class Tag(Field):
+    class Tag(_Field):
         def _cast_to_type(self, value):
             return value
 

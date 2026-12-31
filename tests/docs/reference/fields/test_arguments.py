@@ -11,7 +11,7 @@ from protean._deprecation import (
     RemovedInProtean021Warning,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Reference, field
+from protean.fields import field
 from protean.utils.eventing import Message
 from protean.utils.reflection import attributes, declared_fields
 from tests.docs.support import load_example
@@ -413,33 +413,27 @@ def _refuse_with(text):
 
 def test_the_fields_that_report_every_failing_validator():
     assert (
-        "A field built with `Reference(...)` and a child entity field run every "
-        "validator and report each failure."
+        "A child entity field runs every validator and reports each failure."
     ) in FLAT_PAGE
     both = [_refuse_with("one"), _refuse_with("two")]
 
     class Address(ValueObject):
         city: str = "Pune"
 
-    class Author(Aggregate):
-        name: str = "Ada"
-
     class Page(Entity, part_of="Book"):
         number: int = 1
 
     class Book(Aggregate):
-        author = Reference(Author, validators=both)
         pages: list[Page] = field(default_factory=list, validators=both)
         annotated: Address | None = field(default=None, validators=both)
         title: str | None = field(default=None, validators=both)
 
     values = {
-        "author": (Author, ["one", "two"]),
         "pages": (lambda: [Page()], ["one", "two"]),
         "annotated": (Address, ["one"]),
         "title": (lambda: "Notes", ["one"]),
     }
-    with _domain_of(Address, Author, Page, Book):
+    with _domain_of(Address, Page, Book):
         for name, (make, expected) in values.items():
             # With `pages` left out, its validators still see the empty list.
             given = {name: make()}

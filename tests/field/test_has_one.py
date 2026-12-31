@@ -2,22 +2,22 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasOne, Reference, field
+from protean.fields import field
+from protean.fields.association import _HasOne
 from protean.utils.reflection import attributes, declared_fields
 
 
 class Book(Aggregate):
     title: str = field(max_length=100)
-    author = HasOne("Author")
+    author: "Author | None" = None
 
 
 class Author(Entity, part_of=Book):
     name: str = field(max_length=50)
-    book = Reference("Book")
 
 
 class InvalidAggregate(Aggregate):
-    author = HasOne("Book")
+    author = _HasOne("Book")
 
 
 @pytest.fixture(autouse=True)

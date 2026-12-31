@@ -620,7 +620,7 @@ def _field_info_is_identifier(value: Any) -> bool:
     return isinstance(extra, dict) and bool(extra.get("identifier"))
 
 
-# ``Identifier(identifier=True)`` as a string annotation, under
+# ``FieldSpec(str, identifier=True)`` as a string annotation, under
 # ``from __future__ import annotations``.
 _IDENTIFIER_KEYWORD = re.compile(r"\bidentifier\s*=\s*True\b")
 
@@ -653,10 +653,10 @@ def _annotated_is_identifier(annotation: Any) -> bool:
 
 def _declares_identifier(value: Any, annotation: Any) -> bool:
     """Return whether one field's class attribute or annotation marks it as the identifier."""
-    from protean.fields.base import Field  # noqa: PLC0415
+    from protean.fields.base import _Field  # noqa: PLC0415
     from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
 
-    if isinstance(value, (FieldSpec, Field)):
+    if isinstance(value, (FieldSpec, _Field)):
         return value.identifier
     if isinstance(value, _FieldDeclaration):
         return bool(value.options.get("identifier"))
@@ -681,7 +681,7 @@ def refuse_id_without_identifier_role(
         IncorrectUsageError: The class declares ``id``, and the declaration
             does not set ``identifier=True`` or is a ``@computed`` method.
     """
-    from protean.fields.base import Field  # noqa: PLC0415
+    from protean.fields.base import _Field  # noqa: PLC0415
     from protean.fields.computed import computed  # noqa: PLC0415
     from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
 
@@ -692,7 +692,7 @@ def refuse_id_without_identifier_role(
     if _is_class_var(annotation):
         return
     if "id" not in annotations and not isinstance(
-        value, (FieldSpec, Field, _FieldDeclaration, FieldInfo)
+        value, (FieldSpec, _Field, _FieldDeclaration, FieldInfo)
     ):
         return
     if _declares_identifier(value, annotation):

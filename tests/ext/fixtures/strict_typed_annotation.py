@@ -2,16 +2,13 @@
 
 Every element kind that is constructed by keyword declares each field as
 ``name: <type>``. Construction by keyword type-checks and each field keeps its
-concrete type. The field functions called at module level keep the type of
-their call. Lines marked ``# R:`` carry the expected
+concrete type. Lines marked ``# R:`` carry the expected
 revealed type, and lines marked ``# E:`` the expected error code.
 """
 
-from typing import Any
-
 from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean.domain import Domain
-from protean.fields import HasOne, Reference, String, auto, field
+from protean.fields import auto, field
 
 domain = Domain(name="Strict")
 
@@ -90,20 +87,6 @@ reveal_type(event.total)  # R: float | None
 reveal_type(summary.customer)  # R: str | None
 reveal_type(query.order_id)  # R: str
 
-# HasOne cannot be required at runtime, so it stays optional.
-has_one = HasOne(Shipment, required=True)
-reveal_type(has_one)  # R: Shipment | None
-
-# Reference follows the scalar rule.
-required_ref = Reference(Order, required=True)
-optional_ref = Reference(Order)
-reveal_type(required_ref)  # R: Order
-reveal_type(optional_ref)  # R: Order | None
-
-# ``default=None`` leaves the value None, so the field stays optional.
-none_default_str = String(default=None)
-reveal_type(none_default_str)  # R: str | None
-
 
 # An aggregate may declare its own identity type.
 class Counter(Aggregate, domain=domain):
@@ -118,11 +101,6 @@ class Wallet(Aggregate, domain=domain):
 
 
 reveal_type(Wallet().balance)  # R: Money | None
-
-
-# A target mypy cannot resolve leaves the field object's own type.
-def embed(target: Any) -> None:
-    reveal_type(HasOne(target))  # R: HasOne
 
 
 # An unknown keyword is still an error on every kind.

@@ -4,10 +4,9 @@ from enum import Enum
 
 import pytest
 
-from protean import Aggregate, ValueObject
-from protean._deprecation import ProteanDeprecationWarning
+from protean import Aggregate
 from protean.exceptions import ValidationError
-from protean.fields import List, String, field
+from protean.fields import field
 from protean.fields.spec import (
     _UNSET,
     _UNSET_TYPE,
@@ -104,10 +103,6 @@ def no_spaces(v):
 
 class Validated(Aggregate):
     code: str | None = field(max_length=50, validators=[no_spaces], default=None)
-
-
-class Addr(ValueObject):
-    street: str | None = None
 
 
 class TestFieldSpecWithValidators:
@@ -278,18 +273,12 @@ class TestFieldSpecWarning:
 class TestFieldSpecValidateDefault:
     def test_identifier_field_has_validate_default(self):
         spec = FieldSpec(str, field_kind="auto", identifier=True)
-        spec._identity_strategy = None
-        spec._identity_function = None
-        spec._identity_type = None
 
         kwargs = spec.resolve_field_kwargs()
         assert kwargs.get("validate_default") is True
 
     def test_non_identifier_field_has_validate_default(self):
         spec = FieldSpec(str, field_kind="auto", identifier=False)
-        spec._identity_strategy = None
-        spec._identity_function = None
-        spec._identity_type = None
 
         kwargs = spec.resolve_field_kwargs()
         assert kwargs.get("validate_default") is True
@@ -297,9 +286,6 @@ class TestFieldSpecValidateDefault:
     def test_identifier_field_with_explicit_default_no_validate_default(self):
         """An explicit default skips the ``default_factory`` path that sets ``validate_default``."""
         spec = FieldSpec(str, field_kind="auto", identifier=True, default="fixed-id")
-        spec._identity_strategy = None
-        spec._identity_function = None
-        spec._identity_type = None
 
         kwargs = spec.resolve_field_kwargs()
         assert "validate_default" not in kwargs
@@ -309,27 +295,3 @@ class TestFieldSpecValidateDefault:
 
         kwargs = spec.resolve_field_kwargs()
         assert kwargs.get("validate_default") is True
-
-
-# ``List()`` no longer takes the ``pickled`` argument. ``ValueObjectList`` keeps
-# its own ``pickled`` option.
-class TestListPickledRemoved:
-    @pytest.mark.parametrize("value", [True, False, None])
-    def test_pickled_keyword_raises(self, value):
-        with pytest.raises(TypeError, match="pickled"):
-            List(String(), pickled=value)
-
-    def test_a_second_positional_argument_raises(self):
-        with pytest.raises(TypeError, match="positional"):
-            List(String(), True)
-
-    def test_list_without_pickled_does_not_warn(self):
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            List(String())
-            List(content_type=Addr)
-            List()
-
-        assert not [
-            w for w in caught if issubclass(w.category, ProteanDeprecationWarning)
-        ]

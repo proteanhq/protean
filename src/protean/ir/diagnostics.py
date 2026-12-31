@@ -46,7 +46,6 @@ class DiagnosticCode(StrEnum):
     CONFIG_EVENT_STORE_NOT_INITIALIZED = "CONFIG_EVENT_STORE_NOT_INITIALIZED"
     CONFIG_INVALID_FIELD_DEFAULTS = "CONFIG_INVALID_FIELD_DEFAULTS"
     CONFIG_UNRESOLVED_ENV_VAR = "CONFIG_UNRESOLVED_ENV_VAR"
-    CROSS_AGGREGATE_REFERENCE = "CROSS_AGGREGATE_REFERENCE"
     DEPRECATED_ELEMENT = "DEPRECATED_ELEMENT"
     DEPRECATED_FIELD = "DEPRECATED_FIELD"
     ENUM_COMPARED_WITH_RAW_VALUE = "ENUM_COMPARED_WITH_RAW_VALUE"
@@ -337,7 +336,7 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         ),
         fix=(
             "Use the fully qualified name in the lookup or the string reference, "
-            'such as `HasMany("shop.billing.Line")`, or rename one of the '
+            'such as `list["shop.billing.Line"]`, or rename one of the '
             "colliding elements."
         ),
     ),
@@ -397,26 +396,6 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         fix=(
             "Set the environment variable in the runtime environment, or give "
             "the placeholder a default with `${VAR|default}`."
-        ),
-    ),
-    DiagnosticCode.CROSS_AGGREGATE_REFERENCE: CodeMeta(
-        category="aggregate_design",
-        level="warning",
-        meaning="A field holds a direct reference to another aggregate root.",
-        rationale=(
-            "Aggregates coordinate other aggregates by identity, not by object "
-            "reference (Vernon's Rule 3). A `Reference` to another aggregate's "
-            "root couples the two into one object graph and invites a single "
-            "transaction to span both clusters. The compliant reference is a "
-            "child entity pointing back at its own aggregate root, where the "
-            "target is the element's own cluster."
-        ),
-        fix=(
-            "Hold the other aggregate by its identifier instead of a "
-            "`Reference`. Replace the `Reference` with a field of the other "
-            "aggregate's shared identity type (for example "
-            "`<other>_id: <Other>Id`) and load the other aggregate through its "
-            "own repository when needed."
         ),
     ),
     DiagnosticCode.DEPRECATED_ELEMENT: CodeMeta(
@@ -811,17 +790,16 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
     DiagnosticCode.UNBOUNDED_INDEXED_STRING: CodeMeta(
         category="persistence",
         level="warning",
-        meaning="An indexed string or bytes field has no max_length.",
+        meaning="An indexed Enum or bytes field has a column with no length.",
         rationale=(
-            "An index over an unbounded string or bytes field is unportable: the DDL "
+            "The column of an Enum field with string values, or of a field stored "
+            "as bytes, has no length. An index over it is unportable: the DDL "
             "fails on SQL Server, needs a prefix length on MySQL, and is "
             "inefficient on PostgreSQL."
         ),
         fix=(
-            "Give the field a bounded length (`field(max_length=N)`) sized to "
-            "its domain, or remove it from the index if it does not need to be "
-            "indexed. A bytes field takes no max_length, so remove it from the "
-            "index or declare a sized column for it in a custom database model."
+            "Remove the field from the index, or declare a sized column for it "
+            "in a custom database model."
         ),
     ),
     DiagnosticCode.UNHANDLED_EVENT: CodeMeta(

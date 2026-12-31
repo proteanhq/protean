@@ -2,8 +2,8 @@ import pytest
 
 from protean import Aggregate, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Reference, field
-from protean.fields.association import _loading_children_of
+from protean.fields import field
+from protean.fields.association import _HasMany, _loading_children_of, _Reference
 from protean.utils.query import Q
 
 seen_parents: list = []
@@ -80,7 +80,8 @@ class Part(Entity, part_of=Line):
 class Writer(Aggregate):
     id: str = field(identifier=True, max_length=255)
     name: str
-    articles = HasMany("Article")
+    # An annotated list refuses a child that declares the link as its own field.
+    articles = _HasMany("Article")
 
 
 class Article(Entity, part_of=Writer):
@@ -436,7 +437,7 @@ class TestLoadingOwnerMatch:
             assert comment.post is inner
 
     def test_an_unresolved_target_class_matches_no_owner(self, stored_post):
-        unresolved = Reference("Post")
+        unresolved = _Reference("Post")
 
         with _loading_children_of(stored_post):
             assert unresolved._loading_owner(stored_post.id) is None

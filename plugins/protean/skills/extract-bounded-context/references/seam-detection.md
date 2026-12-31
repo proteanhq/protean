@@ -15,12 +15,12 @@ A cycle means neither cluster can be understood, loaded, or changed on its own.
 That is the clearest sign the two belong in separate contexts, each owning its
 own side and learning about the other's changes across a boundary.
 
-### A cross-aggregate reference
+### Fields that hold another aggregate's identity
 
-Even without a full cycle, a `Reference` from one aggregate to a different
-aggregate's root reaches across what should be a boundary. `check` reports it as
-`CROSS_AGGREGATE_REFERENCE`. One such reference is a smell inside a single
-context; a cluster of them between two groups of aggregates is a seam.
+An aggregate links to another by a field of its identity type, such as
+`order_id: OrderId`. `check` reports nothing for a link in one direction. One such
+link is normal inside a single context. Many links between two groups of
+aggregates show a seam.
 
 ### Two languages
 

@@ -1,10 +1,10 @@
-"""A free-form JSON annotation accepts only JSON content, as ``Dict()`` does.
+"""A free-form JSON annotation accepts only JSON content, as an untyped ``dict | list`` spec does.
 
 The forms are ``dict[str, Any]``, ``list[Any]``, ``list[dict[str, Any]]`` and
 ``dict[str, Any] | list[Any]``, each with or without ``| None``. A value the
 field cannot store as JSON, inside the value, raises ``ValidationError`` keyed
-on the field name, on build and on assignment, with the message ``Dict()`` gives
-for the same content.
+on the field name, on build and on assignment, with the message the
+untyped spec gives for the same content.
 """
 
 import functools
@@ -30,11 +30,16 @@ from protean import (
     ValueObject,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Dict, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.fields.spec import _require_json_content, _require_json_content_each
 from protean.utils.mixins import handle
 
 from .deferred_free_form_json import DeferredItem, DeferredMixin, Receipt
+
+
+def _untyped_spec() -> FieldSpec:
+    """Return a spec of the untyped ``dict | list`` that holds JSON content."""
+    return FieldSpec(dict | list, default=dict)
 
 
 class Size(IntEnum):
@@ -45,8 +50,8 @@ class Colour(StrEnum):
     RED = "red"
 
 
-class Reference(Aggregate):
-    attributes = Dict()
+class Untyped(Aggregate):
+    attributes = _untyped_spec()
 
 
 class BareForms(Aggregate):
@@ -102,7 +107,7 @@ class OtherTypes(Aggregate):
 
 
 class DictDeclared(Aggregate):
-    attributes: dict[str, Any] = Dict()
+    attributes: dict[str, Any] = _untyped_spec()
 
 
 class ChildForms(OptionalForms):
@@ -181,7 +186,7 @@ class FieldPlacing(ProcessManager, stream_categories=["test::bare_forms"]):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     for element in (
-        Reference,
+        Untyped,
         BareForms,
         OptionalForms,
         FactoryForms,
@@ -229,7 +234,7 @@ def _good() -> dict[str, Any]:
     }
 
 
-# Each form puts the bad value where its ``Dict()`` counterpart would meet it.
+# Each form puts the bad value where its untyped counterpart would meet it.
 WRAPS = {
     "meta": lambda bad: {"ok": 1, "placed": bad},
     "items": lambda bad: [1, bad],
@@ -259,11 +264,11 @@ BAD_VALUES = [
 
 
 def _dict_messages(content: Any) -> list[str]:
-    """Return the messages a ``Dict()`` field gives for ``content``."""
+    """Return the messages an untyped field gives for ``content``."""
     with pytest.raises(ValidationError) as exc_info:
-        Reference(attributes=content)
+        Untyped(attributes=content)
     messages = exc_info.value.messages["attributes"]
-    assert messages, "Expected a Dict() message"
+    assert messages, "Expected a message from the untyped field"
     return messages
 
 
@@ -331,9 +336,9 @@ class TestErrorMessage:
             ]
         }
 
-    def test_dict_and_annotation_give_equal_messages(self):
+    def test_untyped_spec_and_annotation_give_equal_messages(self):
         class Both(Aggregate):
-            attributes = Dict()
+            attributes = _untyped_spec()
             meta: dict[str, Any] = field(default_factory=dict)
 
         bad = {"ok": 1, "placed": Decimal("1.5")}
@@ -783,7 +788,7 @@ class WithPrivateMixin(PrivateMixin, Aggregate):
 
 
 class DictOverMixin(BareMetaMixin, Aggregate):
-    meta = Dict()
+    meta = _untyped_spec()
 
 
 class DeclaresMeta(Aggregate):
@@ -1141,9 +1146,9 @@ def test_a_field_named_after_a_pydantic_method_stays_required():
     assert Element.model_fields["schema"].is_required()
 
 
-def test_a_field_function_on_a_mixin_gets_no_check():
+def test_a_field_spec_on_a_mixin_gets_no_check():
     class Declared:
-        meta: dict[str, Any] = Dict()
+        meta: dict[str, Any] = _untyped_spec()
 
     class Element(Declared, Aggregate):
         pass

@@ -16,7 +16,7 @@ from protean import (
     handle,
 )
 from protean.core.aggregate import apply
-from protean.fields import Reference, auto, field
+from protean.fields import auto, field
 from protean.ir.builder import IRBuilder
 from tests.ir.support import (
     adapter_call_domain,
@@ -41,7 +41,6 @@ _BUILTIN_CODES = frozenset(
         "UPCASTER_GAP",
         "DEPRECATED_ELEMENT",
         "DEPRECATED_FIELD",
-        "CROSS_AGGREGATE_REFERENCE",
         "ES_AGGREGATE_NO_EVENTS",
         "AGGREGATE_NO_INVARIANTS",
         "CIRCULAR_CLUSTER_DEPENDENCY",
@@ -129,10 +128,6 @@ def _build_aggregate_design_domain() -> Domain:
 
     class Order(Aggregate, domain=domain):
         total: float | None = None
-
-    class Customer(Aggregate, domain=domain):
-        name: str | None = None
-        order = Reference(Order)  # CROSS_AGGREGATE_REFERENCE
 
     class Ledger(
         Aggregate, event_sourced=True, domain=domain

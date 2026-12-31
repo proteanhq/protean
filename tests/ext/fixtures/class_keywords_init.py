@@ -6,12 +6,12 @@ An abstract element, or one with ``auto_add_id_field=False``, gets no ``id``.
 from collections.abc import Callable
 
 from protean import Aggregate
-from protean.fields import Integer, String, field
+from protean.fields import field
 
 
 class Order(Aggregate):
-    name: String()
-    qty = Integer()
+    name: str | None = None
+    qty: int | None = None
 
 
 order = Order(id="x", name="a", qty=1)
@@ -19,7 +19,7 @@ reveal_type(order.id)  # E: Revealed type is "builtins.str"
 
 
 class Base(Aggregate, abstract=True):
-    name = String()
+    name: str | None = None
 
 
 class Account(Base):

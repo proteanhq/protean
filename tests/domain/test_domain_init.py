@@ -8,7 +8,7 @@ import pytest
 import protean.domain as domain_module
 from protean import Aggregate, Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Auto, auto
+from protean.fields import FieldSpec, auto
 
 
 def test_domain_init_without_root_path():
@@ -256,9 +256,9 @@ def test_auto_identity_type_mismatch_is_collected_by_validate_all(test_domain):
     )
 
 
-def test_legacy_auto_skips_the_annotation_identity_type_check(test_domain):
+def test_an_auto_field_spec_skips_the_annotation_identity_type_check(test_domain):
     class Customer(Aggregate):
-        key = Auto()
+        key = FieldSpec(str, field_kind="auto")
 
     test_domain.config["identity_type"] = "integer"
     test_domain.register(Customer)

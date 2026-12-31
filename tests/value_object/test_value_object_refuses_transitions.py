@@ -6,7 +6,7 @@ import pytest
 
 from protean import ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Status, field
+from protean.fields import FieldSpec, field
 
 
 class OrderStatus(Enum):
@@ -40,10 +40,12 @@ def test_field_form_with_an_empty_map_raises():
     assert str(exc.value) == MESSAGE
 
 
-def test_status_with_an_empty_map_raises():
+def test_a_status_field_spec_with_an_empty_map_raises():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class Snapshot(ValueObject):
-            status = Status(OrderStatus, transitions={})
+            status = FieldSpec(
+                str, field_kind="status", choices=OrderStatus, transitions={}
+            )
 
     assert str(exc.value) == MESSAGE

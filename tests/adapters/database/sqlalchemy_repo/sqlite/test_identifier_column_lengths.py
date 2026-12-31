@@ -5,7 +5,7 @@ from sqlalchemy import inspect
 
 from protean import Aggregate, Entity
 from protean.domain import Domain
-from protean.fields import String, Text, auto, field
+from protean.fields import FieldSpec, auto, field
 from tests.shared import provider_adapter
 
 pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
@@ -37,11 +37,11 @@ class Book(Aggregate):
 
 
 class Shelf(Aggregate):
-    label: String(identifier=True, max_length=None)
+    label = FieldSpec(str, identifier=True)
 
 
 class Note(Aggregate):
-    slug: Text(identifier=True)
+    slug = FieldSpec(str, field_kind="text", identifier=True)
 
 
 class Product(Aggregate):

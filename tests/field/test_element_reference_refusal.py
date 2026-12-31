@@ -29,16 +29,8 @@ from protean import (
     ValueObject,
 )
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import (
-    HasMany,
-    HasOne,
-    List,
-    Reference,
-    String,
-    auto,
-    field,
-)
-from protean.fields.association import Association
+from protean.fields import FieldSpec, auto, field
+from protean.fields.association import Association, _HasMany, _HasOne, _Reference
 from protean.utils.reflection import declared_fields
 
 OLD_TEXT = "can only contain basic field types"
@@ -147,7 +139,7 @@ class TestAnAggregateInAnAggregateOrEntity:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Shipment(Aggregate):
-                customers: List(content_type=Customer)
+                customers: FieldSpec(list[Customer], default=list)
 
         assert "`customers`" in str(exc.value)
         assert "the aggregate `Customer`" in str(exc.value)
@@ -181,16 +173,16 @@ class TestAnAggregateInAnAggregateOrEntity:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Shipment(Aggregate):
-                customer: Customer | None = String()
+                customer: Customer | None = field(default=None)
 
         assert "the aggregate `Customer`" in str(exc.value)
         assert "identifier" in str(exc.value)
 
     def test_aggregate_beside_a_reference_states_its_type(self):
         class OrderNote(Entity, part_of=Order):
-            order: Order | None = Reference(Order)
+            order: Order | None = _Reference(Order)
 
-        assert isinstance(declared_fields(OrderNote)["order"], Reference)
+        assert isinstance(declared_fields(OrderNote)["order"], _Reference)
 
     def test_aggregate_names_itself_at_init(self, test_domain):
         class Node(Aggregate):
@@ -359,7 +351,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
                 kind,
                 "Holder",
                 {"item": Item | None},
-                {"item": String()},
+                {"item": field(default=None)},
             )
 
         assert "the entity `Item`" in str(exc.value)
@@ -389,19 +381,19 @@ class TestAnEntityOrAggregateInAMessageOrValue:
         assert "holds no entity or aggregate" in str(bare.value)
         assert str(called.value) == str(bare.value)
 
-    def test_event_names_an_entity_in_a_list_function(self):
+    def test_event_names_an_entity_in_a_list_field_spec(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class ItemsAdded(Event):
-                items = List(content_type=Item)
+                items = FieldSpec(list[Item], default=list)
 
         assert "`items`" in str(exc.value)
         assert _value_object_advice("ItemsAdded", "items") in str(exc.value)
 
     @pytest.mark.parametrize("kind", list(DATA_BASES))
-    def test_list_function_as_the_annotation_on_each_kind(self, kind):
+    def test_list_field_spec_as_the_annotation_on_each_kind(self, kind):
         with pytest.raises(IncorrectUsageError) as exc:
-            _declare(kind, "Holder", {"items": List(content_type=Item)}, {})
+            _declare(kind, "Holder", {"items": FieldSpec(list[Item], default=list)}, {})
 
         message = str(exc.value)
         assert "`items`" in message
@@ -410,7 +402,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
 
     @pytest.mark.parametrize(
         "declared",
-        [HasMany(Item), HasOne(Item), Reference(Order)],
+        [_HasMany(Item), _HasOne(Item), _Reference(Order)],
         ids=["has-many", "has-one", "reference"],
     )
     @pytest.mark.parametrize("kind", list(DATA_BASES))
@@ -419,13 +411,13 @@ class TestAnEntityOrAggregateInAMessageOrValue:
             _declare(kind, "Holder", {}, {"link": declared})
 
         message = str(exc.value)
-        assert f"is a `{type(declared).__name__}` field" in message
+        assert f"is a {declared.noun} of type" in message
         assert _value_object_advice("Holder", "link") in message
         assert OLD_TEXT not in message
 
     @pytest.mark.parametrize(
         "declared",
-        [HasMany(Item), HasOne(Item), Reference(Order)],
+        [_HasMany(Item), _HasOne(Item), _Reference(Order)],
         ids=["has-many", "has-one", "reference"],
     )
     @pytest.mark.parametrize("kind", list(DATA_BASES))
@@ -434,7 +426,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
             _declare(kind, "Holder", {"link": declared}, {})
 
         message = str(exc.value)
-        assert f"is a `{type(declared).__name__}` field" in message
+        assert f"is a {declared.noun} of type" in message
         assert _value_object_advice("Holder", "link") in message
 
 
@@ -463,10 +455,10 @@ class TestAProcessManager:
 
     @pytest.mark.parametrize(
         "declared",
-        [List(content_type=Item), HasMany(Item)],
+        [FieldSpec(list[Item], default=list), _HasMany(Item)],
         ids=["list", "has-many"],
     )
-    def test_field_function_of_entities(self, declared):
+    def test_field_of_entities(self, declared):
         with pytest.raises(IncorrectUsageError) as exc:
             type(
                 "Fulfillment",
@@ -484,16 +476,16 @@ class TestAProcessManager:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Fulfillment(ProcessManager):
-                order: Order | None = String()
+                order: Order | None = field(default=None)
 
         assert "the aggregate `Order`" in str(exc.value)
         assert "identifier" in str(exc.value)
 
-    def test_list_function_as_the_annotation(self):
+    def test_list_field_spec_as_the_annotation(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Fulfillment(ProcessManager):
-                items: List(content_type=Item)
+                items: FieldSpec(list[Item], default=list)
 
         assert "`items`" in str(exc.value)
         assert _value_object_advice("Fulfillment", "items") in str(exc.value)
@@ -502,7 +494,7 @@ class TestAProcessManager:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Fulfillment(ProcessManager):
-                order = Reference("Order")
+                order = _Reference("Order")
 
         assert "`order`" in str(exc.value)
         assert "identifier" in str(exc.value)
@@ -511,7 +503,7 @@ class TestAProcessManager:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Fulfillment(ProcessManager):
-                order: Reference(Order)
+                order: _Reference(Order)
 
         assert "`order`" in str(exc.value)
         assert "identifier" in str(exc.value)
@@ -520,11 +512,11 @@ class TestAProcessManager:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Fulfillment(ProcessManager):
-                items: HasMany(Item)
+                items: _HasMany(Item)
 
         assert _value_object_advice("Fulfillment", "items") in str(exc.value)
 
-    @pytest.mark.parametrize("declared", [HasMany("Item"), HasOne("Item")])
+    @pytest.mark.parametrize("declared", [_HasMany("Item"), _HasOne("Item")])
     def test_quoted_association_gets_the_value_object_advice(self, declared):
         with pytest.raises(IncorrectUsageError) as exc:
             type(
@@ -565,37 +557,37 @@ class TestLegalForms:
 
         test_domain.init(traverse=False)
 
-        assert isinstance(declared_fields(Basket)["items"], HasMany)
+        assert isinstance(declared_fields(Basket)["items"], _HasMany)
 
     def test_child_reference_to_its_root_under_has_many(self, test_domain):
         class Basket(Aggregate):
-            items = HasMany("BasketItem")
+            items = _HasMany("BasketItem")
 
         test_domain.register(Basket)
 
         class BasketItem(Entity, part_of=Basket):
-            basket = Reference("Basket")
+            basket = _Reference("Basket")
 
         test_domain.register(BasketItem)
 
         test_domain.init(traverse=False)
 
-        assert isinstance(declared_fields(BasketItem)["basket"], Reference)
+        assert isinstance(declared_fields(BasketItem)["basket"], _Reference)
 
     def test_aggregate_reference_to_another_root_passes_init(self, test_domain):
         class Invoice(Aggregate):
-            customer = Reference(Customer)
+            customer = _Reference(Customer)
 
         test_domain.register(Invoice)
 
         test_domain.register(Customer)
         test_domain.init(traverse=False)
 
-        assert isinstance(declared_fields(Invoice)["customer"], Reference)
+        assert isinstance(declared_fields(Invoice)["customer"], _Reference)
 
-    def test_old_has_many_to_an_aggregate_keeps_its_init_refusal(self, test_domain):
+    def test_has_many_to_an_aggregate_is_refused_at_init(self, test_domain):
         class Shipment(Aggregate):
-            customers = HasMany(Customer)
+            customers = _HasMany(Customer)
 
         test_domain.register(Shipment)
 
@@ -703,9 +695,9 @@ class TestQuotedNamesAtInit:
         assert "`Buyer`" in message
         assert "identifier" in message
 
-    def test_list_function_names_a_registered_entity(self, test_domain):
+    def test_list_field_spec_names_a_registered_entity(self, test_domain):
         class ItemsAdded(Event, part_of=Order):
-            items = List(content_type="Thing")
+            items = FieldSpec(list["Thing"], default=list)
 
         test_domain.register(ItemsAdded)
 
@@ -722,7 +714,7 @@ class TestQuotedNamesAtInit:
 
     def test_list_annotation_names_a_registered_entity(self, test_domain):
         class ItemsAdded(Event, part_of=Order):
-            items: List(content_type="Thing")
+            items: FieldSpec(list["Thing"], default=list)
 
         test_domain.register(ItemsAdded)
 
@@ -807,9 +799,11 @@ class TestQuotedNamesAtInit:
         assert "the aggregate `Buyer`" in str(exc.value)
         assert "identifier" in str(exc.value)
 
-    def test_process_manager_list_function_names_a_registered_entity(self, test_domain):
+    def test_process_manager_list_field_spec_names_a_registered_entity(
+        self, test_domain
+    ):
         class Fulfillment(ProcessManager, stream_categories=["fulfillment"]):
-            items = List(content_type="Thing")
+            items = FieldSpec(list["Thing"], default=list)
 
         test_domain.register(Fulfillment)
 
@@ -918,7 +912,7 @@ def _beside(annotation) -> dict:
     """Return the arguments of ``_declare`` for ``item`` with ``annotation`` beside a field function."""
     return {
         "annotations": {"item": annotation},
-        "namespace": {"item": String()},
+        "namespace": {"item": field(default=None)},
     }
 
 
@@ -954,7 +948,7 @@ class TestQuotedNamesBesideAFieldFunction:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Shipment(base):
-                customer: "Customer | None" = String()
+                customer: "Customer | None" = field(default=None)
 
         assert "the aggregate `Customer`" in str(exc.value)
         assert "identifier" in str(exc.value)
@@ -1162,7 +1156,7 @@ class TestATypeStatementBesideAFieldFunction:
 
     def test_private_name_in_a_mixin_is_no_field(self):
         class Tagged:
-            _item: QuotedItems = String()
+            _item: QuotedItems = FieldSpec(str)
 
         class Shipped(Tagged, Event, part_of=Order):
             note: str | None = None
@@ -1326,14 +1320,14 @@ class TestQuotedNamesOfLaterClassesAtInit:
 
     def test_entity_names_its_aggregate_beside_a_reference(self, test_domain):
         class OrderNote(Entity, part_of=Order):
-            order: "Order | None" = Reference("Order")
+            order: "Order | None" = _Reference("Order")
 
         test_domain.register(OrderNote)
 
         test_domain.register(Order)
         test_domain.init(traverse=False)
 
-        assert isinstance(declared_fields(OrderNote)["order"], Reference)
+        assert isinstance(declared_fields(OrderNote)["order"], _Reference)
 
 
 class TestBindingsOfAQuotedName:
@@ -1445,7 +1439,7 @@ OWNERS = {"command": Order, "event": Order, "entity": Order, "query": Board}
 def _declare_beside(
     kind: str, annotation, *, in_mixin: bool, module: str = __name__
 ) -> type:
-    """Create ``Holder`` of ``kind`` in ``module`` with ``annotation`` beside the ``String()`` field ``item``.
+    """Create ``Holder`` of ``kind`` in ``module`` with ``annotation`` beside the ``FieldSpec`` field ``item``.
 
     With ``in_mixin``, the plain mixin ``ItemMixin`` declares ``item``.
     """
@@ -1458,7 +1452,7 @@ def _declare_beside(
     item = {
         "__module__": module,
         "__annotations__": {"item": annotation},
-        "item": String(),
+        "item": FieldSpec(str),
     }
     body = {"__module__": module, "__annotations__": {}}
     if not in_mixin:

@@ -1,10 +1,10 @@
-"""An annotation-style ``HasMany``, ``HasOne`` or ``Reference`` must move into ``vars(cls)``.
+"""The association a child annotation declares must move into ``vars(cls)``.
 
 The descriptor protocol breaks when such a field stays only in ``__annotations__``.
 """
 
 from protean import Aggregate, Entity
-from protean.fields import HasMany, HasOne, String
+from protean.fields import field
 from protean.fields.association import Association
 from protean.utils.reflection import (
     declared_fields,
@@ -12,40 +12,22 @@ from protean.utils.reflection import (
 
 
 class Address(Entity, part_of="Order"):
-    street = String(max_length=100, required=True)
-    city = String(max_length=50)
+    street: str = field(max_length=100)
+    city: str | None = field(max_length=50, default=None)
 
 
 class ShippingInfo(Entity, part_of="OrderWithShipping"):
-    method = String(max_length=30, required=True)
+    method: str = field(max_length=30)
 
 
 class Order(Aggregate):
-    name = String(max_length=50, required=True)
-    items: HasMany(Address)
-
-
-class AddressAssign(Entity, part_of="OrderAssign"):
-    street = String(max_length=100, required=True)
-
-
-class AddressAnnot(Entity, part_of="OrderAnnot"):
-    street = String(max_length=100, required=True)
-
-
-class OrderAssign(Aggregate):
-    name = String(max_length=50, required=True)
-    items = HasMany(AddressAssign)
-
-
-class OrderAnnot(Aggregate):
-    name = String(max_length=50, required=True)
-    items: HasMany(AddressAnnot)
+    name: str = field(max_length=50)
+    items: list[Address] = field(default_factory=list)
 
 
 class OrderWithShipping(Aggregate):
-    name = String(max_length=50, required=True)
-    shipping: HasOne(ShippingInfo)
+    name: str = field(max_length=50)
+    shipping: ShippingInfo | None = None
 
 
 class TestAnnotationStyleHasManyOnAggregate:
@@ -80,16 +62,6 @@ class TestAnnotationStyleHasManyOnAggregate:
         df = declared_fields(Order)
         assert "items" in df
         assert isinstance(df["items"], Association)
-
-    def test_annotation_style_has_many_equivalence_with_assignment(self, test_domain):
-        test_domain.register(OrderAssign)
-        test_domain.register(AddressAssign)
-        test_domain.register(OrderAnnot)
-        test_domain.register(AddressAnnot)
-        test_domain.init(traverse=False)
-
-        assert "items" in declared_fields(OrderAssign)
-        assert "items" in declared_fields(OrderAnnot)
 
 
 class TestAnnotationStyleHasOneOnAggregate:

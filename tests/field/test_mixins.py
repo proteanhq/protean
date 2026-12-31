@@ -22,7 +22,8 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import HasMany, Reference, String, auto, field, timestamp
+from protean.fields import FieldSpec, auto, field, timestamp
+from protean.fields.association import _HasMany, _Reference
 from protean.fields.mixins import NOT_PROVIDED, FieldCacheMixin, FieldDescriptorMixin
 from protean.utils import DomainObjects
 from protean.utils.globals import current_domain
@@ -668,34 +669,32 @@ class TestWhichDeclarationAnElementTakes:
         assert item.price.amount == 9
         assert Item.model_fields["price"].annotation == Money | None
 
-    def test_a_field_function_in_the_class_body_replaces_the_mixin_field(
-        self, register
-    ):
+    def test_a_field_spec_in_the_class_body_replaces_the_mixin_field(self, register):
         class Memo(NoteMixin, Aggregate):
-            note = String(default="longer value", max_length=20)
+            note = FieldSpec(str, default="longer value", max_length=20)
 
         assert register(Memo)().note == "longer value"
 
-    def test_a_field_function_in_the_class_body_takes_no_mixin_default_or_option(
+    def test_a_field_spec_in_the_class_body_takes_no_mixin_default_or_option(
         self, register
     ):
         class Memo(NoteMixin, Aggregate):
-            note = String(max_length=20)
+            note = FieldSpec(str, max_length=20)
 
         assert register(Memo)().note is None
         assert Memo(note="longer value").note == "longer value"
 
-    def test_a_field_function_in_the_class_body_replaces_a_plain_mixin_default(
+    def test_a_field_spec_in_the_class_body_replaces_a_plain_mixin_default(
         self, register
     ):
         class Memo(PlainNoteMixin, Aggregate):
-            note = String()
+            note = FieldSpec(str)
 
         class Kept(PlainNoteMixin, Aggregate):
-            note = String(default="hi")
+            note = FieldSpec(str, default="hi")
 
         class Needed(PlainNoteMixin, Aggregate):
-            note = String(required=True)
+            note = FieldSpec(str, required=True)
 
         register(Memo)
         register(Kept)
@@ -763,7 +762,7 @@ class BareLabelMixin:
 
 
 class AssignedLabelMixin:
-    element_type = String()
+    element_type = FieldSpec(str)
 
 
 class Labelled(BaseModel):
@@ -861,13 +860,15 @@ class TestAFieldNamedElementType:
                 element_type: str
 
     @pytest.mark.parametrize("base", [Aggregate, Command])
-    def test_a_field_function_raises(self, base):
+    def test_a_field_spec_raises(self, base):
         with pytest.raises(IncorrectUsageError, match=self.in_body):
 
             class Book(base):
-                element_type = String()
+                element_type = FieldSpec(str)
 
-    @pytest.mark.parametrize("make_field", [String, field])
+    @pytest.mark.parametrize(
+        "make_field", [lambda: FieldSpec(str), field], ids=["FieldSpec", "field"]
+    )
     def test_a_field_under_a_class_variable_annotation_raises(self, make_field):
         with pytest.raises(IncorrectUsageError, match=self.in_body):
 
@@ -884,7 +885,7 @@ class TestAFieldNamedElementType:
         with pytest.raises(IncorrectUsageError, match=self.in_body):
 
             class Book(Aggregate):
-                element_type = HasMany(Slot)
+                element_type: list[Slot] = field(default_factory=list)
 
     def test_a_value_object_annotation_raises(self):
         with pytest.raises(IncorrectUsageError, match=self.in_body):
@@ -899,7 +900,7 @@ class TestAFieldNamedElementType:
             type: str = field(identifier=True, max_length=9)
 
         class Kid(Entity, part_of=Element):
-            element = Reference("Element")
+            element = _Reference("Element")
 
         test_domain.register(Element)
         test_domain.register(Kid)
@@ -1162,7 +1163,7 @@ class TestChildEntitiesOnAPlainMixin:
         class Calendar(SlotsMixin, Aggregate):
             title: str = "t"
 
-        assert isinstance(vars(Calendar)["slots"], HasMany)
+        assert isinstance(vars(Calendar)["slots"], _HasMany)
 
         test_domain.register(Calendar)
         test_domain.register(Slot)
@@ -1185,7 +1186,7 @@ class TestChildEntitiesOnAPlainMixin:
         class Weekly(Calendar):
             week: int = 1
 
-        assert isinstance(vars(Calendar)["slots"], HasMany)
+        assert isinstance(vars(Calendar)["slots"], _HasMany)
         assert list(Weekly.model_fields) == ["id", "week"]
         assert "slots" not in Weekly.__class_vars__
 
@@ -1220,11 +1221,11 @@ class TestChildEntitiesOnAPlainMixin:
         assert exc.value.messages == {"slots": ["should have at most 1 item"]}
 
     @pytest.mark.parametrize("mixin", [SlotsMixin, BareSlotsMixin])
-    def test_has_many_in_the_class_body_replaces_the_mixin_field(
+    def test_a_child_list_in_the_class_body_replaces_the_mixin_field(
         self, test_domain, mixin
     ):
         class Calendar(mixin, Aggregate):
-            slots = HasMany(Slot)
+            slots: list[Slot] = field(default_factory=list)
 
         test_domain.register(Calendar)
         test_domain.register(Slot)

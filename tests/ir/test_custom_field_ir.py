@@ -18,7 +18,6 @@ from pydantic import field_validator
 from protean import Aggregate
 from protean._deprecation import RemovedInProtean021Warning
 from protean.domain import Domain
-from protean.fields import String
 from protean.fields.spec import field
 from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
@@ -50,19 +49,19 @@ def color_hex(color: Color) -> str:
 
 
 class Palette(Aggregate):
-    name: String(required=True)
+    name: str
     brand: Color = field(converter=Color, serializer=color_hex)
 
 
 class Theme(Aggregate):
-    name: String(required=True)
+    name: str
     brand: Color = field(
         converter=Color, serializer=color_hex, default=Color("#FFFFFF")
     )
 
 
 class Backdrop(Aggregate, fact_events=True):
-    name: String(required=True)
+    name: str
     brand: Color = field(
         converter=Color, serializer=color_hex, default=Color("#000000")
     )
@@ -201,7 +200,7 @@ def badge_label(badge: Badge) -> str:
 
 
 class Member(Aggregate):
-    name: String(required=True)
+    name: str
     badge: Badge | None = field(default=None, converter=Badge, serializer=badge_label)
 
 

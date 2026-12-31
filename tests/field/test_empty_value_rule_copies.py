@@ -12,7 +12,8 @@ from protean import Aggregate, Command, Entity, Event
 from protean.core.value_object import _value_object_from_entity
 from protean.domain import Domain
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, List, String, field
+from protean.fields import FieldSpec, field
+from protean.fields.association import _HasMany
 from protean.scaffold.model_parser import ModelEmitError, emit_model, parse_model
 from protean.utils.reflection import fields
 from tests.field.empty_value_future_note import (
@@ -66,11 +67,11 @@ class TestFactEventCopies:
 
         assert (fact.caption, fact.nick, fact.slots, fact.title) == ("", "", [], "")
 
-    def test_fact_event_of_a_required_list_factory_holds_an_empty_item(
+    def test_fact_event_of_a_required_list_field_spec_holds_an_empty_item(
         self, test_domain
     ):
         class Calendar(Aggregate, fact_events=True):
-            slots = List(content_type=String, required=True)
+            slots = FieldSpec(list[str], required=True)
 
         test_domain.register(Calendar)
         test_domain.init(traverse=False)
@@ -229,8 +230,8 @@ class TestEntityProjection:
             caption: str = field(min_length=0)
             nick: str = field(default="", min_length=0)
             slots: list[str] = field(min_length=0)
-            title = String(default="")
-            labels = List(content_type=String, required=True)
+            title: str = field(min_length=0, default="")
+            labels = FieldSpec(list[str], required=True)
 
         test_domain.register(Album)
         test_domain.register(Track)
@@ -528,7 +529,7 @@ class TestPostponedAnnotations:
 
         basket = basket_cls(items=[item_cls(sku="a")])
 
-        assert isinstance(fields(basket_cls)["items"], HasMany)
+        assert isinstance(fields(basket_cls)["items"], _HasMany)
         assert [item.sku for item in basket.items] == ["a"]
 
     @pytest.fixture

@@ -35,8 +35,7 @@ from protean.adapters.database.elasticsearch import (
     _sort_key,
 )
 from protean.exceptions import DatabaseError, IncorrectUsageError, ValidationError
-from protean.fields import Decimal as DecimalField
-from protean.fields import FieldSpec, List, computed, field
+from protean.fields import FieldSpec, computed, field
 from protean.utils.query import F, Q
 from protean.utils.reflection import attributes
 
@@ -70,7 +69,7 @@ class Instalment(Entity, part_of="Invoice"):
 
 
 class Invoice(Aggregate):
-    number = DecimalField(identifier=True)
+    number = FieldSpec(Decimal, identifier=True)
     amount: Decimal | None = None
     charges: list[Decimal] = field(default_factory=list)
     refunds: set[Decimal] = field(default_factory=set)
@@ -85,7 +84,8 @@ class Invoice(Aggregate):
     instalments: list[Instalment] = field(via="invoice_number", default_factory=list)
     tags: list[str] = field(default_factory=list)
     weights: list[float] = field(default_factory=list)
-    adjustments = List()
+    # Takes a ``Decimal`` item, which a ``list[Any]`` annotation refuses.
+    adjustments = FieldSpec(list[Any], default=list)
     extras: dict[str, Any] | list[Any] = field(default_factory=dict)
     fee: Fee | None = None
     optional_fee: OptionalFee = None

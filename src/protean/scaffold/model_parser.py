@@ -1149,8 +1149,8 @@ def _emit_block(
         entry = fields[fname]
         if entry.get("auto_generated"):
             # The framework-injected identity is derived, so the emitter skips
-            # it. Only the marker identifies it. An authored ``Auto`` field
-            # (``token = Auto()``) also has the IR kind ``auto``
+            # it. Only the marker identifies it. An authored field of kind ``auto``
+            # (``token: str = auto()``) also has the IR kind ``auto``
             # but no marker. It reaches ``_emit_field``, which refuses it as
             # inexpressible.
             continue

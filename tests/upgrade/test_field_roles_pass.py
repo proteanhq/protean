@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import sys
 import pytest
 
 from protean.upgrade_rewrite.findings import TITLES
+from tests.support import removed_fields
 from tests.support.upgrade_roles import (
     FUNCTION,
     INTEGER,
@@ -51,9 +53,11 @@ def assert_rewrites(result, expected: dict[str, tuple[str, set[str]]]) -> None:
     assert all("OLD_FIELD_FUNCTION" in result.findings[name] for name in expected)
 
 
-def script(name: str, *args: object) -> subprocess.CompletedProcess[str]:
+def script(
+    name: str, *args: object, launcher: tuple[str, ...] = ()
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPTS / name), *(str(arg) for arg in args)],
+        [sys.executable, *launcher, str(SCRIPTS / name), *(str(arg) for arg in args)],
         capture_output=True,
         text=True,
         check=False,
@@ -1059,10 +1063,23 @@ class TestRewrittenCode:
         """
         root = project(tmp_path, module, *others, config=config)
         before = snapshot(root)
-        upgrade(root)
+        # Exit code 1 says that the rewrite left an old form in the module.
+        left = upgrade(root).exit_code == 1
         assert snapshot(root) != before
+        path = root / module
+        # `FieldSpec` refuses `auto_now` and `auto_now_add`, so a field left with
+        # either cannot be built. The other fields of its class still are.
+        path.write_text(
+            re.sub(r"(?m)^( +)\w+ = .*\bauto_now.*$", r"\1pass", path.read_text())
+        )
+        assert "auto_now" not in path.read_text()
         shutil.copy(ROLES / "vendor_stub.py", root / "vendor.py")
-        built = script("build_classes.py", root, module.removesuffix(".py"))
+        built = script(
+            "build_classes.py",
+            root,
+            module.removesuffix(".py"),
+            launcher=(removed_fields.__file__,) if left else (),
+        )
         assert built.returncode == 0, built.stderr
         assert set(json.loads(built.stdout)) == raising
 

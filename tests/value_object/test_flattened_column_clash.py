@@ -4,7 +4,8 @@ import pytest
 
 from protean import Aggregate, Entity, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Reference, auto, field
+from protean.fields import auto, field
+from protean.fields.association import _Reference
 
 
 class Address(ValueObject):
@@ -143,7 +144,7 @@ def test_reference_that_shares_a_declared_link_column_initializes(test_domain):
 
     class Book(Aggregate):
         author_id: str | None = None
-        author = Reference(Author)
+        author = _Reference(Author)
 
     test_domain.register(Author)
     test_domain.register(Book)

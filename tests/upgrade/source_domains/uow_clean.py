@@ -1,11 +1,10 @@
 from protean import Aggregate, Domain, UnitOfWork
-from protean.fields import String
 
 domain = Domain(name="Scan")
 
 
 class Order(Aggregate, domain=domain):
-    status = String()
+    status: str | None = None
 
 
 def handle(order_id):

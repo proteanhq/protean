@@ -13,7 +13,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Float, Identifier
+from protean.fields import auto, field
 from protean.server import Engine
 from protean.utils.outbox import reconcile_outbox
 from protean.utils.processing import Priority, current_priority, processing_priority
@@ -223,13 +223,13 @@ def test_the_guide_states_the_limit_of_the_startup_scan():
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    balance: Float(required=True)
+    account_id: str
+    balance: float
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    balance: Float(default=0.0)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
 
     @classmethod
     def open(cls, account_id: str, balance: float) -> "Account":
@@ -244,8 +244,8 @@ class Account(Aggregate, event_sourced=True):
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id: Identifier(identifier=True)
-    balance: Float(required=True)
+    account_id: str = field(identifier=True)
+    balance: float
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

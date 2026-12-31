@@ -3,17 +3,18 @@ import pytest
 from protean import Aggregate, Entity, Event, Projector, Query
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import HasMany, HasOne, Reference, field
+from protean.fields import field
+from protean.fields.association import _Reference
 
 
 class Catalog(Aggregate):
     name: str | None = field(max_length=100, default=None)
-    items = HasMany("CatalogItem")
+    items: list["CatalogItem"] = field(default_factory=list)  # noqa: F821
 
 
 class Invoice(Aggregate):
     number: str | None = field(max_length=50, default=None)
-    details = HasOne("InvoiceDetail")
+    details: "InvoiceDetail | None" = None  # noqa: F821
 
 
 class Order(Aggregate):
@@ -23,7 +24,7 @@ class Order(Aggregate):
 
 class LineItem(Entity, part_of=Order):
     sku: str | None = field(max_length=50, default=None)
-    supplier = Reference("Supplier")  # Supplier is never registered.
+    supplier = _Reference("Supplier")  # Supplier is never registered.
 
 
 class Product(Aggregate):
@@ -75,7 +76,7 @@ class TestUnresolvedHasMany:
             assert "Unresolved references" in msg
             assert "Catalog.items" in msg
             assert "CatalogItem" in msg
-            assert "HasMany" in msg
+            assert "type annotation" in msg
         finally:
             domain.close()
 
@@ -94,7 +95,7 @@ class TestUnresolvedHasOne:
             assert "Unresolved references" in msg
             assert "Invoice.details" in msg
             assert "InvoiceDetail" in msg
-            assert "HasOne" in msg
+            assert "type annotation" in msg
         finally:
             domain.close()
 
@@ -114,7 +115,7 @@ class TestUnresolvedReference:
             assert "Unresolved references" in msg
             assert "LineItem.supplier" in msg
             assert "Supplier" in msg
-            assert "Reference" in msg
+            assert "via a parent link" in msg
         finally:
             domain.close()
 

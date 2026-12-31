@@ -14,7 +14,7 @@ from typer.testing import CliRunner
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
-from protean.fields import DateTime, Identifier, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.ir.generators import avro
 from protean.ir.generators.avro import (
     generate_avro_schema,
@@ -268,7 +268,7 @@ class TestAvroRoundTrip:
         fastavro = pytest.importorskip("fastavro")
 
         class Reading(Aggregate):
-            taken_at = DateTime(identifier=True, default=default)
+            taken_at = FieldSpec(datetime.datetime, identifier=True, default=default)
 
         test_domain.register(Reading)
         test_domain.init(traverse=False)
@@ -2095,7 +2095,7 @@ class TestAvroDefault:
 
     def test_an_identifier_default_is_the_text_the_domain_writes(self, test_domain):
         class Ticket(Aggregate):
-            batch = Identifier(default=5)
+            batch = FieldSpec(str, field_kind="identifier", default=5)
 
         test_domain.register(Ticket)
         test_domain.init(traverse=False)

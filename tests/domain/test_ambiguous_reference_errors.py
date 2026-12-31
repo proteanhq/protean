@@ -12,7 +12,8 @@ import pytest
 from protean import Aggregate, Entity, Projection, Projector, ValueObject
 from protean.domain.validation import _reference_text
 from protean.exceptions import ConfigurationError, NotSupportedError
-from protean.fields import HasMany, HasOne, Reference, field
+from protean.fields import field
+from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.utils import DomainObjects
 from protean.utils.reflection import fields
 
@@ -39,7 +40,7 @@ def _cls(
 def _shop(test_domain, billing_ref: str = "Line", shipping_ref: str = "Line"):
     """Register two aggregates, each with its own entity named ``Line``."""
     invoice = test_domain.register(
-        _cls("Invoice", "shop.billing", Aggregate, lines=HasMany(billing_ref))
+        _cls("Invoice", "shop.billing", Aggregate, lines=_HasMany(billing_ref))
     )
     billing_line = test_domain.register(
         _cls(
@@ -52,7 +53,7 @@ def _shop(test_domain, billing_ref: str = "Line", shipping_ref: str = "Line"):
         )
     )
     parcel = test_domain.register(
-        _cls("Parcel", "shop.shipping", Aggregate, lines=HasMany(shipping_ref))
+        _cls("Parcel", "shop.shipping", Aggregate, lines=_HasMany(shipping_ref))
     )
     shipping_line = test_domain.register(
         _cls(
@@ -85,8 +86,8 @@ def test_has_many_naming_two_entities_raises_the_ambiguous_code(test_domain):
     assert exc.value.code == AMBIGUOUS
     assert exc.value.location == "DomainValidator.check_unresolved_references"
     message = str(exc.value)
-    assert "`Invoice.lines` references `Line` via HasMany" in message
-    assert "`Parcel.lines` references `Line` via HasMany" in message
+    assert "`Invoice.lines` references `Line` via a child list" in message
+    assert "`Parcel.lines` references `Line` via a child list" in message
     assert "`shop.billing.Line`, `shop.shipping.Line`" in message
     assert "Use the fully qualified name in the reference." in message
     assert "Unresolved" not in message
@@ -105,7 +106,7 @@ def test_fully_qualified_has_many_names_resolve(test_domain):
 
 def test_one_entity_with_the_name_resolves(test_domain):
     invoice = test_domain.register(
-        _cls("Invoice", "shop.billing", Aggregate, lines=HasMany("Line"))
+        _cls("Invoice", "shop.billing", Aggregate, lines=_HasMany("Line"))
     )
     line = test_domain.register(
         _cls(
@@ -206,7 +207,7 @@ def test_one_error_lists_each_ambiguous_name(test_domain):
 
     assert exc.value.code == AMBIGUOUS
     message = str(exc.value)
-    assert "`Invoice.lines` references `Line` via HasMany" in message
+    assert "`Invoice.lines` references `Line` via a child list" in message
     assert "`shop.billing.Line`, `shop.shipping.Line`" in message
     assert "`Store.geo` has a type annotation that names undefined `Geo`" in message
     assert "`Address.geo` has a type annotation that names undefined `Geo`" in message
@@ -282,27 +283,32 @@ def test_part_of_naming_two_aggregates_raises_the_ambiguous_code(test_domain):
 @pytest.mark.parametrize(
     ("base", "options", "attrs", "reference"),
     [
-        (Entity, {"part_of": "Dup"}, {}, "`Holder.dup` references `Dup` via Reference"),
         (
-            Aggregate,
+            Entity,
+            {"part_of": "Dup"},
             {},
-            {"items": HasMany("Dup")},
-            "`Holder.items` references `Dup` via HasMany",
+            "`Holder.dup` references `Dup` via a parent link",
         ),
         (
             Aggregate,
             {},
-            {"item": HasOne("Dup")},
-            "`Holder.item` references `Dup` via HasOne",
+            {"items": _HasMany("Dup")},
+            "`Holder.items` references `Dup` via a child list",
         ),
         (
             Aggregate,
             {},
-            {"other": Reference("Dup")},
-            "`Holder.other` references `Dup` via Reference",
+            {"item": _HasOne("Dup")},
+            "`Holder.item` references `Dup` via a child entity",
+        ),
+        (
+            Aggregate,
+            {},
+            {"other": _Reference("Dup")},
+            "`Holder.other` references `Dup` via a parent link",
         ),
     ],
-    ids=["part_of", "HasMany", "HasOne", "Reference"],
+    ids=["part_of", "child list", "child entity", "parent link"],
 )
 def test_a_name_shared_by_an_aggregate_and_an_entity_raises_the_ambiguous_code(
     test_domain, base, options, attrs, reference
@@ -357,7 +363,7 @@ def test_projector_for_naming_two_projections_raises_the_ambiguous_code(
 def test_ambiguous_references_raise_before_unresolved_ones(test_domain):
     _shop(test_domain)
     test_domain.register(
-        _cls("Ledger", "shop.billing", Aggregate, entries=HasMany("Entry"))
+        _cls("Ledger", "shop.billing", Aggregate, entries=_HasMany("Entry"))
     )
 
     with pytest.raises(ConfigurationError) as exc:
@@ -370,7 +376,7 @@ def test_ambiguous_references_raise_before_unresolved_ones(test_domain):
 def test_unresolved_references_raise_once_the_names_are_qualified(test_domain):
     _shop(test_domain, "shop.billing.Line", "shop.shipping.Line")
     test_domain.register(
-        _cls("Ledger", "shop.billing", Aggregate, entries=HasMany("Entry"))
+        _cls("Ledger", "shop.billing", Aggregate, entries=_HasMany("Entry"))
     )
 
     with pytest.raises(ConfigurationError) as exc:
@@ -379,7 +385,7 @@ def test_unresolved_references_raise_once_the_names_are_qualified(test_domain):
     assert exc.value.code is None
     assert str(exc.value) == (
         "{'element': 'Unresolved references in domain `Test`: "
-        "`Ledger.entries` references `Entry` via HasMany'}"
+        "`Ledger.entries` references `Entry` via a child list'}"
     )
 
 

@@ -21,7 +21,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields.association import Association, Reference, _ReferenceField
+from protean.fields.association import Association, _Reference, _ReferenceField
 from protean.fields.embedded import stored_columns
 from protean.fields.resolved import (
     _sole_member,
@@ -155,12 +155,12 @@ class DatabaseModel(Element, OptionsMixin):
         """Return the stored name of each attribute the model stores, keyed by domain name.
 
         A field is keyed by its name, and a value object's attribute by
-        ``<field>__<attribute>``. A ``Reference`` that holds one link keys it by
+        ``<field>__<attribute>``. A link to a parent, held alone, is keyed by
         ``<field>_<linked attribute>``, such as ``order_id``, even when
         ``via`` on the parent's field names it otherwise. The link of a parent's
         annotated field with no ``via`` is keyed ``<parent>_id``, whatever the
-        parent's identifier is called. A ``Reference`` that holds more than one
-        link keys each by the link's own name. A ``via`` link that Protean adds
+        parent's identifier is called. When a child holds more than one
+        link to a parent, each is keyed by its own name. A ``via`` link that Protean adds
         to the child is keyed by its own name when the child has another field,
         or stores another attribute, under the default name. A ``via`` link that
         the child declares as a field is keyed by that field's name.
@@ -681,7 +681,7 @@ def _renames_by_key(
 
     Raises:
         IncorrectUsageError: A declared name matches neither, such as the name
-            of a ``HasMany``, value object or ``Reference`` field, or a
+            of a ``_HasMany``, value object or ``_Reference`` field, or a
             stored name is empty or starts with ``-``.
     """
     entries = _stored_name_entries(model_cls.meta_.part_of)
@@ -880,7 +880,7 @@ def _refuse_replaced_link_renames(
 ) -> None:
     """Refuse a rename of a link that ``domain.init()`` gave another domain name.
 
-    A ``Reference`` that holds more than one link gives each its own name as
+    A ``_Reference`` that holds more than one link gives each its own name as
     the domain name. So does one whose link has a ``via`` name, when the child
     has another field, or stores another attribute, under the default name of
     the link.
@@ -913,9 +913,9 @@ def _refuse_replaced_link_renames(
 
 
 def _only_link_with_default(part_of: type, default: str) -> str | None:
-    """Return the link whose default name is ``default``, when its ``Reference`` holds no other link."""
+    """Return the link whose default name is ``default``, when its ``_Reference`` holds no other link."""
     for name, field_obj in reference_fields(part_of).items():
-        reference = cast(Reference, field_obj)
+        reference = cast(_Reference, field_obj)
         if (
             not reference.extra_links
             and default == f"{name}_{reference.linked_attribute}"
@@ -941,10 +941,10 @@ def _refuse_replaced_link_columns(model_cls: type[DatabaseModel]) -> None:
         return
     undeclared -= _readable_renames(model_cls).keys()
     for name, field_obj in reference_fields(part_of).items():
-        reference = cast(Reference, field_obj)
+        reference = cast(_Reference, field_obj)
         if not reference._auto_generated or not _has_annotated_via(reference, part_of):
             continue
-        # An annotated field links as ``<parent>_id``, and a ``Reference``
+        # An annotated field links as ``<parent>_id``, and a ``_Reference``
         # by itself links as ``<parent>_<identifier>``.
         defaults = {f"{name}_id", f"{name}_{reference.linked_attribute}"}
         replaced = sorted(defaults & undeclared)
@@ -961,7 +961,7 @@ def _refuse_replaced_link_columns(model_cls: type[DatabaseModel]) -> None:
             )
 
 
-def _has_annotated_via(reference: Reference, child: type) -> bool:
+def _has_annotated_via(reference: _Reference, child: type) -> bool:
     """Return whether an annotated field of the target of ``reference`` holds ``child`` and sets ``via``."""
     parent = reference.to_cls
     return not isinstance(parent, str) and any(
@@ -1000,7 +1000,7 @@ def _check_rename_conflicts(
     keyed by the name the model declares. ``version_name`` is the name the
     adapter stores ``_version`` under.
 
-    A link that ``via`` names on a ``Reference`` Protean added takes a rename
+    A link that ``via`` names on a ``_Reference`` Protean added takes a rename
     under the ``via`` name.
 
     Raises:

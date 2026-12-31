@@ -6,7 +6,6 @@ from protean import Aggregate
 from protean.core.entity import invariant
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Float
 from tests.docs.support import DOCS, load_example
 from tests.support.snippets import extract_blocks
 
@@ -238,7 +237,6 @@ def test_a_subclass_invariant_replaces_the_inherited_one():
 
     namespace = {
         "Aggregate": Aggregate,
-        "Float": Float,
         "ValidationError": ValidationError,
         "invariant": invariant,
     }

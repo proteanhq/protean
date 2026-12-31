@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any, get_args, get_origin, override
 
 from pydantic import BaseModel
 
-from protean.fields.base import FieldBase
+from protean.fields.base import _FieldBase
 from protean.fields.legal_types import _SCALARS, _shown, _split_none
 from protean.fields.spec import FieldSpec, _FieldDeclaration, replaces_only_default
 from protean.ir.analysis.element_index import _STATEMENT_NODES
@@ -144,8 +144,8 @@ class PlainAliasFinder:
         """Return the aliases with the change that Protean accepts for the field.
 
         Protean takes a ``type`` statement only in some positions of an
-        annotation, and on a mixin only beside ``field()``. A field function,
-        such as ``String()``, accepts the returned statements in any position,
+        annotation, and on a mixin only beside ``field()``. A ``FieldSpec``,
+        such as ``FieldSpec(str)``, accepts the returned statements in any position,
         because none of them holds a ``field()`` call.
         """
         # One alias can be written under two names, such as after a rename.
@@ -181,7 +181,7 @@ class PlainAliasFinder:
         """Return the declaration that gives the field its type.
 
         The result is ``None`` when a class sets the type in a form the walk
-        cannot read: no source, a statement such as ``if``, or a field function
+        cannot read: no source, a statement such as ``if``, or a ``FieldSpec``
         with no annotation.
         """
         typed = (k for k in cls.__mro__ if not replaces_only_default(k, field_name))
@@ -244,7 +244,7 @@ class PlainAliasFinder:
         """Yield the dotted parts of each name in type position, in source order.
 
         The walk leaves out a ``dict`` key, the contents of ``Literal``, the
-        metadata of ``Annotated`` and the arguments of a call such as ``String()``.
+        metadata of ``Annotated`` and the arguments of a call such as ``FieldSpec(str)``.
         """
         if isinstance(node, ast.Subscript):
             for item in self._type_arguments(module, node):
@@ -520,12 +520,12 @@ def _value_in(node: ast.ClassDef, field_name: str) -> ast.expr | None:
 
 
 def _sets_field_function(klass: type, field_name: str) -> bool:
-    """Return whether the class assigns a field function, such as ``String()``, to the name.
+    """Return whether the class assigns a ``FieldSpec`` to the name.
 
     A class for which ``replaces_only_default`` is true can also give ``True``,
     because it holds its own copy of the inherited spec.
     """
-    if isinstance(vars(klass).get(field_name), (FieldBase, FieldSpec)):
+    if isinstance(vars(klass).get(field_name), (_FieldBase, FieldSpec)):
         return True
     spec = _spec_on(klass, field_name)
     # Protean copies the specs of a base class to its subclasses.

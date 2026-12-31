@@ -1,4 +1,4 @@
-"""`Float` and `Integer` fields, and lists of them, reject `True` and `False`.
+"""`float` and `int` fields, and lists of them, reject `True` and `False`.
 
 Pydantic's lax mode turns a bool into ``1``/``0`` or ``1.0``/``0.0``, which
 let a wrongly typed flag pass validation and get stored as a number. Every
@@ -14,8 +14,9 @@ from pydantic_core import PydanticCustomError
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Float, Integer, List, field
+from protean.fields import FieldSpec, field
 from protean.fields.spec import _numeric_list_depth, _reject_bool, _reject_bool_each
+from tests.field.list_specs import list_spec
 
 
 class Reading(Aggregate):
@@ -23,12 +24,12 @@ class Reading(Aggregate):
     count: int | None = None
     floats: list[float] = field(default_factory=list)
     ints: list[int] = field(default_factory=list)
-    plain_ints = List(int)
-    nested_ints = List(content_type=List(content_type=Integer))
+    plain_ints: list[int] = field(default_factory=list)
+    nested_ints = list_spec(list_spec(int))
     names: list[str] = field(default_factory=list)
     level: int | None = field(choices=[1, 2], default=None)
-    int_choices = List(content_type=Integer(choices=[1, 2]))
-    float_choices = List(content_type=Float(choices=[1.0, 2.0]))
+    int_choices = list_spec(FieldSpec(int, required=True, choices=[1, 2]))
+    float_choices = list_spec(FieldSpec(float, required=True, choices=[1.0, 2.0]))
     price: PyDecimal | None = None
     active: bool | None = None
     samples: list["Sample"] = field(default_factory=list)

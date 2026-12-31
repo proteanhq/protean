@@ -6,7 +6,8 @@ import pytest
 
 from protean import Aggregate, Entity, Event, apply
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Auto, HasMany, Reference, auto, field
+from protean.fields import FieldSpec, auto, field
+from protean.fields.association import _HasMany, _Reference
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from protean.utils.inflection import underscore
@@ -96,9 +97,9 @@ class TestMovesBetweenFields:
 
         assert worker.lead_id is None
 
-    def test_a_child_moved_from_a_descriptor_field_loads_once(self, test_domain):
+    def test_a_child_moved_from_the_default_link_loads_once(self, test_domain):
         class Team(Aggregate):
-            members = HasMany("Player")
+            members: list["Player"] = field(default_factory=list)
             captain: "Player | None" = field(default=None, via="captain_of")
 
         test_domain.register(Team)
@@ -210,7 +211,9 @@ class TestOneFieldOnce:
         test_domain.register(Ledger)
 
         class Line(Entity, part_of=Ledger):
-            number = Auto(identifier=True, default=None)
+            number = FieldSpec(
+                str, field_kind="auto", identifier=True, required=False, default=None
+            )
             memo: str
 
         test_domain.register(Line)
@@ -229,33 +232,10 @@ class TestOneFieldOnce:
         assert list(two_fields.value.messages) == ["first"]
         assert len(Ledger(lines=[Line(memo="A"), Line(memo="B")]).lines) == 2
 
-    def test_a_child_in_a_descriptor_field_and_an_annotated_field_raises(
-        self, test_domain
-    ):
-        class Firm(Aggregate):
-            employees = HasMany("Clerk")
-            contractors: list["Clerk"] = field(default_factory=list, via="client_id")
-
-        test_domain.register(Firm)
-
-        class Clerk(Entity, part_of=Firm):
-            name: str
-
-        test_domain.register(Clerk)
-
-        test_domain.init(traverse=False)
-        clerk = Clerk(name="Al")
-
-        with pytest.raises(ValidationError) as exc:
-            Firm(employees=[clerk], contractors=[clerk])
-
-        assert list(exc.value.messages) == ["contractors"]
-
     def test_a_child_in_two_descriptor_fields_raises_nothing(self, test_domain):
         class Firm(Aggregate):
-            employees = HasMany("Clerk")
-            contractors: list["Clerk"] = field(default_factory=list, via="client_id")
-            temps = HasMany("Clerk")
+            employees = _HasMany("Clerk")
+            temps = _HasMany("Clerk")
 
         test_domain.register(Firm)
 
@@ -428,7 +408,7 @@ class TestViaNames:
         test_domain.register(Basket)
 
         class Line(Entity, part_of=Basket):
-            warehouse = Reference(Warehouse)
+            warehouse = _Reference(Warehouse)
 
         test_domain.register(Line)
 
@@ -490,7 +470,7 @@ class TestClassCreationRefusals:
 
     def test_a_reference_named_as_the_parent_names_the_declared_field(self):
         class Line(Entity, part_of="Basket"):
-            basket = Reference("Basket")
+            basket = _Reference("Basket")
 
         with pytest.raises(IncorrectUsageError) as exc:
 
@@ -499,7 +479,7 @@ class TestClassCreationRefusals:
 
         assert str(exc.value) == (
             "Field `lines` of `Basket` links each `Line` to its basket through "
-            "`Line.basket_id`, and `Line.basket` declares a `Reference` to "
+            "`Line.basket_id`, and `Line.basket` refers to "
             "`Basket` itself. Remove `Line.basket`. The link to the parent "
             "comes from the parent's field, and `via` names it."
         )
@@ -624,12 +604,12 @@ class TestDescriptorParentLink:
         self, test_domain
     ):
         class Post(Aggregate):
-            comments = HasMany("Comment", via="article_id")
+            comments = _HasMany("Comment", via="article_id")
 
         test_domain.register(Post)
 
         class Comment(Entity, part_of=Post):
-            post = Reference(Post)
+            post = _Reference(Post)
 
         test_domain.register(Comment)
 
@@ -637,48 +617,12 @@ class TestDescriptorParentLink:
             test_domain.init(traverse=False)
 
         assert str(exc.value) == (
-            "Field `comments` of `Post` cannot link to `Comment.post`, a "
-            "`Reference` that holds the link `post_id`. `Comment` links to "
-            "`Post` through a `Reference` named `post` that holds the link "
+            "Field `comments` of `Post` cannot link to `Comment.post`, "
+            "which holds the link `post_id`. `Comment` links to "
+            "`Post` through a field named `post` that holds the link "
             "`article_id`. Remove `Comment.post`, and declare `article_id` as a "
             "field of `Comment`."
         )
-
-    def test_an_annotation_before_a_descriptor_on_one_link_raises(self, test_domain):
-        class Worker(Entity, part_of="Person"):
-            name: str
-
-        test_domain.register(Worker)
-
-        class Person(Aggregate):
-            contractors: list[Worker] = field(default_factory=list)
-            employees = HasMany(Worker)
-
-        test_domain.register(Person)
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
-
-        assert "Person.contractors" in str(exc.value)
-        assert "Person.employees" in str(exc.value)
-
-    def test_an_annotation_on_a_descriptors_custom_link_raises(self, test_domain):
-        class Team(Aggregate):
-            members = HasMany("Player", via="team_ref")
-            leads: list["Player"] = field(default_factory=list, via="team_ref")
-
-        test_domain.register(Team)
-
-        class Player(Entity, part_of=Team):
-            name: str
-
-        test_domain.register(Player)
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
-
-        assert "Team.members" in str(exc.value)
-        assert "Team.leads" in str(exc.value)
 
 
 class TestExtraLinks:

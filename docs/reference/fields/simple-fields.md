@@ -246,7 +246,7 @@ Out[2]:
 [`timestamp()`](#timestamp) fills a creation time and a last-saved time:
 
 ```python
---8<-- "guides/domain-definition/fields/simple-fields/010/domain.py:auto_now"
+--8<-- "guides/domain-definition/fields/simple-fields/010/domain.py:timestamp"
 ```
 
 Outside event sourcing, the constructor fills both `timestamp()` fields, and the

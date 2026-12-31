@@ -41,7 +41,6 @@ PACK_ROOT = Path(str(dx.pack_files()))
 ASSETS_DIR = PACK_ROOT / dx.SKILLS_DIR / "extract-bounded-context" / "assets"
 
 CIRCULAR = "CIRCULAR_CLUSTER_DEPENDENCY"
-CROSS_REFERENCE = "CROSS_AGGREGATE_REFERENCE"
 
 # The runner executes an asset by path, so it needs the pack unpacked on disk.
 # ``dx.pack_files()`` does not promise a filesystem root, and a zip install has
@@ -114,7 +113,7 @@ def test_before_asset_reports_circular_cluster_dependency():
         assert finding["level"] == "warning"
 
 
-def test_after_asset_clears_the_targeted_codes_on_both_domains():
+def test_after_asset_clears_the_cycle_on_both_domains():
     app = _app()
     domains = [app.sales, app.fulfilment]
     assert [domain.name for domain in domains] == ["Sales", "Fulfilment"]
@@ -125,16 +124,12 @@ def test_after_asset_clears_the_targeted_codes_on_both_domains():
             f"{domain.name} must not report {CIRCULAR}; the extraction removed the "
             "cross-context references that formed the cycle"
         )
-        assert _findings(ir, CROSS_REFERENCE) == [], (
-            f"{domain.name} must not report {CROSS_REFERENCE}; the seam now crosses "
-            "by a plain order_id, with no field of the other context's identity type"
-        )
 
 
 def test_after_flow_creates_a_shipment_from_the_sales_event():
-    # Each after domain has one aggregate, so neither code can fire there.
-    # test_after_asset_clears_the_targeted_codes_on_both_domains therefore
-    # cannot fail on a broken extraction. This test runs the
+    # Each after domain has one aggregate, so the cycle code cannot fire there.
+    # test_after_asset_clears_the_cycle_on_both_domains therefore cannot fail
+    # on a broken extraction. This test runs the
     # subscriber and the event wiring the skill teaches, through the asset's
     # own relay.
     app = _app()

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from protean import ValueObject
-from protean.fields import String
+from protean.fields import field
 
 
 class DeferredVO(ValueObject):
-    name = String(max_length=50, required=True)
+    name: str = field(max_length=50)

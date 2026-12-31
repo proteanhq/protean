@@ -12,9 +12,9 @@ from pydantic_core import PydanticUndefined
 
 from protean.exceptions import ValidationError
 from protean.fields.association import (
-    HasMany,
-    HasOne,
-    Reference,
+    _HasMany,
+    _HasOne,
+    _Reference,
     check_assigned_type,
 )
 from protean.fields.base import flatten_field_messages, merge_field_messages
@@ -61,7 +61,7 @@ class _Shape(Enum):
 
     SINGLE = "single"
     LIST = "list"
-    # A ``HasMany`` field takes a list of children or one child.
+    # A ``_HasMany`` field takes a list of children or one child.
     CHILDREN = "children"
     MAPPING = "mapping"
 
@@ -91,7 +91,7 @@ def build_from_dict[T](
     Create mode refuses underscore, ``init=False`` and ``@computed`` keys, and
     the constructor fills what ``data`` leaves out. Rebuild mode ignores a
     ``@computed`` key. It also takes ``init=False`` keys, the underscore keys
-    that ``to_dict()`` of ``cls`` writes and the link name of a ``Reference``
+    that ``to_dict()`` of ``cls`` writes and the link name to a parent
     that starts with an underscore. It generates no identity and fills no time
     field from the clock.
 
@@ -107,8 +107,8 @@ def build_from_dict[T](
             After a refused underscore or ``init=False`` key, a refused stored
             value, an absent value or a failed nested build, the outer class
             runs its field checks and no ``post`` invariant. Among the values
-            passed to the constructor, the error then also names each ``HasOne``
-            or ``HasMany`` value of the wrong type. A class with its own
+            passed to the constructor, the error then also names each
+            child value of the wrong type. A class with its own
             ``__init__`` does not get those errors, because that method can
             convert the values. When the constructor call raises an exception
             other than ``ValidationError``, such as a ``RuntimeError`` from a
@@ -170,7 +170,7 @@ def _check_unassigned_values(
 ) -> None:
     """Add the error of each value that the constructor of ``cls`` assigns after its field checks.
 
-    The constructor assigns the ``HasOne`` and ``HasMany`` values of an
+    The constructor assigns the ``_HasOne`` and ``_HasMany`` values of an
     aggregate or entity only when Pydantic's field checks pass. This function
     assigns and links nothing, and it skips a class that defines its own
     ``__init__``.
@@ -202,7 +202,7 @@ def _check_unassigned_value(cls: type, field: object, value: Any) -> None:
     if (
         getattr(cls, "element_type", None)
         in (DomainObjects.AGGREGATE, DomainObjects.ENTITY)
-        and isinstance(field, (HasOne, HasMany))
+        and isinstance(field, (_HasOne, _HasMany))
         and isinstance(field.to_cls, type)
     ):
         check_assigned_type(field, value)
@@ -244,11 +244,11 @@ def _stored_keys(cls: type) -> Mapping[str, type]:
 
 
 def _link_names(cls: type) -> set[str]:
-    """Return the name of each link that the ``Reference`` fields of ``cls`` store."""
+    """Return the name of each link that the ``_Reference`` fields of ``cls`` store."""
     return {
         name
         for field in getattr(cls, _FIELDS, {}).values()
-        if isinstance(field, Reference)
+        if isinstance(field, _Reference)
         for name, _ in field.link_fields()
     }
 
@@ -676,12 +676,12 @@ def _nested_target(cls: type, name: str) -> _Nested | None:
 
 def _association_target(field: object) -> _Nested | None:
     """Return the class an association descriptor names, and how the field holds it."""
-    if isinstance(field, (HasOne, HasMany)):
+    if isinstance(field, (_HasOne, _HasMany)):
         target = field.to_cls
         if not isinstance(target, type):
             return None
-        shape = _Shape.CHILDREN if isinstance(field, HasMany) else _Shape.SINGLE
-        return _Nested(target, shape, isinstance(field, HasOne))
+        shape = _Shape.CHILDREN if isinstance(field, _HasMany) else _Shape.SINGLE
+        return _Nested(target, shape, isinstance(field, _HasOne))
     return None
 
 

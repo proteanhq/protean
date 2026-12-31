@@ -19,7 +19,8 @@ from protean import (
     ValueObject,
 )
 from protean.core.index import Index
-from protean.fields import Reference, auto, field
+from protean.fields import auto, field
+from protean.fields.association import _Reference
 
 
 class Order(Aggregate, indexes=[Index("status"), Index("channel", "region")]):
@@ -148,7 +149,7 @@ class Customer(Aggregate):
     customer_id: str = auto(identifier=True)
     name: str | None = field(max_length=50, default=None)
     address: Address | None = None
-    vendor = Reference(Vendor)
+    vendor = _Reference(Vendor)
 
 
 class CustomerRepository(Repository, part_of=Customer):

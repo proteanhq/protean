@@ -14,16 +14,8 @@ import pytest
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean.domain import Domain
-from protean.fields import (
-    HasMany,
-    HasOne,
-    Identifier,
-    Status,
-    String,
-    Text,
-    ValueObjectList,
-    field,
-)
+from protean.fields import ValueObjectList, field
+from protean.fields.association import _HasMany, _HasOne
 from protean.ir import load_schema
 from protean.utils import fqn
 
@@ -110,12 +102,14 @@ class Order(Aggregate):
     o_vol_float = ValueObjectList(content_type=float)
     o_vol_float_req = ValueObjectList(content_type=float, required=True)
     o_vod: dict[str, Addr] = field(default_factory=dict)
-    o_one = HasOne(Box)
-    o_many = HasMany(Crate)
-    text = Text()
-    ident = Identifier()
-    status = Status(OrderStatus, transitions={OrderStatus.DRAFT: [OrderStatus.PLACED]})
-    pri_status = Status(Pri, transitions={Pri.LOW: [Pri.HIGH]})
+    o_one = _HasOne(Box)
+    o_many = _HasMany(Crate)
+    text: str | None = None
+    ident: str | None = None
+    status: OrderStatus | None = field(
+        transitions={OrderStatus.DRAFT: [OrderStatus.PLACED]}, default=None
+    )
+    pri_status: Pri | None = field(transitions={Pri.LOW: [Pri.HIGH]}, default=None)
     route: Route | None = None
     gems: list[Gem | None] | None = None
     maybe_strs: list[str | None]
@@ -132,7 +126,7 @@ class Order(Aggregate):
     pris: dict[str, Pri]
     maybe: str | None
     defaulted: str = "x"
-    plain = String()
+    plain: str | None = None
 
 
 class Placed(Event, part_of=Order):

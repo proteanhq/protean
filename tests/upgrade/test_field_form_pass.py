@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 from protean.cli import app
 from protean.upgrade_rewrite import _check_compiles, scan
 from protean.upgrade_rewrite.field_types import class_binds
+from tests.support import removed_fields
 
 runner = CliRunner()
 TREES = Path(__file__).parents[1] / "support" / "upgrade_trees"
@@ -1473,7 +1474,7 @@ def test_datetime_imports_and_constant_defaults_build(tmp_path):
     runpy.run_path(str(path))
 
 
-def test_standard_annotation_aliases_preserve_other_bindings(tmp_path):
+def test_standard_annotation_aliases_preserve_other_bindings(tmp_path, monkeypatch):
     path = _case(tmp_path, "annotation_collisions.py")
 
     result = _upgrade(path)
@@ -1485,6 +1486,7 @@ def test_standard_annotation_aliases_preserve_other_bindings(tmp_path):
     assert "decimal: _protean_decimal\n" in text
     assert "datetime: _protean_datetime\n" in text
     assert "born: date\n" in text
+    removed_fields.bind(monkeypatch)
     namespace = runpy.run_path(str(path))
     assert namespace["WINDOW"] == namespace["datetime"].timedelta(days=1)
 
@@ -1535,7 +1537,9 @@ def test_nested_scope_bindings_do_not_bind_the_class(statement):
     assert class_binds(cls, "field") is False
 
 
-def test_a_class_field_named_field_blocks_only_calls_that_need_it(tmp_path):
+def test_a_class_field_named_field_blocks_only_calls_that_need_it(
+    tmp_path, monkeypatch
+):
     path = _case(tmp_path, "field_class_clash.py")
 
     result = _upgrade(path)
@@ -1547,6 +1551,7 @@ def test_a_class_field_named_field_blocks_only_calls_that_need_it(tmp_path):
     assert "active: bool\n" in text
     assert "from protean.fields import String\n" in text
     assert "from protean.fields import field\n" not in text
+    removed_fields.bind(monkeypatch)
     runpy.run_path(str(path))
 
 
@@ -1831,7 +1836,9 @@ def test_an_exported_field_function_import_is_kept(tmp_path):
     assert "from protean.fields import String, field\n" in text
 
 
-def test_import_retention_includes_rewritten_statement_references(tmp_path):
+def test_import_retention_includes_rewritten_statement_references(
+    tmp_path, monkeypatch
+):
     path = _case(tmp_path, "field_name_in_options.py")
 
     result = _upgrade(path)
@@ -1840,10 +1847,11 @@ def test_import_retention_includes_rewritten_statement_references(tmp_path):
     text = path.read_text()
     assert "from protean.fields import String, field\n" in text
     assert "description=String.__name__" in text
+    removed_fields.bind(monkeypatch)
     runpy.run_path(str(path))
 
 
-def test_import_retention_considers_every_alias_of_a_field_name(tmp_path):
+def test_import_retention_considers_every_alias_of_a_field_name(tmp_path, monkeypatch):
     path = _case(tmp_path, "field_name_aliases.py")
 
     result = _upgrade(path)
@@ -1853,6 +1861,7 @@ def test_import_retention_considers_every_alias_of_a_field_name(tmp_path):
     assert "from protean.fields import String, String as S, field" in text
     assert "Email = S(max_length=254)" in text
     assert "name: str = field(max_length=5)" in text
+    removed_fields.bind(monkeypatch)
     runpy.run_path(str(path))
 
 

@@ -1764,8 +1764,8 @@ class TestEmitterIneligibility:
 
     def test_identity_key_carrying_the_implicit_min_length_still_emits(self):
         # An identity key carries the implicit non-empty bound as ``min_length: 1``.
-        # The framework records the identical entry whether the author wrote
-        # ``Identifier(required=True)`` or ``Identifier(min_length=1)`` (an identifier
+        # The framework records the identical entry whether or not the author
+        # passed ``min_length=1`` to ``field(identifier=True)`` (an identifier
         # entry never keeps ``required``), and promotion re-derives the bound, so the
         # emitter drops it and the key emits as ``string(key)``.
         projections = _order_read_side(key_extra={"min_length": 1})
@@ -1783,7 +1783,7 @@ class TestEmitterIneligibility:
         assert "min_length=5" in str(exc.value)
 
     def test_authored_auto_field_raises_rather_than_being_dropped(self):
-        # ``IRBuilder`` gives an authored ``Auto`` field IR kind ``auto`` with no
+        # ``IRBuilder`` gives an authored ``auto()`` field IR kind ``auto`` with no
         # ``auto_generated`` marker, the same kind as the injected identity. Only
         # the marker means "derived", so this field has to reach the type check and
         # raise, not be filtered out of the model.

@@ -14,7 +14,8 @@ import pytest
 from protean import Aggregate, Entity, ValueObject
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Date, DateTime, Reference, String, auto, field, timestamp
+from protean.fields import auto, field, timestamp
+from protean.fields.association import _Reference
 from protean.fields.validators import (
     MinLengthValidator,
     MinValueValidator,
@@ -88,9 +89,6 @@ class Order(Aggregate):
     )
     address: Address = field(validators=[check_address])
     name: str = field(max_length=20, error_messages={"max_length": "Too long"})
-    placed_at = DateTime(auto_now_add=True)
-    touched_at = DateTime(auto_now=True)
-    placed_on = Date(auto_now_add=True)
     maybe_strs: list[str | None]
     strs: list[str]
     sizes: list[Size]
@@ -99,7 +97,7 @@ class Order(Aggregate):
     maybe_ints: dict[str, int | None]
     status: OrderStatus
     draft_status: OrderStatus = field(choices=[OrderStatus.DRAFT])
-    old_status = String(choices=OrderStatus)
+    old_status: OrderStatus | None = None
     listed: str | None = field(choices=["b", "a"], default=None)
     sku: str = field(validators=[check_sku, check_prefix])
     pattern_sku: str = field(pattern=r"[A-Z]{3}")
@@ -110,7 +108,7 @@ class Order(Aggregate):
     born: date = field(validators=[MinValueValidator(date(1999, 12, 31))])
     measured: int = field(validators=[len])
     called: str = field(validators=[CallOnly()])
-    checked_old = String(validators=[check_sku])
+    checked_old: str | None = field(validators=[check_sku], default=None)
     plain_field: str
     billing: Address | None = field(description="Billing address", default=None)
     shipping: Address = field(error_messages={"required": "Need one"})
@@ -207,18 +205,6 @@ class TestOptionKeys:
         assert "auto_now" not in fields[name]
         assert "auto_now_add" not in fields[name]
 
-    @pytest.mark.parametrize(
-        "name, flag",
-        [
-            ("placed_at", "auto_now_add"),
-            ("touched_at", "auto_now"),
-            ("placed_on", "auto_now_add"),
-        ],
-    )
-    def test_old_form_auto_now_keeps_its_flag(self, fields, name, flag):
-        assert fields[name][flag] is True
-        assert "timestamp" not in fields[name]
-
     def test_child_list_records_its_options(self, fields):
         items = fields["items"]
         assert items["min_length"] == 1
@@ -268,13 +254,13 @@ class TestOptionKeys:
             {"name": f"{__name__}.check_items", "hash": source_hash(check_items)}
         ]
 
-    def test_an_old_form_descriptor_records_its_validators(self, fields):
+    def test_an_optional_field_records_its_validators(self, fields):
         assert fields["checked_old"]["validators"] == [
             {"name": f"{__name__}.check_sku", "hash": source_hash(check_sku)}
         ]
 
-    @pytest.mark.parametrize("name", ["placed_at", "old_status", "billing"])
-    def test_an_old_form_descriptor_has_no_init_key(self, fields, name):
+    @pytest.mark.parametrize("name", ["old_status", "billing"])
+    def test_an_optional_field_has_no_init_key(self, fields, name):
         assert "init" not in fields[name]
 
     def test_a_plain_field_has_no_new_key(self, fields):
@@ -535,7 +521,7 @@ class TestSchema:
             title: str
 
         class Comment(Aggregate):
-            ticket = Reference(
+            ticket = _Reference(
                 Ticket,
                 validators=[check_sku],
                 error_messages={"required": "Pick a ticket"},

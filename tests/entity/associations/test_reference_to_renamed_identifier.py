@@ -1,14 +1,15 @@
-"""A ``Reference`` to an element whose database model renames the identifier."""
+"""A link to an element whose database model renames the identifier."""
 
 import pytest
 
 from protean import Aggregate, DatabaseModel, Entity
-from protean.fields import HasMany, Reference, field
+from protean.fields import field
+from protean.fields.association import _Reference
 
 
 class Basket(Aggregate):
     code: str = field(identifier=True, max_length=20)
-    lines = HasMany("Line")
+    lines: list["Line"] = field(via="basket_code", default_factory=list)
 
 
 class BasketModel(DatabaseModel, part_of=Basket, database_type="memory"):
@@ -17,12 +18,11 @@ class BasketModel(DatabaseModel, part_of=Basket, database_type="memory"):
 
 class Line(Entity, part_of=Basket):
     sku: str | None = field(max_length=20, default=None)
-    basket = Reference(Basket)
 
 
 class Note(Aggregate):
     text: str | None = field(max_length=50, default=None)
-    basket = Reference(Basket)
+    basket = _Reference(Basket)
 
 
 @pytest.fixture(autouse=True)

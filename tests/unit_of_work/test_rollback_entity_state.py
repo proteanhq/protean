@@ -8,7 +8,7 @@ from protean import Aggregate, Entity, Event
 from protean.adapters.database.memory import MemorySession
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
-from protean.fields import Auto, field
+from protean.fields import FieldSpec, field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_domain
 
@@ -47,7 +47,9 @@ class Cart(Aggregate):
 
 
 class Item(Entity, part_of=Cart):
-    number = Auto(identifier=True, default=None)
+    number = FieldSpec(
+        str, field_kind="auto", identifier=True, required=False, default=None
+    )
     name: str = "i"
 
 

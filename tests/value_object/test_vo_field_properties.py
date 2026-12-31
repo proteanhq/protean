@@ -2,7 +2,7 @@ import pytest
 
 from protean import Entity, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, field
+from protean.fields import field
 
 
 def test_vo_cannot_contain_fields_marked_unique():
@@ -39,10 +39,10 @@ def test_vo_cannot_have_association_fields():
     with pytest.raises(IncorrectUsageError) as exception:
 
         class Office(ValueObject):
-            addresses = HasMany(Address)
+            addresses: list[Address] = field(default_factory=list)
 
     assert str(exception.value) == (
-        "Field `addresses` of `Office` is a `HasMany` field of `Address`. "
+        "Field `addresses` of `Office` names the entity `Address`. "
         "A value object holds no entity or aggregate. Declare a value object "
         "with the fields `Office.addresses` needs, and use it as the type."
     )

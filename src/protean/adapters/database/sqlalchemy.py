@@ -560,7 +560,7 @@ class _DecimalOperand(_DecimalText):
 class _IntegerIdentity(TypeDecorator[int]):
     """An integer identity column.
 
-    A declared ``Auto`` or ``Identifier`` field holds its value as a string
+    A declared field of kind ``auto`` or ``identifier`` holds its value as a string
     even when ``identity_type`` is ``integer``. psycopg 3 binds a ``str`` as
     text, and PostgreSQL has no ``integer = text`` operator, so the value goes
     back to an ``int`` before it is bound.
@@ -648,17 +648,14 @@ def _identifier_string_length(field_obj: typing.Any) -> int:
 def _identifier_column_type(field_obj: ResolvedField) -> typing.Any:
     """Return the column type of an identifier field.
 
-    The implicit ``id``, and an ``Auto`` or ``Identifier`` field, take the
-    ``identity_type`` the field sets, or the domain's when it sets none. An
-    annotation-driven ``auto`` field and any other identifier take the column
+    The implicit ``id``, and a field of kind ``auto`` or ``identifier``, take the
+    domain's ``identity_type``. An annotation-driven ``auto`` field and any other identifier take the column
     of their own Python type. A union of several types takes a string
     column.
     """
     if not field_obj._annotated_auto and (
         field_obj._auto_generated or field_obj.field_kind in ("auto", "identifier")
     ):
-        if field_obj._identity_type:
-            return _identity_type_column(field_obj._identity_type)
         return _get_identity_type()
     if _is_multi_type_union(field_obj._python_type):
         return sa_types.String
@@ -734,30 +731,20 @@ def _checked_identity_field(
     return id_fld
 
 
-def _declared_identity_settings(
-    element_cls: typing.Any, id_fld: typing.Any
-) -> tuple[typing.Any, typing.Any] | None:
-    """Return the ``(identity_type, identity_strategy)`` the identifier field sets.
+def _identity_is_generated(element_cls: typing.Any, id_fld: typing.Any) -> bool:
+    """Return whether the framework generates the identity that ``id_fld`` holds.
 
-    Either value is ``None`` when the field leaves it to the domain. Returns
-    ``None`` when the framework does not generate the identity: the field
-    has a default or is neither an ``Identifier`` nor an ``Auto``.
+    It generates the implicit ``id``, and a field of kind ``identifier`` or
+    ``auto`` that has no default.
     """
     spec = getattr(element_cls, "__protean_field_meta__", {}).get(id_fld.field_name)
-    if spec is not None:
-        if (
-            spec.field_kind not in ("identifier", "auto")
-            or spec.default is not _UNSET
-            or spec.default_factory is not None
-        ):
-            return None
-        return (
-            getattr(spec, "_identity_type", None),
-            getattr(spec, "_identity_strategy", None),
-        )
-    if getattr(id_fld, "_auto_generated", False):
-        return None, None
-    return None
+    if spec is None:
+        return bool(getattr(id_fld, "_auto_generated", False))
+    return (
+        spec.field_kind in ("identifier", "auto")
+        and spec.default is _UNSET
+        and spec.default_factory is None
+    )
 
 
 def _refuse_unstorable_identity(
@@ -765,10 +752,10 @@ def _refuse_unstorable_identity(
 ) -> None:
     """Refuse an identity this SQL provider cannot store.
 
-    Applies to an identifier that ``_generate_identity`` fills in: an ``Auto``,
-    an ``Identifier`` with no default, or the implicit ``id``. Its effective
-    ``identity_type`` and ``identity_strategy`` are the field's own when set,
-    and the domain configuration otherwise. An integer identity under the
+    Applies to an identifier that ``_generate_identity`` fills in: a field of
+    kind ``auto``, one of kind ``identifier`` with no default, or the implicit ``id``.
+    The domain configuration gives its ``identity_type`` and
+    ``identity_strategy``. An integer identity under the
     ``uuid`` strategy is refused, because it makes a 128-bit number no SQL
     integer column holds.
 
@@ -784,14 +771,12 @@ def _refuse_unstorable_identity(
     if id_fld is None:
         return
 
-    declared = _declared_identity_settings(element_cls, id_fld)
-    if declared is None:
+    if not _identity_is_generated(element_cls, id_fld):
         return
-    identity_type, identity_strategy = declared
 
     config = provider.domain.config
-    identity_type = identity_type or config["identity_type"]
-    identity_strategy = identity_strategy or config["identity_strategy"]
+    identity_type = config["identity_type"]
+    identity_strategy = config["identity_strategy"]
     integer = IdentityType.INTEGER.value
     element_type = getattr(element_cls, "element_type", None)
     kind = element_type.value.title() if element_type else "Element"
@@ -2809,7 +2794,7 @@ def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typi
             return sa_types.PickleType
     elif isinstance(content_type, FieldSpec):
         ct_type = content_type.python_type
-        # ``Dict()`` resolves to ``dict | list``, so the first arm picks the type.
+        # ``dict | list`` takes its type from the first arm.
         origin = typing.get_origin(ct_type)
         if origin is types.UnionType or origin is typing.Union:
             ct_type = typing.get_args(ct_type)[0]
@@ -2852,7 +2837,7 @@ def _postgresql_column_type(
 ) -> tuple[typing.Any, list[typing.Any]]:
     """Map a dict field to ``JSON`` and a list field to ``ARRAY`` on PostgreSQL.
 
-    A free-form list, such as ``List()`` or ``list[Any]``, maps to ``JSON``. A
+    A free-form list, such as ``list`` or ``list[Any]``, maps to ``JSON``. A
     union maps to ``JSON`` when its first non-``None`` arm is a free-form list,
     such as ``list[Any] | dict[str, Any]``. A list or a set whose serializer
     returns a dict or a list for each item maps to ``JSON``. A JSON item, such as
@@ -4409,7 +4394,7 @@ class SADAO(
         # select the top-N rows, so restore the requested order here.
         # Stable sorts from the last key to the first apply each key in its
         # own direction. The sort reads the column values, not the
-        # entity's: an ``Auto`` id on an integer column is a ``str`` on the
+        # entity's: an ``auto()`` id on an integer column is a ``str`` on the
         # entity, and ``"10"`` sorts before ``"2"``.
         for key in reversed(_order_keys(order_by)):
             rows.sort(
@@ -4927,7 +4912,7 @@ class SADatabase(
         When it returns, the parent rows of pending child inserts exist.
         """
         # Protean emits no ``ForeignKey`` or ``relationship`` metadata for
-        # ``Reference`` fields, so the ORM cannot order parent-before-child
+        # ``_Reference`` fields, so the ORM cannot order parent-before-child
         # inserts. Callers flush after a parent so databases that check foreign
         # keys immediately (MSSQL, MySQL/InnoDB) accept the child inserts.
         conn = typing.cast(Session, session)

@@ -6,7 +6,7 @@ import pytest
 
 from protean import Aggregate, Domain, Entity, Index, Projection, Q, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Dict, auto, field
+from protean.fields import FieldSpec, auto, field
 
 
 class Hours:
@@ -96,8 +96,8 @@ class TestARefusedField:
         )
 
     @on_each_element
-    def test_a_dict_field_function(self, test_domain, register, kind):
-        register(test_domain, Dict(unique=True))
+    def test_a_dict_field_spec(self, test_domain, register, kind):
+        register(test_domain, FieldSpec(dict | list, default=dict, unique=True))
 
         assert f"{kind} `Shop` declares the dict field `opens`" in refusal(test_domain)
 
@@ -329,7 +329,9 @@ class TestAnAcceptedDict:
 
 class TestAFieldOutsideTheRule:
     def test_a_dict_identifier(self, test_domain):
-        Shop = register_aggregate(test_domain, Dict(identifier=True))
+        Shop = register_aggregate(
+            test_domain, FieldSpec(dict | list, default=dict, identifier=True)
+        )
 
         test_domain.init(traverse=False)
 
@@ -447,7 +449,7 @@ class TestAnEventSourcedElement:
 
     def test_a_unique_dict_identifier_is_refused(self, test_domain):
         class Shop(Aggregate, event_sourced=True):
-            opens: Dict(identifier=True, unique=True)
+            opens: FieldSpec(dict | list, default=dict, identifier=True, unique=True)
 
         test_domain.register(Shop)
 

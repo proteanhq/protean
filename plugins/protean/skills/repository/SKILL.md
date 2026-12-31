@@ -85,8 +85,9 @@ class OrderRepository(Repository, part_of=Order):
 
 Every field a query method filters on needs an index. The identifier field and
 any field marked `unique=True` already have one. For any other field, add an
-`Index`; without one, `check` reports `UNINDEXED_FILTER_PATH`. Index `String` fields, not `Text`: an index on
-a `Text` field makes `check` report `UNBOUNDED_INDEXED_STRING`:
+`Index`; without one, `check` reports `UNINDEXED_FILTER_PATH`. Give an indexed `str`
+field a `max_length`, or `domain.init()` raises. An index on a `bytes` field makes
+`check` report `UNBOUNDED_INDEXED_STRING`:
 
 ```python
 from decimal import Decimal

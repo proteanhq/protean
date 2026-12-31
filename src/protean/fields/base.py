@@ -62,18 +62,20 @@ def normalize_field_renamed_from(
     return aliases or None
 
 
-class FieldBase:
+class _FieldBase:
     """Base class for all Protean fields.
 
     Attribute discovery finds a field by checking for this class.
     """
 
+    #: The words an error message calls the field by, when its class is private.
+    noun: ClassVar[str | None] = None
     _auto_generated: bool = False
     # Whether a ``@computed`` method gives the field its value.
     computed: bool = False
 
 
-class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
+class _Field(_FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
     """Base class for all fields in Protean.
 
     A field is a descriptor on a domain element such as an entity or an
@@ -114,7 +116,7 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
     empty_values: tuple[Any, ...] = EMPTY_VALUES
 
     # Whether the author wrote ``unique=True``, which an identifier implies. A
-    # subclass that skips ``Field.__init__`` keeps this default.
+    # subclass that skips ``_Field.__init__`` keeps this default.
     _declared_unique: bool = False
 
     def __init__(
@@ -281,7 +283,7 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
         if errors:
             raise exceptions.ValidationError(errors, codes=codes)
 
-    def _clone(self) -> "Field":
+    def _clone(self) -> "_Field":
         return self.__class__(
             description=self.description,
             identifier=self.identifier,
@@ -397,9 +399,9 @@ def merge_field_messages(
         into.setdefault(key, []).extend(values)
 
 
-# A subclass could override a private name on ``Field``. The helpers below are
+# A subclass could override a private name on ``_Field``. The helpers below are
 # module functions for that reason.
-def _load_empty_value(field: Field, value: Any) -> tuple[bool, Any]:
+def _load_empty_value(field: _Field, value: Any) -> tuple[bool, Any]:
     """Resolve an empty ``value`` for ``field``.
 
     Returns ``(True, result)`` when ``Field._load`` should return ``result`` as is.
@@ -423,7 +425,7 @@ def _load_empty_value(field: Field, value: Any) -> tuple[bool, Any]:
 
 
 def _check_choices(
-    field: Field,
+    field: _Field,
     allowed: type[enum.Enum] | list[Any] | tuple[Any, ...],
     value: Any,
 ) -> Any:

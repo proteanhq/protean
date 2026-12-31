@@ -314,7 +314,7 @@ Auto-generated documentation from source code docstrings.
 - [DatabaseModel](../reference/api/database-model.md): Database model base class.
 - [Read Models](../reference/api/read-models.md): Projection and Projector.
 - [Event Processing](../reference/api/event-processing.md): Subscriber, ProcessManager and Upcaster.
-- [Fields](../reference/api/fields/index.md): All field types and FieldSpec.
+- [Fields](../reference/api/fields/index.md): `auto()` and FieldSpec.
 - [Ports](../reference/api/ports/index.md): Adapter interface contracts.
 - [Exceptions API](../reference/api/exceptions.md): `ValidationError` and its messages.
 - [Testing DSL](../reference/api/testing.md): Fluent test helpers for event-sourced aggregates, and `DomainFixture`.
@@ -371,7 +371,7 @@ Architectural theory and the building blocks of domain-driven systems.
 
 - [Behavioral Analysis](../concepts/protean-check/behavioral-analysis.md): How `protean check` reads method bodies through read-only layers over the parsed source.
 - [`ADAPTER_CALL_IN_DOMAIN`](../reference/check-rules/adapter-call-from-domain.md): A domain element method that calls a concrete adapter under `protean.adapters`.
-- [`UNBOUNDED_INDEXED_STRING`](../reference/check-rules/unbounded-indexed-string.md): An aggregate field that is both indexed and an unbounded string or `bytes` field.
+- [`UNBOUNDED_INDEXED_STRING`](../reference/check-rules/unbounded-indexed-string.md): An indexed enum or `bytes` field whose column has no length.
 - [`UNINDEXED_FILTER_PATH`](../reference/check-rules/unindexed-filter-path.md): An aggregate field that a repository query filters on and no declared index covers.
 - [`ENUM_COMPARED_WITH_RAW_VALUE`](../reference/check-rules/enum-compared-with-raw-value.md): A method that compares an Enum field with a raw value, such as a text or an `int`.
 - [`VALUE_OBJECT_ENTITY_MISMATCH`](../reference/check-rules/value-object-entity-mismatch.md): A value object that lacks a field of the entity it is converted to, or declares a different type or limit for one.

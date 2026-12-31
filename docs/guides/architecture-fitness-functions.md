@@ -66,7 +66,6 @@ its full entry (rationale, fix, and configuration) in the
 
 | Code | Level | Flags |
 |------|-------|-------|
-| [`CROSS_AGGREGATE_REFERENCE`](../reference/fitness-functions.md#cross-aggregate-reference) | warning | A `Reference` to another aggregate's root (violates Vernon's Rule 3). |
 | [`ES_AGGREGATE_NO_EVENTS`](../reference/fitness-functions.md#es-aggregate-no-events) | warning | Event-sourced aggregate with no events registered. |
 | [`ES_STATE_CHANGED_OUTSIDE_APPLY`](../reference/fitness-functions.md#es-state-changed-outside-apply) | error | Method of an event-sourced aggregate, or of an entity inside one, that changes a field outside an `@apply` method. Protean raises `IncorrectUsageError` if the method runs outside an `@apply` method. |
 | [`POST_INIT_NEVER_CALLED`](../reference/fitness-functions.md#post-init-never-called) | warning | Aggregate, entity, value object, command, event, query, projection or process manager that defines or inherits `__post_init__`, which Protean never calls. |
@@ -115,7 +114,7 @@ its full entry (rationale, fix, and configuration) in the
 | Code | Level | Flags |
 |------|-------|-------|
 | [`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](../reference/fitness-functions.md#es-append-mixed-with-database-write) | error | One Unit of Work appends an event-sourced aggregate and writes to a database. The Unit of Work refuses the commit when the event store commits on its own connection. |
-| [`UNBOUNDED_INDEXED_STRING`](../reference/fitness-functions.md#unbounded-indexed-string) | warning | An index over an unbounded string or `bytes` field. |
+| [`UNBOUNDED_INDEXED_STRING`](../reference/fitness-functions.md#unbounded-indexed-string) | warning | An index over an enum or `bytes` field whose column has no length. |
 | [`UPCASTER_GAP`](../reference/fitness-functions.md#upcaster-gap) | warning | Stored event version with no upcaster path. |
 | [`DEPRECATED_ELEMENT`](../reference/fitness-functions.md#deprecated-element) | info | Element scheduled for removal. |
 | [`DEPRECATED_FIELD`](../reference/fitness-functions.md#deprecated-field) | info | Field scheduled for removal. |

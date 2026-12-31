@@ -4,6 +4,7 @@ import datetime
 import warnings
 from decimal import Decimal
 from enum import Enum
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -13,14 +14,8 @@ from protean import Aggregate, Entity, Event, ValueObject, invariant
 from protean.core._replay import _same_value
 from protean.core.aggregate import apply
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Dict,
-    List,
-    Reference,
-    auto,
-    field,
-    timestamp,
-)
+from protean.fields import FieldSpec, auto, field, timestamp
+from protean.fields.association import _Reference
 
 AFTER_REPLAY = (
     "holds `None` after the last event, and the field does not accept `None`. "
@@ -68,8 +63,8 @@ class Account(Aggregate, event_sourced=True):
     notes: list[str] = field(default_factory=list)
     labels: set[str] = field(default_factory=set)
     settings: dict[str, int] = field(default_factory=dict)
-    codes = List(default=["a"])
-    limits = Dict(default={"daily": 5})
+    codes = FieldSpec(list[Any], default=["a"])
+    limits = FieldSpec(dict | list, default={"daily": 5})
 
     @apply
     def opened(self, event: Opened) -> None:
@@ -397,8 +392,8 @@ class Label(Entity, part_of="Shipment"):
 
 
 class Shipment(Aggregate, event_sourced=True):
-    carrier = Reference(Carrier, required=True)
-    depot = Reference(Depot)
+    carrier = _Reference(Carrier, required=True)
+    depot = _Reference(Depot)
     origin: Address
     label: Label
     parcels: list[Parcel] = field(default_factory=list)
@@ -428,7 +423,7 @@ class Customer(Aggregate):
 
 class Visit(Aggregate, event_sourced=True):
     customer_id: str = "walk-in"
-    customer = Reference(Customer)
+    customer = _Reference(Customer)
 
     @apply
     def logged(self, event: VisitLogged) -> None:
@@ -458,7 +453,7 @@ class TestDeclaredLinkWithADefault:
 
         class Order(Aggregate, event_sourced=True):
             customer_id: str = "walk-in"
-            customer = Reference(Customer, required=True)
+            customer = _Reference(Customer, required=True)
 
             @apply
             def placed(self, event: OrderPlaced) -> None:
@@ -832,7 +827,7 @@ class Route(Aggregate, event_sourced=True):
     stops: list[Place] = field(default_factory=list)
     named: dict[str, Place] = field(default_factory=dict)
     visited: set[Place] = field(default_factory=set)
-    legs = List(content_type=List(content_type=Place))
+    legs = FieldSpec(list[list[Place]], default=list)
     steps: list[Step] = field(default_factory=list)
     last: Step | None = field(default=None, via="last_route_id")
 

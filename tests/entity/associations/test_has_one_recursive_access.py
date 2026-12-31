@@ -43,7 +43,7 @@ class TestHasOneRecursiveAccess:
         return test_domain.repository_for(University).get(university.id)
 
     def test_1st_level_associations(self):
-        assert declared_fields(Dean)["office"].__class__.__name__ == "HasOne"
+        assert declared_fields(Dean)["office"].__class__.__name__ == "_HasOne"
         assert declared_fields(Dean)["office"].field_name == "office"
         assert declared_fields(Dean)["office"].to_cls == Office
 

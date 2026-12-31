@@ -35,7 +35,7 @@ def wait_past_short_ttl(cache: Cache) -> None:
 class CacheEntry(Projection):
     """A key and its value, stored in the cache under test.
 
-    The suite does not test value shapes that a JSON round trip changes. A `Dict`
+    The suite does not test value shapes that a JSON round trip changes. A `dict`
     field with integer keys is one example. The memory cache keeps the keys as
     integers, and Redis returns them as strings.
     """

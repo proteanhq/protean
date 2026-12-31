@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from protean import Aggregate
-from protean.fields import List, field
+from protean.fields import FieldSpec, field
 from protean.port.database import DatabaseCapabilities
 
 NAIVE_NINE = datetime(2026, 1, 1, 9)
@@ -28,7 +28,7 @@ class Log(Aggregate):
     maybe_ats: list[datetime | None] | None = None
     aset: set[datetime] | None = None
     by_key: dict[str, datetime] | None = None
-    sets = List(content_type=set[datetime])
+    sets = FieldSpec(list[set[datetime]], content_type=set[datetime], default=list)
 
 
 @pytest.fixture(autouse=True)

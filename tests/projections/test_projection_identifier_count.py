@@ -15,7 +15,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import Identifier, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.utils.reflection import id_field
 
 
@@ -203,9 +203,9 @@ class TestIdentifierOnAPlainBase:
         assert id_field(Prices).field_name == "code"
         assert set(Prices.model_fields) == {"code", "name"}
 
-    def test_a_projection_raises_for_a_field_function(self):
+    def test_a_projection_raises_for_a_field_spec(self):
         class KeyMixin:
-            code = Identifier(identifier=True)
+            code = FieldSpec(str, field_kind="identifier", identifier=True)
 
         with pytest.raises(IncorrectUsageError) as exc:
 

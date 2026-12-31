@@ -105,7 +105,7 @@ from protean.upgrade_rewrite.written_value_objects import (
 IDENTIFIER_SCALARS = {"String", "Text", "Integer"}
 # The module that defines each function the pass writes.
 WRITTEN_FUNCTIONS = {
-    "auto": "protean.fields.simple",
+    "auto": "protean.fields.spec",
     "field": "protean.fields.spec",
     "timestamp": "protean.fields.spec",
 }

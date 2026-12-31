@@ -4,7 +4,7 @@ import pytest
 
 from protean import ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String, field
+from protean.fields import FieldSpec, field
 
 MESSAGE = (
     "Value Objects are immutable, so `frozen` adds nothing. "
@@ -21,30 +21,30 @@ def test_field_form_raises():
     assert str(exc.value) == MESSAGE
 
 
-def test_legacy_form_raises():
+def test_an_assigned_field_spec_raises():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class Address(ValueObject):
-            channel = String(frozen=True)
+            channel = FieldSpec(str, frozen=True)
 
     assert str(exc.value) == MESSAGE
 
 
-def test_legacy_form_in_the_annotation_raises():
+def test_a_field_spec_in_the_annotation_raises():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class Address(ValueObject):
-            channel: String(frozen=True)
+            channel: FieldSpec(str, frozen=True)
 
     assert str(exc.value) == MESSAGE
 
 
-def test_legacy_form_in_a_deferred_annotation_raises():
+def test_a_field_spec_in_a_deferred_annotation_raises():
     # A string annotation is what ``from __future__ import annotations`` yields.
     with pytest.raises(IncorrectUsageError) as exc:
 
         class Address(ValueObject):
-            channel: "String(frozen=True)"
+            channel: "FieldSpec(str, frozen=True)"
 
     assert str(exc.value) == MESSAGE
 

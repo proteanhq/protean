@@ -1,4 +1,4 @@
-"""Build a ``HasMany`` or ``HasOne`` field from an annotation that names a child entity.
+"""Build a ``_HasMany`` or ``_HasOne`` field from an annotation that names a child entity.
 
 An entity or aggregate field annotated ``list[Child]`` holds a list of child
 entities, and one annotated ``Child`` or ``Child | None`` holds one child. The
@@ -29,8 +29,8 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields.association import Association, HasMany, HasOne, Reference
-from protean.fields.base import FieldBase, normalize_field_renamed_from
+from protean.fields.association import Association, _HasMany, _HasOne, _Reference
+from protean.fields.base import _FieldBase, normalize_field_renamed_from
 from protean.fields.legal_types import (
     check_annotation,
     check_element_reference,
@@ -103,12 +103,12 @@ def names_child_entity(annotation: Any) -> bool:
 def child_shape(annotation: Any) -> tuple[type[Association], type, bool] | None:
     """Return the field class, the child class and whether ``None`` is accepted.
 
-    ``list[Child]`` gives ``HasMany``, and ``Child`` or ``Child | None`` gives
-    ``HasOne``. Returns ``None`` for every other annotation.
+    ``list[Child]`` gives ``_HasMany``, and ``Child`` or ``Child | None`` gives
+    ``_HasOne``. Returns ``None`` for every other annotation.
     """
     python_type, accepts_none = _split_optional(annotation)
     if _is_child_entity(python_type):
-        return HasOne, python_type, accepts_none
+        return _HasOne, python_type, accepts_none
     args = get_args(python_type)
     if (
         get_origin(python_type) is list
@@ -116,14 +116,14 @@ def child_shape(annotation: Any) -> tuple[type[Association], type, bool] | None:
         and _is_child_entity(args[0])
         and not accepts_none
     ):
-        return HasMany, args[0], False
+        return _HasMany, args[0], False
     return None
 
 
 def build_child_field(
     owner: str, name: str, annotation: Any, declared: Any
 ) -> Association:
-    """Return the ``HasMany`` or ``HasOne`` field that ``annotation`` and ``declared`` declare.
+    """Return the ``_HasMany`` or ``_HasOne`` field that ``annotation`` and ``declared`` declare.
 
     ``owner`` is the name of the class that declares field ``name``.
     ``declared`` is the field's ``field()`` call, its plain default, or
@@ -166,7 +166,7 @@ def build_child_field(
         default, factory, options = declared, None, {}
 
     _check_option_names(owner, name, field_cls, child, options)
-    if field_cls is HasMany:
+    if field_cls is _HasMany:
         required = _list_required(owner, name, child, default, factory)
     else:
         required = _single_required(owner, name, child, default, factory, accepts_none)
@@ -224,7 +224,7 @@ def _check_option_names(
     child: type,
     options: Mapping[str, Any],
 ) -> None:
-    allowed = _LIST_OPTIONS if field_cls is HasMany else _SINGLE_OPTIONS
+    allowed = _LIST_OPTIONS if field_cls is _HasMany else _SINGLE_OPTIONS
     for keyword in options:
         if keyword in allowed:
             continue
@@ -379,8 +379,11 @@ def child_rule_errors(entity: Any) -> dict[str, list[str]]:
     if not any(child_rules(field_obj) for field_obj in declared.values()):
         return errors
     for name, field_obj in declared.items():
-        if isinstance(field_obj, (HasMany, HasOne)) and child_rules(field_obj) is None:
-            # A field declared with ``HasMany`` or ``HasOne`` raises nothing, as
+        if (
+            isinstance(field_obj, (_HasMany, _HasOne))
+            and child_rules(field_obj) is None
+        ):
+            # A field declared with ``_HasMany`` or ``_HasOne`` raises nothing, as
             # before child fields took annotations. Its children still count
             # as held.
             _holder_messages(field_obj, name, getattr(entity, name), holders)
@@ -403,7 +406,7 @@ def _holder_messages(
 
     A save stores one row for a child, so a child held twice would load once.
     """
-    children = list(value or []) if isinstance(field_obj, HasMany) else [value]
+    children = list(value or []) if isinstance(field_obj, _HasMany) else [value]
     messages: list[str] = []
     own: set[tuple[type, Any]] = set()
     for child in children:
@@ -441,7 +444,7 @@ def _identity(child: Any) -> Any:
 
 
 def _field_messages(rules: ChildRules, field_obj: Any, value: Any) -> list[str]:
-    if isinstance(field_obj, HasMany):
+    if isinstance(field_obj, _HasMany):
         items = list(value or [])
         if rules.required and rules.min_length is None and not items:
             return [_text(rules, "required", "is required")]
@@ -536,7 +539,7 @@ def build_child_fields(cls: type) -> dict[str, Any]:
 
 
 def hide_mixin_annotations(cls: type) -> None:
-    """Keep Pydantic from building a model field over a field object such as ``HasMany(...)``.
+    """Keep Pydantic from building a model field over a field object such as ``_HasMany(...)``.
 
     It hides a plain mixin's annotation when ``cls``, or a class before the mixin
     in the MRO, holds a field object under the same name.
@@ -547,7 +550,7 @@ def hide_mixin_annotations(cls: type) -> None:
         before_mixin = cls.__mro__[: cls.__mro__.index(mixin)]
         for name in fields:
             holder = next((held for held in before_mixin if name in vars(held)), None)
-            if holder is not None and isinstance(vars(holder)[name], FieldBase):
+            if holder is not None and isinstance(vars(holder)[name], _FieldBase):
                 hidden[name] = ClassVar[Any]
     if hidden:
         cls.__annotations__ = {**own_annots, **hidden}
@@ -623,7 +626,7 @@ def drop_placeholders(cls: Any) -> None:
         [
             name
             for name in cls.__class_vars__
-            if isinstance(inspect.getattr_static(cls, name, None), FieldBase)
+            if isinstance(inspect.getattr_static(cls, name, None), _FieldBase)
         ]
     )
     names = vars(cls).get("__protean_child_placeholders__")
@@ -641,7 +644,7 @@ def _descriptor_names(cls: type) -> set[str]:
     return {
         name
         for name, value in vars(cls).items()
-        if isinstance(value, (Association, Reference))
+        if isinstance(value, (Association, _Reference))
     }
 
 
@@ -718,7 +721,7 @@ def check_child_clashes(owner: type, name: str, descriptor: Association) -> None
     Raises:
         IncorrectUsageError: ``via`` names the parent object, or the child
             declares a field or stores an attribute named like the link, or
-            declares a field other than its generated ``Reference`` named like
+            declares a field other than its generated ``_Reference`` named like
             the parent object.
     """
     child = descriptor.to_cls
@@ -733,11 +736,11 @@ def check_child_clashes(owner: type, name: str, descriptor: Association) -> None
             f"{parent_object} object. Name another link with `via`."
         )
     taken = _child_names(child, parent_object)
-    # A declared ``Reference`` stores its own link, so the field it sits
+    # A declared ``_Reference`` stores its own link, so the field it sits
     # under is the name the user wrote.
     if parent_object in taken:
         declared = getattr(child, _FIELDS, {}).get(parent_object)
-        if isinstance(declared, Reference) and same_target(declared.to_cls, owner):
+        if isinstance(declared, _Reference) and same_target(declared.to_cls, owner):
             raise _declared_reference_error(owner, name, child, link, parent_object)
         raise IncorrectUsageError(
             f"Field `{name}` of `{owner.__name__}` gives each `{child.__name__}` "
@@ -766,14 +769,14 @@ def _declared_reference_error(
     return IncorrectUsageError(
         f"Field `{name}` of `{owner.__name__}` links each `{child.__name__}` "
         f"to its {underscore(owner.__name__)} through `{child.__name__}.{link}`, "
-        f"and `{child.__name__}.{fname}` declares a `Reference` to "
+        f"and `{child.__name__}.{fname}` refers to "
         f"`{owner.__name__}` itself. Remove `{child.__name__}.{fname}`. The "
         f"link to the parent comes from the parent's field, and `via` names it."
     )
 
 
 def _child_names(child: type, parent_object: str) -> set[str]:
-    """Return the names ``child`` uses, other than its generated parent ``Reference`` and that ``Reference``'s links.
+    """Return the names ``child`` uses, other than its generated parent ``_Reference`` and that ``_Reference``'s links.
 
     The names are the fields, the stored attributes, and the class attributes
     and methods.
@@ -781,7 +784,7 @@ def _child_names(child: type, parent_object: str) -> set[str]:
     child_fields = getattr(child, _FIELDS, {})
     names = set(attributes(child)) | set(dir(child))
     generated = child_fields.get(parent_object)
-    if isinstance(generated, Reference) and getattr(
+    if isinstance(generated, _Reference) and getattr(
         generated, "_auto_generated", False
     ):
         child_fields = {k: v for k, v in child_fields.items() if v is not generated}
@@ -793,7 +796,7 @@ def _child_names(child: type, parent_object: str) -> set[str]:
 def wire_child_links(domain: Domain) -> None:
     """Give each child entity the link and the parent object that its parent's field reads.
 
-    The child's generated ``Reference`` holds one link per name its parent's
+    The child's generated ``_Reference`` holds one link per name its parent's
     fields read. When a descriptor field sets a ``via`` that the child declares,
     the own link is the one of the first field with no ``via``, or of the first
     descriptor field when each sets ``via``. Otherwise the own link is the one of
@@ -804,10 +807,10 @@ def wire_child_links(domain: Domain) -> None:
 
     Raises:
         IncorrectUsageError: A child of a field built from an annotation
-            declares a ``Reference`` to its parent, or a field under the
+            declares a ``_Reference`` to its parent, or a field under the
             link or parent object name, or more than one field of a parent reads one
-            link. A child of a ``HasMany`` or ``HasOne`` descriptor declares
-            a ``Reference`` to its parent under another name than
+            link. A child of a ``_HasMany`` or ``_HasOne`` descriptor declares
+            a ``_Reference`` to its parent under another name than
             ``<parent>`` or holding another link, or another kind of field
             named ``<parent>``.
     """
@@ -823,7 +826,7 @@ def wire_child_links(domain: Domain) -> None:
 
 
 def _resolved_associations(domain: Domain) -> Iterator[tuple[type, str, Association]]:
-    """Yield each ``HasOne`` and ``HasMany`` field of a registered aggregate or entity whose child class is resolved."""
+    """Yield each ``_HasOne`` and ``_HasMany`` field of a registered aggregate or entity whose child class is resolved."""
     for records in (domain.registry.aggregates, domain.registry.entities):
         for record in list(records.values()):
             owner = record.cls
@@ -837,7 +840,7 @@ def _resolved_associations(domain: Domain) -> Iterator[tuple[type, str, Associat
 def _wire_descriptor_links(
     domain: Domain, associations: Iterable[tuple[type, str, Association]]
 ) -> None:
-    """Make each generated ``Reference`` hold the declared ``via`` links of the descriptor fields."""
+    """Make each generated ``_Reference`` hold the declared ``via`` links of the descriptor fields."""
     held: dict[int, list[tuple[type, Association]]] = {}
     for owner, _, field_obj in associations:
         reference = _generated_reference(owner, field_obj.to_cls)
@@ -849,10 +852,10 @@ def _wire_descriptor_links(
         _wire_shared_reference(domain, holders)
 
 
-def _generated_reference(owner: type, child: Any) -> Reference | None:
+def _generated_reference(owner: type, child: Any) -> _Reference | None:
     reference = getattr(child, _FIELDS, {}).get(underscore(owner.__name__))
     if (
-        isinstance(reference, Reference)
+        isinstance(reference, _Reference)
         and getattr(reference, "_auto_generated", False)
         and same_target(reference.to_cls, owner)
     ):
@@ -863,7 +866,7 @@ def _generated_reference(owner: type, child: Any) -> Reference | None:
 def _wire_shared_reference(
     domain: Domain, holders: list[tuple[type, Association]]
 ) -> None:
-    """Give the ``Reference`` that ``holders`` read the declared ``via`` links of its descriptor fields."""
+    """Give the ``_Reference`` that ``holders`` read the declared ``via`` links of its descriptor fields."""
     owner, first = holders[0]
     child = cast(Any, first.to_cls)
     vias = [
@@ -878,7 +881,7 @@ def _wire_shared_reference(
     defaults = [
         link_name(owner, field_obj) for _, field_obj in holders if not field_obj.via
     ]
-    reference = cast(Reference, _generated_reference(owner, child))
+    reference = cast(_Reference, _generated_reference(owner, child))
     own = (defaults or vias)[0]
     changed = False
     # A ``via`` can name the default link. The declared field then replaces the
@@ -896,11 +899,11 @@ def _wire_shared_reference(
         domain._replace_element_by_class(child)
 
 
-def _declared_parent_references(owner: type, child: type) -> dict[str, Reference]:
+def _declared_parent_references(owner: type, child: type) -> dict[str, _Reference]:
     return {
         fname: fobj
         for fname, fobj in getattr(child, _FIELDS, {}).items()
-        if isinstance(fobj, Reference)
+        if isinstance(fobj, _Reference)
         and fobj.to_cls is owner
         and not getattr(fobj, "_auto_generated", False)
     }
@@ -922,7 +925,7 @@ def _wire_annotation_link(
     parent_object = underscore(owner.__name__)
     reference = getattr(child, _FIELDS).get(parent_object)
     if reference is None:
-        reference = Reference(owner)
+        reference = _Reference(owner)
         reference._auto_generated = True
         setattr(child, parent_object, reference)
         reference.__set_name__(child, parent_object)
@@ -932,7 +935,7 @@ def _wire_annotation_link(
         shadow_name, shadow = reference.get_shadow_field()
         if shadow_name is not None:
             shadow.__set_name__(child, shadow_name)
-    assert isinstance(reference, Reference)
+    assert isinstance(reference, _Reference)
 
     first = not any(key[0] == id(reference) for key in claims)
     _claim_link(claims, reference, link, owner, name, child)
@@ -949,7 +952,7 @@ def _wire_annotation_link(
 
 def _claim_link(
     claims: dict[tuple[int, str], tuple[type, str]],
-    reference: Reference,
+    reference: _Reference,
     link: str,
     owner: type,
     name: str,
@@ -973,7 +976,7 @@ def _claim_link(
     )
 
 
-def _rename_link(reference: Reference, child: type, link: str) -> None:
+def _rename_link(reference: _Reference, child: type, link: str) -> None:
     old = reference.attribute_name
     if old is not None and isinstance(vars(child).get(old), type(reference.relation)):
         delattr(child, old)
@@ -993,7 +996,7 @@ def _check_descriptor_link(
     link = link_name(owner, descriptor)
     parent_object = underscore(owner.__name__)
     expected = (
-        f"`{child.__name__}` links to `{owner.__name__}` through a `Reference` "
+        f"`{child.__name__}` links to `{owner.__name__}` through a field "
         f"named `{parent_object}` that holds the link `{link}`"
     )
     for fname, reference in _declared_parent_references(owner, child).items():
@@ -1004,11 +1007,11 @@ def _check_descriptor_link(
                 fix += f", and declare `{link}` as a field of `{child.__name__}`"
             raise IncorrectUsageError(
                 f"Field `{name}` of `{owner.__name__}` cannot link to "
-                f"`{child.__name__}.{fname}`, a `Reference` that holds the link "
+                f"`{child.__name__}.{fname}`, which holds the link "
                 f"`{held}`. {expected}. {fix}."
             )
     other = getattr(child, _FIELDS, {}).get(parent_object)
-    if not isinstance(other, Reference) or not same_target(other.to_cls, owner):
+    if not isinstance(other, _Reference) or not same_target(other.to_cls, owner):
         if other is not None:
             raise IncorrectUsageError(
                 f"Field `{name}` of `{owner.__name__}` gives each `{child.__name__}` "
@@ -1023,7 +1026,7 @@ def _check_descriptor_link(
 
 
 def same_target(target: Any, other: Any) -> bool:
-    """Return whether two ``Reference`` targets, each a class or a class name, name one class.
+    """Return whether two ``_Reference`` targets, each a class or a class name, name one class.
 
     Two classes match only when they are the same class. A name matches a
     class by its class name or its fully qualified name. Two names match when

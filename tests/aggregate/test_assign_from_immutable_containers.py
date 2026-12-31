@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
-from protean.fields import List, field
+from protean.fields import FieldSpec, field
 
 
 class Contact(Entity, part_of="Person"):
@@ -132,10 +132,10 @@ def test_a_free_form_json_field_holding_a_nested_dict_changes_on_the_aggregate_o
 
 def test_a_set_nested_in_an_untyped_list_changes_on_the_aggregate_only(test_domain):
     class Board(Aggregate):
-        cells = List()
+        cells = FieldSpec(list[Any], default=list)
 
     class Layout(ValueObject):
-        cells = List()
+        cells = FieldSpec(list[Any], default=list)
 
     test_domain.register(Board)
     test_domain.register(Layout)

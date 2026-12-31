@@ -9,7 +9,8 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import HasMany, HasOne, Reference, field
+from protean.fields import field
+from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import declared_fields
 
@@ -18,33 +19,33 @@ from .elements import UserAggregate, UserEntity, UserFoo, UserVO
 
 class Post(Aggregate):
     content: str
-    comments = HasMany("Comment")
+    comments = _HasMany("Comment")
 
 
 class Comment(Entity, part_of=Post):
     content: str | None = None
     added_on: datetime.datetime | None = None
 
-    post = Reference("Post")
+    post = _Reference("Post")
 
 
 class UnresolvedComment(Entity, part_of=Post):
     content: str | None = None
     added_on: datetime.datetime | None = None
 
-    post = Reference("Post")
-    foo = Reference("Foo")
+    post = _Reference("Post")
+    foo = _Reference("Foo")
 
 
 class Account(Aggregate):
     email: str = field(identifier=True, max_length=255, unique=True)
-    author = HasOne("Author")
+    author = _HasOne("Author")
 
 
 class Author(Entity, part_of=Account):
     first_name: str = field(max_length=25)
     last_name: str | None = field(max_length=25, default=None)
-    account = Reference("Account")
+    account = _Reference("Account")
 
 
 def test_domain_name():

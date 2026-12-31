@@ -2,7 +2,8 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import ValidationError
-from protean.fields import Reference, field
+from protean.fields import field
+from protean.fields.association import _Reference
 
 
 class Address(Entity, part_of="User"):
@@ -10,7 +11,7 @@ class Address(Entity, part_of="User"):
 
 
 class User(Aggregate):
-    address = Reference(Address, required=True)
+    address = _Reference(Address, required=True)
 
 
 @pytest.fixture(autouse=True)
@@ -21,7 +22,7 @@ def register_elements(test_domain):
 
 
 def test_required_references_throw_a_validation_error_on_empty():
-    ref = Reference(Address, required=True)
+    ref = _Reference(Address, required=True)
 
     with pytest.raises(ValidationError) as exc:
         ref._load(None)

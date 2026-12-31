@@ -11,7 +11,7 @@ import pytest
 
 from protean import Aggregate, Command, Entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String
+from protean.fields import field
 
 
 class Item(Entity):
@@ -22,7 +22,7 @@ def test_command_names_an_entity_beside_a_field_function():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class ShipItem(Command):
-            item: Item | None = String()
+            item: Item | None = field(default=None)
 
     assert str(exc.value) == (
         "Field `item` of `ShipItem` names the entity `Item`. A command holds no "
@@ -35,7 +35,7 @@ def test_quoted_name_beside_a_field_function():
     with pytest.raises(IncorrectUsageError, match="names the entity `Item`"):
 
         class ShipItem(Command):
-            item: "Item | None" = String()  # noqa: UP037 - the form under test
+            item: "Item | None" = field(default=None)  # noqa: UP037 - the form under test
 
 
 def test_aggregate_names_an_aggregate_declared_later(test_domain):

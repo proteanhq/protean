@@ -23,7 +23,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields.base import FieldBase
+from protean.fields.base import _FieldBase
 from protean.fields.computed import assignment_error, computed
 from protean.fields.legal_types import (
     _is_value_object,
@@ -335,7 +335,7 @@ def _declares_field(cls: type, name: str) -> bool:
             return True
         if name in inspect.get_annotations(held):
             return True
-        if isinstance(vars(held).get(name), (FieldSpec, FieldBase, _FieldDeclaration)):
+        if isinstance(vars(held).get(name), (FieldSpec, _FieldBase, _FieldDeclaration)):
             return True
     return False
 

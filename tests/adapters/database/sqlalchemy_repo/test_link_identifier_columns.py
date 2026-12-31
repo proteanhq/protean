@@ -7,7 +7,8 @@ from sqlalchemy.dialects import mssql, mysql, postgresql
 from protean import Aggregate
 from protean.adapters.database.sqlalchemy import UTCDateTime, _build_column
 from protean.domain import Domain
-from protean.fields import DateTime, Decimal, Reference
+from protean.fields import FieldSpec
+from protean.fields.association import _Reference
 from protean.utils.reflection import attributes, fields
 from tests.shared import provider_adapter
 
@@ -23,16 +24,16 @@ DIALECT_NAMES = [pytest.param(name, id=f"{name}-ddl") for name in DIALECTS]
 
 
 class Priced(Aggregate):
-    price: Decimal(identifier=True, precision=12, scale=2)
+    price = FieldSpec(decimal.Decimal, identifier=True, precision=12, scale=2)
 
 
 class Stamped(Aggregate):
-    at: DateTime(identifier=True)
+    at = FieldSpec(datetime, identifier=True)
 
 
 class Holder(Aggregate):
-    priced: Reference("Priced")
-    stamped: Reference("Stamped")
+    priced = _Reference("Priced")
+    stamped = _Reference("Stamped")
 
 
 @pytest.fixture

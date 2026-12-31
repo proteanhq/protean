@@ -15,7 +15,7 @@ from protean import (
 )
 from protean.domain import Domain
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Date, auto, field
+from protean.fields import auto, field
 from protean.server import Engine
 from protean.utils import Processing
 from protean.utils.globals import current_domain
@@ -82,7 +82,7 @@ class OrdersCommandHandler(CommandHandler, part_of=Order):
 
 
 class DailyOrders(Projection):
-    date: Date(identifier=True)
+    date: str = field(identifier=True, max_length=10)
     total: int
 
 
@@ -91,10 +91,10 @@ class OrdersEventHandler(EventHandler, part_of=Order):
     def order_placed(self, event: OrderPlaced):
         try:
             projection = current_domain.repository_for(DailyOrders).get(
-                event.ordered_at.date()
+                event.ordered_at.date().isoformat()
             )
         except ObjectNotFoundError:
-            projection = DailyOrders(date=event.ordered_at.date(), total=1)
+            projection = DailyOrders(date=event.ordered_at.date().isoformat(), total=1)
             current_domain.repository_for(DailyOrders).add(projection)
 
 
@@ -227,10 +227,10 @@ def test_workflow_among_protean_domains(test_domain, shipment_domain):
 
         # Event Handler on same aggregate updates projection.
         projection = test_domain.repository_for(DailyOrders).get(
-            command.ordered_at.date()
+            command.ordered_at.date().isoformat()
         )
         assert projection.total == 1
-        assert projection.date == command.ordered_at.date()
+        assert projection.date == command.ordered_at.date().isoformat()
 
         # Event Handler on different aggregate updates history.
         refreshed_customer = test_domain.repository_for(Customer).get(customer.id)

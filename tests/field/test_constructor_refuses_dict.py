@@ -18,7 +18,7 @@ from protean import (
 )
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import Dict, HasMany, HasOne, List, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.utils.mixins import handle
 
 ADDRESS_MESSAGE = (
@@ -97,7 +97,7 @@ class Forms(Aggregate):
     unique: set[Address] | None = None
     by_name: dict[str, Address] | None = None
     list_field: list[Address] = field(default_factory=list)
-    typed_list: List(content_type=Address)
+    typed_list = FieldSpec(list[Address], content_type=Address, default=list)
     typed_dict: dict[str, Address] = field(default_factory=dict)
 
 
@@ -123,8 +123,8 @@ class Line(Entity, part_of="Order"):
 
 
 class Order(Aggregate):
-    note = HasOne(Note)
-    lines = HasMany(Line)
+    note: Note | None = None
+    lines: list[Line] = field(default_factory=list)
 
 
 class LocatedMixin:
@@ -153,10 +153,10 @@ class Trip(Aggregate):
 
 
 class Notes(Aggregate):
-    declared: Dict()
+    declared: dict[str, Any] | list[Any] = field(default_factory=dict)
     typed: dict[str, Any] | None = None
     either: dict[str, Any] | list[Any] | None = None
-    untyped: List()
+    untyped: list[Any] = field(default_factory=list)
 
 
 @pytest.fixture(autouse=True)
@@ -514,7 +514,12 @@ class TestATargetRegisteredLater:
         ("Later | None", None, OSLO, LATER_MESSAGE),
         ("list[Later] | None", None, [OSLO], f"item 0: {LATER_MESSAGE}"),
         (list["Later"], ..., [OSLO], f"item 0: {LATER_MESSAGE}"),  # noqa: F821
-        (List(content_type="Later"), ..., [OSLO], f"item 0: {LATER_MESSAGE}"),
+        (
+            "list[Later]",
+            field(default_factory=list),
+            [OSLO],
+            f"item 0: {LATER_MESSAGE}",
+        ),
         (
             "dict[str, Later] | None",
             None,

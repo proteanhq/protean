@@ -1,9 +1,12 @@
+import enum
+import uuid
+
 import pytest
 
 from protean import Aggregate, DatabaseModel, Domain, ValueObject
 from protean.core.index import Index
 from protean.exceptions import IncorrectUsageError
-from protean.fields.simple import Identifier, Integer, String, Text
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 
@@ -13,24 +16,43 @@ def _unbounded_findings(ir: dict) -> list[dict]:
 
 
 class Note(Aggregate, indexes=[Index("body")]):
-    body = Text()
+    body: bytes
 
 
-class Coupon(Aggregate, indexes=[Index("code")]):
-    code = String(max_length=None)
+class Stage(enum.Enum):
+    DRAFT = "draft"
+    SENT = "sent"
 
 
-class Voucher(Aggregate, indexes=[Index("external_ref")]):
-    external_ref = Identifier()
+class Priority(enum.Enum):
+    LOW = 1
+    HIGH = 2
 
 
-class Blob(Aggregate, indexes=[Index("payload")]):
-    payload: bytes
+class Coupon(Aggregate, indexes=[Index("stage")]):
+    stage: Stage
+
+
+class Signature:
+    def __init__(self, raw: bytes) -> None:
+        self.raw = raw
+
+
+def read_signature(value: object) -> Signature:
+    return value if isinstance(value, Signature) else Signature(bytes(value))
+
+
+def write_signature(value: Signature) -> bytes:
+    return value.raw
+
+
+class Voucher(Aggregate, indexes=[Index("signature")]):
+    signature: Signature = field(converter=read_signature, serializer=write_signature)
 
 
 class Article(Aggregate, indexes=[Index("slug", "body")]):
-    slug = String(max_length=120)
-    body = Text()
+    slug: str | None = field(max_length=120, default=None)
+    body: bytes
 
 
 class Post(
@@ -40,16 +62,16 @@ class Post(
         Index("body", "created_at", name="ix_post_body_created"),
     ],
 ):
-    body = Text()
-    created_at = String(max_length=40)
+    body: bytes
+    created_at: str | None = field(max_length=40, default=None)
 
 
 class NoteWithRepeatedIndexColumn(Aggregate, indexes=[Index("body", "body")]):
-    body = Text()
+    body: bytes
 
 
 class NoteWithIndexes(Aggregate, indexes=[Index("body", name="ix_note_body")]):
-    body = Text()
+    body: bytes
 
 
 class NoteWithSuppressChecks(
@@ -57,20 +79,20 @@ class NoteWithSuppressChecks(
     indexes=[Index("body")],
     suppress_checks=["UNBOUNDED_INDEXED_STRING"],
 ):
-    body = Text()
+    body: bytes
 
 
 class ArticleWithSlugIndex(Aggregate, indexes=[Index("slug")]):
-    slug = String(max_length=120)
-    body = Text()
+    slug: str | None = field(max_length=120, default=None)
+    body: str | None = None
 
 
 class ArticleWithoutIndexes(Aggregate):
-    body = Text()
+    body: str | None = None
 
 
 class NoteWithRawIndex(Aggregate):
-    body = Text()
+    body: bytes
 
 
 class NoteWithRawIndexModel(
@@ -82,20 +104,20 @@ class NoteWithRawIndexModel(
 
 
 class Meta(ValueObject):
-    note = Text()
+    note: bytes | None = None
 
 
 class Location(Aggregate, indexes=[Index("meta__note")]):
     meta: Meta | None = None
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class BaseNote(Aggregate, abstract=True, indexes=[Index("body")]):
-    body = Text()
+    body: bytes
 
 
 class ShortNote(BaseNote, indexes=[Index("title")]):
-    title = String(max_length=40)
+    title: str | None = field(max_length=40, default=None)
 
 
 class LongNote(BaseNote, indexes=[Index("body")]):
@@ -103,12 +125,12 @@ class LongNote(BaseNote, indexes=[Index("body")]):
 
 
 class ArticleWithSummaryIndex(Aggregate, indexes=[Index("summary")]):
-    summary = Text()
+    summary: bytes
 
 
 class TestUnboundedIndexedString:
-    def test_indexed_text_field_flagged(self):
-        domain = Domain(name="UnboundedText", root_path=".")
+    def test_indexed_bytes_field_flagged(self):
+        domain = Domain(name="UnboundedBytes", root_path=".")
         try:
             domain.register(Note)
 
@@ -125,17 +147,20 @@ class TestUnboundedIndexedString:
             # An index declared without a name shows as `(unnamed)`.
             assert "Note" in finding["message"]
             assert "body" in finding["message"]
-            assert "`String`" in finding["message"]
+            assert "unbounded `Bytes` field" in finding["message"]
             assert "`(unnamed)`" in finding["message"]
             assert finding["rule"]["rationale"]
             assert finding["rule"]["fix"]
-            assert "body" in finding["suggestion"]
+            assert finding["suggestion"] == (
+                "Leave body out of the index, or declare a sized column for it "
+                "in a custom database model"
+            )
         finally:
             domain.close()
 
-    def test_indexed_string_max_length_none_flagged(self):
-        """The extractor emits no ``max_length`` key for ``String(max_length=None)``."""
-        domain = Domain(name="UnboundedStringNone", root_path=".")
+    def test_indexed_string_enum_field_flagged(self):
+        """The suggestion offers no annotation, because an Enum takes no ``max_length``."""
+        domain = Domain(name="UnboundedEnum", root_path=".")
         try:
             domain.register(Coupon)
 
@@ -144,13 +169,18 @@ class TestUnboundedIndexedString:
 
             findings = _unbounded_findings(ir)
             assert len(findings) == 1, findings
-            assert findings[0]["field"] == "code"
-            assert "`String`" in findings[0]["message"]
+            assert findings[0]["field"] == "stage"
+            assert "is an unbounded string (`String`)" in findings[0]["message"]
+            assert findings[0]["suggestion"] == (
+                "Leave stage out of the index, or declare a sized column for it "
+                "in a custom database model"
+            )
+            assert ": str = field(" not in findings[0]["suggestion"]
         finally:
             domain.close()
 
-    def test_indexed_non_identity_identifier_flagged(self):
-        domain = Domain(name="UnboundedIdentifier", root_path=".")
+    def test_indexed_field_with_a_serializer_that_returns_bytes_flagged(self):
+        domain = Domain(name="UnboundedSerializer", root_path=".")
         try:
             domain.register(Voucher)
 
@@ -159,27 +189,8 @@ class TestUnboundedIndexedString:
 
             findings = _unbounded_findings(ir)
             assert len(findings) == 1, findings
-            assert findings[0]["field"] == "external_ref"
-            assert "`String`" in findings[0]["message"]
-        finally:
-            domain.close()
-
-    def test_indexed_bytes_field_flagged(self):
-        domain = Domain(name="UnboundedBytes", root_path=".")
-        try:
-            domain.register(Blob)
-
-            domain.init(traverse=False)
-            ir = IRBuilder(domain).build()
-
-            findings = _unbounded_findings(ir)
-            assert len(findings) == 1, findings
-            assert findings[0]["field"] == "payload"
+            assert findings[0]["field"] == "signature"
             assert "unbounded `Bytes` field" in findings[0]["message"]
-            assert findings[0]["suggestion"] == (
-                "Leave payload out of the index, or declare a sized column for it "
-                "in a custom database model"
-            )
         finally:
             domain.close()
 
@@ -255,22 +266,22 @@ class TestUnboundedIndexedString:
             domain.close()
 
     @pytest.mark.parametrize(
-        "make_field",
+        ("annotation", "default"),
         [
-            lambda: String(max_length=120),
-            lambda: String(),
-            lambda: Integer(),
+            (str, field(max_length=120)),
+            (int, field()),
+            (uuid.UUID, field()),
+            (Priority, field()),
         ],
-        ids=["bounded-string", "default-string", "integer"],
+        ids=["bounded-string", "integer", "uuid", "integer-enum"],
     )
-    def test_indexed_bounded_field_not_flagged(self, make_field):
-        """A past regression flagged every default ``String()``, which carries ``max_length=255``."""
+    def test_indexed_bounded_field_not_flagged(self, annotation, default):
         domain = Domain(name="BoundedIndexed", root_path=".")
         try:
             aggregate_cls = type(
                 "Article",
                 (Aggregate,),
-                {"slug": make_field()},
+                {"__annotations__": {"slug": annotation}, "slug": default},
                 indexes=[Index("slug")],
             )
             domain.register(aggregate_cls)
@@ -278,6 +289,7 @@ class TestUnboundedIndexedString:
             domain.init(traverse=False)
             ir = IRBuilder(domain).build()
 
+            assert "slug" in ir["clusters"][fqn(aggregate_cls)]["aggregate"]["fields"]
             assert _unbounded_findings(ir) == []
         finally:
             domain.close()
@@ -324,7 +336,7 @@ class TestUnboundedIndexedString:
         """The rule skips an index over a value-object attribute and raises nothing.
 
         The scalar fields hold no value-object attribute. The value object here
-        carries an unbounded ``Text`` attribute. The test therefore also covers a
+        carries an unbounded ``str`` attribute. The test therefore also covers a
         documented scope limit: the rule never checks value-object attributes.
         With a bounded attribute, the ``field is None`` skip alone would pass
         this test.

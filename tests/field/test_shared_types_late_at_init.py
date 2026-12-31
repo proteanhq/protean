@@ -25,8 +25,8 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne, String, field, timestamp
-from protean.fields.association import Association
+from protean.fields import FieldSpec, field, timestamp
+from protean.fields.association import Association, _HasMany, _HasOne
 from protean.utils.reflection import _FIELDS, id_field
 
 from . import outside_model_in_a_function
@@ -288,7 +288,7 @@ def test_a_plain_mixin_gets_the_message_of_an_early_shared_type(owner, x):
 @pytest.mark.parametrize("owner", AGGREGATES)
 @pytest.mark.parametrize(
     ("x", "kind"),
-    [(("Piece | None", None), HasOne), (("list[Piece]",), HasMany)],
+    [(("Piece | None", None), _HasOne), (("list[Piece]",), _HasMany)],
 )
 def test_a_late_child_entity_type_gives_a_child_field(owner, x, kind):
     built = []
@@ -598,8 +598,8 @@ def test_a_generic_model_outside_protean_keeps_an_early_shared_type():
     initialize(outside_model_in_a_function.early_generic())
 
 
-def test_a_field_function_keeps_its_own_type():
-    fields = {"x": ("Name", lambda: String(max_length=5))}
+def test_a_field_spec_keeps_its_own_type():
+    fields = {"x": ("Name", lambda: FieldSpec(str, max_length=5))}
     late = declare(True, "plain aggregate", fields)
     early = declare(False, "plain aggregate", fields)
     initialize(late)

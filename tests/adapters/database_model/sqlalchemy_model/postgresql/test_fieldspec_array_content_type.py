@@ -3,15 +3,18 @@ from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import postgresql as psql
 
 from protean import Aggregate
-from protean.fields import Dict, List, field
+from protean.fields import FieldSpec, field
 from protean.utils.globals import current_domain
 
 
-# ``Dict()`` resolves to ``dict | list``. The adapter unwraps that union to pick
-# the ARRAY item type.
+# The adapter unwraps the ``dict | list`` union to pick the ARRAY item type.
 class DictListAggregate(Aggregate):
     label: str | None = field(max_length=50, default=None)
-    payloads: List(content_type=Dict())
+    payloads = FieldSpec(
+        list[dict],
+        content_type=FieldSpec(dict | list, default=dict),
+        default=list,
+    )
 
 
 class StringListAggregate(Aggregate):

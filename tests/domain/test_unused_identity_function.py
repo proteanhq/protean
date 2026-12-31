@@ -4,10 +4,10 @@ import itertools
 
 import pytest
 
-from protean import Aggregate, Entity
+from protean import Aggregate
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Auto
+from protean.fields import auto
 
 
 def _counter_function():
@@ -15,66 +15,12 @@ def _counter_function():
     return lambda: next(ids)
 
 
-def _own_function():
-    return "own-id"
-
-
 class Thing(Aggregate):
     name: str | None = None
 
 
-class TicketWithOwnFunction(Aggregate):
-    ticket_id = Auto(
-        identifier=True,
-        identity_strategy="function",
-        identity_function=_own_function,
-    )
-
-
 class TicketWithUuidStrategy(Aggregate):
-    ticket_id = Auto(identifier=True, identity_strategy="uuid")
-
-
-class BaseTicket(Aggregate, abstract=True):
-    ticket_id = Auto(identifier=True, identity_strategy="function")
-
-
-class TicketWithDefault(Aggregate):
-    ticket_id = Auto(identifier=True, identity_strategy="function", default="fixed")
-
-
-class TicketWithDefaultFactory(Aggregate):
-    ticket_id = Auto(
-        identifier=True, identity_strategy="function", default_factory=_own_function
-    )
-
-
-class Ticket(Aggregate):
-    ticket_id = Auto(identifier=True, identity_strategy="function")
-
-
-class TicketWithReference(Aggregate):
-    reference = Auto(identity_strategy="function")
-
-
-class ConcreteTicket(BaseTicket, Aggregate):
-    name: str | None = None
-
-
-class Order(Aggregate):
-    name: str | None = None
-
-
-class LineItem(Entity, part_of=Order):
-    line_id = Auto(identifier=True, identity_strategy="function")
-
-
-class LineItemBase(Entity):
-    line_id = Auto(identifier=True, identity_strategy="function")
-
-
-class InheritedLineItem(LineItemBase, part_of=Order):
-    label: str | None = None
+    ticket_id: str = auto(identifier=True)
 
 
 @pytest.mark.no_test_domain
@@ -94,54 +40,10 @@ class TestUnusedIdentityFunctionRaises:
         finally:
             domain.close()
 
-    def test_auto_field_with_its_own_function_does_not_use_the_domain_function(
-        self,
-    ):
-        domain = Domain(name="Shop", identity_function=_counter_function())
-        try:
-            domain.register(TicketWithOwnFunction)
-
-            with pytest.raises(ConfigurationError, match="`identity_function`"):
-                domain.init(traverse=False)
-        finally:
-            domain.close()
-
     def test_auto_field_with_uuid_strategy_does_not_use_the_domain_function(self):
         domain = Domain(name="Shop", identity_function=_counter_function())
         try:
             domain.register(TicketWithUuidStrategy)
-
-            with pytest.raises(ConfigurationError, match="`identity_function`"):
-                domain.init(traverse=False)
-        finally:
-            domain.close()
-
-    def test_auto_field_on_an_abstract_element_does_not_use_the_domain_function(
-        self,
-    ):
-        domain = Domain(name="Shop", identity_function=_counter_function())
-        try:
-            domain.register(Thing)
-
-            with pytest.raises(ConfigurationError, match="`identity_function`"):
-                domain.init(traverse=False)
-        finally:
-            domain.close()
-
-    def test_auto_field_with_a_default_does_not_use_the_domain_function(self):
-        domain = Domain(name="Shop", identity_function=_counter_function())
-        try:
-            domain.register(TicketWithDefault)
-
-            with pytest.raises(ConfigurationError, match="`identity_function`"):
-                domain.init(traverse=False)
-        finally:
-            domain.close()
-
-    def test_auto_field_with_a_default_factory_does_not_use_the_domain_function(self):
-        domain = Domain(name="Shop", identity_function=_counter_function())
-        try:
-            domain.register(TicketWithDefaultFactory)
 
             with pytest.raises(ConfigurationError, match="`identity_function`"):
                 domain.init(traverse=False)
@@ -179,57 +81,6 @@ class TestUsedIdentityFunctionPasses:
             domain.init(traverse=False)
             with domain.domain_context():
                 assert Thing(name="x").id == 1000
-        finally:
-            domain.close()
-
-    def test_identifier_auto_field_relying_on_the_domain_function_passes(self):
-        domain = Domain(name="Shop", identity_function=_counter_function())
-        try:
-            domain.register(Ticket)
-
-            domain.init(traverse=False)
-            with domain.domain_context():
-                # `Auto` holds a string, so the integer arrives as "1000".
-                assert Ticket().ticket_id == "1000"
-        finally:
-            domain.close()
-
-    def test_non_identifier_auto_field_counts(self):
-        domain = Domain(name="Shop", identity_function=_counter_function())
-        try:
-            domain.register(TicketWithReference)
-
-            domain.init(traverse=False)
-        finally:
-            domain.close()
-
-    def test_concrete_subclass_of_an_abstract_element_counts(self):
-        domain = Domain(name="Shop", identity_function=_counter_function())
-        try:
-            domain.register(ConcreteTicket)
-
-            domain.init(traverse=False)
-            with domain.domain_context():
-                assert ConcreteTicket(name="x").ticket_id == "1000"
-        finally:
-            domain.close()
-
-    def test_auto_field_on_an_entity_counts(self):
-        domain = Domain(name="Shop", identity_function=_counter_function())
-        try:
-            domain.register(Order)
-            domain.register(LineItem)
-
-            domain.init(traverse=False)
-        finally:
-            domain.close()
-
-    def test_inherited_auto_field_counts(self):
-        domain = Domain(name="Shop", identity_function=_counter_function())
-        try:
-            domain.register(Order)
-            domain.register(InheritedLineItem)
-            domain.init(traverse=False)
         finally:
             domain.close()
 
