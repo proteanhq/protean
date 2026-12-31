@@ -7,8 +7,7 @@ import pytest
 
 from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import ConfigurationError, ValidationError
-from protean.fields import Dict, List, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.reflection import fields
 
 
@@ -142,70 +141,6 @@ class TestEntityHolder:
         assert line.history == [Rate(amount="1")]
 
 
-def _rate_in_module(module):
-    return type(
-        "Rate",
-        (ValueObject,),
-        {
-            "__module__": module,
-            "__annotations__": {"amount": str | None},
-            "amount": None,
-        },
-    )
-
-
-class TestFullyQualifiedName:
-    def test_dotted_name_resolves_to_the_class(self, test_domain):
-        class Order(Aggregate):
-            rates = Dict(value_type=ValueObjectField("money.Rate"))
-            history = List(content_type=ValueObjectField("money.Rate"))
-
-        Rate = _rate_in_module("money")
-        test_domain.register(Order)
-        test_domain.register(Rate)
-        test_domain.init(traverse=False)
-
-        assert fields(Order)["rates"].content_type is Rate
-        assert fields(Order)["history"].content_type is Rate
-        order = Order.from_dict(
-            {"rates": {"a": {"amount": "1"}}, "history": [{"amount": "2"}]}
-        )
-        assert order.rates == {"a": Rate(amount="1")}
-        assert order.history == [Rate(amount="2")]
-
-
-class TestTwoValueObjectsWithOneName:
-    def test_each_field_keeps_its_own_class(self, test_domain):
-        rate_a = _rate_in_module("mod_a")
-        rate_b = type(
-            "Rate",
-            (ValueObject,),
-            {
-                "__module__": "mod_b",
-                "__annotations__": {"code": str | None},
-                "code": None,
-            },
-        )
-
-        # ``b`` names its value object by a string and is declared before
-        # ``a``, which passes the other ``Rate`` as a class.
-        class Order(Aggregate):
-            b = Dict(value_type=ValueObjectField("mod_b.Rate"))
-            a: dict[str, rate_a] = field(default_factory=dict)
-
-        test_domain.register(Order)
-        test_domain.register(rate_b)
-        test_domain.init(traverse=False)
-
-        assert fields(Order)["b"].content_type is rate_b
-        assert fields(Order)["a"].content_type is rate_a
-        order = Order.from_dict(
-            {"b": {"k": {"code": "x"}}, "a": {"k": {"amount": "1"}}}
-        )
-        assert order.b == {"k": rate_b(code="x")}
-        assert order.a == {"k": rate_a(amount="1")}
-
-
 class TestOwnerWithTwoStrings:
     def test_each_field_gets_its_class(self, test_domain):
         class Order(Aggregate):
@@ -280,8 +215,8 @@ class TestUnknownName:
     @pytest.mark.parametrize("field_name", ["rates", "history"])
     def test_message_names_the_field(self, test_domain, field_name):
         class Order(Aggregate):
-            rates = Dict(value_type=ValueObjectField("Missing"))
-            history = List(content_type=ValueObjectField("Missing"))
+            rates: "dict[str, Missing]" = field(default_factory=dict)  # noqa: F821
+            history: "list[Missing]" = field(default_factory=list)  # noqa: F821
 
         test_domain.register(Order)
 
@@ -289,7 +224,10 @@ class TestUnknownName:
             test_domain.init(traverse=False)
 
         message = str(exc.value)
-        assert f"`Order.{field_name}` references `Missing` via ValueObject" in message
+        assert (
+            f"`Order.{field_name}` has a type annotation that names undefined `Missing`"
+            in message
+        )
         assert "Order.None" not in message
 
     def test_unknown_name_beside_a_resolved_one_names_only_the_unknown(
@@ -297,7 +235,7 @@ class TestUnknownName:
     ):
         class Order(Aggregate):
             rates: dict[str, "Rate"] = field(default_factory=dict)
-            fees = List(content_type=ValueObjectField("Missing"))
+            fees: "list[Missing]" = field(default_factory=list)  # noqa: F821
 
         class Rate(ValueObject):
             amount: str | None = None
@@ -309,6 +247,9 @@ class TestUnknownName:
             test_domain.init(traverse=False)
 
         message = str(exc.value)
-        assert "`Order.fees` references `Missing` via ValueObject" in message
+        assert (
+            "`Order.fees` has a type annotation that names undefined `Missing`"
+            in message
+        )
         assert "Order.rates" not in message
         assert fields(Order)["rates"].content_type is Rate

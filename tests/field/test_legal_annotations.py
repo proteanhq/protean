@@ -32,8 +32,7 @@ from protean import (
 )
 from protean.exceptions import IncorrectUsageError
 from protean.fields import HasMany, String, field
-from protean.fields import ValueObject as ValueObjectField
-from protean.fields.embedded import _DescriptorRefusesDict, _RefusesDict
+from protean.fields.embedded import _RefusesDict
 from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.mixins import handle
 from protean.utils.reflection import declared_fields
@@ -319,10 +318,6 @@ REFUSED = [
         ),
     ),
     (
-        Annotated[tuple[int, int], _DescriptorRefusesDict()],
-        "`list[T]`, or declare a value object for a fixed set",
-    ),
-    (
         Annotated[tuple[int, int], _RefusesDict()],
         "`list[T]`, or declare a value object for a fixed set",
     ),
@@ -384,12 +379,6 @@ class TestPydanticFieldDefault:
         )
 
         assert "Pydantic `Field(...)` default" in message
-
-    def test_a_field_default_on_a_value_object_descriptor_raises(self):
-        with pytest.raises(IncorrectUsageError, match="Pydantic `Field"):
-
-            class Shipment(ValueObject):
-                cost: ValueObjectField(Money) = Field(None, alias="cost")
 
     def test_a_field_default_on_a_field_declaration_annotation_raises(self):
         with pytest.raises(IncorrectUsageError, match="Pydantic `Field"):
@@ -478,7 +467,7 @@ class TestSkippedNames:
             _map: ClassVar[dict[str, Any]] = {}
             name = String()
             label: String(max_length=10)
-            cost: ValueObjectField(Money)
+            cost: Money | None = None
 
         assert set(declared_fields(Budget)) == {"id", "name", "label", "cost"}
 
@@ -490,7 +479,7 @@ class TestSkippedNames:
             _cache: dict
             _map: ClassVar[dict[str, Any]] = {}
             name = String()
-            cost: ValueObjectField(Money)
+            cost: Money | None = None
 
         test_domain.init(traverse=False)
 
@@ -587,7 +576,7 @@ class TestMixins:
         assert "label" in Child.model_fields
 
 
-class TestValueObjectDescriptors:
+class TestEmbeddedValueObjects:
     def test_a_command_and_an_event_accept_a_value_object_field(self, test_domain):
         @test_domain.aggregate
         class Account:
@@ -595,11 +584,11 @@ class TestValueObjectDescriptors:
 
         @test_domain.command(part_of=Account)
         class Open:
-            cost = ValueObjectField(Money)
+            cost: Money | None = None
 
         @test_domain.event(part_of=Account)
         class Opened:
-            cost = ValueObjectField(Money)
+            cost: Money | None = None
 
         test_domain.register(Money)
         test_domain.init(traverse=False)
@@ -616,13 +605,13 @@ class TestValueObjectDescriptors:
 
         @test_domain.command(part_of=Account)
         class Open:
-            cost = ValueObjectField(Money, required=True)
-            fee: ValueObjectField(Money, required=True)
+            cost: Money
+            fee: Money
 
         @test_domain.event(part_of=Account)
         class Opened:
-            cost = ValueObjectField(Money, required=True)
-            fee: ValueObjectField(Money)
+            cost: Money
+            fee: Money | None = None
 
         test_domain.register(Money)
         test_domain.init(traverse=False)
@@ -634,9 +623,9 @@ class TestValueObjectDescriptors:
 
     def test_a_value_object_accepts_each_value_object_field_form(self, test_domain):
         class Route(ValueObject):
-            origin = ValueObjectField(Money)
-            destination: ValueObjectField(Money, required=True)
-            named = ValueObjectField("Money")
+            origin: Money | None = None
+            destination: Money
+            named: "Money | None" = None
 
         test_domain.register(Money)
         test_domain.register(Route)
@@ -653,7 +642,7 @@ class TestValueObjectDescriptors:
 
     def test_a_value_object_accepts_a_quoted_value_object_field(self, test_domain):
         class Shipment(ValueObject):
-            cost = ValueObjectField("Money")
+            cost: "Money | None" = None
 
         test_domain.register(Money)
         test_domain.register(Shipment)

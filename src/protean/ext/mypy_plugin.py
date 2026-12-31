@@ -86,13 +86,12 @@ FIELD_TYPE_MAP: dict[str, str] = {
     "protean.fields.containers.Dict": "builtins.dict",
 }
 
-# Association and embedded field factories take their type from the first
-# positional argument, the target class.
+# Association field factories take their type from the first positional argument,
+# the target class.
 _ASSOCIATION_FIELD_NAMES: dict[str, str] = {
     "protean.fields.association.HasOne": "has_one",
     "protean.fields.association.HasMany": "has_many",
     "protean.fields.association.Reference": "reference",
-    "protean.fields.embedded.ValueObject": "value_object",
 }
 
 # Association kinds that are data fields at runtime, so ``required`` and
@@ -100,7 +99,7 @@ _ASSOCIATION_FIELD_NAMES: dict[str, str] = {
 # A ``default`` does not: these are descriptors, and an omitted one reads as
 # ``None`` whatever its default. ``HasOne`` is absent: the ``Association``
 # base forces ``required = False``, so a has-one target can always be missing.
-_NULLABILITY_FROM_KWARGS_KINDS: set[str] = {"value_object", "reference"}
+_NULLABILITY_FROM_KWARGS_KINDS: set[str] = {"reference"}
 
 # The type of a ``Custom`` field is its first positional argument, so
 # ``FIELD_TYPE_MAP`` cannot hold it. Its optionality follows the scalar factories.
@@ -1588,8 +1587,7 @@ def _has_call_default(call: CallExpr) -> bool:
 def _extract_first_arg_type(ctx: FunctionContext) -> MypyType | None:
     """Return the class named by a factory's first positional argument.
 
-    ``HasOne(OrderItem)``, ``ValueObject(Address)`` and ``Custom(Color)`` all
-    take the target class there. Returns ``None`` when the argument is missing or
+    ``HasOne(OrderItem)`` and ``Custom(Color)`` take the target class there. Returns ``None`` when the argument is missing or
     unresolvable (a forward-reference string, for instance).
     """
     if not ctx.args or not ctx.args[0]:
@@ -1643,11 +1641,10 @@ def _custom_field_hook(ctx: FunctionContext) -> Type:
 
 
 def _association_field_hook(ctx: FunctionContext, kind: str) -> Type:
-    """Override the return type of an association or embedded field factory.
+    """Override the return type of an association field factory.
 
     ``HasOne(X)`` gives ``X | None`` and ``HasMany(X)`` gives ``list[X]``.
-    ``ValueObject(X)`` and ``Reference(X)`` give ``X | None``, or ``X`` when the
-    call passes ``required=True`` or ``identifier=True``. When the target class
+    ``Reference(X)`` gives ``X | None``, or ``X`` when the call passes ``required=True`` or ``identifier=True``. When the target class
     cannot be resolved, such as a forward-reference string, the hook falls back to
     the default return type.
     """

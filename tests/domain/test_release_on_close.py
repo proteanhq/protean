@@ -32,7 +32,6 @@ from protean import (
     read,
 )
 from protean.fields import HasMany, Reference, auto, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.utils import DomainObjects
 from protean.utils.class_form import HELD_BY, PENDING_INIT
 from protean.utils.reflection import declared_fields, has_fields
@@ -47,7 +46,7 @@ class Money(ValueObject):
 class Order(Aggregate, stream_category="orders"):
     name: str | None = None
     lines = HasMany("Line")
-    total = ValueObjectField("Money")
+    total: "Money | None" = None
 
 
 class Line(Entity, part_of=Order):
@@ -300,7 +299,6 @@ class TestTheReleasedState:
         alpha.close()
 
         assert declared_fields(Order)["lines"].to_cls == "Line"
-        assert declared_fields(Order)["total"].value_object_cls == "Money"
         assert declared_fields(Customer)["order"].to_cls == "Order"
 
     def test_every_class_keeps_its_declared_field_names(self, alpha: Domain) -> None:

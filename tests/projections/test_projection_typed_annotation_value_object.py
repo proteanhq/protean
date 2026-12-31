@@ -1,14 +1,10 @@
-"""A projection ``ValueObject`` field in the typed-annotation style.
-
-``address: Address | None = ValueObject(Address)`` must behave like
-``address = ValueObject(Address)``: a descriptor with flattened shadow fields.
-"""
+"""A projection field annotated with a value object, by its class and by its name in quotes."""
 
 import pytest
 
 from protean import Projection, ValueObject
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import auto
+from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.reflection import attributes, declared_fields
 
 
@@ -19,12 +15,12 @@ class Address(ValueObject):
 
 class AddressView(Projection):
     customer_id: str = auto(identifier=True)
-    address: Address | None = ValueObjectField(Address)
+    address: Address | None = None
 
 
 class QuotedAddressView(Projection):
     customer_id: str = auto(identifier=True)
-    address: "Address | None" = ValueObjectField("Address")
+    address: "Address | None" = None
 
 
 @pytest.fixture(autouse=True)
@@ -37,9 +33,9 @@ def register_elements(test_domain):
 
 @pytest.mark.parametrize("view_cls", [AddressView, QuotedAddressView])
 class TestTypedAnnotationValueObject:
-    def test_field_is_a_value_object_descriptor(self, view_cls) -> None:
-        assert isinstance(declared_fields(view_cls)["address"], ValueObjectField)
-        assert "address" not in view_cls.model_fields
+    def test_the_field_embeds_the_value_object(self, view_cls) -> None:
+        address = declared_fields(view_cls)["address"]
+        assert embedded_value_object_cls(address) is Address
 
     def test_attributes_are_flattened(self, view_cls) -> None:
         assert sorted(attributes(view_cls)) == [

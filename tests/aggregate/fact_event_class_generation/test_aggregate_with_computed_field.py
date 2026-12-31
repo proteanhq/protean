@@ -75,7 +75,7 @@ def event(test_domain, order):
 
 def _value_object_of(cls: type, name: str) -> type:
     declared = fields(cls)[name]
-    held = getattr(declared, "value_object_cls", None) or declared._python_type
+    held = declared._python_type
     args = getattr(held, "__args__", (held,))
     [found] = [arg for arg in args if arg is not type(None)]
     return found

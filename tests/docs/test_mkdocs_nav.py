@@ -133,6 +133,7 @@ def test_each_redirect_leads_from_a_removed_page_to_an_existing_one():
             "concepts/protean-check/rules/unindexed-filter-path.md",
             "reference/check-rules/unindexed-filter-path.md",
         ),
+        ("api/fields/embedded.md", "reference/api/fields/index.md"),
         ("contents.md", "overview/contents.md"),
         ("glossary.md", "reference/glossary.md"),
         (
@@ -144,6 +145,7 @@ def test_each_redirect_leads_from_a_removed_page_to_an_existing_one():
         ("guides/getting-started/quickstart.md", "tutorials/quickstart.md"),
         ("guides/getting-started/tutorial/index.md", "tutorials/bookshelf/index.md"),
         ("how-do-i.md", "guides/how-do-i.md"),
+        ("reference/api/fields/embedded.md", "reference/api/fields/index.md"),
         (
             "tutorials/bookshelf/16-message-tracing.md",
             "guides/observability/correlation-and-causation.md",

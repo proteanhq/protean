@@ -3,6 +3,7 @@ import functools
 import importlib
 import json
 import pathlib
+import pickle
 import re
 import shlex
 import sqlite3
@@ -265,6 +266,153 @@ class TestFillStreamCategory:
         assert '--8<-- "reference/migration/v0-19/001/domain.py:fill"' in _section(
             BACKFILL
         )
+
+
+class TestValueObjectAnnotations:
+    DIFFERENCES = "### Differences between the field and the annotation"
+
+    @pytest.fixture
+    def example(self):
+        example = load_example("reference/migration/v0-19/004/domain.py")
+        with example.domain.domain_context():
+            yield example
+
+    def test_the_annotated_fields_store_and_load(self, example):
+        address = example.Address(street="1 Main St", city="Pune")
+        order = example.Order(
+            billing_address=address, stops=[address], address_book={"home": address}
+        )
+        example.domain.repository_for(example.Order).add(order)
+
+        stored = example.domain.repository_for(example.Order).get(order.id)
+
+        assert stored.billing_address == address
+        assert stored.stops == [address]
+        assert stored.address_book == {"home": address}
+        assert stored.to_dict()["shipping_address"] is None
+
+    def test_the_page_states_the_error_text(self, example):
+        section = _section(self.DIFFERENCES)
+        address = example.Address(street="1 Main St", city="Pune")
+        for values in ({"billing_address": None}, {"billing_address": 3}):
+            with pytest.raises(ValidationError) as exc:
+                example.Order(**values)
+            [message] = exc.value.messages["billing_address"]
+            assert message == "Input should be an instance of Address"
+            assert message in section
+        with pytest.raises(ValidationError) as exc:
+            example.Order(shipping_address=address)
+        assert exc.value.messages == {"billing_address": ["is required"]}
+
+    def test_the_error_holds_the_first_failing_validators_message(self):
+        def refuse(message):
+            def check(value):
+                raise ValidationError({"address": [message]})
+
+            return check
+
+        class Place(ValueObject):
+            city: str | None = None
+
+        class Shop(Aggregate):
+            place: Place | None = field(
+                default=None, validators=[refuse("one"), refuse("two")]
+            )
+
+        domain = Domain(name="Validators")
+        domain.register(Shop)
+        domain.init(traverse=False)
+        with domain.domain_context(), pytest.raises(ValidationError) as exc:
+            Shop(place=Place())
+
+        assert "one" in str(exc.value.messages)
+        assert "two" not in str(exc.value.messages)
+
+    def test_a_fact_event_with_a_null_value_object_reads_back(self):
+        example = load_example("reference/migration/v0-19/006/domain.py")
+        with example.domain.domain_context():
+            shop = example.Shop(name="Main", address=example.Address())
+            repo = example.domain.repository_for(example.Shop)
+            repo.add(shop)
+            stored = repo.get(shop.id)
+            stored.name = "Side"
+            repo.add(stored)
+
+            stream = f"{example.Shop.meta_.stream_category}-fact-{shop.id}"
+            messages = example.domain.event_store.read(stream)
+            events = [message.to_domain_object() for message in messages]
+
+            assert messages[1].data["address"] is None
+            assert [event.name for event in events] == ["Main", "Side"]
+            assert events[1].address is None
+            with pytest.raises(ValidationError) as exc:
+                example.Shop(name="Main")
+            assert exc.value.messages == {"address": ["is required"]}
+
+    def test_a_null_value_object_needs_a_field_that_accepts_none(self):
+        class Place(ValueObject):
+            city: str | None = None
+
+        class Shop(Aggregate, fact_events=True):
+            place: Place
+
+        domain = Domain(name="Null")
+        domain.register(Shop)
+        domain.init(traverse=False)
+
+        for cls in (Shop, Shop._fact_event_cls):
+            with domain.domain_context(), pytest.raises(ValidationError) as exc:
+                cls.from_dict({"id": "1", "place": None}, rebuild=True)
+            assert list(exc.value.messages) == ["place"]
+
+    def test_convert_rewrites_the_pickled_and_the_unset_values(self):
+        convert = load_example("reference/migration/v0-19/005/convert.py")
+        stops = [{"street": "1 Main St", "city": "Pune"}]
+        with contextlib.closing(sqlite3.connect(":memory:")) as connection:
+            connection.execute('CREATE TABLE "order" (id TEXT, depots BLOB)')
+            connection.executemany(
+                'INSERT INTO "order" VALUES (?, ?)',
+                [("1", pickle.dumps(stops)), ("2", None), ("3", "[]")],
+            )
+
+            convert.convert_depots(connection)
+
+            rows = dict(connection.execute('SELECT id, depots FROM "order"'))
+        assert rows == {"1": json.dumps(stops), "2": "[]", "3": "[]"}
+
+    @pytest.mark.sqlite
+    def test_an_unset_list_loads_with_the_optional_annotation(self, tmp_path):
+        path = tmp_path / "shop.db"
+        domain = Domain(name="Unset")
+        domain.config["databases"]["default"] = {
+            "provider": "sqlite",
+            "database_uri": f"sqlite:///{path}",
+        }
+
+        class Depot(ValueObject):
+            city: str
+
+        class Shop(Aggregate):
+            depots: list[Depot] | None = None
+            stops: list[Depot] = field(default_factory=list)
+
+        domain.register(Shop)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            domain.setup_database()
+            repo = domain.repository_for(Shop)
+            repo.add(Shop(id="1"))
+            with contextlib.closing(sqlite3.connect(path)) as connection:
+                connection.execute("UPDATE shop SET depots = NULL")
+                connection.commit()
+                assert repo.get("1").depots is None
+
+                connection.execute("UPDATE shop SET stops = NULL")
+                connection.commit()
+            with pytest.raises(ValidationError) as exc:
+                repo.get("1")
+        domain.close()
+        assert exc.value.messages == {"stops": ["Input should be a valid list"]}
 
 
 class TestGeneratedChildMethodsAreRemoved:

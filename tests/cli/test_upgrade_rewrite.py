@@ -75,8 +75,7 @@ def _load(tree: Path) -> dict:
 
 class TestRoundTrip:
     def test_rewritten_tree_registers_the_same_elements(self, tmp_path):
-        original = _tree("round_trip", tmp_path / "original")
-        rewritten = _tree("round_trip", tmp_path / "rewritten")
+        rewritten = _tree("round_trip", tmp_path)
 
         result = _upgrade(rewritten)
 
@@ -87,11 +86,9 @@ class TestRoundTrip:
         sources = [p.read_text() for p in (rewritten / "shop").glob("*.py")]
         assert sources
         assert not any("@shop." in source for source in sources)
-        before, after = _load(original), _load(rewritten)
-        assert before["elements"]
-        assert after["elements"] == before["elements"]
         committed = json.loads((TREES / "round_trip_registry.json").read_text())
-        assert after == committed
+        assert committed["elements"]
+        assert _load(rewritten) == committed
 
     def test_rewritten_tree_matches_the_committed_class_form(self, tmp_path):
         rewritten = _tree("round_trip", tmp_path)

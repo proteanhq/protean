@@ -8,7 +8,6 @@ import sqlalchemy as sa
 from protean import Aggregate, ValueObject
 from protean.domain import Domain
 from protean.exceptions import ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
 from protean.utils.reflection import attributes
 from tests.shared import provider_adapter
@@ -51,10 +50,6 @@ class Order(Aggregate):
     shipping_address: Address | None = None
     billing_address: Address | None = None
     postcode: Postcode | None = None
-
-
-class Invoice(Aggregate):
-    total = ValueObjectField(Money, required=True)
 
 
 class Employee(Aggregate):
@@ -103,7 +98,6 @@ def register_elements(request, test_domain):
         PlainPhone,
         Landline,
         Order,
-        Invoice,
         Employee,
         Contact,
         Office,
@@ -179,15 +173,6 @@ class TestRoundTrip:
         repo.add(loaded)
 
         assert repo.get(order.id).shipping_address == Address(city="Delhi")
-
-    def test_required_value_object_with_empty_columns_loads_as_none(self, test_domain):
-        repo = test_domain.repository_for(Invoice)
-        invoice = Invoice(total=Money())
-        repo.add(invoice)
-
-        loaded = repo.get(invoice.id)
-
-        assert loaded.total is None
 
     def test_required_annotation_with_empty_columns_loads_as_an_object(
         self, test_domain

@@ -10,8 +10,8 @@ import pytest
 
 from protean import Aggregate, Domain, Event, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Dict, List, ValueObjectList, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
+from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.class_form import HELD_BY
 from protean.utils.reflection import attributes, declared_fields
 
@@ -49,7 +49,7 @@ class Money(ValueObject):
 
 
 class Order(Aggregate):
-    total = ValueObjectField("Money")
+    total: "Money | None" = None
 
 
 class BigOrder(Order):
@@ -63,12 +63,6 @@ class Account(Aggregate):
 class Book(Aggregate):
     places: list["Place"] = field(default_factory=list)  # noqa: F821
     by_label: dict[str, "Place"] = field(default_factory=dict)  # noqa: F821
-
-
-class OldFormBook(Aggregate):
-    places = List(content_type=ValueObjectField("Place"))
-    by_label = Dict(value_type=ValueObjectField("Place"))
-    history = ValueObjectList(content_type=ValueObjectField("Place"))
 
 
 @pytest.fixture
@@ -263,10 +257,9 @@ class TestAClosedDomain:
 
 
 class TestASubclassInAnotherDomain:
-    def test_closing_the_base_s_domain_keeps_the_shared_field(
+    def test_closing_the_base_s_domain_keeps_the_inherited_field(
         self, alpha: Domain, beta: Domain
     ) -> None:
-        assert declared_fields(BigOrder)["total"] is declared_fields(Order)["total"]
         alpha.register(Order)
         alpha.register(Money)
         alpha.init(traverse=False)
@@ -276,42 +269,13 @@ class TestASubclassInAnotherDomain:
 
         alpha.close()
 
-        assert declared_fields(BigOrder)["total"].value_object_cls is Money
+        assert embedded_value_object_cls(declared_fields(BigOrder)["total"]) is Money
         with beta.domain_context():
             order = BigOrder(total=Money(amount="10"))
         assert order.total == Money(amount="10")
 
-    @pytest.mark.parametrize("first", ["alpha", "beta"])
-    def test_the_last_close_gives_the_shared_field_its_declared_target(
-        self, first: str
-    ) -> None:
-        alpha = Domain(name="Alpha")
-        beta = Domain(name="Beta")
-        try:
-            alpha.register(Order)
-            alpha.register(Money)
-            alpha.init(traverse=False)
-            beta.register(BigOrder)
-        finally:
-            domains = [alpha, beta] if first == "alpha" else [beta, alpha]
-            for domain in domains:
-                domain.close()
 
-        assert declared_fields(Order)["total"].value_object_cls == "Money"
-        gamma = Domain(name="Gamma")
-        try:
-            gamma_money = _value_object_named("Money", "amount")
-            gamma.register(Order)
-            gamma.register(gamma_money)
-            gamma.init(traverse=False)
-            with gamma.domain_context():
-                order = Order(total=gamma_money(amount="10"))
-            assert type(order.total) is gamma_money
-        finally:
-            gamma.close()
-
-
-class TestAValueObjectField:
+class TestAnEmbeddedValueObject:
     def test_the_next_domain_builds_its_own_attributes(
         self, alpha: Domain, beta: Domain
     ) -> None:
@@ -328,27 +292,21 @@ class TestAValueObjectField:
         assert "residence_street" in attributes(Account)
         assert "residence_city" not in attributes(Account)
 
-    @pytest.mark.parametrize(
-        ("book_cls", "lists"),
-        [(Book, ["places"]), (OldFormBook, ["places", "history"])],
-    )
     def test_the_next_domain_resolves_container_values_to_its_own_class(
-        self, alpha: Domain, beta: Domain, book_cls: type, lists: list[str]
+        self, alpha: Domain, beta: Domain
     ) -> None:
         for domain in (alpha, beta):
             place = _value_object_named("Place", "city")
-            domain.register(book_cls)
+            domain.register(Book)
             domain.register(place)
             domain.init(traverse=False)
             with domain.domain_context():
-                book = book_cls(
+                book = Book(
+                    places=[place(city="Pune")],
                     by_label={"home": place(city="Goa")},
-                    **{name: [place(city="Pune")] for name in lists},
                 )
             assert type(book.by_label["home"]) is place
-            assert [type(getattr(book, name)[0]) for name in lists] == [place] * len(
-                lists
-            )
+            assert type(book.places[0]) is place
             domain.close()
 
 

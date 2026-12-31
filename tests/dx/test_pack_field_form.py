@@ -43,8 +43,20 @@ _CLASS_FORM_CODES = {
 
 # A page's blocks use the field functions without importing them. The import binds
 # `Decimal` to the old field function, so a block that calls `Decimal(...)` for a
-# number must import it from `decimal`.
-_IMPORT = f"from protean.fields import {', '.join(sorted(SUPPORTED))}\n"
+# number must import it from `decimal`. `ValueObject` also names the base
+# class, so only a block that calls it imports the old field.
+_FIELDS = sorted(SUPPORTED - {"ValueObject"})
+
+
+def _import_line(source: str) -> str:
+    calls_value_object = any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "ValueObject"
+        for node in ast.walk(ast.parse(source))
+    )
+    names = [*_FIELDS, "ValueObject"] if calls_value_object else _FIELDS
+    return f"from protean.fields import {', '.join(names)}\n"
 
 
 def _parses(source: str) -> bool:
@@ -71,7 +83,7 @@ def _field_findings(root: Path, folder: Path) -> list[tuple[str, int, str, bool]
     blocks = _page_blocks(root)
     for index, (_, block) in enumerate(blocks):
         (folder / f"block_{index}.py").write_text(
-            _IMPORT + block.source, encoding="utf-8"
+            _import_line(block.source) + block.source, encoding="utf-8"
         )
 
     result = CliRunner().invoke(
@@ -193,6 +205,18 @@ def test_a_fragment_on_any_other_page_is_reported(tmp_path):
     )
 
     assert "OLD_FIELD_FUNCTION" in _codes(problems, "skills/aggregate/SKILL.md:12")
+
+
+def test_an_old_value_object_field_is_reported_and_the_base_class_is_not(tmp_path):
+    root = _page(
+        tmp_path,
+        declaration="price = ValueObject(Money)",
+        second="class Money(ValueObject):\n    currency: str",
+    )
+
+    problems = field_form_problems(root, tmp_path / "blocks")
+
+    assert "OLD_FIELD_FUNCTION" in _codes(problems, "skills/aggregate/SKILL.md:6")
 
 
 def test_a_block_that_does_not_parse_leaves_the_others_checked(tmp_path):

@@ -91,7 +91,6 @@ from protean.exceptions import (
 from protean.fields.association import _ReferenceField
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import (
-    ValueObject,
     _ShadowField,
     embedded_value_object_cls,
     stored_columns,
@@ -2703,8 +2702,6 @@ def _field_mapping_for(field_obj: typing.Any) -> typing.Any:
     field_cls = type(field_obj)
     if field_cls is _ReferenceField:
         return _link_column_type(field_obj)
-    if field_cls is ValueObject:
-        return sa_types.PickleType
     if field_cls is ValueObjectList:
         return sa_types.PickleType
     return sa_types.String
@@ -2805,12 +2802,7 @@ def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typi
     # or refuse the items of the other arms, so that union keeps ``String``.
     if not _is_multi_type_union(content_type):
         content_type = _union_column_arm(content_type)
-    # A ``ValueObject`` content type is a field instance, so it needs its own
-    # check beside the class check.
-    _is_vo = isinstance(content_type, ValueObject) or (
-        isinstance(content_type, type) and issubclass(content_type, BaseValueObject)
-    )
-    if _is_vo:
+    if isinstance(content_type, type) and issubclass(content_type, BaseValueObject):
         if not pickled:
             return psql.JSON
         else:

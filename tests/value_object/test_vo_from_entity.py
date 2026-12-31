@@ -24,7 +24,7 @@ from protean.fields import (
     field,
 )
 from protean.fields import Decimal as DecimalField
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.reflection import declared_fields
 
 
@@ -41,12 +41,12 @@ class Address(ValueObject):
 
 class ShippingDetail(Entity, part_of="Cart"):
     tracking_number: String(required=True)
-    address: ValueObjectField(Address, required=True)
+    address: Address
 
 
 class Delivery(Entity):
     destination: String(required=True)
-    address: ValueObjectField(Address)
+    address: Address | None = None
 
 
 class Invoice(Entity, part_of="Cart"):
@@ -96,11 +96,6 @@ class Shelf(Entity):
 class Library(Aggregate):
     name: String()
     shelf = HasOne(Shelf)
-
-
-class Warehouse(Aggregate):
-    name: String()
-    address = ValueObjectField("Address")
 
 
 class Diary(Aggregate):
@@ -287,17 +282,6 @@ class TestUnresolvedAssociationTarget:
         assert "Shelf.books" in message
         assert "'Book'" in message
 
-    def test_value_object_field_with_string_target_raises(self):
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            _value_object_from_entity(Warehouse)
-
-        message = str(exc.value)
-        assert "Warehouse.address" in message
-        assert "'Address'" in message
-        assert "Pass the class itself to ValueObject" in message
-        assert "project after domain.init()" in message
-
     def test_excluded_string_target_does_not_raise(self):
 
         VO = _value_object_from_entity(Diary, exclude={"page"})
@@ -418,8 +402,8 @@ class TestFactEventRefactoring:
         test_domain.init(traverse=False)
 
         held = declared_fields(Delivery._fact_event_cls)
-        parcel_cls = held["parcels"].content_type.value_object_cls
-        receipt_cls = held["receipt"].value_object_cls
+        parcel_cls = held["parcels"].content_type
+        receipt_cls = embedded_value_object_cls(held["receipt"])
 
         assert issubclass(parcel_cls, ValueObject)
         assert set(declared_fields(parcel_cls)) == {"id", "weight", "label"}

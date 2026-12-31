@@ -1,4 +1,4 @@
-"""``from_dict`` on a class with a ``ValueObjectList`` field."""
+"""``from_dict`` on a class with a field that holds a list of value objects."""
 
 import copy
 
@@ -7,7 +7,6 @@ import pytest
 from protean import Aggregate, Entity, ValueObject
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import ValueObjectList, field
 
 UNDERSCORE_KEY_MESSAGE = "is an internal key, and from_dict does not take it"
@@ -21,18 +20,18 @@ class Addr(ValueObject):
 
 class Depot(Aggregate):
     name: str
-    addrs = ValueObjectList(content_type=ValueObjectField(Addr))
+    addrs: list[Addr] = field(default_factory=list)
     tags = ValueObjectList(content_type=str)
 
 
 class Bay(Entity, part_of=Depot):
     name: str
-    addrs = ValueObjectList(content_type=ValueObjectField(Addr))
+    addrs: list[Addr] = field(default_factory=list)
 
 
 class NamedDepot(Aggregate):
     name: str
-    addrs = ValueObjectList(content_type=ValueObjectField("Addr"))
+    addrs: "list[Addr]" = field(default_factory=list)
 
 
 class Item(Entity):
@@ -131,8 +130,8 @@ class TestDeclaredList:
     @pytest.mark.parametrize(
         "addrs, message",
         [
-            ({"city": "P"}, "\"{'city': 'P'}\" value must be of list type."),
-            ([3], "Invalid value [3]"),
+            ({"city": "P"}, "Input should be a valid list"),
+            ([3], "item 0: Input should be an instance of Addr"),
         ],
     )
     def test_a_value_that_holds_no_item_dict_gets_the_constructor_error(

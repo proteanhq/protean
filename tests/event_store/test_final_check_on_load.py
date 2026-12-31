@@ -10,7 +10,6 @@ from protean import Aggregate, Entity, Event, ValueObject, invariant
 from protean.core.aggregate import apply
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from protean.fields import HasMany, Reference, ValueObjectList, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.utils import fqn
 from protean.utils.eventing import (
     DomainMeta,
@@ -573,10 +572,6 @@ class ParcelSent(Event, part_of="Parcel"):
     parcel_id: str
 
 
-class Stop(ValueObject):
-    city: str
-
-
 class Item(Entity, part_of="Parcel"):
     name: str
     parcel = Reference("Parcel", required=True)
@@ -584,9 +579,7 @@ class Item(Entity, part_of="Parcel"):
 
 class Gift(Entity, part_of="Parcel"):
     name: str
-    stops = ValueObjectList(
-        content_type=ValueObjectField(Stop), default=[Stop(city="Goa")]
-    )
+    stops = ValueObjectList(content_type=str, default=["Goa"])
 
     @invariant.post
     def has_no_stops(self):
@@ -596,9 +589,7 @@ class Gift(Entity, part_of="Parcel"):
 
 class Card(Entity, part_of="Parcel"):
     text: str
-    stops = ValueObjectList(
-        content_type=ValueObjectField(Stop), default=[Stop(city="Goa")]
-    )
+    stops = ValueObjectList(content_type=str, default=["Goa"])
 
     @invariant.post
     def has_no_stops(self):
@@ -614,9 +605,7 @@ class Parcel(Aggregate, event_sourced=True):
     items = HasMany(Item)
     first: Gift | None = None
     cards = HasMany(Card)
-    stops = ValueObjectList(
-        content_type=ValueObjectField(Stop), default=[Stop(city="Pune")]
-    )
+    stops = ValueObjectList(content_type=str, default=["Pune"])
 
     @invariant.post
     def has_an_item(self):
@@ -635,7 +624,7 @@ class Parcel(Aggregate, event_sourced=True):
 class TestValuesThatToDictWritesInAnotherForm:
     @pytest.fixture(autouse=True)
     def parcel(self, test_domain):
-        for element in (Parcel, Item, Gift, Card, SignedCard, Stop, ParcelSent):
+        for element in (Parcel, Item, Gift, Card, SignedCard, ParcelSent):
             test_domain.register(element)
         test_domain.init(traverse=False)
 

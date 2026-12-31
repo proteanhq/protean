@@ -1,6 +1,5 @@
 """The value object base class, its factory, and the projection of an entity into a value object."""
 
-import contextlib
 import copy
 import inspect
 import logging
@@ -35,7 +34,6 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields.association import HasMany, HasOne, Reference
-from protean.fields.basic import ValueObjectList
 from protean.fields.computed import computed
 from protean.fields.computed_fields import (
     ComputedField,
@@ -46,9 +44,6 @@ from protean.fields.computed_fields import (
     refuse_computed_values,
 )
 from protean.fields.conversion import Conversion
-from protean.fields.embedded import ValueObject as ValueObjectDescriptor
-from protean.fields.embedded import ValueObject as ValueObjectField
-from protean.fields.embedded import _DescriptorRefusesDict
 from protean.fields.legal_types import refuse_association_field
 from protean.fields.naive_time import naive_time_validator
 from protean.fields.resolved import (
@@ -67,12 +62,10 @@ from protean.fields.spec import (
     _status_items_refuse_text,
     _timedelta_reader,
     adopt_mixin_declarations,
-    check_annotations_beside,
     fill_time_roles,
     is_rebuilding,
     is_rebuilding_instance,
     rebuilding,
-    refuse_field_call_on_descriptor,
     refuse_init_false,
     refuse_reserved_field_name,
     refuse_save_time_role,
@@ -306,23 +299,6 @@ def _reject_vo_field_constraints(cls: type) -> None:
             _validate_vo_fieldspec(name, value)
 
 
-def _vo_descriptor_annotation(descriptor: ValueObjectDescriptor) -> Any:
-    return _vo_annotation(
-        descriptor.value_object_cls, getattr(descriptor, "required", False)
-    )
-
-
-def _vo_annotation(vo_cls: type | str, required: bool) -> Any:
-    refuses_dict = _DescriptorRefusesDict()
-    if required:
-        return Annotated[cast(Any, vo_cls), refuses_dict]
-    pf = PydanticField(default=None)
-    # A class name becomes a forward reference, which the domain resolves at
-    # ``init()``. ``"Geo" | None`` raises ``TypeError``.
-    vo_type = ForwardRef(vo_cls) if isinstance(vo_cls, str) else vo_cls
-    return Annotated[vo_type | None, refuses_dict, pf]
-
-
 class ReadOnlyFields(BaseModel):
     """A model whose list, dict and set field values refuse in-place changes.
 
@@ -446,9 +422,6 @@ class BaseValueObject(
         _invariants: ClassVar[defaultdict[str, dict[str, Callable[..., Any]]]]
         # ``_value_hashed_fields`` caches the fields hashed by value here.
         __value_hashed_fields__: ClassVar[frozenset[str]]
-        # Maps each field declared as ``ValueObject("<name>")`` to the name and
-        # the descriptor's ``required`` flag.
-        __value_object_names__: ClassVar[dict[str, tuple[str, bool]]]
 
     # ``validate_default`` passes defaults through the field schema like
     # assigned values. The schema then bounds the type of each value that
@@ -462,7 +435,6 @@ class BaseValueObject(
             FieldSpec,
             _FieldDeclaration,
             computed,
-            ValueObjectField,
             HasOne,
             HasMany,
             Reference,
@@ -492,43 +464,11 @@ class BaseValueObject(
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
-        """Turn ``ValueObject()`` descriptors and FieldSpec declarations into Pydantic annotations."""
+        """Turn FieldSpec declarations into Pydantic annotations."""
         adopt_mixin_declarations(cls)
         # ``resolve_fieldspecs`` removes the FieldSpec declarations that this
         # check reads.
         _reject_vo_field_constraints(cls)
-
-        own_annots = inspect.get_annotations(cls)
-        processed: dict[str, ValueObjectDescriptor] = {}
-
-        for name, value in list(vars(cls).items()):
-            if isinstance(value, ValueObjectDescriptor):
-                with contextlib.suppress(AttributeError):
-                    delattr(cls, name)
-                processed[name] = value
-
-        for name, value in list(own_annots.items()):
-            if isinstance(value, ValueObjectDescriptor):
-                refuse_field_call_on_descriptor(name, value, vars(cls).get(name))
-                processed.setdefault(name, value)
-
-        # A subclass inherits its parent's names unless it redeclares the field.
-        names = {
-            fname: entry
-            for fname, entry in getattr(cls, "__value_object_names__", {}).items()
-            if fname not in own_annots and fname not in processed
-        }
-        check_annotations_beside(cls, own_annots, processed)
-        for name, descriptor in processed.items():
-            own_annots[name] = _vo_descriptor_annotation(descriptor)
-            if isinstance(descriptor.value_object_cls, str):
-                names[name] = (
-                    descriptor.value_object_cls,
-                    bool(getattr(descriptor, "required", False)),
-                )
-        cls.__value_object_names__ = names
-
-        cls.__annotations__ = own_annots
 
         resolve_fieldspecs(cls)
 
@@ -562,30 +502,10 @@ class BaseValueObject(
 
     @classmethod
     def _rebind_fields(cls) -> None:
-        # ``_value_object_from_entity`` keeps a projected ``ValueObject`` or
-        # ``HasMany`` field as its descriptor, which holds no field info.
         for fname, field in getattr(cls, _FIELDS, {}).items():
-            if isinstance(field, ResolvedField) and not field.computed:
+            if not field.computed:
                 finfo = cls.model_fields[fname]
                 field._bind(finfo, finfo.annotation)
-
-    @classmethod
-    def _bind_value_object_name(cls, field_name: str, vo_cls: type) -> None:
-        """Point the field declared as ``ValueObject("<name>")`` at ``vo_cls``.
-
-        The class keeps its old schema until ``model_rebuild(force=True)`` runs.
-        """
-        required = cls.__value_object_names__[field_name][1]
-        annotation = _vo_annotation(vo_cls, required)
-        # The class-level assignment carries the field's default and
-        # ``Field()`` options. Pydantic's own rebuild reads the same attribute.
-        assign = cls.__pydantic_fields__[field_name]._original_assignment
-        if assign is PydanticUndefined:
-            finfo = FieldInfo.from_annotation(annotation)
-        else:
-            finfo = FieldInfo.from_annotated_attribute(annotation, assign)
-            finfo._original_assignment = assign
-        cls.__pydantic_fields__[field_name] = finfo
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
@@ -855,40 +775,27 @@ def _project_association(
     value: HasOne | HasMany,
     annotations: dict[str, Any],
     namespace: dict[str, Any],
-) -> Any:
+) -> None:
     """Project a ``HasOne`` or ``HasMany`` field onto a value object field.
 
     The associated entity becomes a value object of its own. The function adds
     the field's annotation and default to ``annotations`` and ``namespace``.
-    It returns the descriptor that the projected class records for the field.
     Raises ``IncorrectUsageError`` when the field's target is still a name
     string that the domain has not resolved to a class.
     """
     child_vo_cls = _value_object_from_entity(
         _resolved_target(entity_cls, key, value, value.to_cls)
     )
-    # The Protean mypy plugin types ``ValueObject(X)`` as ``X | None``, which
-    # holds for a field declared in a class body. This call builds the
-    # descriptor itself.
-    vo_descriptor = cast(
-        "ValueObjectField", ValueObjectField(value_object_cls=child_vo_cls)
-    )
 
     if isinstance(value, HasOne):
-        annotations[key] = Annotated[child_vo_cls | None, _DescriptorRefusesDict()]
+        annotations[key] = child_vo_cls | None
         namespace[key] = None
-        return vo_descriptor
+        return
 
-    # ``ValueObjectList.__init__`` has an untyped ``content_type`` parameter
-    # that defaults to ``str``, so pyright infers ``type[str]``. A ValueObject
-    # descriptor is a documented value for a list of value objects. The
-    # constructor validates it.
-    list_descriptor = ValueObjectList(content_type=vo_descriptor)  # pyright: ignore[reportArgumentType]
     # ``child_vo_cls`` is built at run time. Mypy cannot model a generic
     # subscripted by a local variable and reads it as a type alias attempt.
     annotations[key] = list[child_vo_cls]  # type: ignore[valid-type]
     namespace[key] = PydanticField(default_factory=list)
-    return list_descriptor
 
 
 class _Projection:
@@ -968,42 +875,6 @@ class _Projection:
             factory = cast(Any, finfo.default_factory)
             projected.default_factory = lambda: self.value(factory())
         return projected
-
-    def descriptor(self, field: ValueObjectField) -> ValueObjectField:
-        """Return a ``ValueObject`` field of the projected class, or ``field`` when nothing changes."""
-        projected = self.annotation(field.value_object_cls)
-        if projected is field.value_object_cls:
-            return field
-        copied = ValueObjectField(value_object_cls=projected, required=field.required)
-        copied.field_name = field.field_name
-        copied.attribute_name = field.attribute_name
-        return copied
-
-
-def _project_value_object_field(
-    entity_cls: type[Any],
-    key: str,
-    value: ValueObjectField,
-    annotations: dict[str, Any],
-    namespace: dict[str, Any],
-    projection: _Projection,
-) -> ValueObjectField:
-    """Project a ``ValueObject`` field, keeping its ``required`` flag.
-
-    It returns the descriptor that the projected class records for the field.
-    Raises ``IncorrectUsageError`` when the field's value object class is
-    still a name string that the domain has not resolved to a class.
-    """
-    _resolved_target(entity_cls, key, value, value.value_object_cls)
-    descriptor = projection.descriptor(value)
-    vo_cls = cast(Any, descriptor.value_object_cls)
-    refuses_dict = _DescriptorRefusesDict()
-    if getattr(value, "required", False):
-        annotations[key] = Annotated[vo_cls, refuses_dict]
-    else:
-        annotations[key] = Annotated[vo_cls | None, refuses_dict]
-        namespace[key] = None
-    return descriptor
 
 
 def _projected_info(
@@ -1161,10 +1032,6 @@ def project_resolved_names(cls: type[BaseValueObject]) -> bool:
         if (projected := projection.field(finfo)) is not finfo
     }
     cls.model_fields.update(changed)
-    declared = getattr(cls, _FIELDS)
-    for name in changed:
-        if isinstance(declared[name], ValueObjectField):
-            declared[name] = projection.descriptor(declared[name])
     return bool(changed)
 
 
@@ -1183,9 +1050,9 @@ def _value_object_from_entity(
         exclude: Field names to leave out of the value object.
 
     Raises:
-        IncorrectUsageError: A projected ``HasOne``, ``HasMany`` or
-            ``ValueObject`` field still names its target as a string, because
-            the domain has not resolved it yet.
+        IncorrectUsageError: A projected ``HasOne`` or ``HasMany`` field still
+            names its target as a string, because the domain has not resolved
+            it yet.
     """
     return _project(
         entity_cls,
@@ -1201,9 +1068,6 @@ def _project(
     """Build the value object class ``vo_name`` from the fields of ``entity_cls``."""
     annotations: dict[str, Any] = {}
     namespace: dict[str, Any] = {}
-    # ValueObjectList is lazily imported above; use Any in the annotation
-    # to avoid referencing it at module-import time.
-    association_descriptors: dict[str, Any] = {}
     model_field_info = getattr(entity_cls, "model_fields", {})
     time_roles = set(time_role_fields(entity_cls))
 
@@ -1212,13 +1076,7 @@ def _project(
             continue
 
         if isinstance(value, (HasOne, HasMany)):
-            association_descriptors[key] = _project_association(
-                entity_cls, key, value, annotations, namespace
-            )
-        elif isinstance(value, ValueObjectField):
-            association_descriptors[key] = _project_value_object_field(
-                entity_cls, key, value, annotations, namespace, projection
-            )
+            _project_association(entity_cls, key, value, annotations, namespace)
         elif isinstance(value, ResolvedField):
             finfo = _projected_info(value, model_field_info.get(key))
             if finfo:
@@ -1238,9 +1096,5 @@ def _project(
     ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}
     value_object_cls = type(vo_name, (BaseValueObject,), ns)
     setattr(value_object_cls, COPIED_FROM, entity_cls)
-
-    cf = getattr(value_object_cls, _FIELDS, {})
-    cf.update(association_descriptors)
-    setattr(value_object_cls, _FIELDS, cf)
 
     return value_object_cls

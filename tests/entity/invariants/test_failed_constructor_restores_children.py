@@ -21,7 +21,6 @@ from protean import (
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import HasMany, HasOne, Identifier, Integer, field, timestamp
-from protean.fields import ValueObject as ValueObjectField
 from tests.shared import FrozenClock
 
 T0 = datetime.datetime(2020, 1, 1, tzinfo=UTC)
@@ -123,7 +122,7 @@ class Label(Entity, part_of=Order):
 
 class Basket(Aggregate):
     cap = Integer(default=10)
-    badge = ValueObjectField(Badge, required=True)
+    badge: Badge
     fruits = HasMany("Fruit")
     card = HasOne("Card")
 

@@ -1,5 +1,5 @@
 from protean import Domain
-from protean.fields import ValueObject, field
+from protean.fields import field
 
 domain = Domain(name="Contacts")
 
@@ -12,4 +12,4 @@ class Phone:
 
 @domain.aggregate
 class Contact:
-    phone = ValueObject(Phone, unique=True)
+    phone: Phone | None = field(unique=True, default=None)

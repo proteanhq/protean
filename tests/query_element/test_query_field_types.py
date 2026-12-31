@@ -110,7 +110,7 @@ class SearchWithRequiredBudget(Query, part_of=ProductSearch):
     budget: Money
 
 
-class TestValueObjectFields:
+class TestEmbeddedValueObjects:
     def test_optional_value_object(self, test_domain):
         test_domain.register(ProductSearch)
         test_domain.register(SearchWithBudget)

@@ -4,8 +4,8 @@ import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
+from protean.fields.embedded import embedded_value_object_cls
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import (
     _FIELDS,
@@ -25,7 +25,7 @@ class Customer(Aggregate):
         identifier=True, default_factory=lambda: str(uuid4()), max_length=50
     )
     name: str = field(default="", min_length=0)
-    billing_address = ValueObjectField(Address)
+    billing_address: Address | None = None
 
 
 class Location(ValueObject):
@@ -77,10 +77,10 @@ class Event(Aggregate):
 
 
 class TestVOFieldsBridge:
-    def test_vo_descriptor_in_container_fields(self):
+    def test_value_object_field_in_container_fields(self):
         cf = getattr(Customer, _FIELDS, {})
         assert "billing_address" in cf
-        assert isinstance(cf["billing_address"], ValueObjectField)
+        assert embedded_value_object_cls(cf["billing_address"]) is Address
 
     def test_annotated_fields_coexist(self):
         cf = getattr(Customer, _FIELDS, {})
@@ -244,11 +244,11 @@ class TestVOSerialization:
         assert d["billing_address"]["city"] == "Springfield"
         assert d["billing_address"]["zip_code"] == "62704"
 
-    def test_to_dict_excludes_none_vo(self):
+    def test_to_dict_includes_none_vo(self):
         customer = Customer(name="Bob")
         d = customer.to_dict()
 
-        assert "billing_address" not in d
+        assert d["billing_address"] is None
 
     def test_to_dict_annotated_fields_included(self):
         customer = Customer(name="Alice")

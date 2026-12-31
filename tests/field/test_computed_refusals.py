@@ -25,7 +25,7 @@ from protean.exceptions import (
     InvalidOperationError,
 )
 from protean.fields import String, computed, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.reflection import attributes, fields
 
 
@@ -310,7 +310,7 @@ class TestTheMethod:
 
     def test_a_name_that_a_base_declares_as_a_value_object_field(self):
         class Base(Aggregate, abstract=True):
-            total = ValueObjectField(Money)
+            total: Money | None = None
 
         def build():
             class Cart(Base):
@@ -587,7 +587,7 @@ class TestEvents:
     def test_a_value_object_field_function(self):
         def build():
             class PriceChanged(Event, part_of=Order):
-                price = ValueObjectField(Money)
+                price: Money | None = None
 
         assert "`price`" in _refusal(build)
 
@@ -693,7 +693,7 @@ class TestEvents:
             )
         )
         assert sent.parcel.address.price.with_tax == Decimal(7)
-        held_cls = fields(late.ParcelValue)["address"].value_object_cls
+        held_cls = embedded_value_object_cls(fields(late.ParcelValue)["address"])
         assert held_cls is type(sent.parcel.address)
         assert held_cls is not late.Address
 

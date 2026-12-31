@@ -21,7 +21,7 @@ RELATIONSHIPS = (
     Path(__file__).parents[2] / "docs" / "guides/domain-definition/relationships.md"
 )
 
-SKILL_CLAIM = "A plain dict in a `ValueObject` field raises `ValidationError`"
+SKILL_CLAIM = "A plain dict in a value object field raises `ValidationError`"
 GUIDE_CLAIM = "An assigned dictionary raises `ValidationError`"
 OLD_CLAIMS = (
     "also takes a plain dict",

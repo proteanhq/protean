@@ -333,7 +333,7 @@ def test_creation_handler_sets_every_defaulted_field():
 
 
 # A value object counts as used when its name appears elsewhere in its file:
-# embedded through `ValueObject(...)`, built in a handler, or named in the demo.
+# named in a field annotation, built in a handler, or named in the demo.
 # A name used only by its own class definition is an orphan.
 
 

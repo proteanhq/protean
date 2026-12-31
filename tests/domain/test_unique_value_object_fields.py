@@ -12,7 +12,6 @@ import pytest
 from protean import Aggregate, Domain, Entity, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Integer, String, auto, computed, field
-from protean.fields import ValueObject as ValueObjectField
 
 
 class Phone(ValueObject):
@@ -35,12 +34,8 @@ def write_hours(hours: Hours) -> dict[str, Any]:
     return dict(hours.opens)
 
 
-def annotated(value_object_cls, **arguments):
-    return value_object_cls, field(unique=True, **arguments)
-
-
-def field_function(value_object_cls, **arguments):
-    return ValueObjectField(value_object_cls, unique=True, **arguments), None
+def unique_field(value_object_cls):
+    return value_object_cls, field(unique=True)
 
 
 def register_aggregate(domain, annotation, default, **options):
@@ -86,7 +81,6 @@ on_each_element = pytest.mark.parametrize(
         (register_projection, "Projection"),
     ],
 )
-in_each_form = pytest.mark.parametrize("declare", [annotated, field_function])
 
 
 def refusal(domain) -> str:
@@ -108,12 +102,8 @@ class OptionalByFunction(ValueObject):
     part: String(max_length=4)
 
 
-class NestedByAnnotation(ValueObject):
+class NestedPart(ValueObject):
     part: Phone
-
-
-class NestedByFunction(ValueObject):
-    part = ValueObjectField(Phone, required=True)
 
 
 class DictPart(ValueObject):
@@ -158,9 +148,8 @@ class UnlengthedPart(ValueObject):
 
 class TestARefusedInnerField:
     @on_each_element
-    @in_each_form
-    def test_an_optional_field(self, test_domain, register, kind, declare):
-        register(test_domain, *declare(OptionalPart))
+    def test_an_optional_field(self, test_domain, register, kind):
+        register(test_domain, *unique_field(OptionalPart))
 
         assert refusal(test_domain) == (
             f"{kind} `Shop` declares the value object field `held` with "
@@ -172,15 +161,13 @@ class TestARefusedInnerField:
             "and declare that one with `unique=True`."
         )
 
-    @in_each_form
     @pytest.mark.parametrize(
         ("value_object_cls", "fault"),
         [
             (OptionalWithNoDefault, "accepts `None`"),
             (OptionalByFunction, "accepts `None`"),
             (DefaultedOptionalPart, "accepts `None`"),
-            (NestedByAnnotation, "holds another value object"),
-            (NestedByFunction, "holds another value object"),
+            (NestedPart, "holds another value object"),
             (DictPart, "holds a dict"),
             (OptionalDictPart, "holds a dict"),
             (ListPart, "holds a list"),
@@ -191,8 +178,8 @@ class TestARefusedInnerField:
             (SerializedStrPart, "is a `str` with no `max_length`"),
         ],
     )
-    def test_each_kind(self, test_domain, declare, value_object_cls, fault):
-        register_aggregate(test_domain, *declare(value_object_cls))
+    def test_each_kind(self, test_domain, value_object_cls, fault):
+        register_aggregate(test_domain, *unique_field(value_object_cls))
 
         assert (
             "Aggregate `Shop` declares the value object field `held` with "
@@ -200,11 +187,11 @@ class TestARefusedInnerField:
         ) in refusal(test_domain)
 
     def test_a_nested_value_object_gets_the_advice_to_split(self, test_domain):
-        register_aggregate(test_domain, *annotated(NestedByAnnotation))
+        register_aggregate(test_domain, *unique_field(NestedPart))
 
         assert refusal(test_domain).endswith(
             "A unique constraint needs one plain column for each field. Move the "
-            "fields that identify `NestedByAnnotation` into a value object of their "
+            "fields that identify `NestedPart` into a value object of their "
             "own, and declare that one with `unique=True`."
         )
 
@@ -228,7 +215,7 @@ class TestARefusedInnerField:
 
     def test_a_value_object_named_by_a_string(self, test_domain):
         class Shop(Aggregate):
-            held = ValueObjectField("OptionalPart", unique=True)
+            held: "OptionalPart | None" = field(unique=True, default=None)
 
         test_domain.register(OptionalPart)
         test_domain.register(Shop)
@@ -236,14 +223,14 @@ class TestARefusedInnerField:
         assert "`OptionalPart.part` accepts `None`" in refusal(test_domain)
 
     def test_a_cache_backed_projection(self, test_domain):
-        register_projection(test_domain, *annotated(OptionalPart), cache="default")
+        register_projection(test_domain, *unique_field(OptionalPart), cache="default")
 
         assert "Projection `Shop` declares the value object field `held`" in refusal(
             test_domain
         )
 
     def test_domain_check_reports_the_error(self, test_domain):
-        register_aggregate(test_domain, *annotated(OptionalPart))
+        register_aggregate(test_domain, *unique_field(OptionalPart))
 
         report = test_domain.check(traverse=False)
 
@@ -253,9 +240,8 @@ class TestARefusedInnerField:
 
 class TestAnAcceptedField:
     @on_each_element
-    @in_each_form
-    def test_required_plain_fields(self, test_domain, register, kind, declare):
-        shop_cls = register(test_domain, *declare(Phone))
+    def test_required_plain_fields(self, test_domain, register, kind):
+        shop_cls = register(test_domain, *unique_field(Phone))
 
         test_domain.init(traverse=False)
 
@@ -263,7 +249,7 @@ class TestAnAcceptedField:
 
     @pytest.mark.parametrize(
         "value_object_cls",
-        [OptionalPart, NestedByAnnotation, DictPart, ListPart, SetPart, UnlengthedPart],
+        [OptionalPart, NestedPart, DictPart, ListPart, SetPart, UnlengthedPart],
     )
     def test_a_field_that_is_not_unique(self, test_domain, value_object_cls):
         shop_cls = register_aggregate(
@@ -280,7 +266,7 @@ class TestAnAcceptedField:
             algorithm: str = field(default="sha256", max_length=20)
             rounds: Integer(default=1)
 
-        shop_cls = register_aggregate(test_domain, *annotated(Checksum))
+        shop_cls = register_aggregate(test_domain, *unique_field(Checksum))
 
         test_domain.init(traverse=False)
 
@@ -294,7 +280,7 @@ class TestAnAcceptedField:
             def label(self) -> str | None:
                 return f"seat {self.number}"
 
-        shop_cls = register_aggregate(test_domain, *annotated(Seat))
+        shop_cls = register_aggregate(test_domain, *unique_field(Seat))
 
         test_domain.init(traverse=False)
 

@@ -94,7 +94,6 @@ from protean.fields.base import (
     normalize_field_renamed_from,
 )
 from protean.fields.conversion import Conversion, callable_name
-from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.embedded import _RefusesDict, holds_value_object, refuse_dicts
 from protean.fields.legal_types import (
     _is_json_dict,
@@ -206,7 +205,7 @@ class FieldSpec:
             ``scale``.
         scale: The number of digits after the decimal point of a ``Decimal``.
             It needs a ``precision``.
-        content_type: The item type of a ``List``, or the value type of a ``Dict``.
+        content_type: The item type of a ``List``.
         sanitize: For a string or text field, as on
             [`String`][protean.fields.simple.String].
         auto_now_add: For a date or datetime field: set the value to the current
@@ -1105,11 +1104,7 @@ def _time_and_timedelta_validators(spec: FieldSpec) -> list[Any]:
     read = _naive_time_reader(spec.python_type) or _timedelta_reader(spec.python_type)
     if read is not None:
         return [BeforeValidator(read)]
-    # The string of a ``ValueObject("<name>")`` names a registered value
-    # object, and in the class's namespace it can name something else.
-    if not isinstance(spec.content_type, ValueObjectField) and (
-        _holds_string(spec.python_type) or _holds_unresolved_alias(spec.python_type)
-    ):
+    if _holds_string(spec.python_type) or _holds_unresolved_alias(spec.python_type):
         return [_LateValueCheck()]
     return []
 
@@ -2933,10 +2928,6 @@ _UNCHECKED_VALIDATOR = "__protean_unchecked_validator__"
 # the class to the class whose body holds that default. An entry in the class's own
 # annotations for one of these names is no declaration of the field.
 _REPLACED_DEFAULTS = "__protean_replaced_defaults__"
-
-# The class attribute that holds the annotations ``check_annotations_beside``
-# keeps for ``Domain.init()``.
-_ANNOTATIONS_BESIDE = "__protean_annotations_beside__"
 
 
 class _AnnotationReader:
@@ -5182,9 +5173,7 @@ def _replace_inherited_default(
     replaced.holders[name] = inherited.holder
     field_info = _info_with_default(info, spec, inherited.value)
     metadata = _metadata_with_default(info, inherited.value)
-    if _holds_string(info.annotation) or name in getattr(
-        base, "__value_object_names__", {}
-    ):
+    if _holds_string(info.annotation):
         # ``Domain.init()`` resolves the name in the base's annotation, and
         # reads the options from the class attribute.
         field_info.metadata = metadata
@@ -5239,8 +5228,8 @@ def replaces_only_default(cls: type, name: str) -> bool:
 def inherited_descriptors(bases: Iterable[type]) -> dict[str, type]:
     """Return the first class in ``bases`` that has each descriptor field, by field name.
 
-    These are the fields that an entity or a projection keeps as a class attribute:
-    ``ValueObject()``, ``Reference()``, ``HasOne()`` and ``HasMany()``.
+    These are the fields that an entity keeps as a class attribute, such as
+    ``Reference()``, ``HasOne()`` and ``HasMany()``.
     """
     found: dict[str, type] = {}
     for base in bases:
@@ -5842,49 +5831,8 @@ def _check_element_reference(
     return checked
 
 
-def check_annotations_beside(
-    cls: type, annotations: Mapping[str, Any], names: Iterable[str]
-) -> None:
-    """Raise when the annotation written beside a field function, such as ``item: Item | None = ValueObject(Address)``, names an entity or aggregate ``cls`` cannot hold.
-
-    ``names`` lists the fields that a field function declares. A name with no
-    entry in ``annotations`` has no annotation to check. An annotation that this
-    check cannot resolve in full, such as one that names a class declared
-    later, stays on ``cls`` for ``Domain.init()``, and ``annotations_beside``
-    returns it. An annotation written as ``ClassVar[...]`` passes and is not
-    kept. Call this once for each class, before the annotations leave it.
-
-    Raises:
-        IncorrectUsageError: As ``check_element_reference`` raises.
-    """
-    beside = {name: annotations[name] for name in names if name in annotations}
-    if not beside:
-        return
-    reader = _AnnotationReader(cls, annotations)
-    unresolved = {
-        name: annotation
-        for name, annotation in beside.items()
-        if _holds_string(_check_element_reference(cls, cls, name, annotation, reader))
-        and not _is_written_class_variable(annotation)
-    }
-    if unresolved:
-        setattr(cls, _ANNOTATIONS_BESIDE, unresolved)
-
-
-def _is_written_class_variable(annotation: Any) -> bool:
-    if isinstance(annotation, str):
-        return _is_class_variable(_UNRESOLVED, annotation.strip())
-    return _is_class_variable(annotation, annotation)
-
-
-def annotations_beside(cls: type) -> Mapping[str, Any]:
-    """Return the annotations that ``check_annotations_beside`` kept on ``cls`` itself, by field name."""
-    beside: Mapping[str, Any] = vars(cls).get(_ANNOTATIONS_BESIDE, {})
-    return beside
-
-
 def _states_a_field_type(name: str, annotation: Any, default: Any) -> bool:
-    """Return whether ``annotation`` is a type written beside a field function, such as ``g: Address | None = ValueObject(Address)``."""
+    """Return whether ``annotation`` is a type written beside a field function, such as ``g: str = String()``."""
     # The annotation beside an association field gives a type checker the
     # field's type, such as ``order: Order | None = Reference(Order)``, and
     # the association field's own rules judge its target.
@@ -5914,8 +5862,7 @@ def _skips_legal_check(name: str, annotation: Any, default: Any) -> bool:
     """Return whether an annotation is something other than a type the author wrote.
 
     A private name, a ``ClassVar``, a name that does not resolve, a field
-    declaration such as ``String()`` or ``ValueObject(Money)`` in the
-    annotation or as the default, and the ``id`` Protean injects are skipped.
+    declaration such as ``String()`` in the annotation or as the default, and the ``id`` Protean injects are skipped.
     """
     if name.startswith("_") or annotation is _UNRESOLVED:
         return True
@@ -6531,7 +6478,7 @@ def resolve_fieldspecs(
             missing, does not evaluate, or is neither a scalar type nor a
             free-form JSON form. A plain value over an inherited field that
             breaks a rule of the field, or that replaces the value of a
-            ``timestamp()`` field, or of a ``ValueObject()``, ``Reference()``,
+            ``timestamp()`` field, or of a ``Reference()``,
             ``HasOne()`` or ``HasMany()`` field of an entity or a projection. A
             ``list``, ``dict`` or ``set`` in the class body over an inherited
             field. A plain value other than ``...`` over an inherited

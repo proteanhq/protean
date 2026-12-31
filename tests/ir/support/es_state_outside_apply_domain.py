@@ -6,8 +6,7 @@ from typing import Any, Self
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import apply
 from protean.core.aggregate import apply as on_event
-from protean.fields import ValueObject as ValueObjectField
-from protean.fields import ValueObjectList, field
+from protean.fields import field
 
 
 class AccountOpened(Event, part_of="Account"):
@@ -126,7 +125,7 @@ class Account(Aggregate, event_sourced=True):
     balance: float = 0.0
     tags: list[str] = field(default_factory=list)
     meta: dict[str, Any] | list[Any] = field(default_factory=dict)
-    amounts = ValueObjectList(content_type=ValueObjectField(Amount))
+    amounts: list[Amount] = field(default_factory=list)
     entries: list[Entry] = field(default_factory=list)
 
     def rename(self, name: str) -> None:

@@ -3,7 +3,6 @@ import pytest
 from protean import Projection, ValueObject
 from protean.core.projection import _projection_init_context
 from protean.exceptions import ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import auto, field
 from tests.shared import provider_adapter
 
@@ -19,28 +18,28 @@ class Cost(ValueObject):
 
 class Price(Projection):
     pid: str = auto(identifier=True)
-    price = ValueObjectField(Money, required=True)
+    price: Money
 
 
 class OptionalPrice(Projection):
     pid: str = auto(identifier=True)
-    price = ValueObjectField(Money)
+    price: Money | None = None
 
 
 class CachedPrice(Projection, cache="default"):
     pid: str = auto(identifier=True)
-    price = ValueObjectField(Money, required=True)
+    price: Money
 
 
 class NamedPrice(Projection):
     pid: str = auto(identifier=True)
     name: str
-    price = ValueObjectField(Money, required=True)
+    price: Money
 
 
 class CostedItem(Projection):
     pid: str = auto(identifier=True)
-    cost = ValueObjectField(Cost, required=True)
+    cost: Cost
 
 
 @pytest.fixture(scope="session")
@@ -76,7 +75,7 @@ class TestRequiredValueObject:
         with pytest.raises(ValidationError) as exc:
             Price(pid="p", price=None)
 
-        assert exc.value.messages == {"price": ["is required"]}
+        assert exc.value.messages == {"price": ["Input should be an instance of Money"]}
 
     def test_required_value_object_given_as_object_builds(self):
         price = Price(pid="p", price=Money(amount=1.0))
@@ -132,7 +131,7 @@ class TestPersistenceRoundTrip:
         assert loaded.price == Money(amount=2.5)
 
     def test_required_value_object_stored_with_empty_columns_loads(self, test_domain):
-        # A record whose columns are all empty loads, with the field ``None``.
+        # The type refuses ``None``, so the load builds an object with empty fields.
         repo = test_domain.repository_for(Price)
         repo.add(Price(pid="r1", price=Money(amount=1.0)))
         record = provider_adapter(test_domain)._databases[Price.meta_.schema_name]["r1"]
@@ -141,7 +140,7 @@ class TestPersistenceRoundTrip:
         loaded = repo.get("r1")
 
         assert loaded.pid == "r1"
-        assert loaded.price is None
+        assert loaded.price == Money(amount=None)
 
     def test_optional_value_object_stored_with_empty_columns_loads_as_none(
         self, test_domain

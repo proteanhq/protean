@@ -15,7 +15,6 @@ from protean.fields import (
     Integer,
     String,
 )
-from protean.fields import ValueObject as ValueObjectField
 
 domain = Domain(name="Strict")
 
@@ -32,7 +31,7 @@ class LineItem(Entity, part_of="Order", domain=domain):
 
 class Order(Aggregate, domain=domain):
     customer: String(required=True, max_length=50)
-    total: ValueObjectField(Money, required=False)
+    total: Money | None = None
     lines: HasMany(LineItem)
 
     def describe(self) -> str:

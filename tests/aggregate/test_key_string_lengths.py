@@ -11,7 +11,6 @@ from protean.core.value_object import _value_object_from_entity
 from protean.domain.context import has_domain_context
 from protean.exceptions import ConfigurationError, IncorrectUsageError, ValidationError
 from protean.fields import Auto, Identifier, String, Text, auto, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.integrations.logging import SNAPSHOT_EVENT_DISCARDED
 from protean.utils import fqn
 
@@ -921,7 +920,7 @@ class TestIndexKeyStrings:
         ArticleCopy = _value_object_from_entity(Article)
 
         class Archive(Aggregate, indexes=[Index("article__body")]):
-            article = ValueObjectField(ArticleCopy)
+            article: ArticleCopy | None = None
 
         test_domain.register(Article)
         test_domain.register(ArticleCopy)

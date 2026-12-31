@@ -23,7 +23,6 @@ from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import Auto, Identifier, Reference, auto, field, timestamp
-from protean.fields import ValueObject as ValueObjectField
 from protean.utils.mixins import handle
 from tests.shared import FrozenClock
 
@@ -92,12 +91,12 @@ class LooseKeyNoted(Event, part_of=LooseKey):
 
 
 class CopyHolder(Aggregate):
-    machine = ValueObjectField(MachineCopy)
+    machine: MachineCopy | None = None
 
 
 class LabelSummary(Projection, cache="default"):
     summary_id: str = auto(identifier=True)
-    label = ValueObjectField(MachineLabel)
+    label: MachineLabel | None = None
 
 
 class Template(Aggregate, abstract=True):

@@ -2,7 +2,6 @@ import pytest
 
 from protean import Projection, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import auto, field
 from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.reflection import (
@@ -21,13 +20,13 @@ class Address(ValueObject):
 class CustomerView(Projection):
     customer_id: str = field(identifier=True, max_length=50)
     name: str = field(default="", min_length=0)
-    billing_address = ValueObjectField(Address)
+    billing_address: Address | None = None
 
 
 class CustomerViewAnnotation(Projection):
     customer_id: str = auto(identifier=True)
     name: str | None = None
-    shipping_address: ValueObjectField(Address)
+    shipping_address: Address | None = None
 
 
 class CustomerViewMultiVO(Projection):
@@ -47,10 +46,10 @@ def register_elements(test_domain):
 
 
 class TestVOFieldsStructure:
-    def test_vo_descriptor_in_container_fields(self):
+    def test_vo_in_container_fields(self):
         cf = getattr(CustomerView, _FIELDS, {})
         assert "billing_address" in cf
-        assert isinstance(cf["billing_address"], ValueObjectField)
+        assert embedded_value_object_cls(cf["billing_address"]) is Address
 
     def test_pydantic_fields_coexist_with_vo(self):
         cf = getattr(CustomerView, _FIELDS, {})
@@ -61,7 +60,7 @@ class TestVOFieldsStructure:
     def test_value_object_fields_utility(self):
         vof = value_object_fields(CustomerView)
         assert "billing_address" in vof
-        assert isinstance(vof["billing_address"], ValueObjectField)
+        assert embedded_value_object_cls(vof["billing_address"]) is Address
 
     def test_shadow_fields_in_attributes(self):
         attr = attributes(CustomerView)
@@ -72,7 +71,7 @@ class TestVOFieldsStructure:
     def test_annotation_style_vo_in_container_fields(self):
         cf = getattr(CustomerViewAnnotation, _FIELDS, {})
         assert "shipping_address" in cf
-        assert isinstance(cf["shipping_address"], ValueObjectField)
+        assert embedded_value_object_cls(cf["shipping_address"]) is Address
 
     def test_annotation_style_shadow_fields(self):
         attr = attributes(CustomerViewAnnotation)

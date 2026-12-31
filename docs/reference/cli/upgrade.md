@@ -121,8 +121,11 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   from another module stays.
 - **The `ValueObject` field:** the rewrite adds the `ValueObject` base to a
   module that also imports the `ValueObject` field. When a use of the field
-  stays, or `__all__` lists the name, the import binds the field as
-  `ValueObjectField`. The name `ValueObject` stays free for the base. When no
+  stays, or `__all__` lists the name, the import binds the field to another name,
+  so the name `ValueObject` stays free for the base. That import raises
+  `ImportError` on this release, so
+  [rewrite each use that stays](../../guides/migration/v0-19.md#the-valueobject-field-is-removed)
+  by hand. When no
   use of the field is left and `__all__` does not list the name, the command
   removes the import.
 
@@ -568,11 +571,6 @@ Protean 0.18 ignored both. It keeps `min_length` and `max_length` on `HasMany`,
 and `validators`, `frozen` and `init` on both. Protean 0.18 ignored these options
 too, and the new field applies them.
 
-`from_dict` names a failure inside the value object by the inner key alone once the
-pass has rewritten a `ValueObject` field. A missing `city` in `address` has the
-key `city`. The old field gives it the key `address.city`. Change each test and each
-caller that reads the old key.
-
 The pass keeps the `default` of a `ValueObject`, and the new field applies it at a
 different time. Protean 0.18 used the default when the code passed or assigned
 `None`, and left an optional field empty when the code omitted the argument. With
@@ -670,6 +668,18 @@ same run leaves the field out.
 - The command cannot [resolve the class name](#value-objects-children-and-references), or
   a quoted name with no import matches more than one class in the domain's folder.
 - A quoted `HasMany`, `HasOne` or `ValueObject` name is a dotted path.
+- A `ValueObjectList` call holds the `ValueObject` call. Write a list annotation, such as
+  `list[Address] = field(default_factory=list)`, by hand.
+- A line reads the `ValueObject` field without calling it, as in `KIND = ValueObject`,
+  or in an argument that the new field keeps, such as `error_messages`. Use the value
+  object class in its place.
+- A class extends the `ValueObject` field. Remove the class, and annotate each field
+  that uses it with the value object class.
+  A module can also hold a star import from outside `protean.fields`, such as
+  `from protean import *`, which can bind `ValueObject` to the base class. When that
+  module does not import `ValueObject` by name, the command leaves out a class that
+  extends the bare name `ValueObject`, and a line that reads it without calling it.
+  Check those by hand.
 - A quoted name is an import alias of a class with another name. Protean looks a
   quoted name up among the class names.
 - `HasMany` or `HasOne` names a class that the source does not declare as an

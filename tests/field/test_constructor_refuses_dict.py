@@ -18,8 +18,7 @@ from protean import (
 )
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import Dict, HasMany, HasOne, List, ValueObjectList, auto
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Dict, HasMany, HasOne, List, auto, field
 from protean.utils.mixins import handle
 
 ADDRESS_MESSAGE = (
@@ -91,16 +90,15 @@ class StoreMove(ProcessManager, stream_categories=["test::store"]):
 
 
 class Forms(Aggregate):
-    descriptor = ValueObjectField(Address)
+    descriptor: Address | None = None
     bare: Address | None = None
     quoted: "Address | None" = None
     items: list[Address] | None = None
     unique: set[Address] | None = None
     by_name: dict[str, Address] | None = None
-    list_field: List(content_type=ValueObjectField(Address))
+    list_field: list[Address] = field(default_factory=list)
     typed_list: List(content_type=Address)
-    typed_dict: Dict(value_type=ValueObjectField(Address))
-    vo_list = ValueObjectList(content_type=ValueObjectField(Address))
+    typed_dict: dict[str, Address] = field(default_factory=dict)
 
 
 class Template(ValueObject, abstract=True):
@@ -268,7 +266,6 @@ class TestEveryFieldForm:
         ("list_field", [OSLO], f"item 0: {ADDRESS_MESSAGE}"),
         ("typed_list", [OSLO], f"item 0: {ADDRESS_MESSAGE}"),
         ("typed_dict", {"home": OSLO}, f"item 'home': {ADDRESS_MESSAGE}"),
-        ("vo_list", [OSLO], ADDRESS_MESSAGE),
     ]
 
     @pytest.mark.parametrize("name, value, message", FORMS)
@@ -328,13 +325,6 @@ class TestEveryFieldForm:
                     "Build it with from_dict(...) of its own class."
                 )
             ]
-        }
-
-    def test_an_unbound_value_object_list_keys_the_error_under_entity(self):
-        unbound = ValueObjectList(content_type=ValueObjectField(Address))
-
-        assert messages_of(lambda: unbound._load([OSLO])) == {
-            "_entity": [ADDRESS_MESSAGE]
         }
 
 
@@ -525,10 +515,9 @@ class TestATargetRegisteredLater:
         ("list[Later] | None", None, [OSLO], f"item 0: {LATER_MESSAGE}"),
         (list["Later"], ..., [OSLO], f"item 0: {LATER_MESSAGE}"),  # noqa: F821
         (List(content_type="Later"), ..., [OSLO], f"item 0: {LATER_MESSAGE}"),
-        (None, ValueObjectField("Later"), OSLO, LATER_MESSAGE),
         (
-            Dict(value_type=ValueObjectField("Later")),
-            ...,
+            "dict[str, Later] | None",
+            None,
             {"home": OSLO},
             f"item 'home': {LATER_MESSAGE}",
         ),
@@ -555,7 +544,7 @@ class TestATargetRegisteredLater:
 
         assert messages == {"spot": [message]}
 
-    @pytest.mark.parametrize("annotation, default, value, message", AGGREGATE_FORMS[:4])
+    @pytest.mark.parametrize("annotation, default, value, message", AGGREGATE_FORMS)
     def test_a_command_refuses_the_dict(
         self, test_domain, annotation, default, value, message
     ):

@@ -1,8 +1,6 @@
 """Build, convert and serialize the messages that carry commands and events."""
 
-import contextlib
 import hashlib
-import inspect
 import json
 import logging
 from collections.abc import Container, Mapping
@@ -10,7 +8,6 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import (
     TYPE_CHECKING,
-    Annotated,
     Any,
     ClassVar,
     NoReturn,
@@ -40,18 +37,14 @@ from protean.fields.computed_fields import (
     refuse_computed_methods,
     refuse_computed_value_objects,
 )
-from protean.fields.embedded import ValueObject as ValueObjectField
-from protean.fields.embedded import _DescriptorRefusesDict
 from protean.fields.legal_types import refuse_association_field
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
     adopt_mixin_declarations,
-    check_annotations_beside,
     field,
     rebuilding,
-    refuse_field_call_on_descriptor,
     refuse_frozen,
     refuse_reserved_field_name,
     refuse_save_time_role,
@@ -417,26 +410,6 @@ def _validate_version(value: Any, descriptor: str) -> None:
         )
 
 
-def _annotate_value_object_fields(
-    own_annots: dict[str, Any],
-    candidates: dict[str, Any],
-    namespace: Mapping[str, Any],
-) -> dict[str, None]:
-    defaults_to_set: dict[str, None] = {}
-    for name, value in candidates.items():
-        if not isinstance(value, ValueObjectField):
-            continue
-        refuse_field_call_on_descriptor(name, value, namespace.get(name))
-        vo_cls = cast(Any, value.value_object_cls)
-        refuses_dict = _DescriptorRefusesDict()
-        if value.required:
-            own_annots[name] = Annotated[vo_cls, refuses_dict]
-        else:
-            own_annots[name] = Annotated[vo_cls | None, refuses_dict]
-            defaults_to_set[name] = None
-    return defaults_to_set
-
-
 _MESSAGE_IMMUTABLE = (
     "Event/Command Objects are immutable and cannot be modified once created"
 )
@@ -560,7 +533,6 @@ class BaseMessageType(
         if _message_kind(cls) == DomainObjects.EVENT:
             refuse_computed_methods(cls)
         check_computed_methods(cls)
-        cls._convert_vo_descriptors()
 
         # ``_resolve_fieldspecs`` must run before Pydantic reads the annotations.
         cls._resolve_fieldspecs()
@@ -592,39 +564,6 @@ class BaseMessageType(
 
         _validate_version(meta_version, f"`{cls.__name__}` `version` option")
         cls.__version__ = meta_version
-
-    @classmethod
-    def _convert_vo_descriptors(cls) -> None:
-        """Replace ``ValueObject`` descriptors with plain type annotations.
-
-        Commands and events need no shadow fields. Their value objects serialize as
-        nested dicts. ``email = ValueObject(Email)`` becomes the equivalent of
-        ``email: Email | None = None``.
-        """
-        own_annots = inspect.get_annotations(cls)
-
-        # Assignment form: ``email = ValueObject(Email)``.
-        assigned = {
-            name: value
-            for name, value in vars(cls).items()
-            if isinstance(value, ValueObjectField)
-        }
-        check_annotations_beside(cls, own_annots, assigned)
-        defaults_to_set = _annotate_value_object_fields(own_annots, assigned, vars(cls))
-
-        # Annotation form: ``email: ValueObject(Email)``.
-        defaults_to_set.update(
-            _annotate_value_object_fields(own_annots, dict(own_annots), vars(cls))
-        )
-
-        for name in assigned:
-            with contextlib.suppress(AttributeError):
-                delattr(cls, name)
-
-        for name, default in defaults_to_set.items():
-            setattr(cls, name, default)
-
-        cls.__annotations__ = own_annots
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:

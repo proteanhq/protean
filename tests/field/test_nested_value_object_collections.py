@@ -6,7 +6,6 @@ from protean import Aggregate, ValueObject
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import List, auto, field
-from protean.fields import ValueObject as ValueObjectField
 
 
 class Address(ValueObject):
@@ -16,7 +15,7 @@ class Address(ValueObject):
 
 class Route(Aggregate):
     route_id: str = auto(identifier=True)
-    rows: List(content_type=List(content_type=ValueObjectField(Address)))
+    rows: List(content_type=List(content_type=Address))
     cubes: List(content_type=List(content_type=List(content_type=Address)))
     named: List(content_type=dict[str, Address])
     unique: List(content_type=set[Address])

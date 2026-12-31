@@ -1,11 +1,11 @@
 import datetime
+from typing import get_origin
 
 import pytest
 
 from protean import Aggregate, Entity, Event
 from protean.core.aggregate import element_to_fact_event
-from protean.fields import ValueObject, field
-from protean.fields.basic import ValueObjectList
+from protean.fields import field
 from protean.utils.reflection import declared_fields
 
 
@@ -53,24 +53,20 @@ def test_fact_event_class_generation(event_cls):
 def test_orders_is_a_list_of_value_objects(event_cls):
     orders_field = declared_fields(event_cls)["orders"]
 
-    assert isinstance(orders_field, ValueObjectList)
-    assert isinstance(orders_field.content_type, ValueObject)
-    assert orders_field.content_type._value_object_cls.__name__ == "OrderValueObject"
+    assert get_origin(orders_field._python_type) is list
+    assert orders_field.content_type.__name__ == "OrderValueObject"
 
 
 def test_addresses_is_a_list_of_value_objects(event_cls):
     addresses_field = declared_fields(event_cls)["addresses"]
 
-    assert isinstance(addresses_field, ValueObjectList)
-    assert isinstance(addresses_field.content_type, ValueObject)
-    assert (
-        addresses_field.content_type._value_object_cls.__name__ == "AddressValueObject"
-    )
+    assert get_origin(addresses_field._python_type) is list
+    assert addresses_field.content_type.__name__ == "AddressValueObject"
 
 
 def test_order_value_object_fields(event_cls):
     orders_field = declared_fields(event_cls)["orders"]
-    order_vo_cls = orders_field.content_type._value_object_cls
+    order_vo_cls = orders_field.content_type
 
     assert len(declared_fields(order_vo_cls)) == 2
     assert all(
@@ -81,7 +77,7 @@ def test_order_value_object_fields(event_cls):
 
 def test_address_value_object_fields(event_cls):
     addresses_field = declared_fields(event_cls)["addresses"]
-    address_vo_cls = addresses_field.content_type._value_object_cls
+    address_vo_cls = addresses_field.content_type
 
     assert len(declared_fields(address_vo_cls)) == 5
     assert all(

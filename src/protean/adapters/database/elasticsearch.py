@@ -48,9 +48,6 @@ from elasticsearch.dsl import (
 from elasticsearch.dsl import (
     Long as ESLong,
 )
-from elasticsearch.dsl import (
-    Nested as ESNested,
-)
 from elasticsearch.dsl._sync.document import IndexMeta
 from elasticsearch.exceptions import ConflictError, NotFoundError
 
@@ -70,11 +67,7 @@ from protean.exceptions import (
 )
 from protean.fields.association import _ReferenceField
 from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import (
-    ValueObject,
-    _ShadowField,
-    embedded_value_object_cls,
-)
+from protean.fields.embedded import _ShadowField, embedded_value_object_cls
 from protean.fields.resolved import (
     ResolvedField,
     _without_optional,
@@ -641,14 +634,15 @@ def _es_resolved_field_mapping(
 def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
     """Return the Elasticsearch field for a Protean field.
 
-    A dict field returns ``None``, and so does a list or set field for which
-    ``_holds_text_items`` is false. Elasticsearch maps these fields dynamically.
+    A dict field and a ``ValueObjectList`` return ``None``, and so does a list or
+    set field for which ``_holds_text_items`` is false. Elasticsearch maps these
+    fields dynamically.
     """
     if isinstance(field_obj, _ShadowField):
         inner = field_obj.field_obj
         # A value object nested in a stored column is an object, which
         # Elasticsearch maps dynamically.
-        if isinstance(inner, ValueObject) or embedded_value_object_cls(inner):
+        if embedded_value_object_cls(inner):
             return None
         return _es_field_mapping_for(inner)
 
@@ -659,7 +653,7 @@ def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
         return Keyword()
 
     if isinstance(field_obj, ValueObjectList):
-        return ESNested()
+        return None
 
     return Keyword()
 

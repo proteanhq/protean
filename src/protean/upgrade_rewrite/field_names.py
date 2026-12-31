@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import ast
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import zip_longest
 
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.field_types import class_binds
@@ -89,7 +91,8 @@ class FieldCall:
 def field_calls(module: ModuleContext) -> list[FieldCall]:
     """Return each call of a ``SUPPORTED`` field in ``module`` that is no argument of a field call.
 
-    A ``ValueObjectFromEntity`` inside a field that is not ``SUPPORTED`` counts too.
+    A ``ValueObjectFromEntity`` or a ``ValueObject`` inside a field that is not
+    ``SUPPORTED`` counts too.
     """
     found: list[FieldCall] = []
 
@@ -101,8 +104,9 @@ def field_calls(module: ModuleContext) -> list[FieldCall]:
                     found.append(_field_call(module, node, kind))
                 else:
                     found.extend(
-                        _field_call(module, inner, "ValueObjectFromEntity")
-                        for inner in entity_projections(module, node)
+                        _field_call(module, inner, held)
+                        for held in ("ValueObjectFromEntity", "ValueObject")
+                        for inner in _calls_of(module, node, held)
                     )
                 return
         for child in ast.iter_child_nodes(node):
@@ -119,12 +123,75 @@ def field_calls(module: ModuleContext) -> list[FieldCall]:
 
 def entity_projections(module: ModuleContext, node: ast.AST) -> list[ast.Call]:
     """Return each ``ValueObjectFromEntity`` call in ``node``."""
+    return _calls_of(module, node, "ValueObjectFromEntity")
+
+
+def _calls_of(module: ModuleContext, node: ast.AST, kind: str) -> list[ast.Call]:
     return [
         inner
         for inner in ast.walk(node)
-        if isinstance(inner, ast.Call)
-        and resolve_field(module, inner.func) == "ValueObjectFromEntity"
+        if isinstance(inner, ast.Call) and resolve_field(module, inner.func) == kind
     ]
+
+
+def value_object_reads(module: ModuleContext) -> list[ast.expr]:
+    """Return each read of the ``ValueObject`` field in ``module`` that ``field_calls`` does not cover.
+
+    A read in an argument that the rewrite of a field call copies counts too. A name
+    that a star import can bind to the value object base class is left out.
+    """
+    found: list[ast.expr] = []
+
+    def visit(node: ast.AST, copied: bool = False) -> None:
+        if isinstance(node, (ast.Name, ast.Attribute)) and _reads_field(module, node):
+            found.append(node)
+            return
+        children: Iterable[ast.AST] = ast.iter_child_nodes(node)
+        if isinstance(node, ast.Call) and not copied:
+            kind = resolve_field(module, node.func)
+            if kind in SUPPORTED:
+                children, copied = _copied_arguments(kind, node), True
+        for child in children:
+            visit(child, copied)
+
+    visit(module.source.tree)
+    return found
+
+
+def _reads_field(module: ModuleContext, node: ast.Name | ast.Attribute) -> bool:
+    """Return whether ``node`` loads the ``ValueObject`` field and cannot be the base class."""
+    return (
+        isinstance(node.ctx, ast.Load)
+        and resolve_field(module, node) == "ValueObject"
+        and not _may_be_the_base(module, node)
+    )
+
+
+def _copied_arguments(kind: str, call: ast.Call) -> list[ast.expr]:
+    """Return the arguments of an old field call, apart from the one that names its element or item type."""
+    converted = {"content_type", "value_type"}
+    if kind in ELEMENT_FIELDS or kind == "ValueObjectFromEntity":
+        converted.update(POSITIONAL[kind])
+    names = POSITIONAL.get(kind, ())
+    named = [*zip_longest(names[: len(call.args)], call.args)]
+    named += [(keyword.arg, keyword.value) for keyword in call.keywords]
+    return [value for name, value in named if name not in converted]
+
+
+def _may_be_the_base(module: ModuleContext, node: ast.Name | ast.Attribute) -> bool:
+    """Return whether a star import can bind ``node`` to the value object base class."""
+    if not isinstance(node, ast.Name) or node.id in module.scope.imported:
+        return False
+    return any(
+        level or imported_module not in FIELD_MODULES
+        for imported_module, level, _conditional in module.scope.star_imports
+    )
+
+
+def extends(module: ModuleContext, node: ast.expr) -> bool:
+    """Return whether ``node`` is a base in a class statement."""
+    parent = module.source.parents.get(node)
+    return isinstance(parent, ast.ClassDef) and node in parent.bases
 
 
 def _field_call(module: ModuleContext, call: ast.Call, kind: str) -> FieldCall:

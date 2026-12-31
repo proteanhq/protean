@@ -493,7 +493,7 @@ _MESSAGE_MARKS = ("_target_cls", "_event_cls")
 
 # The attributes of a field that hold an element class, or an annotation that
 # names one.
-_FIELD_TARGETS = ("to_cls", "value_object_cls", "_python_type")
+_FIELD_TARGETS = ("to_cls", "_python_type")
 
 
 def referenced_classes(cls: type) -> Iterator[type]:
@@ -628,7 +628,7 @@ def _field_parts(cls: type, *, inherited: bool) -> list[Any]:
     """Return each object that holds the state of a field of *cls*.
 
     Resolution changes the field object, the ``FieldSpec`` behind it, and the
-    descriptor of a ``List``, ``Dict`` or ``ValueObjectList`` value. With
+    field that its ``content_type`` holds. With
     ``inherited`` off, only the containers in the namespace of *cls* count.
     """
     parts: list[Any] = []

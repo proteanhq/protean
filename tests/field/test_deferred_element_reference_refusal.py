@@ -12,25 +12,19 @@ import pytest
 from protean.core.aggregate import BaseAggregate
 from protean.core.command import BaseCommand
 from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import ValueObject
-from protean.utils.reflection import declared_fields
+from protean.fields import String
 
 
 class Item(BaseEntity):
     sku: str | None = None
 
 
-class Address(BaseValueObject):
-    street: str | None = None
-
-
-def test_command_names_an_entity_beside_a_value_object_field():
+def test_command_names_an_entity_beside_a_field_function():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class ShipItem(BaseCommand):
-            item: Item | None = ValueObject(Address)
+            item: Item | None = String()
 
     assert str(exc.value) == (
         "Field `item` of `ShipItem` names the entity `Item`. A command holds no "
@@ -39,17 +33,17 @@ def test_command_names_an_entity_beside_a_value_object_field():
     )
 
 
-def test_quoted_name_beside_a_value_object_field():
+def test_quoted_name_beside_a_field_function():
     with pytest.raises(IncorrectUsageError, match="names the entity `Item`"):
 
         class ShipItem(BaseCommand):
-            item: "Item | None" = ValueObject(Address)  # noqa: UP037 - the form under test
+            item: "Item | None" = String()  # noqa: UP037 - the form under test
 
 
 def test_aggregate_names_an_aggregate_declared_later(test_domain):
     @test_domain.aggregate
     class Shipment(BaseAggregate):
-        customer: Customer | None = ValueObject(Address)
+        customer: Customer | None = None
 
     @test_domain.aggregate
     class Customer(BaseAggregate):
@@ -61,13 +55,3 @@ def test_aggregate_names_an_aggregate_declared_later(test_domain):
     message = str(exc.value)
     assert "Field `customer` of `Shipment` names the aggregate `Customer`" in message
     assert "identifier" in message
-
-
-def test_value_object_beside_a_value_object_field(test_domain):
-    @test_domain.aggregate
-    class Shipment(BaseAggregate):
-        address: Address | None = ValueObject(Address)
-
-    test_domain.init(traverse=False)
-
-    assert isinstance(declared_fields(Shipment)["address"], ValueObject)

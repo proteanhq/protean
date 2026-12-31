@@ -12,8 +12,7 @@ import pytest
 from protean import Aggregate, Entity, Projection, Projector, ValueObject
 from protean.domain.validation import _reference_text
 from protean.exceptions import ConfigurationError, NotSupportedError
-from protean.fields import HasMany, List, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import HasMany, field
 from protean.utils import DomainObjects
 from protean.utils.reflection import fields
 
@@ -140,7 +139,7 @@ def test_check_raises_the_error_init_raises(test_domain):
 
 def test_value_object_name_on_a_value_object_raises_the_ambiguous_code(test_domain):
     test_domain.register(
-        _cls("Address", "geo.places", ValueObject, geo=ValueObjectField("Geo"))
+        _cls("Address", "geo.places", ValueObject, annotations={"geo": "Geo"})
     )
     _two_geos(test_domain)
 
@@ -149,13 +148,15 @@ def test_value_object_name_on_a_value_object_raises_the_ambiguous_code(test_doma
 
     assert exc.value.code == AMBIGUOUS
     message = str(exc.value)
-    assert "`Address.geo` references `Geo` via ValueObject" in message
+    assert "`Address.geo` has a type annotation that names undefined `Geo`" in message
     assert "`geo.north.Geo`, `geo.south.Geo`" in message
+    assert "Import the class that the annotation names, or rename one class." in message
+    assert "fully qualified name" not in message
 
 
 def test_check_then_init_lists_an_ambiguous_value_object_name_once(test_domain):
     test_domain.register(
-        _cls("Address", "geo.places", ValueObject, geo=ValueObjectField("Geo"))
+        _cls("Address", "geo.places", ValueObject, annotations={"geo": "Geo"})
     )
     _two_geos(test_domain)
 
@@ -165,10 +166,10 @@ def test_check_then_init_lists_an_ambiguous_value_object_name_once(test_domain):
         test_domain.init(traverse=False)
 
     assert checked.value.code == AMBIGUOUS
-    assert str(exc.value).count("`Address.geo` references") == 1
+    assert str(exc.value).count("`Address.geo` has a type annotation") == 1
 
 
-def test_value_object_name_found_in_the_defining_module_is_still_ambiguous(
+def test_value_object_name_found_in_the_defining_module_resolves_to_that_class(
     test_domain, monkeypatch
 ):
     north_geo = _cls(
@@ -177,30 +178,26 @@ def test_value_object_name_found_in_the_defining_module_is_still_ambiguous(
     module = types.ModuleType("geo.north")
     module.Geo = north_geo
     monkeypatch.setitem(sys.modules, "geo.north", module)
-    test_domain.register(
-        _cls("Address", "geo.north", ValueObject, geo=ValueObjectField("Geo"))
+    address = test_domain.register(
+        _cls("Address", "geo.north", ValueObject, annotations={"geo": "Geo"})
     )
     test_domain.register(north_geo)
     test_domain.register(
         _cls("Geo", "geo.south", ValueObject, annotations={"lng": str | None}, lng=None)
     )
 
-    with pytest.raises(ConfigurationError) as exc:
-        test_domain.init(traverse=False)
+    test_domain.init(traverse=False)
 
-    assert exc.value.code == AMBIGUOUS
-    message = str(exc.value)
-    assert "`Address.geo` references `Geo` via ValueObject" in message
-    assert "`geo.north.Geo`, `geo.south.Geo`" in message
+    assert address(geo=north_geo(lat="1")).geo == north_geo(lat="1")
 
 
 def test_one_error_lists_each_ambiguous_name(test_domain):
     _shop(test_domain)
     test_domain.register(
-        _cls("Store", "geo.places", Aggregate, geo=ValueObjectField("Geo"))
+        _cls("Store", "geo.places", Aggregate, annotations={"geo": "Geo"})
     )
     test_domain.register(
-        _cls("Address", "geo.places", ValueObject, geo=ValueObjectField("Geo"))
+        _cls("Address", "geo.places", ValueObject, annotations={"geo": "Geo"})
     )
     _two_geos(test_domain)
 
@@ -211,14 +208,14 @@ def test_one_error_lists_each_ambiguous_name(test_domain):
     message = str(exc.value)
     assert "`Invoice.lines` references `Line` via HasMany" in message
     assert "`shop.billing.Line`, `shop.shipping.Line`" in message
-    assert "`Store.geo` references `Geo` via ValueObject" in message
-    assert "`Address.geo` references `Geo` via ValueObject" in message
+    assert "`Store.geo` has a type annotation that names undefined `Geo`" in message
+    assert "`Address.geo` has a type annotation that names undefined `Geo`" in message
     assert "`geo.north.Geo`, `geo.south.Geo`" in message
 
 
 def test_value_object_field_on_an_aggregate_raises_the_ambiguous_code(test_domain):
     test_domain.register(
-        _cls("Store", "geo.places", Aggregate, geo=ValueObjectField("Geo"))
+        _cls("Store", "geo.places", Aggregate, annotations={"geo": "Geo"})
     )
     _two_geos(test_domain)
 
@@ -226,7 +223,9 @@ def test_value_object_field_on_an_aggregate_raises_the_ambiguous_code(test_domai
         test_domain.init(traverse=False)
 
     assert exc.value.code == AMBIGUOUS
-    assert "`Store.geo` references `Geo` via ValueObject" in str(exc.value)
+    message = str(exc.value)
+    assert "`Store.geo` has a type annotation that names undefined `Geo`" in message
+    assert "Import the class that the annotation names, or rename one class." in message
 
 
 def test_value_object_list_on_an_aggregate_raises_the_ambiguous_code(test_domain):
@@ -235,7 +234,7 @@ def test_value_object_list_on_an_aggregate_raises_the_ambiguous_code(test_domain
             "Route",
             "geo.places",
             Aggregate,
-            stops=List(content_type=ValueObjectField("Geo")),
+            annotations={"stops": "list[Geo]"},
         )
     )
     _two_geos(test_domain)
@@ -244,7 +243,9 @@ def test_value_object_list_on_an_aggregate_raises_the_ambiguous_code(test_domain
         test_domain.init(traverse=False)
 
     assert exc.value.code == AMBIGUOUS
-    assert "`Route.stops` references `Geo` via ValueObject" in str(exc.value)
+    assert "`Route.stops` has a type annotation that names undefined `Geo`" in str(
+        exc.value
+    )
 
 
 def test_part_of_naming_two_aggregates_raises_the_ambiguous_code(test_domain):

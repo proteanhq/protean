@@ -23,7 +23,6 @@ from protean import (
 from protean.core._replay import unstored_factory_fields
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import InvalidOperationError, ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import auto, computed, field
 from protean.utils.reflection import attributes, fields
 
@@ -590,7 +589,7 @@ class TestReturnAnnotations:
 
     def test_a_field_function_embeds_the_value_object(self, test_domain):
         class Bill(Aggregate):
-            price = ValueObjectField(Money)
+            price: Money | None = None
 
         test_domain.register(Bill)
         test_domain.init(traverse=False)

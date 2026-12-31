@@ -18,8 +18,6 @@ from protean.fields.association import (
     check_assigned_type,
 )
 from protean.fields.base import flatten_field_messages, merge_field_messages
-from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import ValueObject, _DescriptorRefusesDict
 from protean.fields.resolved import (
     ResolvedField,
     _item_type,
@@ -110,14 +108,12 @@ def build_from_dict[T](
             value, an absent value or a failed nested build, the outer class
             runs its field checks and no ``post`` invariant. Among the values
             passed to the constructor, the error then also names each ``HasOne``
-            or ``HasMany`` value of the wrong type, and each ``ValueObject``
-            value of a projection whose check raises ``ValidationError``. A
-            class with its own ``__init__`` gets neither, because that method
-            can convert the values. When the constructor call raises an
-            exception other than ``ValidationError``, such as a ``RuntimeError``
-            from a validator, the error leaves out the errors of that call and
-            keeps the rest. When the check of a projection's ``ValueObject``
-            value raises one, the error leaves out only that value.
+            or ``HasMany`` value of the wrong type. A class with its own
+            ``__init__`` does not get those errors, because that method can
+            convert the values. When the constructor call raises an exception
+            other than ``ValidationError``, such as a ``RuntimeError`` from a
+            validator, the error leaves out the errors of that call and keeps
+            the rest.
     """
     _ensure_from_dict_input(cls, data)
     assert isinstance(data, dict)  # for the type checker, after the check above
@@ -158,7 +154,7 @@ def build_from_dict[T](
         # named parameters, can fail on the incomplete values or the probe key.
         # The error then holds what the other checks find.
         pass
-    _check_unassigned_values(cls, values, errors, codes, rebuild)
+    _check_unassigned_values(cls, values, errors, codes)
     # Items of one list that fail the same check give the same message once.
     raise ValidationError(
         {key: list(dict.fromkeys(texts)) for key, texts in errors.items()},
@@ -171,14 +167,13 @@ def _check_unassigned_values(
     values: dict[str, Any],
     errors: dict[str, list[str]],
     codes: list[str],
-    rebuild: bool,
 ) -> None:
     """Add the error of each value that the constructor of ``cls`` assigns after its field checks.
 
     The constructor assigns the ``HasOne`` and ``HasMany`` values of an
-    aggregate or entity, and the ``ValueObject`` values of a projection, only
-    when Pydantic's field checks pass. This function assigns and links nothing,
-    and it skips a class that defines its own ``__init__``.
+    aggregate or entity only when Pydantic's field checks pass. This function
+    assigns and links nothing, and it skips a class that defines its own
+    ``__init__``.
     """
     if _defines_init(cls):
         # That ``__init__`` can convert a value before the base class checks it.
@@ -186,7 +181,7 @@ def _check_unassigned_values(
     fields: Mapping[str, Any] = getattr(cls, _FIELDS, {})
     for name, value in values.items():
         try:
-            _check_unassigned_value(cls, fields.get(name), value, rebuild)
+            _check_unassigned_value(cls, fields.get(name), value)
         except ValidationError as err:
             _merge_nested_error(errors, codes, name, err, prefixed=False)
 
@@ -199,34 +194,18 @@ def _defines_init(cls: type) -> bool:
     )
 
 
-def _check_unassigned_value(
-    cls: type, field: object, value: Any, rebuild: bool
-) -> None:
+def _check_unassigned_value(cls: type, field: object, value: Any) -> None:
     """Raise ``ValidationError`` when ``value`` has the wrong type for an association of ``cls``.
 
-    On a projection, raise the ``ValidationError`` of a ``ValueObject`` field's
-    check, and ignore any other exception from it. A field whose class is still
-    a name is not checked, nor is any other field.
+    An association whose class is still a name is not checked.
     """
-    # Every other element kind checks its value object fields with its other fields.
-    element_type = getattr(cls, "element_type", None)
-    if element_type in (DomainObjects.AGGREGATE, DomainObjects.ENTITY):
-        if isinstance(field, (HasOne, HasMany)) and isinstance(field.to_cls, type):
-            check_assigned_type(field, value)
-    elif (
-        element_type == DomainObjects.PROJECTION
-        and isinstance(field, ValueObject)
-        and isinstance(field.value_object_cls, type)
+    if (
+        getattr(cls, "element_type", None)
+        in (DomainObjects.AGGREGATE, DomainObjects.ENTITY)
+        and isinstance(field, (HasOne, HasMany))
+        and isinstance(field.to_cls, type)
     ):
-        try:
-            with rebuilding(rebuild):
-                field._load_assigned(value)
-        except ValidationError:
-            raise
-        except Exception:  # noqa: BLE001, S110
-            # A validator of the field can raise anything. The errors of the
-            # other fields are the ones to report.
-            pass
+        check_assigned_type(field, value)
 
 
 def _construct[T](
@@ -692,21 +671,11 @@ def _nested_target(cls: type, name: str) -> _Nested | None:
     field = getattr(cls, _FIELDS, {}).get(name)
     if isinstance(field, ResolvedField):
         return _annotated_target(field)
-    return _descriptor_target(field)
+    return _association_target(field)
 
 
-def _descriptor_target(field: object) -> _Nested | None:
-    """Return the class a value object or association descriptor names, and how the field holds it."""
-    if isinstance(field, ValueObject):
-        target = field.value_object_cls
-        return (
-            _Nested(target, _Shape.SINGLE, True) if isinstance(target, type) else None
-        )
-    if isinstance(field, ValueObjectList):
-        item = field.content_type
-        if isinstance(item, ValueObject) and isinstance(item.value_object_cls, type):
-            return _Nested(item.value_object_cls, _Shape.LIST, False)
-        return None
+def _association_target(field: object) -> _Nested | None:
+    """Return the class an association descriptor names, and how the field holds it."""
     if isinstance(field, (HasOne, HasMany)):
         target = field.to_cls
         if not isinstance(target, type):
@@ -720,11 +689,7 @@ def _annotated_target(field: ResolvedField) -> _Nested | None:
     """Return the value object class a field's annotation names, and how the field holds it."""
     python_type = _sole_member(field._python_type)
     if _is_value_object(python_type):
-        # A ``ValueObject(...)`` descriptor that the class turned into an
-        # annotation keys its errors under the field name, as the descriptor does.
-        metadata = getattr(field._field_info, "metadata", [])
-        prefixed = any(isinstance(item, _DescriptorRefusesDict) for item in metadata)
-        return _Nested(python_type, _Shape.SINGLE, prefixed, not prefixed)
+        return _Nested(python_type, _Shape.SINGLE, False, True)
     return _collection_target(python_type)
 
 

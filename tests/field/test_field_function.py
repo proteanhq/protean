@@ -44,7 +44,6 @@ from protean.fields import (
     field,
 )
 from protean.fields import Decimal as DecimalField
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import FieldSpec, resolve_fieldspecs
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
@@ -901,17 +900,6 @@ class TestFieldCallRefusals:
 
             class Customer(Aggregate):
                 email: String(max_length=50) = field()
-
-    @pytest.mark.parametrize(
-        "base",
-        [Command, Event, Query, ValueObject, Projection],
-        ids=["command", "event", "query", "value_object", "projection"],
-    )
-    def test_value_object_field_annotation_on_each_kind(self, base):
-        with pytest.raises(IncorrectUsageError, match="`address`"):
-
-            class Element(base):
-                address: ValueObjectField(Address) = field()
 
     @pytest.mark.parametrize(
         "base",

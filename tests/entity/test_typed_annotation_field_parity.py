@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from protean import Aggregate, Domain, Entity, ValueObject
+from protean import Aggregate, Domain, Entity
 from protean.fields import (
     Boolean,
     Date,
@@ -28,7 +28,6 @@ from protean.fields import (
     Text,
 )
 from protean.fields import Decimal as DecimalField
-from protean.fields import ValueObject as ValueObjectField
 from protean.ir.builder import IRBuilder
 from protean.utils.reflection import attributes, declared_fields
 
@@ -40,10 +39,6 @@ def _build_domain(typed: bool) -> tuple[Domain, dict[str, type]]:
     the IR of the two domains can be compared directly.
     """
     domain = Domain(name="Parity")
-
-    class Money(ValueObject, domain=domain):
-        amount: int = Integer(required=True)
-        currency: str | None = String(max_length=3)
 
     if typed:
 
@@ -58,9 +53,7 @@ def _build_domain(typed: bool) -> tuple[Domain, dict[str, type]]:
             dt: datetime | None = DateTime()
             dec: Decimal | None = DecimalField()
             tags: list[str] = List(content_type=String())
-            prices: list[Money] = List(content_type=ValueObjectField(Money))
             extra: dict[str, Any] = Dict()
-            total: Money | None = ValueObjectField(Money)
             entries: list["Entry"] = HasMany("Entry")
             note: "Note | None" = HasOne("Note")
 
@@ -82,9 +75,7 @@ def _build_domain(typed: bool) -> tuple[Domain, dict[str, type]]:
             dt = DateTime()
             dec = DecimalField()
             tags = List(content_type=String())
-            prices = List(content_type=ValueObjectField(Money))
             extra = Dict()
-            total = ValueObjectField(Money)
             entries = HasMany("Entry")
             note = HasOne("Note")
 
@@ -136,8 +127,7 @@ def test_attributes_match(assigned, typed, element) -> None:
 
 
 @pytest.mark.no_test_domain
-def test_value_object_and_reference_flatten_the_same_way(typed) -> None:
-    assert {"total_amount", "total_currency"} <= set(attributes(typed[1]["Cart"]))
+def test_reference_flattens(typed) -> None:
     assert "cart_id" in attributes(typed[1]["Entry"])
 
 

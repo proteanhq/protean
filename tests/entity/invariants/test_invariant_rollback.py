@@ -13,7 +13,6 @@ from protean.core.entity import invariant
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import HasOne, Reference, field
-from protean.fields import ValueObject as ValueObjectField
 
 
 class Money(ValueObject):
@@ -187,7 +186,7 @@ class Machine(Aggregate):
     label: str | None = field(max_length=50, default=None)
     speed: int = 1
     tags: list[str] = field(default_factory=list)
-    size = ValueObjectField(Size)
+    size: Size | None = None
     maker = Reference(Maker)
     units: list["Unit"] = field(default_factory=list)
     plate = HasOne("Plate")
@@ -253,7 +252,7 @@ class Unit(Entity, part_of=Machine):
         },
         default=UnitState.IDLE,
     )
-    size = ValueObjectField(Size)
+    size: Size | None = None
     maker = Reference(Maker)
     bolts: list["Bolt"] = field(default_factory=list)
     cover = HasOne("Cover")
@@ -1008,10 +1007,6 @@ def _delete_reference_id(machine):
     del machine.maker_id
 
 
-def _delete_value_object(machine):
-    del machine.units[-1].size
-
-
 def _set_reference_id_then_append(machine):
     machine.maker_id = "maker-2"
     machine.tags.append("new")
@@ -1035,7 +1030,6 @@ PRE_CHECK_CHANGES = {
     "reference_id": lambda machine: setattr(machine, "maker_id", "maker-2"),
     "reference_delete": _delete_reference,
     "reference_id_delete": _delete_reference_id,
-    "value_object_delete": _delete_value_object,
     "sibling_field": lambda machine: setattr(machine.units[0], "note", "changed"),
     "same_child_field": lambda machine: setattr(machine.units[-1], "note", "changed"),
     "add": _add_unit,

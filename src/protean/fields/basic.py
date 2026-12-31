@@ -8,9 +8,7 @@ from protean.exceptions import ValidationError
 from protean.fields import Field
 
 # Re-exported so that ``from protean.fields.basic import String`` keeps working.
-from protean.fields.base import dict_refusal_message
 from protean.fields.containers import Dict, List
-from protean.fields.embedded import ValueObject
 from protean.fields.simple import (
     Auto,
     Boolean,
@@ -35,11 +33,10 @@ _SUPPORTED_CONTENT_TYPES = (
 
 
 class ValueObjectList(Field):
-    """A list of primitive values or of value objects.
+    """A list of primitive values.
 
     Args:
-        content_type: A primitive item type, or a ``ValueObject`` descriptor for a
-            list of value objects.
+        content_type: The primitive item type.
         pickled: Whether the list is pickled when stored.
         **kwargs: Options passed on to ``Field``.
 
@@ -54,13 +51,11 @@ class ValueObjectList(Field):
 
     def __init__(
         self,
-        content_type: type | ValueObject = str,
+        content_type: type = str,
         pickled: bool = False,
         **kwargs: Any,
     ) -> None:
-        if content_type not in _SUPPORTED_CONTENT_TYPES and not isinstance(
-            content_type, ValueObject
-        ):
+        if content_type not in _SUPPORTED_CONTENT_TYPES:
             raise ValidationError({"content_type": ["Content type not supported"]})
         self.content_type = content_type
         self.pickled = pickled
@@ -72,53 +67,29 @@ class ValueObjectList(Field):
         """Return ``value`` with each item converted to ``content_type``.
 
         Raises:
-            ValidationError: ``value`` is not a list, an item cannot be converted,
-                or an item is a dict where a value object is expected.
+            ValidationError: ``value`` is not a list, or an item cannot be
+                converted.
         """
         if not isinstance(value, list):
             self.fail("invalid", value=value)
 
-        if isinstance(self.content_type, ValueObject):
-            self._refuse_dict_items(self.content_type, value)
-            try:
-                new_value = [self.content_type._load(item) for item in value]
-            except ValidationError:
-                self.fail("invalid_content", value=value)
-            return new_value
-
         # ``date`` and any other constructor that needs more than one argument raise
         # ``TypeError`` here, so ``TypeError`` counts as invalid content.
         cast_fn = cast(Callable[[Any], Any], self.content_type)
-        new_value = []
         try:
-            for item in value:
-                new_value.append(cast_fn(item))
+            return [cast_fn(item) for item in value]
         except (ValueError, TypeError):
             self.fail("invalid_content", value=value)
-        return new_value
-
-    def _refuse_dict_items(self, content_type: ValueObject, items: list[Any]) -> None:
-        value_object_cls = content_type.value_object_cls
-        # ``_resolve_to_cls`` has replaced a forward-reference string by now.
-        assert not isinstance(value_object_cls, str)
-        for item in items:
-            if isinstance(item, dict):
-                message = dict_refusal_message(value_object_cls, item)
-                raise ValidationError({self.field_name or "_entity": [message]})
 
     @override
     def as_dict(self, value: Any) -> Any:
         """Return the list in a JSON-compatible form.
 
-        A value object item becomes a dict. A date or datetime item becomes a string.
-        An empty date or datetime item becomes ``None``. An unset field gives
-        ``None``.
+        A date or datetime item becomes a string. An empty date or datetime item
+        becomes ``None``. An unset field gives ``None``.
         """
         if value is None:
             return None
-
-        if isinstance(self.content_type, ValueObject):
-            return [self.content_type.as_dict(item) for item in value]
 
         if self.content_type in (datetime.date, datetime.datetime):
             return [str(item) if item else None for item in value]

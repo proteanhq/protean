@@ -10,7 +10,6 @@ import pytest
 from protean import Aggregate, Domain, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Dict, auto, computed, field
-from protean.fields import ValueObject as VOField
 from protean.fields.basic import ValueObjectList
 from protean.fields.simple import Integer, Status, String
 from protean.ir import SCHEMA_PATH, load_schema
@@ -432,7 +431,7 @@ class Tag(ValueObject):
 
 class Article(Aggregate):
     title: str = field(max_length=200)
-    tags = ValueObjectList(VOField(Tag))
+    tags: list[Tag] | None = None
     scores = ValueObjectList(content_type=float)
 
 
@@ -480,7 +479,7 @@ class TestValueObjectListField:
 
 
 @pytest.mark.no_test_domain
-class TestRequiredValueObjectField:
+class TestRequiredEmbeddedValueObject:
     @pytest.fixture(autouse=True)
     def setup(self):
         domain = Domain(name="ReqVOTest", root_path=".")
@@ -713,11 +712,11 @@ class Location(ValueObject):
 class StoreView(Projection):
     store_id: str = auto(identifier=True)
     annotated: Location | None = None
-    declared = VOField(Location)
+    declared: Location | None = None
 
 
 @pytest.mark.no_test_domain
-class TestProjectionValueObjectField:
+class TestProjectionEmbeddedValueObject:
     @pytest.fixture(autouse=True)
     def setup(self):
         domain = Domain(name="ProjectionVOTest", root_path=".")

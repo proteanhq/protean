@@ -56,9 +56,7 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne, Reference, ValueObject
-from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import _DescriptorRefusesDict
+from protean.fields import HasMany, HasOne, Reference
 from protean.fields.resolved import (
     ResolvedField,
     generated_identity_overflow,
@@ -1054,7 +1052,7 @@ def _run_rebuild_checks(aggregate: BaseAggregate) -> None:
 
 
 def element_to_fact_event(element_cls: type[Any]) -> Any:
-    """Build the fact event class of an aggregate, or a value object field for an entity.
+    """Build the fact event class of an aggregate, or a value object class for an entity.
 
     A fact event stores the state of an aggregate at a point in time. Domain
     initialization calls this function for each aggregate registered for
@@ -1065,20 +1063,16 @@ def element_to_fact_event(element_cls: type[Any]) -> Any:
 
 
 def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
-    """Return a ``ValueObject`` field for an entity, or a new fact event class for an aggregate.
+    """Return a value object class for an entity, or a new fact event class for an aggregate.
 
     For an aggregate, the function also stores the class on
-    ``_fact_event_cls``. The return type is ``Any`` because both branches go
-    through the untyped ``ValueObject`` field factory or a dynamic ``type()``
-    call.
+    ``_fact_event_cls``.
     """
     if element_cls.element_type == DomainObjects.ENTITY:
-        vo_cls = _value_object_from_entity(element_cls)
-        return ValueObject(value_object_cls=vo_cls)
+        return _value_object_from_entity(element_cls)
 
     annotations: dict[str, Any] = {}
     namespace: dict[str, Any] = {}
-    association_descriptors: dict[str, ValueObject | ValueObjectList] = {}
     model_field_info = getattr(element_cls, "model_fields", {})
     time_roles = set(time_role_fields(element_cls))
     projection = _Projection()
@@ -1090,20 +1084,7 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
             continue
 
         if isinstance(value, (HasOne, HasMany)):
-            association_descriptors[key] = _fact_event_association(
-                key, value, annotations, namespace
-            )
-
-        elif isinstance(value, ValueObject):
-            # ``value_object_cls`` is typed ``type[BaseValueObject] | str``,
-            # because it holds a string reference during registration. Fact
-            # events are built after resolution, so it holds the class.
-            assert not isinstance(value.value_object_cls, str)
-            descriptor = projection.descriptor(value)
-            held_cls = cast(Any, descriptor.value_object_cls)
-            annotations[key] = Annotated[held_cls | None, _DescriptorRefusesDict()]
-            namespace[key] = None
-            association_descriptors[key] = descriptor
+            _fact_event_association(key, value, annotations, namespace)
 
         elif isinstance(value, ResolvedField):
             # A built-in field has a native schema, so the fact event field
@@ -1129,10 +1110,6 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
     )
     setattr(event_cls, COPIED_FROM, element_cls)
 
-    cf = getattr(event_cls, _FIELDS, {})
-    cf.update(association_descriptors)
-    setattr(event_cls, _FIELDS, cf)
-
     element_cls._fact_event_cls = event_cls
 
     return event_cls
@@ -1143,38 +1120,25 @@ def _fact_event_association(
     value: HasOne | HasMany,
     annotations: dict[str, Any],
     namespace: dict[str, Any],
-) -> ValueObject | ValueObjectList:
+) -> None:
     """Add a fact event field for a ``HasOne`` or ``HasMany`` association.
 
     The function turns the associated entity into a value object. It adds the
-    field's annotation and default to ``annotations`` and ``namespace``. It
-    returns the descriptor that the fact event records for the field.
+    field's annotation and default to ``annotations`` and ``namespace``.
     """
     # ``to_cls`` is typed ``str | type``, because an association holds a string
     # reference during registration. Fact events are built at domain init,
     # after resolution, so it holds the target class.
     assert not isinstance(value.to_cls, str)
-    result = element_to_fact_event(value.to_cls)
-    vo_descriptor = (
-        result
-        if isinstance(result, ValueObject)
-        else ValueObject(value_object_cls=result)
-    )
-    vo_cls = vo_descriptor.value_object_cls
-    # The descriptor was built from a resolved class, never a string reference.
-    assert not isinstance(vo_cls, str)
+    vo_cls = element_to_fact_event(value.to_cls)
 
     if isinstance(value, HasOne):
-        annotations[key] = Annotated[vo_cls | None, _DescriptorRefusesDict()]
+        annotations[key] = vo_cls | None
         namespace[key] = None
-        return vo_descriptor
+        return
 
-    list_descriptor = ValueObjectList(content_type=vo_descriptor)
-    # ``vo_cls`` is derived at run time, and mypy cannot treat a variable as a
-    # type in this generic alias.
     annotations[key] = list[vo_cls]  # type: ignore[valid-type]
     namespace[key] = PydanticField(default_factory=list)
-    return list_descriptor
 
 
 def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:

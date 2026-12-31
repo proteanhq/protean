@@ -42,7 +42,6 @@ from protean.fields import (
     field,
     timestamp,
 )
-from protean.fields import ValueObject as ValueObjectField
 from tests.field import plain_defaults_declared_late as late
 from tests.field.coupons import CouponCode, dump_coupon, make_coupon
 from tests.ir.support import shared_types as shared
@@ -480,11 +479,10 @@ class TestRefusedValues:
             exc.value
         )
 
-    @pytest.mark.parametrize("value", ["junk", None, "money"])
+    @pytest.mark.parametrize("value", ["junk", None, 1])
     @pytest.mark.parametrize(
         "name, kind",
         [
-            ("price", "ValueObject"),
             ("home", "Reference"),
             ("lead", "HasOne"),
             ("items", "HasMany"),
@@ -493,8 +491,6 @@ class TestRefusedValues:
     def test_a_descriptor_field_of_an_entity_takes_no_default(
         self, child, name, kind, value
     ):
-        value = Money(amount=1) if value == "money" else value
-
         with pytest.raises(IncorrectUsageError) as exc:
             child(Priced, **{name: value})
         message = str(exc.value)
@@ -762,7 +758,7 @@ class Item(Entity):
 
 
 class Priced(Aggregate):
-    price = ValueObjectField(Money)
+    price: Money | None = None
     home = Reference(Shop)
     lead = HasOne(Item)
     items = HasMany(Item)
@@ -963,7 +959,7 @@ class TestAnAnnotationThatResolvesAtInit:
             city: str
 
         class Contact(ValueObject):
-            home = ValueObjectField("Address")
+            home: "Address | None" = None
 
         cls = child(Contact, home=Address(city="Paris"))
         test_domain.register(Address)

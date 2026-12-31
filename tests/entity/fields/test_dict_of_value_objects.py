@@ -120,6 +120,17 @@ def test_that_a_persisted_dict_of_value_objects_can_be_updated(test_domain):
     )
 
 
-def test_that_value_type_must_be_a_value_object():
+def test_a_field_value_type_is_refused():
     with pytest.raises(ValidationError):
         Dict(value_type=String())
+
+
+def test_a_value_object_value_type_names_the_annotation_to_use():
+    with pytest.raises(ValidationError) as exc:
+        Dict(value_type=Address)
+
+    message = (
+        "Dict() takes no value_type. To map a string to a value object, "
+        "annotate the field, such as `dict[str, Address]`"
+    )
+    assert exc.value.messages == {"value_type": [message]}

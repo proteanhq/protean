@@ -13,8 +13,8 @@ from collections.abc import Iterator
 import pytest
 from pydantic._internal._model_construction import ModelMetaclass
 
-from protean import Command, Event, ValueObject
-from protean.fields import ValueObject as ValueObjectField
+from protean import Command, Event
+from protean.fields import String
 from protean.utils.reflection import declared_fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -29,17 +29,13 @@ def metaclass_annotations_read() -> Iterator[None]:
         del ModelMetaclass.__annotations__
 
 
-class Address(ValueObject):
-    street: str | None = None
-
-
 @pytest.mark.usefixtures("metaclass_annotations_read")
 @pytest.mark.parametrize("base_cls", [Command, Event])
-def test_assignment_style_value_object_does_not_reach_the_base(base_cls):
+def test_assignment_style_field_does_not_reach_the_base(base_cls):
     base_annotations = inspect.get_annotations(base_cls)
 
     class WithAddress(base_cls):
-        address = ValueObjectField(Address)
+        address = String()
 
     class Later(base_cls):
         note: str | None = None

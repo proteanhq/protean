@@ -4,7 +4,6 @@ from protean import Aggregate, Entity, Projection, ValueObject
 from protean.core import entity as entity_module
 from protean.core.entity import _init_context
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import auto, field
 
 
@@ -15,7 +14,7 @@ class Address(ValueObject):
 class Shop(Aggregate):
     name: str | None = field(max_length=5, default=None)
     city: str | None = field(max_length=5, default=None)
-    address = ValueObjectField(Address, required=True)
+    address: Address
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +43,6 @@ class TestModelConstruct:
         shop = Shop.model_construct(id="1", name="Corner")
 
         assert shop.name == "Corner"
-        assert shop.address is None
         assert shop._initialized is True
         assert len(getattr(_init_context, "stack", [])) == depth
 

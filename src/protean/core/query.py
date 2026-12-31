@@ -1,7 +1,5 @@
 """The query base class and the factory that registers a query."""
 
-import contextlib
-import inspect
 import json
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Self, cast, override
 
@@ -21,14 +19,12 @@ from protean.fields.computed_fields import (
     computed_fields,
     refuse_computed_assignment,
 )
-from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.legal_types import refuse_association_field
 from protean.fields.resolved import ResolvedField, validation_error_from_pydantic
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
     adopt_mixin_declarations,
-    check_annotations_beside,
     fill_time_roles,
     is_rebuilding,
     refuse_frozen,
@@ -48,7 +44,6 @@ from protean.utils import (
 from protean.utils.class_form import check_held
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.element_metaclass import ElementModelMetaclass
-from protean.utils.eventing import _annotate_value_object_fields
 from protean.utils.from_dict import build_from_dict
 from protean.utils.reflection import (
     _FIELDS,
@@ -82,7 +77,7 @@ class BaseQuery(
     Name a query with a descriptive verb, such as ``GetOrdersByCustomer``. A
     query handler processes it. Setting a field after construction raises
     ``IncorrectUsageError``. A query accepts only basic field types and
-    ``ValueObject`` fields. A ``Reference`` or association field raises
+    value objects. A ``Reference`` or association field raises
     ``IncorrectUsageError`` when the class is defined.
 
     A query may declare the type its handler returns by subscripting the base:
@@ -144,7 +139,6 @@ class BaseQuery(
 
         adopt_mixin_declarations(cls)
         check_computed_methods(cls)
-        cls._convert_vo_descriptors()
 
         # Pydantic reads the annotations after this hook returns. The
         # ``FieldSpec`` declarations must resolve before that.
@@ -194,38 +188,6 @@ class BaseQuery(
         if not cls.meta_.abstract:
             check_held(cls)
         return super().__new__(cls)
-
-    @classmethod
-    def _convert_vo_descriptors(cls) -> None:
-        """Replace ``ValueObject`` field descriptors with plain type annotations.
-
-        Both ``email = ValueObject(Email)`` and ``email: ValueObject(Email)``
-        become the equivalent of ``email: Email | None = None``. A query needs
-        no shadow fields, because a value object serializes as a nested dict.
-        """
-        own_annots = inspect.get_annotations(cls)
-
-        assigned = {
-            name: value
-            for name, value in vars(cls).items()
-            if isinstance(value, ValueObjectField)
-        }
-        check_annotations_beside(cls, own_annots, assigned)
-        defaults_to_set = _annotate_value_object_fields(own_annots, assigned, vars(cls))
-
-        defaults_to_set.update(
-            _annotate_value_object_fields(own_annots, dict(own_annots), vars(cls))
-        )
-
-        for name in assigned:
-            # A parent class's ``__init_subclass__`` may have removed it already.
-            with contextlib.suppress(AttributeError):
-                delattr(cls, name)
-
-        for name, default in defaults_to_set.items():
-            setattr(cls, name, default)
-
-        cls.__annotations__ = own_annots
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:

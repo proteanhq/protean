@@ -21,8 +21,7 @@ from protean import (
 )
 from protean.domain import _forget_pending_resolutions
 from protean.exceptions import ConfigurationError, NotSupportedError, ValidationError
-from protean.fields import HasMany, List, auto, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import HasMany, auto, field
 from protean.utils import fqn
 from tests.domain import test_folder_assignment as folder_assignment
 
@@ -199,7 +198,7 @@ class TestDecoratedClasses:
     ):
         @test_domain.aggregate
         class Order:
-            address = ValueObjectField("Missing")
+            address: "Missing | None" = None  # noqa: F821
 
         @test_domain.aggregate
         class Order:  # noqa: F811
@@ -260,7 +259,7 @@ class TestUnresolvedReferences:
 class TestForgetPendingResolutions:
     @pytest.mark.parametrize(
         "resolution_type",
-        ["ValueObjectName", "ValueObjectAnnotation", "ElementAnnotation"],
+        ["ValueObjectAnnotation", "ElementAnnotation"],
     )
     def test_an_entry_the_resolver_recorded_is_forgotten(self, resolution_type):
         class Replaced:
@@ -289,7 +288,7 @@ class TestForgetPendingResolutions:
 class TestOtherEntryTypes:
     def test_a_list_of_value_objects_only_the_replaced_class_named(self, test_domain):
         class Order(Aggregate):
-            addresses = List(content_type=ValueObjectField("Missing"))
+            addresses: "list[Missing]" = field(default_factory=list)  # noqa: F821
 
         test_domain.register(Order)
 
@@ -353,7 +352,7 @@ class TestOtherEntryTypes:
         test_domain.register(Cart)
 
         class Order(Entity, part_of=Cart):
-            address = ValueObjectField("Addr")
+            address: "Addr | None" = None  # noqa: F821
 
         test_domain.register(Order)
 
@@ -370,7 +369,10 @@ class TestOtherEntryTypes:
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
 
-        assert "`Order.address` references `Addr` via ValueObject" in str(exc.value)
+        assert (
+            "`Order.address` has a type annotation that names undefined `Addr`"
+            in str(exc.value)
+        )
 
 
 def _replaced_message(*details: str) -> str:

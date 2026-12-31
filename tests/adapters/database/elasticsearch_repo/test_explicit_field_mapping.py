@@ -3,10 +3,9 @@ from datetime import date, datetime
 from typing import Annotated, Any
 
 import pytest
-from elasticsearch.dsl import Text
+from elasticsearch.dsl import Nested, Text
 
 from protean import Aggregate, DatabaseModel, ValueObject
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import ValueObjectList, field
 from tests.field.coupons import (
     CouponCode,
@@ -128,13 +127,17 @@ class Tag(ValueObject, part_of="AggregateWithVO"):
 class AggregateWithVO(Aggregate):
     name: str = field(max_length=100)
     address: Address | None = None
-    tags = ValueObjectList(content_type=ValueObjectField(value_object_cls=Tag))
+    tags: list[Tag] = field(default_factory=list)
 
 
 class PartialCustomModel(DatabaseModel, part_of=MappedAggregate):
     """A model that maps only ``name`` and leaves the rest to the automatic mapping."""
 
     name = Text(analyzer="standard")
+
+
+class NestedTagsModel(DatabaseModel, part_of=AggregateWithVO):
+    tags = Nested()
 
 
 @pytest.mark.elasticsearch
@@ -153,9 +156,55 @@ class TestShadowAndReferenceFieldMapping:
         assert props["address_city"]["type"] == "keyword"
 
     def test_value_object_list_mapped_as_nested(self, test_domain):
+        """The list is ``nested`` only when the database model declares it so."""
         props = _get_mapping_props(test_domain, AggregateWithVO)
+        assert props["name"]["type"] == "keyword"
+        assert "tags" not in props
 
+        test_domain.register(NestedTagsModel)
+        test_domain.init(traverse=False)
+        model_cls = test_domain.repository_for(AggregateWithVO)._database_model
+        props = model_cls._doc_type.mapping.to_dict()["properties"]
         assert props["tags"]["type"] == "nested"
+
+
+class Handling(ValueObject, part_of="Parcel"):
+    label: str
+
+
+class Parcel(Aggregate):
+    name: str = field(max_length=100)
+    handling: list[Handling] = field(default_factory=list)
+    marks = ValueObjectList(content_type=str)
+
+
+@pytest.mark.elasticsearch
+class TestListRoundTrip:
+    @pytest.fixture
+    def repo(self, test_domain):
+        test_domain.register(Parcel)
+        test_domain.register(Handling)
+        test_domain.init(traverse=False)
+        provider = provider_adapter(test_domain, "default")
+        provider.create_schema()
+        yield test_domain.repository_for(Parcel)
+        provider.drop_schema()
+
+    def test_a_list_of_value_objects_loads_and_filters_by_isnull(self, repo):
+        fragile = Parcel(name="fragile", handling=[Handling(label="glass")])
+        repo.add(fragile)
+        repo.add(Parcel(name="plain"))
+
+        assert repo.get(fragile.id).handling == [Handling(label="glass")]
+        for isnull, name in ((False, "fragile"), (True, "plain")):
+            found = repo.query.filter(handling__isnull=isnull).all().items
+            assert [parcel.name for parcel in found] == [name]
+
+    def test_a_value_object_list_of_plain_values_loads_back(self, repo):
+        parcel = Parcel(name="marked", marks=["heavy", "urgent"])
+        repo.add(parcel)
+
+        assert repo.get(parcel.id).marks == ["heavy", "urgent"]
 
 
 @pytest.mark.elasticsearch

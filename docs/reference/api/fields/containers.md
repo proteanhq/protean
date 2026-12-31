@@ -17,7 +17,7 @@ for usage examples.
 
 !!! warning "Internal"
     `ValueObjectList` is an internal helper, and it can change in any release.
-    Declare a list of value objects with `List`. See
+    Annotate a list of value objects as `list[Address]`. See
     [Stable Surface](../../stable-surface.md).
 
 ::: protean.fields.ValueObjectList

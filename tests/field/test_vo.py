@@ -1,10 +1,13 @@
 import pytest
 
 from protean import Aggregate, Entity, Projection, ValueObject
-from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.exceptions import ValidationError
 from protean.fields import Reference, String, field
-from protean.fields import ValueObject as ValueObjectField
-from protean.fields.embedded import _ShadowField, stored_columns
+from protean.fields.embedded import (
+    _ShadowField,
+    embedded_value_object_cls,
+    stored_columns,
+)
 from protean.utils.reflection import fields
 
 
@@ -15,7 +18,7 @@ class Address(ValueObject):
 
 class User(Aggregate):
     email: String()
-    address = ValueObjectField(Address)
+    address: Address | None = None
 
 
 class _RaisesValueError:
@@ -36,8 +39,8 @@ class Email(ValueObject):
 
 
 class AccountWithThreeValidators(Aggregate):
-    email = ValueObjectField(
-        Email,
+    email: Email | None = field(
+        default=None,
         validators=[
             _RaisesValueError("a"),
             _RaisesValidationError(),
@@ -47,14 +50,14 @@ class AccountWithThreeValidators(Aggregate):
 
 
 class AccountWithRequiredBackup(Aggregate):
-    email = ValueObjectField(Email, validators=[_RaisesValueError()])
-    backup = ValueObjectField(Email, required=True)
+    email: Email | None = field(default=None, validators=[_RaisesValueError()])
+    backup: Email
 
 
 class AccountView(Projection):
     account_id: str = field(identifier=True, max_length=255)
-    email = ValueObjectField(Email, validators=[_RaisesValueError()])
-    backup = ValueObjectField(Email, required=True)
+    email: Email | None = field(default=None, validators=[_RaisesValueError()])
+    backup: Email
 
 
 class Owner(Aggregate):
@@ -77,22 +80,7 @@ def test_value_object_associated_class(test_domain):
     test_domain.register(Address)
     test_domain.register(User)
 
-    assert fields(User)["address"].value_object_cls == Address
-
-
-def test_value_object_to_cls_is_always_a_base_value_object_subclass(test_domain):
-    class Address(Entity):
-        street_address: str | None = None
-
-    with pytest.raises(IncorrectUsageError) as exc:
-
-        class User(Aggregate):
-            email: String()
-            address = ValueObjectField(Address)
-
-    assert exc.value.args[0] == (
-        "`Address` is not a valid Value Object and cannot be embedded in a Value Object field"
-    )
+    assert embedded_value_object_cls(fields(User)["address"]) is Address
 
 
 class TestShadowField:
@@ -117,96 +105,8 @@ class TestShadowField:
         assert shadow_field._cast_to_type(True) is True
 
 
-class TestValueObjectField:
-    def test_value_object_field_delete_resets_values(self, test_domain):
-        test_domain.register(Address)
-
-        test_domain.register(User)
-
-        user = User(email="test@example.com")
-        user.address = Address(street="123 Main St", city="Boston")
-
-        assert user.address is not None
-        assert user.address.street == "123 Main St"
-
-        vo_field = fields(User)["address"]
-        vo_field.__delete__(user)
-
-        assert user.address is None
-
-    def test_columns_with_no_field_name_take_the_inner_names(self):
-        columns = ValueObjectField(Address).embedded_fields
-
-        assert {name: column.attribute_name for name, column in columns.items()} == {
-            "street": "street",
-            "city": "city",
-        }
-
-    def test_value_object_field_resolve_to_cls_constructs_embedded_fields(
-        self, test_domain
-    ):
-        test_domain.register(Address)
-
-        vo_field = ValueObjectField("Address")
-
-        vo_field._resolve_to_cls(test_domain, Address, None)
-
-        assert "street" in vo_field.embedded_fields
-        assert "city" in vo_field.embedded_fields
-        assert isinstance(vo_field.embedded_fields["street"], _ShadowField)
-        assert isinstance(vo_field.embedded_fields["city"], _ShadowField)
-
-    def test_value_object_field_with_string_reference_behavior(self, test_domain):
-        test_domain.register(Address)
-
-        vo_field = ValueObjectField("Address")
-
-        assert vo_field.value_object_cls == "Address"
-        assert isinstance(vo_field.value_object_cls, str)
-
-
-class TestValueObjectFieldEdgeCases:
-    def test_value_object_field_with_none_value(self, test_domain):
-        test_domain.register(Address)
-
-        test_domain.register(User)
-
-        user = User(email="test@example.com")
-
-        user.address = None
-
-        assert user.address is None
-
-    def test_value_object_field_as_dict_with_none_value(self, test_domain):
-        test_domain.register(Address)
-
-        vo_field = ValueObjectField(Address)
-
-        result = vo_field.as_dict(None)
-        assert result is None
-
-    def test_value_object_field_cast_to_type_with_invalid_value(self, test_domain):
-        from protean.exceptions import ValidationError
-
-        test_domain.register(Address)
-
-        vo_field = ValueObjectField(Address)
-
-        # Only a dict or an Address instance is valid.
-        with pytest.raises(ValidationError) as exc_info:
-            vo_field._cast_to_type("invalid_value")
-
-        assert "unlinked" in exc_info.value.messages
-
-        with pytest.raises(ValidationError):
-            vo_field._cast_to_type(123)
-
-        with pytest.raises(ValidationError):
-            vo_field._cast_to_type([1, 2, 3])
-
-
-class TestValueObjectFieldValidatorErrors:
-    """A validator error on a ``ValueObject`` field is reported under the field name."""
+class TestEmbeddedValueObjectValidatorErrors:
+    """A validator error on a value object field is reported under the field name."""
 
     @pytest.fixture
     def email_cls(self, test_domain):
@@ -216,7 +116,7 @@ class TestValueObjectFieldValidatorErrors:
 
     def _register_aggregate(self, test_domain, email_cls, validator):
         class Account(Aggregate):
-            email = ValueObjectField(email_cls, validators=[validator])
+            email: email_cls | None = field(default=None, validators=[validator])
 
         test_domain.register(Account)
 
@@ -276,7 +176,7 @@ class TestValueObjectFieldValidatorErrors:
 
         assert exc.value.messages == {"email": ["rejected"]}
 
-    def test_every_validator_message_is_reported_in_order(self, test_domain, email_cls):
+    def test_the_first_validator_that_raises_is_reported(self, test_domain, email_cls):
         test_domain.register(AccountWithThreeValidators)
 
         test_domain.init(traverse=False)
@@ -284,7 +184,7 @@ class TestValueObjectFieldValidatorErrors:
         with pytest.raises(ValidationError) as exc:
             AccountWithThreeValidators(email=email_cls(address="a"))
 
-        assert exc.value.messages == {"email": ["a", "rejected", "b"]}
+        assert exc.value.messages == {"email": ["a"]}
 
     def test_missing_required_sibling_is_reported_with_the_validator_error(
         self, test_domain, email_cls
@@ -346,35 +246,15 @@ class TestReferenceFieldValidatorErrors:
         assert exc.value.messages == {"owner": ["rejected"]}
 
 
-@pytest.mark.parametrize(
-    "owner_required, inner_required, stored_required",
-    [
-        (True, True, True),
-        (True, False, False),
-        (False, True, False),
-        (False, False, False),
-    ],
-)
-def test_shadow_field_stored_required_needs_owner_and_inner_required(
-    owner_required, inner_required, stored_required
-):
-    money_cls = MoneyWithRequiredAmount if inner_required else MoneyWithOptionalAmount
-    owner = ValueObjectField(money_cls, required=owner_required)
-    shadow_field = _ShadowField(
-        owner=owner,
-        field_name="money_amount",
-        field_obj=String(required=inner_required),
-        required=inner_required,
-    )
-
-    assert shadow_field.stored_required is stored_required
-    assert shadow_field.required is inner_required
-
-
 @pytest.mark.parametrize("element_cls", [Aggregate, Entity, Projection])
 @pytest.mark.parametrize(
     "annotation, stored_required",
-    [(MoneyWithRequiredAmount, True), (MoneyWithRequiredAmount | None, False)],
+    [
+        (MoneyWithRequiredAmount, True),
+        (MoneyWithRequiredAmount | None, False),
+        (MoneyWithOptionalAmount, False),
+        (MoneyWithOptionalAmount | None, False),
+    ],
 )
 def test_columns_of_a_required_annotated_field_follow_whether_it_accepts_none(
     element_cls, annotation, stored_required

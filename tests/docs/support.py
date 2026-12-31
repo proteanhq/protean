@@ -37,9 +37,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_SRC = REPO_ROOT / "docs_src"
 DOCS = REPO_ROOT / "docs"
 
-# The released migration guides document the decorators of their release, so
-# their examples keep them. The examples of one release share a folder, so each
-# is initialised with ``init(traverse=False)``, which imports no sibling file.
+# A released migration guide documents the API of its release, so its examples
+# keep code that a later release refuses. The checks on ``docs_src`` leave these
+# folders out.
 RELEASED_MIGRATION_FOLDERS = (
     "reference/migration/v0-15/",
     "reference/migration/v0-17/",

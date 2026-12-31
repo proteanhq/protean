@@ -128,24 +128,6 @@ def _reference_text(target_name: str, resolution_type: str, params: Any) -> str:
                 f"{type(field_obj).__name__}"
                 + _inherited_association_hint(owner_cls, field_obj.field_name)
             )
-        case "ValueObject":
-            field_obj, owner_cls = params
-            return (
-                f"`{owner_cls.__name__}.{field_obj.field_name}` "
-                f"references `{target_name}` via ValueObject"
-            )
-        case "ContainerValueObject":
-            _, owner_cls, field_name = params
-            return (
-                f"`{owner_cls.__name__}.{field_name}` "
-                f"references `{target_name}` via ValueObject"
-            )
-        case "ValueObjectName":
-            field_name, vo_cls = params
-            return (
-                f"`{vo_cls.__name__}.{field_name}` "
-                f"references `{target_name}` via ValueObject"
-            )
         case "ValueObjectAnnotation" | "ElementAnnotation":
             field_name, vo_cls = params
             return (
@@ -157,6 +139,15 @@ def _reference_text(target_name: str, resolution_type: str, params: Any) -> str:
         case "ProjectionCls":
             return f"`{params.__name__}` references `{target_name}` via projector_for"
     raise NotSupportedError(f"Resolution Type {resolution_type} not supported")
+
+
+def _ambiguity_fix(resolution_type: str) -> str:
+    """Return the instruction that ends the ambiguity of a reference of this kind."""
+    if resolution_type in ("ValueObjectAnnotation", "ElementAnnotation"):
+        # An annotation is evaluated as Python, which reads a module path as an
+        # undefined name.
+        return "Import the class that the annotation names, or rename one class."
+    return "Use the fully qualified name in the reference."
 
 
 def _named_classes(cls: type) -> Iterator[tuple[str, Any]]:
@@ -224,7 +215,7 @@ class DomainValidator:
                 each one with the field or option that holds it. When a name
                 matches more than one registered element, the error carries
                 code ``CONFIG_AMBIGUOUS_ELEMENT_NAME`` and lists only those
-                references, each with the matching qualified names.
+                references, each with the matching qualified names and the fix.
         """
         # Each resolution pass records its ambiguities afresh, so none is stale.
         ambiguous = self._domain._ambiguous_class_resolutions
@@ -238,7 +229,7 @@ class DomainValidator:
                             f"`{target_name}` matches more than one registered "
                             "element: "
                             + ", ".join(f"`{match}`" for match in matches)
-                            + ". Use the fully qualified name in the reference."
+                            + f". {_ambiguity_fix(entry[0])}"
                             for target_name, entry, matches in ambiguous
                         )
                     ),

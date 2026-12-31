@@ -1,7 +1,6 @@
 """An Order slice whose aggregate holds a value object field, which the grammar cannot carry."""
 
 from protean import Aggregate, Command, Domain, Event, ValueObject
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.simple import String
 
 domain = Domain(name="Ordering", root_path=".")
@@ -17,7 +16,7 @@ class OrderCreated(Event, part_of="Order", domain=domain):
 
 class Order(Aggregate, domain=domain):
     name = String(max_length=100, required=True)
-    shipping = ValueObjectField(Address)
+    shipping: Address | None = None
 
 
 class CreateOrder(Command, part_of="Order", domain=domain):

@@ -2,7 +2,8 @@ import pytest
 
 from protean import Aggregate, Entity, Event
 from protean.core.aggregate import element_to_fact_event
-from protean.fields import ValueObject, field
+from protean.fields import field
+from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.reflection import declared_fields
 
 
@@ -48,20 +49,18 @@ def test_fact_event_class_generation(event_cls):
 def test_dean_entity_is_a_value_object(event_cls):
     dean_field = declared_fields(event_cls)["dean"]
 
-    assert isinstance(dean_field, ValueObject)
-    assert dean_field.value_object_cls.__name__ == "DeanValueObject"
+    assert embedded_value_object_cls(dean_field).__name__ == "DeanValueObject"
 
 
 def test_location_entity_is_a_value_object(event_cls):
     location_field = declared_fields(event_cls)["location"]
 
-    assert isinstance(location_field, ValueObject)
-    assert location_field.value_object_cls.__name__ == "LocationValueObject"
+    assert embedded_value_object_cls(location_field).__name__ == "LocationValueObject"
 
 
 def test_dean_value_object_fields(event_cls):
     dean_field = declared_fields(event_cls)["dean"]
-    dean_vo_cls = dean_field.value_object_cls
+    dean_vo_cls = embedded_value_object_cls(dean_field)
 
     assert len(declared_fields(dean_vo_cls)) == 3
     assert all(
@@ -72,7 +71,7 @@ def test_dean_value_object_fields(event_cls):
 
 def test_location_value_object_fields(event_cls):
     location_field = declared_fields(event_cls)["location"]
-    location_vo_cls = location_field.value_object_cls
+    location_vo_cls = embedded_value_object_cls(location_field)
 
     assert len(declared_fields(location_vo_cls)) == 2
     assert all(

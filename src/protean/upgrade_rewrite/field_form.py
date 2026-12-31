@@ -52,10 +52,12 @@ from protean.upgrade_rewrite.field_names import (
     element_expression,
     entity_projections,
     error_messages_text,
+    extends,
     field_value,
     quoted_annotations,
     quoted_calls,
     resolve_field,
+    value_object_reads,
 )
 from protean.upgrade_rewrite.field_roles import (
     STORED,
@@ -318,6 +320,9 @@ class _Rewriter:
             result = self._quoted(quoted_site)
             code = self._code(quoted_site, result)
             self._form(quoted_site.statement, code, result.reason or "", left=True)
+        for read in value_object_reads(self.module):
+            reason = _value_object_read_reason(extends(self.module, read))
+            self._form(read, codes.OLD_FIELD_FUNCTION, reason, left=True)
         if "written" in self.__dict__:
             self._write_classes()
         for statement, fix in new_identifiers(self.links.classes, self.module):
@@ -459,6 +464,8 @@ class _Rewriter:
             return self._increment(site)
         if site.several:
             return _Result(reason=_several_calls_reason())
+        if site.kind == "ValueObject" and _in_value_object_list(self.module, site):
+            return _Result(reason=_value_object_list_reason())
         if site.cls is None or site.target is None:
             return _Result(reason=_shared_type_reason(site.kind))
         if conditional_import(self.module, site.call.func):
@@ -2086,6 +2093,29 @@ def _shared_type_reason(kind: str) -> str:
     if kind in ELEMENT_FIELDS:
         return f"Left unchanged: this `{kind}` call is outside a class field statement. Write the annotation on each class that declares the field."
     return "Left unchanged: a field call outside a class field statement becomes a shared field type. Declare that type, then reference it here."
+
+
+def _in_value_object_list(module: ModuleContext, site: FieldCall) -> bool:
+    """Return whether the call of ``site`` is an argument of a ``ValueObjectList`` call."""
+    node = module.source.parents.get(site.call)
+    while node is not None and node is not site.statement:
+        if (
+            isinstance(node, ast.Call)
+            and resolve_field(module, node.func) == "ValueObjectList"
+        ):
+            return True
+        node = module.source.parents.get(node)
+    return False
+
+
+def _value_object_list_reason() -> str:
+    return "Left unchanged: `ValueObjectList` no longer holds value objects. Write a list annotation, such as `list[Address] = field(default_factory=list)`, by hand."
+
+
+def _value_object_read_reason(extended: bool) -> str:
+    if extended:
+        return "Left unchanged: this class extends the removed `ValueObject` field. Remove the class, and annotate each field that uses it with the value object class."
+    return "Left unchanged: this name still reads the removed `ValueObject` field. Use the value object class in its place."
 
 
 def _unsettled_transitions_reason(enum: EnumInfo) -> str:

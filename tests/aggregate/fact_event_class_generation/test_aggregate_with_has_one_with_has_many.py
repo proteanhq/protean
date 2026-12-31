@@ -1,11 +1,12 @@
 import datetime
+from typing import get_origin
 
 import pytest
 
 from protean import Aggregate, Entity, Event
 from protean.core.aggregate import element_to_fact_event
-from protean.fields import ValueObject, field
-from protean.fields.basic import ValueObjectList
+from protean.fields import field
+from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.reflection import declared_fields
 
 
@@ -52,25 +53,20 @@ def test_fact_event_class_generation(event_cls):
 def test_order_is_a_value_object(event_cls):
     order_field = declared_fields(event_cls)["order"]
 
-    assert isinstance(order_field, ValueObject)
-    assert order_field.value_object_cls.__name__ == "OrderValueObject"
+    assert embedded_value_object_cls(order_field).__name__ == "OrderValueObject"
 
 
 def test_order_items_is_a_list_of_value_objects(event_cls):
     order_field = declared_fields(event_cls)["order"]
-    order_items_field = declared_fields(order_field._value_object_cls)["items"]
+    order_items_field = declared_fields(embedded_value_object_cls(order_field))["items"]
 
-    assert isinstance(order_items_field, ValueObjectList)
-    assert isinstance(order_items_field.content_type, ValueObject)
-    assert (
-        order_items_field.content_type._value_object_cls.__name__
-        == "OrderItemValueObject"
-    )
+    assert get_origin(order_items_field._python_type) is list
+    assert order_items_field.content_type.__name__ == "OrderItemValueObject"
 
 
 def test_order_value_object_fields(event_cls):
     order_field = declared_fields(event_cls)["order"]
-    order_cls = order_field._value_object_cls
+    order_cls = embedded_value_object_cls(order_field)
 
     assert len(declared_fields(order_cls)) == 3
     assert all(
@@ -81,8 +77,8 @@ def test_order_value_object_fields(event_cls):
 
 def test_order_items_value_object_fields(event_cls):
     order_field = declared_fields(event_cls)["order"]
-    order_items_field = declared_fields(order_field._value_object_cls)["items"]
-    order_items_vo_cls = order_items_field.content_type._value_object_cls
+    order_items_field = declared_fields(embedded_value_object_cls(order_field))["items"]
+    order_items_vo_cls = order_items_field.content_type
 
     assert len(declared_fields(order_items_vo_cls)) == 4
     assert all(

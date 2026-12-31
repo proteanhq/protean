@@ -27,7 +27,6 @@ from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Date, Dict, List, String, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.naive_time import naive_time_validator
 from tests.field.future_time_slot import FutureSlot
 from tests.field.late_alias_slot import (
@@ -655,7 +654,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
         ShelfCopy = _value_object_from_entity(Shelf)
 
         class Holder(Aggregate):
-            shelf = ValueObjectField(ShelfCopy)
+            shelf: ShelfCopy | None = None
 
         test_domain.register(Shelf)
         test_domain.register(ShelfCopy if registered else Holder)
@@ -666,44 +665,6 @@ class TestAListOfATypeStatementThatResolvesAtInit:
         assert exc.value.messages == {"slots": [MESSAGE]}
         assert ShelfCopy(id="s-1", slots=[NINE]).slots == [NINE]
         assert ShelfCopy(id="s-1").slots == (None if unique else [])
-
-    @pytest.mark.parametrize("base", [Aggregate, ValueObject])
-    @pytest.mark.parametrize("in_dict", [False, True])
-    def test_a_value_object_whose_name_is_a_time_in_the_function(
-        self, test_domain, base, in_dict
-    ):
-        """A ``ValueObject("<name>")`` item takes the registered class, and an inherited default of that class stays legal."""
-
-        class Slot(ValueObject):
-            label = String()
-
-        slot = Slot(label="Tea")
-        value = {"mon": slot} if in_dict else [slot]
-        test_domain.register(Slot)
-        # Protean reads the function's names when it creates a class, so only
-        # ``TopShelf`` finds ``Slot`` bound to ``time``.
-        del Slot
-
-        class Shelf(base):
-            slots = (
-                Dict(value_type=ValueObjectField("Slot"))
-                if in_dict
-                else List(content_type=ValueObjectField("Slot"))
-            )
-
-        class Defaults:
-            slots = value
-
-        Slot = time  # noqa: F841 - read by name
-
-        class TopShelf(Defaults, Shelf):
-            pass
-
-        test_domain.register(TopShelf)
-        test_domain.init(traverse=False)
-
-        assert TopShelf().slots == value
-        assert TopShelf(slots=value).slots == value
 
     def test_a_string_content_type(self, test_domain):
         class Shelf(ValueObject):

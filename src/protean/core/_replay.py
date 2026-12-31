@@ -344,7 +344,7 @@ def _build_subclass_item(nested: _Nested, held: Any, written: Any) -> Any:
         return written
     if type(held) is nested.target:
         return _build_subclass_values(held, written)
-    # A ``ValueObject`` descriptor writes only the fields of its own class.
+    # The stored form holds only the fields of the class that the field names.
     with ignoring_failed_methods():
         values = {**cast(Any, held).to_dict(), **written}
     _drop_unset_lists(held, values)

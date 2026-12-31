@@ -5,7 +5,6 @@ import pytest
 from protean import Aggregate, DatabaseModel, Entity, ValueObject
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, Reference, String, field
-from protean.fields import ValueObject as ValueObjectField
 
 
 class Address(ValueObject):
@@ -30,11 +29,11 @@ def _query_names(test_domain, *elements):
 
 def test_a_field_with_the_name_of_a_path_raises(test_domain):
     class Parcel(Aggregate):
-        ship = ValueObjectField(Address)
+        ship: Address | None = None
         ship__city = String(max_length=50)
 
     assert _refusal(test_domain, Address, Parcel) == (
-        "Fields `ship__city` and `ship` of `Parcel` both take the query name "
+        "Fields `ship` and `ship__city` of `Parcel` both take the query name "
         "`ship__city`. Rename one of the fields."
     )
 

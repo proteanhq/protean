@@ -15,7 +15,6 @@ from protean import (
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
 from protean.fields import Reference, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.port.dao import HoldBack
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
@@ -58,7 +57,7 @@ class Spare(ValueObject):
 class Kiosk(Aggregate):
     status: str = field(max_length=20, default="ready")
     tax: int = 0
-    zone: ValueObjectField(Zone)
+    zone: Zone | None = None
     spare: Spare | None = None
 
     @invariant.post
@@ -476,12 +475,12 @@ class TestClaimedState:
         [
             (
                 {"zone__kind": "work"},
-                {"zone.street": ["Input should be a valid string"]},
+                {"street": ["Input should be a valid string"]},
             ),
             # A load refuses ``None`` for an attribute with a default too.
             (
                 {"zone__street": "1 Main St"},
-                {"zone.kind": ["Input should be a valid string"]},
+                {"kind": ["Input should be a valid string"]},
             ),
             ({"status": "closed"}, {"tax": ["is not zero"]}),
         ],

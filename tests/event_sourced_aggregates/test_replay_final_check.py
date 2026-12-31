@@ -21,7 +21,6 @@ from protean.fields import (
     field,
     timestamp,
 )
-from protean.fields import ValueObject as ValueObjectField
 
 AFTER_REPLAY = (
     "holds `None` after the last event, and the field does not accept `None`. "
@@ -400,7 +399,7 @@ class Label(Entity, part_of="Shipment"):
 class Shipment(Aggregate, event_sourced=True):
     carrier = Reference(Carrier, required=True)
     depot = Reference(Depot)
-    origin = ValueObjectField(Address, required=True)
+    origin: Address
     label: Label
     parcels: list[Parcel] = field(default_factory=list)
     placed_at: datetime.datetime = timestamp(on="create")
@@ -833,7 +832,7 @@ class Route(Aggregate, event_sourced=True):
     stops: list[Place] = field(default_factory=list)
     named: dict[str, Place] = field(default_factory=dict)
     visited: set[Place] = field(default_factory=set)
-    legs = List(content_type=List(content_type=ValueObjectField(Place)))
+    legs = List(content_type=List(content_type=Place))
     steps: list[Step] = field(default_factory=list)
     last: Step | None = field(default=None, via="last_route_id")
 

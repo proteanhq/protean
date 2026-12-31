@@ -86,7 +86,7 @@ An aggregate or entity also rejects a flattened keyword for a value object field
 
 ### Build From a Nested Dict
 
-A plain dict in a `ValueObject` field raises `ValidationError`, on construction and on assignment. When the data arrives as a nested dict, such as an API request body, call `from_dict` on the outer class. `from_dict` builds the value object of each nested dict, at any depth:
+A plain dict in a value object field raises `ValidationError`, on construction and on assignment. When the data arrives as a nested dict, such as an API request body, call `from_dict` on the outer class. `from_dict` builds the value object of each nested dict, at any depth:
 
 ```python
 address = Address.from_dict(

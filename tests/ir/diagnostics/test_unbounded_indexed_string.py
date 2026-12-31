@@ -3,7 +3,6 @@ import pytest
 from protean import Aggregate, DatabaseModel, Domain, ValueObject
 from protean.core.index import Index
 from protean.exceptions import IncorrectUsageError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.simple import Identifier, Integer, String, Text
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
@@ -87,7 +86,7 @@ class Meta(ValueObject):
 
 
 class Location(Aggregate, indexes=[Index("meta__note")]):
-    meta = ValueObjectField(Meta)
+    meta: Meta | None = None
     name = String(max_length=50)
 
 

@@ -28,7 +28,6 @@ from protean import (
 from protean.adapters.database.sqlalchemy import _compares_length
 from protean.exceptions import IncorrectUsageError, TransactionError, ValidationError
 from protean.fields import Identifier, String, Text, auto, computed, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.infra import dao_write
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
     on,
@@ -65,7 +64,7 @@ class ExplicitContact(Aggregate):
 
 class FunctionContact(Aggregate):
     name: str = field(max_length=50)
-    phone = ValueObjectField(Phone, unique=True)
+    phone: Phone | None = field(unique=True, default=None)
 
 
 class Mailbox(Aggregate):
@@ -630,7 +629,7 @@ class LevelValue(ValueObject):
 
 def _holder_of(value_cls):
     class Holder(Aggregate):
-        held = ValueObjectField(value_cls, unique=True)
+        held: value_cls | None = field(unique=True, default=None)
 
     return Holder
 

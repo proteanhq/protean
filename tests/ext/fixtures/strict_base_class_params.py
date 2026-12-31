@@ -11,7 +11,6 @@ from typing import ClassVar as CV
 
 from protean import Aggregate, Command, Projection, ValueObject
 from protean.domain import Domain
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import auto
 
 domain = Domain(name="Strict")
@@ -40,10 +39,6 @@ class Leaderboard(Projection, domain=domain):
     account_id: str = auto(identifier=True)
     points: int | None = None
 
-
-# The value object factory takes the element class.
-rating = ValueObjectField(Plain)
-reveal_type(rating)  # R: Plain | None
 
 # A registered value object is a ValueObject.
 vo: ValueObject = Plain(score=1)

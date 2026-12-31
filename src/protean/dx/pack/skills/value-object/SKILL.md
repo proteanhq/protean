@@ -254,7 +254,7 @@ address = Address(
 
 A value object's constructor takes only its own fields. `Address(coordinates_latitude=40.7128)` fails with "Extra inputs are not permitted". Build the inner value object first and pass it in.
 
-A plain dict in a `ValueObject` field raises `ValidationError`, on construction and on assignment. When the data arrives as a nested dict, such as an API request body, call `from_dict` on the outer class: `Address.from_dict({"street": "123 Broadway", "coordinates": {"latitude": 40.7128, "longitude": -74.0060}, ...})`. `from_dict` builds the value object of each nested dict, at any depth. A dict that has an unknown key or lacks a required key raises `ValidationError`.
+A plain dict in a value object field raises `ValidationError`, on construction and on assignment. When the data arrives as a nested dict, such as an API request body, call `from_dict` on the outer class: `Address.from_dict({"street": "123 Broadway", "coordinates": {"latitude": 40.7128, "longitude": -74.0060}, ...})`. `from_dict` builds the value object of each nested dict, at any depth. A dict that has an unknown key or lacks a required key raises `ValidationError`.
 
 ## Immutability
 
