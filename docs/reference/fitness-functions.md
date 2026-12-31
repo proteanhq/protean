@@ -15,6 +15,10 @@ consumers: renaming or removing one is a breaking change. Every code and its
 metadata live in one place, `protean.ir.diagnostics`, so what you match on here
 is what the tool emits.
 
+A rule that reads method bodies resolves a name that the module imports, and a name
+that an import inside the method binds before its use. The rule skips a name that it
+cannot resolve to one import.
+
 ## Severity levels
 
 | Level | Meaning |

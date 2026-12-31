@@ -6,8 +6,8 @@ and one **exit-code convention**. This page is the durable reference for both, a
 the shape a new command that emits `--json` output should follow.
 
 `check` and `verify` follow these contracts on every output format. `events
-catalog`, `subscriptions status`, `projection status`, and `outbox halted`
-follow them for their
+catalog`, `subscriptions status`, `projection status`, `outbox halted`,
+`eventstore dlq list` and `eventstore dlq inspect` follow them for their
 `--json` machine output: a successful run and any usage or load error are the
 envelope, with the exit codes below. Their human (non-`--json`) output keeps its
 historical shape, so a load failure there still exits `1`. `events catalog`
@@ -140,6 +140,8 @@ or checks the domain, or builds its IR, anything a domain module writes through
 `sys.stdout` goes to stderr. That includes a `print()` call, a log line written
 before logging is configured, and the output of a custom lint rule. A write
 that bypasses `sys.stdout`, such as `os.write(1, ...)`, still reaches stdout.
+Commands such as `protean check` and `protean ir show` send this output to stderr
+in every output format. The tools of [`protean mcp`](runtime/mcp.md) do the same.
 
 ## Related
 

@@ -667,6 +667,14 @@ In [3]: order.status = "SHIPPED"
 ValidationError: {'status': ["Invalid status transition from 'PLACED' to 'SHIPPED'. Allowed transitions: CONFIRMED, CANCELLED"]}
 ```
 
+### Transitions in an `atomic_change` block {#transitions-in-atomic-change}
+
+An `atomic_change` block checks the move from the state at entry to the state at
+exit, and leaves the states between them unchecked. The check covers the fields with
+`transitions` of the aggregate and of its child entities, including a child added or
+removed inside the block. An illegal move raises `ValidationError` and restores the
+aggregate and its children to their state at entry.
+
 ### Programmatic checking
 
 Use `can_transition_to()` to check whether a transition is valid without raising
@@ -688,6 +696,8 @@ Protean checks the declaration when it creates the class:
   annotation raises `IncorrectUsageError`.
 - Every key and every target must be a member of the annotated Enum. A string
   or a member of another Enum raises `IncorrectUsageError`.
+- The map must be a mapping from each state to a list of states. Any other value,
+  such as `[]`, raises `IncorrectUsageError`.
 
 ### Elements that refuse a transition map
 
@@ -707,7 +717,9 @@ aggregates.
 `to_dict()` writes each type in one JSON form. The form is the same for a field
 value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
-`dict[str, T]` field in the same form.
+`dict[str, T]` field in the same form. When a custom database model maps a list
+field or a `dict[str, T]` field to its own column type, such as a `TypeDecorator`,
+the column type receives the JSON form on a save, in `update_all()` and in `claim()`.
 
 On an element that keeps the
 [default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings),

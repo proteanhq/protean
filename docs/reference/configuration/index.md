@@ -184,6 +184,14 @@ Default: `async`
     `command_processing = "sync"`, so a new project processes commands
     synchronously. The framework default is `async`.
 
+The `asynchronous` argument of `domain.process()` changes the result as follows:
+
+- With `sync`, Protean itself handles every command that has a registered handler,
+  also one submitted with `asynchronous=True`. Inside a Unit of Work, such a command
+  runs after the commit and `process` returns `None`.
+- With `sync`, a command with no registered handler goes to the engine.
+- With `async`, `asynchronous=False` handles the command at once.
+
 ### `command_default_timeout`
 
 Default validity window, in seconds, applied to every command when no

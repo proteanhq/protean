@@ -158,6 +158,11 @@ in these cases:
   the same name. Creating the element without `note` then raises
   `ValidationError`.
 
+A plain mixin can give a field a default with no `field()`, as in
+`note: str = "hi"`. When the element class declares `note` again, its own default
+applies, as in `note: str | None = None`. With `note: str = field()` the field is
+required. A bare `note: str` sets no default, so the field keeps `"hi"`.
+
 Do not apply `@dataclass` to a mixin that holds a `field()`. A dataclass treats
 the field as one with no default. Python raises `TypeError` when a field with a
 default comes before it.
@@ -195,8 +200,8 @@ An error that Pydantic reports on a list or set item names the item at the
 start of its message. A list item is named by its position, as in
 `item 1: String should have at least 1 character`. A set item is named by its
 value, as in `item '': String should have at least 1 character`. A dict value
-is named by its key, as in `item 'home': String should have at least 1
-character`. A field
+is named by the `repr` of its key, as in `item 'home': String should have at
+least 1 character`. An error on a `dict` key names no item. A field
 validator's error, such as the boolean check on a `list[int]`, sits on the
 whole field and names no item.
 
@@ -262,6 +267,42 @@ has a positional or keyword parameter with no default. A function that takes
 only `*args` or `**kwargs` passes. Protean never calls the factory at class
 creation. It validates the factory's return value when it builds an instance.
 
+### Plain values over inherited fields
+
+A plain value with no annotation, such as `label = "x"`, over a field inherited
+from another Protean element replaces only the default. The field keeps its other
+options. The value can come from the class body, from a plain mixin or from another
+element class that the class lists as a base. With `label: str = field(max_length=3)`
+on `Base`, a subclass that sets `label = "x"` still refuses `Child(label="abcdef")`.
+
+Protean raises `IncorrectUsageError` for these values:
+
+- a value that the field rejects, such as `label = "abcdef"`
+- a function or a class with the name of the field
+- a `list`, `dict` or `set` in the class body. A plain mixin can hold one, and each
+  instance gets its own copy
+- a Pydantic `Field(...)` on a plain mixin
+- any value over an inherited `timestamp()` field
+- any value other than `...` over an inherited identifier declared with `field()` or
+  `auto()`
+- on an aggregate or an entity, any value over an inherited field that holds a child
+  entity or links to another element
+
+The error comes when Protean creates the class. For a child entity class that is not
+defined at that point, a value such as `None` raises at `domain.init()`. When the
+field's annotation holds another name that does not resolve yet,
+[Timing of the default checks](../../concepts/internals/field-system.md#timing-of-the-default-checks)
+lists when a refused value raises. On a field with a `before`, `wrap` or `plain`
+Pydantic validator, a rejected value raises `ValidationError` when an instance takes
+the default.
+
+A mixin listed after a base also replaces the default. With
+`class Shop(ShortLabels, Base)` and `class Branch(Shop, LongLabels)`, `Branch` takes
+the value of `LongLabels`.
+
+To change another option, declare the field on the subclass with its annotation, as
+in `label: str = field(default="abcdef", max_length=6)`.
+
 ## Shared field types
 
 A `type` statement declares a field type that several fields share. Its value
@@ -279,6 +320,10 @@ Protean replaces the shared type with its value when it creates the class.
 collection field holds its item's shared type name in `content_shared_type`. A `type` statement with no `field()`, such as
 `type CustomerId = str`, declares the plain type.
 
+A SQL column and an Elasticsearch mapping follow the value of the `type` statement, so
+a `type Moment = datetime` field gets a datetime column. A value object
+gets one column for each of its fields.
+
 A field can use a shared type in these positions:
 
 - alone, as in `buyer_email: Email`,
@@ -291,7 +336,8 @@ A shared type in any other position, such as `list[Email | None]`, raises
 
 A plain mixin that uses a shared type gives the field its own `field()`. With no
 `field()`, as in `buyer_email: Email` on the mixin, Protean raises
-`IncorrectUsageError`.
+`IncorrectUsageError`. The error comes when Python creates the element class, or at
+`domain.init()` when the `type` statement comes after that class.
 
 Declare a shared type that has a `field()` before each class that uses it.
 Under `from __future__ import annotations`, Python also accepts one declared
@@ -439,6 +485,30 @@ names the class, the field and the form to write:
 | `Final[T]` or `InitVar[T]` | `T` |
 | `Self` or another `typing` special form | the type the field holds |
 | an Enum with no members, or whose values are not all `str` or all `int`, such as `float` values or a mix of `str` and `int` | an Enum whose values are all `str` or all `int` |
+
+The element that declares the field decides what an entity class or an aggregate
+class does:
+
+| Element | Entity class | Aggregate class |
+|---|---|---|
+| Aggregate, entity | Declares a [child entity field](association-fields.md#child-entity-annotations) | Refused. Hold the aggregate's identifier |
+| Process manager | Refused. Use a value object | Refused. Hold the aggregate's identifier |
+| Command, event, value object, projection, query | Refused. Use a value object | Refused. Use a value object |
+
+The check finds the class inside a union, a type argument such as `list[Item]`, an
+`Annotated[...]` and a type alias. It also reads the value of a `type` statement,
+such as `type Buyers = list["Customer"]`, with the name quoted or not. A
+[quoted name](container-fields.md#annotation-form) in a field's own type raises once
+it resolves, when the class statement runs or at `domain.init()`.
+
+The class statement also checks the annotation beside a field function, such as
+`String()`, and the value of a `type` statement in that annotation. It finds a class
+declared before the element. A quoted name passes there in these places:
+
+- beside another name that does not resolve, in the same annotation or `type`
+  statement value,
+- inside a `NewType`,
+- in the argument list of a `Callable`.
 
 Protean checks the annotations a class declares. It also checks the
 annotations of a base class that is not a Pydantic model, such as a mixin, and

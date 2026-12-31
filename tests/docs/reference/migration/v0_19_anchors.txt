@@ -11,6 +11,7 @@ a-caches-config-no-longer-gains-a-cache-key
 a-chained-query-call-keeps-the-limit-as-it-was-set
 a-child-entitys-invariants-run-once-an-aggregate-holds-it
 a-child-moved-to-an-occupied-hasone-field-replaces-the-child-there
+a-child-removed-from-one-of-two-fields-stays-in-the-other
 a-child-saved-under-another-parent-stays-stored
 a-child-with-a-reference-to-another-class-gains-a-parent-link
 a-child-with-via-stores-one-link-to-its-parent

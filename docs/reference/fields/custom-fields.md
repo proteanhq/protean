@@ -106,7 +106,7 @@ or names another type. Declare every type that the serializer's annotations name
 before the class that holds the field.
 
 Protean checks each value the serializer returns against the annotation, when it
-saves a record, writes an event or runs `to_dict()`. A value that does not fit
+saves a record, runs `update_all()`, writes an event or runs `to_dict()`. A value that does not fit
 the annotation raises `IncorrectUsageError`, which names the serializer. A
 `-> str` serializer that returns `None` raises it, and so does a `-> int`
 serializer that returns `"5"`. A `-> float` serializer can return an `int` or a
