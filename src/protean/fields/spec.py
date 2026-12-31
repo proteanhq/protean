@@ -3838,12 +3838,13 @@ class _SharedUse(NamedTuple):
 
     ``levels`` are the field's own shared types. ``item_levels`` are those of
     each item of a ``list``, a ``set`` or a ``dict`` value, whose type is
-    ``item``.
+    ``item``. ``written`` is the annotation before the expansion.
     """
 
     levels: tuple[_SharedLevel, ...]
     item_levels: tuple[_SharedLevel, ...]
     item: Any
+    written: Any
 
     def option_names(self) -> set[str]:
         """Return the options the field's own shared types set."""
@@ -3893,7 +3894,7 @@ def _expand_field_type(
     if not levels and not item_levels:
         return annotation, None
     field_type = base | None if optional else base
-    return field_type, _SharedUse(levels, item_levels, item)
+    return field_type, _SharedUse(levels, item_levels, item, annotation)
 
 
 def _expand_items(
@@ -5806,7 +5807,11 @@ def _check_each_annotation(
             ):
                 refuse_pydantic_default(owner.__name__, name, annotation)
             if _states_a_field_type(name, annotation, default):
-                _check_beside(cls, owner, name, annotation, reader)
+                # The expansion drops the ``type`` statement, whose module gives
+                # its quoted names their meaning.
+                use = shared_uses.get(name)
+                written = annotation if use is None else use.written
+                _check_beside(cls, owner, name, written, reader)
             continue
         checked = _check_element_reference(cls, owner, name, annotation, reader)
         # Pydantic gives the owner's bare annotation none of the options that a

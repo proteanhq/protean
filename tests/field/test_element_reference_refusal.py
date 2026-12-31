@@ -958,6 +958,16 @@ class TestQuotedNamesBesideAFieldFunction:
 
 CHECKED_KINDS = [*DATA_BASES, "process manager"]
 
+# The annotations that use a statement of the module ``shared``.
+HELD_FORMS = [
+    "shared.Held[int]",
+    "shared.Plain",
+    "shared.Plain | None",
+    "list[shared.Plain]",
+    "dict[str, shared.Plain]",
+    "shared.Outer",
+]
+
 
 class TestATypeStatementBesideAFieldFunction:
     @pytest.mark.parametrize(
@@ -1070,23 +1080,28 @@ class TestATypeStatementBesideAFieldFunction:
 
         assert holder.__name__ == "Holder"
 
+    @pytest.mark.parametrize("held", HELD_FORMS)
     @pytest.mark.parametrize("in_mixin", [False, True], ids=["element", "mixin"])
     def test_quoted_name_is_a_value_object_in_the_module_of_the_statement(
-        self, monkeypatch, in_mixin
+        self, monkeypatch, in_mixin, held
     ):
         shared, shop = _shared_and_shop(
             monkeypatch, in_shared=ValueObject, in_shop=Aggregate
         )
 
         holder = _declare_beside(
-            "event", shared.Held[int], in_mixin=in_mixin, module=shop.__name__
+            "event",
+            eval(held, {"shared": shared}),
+            in_mixin=in_mixin,
+            module=shop.__name__,
         )
 
         assert holder.__name__ == "Holder"
 
+    @pytest.mark.parametrize("held", HELD_FORMS)
     @pytest.mark.parametrize("in_mixin", [False, True], ids=["element", "mixin"])
     def test_quoted_name_is_an_aggregate_in_the_module_of_the_statement(
-        self, monkeypatch, in_mixin
+        self, monkeypatch, in_mixin, held
     ):
         shared, shop = _shared_and_shop(
             monkeypatch, in_shared=Aggregate, in_shop=ValueObject
@@ -1094,7 +1109,10 @@ class TestATypeStatementBesideAFieldFunction:
 
         with pytest.raises(IncorrectUsageError, match="names the aggregate `Money`"):
             _declare_beside(
-                "event", shared.Held[int], in_mixin=in_mixin, module=shop.__name__
+                "event",
+                eval(held, {"shared": shared}),
+                in_mixin=in_mixin,
+                module=shop.__name__,
             )
 
     def test_private_name_in_a_mixin_is_no_field(self):
@@ -1410,7 +1428,7 @@ def _declare_beside(
 def _shared_and_shop(
     monkeypatch, in_shared: type, in_shop: type
 ) -> tuple[ModuleType, ModuleType]:
-    """Return two modules that each hold their own ``Money``, the first with ``type Held`` that quotes the name."""
+    """Return two modules that each hold their own ``Money``, the first with the ``type`` statements of ``HELD_FORMS`` that quote the name."""
     modules = []
     for name, base in [("shared_types", in_shared), ("shop", in_shop)]:
         module = ModuleType(name)
@@ -1418,7 +1436,12 @@ def _shared_and_shop(
         module.Money = type("Money", (base,), {"__module__": name})
         modules.append(module)
     shared, shop = modules
-    exec("type Held[T] = list['Money']", vars(shared))
+    exec(
+        "type Held[T] = list['Money']\n"
+        "type Plain = list['Money']\n"
+        "type Outer = list[Plain]",
+        vars(shared),
+    )
     return shared, shop
 
 
