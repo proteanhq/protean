@@ -180,6 +180,7 @@ class TestQuerySetCount:
         # The SQL adapter skips its ``COUNT`` query, so ``total`` counts only the page.
         assert lite.total == len(lite.items)
 
+    @pytest.mark.requires(DatabaseCapabilities.ORDERING)
     def test_total_of_a_page_without_the_full_count(self, test_domain):
         self._seed(test_domain)
         page = (
