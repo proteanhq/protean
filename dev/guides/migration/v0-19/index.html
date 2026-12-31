@@ -9259,6 +9259,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Run <a href="#stored-names-table-names-and-sql-indexes-move-to-a-database-model"><code>protean upgrade</code></a>, which moves each <code>Index.from_sql(...)</code> entry to the <code>indexes</code> of the element's database model. Keep portable <code>Index(...)</code> entries on the element.</td>
 </tr>
 <tr>
+<td><strong id="a-child-removed-from-one-of-two-fields-stays-in-the-other">A child removed from one of two fields stays in the other</strong></td>
+<td>When a loaded aggregate holds one child in two <code>HasMany(...)</code> or <code>HasOne(...)</code> fields through different links, a removal from one field leaves the child in the other field. In 0.18, <code>remove_&lt;field&gt;</code>, an assigned <code>[]</code> and an assigned <code>None</code> deleted the child from storage, or the save raised <code>ObjectNotFoundError</code>. A <code>pop()</code> on the list saved nothing. When the child declares the link as a field that is frozen or takes no <code>None</code>, the link keeps its value and the child loads in both fields again.</td>
+<td>To delete the child, remove it from each field that holds it.</td>
+</tr>
+<tr>
 <td><strong id="a-loaded-child-links-to-the-loaded-parent-object">A loaded child links to the loaded parent object</strong></td>
 <td>A child loaded with its aggregate holds the loaded parent in its parent field, so <code>post.comments[0].post is post</code> is true. A change through <code>comment.post</code> changes <code>post</code>. A child invariant that reads a parent field runs on load.</td>
 <td>Check code that changes a loaded child's parent link and expects the parent to stay as it was.</td>
