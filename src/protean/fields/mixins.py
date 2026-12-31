@@ -21,7 +21,10 @@ def refuse_referenced_as(options: Mapping[str, Any]) -> None:
 
 
 def refuse_unknown_options(owner: str, options: Mapping[str, Any]) -> None:
-    """Raise for the first of ``options``, the keywords ``owner`` does not take.
+    """Raise for ``options``, the keywords ``owner`` does not take.
+
+    The error is about ``referenced_as`` when ``options`` holds it, and otherwise
+    names the first keyword.
 
     Raises:
         TypeError: ``options`` is not empty.

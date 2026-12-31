@@ -91,7 +91,9 @@ class Card(Aggregate):
 
 
 @pytest.fixture(autouse=True)
-def register_elements(test_domain):
+def register_elements(request, test_domain):
+    if "no_test_domain" in request.keywords:
+        return
     for element_cls in (
         Location,
         Address,
@@ -226,6 +228,7 @@ def test_nested_value_object_is_one_column(field_name):
     assert field_name not in names
 
 
+@pytest.mark.no_test_domain
 @pytest.mark.sqlite
 def test_a_table_has_one_column_per_field_of_one_value_object(tmp_path):
     """Neither field takes the column of the other (#2338)."""
