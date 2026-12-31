@@ -65,7 +65,7 @@ from mypy.types import (
 )
 from mypy.types import Type as MypyType
 
-# TODO(#2583): remove the ``Custom`` path. ``protean.fields`` exports no ``Custom``.
+# ``protean.fields`` exports no ``Custom``, so no importable field reaches this path.
 _CUSTOM_FIELD_NAMES: set[str] = {"protean.fields.simple.Custom"}
 
 # Maps the ``protean.fields`` path of each name in ``_CUSTOM_FIELD_NAMES`` to that name.

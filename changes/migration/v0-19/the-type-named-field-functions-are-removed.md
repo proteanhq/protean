@@ -62,11 +62,13 @@ Change these uses by hand:
   object is never saved again. Write `timestamp(on="create")`.
 - **A subclass of `Field`, and each use of `FieldBase`**: Write the form in the table.
   The command lists the import as `OLD_FIELD_IMPORT`, from `protean.fields` or from
-  `protean.fields.base`. It lists the use when the use reads the name through the
-  module, as in `fields.Field`.
+  `protean.fields.base`. For a module that the file imports at its top level, it
+  lists each use through the module, such as `fields.Field`.
 - **Any other use of a removed name, such as `isinstance(value, HasMany)`**: Remove the
-  use and the import. The command lists the import, or the use when it reads the name
-  through the module, as in `fields.HasMany`.
+  use and the import. The command lists the import. For a module that the file imports
+  at its top level, it lists each use through the module, such as `fields.HasMany`.
+  Search for a module import inside a function yourself, because the command does not
+  list its uses.
 - **A field function outside a class body, such as `KEY = String(max_length=36)`**:
   Declare a [shared field type](../../reference/fields/defining-fields.md#shared-field-types) and annotate
   each field with it. The command lists the call as left unchanged.

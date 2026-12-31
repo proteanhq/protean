@@ -34,15 +34,16 @@ def leftover_uses(
 ) -> list[OldForm]:
     """Return the findings for the removed names that stay in ``module``, sorted by line.
 
-    An import statement gets one finding that names every removed name it imports. Each
+    An import statement gets at most one finding. It names each removed name that the
+    statement imports, except a name whose every read has a finding in ``forms``. Each
     read through a module imported at the top level, such as ``fields.HasMany``, gets its
     own finding, so one line can have several. A read through a star import gets one too,
-    when every star import in ``module`` is from a ``protean.fields`` module. A read of
-    an imported name gets none, because the finding of its import covers it.
+    when every star import in ``module`` is from a module in ``_MODULES``. A read of an
+    imported name gets none, because the finding of its import covers it.
 
     ``rewritten`` is the new text of the module, or ``None`` when it keeps its old text.
     ``forms`` holds the findings of the module. A read that one of them covers gets no
-    finding, and neither does an import whose every read has one.
+    finding.
     """
     return _Leftovers(module, rewritten, forms).run()
 

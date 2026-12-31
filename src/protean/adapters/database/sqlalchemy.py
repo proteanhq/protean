@@ -560,10 +560,10 @@ class _DecimalOperand(_DecimalText):
 class _IntegerIdentity(TypeDecorator[int]):
     """An integer identity column.
 
-    A declared field of kind ``auto`` or ``identifier`` holds its value as a string
-    even when ``identity_type`` is ``integer``. psycopg 3 binds a ``str`` as
-    text, and PostgreSQL has no ``integer = text`` operator, so the value goes
-    back to an ``int`` before it is bound.
+    An identity can arrive as a string: a ``str`` field of kind ``auto`` or
+    ``identifier`` holds text even when ``identity_type`` is ``integer``. psycopg 3
+    binds a ``str`` as text, and PostgreSQL has no ``integer = text`` operator, so
+    the value goes back to an ``int`` before it is bound.
     """
 
     impl = sa_types.Integer
