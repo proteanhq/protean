@@ -499,8 +499,8 @@ message under the field name, on a value object field too.
 
 Protean runs the validators of a field in the order of the list. On a simple field
 such as `str` or `int`, and on a value object field, the first failure stops the run.
-A child entity field, such as `items: list[OrderItem]`, runs every validator and
-reports each failure.
+A child entity field runs every validator and reports each failure. An example of
+such a field is `items: list[OrderItem]`.
 
 `protean.fields.validators` holds ready-made validators: `MinLengthValidator`,
 `MaxLengthValidator`, `MinValueValidator`, `MaxValueValidator`,
