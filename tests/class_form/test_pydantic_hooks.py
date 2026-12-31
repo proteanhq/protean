@@ -476,11 +476,19 @@ class TestModelValidator:
                 name: str | None = None
 
     def test_a_refused_class_registers_nowhere(self, shop):
-        class Collected(Aggregate):
-            name: str | None = None
+        here = f"{type(self).__name__}.test_a_refused_class_registers_nowhere."
 
-        collected = weakref.ref(Collected)
-        assert collected() in folder_candidates()
+        # A nested function defines the class, because on Python 3.12 a frame can
+        # keep a copy of its local variables after a `del`.
+        def register_and_drop():
+            class Collected(Aggregate):
+                name: str | None = None
+
+            assert Collected in folder_candidates()
+            assert Collected.__qualname__.startswith(here)
+            return weakref.ref(Collected)
+
+        collected = register_and_drop()
 
         # The candidates are weakly held. Each bound exception's traceback keeps
         # its refused class alive for the check at the end.
@@ -494,14 +502,12 @@ class TestModelValidator:
             class Loose(Aggregate):
                 model_config = ConfigDict(extra="allow")
 
-        del Collected
         gc.collect()
         assert collected() is None
 
         assert "Account" not in {
             record.name for record in shop.registry._elements["AGGREGATE"].values()
         }
-        here = f"{type(self).__name__}.test_a_refused_class_registers_nowhere."
         assert not [
             cls for cls in folder_candidates() if cls.__qualname__.startswith(here)
         ]
