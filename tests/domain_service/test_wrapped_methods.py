@@ -5,13 +5,13 @@ import functools
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.domain_service import BaseDomainService
+from protean.core.aggregate import Aggregate
+from protean.core.domain_service import DomainService
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     quantity: int = 1
     status: str = "PENDING"
 
@@ -21,7 +21,7 @@ class Order(BaseAggregate):
             raise ValidationError({"quantity": ["is negative"]})
 
 
-class Inventory(BaseAggregate):
+class Inventory(Aggregate):
     quantity: int = 0
 
 
@@ -33,7 +33,7 @@ def logged(method):
     return wrapper
 
 
-class PlaceOrder(BaseDomainService):
+class PlaceOrder(DomainService, part_of=[Order, Inventory]):
     def __init__(self, order, inventory):
         super().__init__(order, inventory)
         self.order = order
@@ -91,7 +91,7 @@ class PlaceOrder(BaseDomainService):
 def register_elements(test_domain):
     test_domain.register(Order)
     test_domain.register(Inventory)
-    test_domain.register(PlaceOrder, part_of=[Order, Inventory])
+    test_domain.register(PlaceOrder)
     test_domain.init(traverse=False)
 
 
