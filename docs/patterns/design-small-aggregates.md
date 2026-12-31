@@ -441,6 +441,6 @@ by identity, and let domain events carry the work between them.
 
     **Guides:**
 
-    - [Aggregates](../guides/domain-definition/aggregates.md): Defining aggregates, fields, and configuration.
+    - [Aggregates](../guides/domain-definition/aggregates.md): Declaring aggregates, adding fields and setting options.
     - [Relationships](../guides/domain-definition/relationships.md): Connecting entities within aggregate boundaries.
     - [Choosing Element Types](../concepts/building-blocks/choosing-element-types.md): Choosing between aggregates, entities, and value objects.

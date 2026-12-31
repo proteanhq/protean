@@ -2,26 +2,13 @@
 
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-Aggregates cluster multiple domain elements together to represent a concept.
-They are usually composed of two kinds of elements - those with unique
-identities (**Entities**) and those without (**Value Objects**).
+Here is how to declare an entity inside an aggregate, enforce its rules, save it
+and convert it from a value object. To learn what an entity is and why its
+aggregate controls it, see [Entities](../../concepts/building-blocks/entities.md).
 
-Entities represent unique objects in the domain model just like Aggregates, but
-they don't own the lifecycle of other objects. Just like Aggregates, Entities
-are identified by unique identities that remain the same throughout their life.
-Their attributes or values do not define them. For example, a passenger in the
-airline domain is an Entity. The passenger's identity remains the same
-across multiple seat bookings, even if her profile information (name, address,
-etc.) changes over time.
+## Declare an entity
 
-!!!note
-    In Protean, Aggregates are actually entities that have taken on the
-    additional responsibility of managing the lifecycle of one or more
-    related entities.
-
-## Definition
-
-An Entity is a class that subclasses `Entity`:
+Subclass `Entity`, and name its aggregate with `part_of`:
 
 ```python hl_lines="15-16"
 --8<-- "guides/domain-definition/007/domain.py:full"
@@ -39,35 +26,31 @@ An Entity cannot directly enclose an Aggregate. Trying to do so will
 throw `IncorrectUsageError`.
 
 However, entities *can* enclose other entities by naming them in a
-field's annotation, as described in the [Associations](#associations) section below.
-
-## Configuration
+field's annotation, as [Link an entity to its parent](#associations) shows.
 
 The [`Entity`](../../reference/domain-elements/element-bases.md#entity)
 reference lists each option. A class statement such as
-`class LineItem(Entity, part_of=Order):` takes an option as a class keyword. An
-inner `class Meta:` raises `ConfigurationError`.
+`class LineItem(Entity, part_of=Order):` takes an option as a class keyword.
 
-### `indexes`
+## Declare indexes
 
-Declares indexes for the entity's own table, using the same
-[`Index`](../../reference/domain-elements/indexes.md) declarations as
-aggregates:
+Pass `indexes` a list of [`Index`](../../reference/domain-elements/indexes.md)
+objects for the entity's own table, as on an aggregate:
 
 ```python
 --8<-- "guides/domain-definition/entities/001/domain.py:indexes"
 ```
 
-See [Declaring Indexes](indexes.md) for the full workflow.
+[Declaring Indexes](indexes.md) gives the steps for each kind of index.
 
-## Custom Database Models
+## Write the database model yourself
 
 Protean builds the entity's database model from its fields. To control the
 mapping yourself, declare your own model as
 `class <Model>(DatabaseModel, part_of=<Entity>):`, as described in
 [Database Models](../change-state/database-models.md).
 
-## Sharing Fields Through a Base Class
+## Share fields through a base class
 
 To share fields and behavior between entities, declare a base class with
 `abstract=True` and declare each concrete subclass on the `Entity` base with
@@ -82,31 +65,14 @@ instance of it raises `NotSupportedError`. The class statement adds no `id`
 field to the base, so each concrete subclass gets its own `id` after its own
 fields.
 
-## Entity Lifecycle
-
-Protean tracks the lifecycle state of every entity instance internally. The
-state determines what happens when the aggregate is persisted:
-
-| State | Property | Meaning |
-|---|---|---|
-| **New** | `_state.is_new` | Freshly constructed, not yet persisted. Inserted when the aggregate is next persisted with `repository.add()`. |
-| **Persisted** | `_state.is_persisted` | Loaded from or saved to the database. No pending changes. |
-| **Changed** | `_state.is_changed` | Modified since last persistence. Updated when the aggregate is next persisted with `repository.add()`. |
-| **Destroyed** | `_state.is_destroyed` | Marked for deletion. Deleted when the aggregate is next persisted with `repository.add()`. |
-
-State transitions happen automatically. You don't need to set the state
-yourself. Creating an entity marks it as *new*; modifying an attribute marks it
-as *changed*; removing it from a collection marks it as *destroyed*; persisting
-the aggregate marks surviving entities as *persisted*.
-
-## Raising Events from Entities
+## Raise an event from an entity
 
 An entity can call `raise_()`, and Protean registers the event on the aggregate
 root, as
 [Raising Events from Entities](../domain-behavior/raising-events.md#raising-events-from-entities)
 shows.
 
-## Invariants
+## Enforce an invariant
 
 Entities support the same invariant mechanism as aggregates. Use
 `@invariant.post` to enforce rules that must always hold:
@@ -123,10 +89,10 @@ must pass for the aggregate cluster to be in a valid state. See
 [Entities Built on Their Own](../domain-behavior/invariants.md#entities-built-on-their-own)
 for details.
 
-## Defaults from other fields
+## Compute a default from other fields {#defaults-from-other-fields}
 
 Compute a default that depends on other fields in a factory classmethod, by the
-rule in [Defaults from other fields](./aggregates.md#defaults-from-other-fields)
+rule in [Compute a default from other fields](./aggregates.md#defaults-from-other-fields)
 in the aggregates guide:
 
 ```python
@@ -136,26 +102,20 @@ in the aggregates guide:
 `OrderItem.for_product(product_name="Widget", quantity=3, unit_price=Decimal("2.5"))`
 sets `line_total` to `Decimal("7.5")`.
 
-## Persistence
+## Save an entity
 
-Entities are always persisted as part of their parent aggregate's
-transaction. On every provider, each entity type gets its own table or index,
-with a reference back to its parent. The repository saves each entity
-through the entity's own repository, and a child list loads its entities
-with a query on that table or index.
-
-You never persist an entity directly, always persist through the aggregate's
-repository:
+Save the aggregate through its repository. The save stores the aggregate's entities
+in the same transaction:
 
 ```python
 # fragment
 --8<-- "guides/domain-definition/entities/006/domain.py:persist"
 ```
 
-## Constructing from Value Objects
+## Build an entity from a value object {#constructing-from-value-objects}
 
 When commands and events carry entity data as value objects (see
-[Projecting Entities into Value Objects](./value-objects.md#projecting-entities-into-value-objects)),
+[Carry entity data in a value object](./value-objects.md#projecting-entities-into-value-objects)),
 use the `from_value_object()` classmethod to convert them back:
 
 ```python
@@ -174,11 +134,11 @@ Protean strips identity fields with `None` values, so the auto-generated
 defaults apply. This means each converted entity gets a fresh identity rather
 than failing validation.
 
-## Associations
+## Link an entity to its parent {#associations}
 
 Entities can enclose other entities within them, similar to aggregates. Annotate a field with the child entity, such as `Shipment | None`, or with a list of it, such as `list[OrderItem]`. Protean adds the link from each entity back to its parent.
 
-### Links to the Parent {#automatic-reference-fields}
+### Read the parent from an entity {#automatic-reference-fields}
 
 When an entity is associated with an aggregate, Protean automatically adds a field that holds the parent object and a field that holds the parent's identity:
 
@@ -186,7 +146,7 @@ When an entity is associated with an aggregate, Protean automatically adds a fie
 --8<-- "guides/domain-definition/entities/008/domain.py:automatic_reference"
 ```
 
-### Renaming the Shadow Field
+### Rename the shadow field
 
 The shadow field is the attribute that holds the parent's identity. Name it with `via` on the aggregate's field:
 
@@ -198,7 +158,7 @@ The added link points to the entity's parent: the aggregate root, or the
 parent entity when the entity is nested. To link to a different aggregate,
 store its identity in a field of its own.
 
-### Navigation Between Entities
+### Navigate from an entity to its aggregate
 
 The added fields enable navigation from child entities back to their parent aggregate:
 
@@ -207,18 +167,14 @@ The added fields enable navigation from child entities back to their parent aggr
 --8<-- "guides/domain-definition/entities/006/domain.py:navigation"
 ```
 
-For comprehensive relationship documentation, see [Expressing Relationships](./relationships.md) and [Association Fields](../../reference/fields/association-fields.md).
+[Expressing Relationships](./relationships.md) gives the steps for changing, moving
+and limiting child entities. [Association Fields](../../reference/fields/association-fields.md)
+lists every option.
 
-## Common Errors
+## Common errors
 
-| Exception | When it occurs |
-|---|---|
-| `IncorrectUsageError` | Entity defined without `part_of`; every entity must be associated with an aggregate. |
-| `IncorrectUsageError` | Entity's `part_of` names a class that is neither an aggregate nor an entity. |
-| `ValidationError` | Field validation fails during construction (e.g. missing required field). Contains a `messages` dict. |
-| `ValidationError` | An `@invariant.post` check on the entity fails when the entity joins its aggregate, or on a later change in that aggregate. |
-| `ConfigurationError` | An unknown option is passed as a class keyword on the `Entity` base, or the entity declares an inner `class Meta:`. |
-| `ConfigurationError` | Entity raises an event not associated with its aggregate root (`part_of` mismatch). |
+The [errors table](../../reference/domain-elements/element-bases.md#entity-errors)
+lists each exception that declaring, building or changing an entity raises.
 
 ---
 

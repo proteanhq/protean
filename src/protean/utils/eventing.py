@@ -169,26 +169,35 @@ class TraceParent(BaseValueObject):
 
 
 class MessageHeaders(BaseValueObject):
-    """The transport headers of a message."""
+    """The transport headers of a message.
 
-    # Event: <stream>-<version>, or <stream>-<version>.<event_number> outside
-    # event sourcing. Command: a UUID4.
+    Attributes:
+        id: The unique identifier of the message. The ID of an event is its
+            ``stream`` and its ``sequence_id`` joined by a hyphen, such as
+            ``auth::user-1234-0.1``. The ID of a command is a UUID4.
+        time: The time the message was created, in UTC. ``to_dict()`` writes it in
+            ISO 8601 format.
+        type: The type of the message, ``<DomainName>.<ClassName>.v<version>``,
+            such as ``Shipping.OrderShipped.v1``.
+        stream: The stream that holds the message. An event of the ``User``
+            aggregate with identity ``1234`` in the ``Auth`` domain goes to
+            ``auth::user-1234``, its fact event to ``auth::user-fact-1234``, and
+            a command to ``auth::user:command-1234``.
+        traceparent: The W3C Trace Context of the request that led to the message.
+            Protean takes it from the current OpenTelemetry span. It is ``None``
+            when no trace is active. A tracing backend uses it to connect the
+            processing that started from one request.
+        idempotency_key: The key a caller gives a command for deduplication.
+        deadline: The absolute UTC time after which a command must not run.
+            Downstream commands in the message chain carry the same deadline.
+    """
+
     id: str | None = None
-
     time: datetime | None = None
-
-    # Format: <domain-name>.<event-class-name>.<event-version>
     type: str | None = None
-
     stream: str | None = None
-
     traceparent: TraceParent | None = None
-
-    # The key a caller gives a command for deduplication.
     idempotency_key: str | None = None
-
-    # The absolute UTC time after which a command must not run. Downstream commands
-    # in the message chain carry the same deadline.
     deadline: datetime | None = None
 
     @classmethod
@@ -225,41 +234,50 @@ def new_correlation_id() -> str:
 
 
 class DomainMeta(BaseValueObject):
-    """The domain context of a message: its class, stream and causal chain."""
+    """The domain context of a message: its class, stream and causal chain.
+
+    Attributes:
+        fqn: The fully qualified name of the message class. Protean uses it to
+            rebuild the object from a stored message.
+        kind: ``"EVENT"`` or ``"COMMAND"``.
+        origin_stream: The stream of the event whose handler issued the command. An
+            event raised while that command is handled carries the same value.
+            Otherwise it is ``None``.
+        stream_category: The stream category of the message, with the domain name,
+            such as ``auth::user``.
+        version: The version of the message class. A class sets its own version
+            with the ``__version__`` attribute or the ``version`` class keyword.
+        sequence_id: The place of the event in its aggregate. On an event-sourced
+            aggregate, it is the position of the event in its stream, such as
+            ``"3"``. On any other aggregate, it is the aggregate version that the
+            next save stores and the number of the event within that save, such as
+            ``"3.2"`` for the second event. It is ``None`` on a command.
+        asynchronous: Whether the Protean server handles the message later. An
+            event takes it from the domain's ``event_processing`` config. When
+            ``False``, the handlers run in the process that saved the aggregate.
+        expected_version: The stream version expected when the message is written.
+        priority: The processing priority of a command. The engine rebuilds the
+            ``processing_priority()`` context from it when it handles the command
+            asynchronously.
+        correlation_id: A string that every message in a causal chain shares. It
+            often comes from the external caller, such as a frontend or an API
+            gateway. Protean generates a UUID4 hex only when the entry point gets
+            no external ID.
+        causation_id: The message ID (``headers.id``) of the message that directly
+            caused this one, such as ``testdomain::order-abc123-3``. It is ``None``
+            for the first message in a chain.
+    """
 
     fqn: str | None = None
-
-    # "EVENT" or "COMMAND".
     kind: str | None = None
-
     origin_stream: str | None = None
-
     stream_category: str | None = None
-
-    # A class sets its own version with the ``__version__`` attribute.
     version: int = 1
-
-    # The place of the event in its aggregate: the aggregate version after
-    # persistence.
     sequence_id: str | None = None
-
     asynchronous: bool = True
-
-    # The stream version expected when the message is written.
     expected_version: int | None = None
-
-    # The engine rebuilds the ``processing_priority()`` context from this value when
-    # it handles a command asynchronously.
     priority: int = 0
-
-    # The same for every message in a causal chain. It is a free-form string, often
-    # from the external caller, such as a frontend or an API gateway. Protean
-    # generates a UUID4 hex only when the entry point gets no external id.
     correlation_id: str | None = None
-
-    # The message id (``headers.id``) of the parent message that caused this one. It
-    # is always a Protean message id, such as ``testdomain::order-abc123-3``. It is
-    # None for the first command in a chain.
     causation_id: str | None = None
 
 

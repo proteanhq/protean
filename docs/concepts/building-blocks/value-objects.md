@@ -24,12 +24,99 @@ the domain that have no unique identity but are defined by their attributes.
 
 ### Value Objects are immutable. { data-toc-label="Immutable" }
 Once created, the state of a value object cannot be changed. Because value
-objects are immutable, they preserve their integrity and consistency.
+objects are immutable, they preserve their integrity and consistency. To change a
+value, code replaces the whole object, so every invariant holds at all times.
+
+An assignment to a field raises `IncorrectUsageError`:
+
+```shell
+In [1]: bal1 = Balance(currency='USD', amount=D('100.00'))
+
+In [2]: bal1.currency = "CAD"
+...
+IncorrectUsageError: "Value Objects are immutable and cannot be modified once created"
+```
+
+A list, dict or set field value refuses in-place changes too. A call such as
+`append()` or an item assignment raises the same `IncorrectUsageError`.
+[In-place changes](../../reference/fields/container-fields.md#in-place-changes)
+states which nested values refuse changes.
 
 ### Value Objects are defined by their attributes. { data-toc-label="Data-based definition" }
 The identity of a value object is based entirely on its attributes.
 Two value objects with the same attribute values are considered equal,
-regardless of their instance.
+regardless of their instance. The shell sessions import `Decimal` as `D`:
+
+```python
+--8<-- "guides/domain-definition/011/domain.py:full"
+```
+
+```shell
+In [1]: bal1 = Balance(currency='USD', amount=D('100.00'))
+
+In [2]: bal2 = Balance(currency='USD', amount=D('100.00'))
+
+In [3]: bal3 = Balance(currency='CAD', amount=D('100.00'))
+
+In [4]: bal1 == bal2
+Out[4]: True
+
+In [5]: bal1 == bal3
+Out[5]: False
+```
+
+Value objects compare and hash the values of their fields, except
+[`@computed`](../../guides/domain-definition/fields.md#storing-a-computed-value)
+fields. `D('100.0')` and `D('100.00')` therefore count as the same amount. A
+`Balance` holding one equals a `Balance` holding the other, and both hash the same.
+`to_dict()` still keeps each amount as it was given, so the two render as `"100.0"`
+and `"100.00"`. A value object never equals a value object of a different class,
+including a subclass, even when the field values match.
+
+### Value Objects have no identity. { data-toc-label="No Identity" }
+One instance of a value object can take the place of another instance with the same
+values. No feature that relates to identity or uniqueness applies to a value object.
+
+A field marked `unique=True` or `identifier=True` raises `IncorrectUsageError`:
+
+```shell
+In [1]: class Balance(ValueObject):
+   ...:     currency: str = field(max_length=3, unique=True)
+   ...:     amount: decimal.Decimal = field(precision=19, scale=4)
+...
+IncorrectUsageError: "Value Objects cannot contain fields marked 'unique' (field 'currency')"
+```
+
+A value object also has no `id_field`. Asking for it returns `None`:
+
+```shell
+In [4]: from protean.utils.reflection import id_field
+
+In [5]: id_field(Balance) is None
+Out[5]: True
+```
+
+### Value Objects are hashable. { data-toc-label="Hashable" }
+A value object is immutable and compares by value, so code can use it as a dictionary
+key or put it in a set:
+
+```python
+# fragment
+--8<-- "guides/domain-definition/value-objects/008/domain.py:hash"
+```
+
+`hash()` hashes the value of a field whose type hashes by value, such as an
+`int`, a `datetime.date`, a `str` without `choices`, a `str | None` or a nested
+value object. When one of these fields holds an unhashable value, `hash()` raises a
+`TypeError` that names the value object and the field. An instance of a `date`
+subclass that sets `__hash__ = None` is one such value. The cause of the error
+is the original `TypeError`. For a nested value object, the cause is the error
+of the inner value object, and the original `TypeError` is the cause of that
+error.
+
+A field of another type adds a constant to the hash and raises nothing, even when it
+holds an unhashable value. Examples are a `list`, a `dict` and a `str` with `choices`
+that accepts no `None`.
 
 ### Value Objects are often used for descriptive purposes. { data-toc-label="Descriptive" }
 Value objects are ideal for representing descriptive aspects of the domain,
@@ -80,7 +167,7 @@ and defined solely by their attributes.
 
 For practical details on defining and using value objects in Protean, see the guide:
 
-- [Value Objects](../../guides/domain-definition/value-objects.md): Defining value objects, embedding them in aggregates, invariants, and equality semantics.
+- [Value Objects](../../guides/domain-definition/value-objects.md): Defining value objects, embedding them in aggregates, enforcing rules across fields and replacing fields.
 
 Not sure whether your concept should be a value object, entity, or aggregate?
 

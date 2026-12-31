@@ -2,22 +2,13 @@
 
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-DDD emphasizes representing domain concepts as closely as possible in code.
-To accomplish this, DDD outlines a set of tactical patterns that we could use
-to model the domain. Some domain concepts have a unique identity and change
-continuously over a long period of time. You represent such concepts as
-[Aggregates](#aggregates) and [Entities](./entities.md).
+Here is how to declare an aggregate, give it fields and child entities, and choose
+how Protean stores it. To learn what an aggregate is and why every change goes
+through its root, see [Aggregates](../../concepts/building-blocks/aggregates.md).
 
-Aggregates are fundamental, coarse-grained building blocks of a domain model.
-They are conceptual wholes - they enclose all behaviors and data of a distinct
-domain concept. Aggregates are often composed of one or more Aggregate
-Elements, that work together to codify the concept.
+## Declare an aggregate
 
-Traditional DDD calls the root entity of an aggregate the **Aggregate Root**,
-because it composes and manages a cluster of objects. In Protean, the terms
-***Aggregate*** and ***Aggregate Root*** are synonymous.
-
-Aggregates are declared as a subclass of `Aggregate`:
+Subclass `Aggregate`:
 
 ```python hl_lines="10"
 --8<-- "guides/domain-definition/001/domain.py:full"
@@ -29,7 +20,7 @@ In the example above, `Post` is defined as an Aggregate with two fields,
 The [element bases](../../reference/domain-elements/element-bases.md#aggregate)
 reference lists the class keywords of `Aggregate`.
 
-## Fields
+## Add fields
 
 Aggregates enclose a number of fields and associate behaviors with them to
 represent a domain concept.
@@ -50,7 +41,7 @@ such as a column name in a [database model](../change-state/database-models.md).
 The [Data Fields](../../reference/fields/index.md) section lists every field
 Protean offers, with its options.
 
-## Initialization
+## Create an aggregate
 
 An aggregate can be initialized by passing field values as key-value pairs:
 
@@ -68,8 +59,8 @@ This would output something like:
 }
 ```
 
-You see an `id` attribute appear in the results. We discuss **identity**
-deeply in the [identity](../../reference/domain-elements/identity.md) section.
+Protean adds the `id` attribute. [Identity](identity.md) shows how to declare an
+identifier of your own.
 
 ---
 
@@ -77,7 +68,7 @@ deeply in the [identity](../../reference/domain-elements/identity.md) section.
     The following section covers event-sourced aggregate initialization,
     relevant when using the [Event Sourcing](../pathways/event-sourcing.md) pathway.
 
-### Event-Sourced Aggregates
+### Create an event-sourced aggregate
 
 For **event-sourced aggregates**, the standard constructor is typically not
 used in business methods. Instead, factory methods use `_create_new()` to
@@ -104,7 +95,7 @@ such as before the first event, raises `IncorrectUsageError`.
 See [timestamp](../../reference/fields/simple-fields.md#timestamp) for the
 full rules.
 
-## Inheritance
+## Share fields through a base class
 
 Often, you may want to have common attributes across aggregates in your domain.
 `created_at` and `updated_at` are great examples. You can declare these common
@@ -136,102 +127,74 @@ class:
 
 ---
 
+## Store the aggregate in another database
 
-## Configuration
-
-The [`Aggregate`](../../reference/domain-elements/element-bases.md#aggregate)
-reference lists each option the class statement accepts.
-[Removing a field from an event-sourced aggregate](../migration/v0-18.md#removing-a-field-from-an-event-sourced-aggregate-needs-reserved)
-covers `reserved`.
-
-### `abstract`
-
-Marks an Aggregate as abstract if `True`. If abstract, the aggregate
-cannot be instantiated and needs to be subclassed.
-
-```python hl_lines="13"
---8<-- "guides/domain-definition/003/domain.py:full"
-```
-
-### `database`
-
-Specifies the database that the aggregate is persisted in:
+Name an entry of `[databases]` with the `database` keyword:
 
 ```python hl_lines="5-14 17"
 --8<-- "guides/domain-definition/004/domain.py:full"
 ```
 
-Protean requires at least one provider, named `default`, to be specified in the
-configuration. When no provider is explicitly specified, Aggregate objects are
-persisted into the default data store.
-Refer to [Configuration](../../reference/configuration/index.md) for more details.
+An aggregate with no `database` keyword goes to the `default` database, which every
+configuration needs. See
+[Configuration](../../reference/configuration/index.md#databases).
 
-### `stream_category`
+## Name the stream category
 
-The [stream category](../../concepts/async-processing/stream-categories.md)
-defines the logical grouping for all messages related to an aggregate:
+Set the [stream category](../../concepts/async-processing/stream-categories.md)
+of the aggregate's events and commands with `stream_category`:
 
 ```python
 --8<-- "guides/domain-definition/aggregates/002/domain.py:aggregate"
 ```
 
-By default, it is the snake_case version of the class name.
+## Raise fact events
 
-### `fact_events`
-
-When set to `True`, Protean automatically generates a fact event
-(containing the aggregate's full state) when a repository saves a change to the
-aggregate. [Fact Events](../domain-behavior/raising-events.md#fact-events) lists
-the changes that raise one. Fact events are written to a separate stream
-(`<stream_category>-fact-<aggregate_id>`) and are useful for cross-context
-integration where consumers need the complete state rather than individual
-deltas.
+Set `fact_events=True` to raise an event that carries the full state of the
+aggregate when a repository saves a change:
 
 ```python
 --8<-- "guides/domain-definition/aggregates/003/domain.py:aggregate"
 ```
 
-See [Fact Events](../domain-behavior/raising-events.md#fact-events) and
-the [Fact Events as Integration Contracts](../../patterns/fact-events-as-integration-contracts.md)
-pattern for details.
+[Fact Events](../domain-behavior/raising-events.md#fact-events) lists the
+changes that raise one and names the stream it goes to. The
+[Fact Events as Integration Contracts](../../patterns/fact-events-as-integration-contracts.md)
+pattern covers when to use them.
 
-### `limit`
+## Change the query limit
 
-The maximum number of records a query on this class returns by default
-(default: `100`). Set to `None` or a negative value to remove the limit:
+Set the number of records that a query returns by default with `limit`. `None`
+removes the limit:
 
 ```python
 --8<-- "guides/domain-definition/aggregates/004/domain.py:aggregates"
 ```
 
-### `indexes`
+## Declare indexes
 
-Declares the indexes the persistence layer should create for the aggregate.
 Pass a list of [`Index`](../../reference/domain-elements/indexes.md) objects, one
-per query path beyond primary-key lookup (a uniqueness invariant, a composite
-filter-plus-sort, a correlation lookup):
+per query path beyond primary-key lookup, such as a uniqueness invariant, a
+composite filter and sort, or a correlation lookup:
 
 ```python
 --8<-- "guides/domain-definition/aggregates/005/domain.py:aggregate"
 ```
 
-The portable options (composite, `desc`, `unique`) are honored by every SQL
-adapter; partial (`where=`) and covering (`include=`) indexes are honored where
-the dialect supports them. See the [Declaring Indexes](indexes.md) guide for the
-full workflow and
+[Declaring Indexes](indexes.md) gives the steps for each kind of index, and
 [Index Aggregates for Query Paths](../../patterns/index-aggregates-for-query-paths.md)
-for choosing what to index.
+covers what to index.
 
-### `event_sourced`
+## Store the aggregate as events
 
-When `True`, the aggregate's state is derived entirely from its event
-stream rather than loaded from a database. Business methods must use
-`raise_()` and `@apply` handlers instead of direct mutation. See the
-[Event Sourcing pathway](../pathways/event-sourcing.md) for a complete
-walkthrough. The old `is_event_sourced` spelling was removed in 0.19 and
-raises `ConfigurationError`.
+Set `event_sourced=True`. Change state with `raise_()` and `@apply` handlers, and
+never assign a field in a business method. The
+[Event Sourcing pathway](../pathways/event-sourcing.md) walks through a complete
+aggregate.
+[Removing a field from an event-sourced aggregate](../migration/v0-18.md#removing-a-field-from-an-event-sourced-aggregate-needs-reserved)
+shows how to use the `reserved` keyword.
 
-## Defaults from other fields
+## Compute a default from other fields {#defaults-from-other-fields}
 
 When an attribute's default depends on other attribute values, compute it
 in a factory classmethod named after the domain action. The factory takes
@@ -251,13 +214,13 @@ field validation and invariants check it. The constructor computes nothing:
 `Invoice(subtotal=100.0)` leaves `total` empty. Entities, value objects and
 projections use the same factory form.
 
-## Associations
+## Link child entities
 
-Protean provides multiple options for linking an Aggregate to the Entities it encloses. Associations define relationships between the aggregate and its child entities, establishing clear parent-child hierarchies within aggregate boundaries.
+Name the child entity in a field's annotation.
+[Expressing Relationships](./relationships.md) gives the steps for changing,
+moving and limiting the children.
 
-For comprehensive documentation on relationships, see [Expressing Relationships](./relationships.md).
-
-### One child entity {#hasone}
+### Hold one child entity {#hasone}
 
 A field annotated with a child entity links the aggregate to one child. In the
 example below, `stats: "Statistic | None" = None` lets a `Post` hold at most one
@@ -275,7 +238,7 @@ In [2]: post.stats = Statistic(likes=10, dislikes=1)
 In [3]: current_domain.repository_for(Post).add(post)
 ```
 
-### A list of child entities {#hasmany}
+### Hold a list of child entities {#hasmany}
 
 A field annotated with a list of a child entity links the aggregate to many
 children. `default_factory=list` lets a `Post` start with no comments:
@@ -311,9 +274,9 @@ Out[7]:
  '_version': 0}
 ```
 
-### Bidirectional Relationships
+### Navigate between parent and child
 
-Associations automatically create bidirectional relationships. Protean adds two fields to each child entity, the parent object and the parent's identity. It names them after the class whose field holds the child, such as `post` and `post_id`. You can navigate in both directions:
+Protean adds two fields to each child entity, the parent object and the parent's identity. It names them after the class whose field holds the child, such as `post` and `post_id`. You can navigate in both directions:
 
 ```shell
 # Navigation from parent to child
@@ -333,19 +296,10 @@ Out[12]: 'e288ee30-e1d5-4fb3-94d8-d8083a6dc9db'
 
 `comment.post` provides access to the full parent object, while the shadow field (`comment.post_id`) contains the foreign key value.
 
-## Common Errors
+## Common errors
 
-| Exception | When it occurs |
-|---|---|
-| `ValidationError` | Field validation fails during construction or mutation (e.g. missing required field, value exceeds `max_length`). Contains a `messages` dict mapping field names to error lists. |
-| `ValidationError` | An `@invariant.post` or `@invariant.pre` check raises a validation error. |
-| `NotSupportedError` | Trying to instantiate an abstract aggregate directly. |
-| `ConfigurationError` | Raising an event that is not associated with this aggregate (`part_of` mismatch). |
-| `IncorrectUsageError` | Event-sourced aggregate raises or replays an event with no matching `@apply` handler. |
-| `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier. |
-| `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. Raised at `domain.init()`. |
-| `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a field that can hold a dict, or names one as a key in `Index(..., unique=True)`. Raised at `domain.init()`. See [`unique`](../../reference/fields/arguments.md#unique). |
-| `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a value object field, and a field of the value object that is not `@computed` accepts `None`, holds another value object, a dict, a list or a set, or is annotated `str` with no `max_length` or with a class whose `serializer` returns `str`. Raised at `domain.init()`. See [`unique`](../../reference/fields/arguments.md#unique). |
+The [errors table](../../reference/domain-elements/element-bases.md#aggregate-errors)
+lists each exception that declaring, building or changing an aggregate raises.
 
 ---
 

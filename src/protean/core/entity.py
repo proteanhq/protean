@@ -1844,7 +1844,17 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
 
     @property
     def state_(self) -> _EntityState:
-        """Lifecycle state of the entity: new, persisted, changed or destroyed."""
+        """Lifecycle state of the entity: new, persisted, changed or destroyed.
+
+        Protean sets the state. Read it through four boolean properties:
+
+        | Property | ``True`` when |
+        |----------|---------------|
+        | ``is_new`` | The entity has no stored row. The next save of its aggregate inserts one. |
+        | ``is_persisted`` | The entity was loaded or saved. It stays ``True`` while the entity has unsaved changes. |
+        | ``is_changed`` | A loaded or saved entity has unsaved changes. The next save of its aggregate updates its row. |
+        | ``is_destroyed`` | A save or a delete has removed the entity's row. An entity taken out of its parent keeps its earlier state until that save. |
+        """
         return self._state
 
     @state_.setter

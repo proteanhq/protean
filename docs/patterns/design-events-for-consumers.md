@@ -431,6 +431,6 @@ must carry.
 
     **Guides:**
 
-    - [Events](../guides/domain-definition/events.md): Defining events, structure, and metadata.
+    - [Events](../guides/domain-definition/events.md): Defining events, reading their payload and carrying entity data.
     - [Raising Events](../guides/domain-behavior/raising-events.md): Raising and dispatching events from aggregates.
     - [Projections](../guides/consume-state/projections.md): Building read models with projectors.

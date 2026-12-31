@@ -570,7 +570,7 @@ Semantics never change. When in doubt, create a new event type.
 
     - [Evolving Events Over Time](../guides/evolving-events.md): The how-to guide for this page, which follows one running example through the end-to-end evolution workflow.
     - [Event Upcasting](../guides/consume-state/event-upcasting.md): The upcaster mechanism in depth.
-    - [Events](../guides/domain-definition/events.md): Event structure, metadata, and versioning reference.
+    - [Events](../guides/domain-definition/events.md): Defining and versioning events.
 
     **Tooling:**
 

@@ -7,7 +7,7 @@ attributes are considered equal.
 Key methods:
 
 - `replace(**kwargs)`: Create a copy with selected fields changed
-  (see [Replacing Fields](../../guides/domain-definition/value-objects.md#replacing-fields))
+  (see [Replace fields](../../guides/domain-definition/value-objects.md#replacing-fields))
 - `to_dict()`: Return field values as a dictionary
 
 See [Value Objects guide](../../guides/domain-definition/value-objects.md) for

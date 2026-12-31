@@ -65,7 +65,7 @@ Out[3]:
 
 When a repository saves an aggregate, it saves the associated entities in the
 same transaction. See
-[Cascade Behavior](../../guides/domain-definition/relationships.md#cascade-behavior).
+[how an aggregate saves and deletes its entities](../../concepts/building-blocks/aggregates.md#aggregates-save-and-delete-their-entities-with-them).
 
 ## A list of child entities {#hasmany}
 
@@ -108,16 +108,9 @@ Out[4]:
  '_version': -1}
 ```
 
-The field returns a list. Its `append`, `extend` and `+=` add child entities, and
-`remove`, `pop`, `clear` and `del` remove them. Assigning a list replaces
-the child entities. `insert`, `sort`, `reverse`, `*=` and an assignment to an
-index or a slice raise `NotSupportedError`. The
-[relationships guide](../../guides/domain-definition/relationships.md#changing-the-list-directly)
-describes each operation.
-
-The constructor, an assignment to a child entity field and the list calls raise
+[List operations](#list-operations) describes each operation. An operation raises
 `IncorrectUsageError` for an entity that belongs to
-[another aggregate object](../../guides/domain-definition/relationships.md#entities-of-another-aggregate).
+[another aggregate object](#entities-of-another-aggregate).
 
 A list comprehension finds specific child entities:
 
@@ -136,6 +129,64 @@ In [3]: comments[0].to_dict()
 Out[3]: {'content': 'Bar', 'rating': 2.5, 'id': '3b7fd92e-be11-4b3b-96e9-1caf02779f14'}
 ```
 
+## List operations {#list-operations}
+
+Reading a child list returns a list that records its changes. Each
+operation below that adds or removes an entity runs the aggregate's invariants
+once. The next save stores the result. An operation that breaks an invariant
+raises and leaves the list as it was.
+
+| Operation | Behavior |
+|---|---|
+| `post.comments.append(comment)` | Adds one entity |
+| `post.comments.extend(comments)`, `post.comments += comments` | Adds each entity in the list |
+| `post.comments.remove(comment)` | Removes the entity with the same identity, or raises `ValueError` |
+| `post.comments.pop()`, `post.comments.pop(index)` | Removes one entity and returns it, or raises `IndexError` |
+| `del post.comments[index]` | Removes one entity, or each entity in a slice |
+| `post.comments.clear()` | Removes every entity |
+| `post.comments = comments` | Replaces the list: adds the new entities and removes the missing ones |
+
+A database stores no order for the entities. `insert()`, `sort()`,
+`reverse()`, `*=` and an assignment to an index or a slice raise
+`NotSupportedError`. Add an entity with `append()`, and read the entities in
+order with `sorted(post.comments, key=...)`.
+
+`append()`, `extend()` and `+=` raise `IncorrectUsageError` for an entity that
+the list holds. Those three and an assignment raise it for another object with
+the identity of an entity in the list. Change the entity in the list instead.
+They also raise it for an entity given twice.
+
+## Entities of another aggregate {#entities-of-another-aggregate}
+
+An entity that has joined an aggregate belongs to that aggregate object, also
+after you remove it. Linking the entity under a parent outside that object raises
+`IncorrectUsageError`. The rule covers the constructor, an assignment to a
+child entity field and the list calls.
+
+Protean compares aggregate objects and ignores their identities. These calls raise:
+
+- Adding an entity to a shallow copy of its aggregate. Assigning the single child
+  of the copy back to it, as in `copy_.note = copy_.note`, raises too. Assigning a
+  child list of the copy back to it changes nothing.
+- Adding a shallow copy of an entity to another aggregate, when the entity holds
+  enclosed entities. The copy holds the same enclosed entities as the original.
+- Adding a deep copy of an entity to another aggregate, from `copy.deepcopy(item)`,
+  `item.model_copy(deep=True)` or `pickle`. The copy belongs to a copy of the
+  original aggregate.
+- Adding an entity of one loaded object to a second loaded object of the same
+  aggregate. When a `UnitOfWork` rolls back, an entity added inside it still belongs
+  to the object loaded inside it. Build a new entity for each attempt.
+- Passing an entity to a new parent that has not joined the aggregate. Add the new
+  parent to the aggregate first, and then
+  [move the entity](../../guides/domain-definition/relationships.md#entities-saved-under-another-parent).
+
+This rule does not cover an assignment to the entity's
+[parent field](#reference). On an entity of a state-stored aggregate,
+assigning a parent from another aggregate there raises nothing, and after a save the
+entity loads under that parent. On an entity of an event-sourced aggregate, the
+assignment raises `IncorrectUsageError` outside an `@apply` method, as for any other
+field.
+
 ## Child Entity Annotations
 
 A type annotation that names a child entity declares a child entity field.
@@ -146,7 +197,9 @@ A type annotation that names a child entity declares a child entity field.
 | `items: list[OrderItem] = field(min_length=0)` | A list of children | Yes, and it accepts an empty list |
 | `items: list[OrderItem] = field(default_factory=list)` | A list of children | No |
 | `shipment: Shipment` | One child | Yes |
+| <code>shipment: Shipment &#124; None</code> | One child | Yes |
 | <code>shipment: Shipment &#124; None = None</code> | One child | No |
+| <code>shipment: Shipment &#124; None = field(init=False)</code> | One child | No |
 
 These declarations raise `IncorrectUsageError` when the class is created:
 

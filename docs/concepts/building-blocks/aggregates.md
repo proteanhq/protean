@@ -16,7 +16,8 @@ keeps the cluster consistent, and is the unit of persistence and concurrency
 control. Code outside the aggregate modifies internal objects only through
 methods on the root.
 
-An aggregate is a cluster of domain objects that can be treated as a single
+An aggregate represents a domain concept that has a unique identity and changes
+over time. It is a cluster of domain objects that can be treated as a single
 unit for data changes. Each aggregate has a root entity, known as the
 aggregate root, responsible for enforcing business rules and ensuring the
 consistency of changes within the aggregate. In Protean, **aggregate** and
@@ -84,6 +85,119 @@ their identity.
 Entities within aggregates are loaded and accessible only through the aggregate.
 All changes to entities should be driven through the aggregates.
 
+### Aggregates refer to each other by identity. { data-toc-label="References by Identity" }
+
+An aggregate never holds a direct object reference to another aggregate. It stores
+the other aggregate's identity in a simple field. A direct reference would couple
+the transactions of two clusters that keep their own consistency. A reference by
+identity lets you load, persist and deploy each aggregate on its own.
+[Refer to another aggregate](../../guides/domain-definition/relationships.md#cross-aggregate-references)
+shows the code.
+
+### Aggregates load their entities with them. { data-toc-label="Loading" }
+
+The object graph under an aggregate is loaded eagerly. When you retrieve an
+aggregate with `get`, `get_or_none` or `find_by`, the repository
+loads its enclosed entities in the same operation. An aggregate that `find()`
+or `query` returns loads its entities the first time code reads them.
+
+An aggregate is a consistency boundary, and its invariants can span the root and
+its children. A check on part of the graph could miss a broken rule.
+
+The parent field of each loaded entity holds the loaded parent
+object. After `post = repository.get(post_id)`, `post.comments[0].post is
+post` is true, and the link shows the post's unsaved changes. A child
+invariant that reads its parent sees that object during the load. The
+invariant can read the parent's fields and its collections, such as
+`self.post.comments`. A child you load through its own repository has no loaded
+parent, so its link fetches the parent on first read.
+
+### Aggregates save and delete their entities with them. { data-toc-label="Cascades" }
+
+When an aggregate is persisted, all enclosed entities are persisted together as part of the same transaction.
+When an aggregate is deleted, its enclosed entities are deleted with it. They
+cannot exist independently.
+
+#### Removed entities
+
+Removing a stored entity from a child list marks it for deletion
+during the next persistence operation, unless
+[another parent has already saved it](../../guides/domain-definition/relationships.md#entities-saved-under-another-parent). This holds for the
+list calls that remove an entity, and for an assigned list that leaves the
+entity out. Removing an entity
+that was never stored drops it from the pending changes, so the save writes
+nothing for it.
+
+The save also deletes the entities enclosed in a removed entity, at every
+depth. This holds for an entity removed from a child list, and for a single
+child set to `None` or replaced. The save deletes each row after the rows enclosed
+in it.
+
+The save keeps an enclosed entity that
+[another parent has already saved](../../guides/domain-definition/relationships.md#entities-saved-under-another-parent). It also
+keeps a stored enclosed entity that you assign to the single-child field that held the
+removed entity. The entities enclosed in a kept entity stay with it.
+
+#### Entities added back
+
+An entity removed from one field of its parent and added to another field
+keeps its row and the entities enclosed in it.
+
+A stored entity removed from a child list and added back to the same field
+before the save also keeps its row and the entities enclosed in it. This holds
+for the removed object. It also holds for a copy that you load through the entity's
+own repository, when the same entities are stored under both. An entity from a second
+load of the aggregate [raises](../../reference/fields/association-fields.md#entities-of-another-aggregate). A copy loaded before
+an enclosed entity was stored or deleted replaces the stored entity, and the save
+stores what the copy holds.
+
+A new object with the same identity replaces the stored entity. The save then
+deletes the entities enclosed in the stored entity, and stores the new object with
+the entities you gave it. Remove the new object before you add the stored entity
+back.
+
+When a save has already deleted the entity, adding the removed object back stores
+it again, together with the entities it holds.
+
+#### Replaced single children
+
+A new object assigned to a single-child field replaces the stored entity when it
+carries the same identity, also when you set the field to `None` first. The save
+deletes the stored entity and the entities enclosed in it, and then stores the new
+object with the entities you gave it. To keep an entity enclosed in the stored
+entity, assign the new object first. Then add the enclosed entity
+to its child list, or assign the enclosed entity to its single-child field.
+
+A child entity field that you pass when you build the new object shows only
+what you passed. Until the save, a field that you leave out shows the entities of the
+stored entity. The save drops them, together with any edit you made to them. To keep
+one, pass it when you build the new object, or assign it to its single-child
+field. The save checks the invariants without the dropped entities, and raises
+`ValidationError` when an invariant fails.
+
+Assigning the stored object back to a single-child field before the save keeps its row
+and the entities enclosed in it. Assigning a copy that you load through the
+entity's own repository also keeps the row. The save writes the field values of the
+copy only when you edited the copy. An unedited copy with older values leaves the row
+as it is, and the aggregate in memory shows the older values.
+
+The save does not compare the entities in that copy with the stored ones. An entity
+stored after the copy was loaded stays stored, and the save does not restore an
+entity deleted since then. The save raises `ObjectNotFoundError` when you edited an
+entity in the copy and its row was deleted after the copy was loaded.
+
+### Event-sourced aggregates rebuild their entities from events. { data-toc-label="Event-Sourced Associations" }
+
+An aggregate with `event_sourced=True` gets its state from events, so its child
+entity fields behave differently:
+
+- Child entity fields start empty when event replay begins. Only the `@apply`
+  handlers that process the relevant events fill them.
+- There are no database-level foreign keys or joins. Protean rebuilds the
+  aggregate's entire state, including its entities, from its event stream.
+- Cross-aggregate references by identity work the same way as in standard
+  aggregates.
+
 ## Persistence
 
 Protean always saves and loads data as whole aggregates. Each aggregate loads
@@ -105,9 +219,8 @@ aggregate cluster are kept together in the same persistence store.
 
 ### Aggregates have configurable entity limits. { data-toc-label="Limits" }
 
-The object graph under an aggregate is loaded eagerly. A collection loads
-through a query on its child entity, so the child entity's `limit` class
-keyword caps it, at **100** entities by default. A collection with more rows
+A collection loads through a query on its child entity, so the child entity's
+`limit` class keyword caps it, at **100** entities by default. A collection with more rows
 than the cap loads only the first rows up to the cap, and raises no error. If
 you expect a collection to routinely exceed this limit, rethink your aggregate
 boundary. One approach is to split the aggregate into multiple aggregates, or
@@ -120,7 +233,7 @@ to promote the underlying entity to an aggregate by itself. You can also set
 
 For practical details on defining and using aggregates in Protean, see the guide:
 
-- [Aggregates](../../guides/domain-definition/aggregates.md): Defining aggregates, fields, initialization, configuration options, and associations.
+- [Aggregates](../../guides/domain-definition/aggregates.md): Declaring aggregates, adding fields and child entities, and choosing how Protean stores them.
 
 Not sure whether your concept should be an aggregate, entity, or value object?
 
