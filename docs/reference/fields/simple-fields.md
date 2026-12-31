@@ -672,7 +672,8 @@ ValidationError: {'status': ["Invalid status transition from 'PLACED' to 'SHIPPE
 An `atomic_change` block checks the move from the state at entry to the state at
 exit, and leaves the states between them unchecked. The check covers the fields with
 `transitions` of the aggregate and of its child entities, including a child added or
-removed inside the block. An illegal move raises `ValidationError` and restores the
+removed inside the block. For a child added inside the block, the check starts from
+its state when it was added. An illegal move raises `ValidationError` and restores the
 aggregate and its children to their state at entry.
 
 ### Programmatic checking

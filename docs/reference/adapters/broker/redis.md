@@ -98,8 +98,10 @@ This includes:
   pending. A broker subscription reads this way, so it handles no
   new message while `messages_per_tick` or more are pending. A stream
   subscription reads new messages only when its consumer has none pending, so
-  one pending message is enough to hold them back. A message stays pending, for
-  example, when the dead-letter publish keeps failing.
+  one pending message is enough to hold them back. With priority lanes on, a
+  message pending on the backfill stream holds back new backfill messages only.
+  A message pending on the primary stream holds back both streams. A message
+  stays pending, for example, when the dead-letter publish keeps failing.
 - **Dead letter queue management**: List, inspect, replay, and purge failed messages via
   [`protean dlq`](../../cli/data/dlq.md) CLI or the
   [Observatory dashboard](../../server/observability.md)

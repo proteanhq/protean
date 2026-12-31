@@ -206,7 +206,8 @@ link.
 A class whose `part_of` names the wrong kind of element, such as an entity with
 a value object as `part_of`, raises `IncorrectUsageError` when it registers. The
 message names the kinds that `part_of` accepts. An entity whose `part_of` names
-an abstract aggregate raises too. `domain.init()` raises `ConfigurationError` in
+an abstract aggregate raises too. On a `DomainService`, Protean checks only that
+`part_of` has two or more entries. `domain.init()` raises `ConfigurationError` in
 these cases:
 
 - A string in `part_of` names the wrong kind of element. The error reports the

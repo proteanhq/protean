@@ -436,7 +436,7 @@ A save deletes a child that you remove from a list, and a single child that you 
 | A new object with the identity of the stored child goes into a single child field, directly or after `None` | The save deletes the stored child and its enclosed entities, and stores the new object with the entities you gave it. |
 | A new object with the identity of a removed child goes into the same list field | The same. |
 
-Until the save, a child entity field that you leave out of the new object shows the entities of the stored child. The save drops them. It checks the invariants without them and raises `ValidationError` when one fails.
+Until the save, a child entity field that you leave out of the new object shows the entities of the stored child. The save deletes them. For a new object in a single child field, the save checks the invariants without them and raises `ValidationError` when one fails. For a new object in a list field of a stored parent, the save does not make this check. When an invariant fails without them, the save succeeds and the next `get()` raises `ValidationError`.
 
 The [aggregates page](../../concepts/building-blocks/aggregates.md#aggregates-save-their-entities-with-them) covers copies, and the [relationships guide](../../guides/domain-definition/relationships.md#entities-saved-under-another-parent) covers children saved under another parent.
 
