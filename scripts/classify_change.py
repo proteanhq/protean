@@ -37,9 +37,10 @@ SOURCE = re.compile(r"(src/protean|docs_src)/.+\.py")
 # Python files as text.
 SHOWN = re.compile(r"src/protean/(cli|mcp|server/observatory|dx/pack)/.+")
 # The workflow passes these names to a shell, so the pattern allows no space or
-# shell character. The conftest of affected_project clashes with the main one.
+# shell character. The conftest of affected_project clashes with the main one, and
+# the files under tests/support/ are input for other tests.
 TEST = re.compile(
-    r"tests/(?!cli/affected_project/)([A-Za-z0-9_]+/)*test_\w+\.py", re.ASCII
+    r"tests/(?!cli/affected_project/|support/)([A-Za-z0-9_]+/)*test_\w+\.py", re.ASCII
 )
 ALWAYS_RUN = ("tests/docs/", "tests/dx/")
 ADAPTER_TEST = re.compile(

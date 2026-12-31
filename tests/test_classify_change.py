@@ -99,6 +99,7 @@ def test_a_docs_file_is_docs_only(tmp_path: Path, path: str) -> None:
         "docs_src/new.py",
         "tests/conftest.py",
         "tests/support/helpers.py",
+        "tests/support/upgrade_trees/fixture_tests/test_orders.py",
         "tests/cli/affected_project/test_a.py",
         "tests/a b/test_a.py",
         "tests/$(id)/test_a.py",
