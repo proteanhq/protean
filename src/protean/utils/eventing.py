@@ -266,10 +266,12 @@ class DomainMeta(BaseValueObject):
         priority: The processing priority of a command. The engine rebuilds the
             ``processing_priority()`` context from it when it handles the command
             asynchronously.
-        correlation_id: A string that every message in a causal chain shares. It
-            often comes from the external caller, such as a frontend or an API
-            gateway. Protean generates a UUID4 hex only when the entry point gets
-            no external ID.
+        correlation_id: The ID of the causal chain. A message created while another
+            message is handled copies that message's ID, unless the caller of
+            ``domain.process()`` passes one. The first command in a chain takes its
+            ID from the external caller, such as a frontend or an API gateway, or
+            gets a new UUID4 hex. An event raised while no message is handled has
+            ``None``. A command that its handler issues then starts a new ID.
         causation_id: The message ID (``headers.id``) of the message that directly
             caused this one, such as ``testdomain::order-abc123-3``. It is ``None``
             for the first message in a chain.

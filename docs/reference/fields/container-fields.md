@@ -48,10 +48,13 @@ order = Order(shipping_address=Address(city="Pune"))
 order.shipping_address  # Address(city="Pune")
 ```
 
-Each column name joins the aggregate's field name and the value object's field name
-with an underscore. Only the first level becomes columns, so a nested value object is
-stored whole in one column. For an `address` field that holds an `Address` with a
-nested `GeoLocation`, the columns are:
+By default, each column name joins the aggregate's field name and the value object's
+field name with an underscore. When the value object sets a stored name in a field
+function such as `String()`, the column takes that name alone.
+[`protean upgrade`](../cli/upgrade.md#database-models) moves the name to a database
+model. Only the first level becomes columns, so a nested value object is stored whole
+in one column. For an `address` field that holds an `Address` with a nested
+`GeoLocation`, the default columns are:
 
 | Aggregate field | Value object field | Database column |
 |---|---|---|
