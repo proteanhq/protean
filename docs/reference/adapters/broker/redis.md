@@ -95,8 +95,11 @@ This includes:
   messages before new ones, oldest first. A nacked message comes back ahead
   of every new message. Pending messages can fill a whole batch, so code that
   reads and never acks gets the same messages again once `limit` or more are
-  pending. A subscription handles no new message while `messages_per_tick` or
-  more are pending, for example when the dead-letter publish keeps failing.
+  pending. A broker subscription reads this way, so it handles no
+  new message while `messages_per_tick` or more are pending. A stream
+  subscription reads new messages only when its consumer has none pending, so
+  one pending message is enough to hold them back. A message stays pending, for
+  example, when the dead-letter publish keeps failing.
 - **Dead letter queue management**: List, inspect, replay, and purge failed messages via
   [`protean dlq`](../../cli/data/dlq.md) CLI or the
   [Observatory dashboard](../../server/observability.md)

@@ -5,7 +5,7 @@ import pytest
 
 from protean import Aggregate, Domain, Entity
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, String
+from protean.fields import HasMany, HasOne, String
 from protean.utils.reflection import attributes, declared_fields
 from tests.docs.support import load_example
 
@@ -238,3 +238,30 @@ def test_assigning_an_equal_value_advances_the_version(blog):
         assigned.level = 1
         repo.add(assigned)
         assert repo.get(writer.id)._version == 1
+
+
+@pytest.mark.parametrize("value", ["x", 1])
+def test_text_or_a_number_as_a_child_raises_under_entity(blog, value):
+    assert (
+        "Text, a number or an object of another class raises `ValidationError` "
+        "keyed `_entity`"
+    ) in FLAT_PAGE
+
+    class Post(Entity):
+        title: str
+
+    class Writer(Aggregate):
+        post = HasOne(Post)
+        posts = HasMany(Post)
+
+    blog.register(Post, part_of=Writer)
+    blog.register(Writer)
+    blog.init(traverse=False)
+    with blog.domain_context():
+        with pytest.raises(ValidationError) as single:
+            Writer(post=value)
+        with pytest.raises(ValidationError) as many:
+            Writer().posts.append(value)
+
+    assert list(single.value.messages) == ["_entity"]
+    assert list(many.value.messages) == ["_entity"]

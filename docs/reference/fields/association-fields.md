@@ -275,6 +275,9 @@ Build one child with `OrderItem.from_dict(...)`. Build the parent and its childr
 nested dict with [`from_dict`](../domain-elements/object-model.md#from_dict) on
 the parent.
 
+Text, a number or an object of another class raises `ValidationError` keyed
+`_entity` in the same places.
+
 ### Link to the parent
 
 Protean adds a field to the child that holds the parent object. The field is named
