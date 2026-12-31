@@ -110,3 +110,23 @@ def move_event_store(source: Domain, target: Domain) -> int:
 
 
 # --8<-- [end:run]
+
+
+# --8<-- [start:move_my_app]
+def move_my_app(old_store: dict[str, str], new_store: dict[str, str]) -> int:
+    """Move the events between two stores, each given as an ``event_store`` table."""
+    source = Domain(name="MyApp", config={"event_store": old_store})
+    target = Domain(name="MyApp", config={"event_store": new_store})
+    source.init(traverse=False)
+    target.init(traverse=False)
+    return move_event_store(source, target)
+
+
+def move_sqlite_to_message_db(sqlite_uri: str, message_db_uri: str) -> int:
+    return move_my_app(
+        {"provider": "sql", "database_uri": sqlite_uri},
+        {"provider": "message_db", "database_uri": message_db_uri},
+    )
+
+
+# --8<-- [end:move_my_app]

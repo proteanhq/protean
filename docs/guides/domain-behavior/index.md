@@ -69,6 +69,13 @@ persists this metadata in a `metadata.extensions` dict.
 
 [Learn more about message tracing →](../observability/correlation-and-causation.md) &nbsp;|&nbsp; [Learn more about message enrichment →](message-enrichment.md)
 
+### Isolate Tenants by Row
+
+A multi-tenant application stores a `tenant_id` on every row. Set the tenant
+once per request, filter queries by it, and read it in async handlers.
+
+[Learn more about isolating tenants →](multi-tenancy.md)
+
 ### Domain Services
 
 Some business logic does not belong to any single aggregate. A domain service

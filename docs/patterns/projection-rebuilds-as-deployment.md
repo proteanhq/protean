@@ -94,174 +94,17 @@ The core principles:
 
 ## Applying the Pattern
 
-### Simple rebuild after a schema change
+[Rebuild a Projection](../guides/consume-state/rebuild-projections.md) gives the steps:
 
-The most common scenario: you add, rename, or remove fields on a projection.
-Deploy the updated projector, then rebuild.
-
-The examples use this `Order` aggregate. Its `OrderPlaced` event already
-carries the subtotal, tax, and shipping:
-
-```python
---8<-- "patterns/projection-rebuilds-as-deployment/001/domain.py:model"
-```
-
-**Before**, original projection:
-
-```python
---8<-- "patterns/projection-rebuilds-as-deployment/001/domain.py:before"
-```
-
-**After**: the updated projection, with the total decomposed:
-
-```python
---8<-- "patterns/projection-rebuilds-as-deployment/002/domain.py:after"
-```
-
-The projector is updated to populate the new fields:
-
-```python
---8<-- "patterns/projection-rebuilds-as-deployment/002/domain.py:projector"
-```
-
-Deploy the code, then rebuild:
-
-```bash
-# CLI: rebuild a specific projection
-protean projection rebuild --domain=my_app.ordering --projection=OrderSummary
-```
-
-Or from within a script:
-
-```python
---8<-- "patterns/projection-rebuilds-as-deployment/002/domain.py:rebuild"
-```
-
-!!! note "Rebuild is idempotent"
-    `rebuild_projection()` truncates existing data before replaying. Running it
-    twice produces the same result. There is no need to "undo" a failed rebuild. Fix
-    the cause and rebuild again.
-
----
-
-### Blue-green deployment for zero-downtime rebuilds
-
-For projections that serve live traffic (e.g. an API endpoint backed by
-`OrderSummary`), you cannot truncate and rebuild in place without a period
-where the projection is empty or incomplete. Blue-green deployment solves this.
-
-**Step 1: Deploy a new projection class with a different table name.**
-
-Keep the old `OrderSummary` running. Deploy a new class alongside it. Its
-database model sets `schema_name`, which names the new table:
-
-```python
---8<-- "patterns/projection-rebuilds-as-deployment/003/domain.py:blue_green"
-```
-
-**Step 2: Deploy a projector for the new projection.**
-
-```python
---8<-- "patterns/projection-rebuilds-as-deployment/003/domain.py:v2_projector"
-```
-
-**Step 3: Rebuild the new projection in the background.**
-
-```python
---8<-- "patterns/projection-rebuilds-as-deployment/003/domain.py:rebuild_v2"
-```
-
-During the rebuild, the old `OrderSummary` continues serving traffic. The new
-`order_summary_v2` table fills from the event store.
-
-A rebuild empties the projection's table, reads the events, and then replays
-them. The Engine may write a row for the same projection during the rebuild,
-from an event the rebuild did not read. The rebuild can then erase that row.
-That is why `protean projection rebuild` asks you to stop the server first.
-Stop the Engine for the rebuild, or rebuild before the Engine starts with the
-new projector. Reads do not go through the Engine, so the old projection keeps
-answering queries. Its updates wait until the Engine starts again.
-
-A rebuild does not move the new projector's subscription position. When the
-Engine first runs the new projector, it starts at the beginning of the event
-store and delivers the events the rebuild already replayed. That is why the
-`OrderPlaced` handler in Step 2 skips an order whose row already exists. A
-handler that inserts without that check fails on the second delivery with a
-uniqueness error.
-
-**Step 4: Switch traffic.**
-
-Once the rebuild completes and you have verified the data, update the API or
-query layer to read from `OrderSummaryV2` instead of `OrderSummary`. This can
-be a feature flag, a configuration change, or a code deployment.
-
-```python
---8<-- "patterns/projection-rebuilds-as-deployment/003/domain.py:api_before"
---8<-- "patterns/projection-rebuilds-as-deployment/003/domain.py:api_after"
-```
-
-**Step 5: Clean up.**
-
-After you confirm the switch is stable, remove the old `OrderSummary` class and
-its projector. Then drop the `order_summary` table. Optionally rename
-`OrderSummaryV2` to `OrderSummary`. Keep `schema_name="order_summary_v2"` on
-its database model to preserve the table name.
-
-!!! warning "Keep both projectors running during the transition"
-    While both projections are live, both projectors must be processing events.
-    Once the rebuild finishes and the Engine runs again, new events must be
-    applied to both the old and new projections. The Engine handles this
-    automatically since both projectors are registered in the domain.
-
----
-
-### Monitoring rebuild progress with RebuildResult
-
-The `RebuildResult` dataclass provides all the information you need to assess
-a rebuild:
-
-```python
---8<-- "patterns/projection-rebuilds-as-deployment/003/domain.py:monitor"
-```
-
-`events_skipped` is the critical metric. A skipped event means either:
-
-- The event type could not be resolved (a deprecated event without an upcaster
-  chain). This is expected if you have retired old event types.
-- A projector handler raised an exception. This usually indicates a bug in the
-  projector or an upcaster.
-
-!!! tip "Log skipped events"
-    The `rebuild_projection()` function logs each skipped event at `WARNING`
-    level with the event type and global position. Review these logs after
-    every rebuild to ensure no important events were silently dropped.
-
----
-
-### Keeping a large rebuild away from production traffic
-
-A rebuild does not go through the broker. `rebuild_projection()` reads events
-from the event store and calls the projector's handlers in the same process.
-It writes no outbox rows and publishes nothing to a broker stream, so it never
-sits in the queue ahead of production events. For the same reason,
-`processing_priority()` and priority lanes have no effect on a rebuild.
-
-The load a large rebuild adds falls on the event store and on the projection's
-database. To keep it away from production:
-
-- Run the rebuild in its own process, with `protean projection rebuild` or a
-  script like the one above. Do not run it in a web worker.
-- Rebuild into a new `schema_name` with the blue-green steps above, so readers
-  never see a half-built table.
-- Use `batch_size` to set how many events each round trip to the event store
-  reads: `domain.rebuild_projection(OrderSummaryV2, batch_size=200)`. It does
-  not lower the total. The rebuild still reads every event in the projector's
-  stream categories and holds them in memory before it replays them.
-
-Priority lanes help when a backfill sends commands through `domain.process()`,
-because those commands raise events that go through the outbox and the broker.
-See [Running Data Migrations with Priority
-Lanes](running-data-migrations-with-priority-lanes.md).
+- **Schema change:** Add fields to `OrderSummary` and rebuild it in place in
+  [Rebuild after a schema change](../guides/consume-state/rebuild-projections.md#rebuild-after-a-schema-change).
+- **Live traffic:** Build a second projection beside the live one and switch the
+  readers in
+  [Rebuild without downtime](../guides/consume-state/rebuild-projections.md#rebuild-without-downtime).
+- **Monitoring:** Read the `RebuildResult` and find the cause of a skipped event in
+  [Check the rebuild result](../guides/consume-state/rebuild-projections.md#check-the-rebuild-result).
+- **Large rebuilds:** Run the rebuild in its own process in
+  [Keep a large rebuild away from production traffic](../guides/consume-state/rebuild-projections.md#keep-a-large-rebuild-away-from-production-traffic).
 
 ---
 
@@ -357,8 +200,8 @@ with domain.domain_context():
 During the replay, the projection is incomplete. Any API endpoint reading from
 it will return partial or empty results.
 
-**Instead:** Use the blue-green deployment pattern described above. Deploy a
-new projection class whose database model sets a different `schema_name`,
+**Instead:** [Rebuild without downtime](../guides/consume-state/rebuild-projections.md#rebuild-without-downtime).
+Deploy a new projection class whose database model sets a different `schema_name`,
 rebuild in the background, then switch traffic once the rebuild completes.
 
 ---
@@ -409,6 +252,7 @@ schema migration.
 
     **Guides:**
 
+    - [Rebuild a Projection](../guides/consume-state/rebuild-projections.md): Rebuilding in place, or beside the live projection.
     - [Projections](../guides/consume-state/projections.md): Defining projections.
     - [`protean projection rebuild`](../reference/cli/data/projection.md): CLI command for projection rebuilds.
     - [Event Upcasting](../guides/consume-state/event-upcasting.md): Transforming old event schemas during replay.

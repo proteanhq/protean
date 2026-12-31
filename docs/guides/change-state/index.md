@@ -77,3 +77,9 @@ Choose, configure, and operate an event store for event-sourced aggregates. Read
 Optimize event-sourced aggregate loading with periodic state checkpoints. Configure thresholds and manage snapshots via CLI or API.
 
 [Learn more about snapshots →](./snapshots.md)
+
+### Move to Another Event Store <span class="pathway-tag pathway-tag-es">ES</span>
+
+Copy an application's events and commands from one event store to another with a script, and point every subscription at the end of the new store.
+
+[Learn more about moving to another event store →](./move-event-store.md)

@@ -18,7 +18,7 @@ All commands accept a `--domain` option to specify the domain module path
     processing during a rebuild can cause data inconsistencies because the
     rebuild truncates projection data before replaying events. To rebuild
     without downtime, follow
-    [Blue-green deployment for zero-downtime rebuilds](../../../patterns/projection-rebuilds-as-deployment.md#blue-green-deployment-for-zero-downtime-rebuilds).
+    [Rebuild without downtime](../../../guides/consume-state/rebuild-projections.md#rebuild-without-downtime).
 
 ## Commands
 

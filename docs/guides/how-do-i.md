@@ -56,8 +56,8 @@ need by what you're trying to accomplish.
 | Raise domain events from an aggregate           | [Raising Events](./domain-behavior/raising-events.md) |
 | Trace the full causal chain of commands and events | [Correlation and Causation IDs](./observability/correlation-and-causation.md) |
 | Inject tenant, user, or request context into every event and command | [Message Enrichment](../patterns/message-enrichment.md) |
-| Implement multi-tenancy in an event-driven system | [Multi-Tenancy](../patterns/multi-tenancy.md) |
-| Isolate data by tenant with row-level filtering | [Multi-Tenancy](../patterns/multi-tenancy.md) |
+| Implement multi-tenancy in an event-driven system | [Isolate Tenants by Row](./domain-behavior/multi-tenancy.md) |
+| Isolate data by tenant with row-level filtering | [Isolate Tenants by Row](./domain-behavior/multi-tenancy.md) |
 | Coordinate logic across multiple aggregates     | [Domain Services](./domain-behavior/domain-services.md) |
 | Handle domain exceptions in endpoints and handlers | [Error Handling](./domain-behavior/error-handling.md) |
 | Look up what raises an exception and what to do | [Exceptions](../reference/exceptions.md) |
@@ -105,7 +105,7 @@ need by what you're trying to accomplish.
 | Process a query and return results              | [Query Handlers](./consume-state/query-handlers.md) |
 | Dispatch a named read intent                    | [Query Handlers](./consume-state/query-handlers.md) |
 | Treat projection rebuilds as a deployment operation | [Projection Rebuilds as Deployment](../patterns/projection-rebuilds-as-deployment.md) |
-| Rebuild a projection from historical events     | [`protean projection rebuild`](../reference/cli/data/projection.md) |
+| Rebuild a projection from historical events     | [Rebuild a Projection](./consume-state/rebuild-projections.md), [`protean projection rebuild`](../reference/cli/data/projection.md) |
 | Check whether a projection is up to date (staleness, lag) | [`protean projection status`](../reference/cli/data/projection.md#protean-projection-status) |
 | Listen to messages from an external broker      | [Subscribers](./consume-state/subscribers.md) |
 | Use fact events for cross-context integration   | [Fact Events as Integration Contracts](../patterns/fact-events-as-integration-contracts.md) |
@@ -204,7 +204,7 @@ need by what you're trying to accomplish.
 | Use priority lanes for event processing         | [Priority Lanes](../concepts/async-processing/priority-lanes.md) |
 | Use priority lanes for background workloads      | [Using Priority Lanes](./server/using-priority-lanes.md) |
 | Run a bulk migration with priority lanes        | [Running Data Migrations with Priority Lanes](../patterns/running-data-migrations-with-priority-lanes.md) |
-| Move an application's events to another event store | [Moving Between Event Stores](../patterns/moving-between-event-stores.md) |
+| Move an application's events to another event store | [Move to Another Event Store](./change-state/move-event-store.md) |
 | Classify and handle errors in async handlers    | [Classify Async Processing Errors](../patterns/classify-async-processing-errors.md) |
 | Handle message processing failures              | [Error Handling](./server/error-handling.md) |
 | Inspect and replay dead letter queue messages   | [Dead Letter Queues](./server/dead-letter-queues.md) |
@@ -254,7 +254,7 @@ need by what you're trying to accomplish.
 | Install agent instructions into a project       | [`protean dx`](../reference/cli/project/dx.md) |
 | Manage database schemas                         | [`protean db`](../reference/cli/data/database.md) |
 | Create and manage snapshots                     | [`protean snapshot`](../reference/cli/data/snapshot.md) |
-| Rebuild projections from events                 | [`protean projection`](../reference/cli/data/projection.md) |
+| Rebuild projections from events                 | [Rebuild a Projection](./consume-state/rebuild-projections.md), [`protean projection`](../reference/cli/data/projection.md) |
 | Inspect events in the event store               | [`protean events`](../reference/cli/data/events.md) |
 | Check event-store integrity                     | [`protean eventstore verify`](../reference/cli/data/eventstore.md) |
 | Print the SQL for the event store's tables      | [`protean eventstore ddl`](../reference/cli/data/eventstore.md#protean-eventstore-ddl) |

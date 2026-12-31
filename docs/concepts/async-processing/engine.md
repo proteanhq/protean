@@ -212,7 +212,7 @@ After the handler completes (or fails), the domain context is torn down and `g`
 is cleaned up. Extensions do not leak between messages.
 
 For a complete worked example of context propagation in a multi-tenant
-application, see [Multi-Tenancy in Event-Driven Systems](../../patterns/multi-tenancy.md).
+application, see [Isolate Tenants by Row](../../guides/domain-behavior/multi-tenancy.md).
 
 ---
 

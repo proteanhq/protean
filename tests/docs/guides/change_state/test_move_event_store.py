@@ -1,4 +1,4 @@
-"""Run the script on ``docs/patterns/moving-between-event-stores.md``.
+"""Run the script on ``docs/guides/change-state/move-event-store.md``.
 
 The source and the target are SQL event stores, each in its own file
 database. The source holds two aggregates' events, a command, a snapshot,
@@ -6,8 +6,11 @@ two subscriptions' position streams, and one subscription's failed and
 recovery streams. The target numbers its messages from global position 2.
 """
 
+import json
+import shutil
 from collections import defaultdict
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
@@ -17,10 +20,21 @@ from sqlalchemy import create_engine, text
 
 from protean import Aggregate, Command, CommandHandler, Domain, Event, apply, handle
 from protean.exceptions import ExpectedVersionError, ObjectNotFoundError
+from protean.server import Engine
 from protean.utils.eventing import MessageType
-from tests.docs.support import load_example
+from tests.docs.support import (
+    domain_from_config,
+    imported_project,
+    load_example,
+    run_shell_section,
+)
+from tests.shared import MESSAGE_DB_URI, reset_message_db
 
 pytestmark = pytest.mark.no_test_domain
+
+COMMANDS = "guides/change-state/move-event-store/commands.sh"
+NEW_STORE = "guides/change-state/move-event-store/new_store.toml"
+MY_APP = Path(__file__).parent / "move_event_store_app" / "my_app.py"
 
 LEDGER_POSITIONS = "position-app.handlers.Ledger-bank::account"
 COMMAND_POSITIONS = "position-app.handlers.AccountCommands-bank::account:command"
@@ -30,7 +44,7 @@ RECOVERY_STREAM = "recovery-checkpoint-app.handlers.Ledger-bank::account"
 
 @pytest.fixture
 def script():
-    return load_example("patterns/moving-between-event-stores/copy_event_store.py")
+    return load_example("guides/change-state/move-event-store/copy_event_store.py")
 
 
 def _subscription_metadata(stream: str, message_type: str, origin: str) -> dict:
@@ -295,3 +309,116 @@ def test_a_target_stream_that_holds_a_message_stops_the_copy(script, stores):
 
     with pytest.raises(ExpectedVersionError):
         script.move_event_store(source, target)
+
+
+def _use_sql_store(folder: Path, uri: str) -> None:
+    (folder / "domain.toml").write_text(
+        f'[event_store]\nprovider = "sql"\ndatabase_uri = "{uri}"\n', encoding="utf-8"
+    )
+
+
+def _run(section: str, folder: Path, *extra: str) -> str:
+    result = run_shell_section(COMMANDS, section, folder, *extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return result.stdout
+
+
+def _lags(folder: Path) -> list[int]:
+    status = json.loads(_run("lag", folder, "--json"))
+    return [
+        subscription["lag"]
+        for subscription in status["data"]["subscriptions"]
+        if subscription["subscription_type"] == "event_store"
+    ]
+
+
+def _open_account(app, account_id: str) -> None:
+    account = app.Account(id=account_id)
+    account.raise_(app.Opened(account_id=account_id))
+    app.domain.repository_for(app.Account).add(account)
+
+
+@pytest.fixture
+def old_app(tmp_path):
+    """Return a folder that holds ``my_app`` on a SQLite store, and its URI."""
+    shutil.copy(MY_APP, tmp_path)
+    uri = f"sqlite:///{tmp_path / 'old.db'}"
+    _use_sql_store(tmp_path, uri)
+    _run("tables", tmp_path)
+    return tmp_path, uri
+
+
+def test_the_commands_move_an_application_in_the_order_the_page_gives(script, old_app):
+    folder, old_uri = old_app
+    with imported_project("my_app", folder) as app:
+        _open_account(app, "acc-1")
+    [lag] = _lags(folder)
+    assert lag > 0
+    with imported_project("my_app", folder) as app:
+        Engine(app.domain, test_mode=True).run()
+
+    assert _run("dead_letters", folder).strip() == "No exhausted positions."
+    assert _lags(folder) == [0]
+
+    new_uri = f"sqlite:///{folder / 'new.db'}"
+    _use_sql_store(folder, new_uri)
+    _run("tables", folder)
+    script.move_my_app(
+        {"provider": "sql", "database_uri": old_uri},
+        {"provider": "sql", "database_uri": new_uri},
+    )
+
+    assert _lags(folder) == [0]
+    assert "Account: 1 snapshot(s)" in _run("snapshots", folder)
+    with imported_project("my_app", folder) as app:
+        assert app.domain.repository_for(app.Account).get("acc-1").is_open is True
+
+
+def test_the_ddl_command_prints_the_tables_of_the_configured_store(old_app):
+    folder, _ = old_app
+    ddl = _run("ddl", folder)
+
+    assert "CREATE TABLE messages" in ddl
+    assert "CREATE TABLE snapshots" in ddl
+
+
+def test_the_new_store_configuration_names_message_db(tmp_path):
+    domain = domain_from_config(NEW_STORE, tmp_path)
+
+    assert domain.config["event_store"] == {
+        "provider": "message_db",
+        "database_uri": "postgresql://message_store@localhost:5433/message_store",
+    }
+
+
+@pytest.fixture
+def clean_message_db():
+    reset_message_db()
+    yield
+    reset_message_db()
+
+
+@pytest.mark.message_db
+def test_the_run_shown_moves_a_sqlite_store_to_message_db(
+    script, stores, tmp_path, clean_message_db
+):
+    source, _, _ = stores()
+    end = script.move_sqlite_to_message_db(
+        f"sqlite:///{tmp_path / 'source.db'}", MESSAGE_DB_URI
+    )
+
+    target = Domain(
+        name="Copied",
+        config={
+            "event_store": {"provider": "message_db", "database_uri": MESSAGE_DB_URI}
+        },
+    )
+    target.init(traverse=False)
+    copied, original = _streams(target), _streams(source)
+    target.close()
+
+    assert end == 6
+    assert copied["bank::account-acc-1"] == original["bank::account-acc-1"]
+    assert copied["bank::account-acc-2"] == original["bank::account-acc-2"]
+    [(position, message_type, data, _, _)] = copied[LEDGER_POSITIONS]
+    assert (position, message_type, data) == (0, "Read", {"position": 6})

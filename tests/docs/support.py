@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import ast
+import importlib
 import importlib.util
 import itertools
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -237,6 +239,55 @@ def domain_from_config(
     content = filepath.read_text(encoding="utf-8") if text is None else text
     (folder / "domain.toml").write_text(content, encoding="utf-8")
     return Domain(root_path=str(folder), name=name)
+
+
+def run_shell_section(
+    path: str, section: str, folder: Path, *extra: str
+) -> subprocess.CompletedProcess[str]:
+    """Run the one ``protean`` command in ``section`` of a ``docs_src`` shell file.
+
+    The command runs in ``folder``, with ``extra`` appended to its arguments.
+    ``PROTEAN_DOMAIN`` is unset, because it overrides ``--domain``.
+    """
+    text = (DOCS_SRC / path).read_text(encoding="utf-8")
+    _, _, rest = text.partition(f"[start:{section}]\n")
+    body, end, _ = rest.partition(f"# --8<-- [end:{section}]")
+    assert end, f"no section {section!r} in {path}"
+    [line] = body.splitlines()
+    program, *args = shlex.split(line)
+    assert program == "protean"
+    env = {k: v for k, v in os.environ.items() if k != "PROTEAN_DOMAIN"}
+    return subprocess.run(
+        [str(Path(sys.executable).with_name(program)), *args, *extra],
+        cwd=folder,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+@contextmanager
+def imported_project(module: str, folder: Path) -> Generator[types.ModuleType]:
+    """Import ``module`` from ``folder`` and yield it, its ``domain`` initialized.
+
+    On exit, the domain is closed, and ``module`` and its parent packages leave
+    ``sys.modules``, so a later import reads the folder again.
+    """
+    root = module.partition(".")[0]
+    assert root not in sys.modules
+    with pytest.MonkeyPatch.context() as patch:
+        patch.syspath_prepend(str(folder))
+        try:
+            imported = importlib.import_module(module)
+            imported.domain.init()
+            with imported.domain.domain_context():
+                yield imported
+            imported.domain.close()
+        finally:
+            for name in [n for n in sys.modules if n.partition(".")[0] == root]:
+                del sys.modules[name]
 
 
 def set_protean_env(monkeypatch: pytest.MonkeyPatch, env: str | None) -> None:
