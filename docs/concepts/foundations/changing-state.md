@@ -251,7 +251,9 @@ sequenceDiagram
    `__cause__` is an `ExceptionGroup` of their exceptions.
 
 7. **Clear events**: The Unit of Work removes the gathered events from their
-   aggregates.
+   aggregates. When a broker publish, a synchronous handler or a command deferred
+   until after the commit fails, the commit raises before this step. The events then
+   stay on the aggregates, although they are already stored.
 
 ### A stored append is the command's success {#a-stored-append-is-the-commands-success}
 
@@ -303,7 +305,10 @@ provider commit in their own transaction after `default`.
 `protean check` reports
 [`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](../../reference/fitness-functions.md#es-append-mixed-with-database-write)
 for one run of a handler method that adds an event-sourced aggregate and also adds
-a state-based aggregate or a projection.
+a state-based aggregate or a projection. It also reports a subscriber with
+`idempotent=True` that synchronously processes a command of an event-sourced
+aggregate. The rule runs only when the event store commits on its own connection, so
+it reports nothing for a SQL event store that shares `default`.
 
 ### What a rollback undoes {#what-a-rollback-undoes}
 
@@ -320,10 +325,11 @@ again:
 - The new, changed and destroyed flags of the aggregate and its child entities,
   and their pending child changes, go back to the values from before the first
   save.
-- The aggregate loses the fact event that the save raised. When `add()` fails
-  while it saves the child entities of a state-stored aggregate with
-  `fact_events=True`, the aggregate holds no fact event for that save. A repeated
-  `add()` that succeeds raises it.
+- A state-based aggregate loses the fact event that the save raised. An
+  event-sourced aggregate keeps it, so a repeated `add()` raises a second one and the
+  commit stores both. When `add()` fails while it saves the child entities of a
+  state-stored aggregate with `fact_events=True`, the aggregate holds no fact event
+  for that save. A repeated `add()` that succeeds raises it.
 - A change made after a save is kept.
 - Field values that the save wrote stay on the objects. These are the
   `timestamp(on="save")` stamps and the values an enricher wrote.
@@ -334,11 +340,14 @@ A Unit of Work keeps one instance of each aggregate that it loads or saves, in i
 identity map.
 
 A `get()` or a query that finds an aggregate in the map returns that instance, with
-the changes made to it since. Two copies of one aggregate would each count from the
-stored version, and saving the second would fail with `ExpectedVersionError`.
+the changes made to it since. A
+[temporal query](../architecture/event-sourcing.md#past-states), which is a `get()`
+with `at_version` or `as_of`, returns a separate read-only instance instead.
+
+Two copies of one aggregate would each count from the stored version, and saving the
+second would fail with `ExpectedVersionError`.
 [ADR-0046](../../adr/0046-one-aggregate-instance-per-unit-of-work.md) records this
-decision. A
-second `get()` therefore keeps unsaved changes. To abandon a change, raise an
+decision. A second `get()` therefore keeps unsaved changes. To abandon a change, raise an
 exception so that the Unit of Work rolls back. To read the stored state, read the
 aggregate in a new Unit of Work.
 
