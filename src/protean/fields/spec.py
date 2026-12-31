@@ -2968,6 +2968,22 @@ class _AnnotationReader:
                 return _UNRESOLVED
         return annotation
 
+    def inside(self, alias: TypeAliasType) -> "_AnnotationReader":
+        """Return the reader for the value of the ``type`` statement ``alias``.
+
+        A name there is a type parameter of ``alias``, then a name in the module
+        of ``alias``, then a name that this reader resolves.
+        """
+        module = sys.modules.get(alias.__module__ or "")
+        return _NamespaceReader(
+            {
+                **self._globals,
+                **self._locals,
+                **(vars(module) if module else {}),
+                **{param.__name__: param for param in alias.__type_params__},
+            }
+        )
+
 
 class _NamespaceReader(_AnnotationReader):
     """Evaluate string annotations against one namespace."""
@@ -5840,17 +5856,17 @@ def _check_beside(
         IncorrectUsageError: As ``check_element_reference`` raises.
     """
     seen: set[TypeAliasType] = set()
-    parts = [annotation]
+    parts = [(annotation, reader)]
     # The loop also reads the values it appends to ``parts``.
-    for part in parts:
-        checked = _check_element_reference(cls, owner, name, part, reader)
+    for part, part_reader in parts:
+        checked = _check_element_reference(cls, owner, name, part, part_reader)
         for alias in _type_statements_in(checked):
             if alias in seen:
                 continue
             seen.add(alias)
             value = _alias_value(alias)
             if value is not _UNRESOLVED:
-                parts.append(value)
+                parts.append((value, reader.inside(alias)))
 
 
 def _states_a_field_type(name: str, annotation: Any, default: Any) -> bool:

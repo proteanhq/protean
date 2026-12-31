@@ -75,6 +75,7 @@ type QuotedOrders = list["Order"]
 type QuotedTree = dict[str, "QuotedTree | Item"]
 type MaybeAddress = Optional["Address"]  # noqa: UP045 - `"Address" | None` raises
 type Box[T] = list[T]
+type QuotedParameter[Item] = list["Item"]
 type Unknowns = list["Unknown"]  # noqa: F821 - the name under test
 type Loop = list["Loop"]
 type Ping = list["Pong"]
@@ -1035,6 +1036,7 @@ class TestATypeStatementBesideAFieldFunction:
             ClassVar[QuotedItems],
             Literal["QuotedItems"],
             Annotated[str, QuotedItems],
+            QuotedParameter[int],
         ],
         ids=[
             "quoted-cycle",
@@ -1046,6 +1048,7 @@ class TestATypeStatementBesideAFieldFunction:
             "class-variable",
             "literal",
             "annotated-metadata",
+            "type-parameter",
         ],
     )
     @pytest.mark.parametrize("in_mixin", [False, True], ids=["element", "mixin"])
@@ -1060,6 +1063,33 @@ class TestATypeStatementBesideAFieldFunction:
         holder = _declare_beside(kind, Growing[int], in_mixin=False)
 
         assert holder.__name__ == "Holder"
+
+    @pytest.mark.parametrize("in_mixin", [False, True], ids=["element", "mixin"])
+    def test_quoted_name_is_a_value_object_in_the_module_of_the_statement(
+        self, monkeypatch, in_mixin
+    ):
+        shared, shop = _shared_and_shop(
+            monkeypatch, in_shared=ValueObject, in_shop=Aggregate
+        )
+
+        holder = _declare_beside(
+            "event", shared.Held[int], in_mixin=in_mixin, module=shop.__name__
+        )
+
+        assert holder.__name__ == "Holder"
+
+    @pytest.mark.parametrize("in_mixin", [False, True], ids=["element", "mixin"])
+    def test_quoted_name_is_an_aggregate_in_the_module_of_the_statement(
+        self, monkeypatch, in_mixin
+    ):
+        shared, shop = _shared_and_shop(
+            monkeypatch, in_shared=Aggregate, in_shop=ValueObject
+        )
+
+        with pytest.raises(IncorrectUsageError, match="names the aggregate `Money`"):
+            _declare_beside(
+                "event", shared.Held[int], in_mixin=in_mixin, module=shop.__name__
+            )
 
     def test_plain_field_keeps_its_error_for_an_unknown_name(self, test_domain):
         class Shipped(Event, part_of=Order):
@@ -1360,6 +1390,21 @@ def _declare_beside(
         body["id"] = field(identifier=True, max_length=255)
     mixins = (type("ItemMixin", (), item),) if in_mixin else ()
     return type("Holder", (*mixins, base), body)
+
+
+def _shared_and_shop(
+    monkeypatch, in_shared: type, in_shop: type
+) -> tuple[ModuleType, ModuleType]:
+    """Return two modules that each hold their own ``Money``, the first with ``type Held`` that quotes the name."""
+    modules = []
+    for name, base in [("shared_types", in_shared), ("shop", in_shop)]:
+        module = ModuleType(name)
+        monkeypatch.setitem(sys.modules, name, module)
+        module.Money = type("Money", (base,), {"__module__": name})
+        modules.append(module)
+    shared, shop = modules
+    exec("type Held[T] = list['Money']", vars(shared))
+    return shared, shop
 
 
 def _declare_any(kind: str, annotation) -> type:
