@@ -64,6 +64,7 @@ pytestmark = pytest.mark.no_test_domain
 
 PAGE = pathlib.Path(__file__).parents[4] / "docs" / "guides" / "migration" / "v0-19.md"
 MIGRATION_MODELS = pathlib.Path(__file__).parents[3] / "support" / "migration_models"
+UPGRADE_TREES = pathlib.Path(__file__).parents[3] / "support" / "upgrade_trees"
 OLD_ANCHORS = pathlib.Path(__file__).with_name("v0_19_anchors.txt")
 
 
@@ -324,12 +325,9 @@ class TestElementDecoratorsAreRemoved:
         before = page[page.index(f"\n{self.HEADING}\n") :]
         block = before.split("```python\n# fragment\n", 1)[1].split("```", 1)[0]
         module = tmp_path / "domain.py"
+        header = UPGRADE_TREES / "removed_decorators_header.py"
         module.write_text(
-            "from protean import Domain, current_domain, handle\n"
-            "from protean.core.command_handler import BaseCommandHandler\n"
-            "from protean.fields import String\n\n"
-            f'domain = Domain(name="Shop")\n\n\n{block}',
-            encoding="utf-8",
+            f"{header.read_text(encoding='utf-8')}\n\n{block}", encoding="utf-8"
         )
 
         result = CliRunner().invoke(app, ["upgrade", str(tmp_path)])
