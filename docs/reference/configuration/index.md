@@ -202,7 +202,14 @@ explicit `deadline`/`timeout` is passed to `domain.process()` and the
 handling command handler declares no `timeout` option. When the window
 elapses before a handler runs, the command is rejected (sync) or skipped
 without retry (async). See
-[Deadlines and Timeouts](../../guides/change-state/commands.md#deadlines-and-timeouts).
+[Set a deadline](../../guides/change-state/commands.md#deadlines-and-timeouts).
+
+Protean takes the deadline of a command from the first of these that is set:
+
+1. The `deadline` or `timeout` argument of `domain.process()`
+2. The deadline of the message that the current handler processes
+3. The `timeout` option of the command's handler
+4. `command_default_timeout`
 
 `None` disables the default: commands never expire unless a deadline is
 requested explicitly or through a handler's `timeout` option.
@@ -262,10 +269,13 @@ Default: `false`
 
 ### `snapshot_threshold`
 
-The threshold number of aggregate events after which a snapshot is created to
-optimize performance.
+The number of new events after which a load of an event-sourced aggregate writes a
+snapshot. The setting applies only to event-sourced aggregates.
 
-Applies only when aggregates are event sourced.
+A load of the latest version counts the events since the last snapshot, or all events
+when no usable snapshot exists. It writes a snapshot when the count meets or exceeds
+this value. A load that starts from a snapshot also needs at least two new events, so
+after the first snapshot a threshold of 1 acts as 2.
 
 Default: `10`
 

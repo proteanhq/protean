@@ -22,7 +22,7 @@ Out[2]: {'name': 'John Doe', 'email': 'john.doe@localhost', 'id': '1', '_version
 ## Transaction
 
 `add` runs in a Unit of Work, and
-[Who creates the UoW?](unit-of-work.md#who-creates-the-uow) shows which one. The
+[Who opens a Unit of Work](../../concepts/foundations/changing-state.md#who-opens-a-unit-of-work) shows which one. The
 following calls are equivalent in behavior:
 
 ```python
@@ -38,9 +38,9 @@ Outside a Unit of Work, `add` commits at once. It stores the events the
 aggregate raised in the event store and clears them from the aggregate. Inside
 an open Unit of Work, `add` leaves the events on the aggregate, and the Unit of
 Work stores them when it commits. A broker receives the events
-through the outbox when the outbox is on. See the
-[Unit of Work](unit-of-work.md#what-happens-during-commit) guide for each step of
-the commit.
+through the outbox when the outbox is on. See
+[What a commit does](../../concepts/foundations/changing-state.md#what-a-commit-does)
+for each step of the commit.
 
 ```python hl_lines="14"
 --8<-- "guides/change-state/003/domain.py:full"

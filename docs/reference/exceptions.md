@@ -105,11 +105,18 @@ wait for a worker, so the exception does not prove that the command ran.
 ### `CommandExpiredError`
 
 **What raises it:** `domain.process()`, when it runs a command synchronously after
-the command's deadline.
+the command's deadline. It raises before it stores the command, and the handler does
+not run.
+
+The server raises nothing for a command that expires while it waits. It skips the
+command, does not retry it, and emits a `handler.skipped` trace. When a command waits
+for the commit of a Unit of Work and expires, the commit raises `TransactionError`.
+Protean adds one to the `protean.command.expired` metric for every expired command,
+with the command's type in the `command_type` label.
 
 **What to do:** Send a new command if the request still matters. `command_type`
 and `deadline` identify the expired one. See
-[Deadlines and Timeouts](../guides/change-state/commands.md#deadlines-and-timeouts).
+[Set a deadline](../guides/change-state/commands.md#deadlines-and-timeouts).
 
 ### `ExpectedVersionError`
 

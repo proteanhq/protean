@@ -80,9 +80,8 @@ after the confirming commit. If the partner call fails, the caller gets a
 
 **The Unit of Work is lazy.** A handler method that reaches no repository runs no
 transaction and holds no pooled connection, so the "no persistence means no
-transaction" half of the rule is a guarantee you can rely on. See [When the
-transaction actually
-opens](../guides/change-state/unit-of-work.md#when-the-transaction-actually-opens).
+transaction" half of the rule is a guarantee you can rely on. See
+[When the transaction opens](../concepts/foundations/changing-state.md#when-the-transaction-opens).
 
 **The outbox delivers the value to the calling method.** The event the persisting
 method raises is written to the [outbox](../concepts/async-processing/outbox.md)

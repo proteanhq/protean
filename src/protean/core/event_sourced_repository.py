@@ -182,11 +182,13 @@ class EventSourcedRepository(Element, OptionsMixin):
                 when the requested version or time has no events, or when a
                 position the load replays is missing because
                 ``protean eventstore prune`` deleted it.
-            IncorrectUsageError: When the domain has no event store configured.
-            ValidationError: When the identifier field holds a ``UUID`` and
-                ``identifier`` is not a UUID, or when it is the added ``id`` on
-                an ``integer`` domain and ``identifier`` is neither an ``int``
-                nor digit text. ``None`` does not raise it.
+            IncorrectUsageError: When both ``at_version`` and ``as_of`` are given,
+                or when the domain has no event store configured.
+            ValidationError: When the rebuilt aggregate fails a field check or a
+                ``post`` invariant. Also raised when the identifier field holds
+                a ``UUID`` and ``identifier`` is not a UUID, or when it is the
+                added ``id`` on an ``integer`` domain and ``identifier`` is
+                neither an ``int`` nor digit text. ``None`` does not raise it.
             TransactionError: When the active Unit of Work started in another
                 domain.
         """

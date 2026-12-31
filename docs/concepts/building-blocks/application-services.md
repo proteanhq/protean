@@ -35,10 +35,18 @@ entirely if something fails.
 
 ### Application services return values synchronously. { data-toc-label="Return Values" }
 
-Unlike [event handlers](./event-handlers.md), application services execute
-synchronously and can return results to the caller. This makes them suitable
-for request-response interactions where the client needs immediate feedback,
-such as returning a newly created resource ID or an authentication token.
+An application service runs in the caller's process, and the caller gets the
+return value of the method. This suits a request that needs an answer, such as the
+ID of a new resource or an authentication token. A
+[command handler](./command-handlers.md) returns its value to the caller only under
+synchronous processing. The return value of an
+[event handler](./event-handlers.md) reaches no caller.
+
+### Errors reach the caller. { data-toc-label="Errors" }
+
+The caller waits for the use case, so an exception from the method goes to the
+caller after the Unit of Work rolls back. An application service has no
+`handle_error` hook.
 
 ### Application services invoke domain logic. { data-toc-label="Invoke Domain Logic" }
 
@@ -88,7 +96,7 @@ invalid state.
 
 For practical details on defining and using application services in Protean, see the guide:
 
-- [Application Services](../../guides/change-state/application-services.md): Defining services, the @use_case decorator, workflow, return values, and error handling.
+- [Application Services](../../guides/change-state/application-services.md): Defining a service, marking and calling use cases, returning values, and handling errors.
 
 For design guidance:
 

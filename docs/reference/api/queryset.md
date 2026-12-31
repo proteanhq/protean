@@ -26,6 +26,65 @@ counts every match across all pages.
 
 ---
 
+## Lookups
+
+A filter key is a field name, or a field name, two underscores and a lookup, such as
+`age__gte`. A field name alone means `exact`.
+
+| Lookup | Matches a record whose field |
+|---|---|
+| `exact` | equals the value |
+| `iexact` | equals the text, in any letter case |
+| `contains` | contains the text. On a list or set field, holds every item in the given list |
+| `icontains` | contains the text, in any letter case |
+| `startswith` | starts with the text |
+| `endswith` | ends with the text |
+| `gt` | is greater than the value |
+| `gte` | is greater than or equal to the value |
+| `lt` | is less than the value |
+| `lte` | is less than or equal to the value |
+| `in` | equals one of the values in the given list |
+| `isnull` | is empty for `True`, or has a value for `False` |
+| `any` | is a list or set that holds any of the given values |
+| `overlap` | is a list or set that shares an item with the given list |
+
+[Lookup support across adapters](../../concepts/internals/query-system.md#lookup-support-across-adapters)
+states which database runs each lookup. An unsupported lookup raises
+`NotImplementedError`.
+
+### List and set fields
+
+`exact` takes a collection and compares the whole of it. `in` takes a list of
+collections. `tags=["a", "b"]` matches a record whose `tags` is `["a", "b"]`.
+`tags__in=[["a", "b"], []]` matches that record and a record whose `tags` is empty.
+
+- On a list field, the order of the items and repeated items count.
+- On a set field, neither counts, and a filter takes a set, a list or a tuple.
+- An empty collection matches an empty one and never matches `None`.
+- A single item, such as `tags="a"` or `tags__in=["a", "b"]`, raises
+  `IncorrectUsageError`.
+- `exact` also takes `None` or an `F` column reference on the databases that can
+  compare them.
+
+`contains` takes a list or a tuple with at least one item, or an `F` column reference.
+`tags__contains=["a", "b"]` matches a record whose `tags` holds both items. Any other
+value, such as `tags__contains="a"`, raises `IncorrectUsageError`. So does a list that
+holds a list or `None`.
+
+### Values that a JSON comparison misses
+
+SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON. On these
+databases, `exact` and `in` find no record for some values that Python calls equal:
+
+| Stored value | Filter value with no match | Databases |
+|---|---|---|
+| A dict, in a dict field or inside a list | A dict with the same keys in another order | SQLite, MariaDB, SQL Server |
+| `[1.0, 2.0]` in a `list[float]` field | `[1, 2]` | SQLite, MariaDB, SQL Server |
+| `Decimal("10.50")` | `Decimal("10.5")` | SQLite, MySQL, MariaDB, SQL Server |
+| A `datetime` in a `dict[str, datetime]` field that skips the [UTC rule](../fields/simple-fields.md#datetime) | The same instant with another UTC offset | SQLite, MySQL, MariaDB, SQL Server |
+
+---
+
 ## Record
 
 The read-only value type returned by [`QuerySet.only()`](#protean.core.queryset.QuerySet.only).
@@ -67,6 +126,18 @@ a top-level export: `from protean import Q`.
     options:
       show_root_heading: false
       inherited_members: false
+
+### Negated conditions
+
+`~Q(...)` and `exclude()` negate a condition. The database decides what a negated
+comparison does with an empty field:
+
+- **Memory and SQL databases**: A negated comparison does not match an empty field.
+  `~Q(country="US")` leaves out a record with no `country`.
+  `~(Q(country="US") & Q(age__gte=18))` leaves out an adult with no `country`, because
+  the database cannot tell that the adult is outside the US.
+- **Elasticsearch**: A negated condition matches a document with no value for the
+  field.
 
 ---
 

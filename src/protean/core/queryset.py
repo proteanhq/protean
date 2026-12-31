@@ -255,7 +255,8 @@ class QuerySet:
     A filter, sort, limit, offset or field-selection method returns a new QuerySet
     and runs no query. The query runs when you call ``all()``, which returns a
     ``ResultSet``. It also runs when you call ``len()``, ``bool()`` or
-    ``list()`` on the QuerySet, iterate over it, or slice it.
+    ``list()`` on the QuerySet, iterate over it, slice it, test it with ``in``,
+    or read a property such as ``total`` or ``first``.
 
     The QuerySet keeps a non-empty result of its last run, and iterating or
     slicing again reuses it. An empty result is not kept, so the query runs
@@ -568,7 +569,9 @@ class QuerySet:
         Args:
             with_total: ``False`` lets the adapter skip the total count, such as
                 the separate SQL ``COUNT`` query. When only ``ResultSet.items``
-                is needed, pass ``False``.
+                is needed, pass ``False``. The memory and SQLAlchemy adapters
+                then set ``ResultSet.total`` to the number of fetched items.
+                Elasticsearch still sets it to the number of matches.
         """
         logger.debug(f"Query `{self.__class__.__name__}` objects with filters {self}")
 
@@ -634,9 +637,11 @@ class QuerySet:
     def raw(self, query: Any, data: Any = None) -> "ResultSet":
         """Run a raw query on the database and return the matching entities.
 
-        Protean sends the query to the database without checking it. Any error from the
-        adapter or the database is raised unchanged. The SQLAlchemy adapter
-        binds ``data`` to the query's named placeholders, such as ``:name``.
+        The query is SQL on the SQLAlchemy adapter, and a JSON string of filter
+        keys and values on the memory adapter. Protean sends the query to the
+        database without checking it. Any error from the adapter or the
+        database is raised unchanged. The SQLAlchemy adapter binds ``data`` to
+        the query's named placeholders, such as ``:name``.
 
         ``order_by``, ``offset``, ``limit`` and any ``only()`` selection do not
         apply. The result always holds full entities, never ``Record``

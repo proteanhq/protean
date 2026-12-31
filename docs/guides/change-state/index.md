@@ -32,7 +32,7 @@ Once state has been changed through domain methods, it needs to be persisted. Pr
 
 ### Repositories
 
-Repositories are the persistence abstraction for aggregates. They provide a collection-like interface for adding, retrieving, and removing aggregates.
+Repositories are the persistence abstraction for aggregates. They provide a collection-like interface for adding and retrieving aggregates.
 
 [Learn more about repositories →](./repositories.md)
 

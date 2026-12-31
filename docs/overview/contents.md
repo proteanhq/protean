@@ -166,7 +166,7 @@ in detail.
 - [Application Services](../guides/change-state/application-services.md): Bridge between the API layer and the domain model.
 - [Commands](../guides/change-state/commands.md): Data transfer objects expressing intention to change state.
 - [Command Handlers](../guides/change-state/command-handlers.md): Process commands and execute domain logic.
-- [Repositories](../guides/change-state/repositories.md): Define custom repositories, the DAO layer, and database-specific persistence.
+- [Repositories](../guides/change-state/repositories.md): Define custom repositories with query methods, and serve one kind of database.
 - [Persist Aggregates](../guides/change-state/persist-aggregates.md): Save aggregates using a repository's `add` method.
 - [Retrieve Aggregates](../guides/change-state/retrieve-aggregates.md): QuerySets, filtering, Q objects, bulk operations, and result navigation.
 - [Temporal Queries](../guides/change-state/temporal-queries.md): Reconstitute event-sourced aggregates at a specific version or point in time.

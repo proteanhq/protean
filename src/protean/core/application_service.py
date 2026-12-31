@@ -103,7 +103,18 @@ def application_service_factory[T: ApplicationService](
 
 
 def use_case(func: Callable[..., Any]) -> Callable[..., Any]:
-    """Run the decorated application service method inside a ``UnitOfWork``."""
+    """Run the decorated application service method inside a ``UnitOfWork``.
+
+    The ``UnitOfWork`` commits when the method returns, and the caller gets the
+    method's return value. When the method raises, the ``UnitOfWork`` rolls back
+    and the exception reaches the caller. Inside an active ``UnitOfWork`` of the
+    same domain, the method joins it, and the outermost one commits.
+
+    Each call logs ``Executing use case: <method name>`` at the INFO level.
+
+    Raises:
+        ConfigurationError: If no domain context is active.
+    """
 
     @functools.wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:

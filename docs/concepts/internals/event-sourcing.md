@@ -343,8 +343,8 @@ type `"SNAPSHOT"`.
 A load that starts from a snapshot applies the later events and then runs the
 [final check](#from_eventsevents) once. When the snapshot has no later events, the
 load skips the final check, because the rebuild mode of `from_dict` already
-checked the snapshot's values. The
-[Snapshots guide](../../guides/change-state/snapshots.md#how-snapshots-work)
+checked the snapshot's values.
+[Event Sourcing](../architecture/event-sourcing.md#snapshots)
 describes when a load reads or writes a snapshot, and
 [`snapshot_threshold`](../../reference/configuration/index.md#snapshot_threshold)
 sets how often a load writes one.
@@ -362,7 +362,7 @@ the Python methods and how the command treats a pruned stream.
 The repository's `get()` takes `at_version` or `as_of` to rebuild an
 event-sourced aggregate at a past point, and marks the result with
 `_is_temporal = True`. See
-[Temporal Queries](../../guides/change-state/temporal-queries.md) for the
+[Past states of an aggregate](../architecture/event-sourcing.md#past-states) for the
 read-only rule, the use of snapshots and the identity map bypass.
 
 ## Causation chain traversal

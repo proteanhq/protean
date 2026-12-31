@@ -26,8 +26,28 @@ intention to perform an action that changes the state of the system.
 ### Commands are essentially Data Transfer Objects (DTO). { data-toc-label="Data Transfer Objects" }
 They can only hold simple fields and Value Objects.
 
+### Commands separate the request from the change. { data-toc-label="Separation" }
+A small system can call a method on an aggregate from an
+[application service](./application-services.md). A command separates the code that
+asks for a change from the code that makes it. The caller submits the command and does
+not know which handler runs it, or when. Protean can then store the command, send it to
+another process and run it again after a failure.
+
 ### Commands are immutable. { data-toc-label="Immutability" }
-Commands should be designed to be immutable once created. This ensures that the intention they represent cannot be altered after they are sent.
+A command cannot change after its creation, so the intention it carries stays the same
+after it is sent. An assignment to a field raises `IncorrectUsageError`:
+
+```shell
+In [1]: command = PublishArticle(article_id="1")
+
+In [2]: command.article_id = "2"
+...
+IncorrectUsageError: 'Event/Command Objects are immutable and cannot be modified once created'
+```
+
+A list, dict or set in a field refuses a change in place with the same exception.
+[Container fields](../../reference/fields/container-fields.md#in-place-changes) states
+which nested values refuse changes.
 
 ### Commands trigger domain logic. { data-toc-label="Domain Logic" }
 Commands are processed by [command handlers](./command-handlers.md), which
@@ -80,6 +100,89 @@ change the state of aggregates. Repositories then persist those aggregates.
 Once a command has been successfully handled, it may result in domain events
 being published. These events can then be used to notify other parts of the
 system about the changes.
+
+## Processing
+
+### Commands are handled at once or later. { #commands-are-handled-at-once-or-later data-toc-label="Sync and Async" }
+With synchronous processing, `domain.process()` runs the handler and returns its
+result. The caller waits. Choose it when the caller needs the result, or must know that
+the change was made before it continues.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  API Controller->>Domain: command object (asynchronous=False)
+  Domain->>Event Store: Store command
+  Domain->>Command Handler: Process command immediately
+  Command Handler-->>Domain: Return result (if any)
+  Domain-->>API Controller: Return result
+```
+
+With asynchronous processing, `domain.process()` stores the command and returns. The
+Protean server runs the handler later. Choose it when the work takes long, when the
+caller must not wait, or when several workers share the load.
+
+Protean offers the same choice for [events](./events.md), with the
+[`event_processing`](../../reference/configuration/index.md#event_processing)
+setting.
+
+### The server reads waiting commands from the event store or a broker. { #the-server-reads-waiting-commands-from-the-event-store-or-a-broker data-toc-label="Command Delivery" }
+The subscription type of the command handler decides where the server reads a command.
+With an `event_store` subscription, the server polls the event store:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  API Controller->>Domain: command object (asynchronous=True)
+  Domain->>Event Store: Store command with asynchronous=True
+  Domain-->>API Controller: Return the command's position
+
+  Note over Protean Server: Later, asynchronously...
+
+  Protean Server->>Event Store: Poll for unprocessed commands
+  Event Store-->>Protean Server: Return command
+  Protean Server->>Command Handler: Process command
+  Protean Server->>Event Store: Update processed position
+```
+
+With a `stream` subscription, `domain.process()` also writes the command to the
+[outbox](../async-processing/outbox.md). The outbox processor publishes the command to
+the broker, and the server reads it there:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  API Controller->>Domain: command object (asynchronous=True)
+  Domain->>Event Store: Store command with asynchronous=True
+  Domain->>Outbox: Write command
+  Domain-->>API Controller: Return the command's position
+
+  Note over Protean Server: Later, asynchronously...
+
+  Protean Server->>Outbox: Poll for unpublished messages
+  Protean Server->>Broker: Publish command
+  Broker-->>Protean Server: Deliver command
+  Protean Server->>Command Handler: Process command
+  Protean Server->>Broker: Acknowledge command
+```
+
+A command submitted inside a Unit of Work reaches the outbox when the Unit of Work
+commits. After a rollback, the server never runs it.
+
+### An idempotency key marks a repeated submission. { data-toc-label="Idempotency Keys" }
+A network retry or a double click can submit one request twice. The caller gives both
+submissions the same idempotency key, and Protean runs the handler for the first one.
+Protean cannot create the key from the command's data, because only the caller knows
+whether a second submission is a retry or a new request. The key travels in the
+command's metadata, so the fields of the command hold only domain data.
+
+### A deadline stops a command that waited too long. { data-toc-label="Deadlines" }
+A command can lose its purpose while it waits, such as a card charge for a checkout
+session that has expired. A command can carry a deadline, and Protean does not run its
+handler after that time. No aggregate loads and no event is raised. A deadline does not
+recover from a failure. Retries do that. The
+[Expiring Stale Commands](../../patterns/expiring-stale-commands.md) pattern explains
+when to set one.
 
 ## Best Practices
 

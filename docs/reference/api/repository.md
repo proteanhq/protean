@@ -13,3 +13,15 @@ for design rationale.
     options:
       show_root_heading: false
       inherited_members: false
+
+## EventSourcedRepository {#eventsourcedrepository}
+
+Base class for the repositories of event-sourced aggregates. It loads an aggregate
+from its event stream, at the latest version or at a past one. The
+[Temporal Queries guide](../../guides/change-state/temporal-queries.md) shows how to
+load a past state.
+
+::: protean.EventSourcedRepository
+    options:
+      show_root_heading: false
+      inherited_members: false

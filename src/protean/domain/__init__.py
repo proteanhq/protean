@@ -2029,6 +2029,7 @@ class Domain:
         Raises:
             DuplicateCommandError: If ``raise_on_duplicate`` is ``True`` and the
                 idempotency key was already processed.
+            IncorrectUsageError: If both ``deadline`` and ``timeout`` are given.
             CommandExpiredError: If the deadline has passed when a synchronous
                 handler is about to run.
             ValidationError: If the command goes through the outbox and its
@@ -2066,9 +2067,17 @@ class Domain:
     def repository_for(self, element_cls: Any) -> Repository:
         """Return the repository for ``element_cls``.
 
-        An event-sourced aggregate gets an event-sourced repository. A
-        cache-backed projection has no repository. Use ``cache_for()`` to write
-        it and ``view_for()`` to read it.
+        An event-sourced aggregate gets an event-sourced repository, and every
+        other element gets one backed by its database. Protean uses the
+        repository class registered for the element, or a generated one when
+        there is none. An ``EventSourcedRepository`` whose ``part_of`` is a
+        string is found only after ``init()``.
+
+        Raises:
+            IncorrectUsageError: When ``element_cls`` is a string, or when it is
+                a cache-backed projection, which has no repository. Use
+                ``cache_for()`` to write that projection and ``view_for()`` to
+                read it.
         """
         if isinstance(element_cls, str):
             raise IncorrectUsageError(

@@ -345,7 +345,7 @@ reactions. The event handler already runs inside the engine's processing
 pipeline. Calling an application service introduces a nested `UnitOfWork`
 (from `@use_case`) inside the event handler's own UoW. That nested UoW joins the
 handler's transaction rather than opening its own (see
-[Nested Units of Work](../guides/change-state/unit-of-work.md#nested-units-of-work)),
+[Nested Units of Work](../concepts/foundations/changing-state.md#nested-units-of-work)),
 so the two collapse into one transaction. Calling the application service from
 the handler works, but it hides the coordination inside a service built for a
 different purpose. Put the logic in the handler instead.
