@@ -24,7 +24,11 @@ Replay or purge each message the command lists, because the script leaves the
 `failed-*` streams behind. The list shows only messages with no retries left.
 See [`protean eventstore dlq`](../../reference/cli/data/eventstore-dlq.md) for
 the commands. A replayed message can raise new events, so let the server process
-those too.
+those too. When a replay fails again, restart the server. A running server
+retries that message only after a restart.
+
+The script refuses to move a store that still holds a failed message, with or
+without retries left.
 
 ## Stop every process that writes to the store
 
@@ -36,10 +40,15 @@ shows a lag of 0:
 --8<-- "guides/change-state/move-event-store/commands.sh:lag"
 ```
 
-A subscription whose stream holds no messages shows `-` as its lag.
+Two kinds of subscription show another value when they have caught up:
 
-When a subscription shows a higher lag, start the server again and let the
-subscription catch up.
+- **A subscription whose stream holds no messages:** It shows `-`.
+- **A subscription to `$all`:** It shows a lag above 0, because the count
+  includes the position records that subscriptions write. The script leaves
+  those records out, so its own check decides for this subscription.
+
+When any other subscription shows a lag above 0, start the server again and let
+the subscription catch up.
 
 ## Point the configuration at the new store
 
@@ -97,6 +106,16 @@ position. No rewritten global position keeps its place in the new store.
 A subscription with no `position-*` stream in the old store has no record for
 the script to check. In the new store it processes every copied message again.
 
+### Check that no failed message is left
+
+```python
+--8<-- "guides/change-state/move-event-store/copy_event_store.py:check_failures"
+```
+
+`check_failed_messages` reads the last record of each failed message in the
+`failed-*` streams. It raises `RuntimeError` unless that record is `Resolved` or
+`Purged`.
+
 ### Copy the events and commands
 
 ```python
@@ -118,7 +137,7 @@ stream. The message holds the global position of the last message in the new
 store. It reuses the metadata of the old store's last `Read` message with a
 new id and time.
 
-### Combine the three steps
+### Combine the steps
 
 ```python
 --8<-- "guides/change-state/move-event-store/copy_event_store.py:run"
@@ -134,18 +153,38 @@ Build the two domains and pass them to `move_event_store`:
 
 Call `move_sqlite_to_message_db` once, from a one-off script or a Python shell.
 Its first argument is the old store's URI, such as `sqlite:///myapp.db`. Its
-second argument is the `database_uri` from the new `[event_store]` table. For
-another pair of stores, call `move_my_app` with their two `event_store` tables.
+second argument is the `database_uri` from the new `[event_store]` table.
+
+For another pair of `sql` or `message_db` stores, call `move_my_app` with their
+two `event_store` tables. Give each table its own `database_uri`. The two
+domains have no `[databases]` configuration, so a `sql` table cannot take its
+URI from there. A `memory` store cannot be the source, because its events exist
+only in the process that wrote them.
 
 When the function returns, start the server, the API and the workers. Each
-subscription processes only the messages written after the move.
+subscription with a `position-*` stream in the old store processes only the
+messages written after the move. A subscription without one processes every
+copied message again.
+
+## Clear pending work the script finds
+
+The script checks the old store before it writes to the new one. When it raises
+`RuntimeError` for a lagging subscription or a failed message, clear that work
+in the old store:
+
+1. Point `[event_store]` back at the old store. A server that starts with the
+   new configuration does not read the old store's messages.
+2. Start the server, and repeat
+   [Finish the pending work](#finish-the-pending-work) and
+   [Stop every process that writes to the store](#stop-every-process-that-writes-to-the-store).
+3. Point `[event_store]` at the new store, and run the script again.
 
 ## Run the move again after a failure
 
-The messages copied before the failure stay in the new store, and a second run
-stops at the first of them with `ExpectedVersionError`. Delete every row of
-the new store's `messages` table before the next run. Message DB keeps the
-table in its `message_store` schema.
+When the copy itself fails, the messages copied before the failure stay in the
+new store. A second run stops at the first of them with `ExpectedVersionError`.
+Delete every row of the new store's `messages` table before the next run.
+Message DB keeps the table in its `message_store` schema.
 
 ## Write the snapshots
 

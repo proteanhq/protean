@@ -106,6 +106,15 @@ def _bank(name: str, uri: str) -> tuple[Domain, SimpleNamespace]:
     )
 
 
+def _record_failure(domain: Domain, status: str, position: int) -> None:
+    domain.event_store._write_message(
+        FAILED_STREAM,
+        status,
+        {"position": position},
+        _subscription_metadata(FAILED_STREAM, status, "bank::account"),
+    )
+
+
 def _write_source(domain: Domain, bank: SimpleNamespace, ledger_position: int) -> None:
     """Write global positions 1 to 6, then the subscriptions' own streams.
 
@@ -135,12 +144,8 @@ def _write_source(domain: Domain, bank: SimpleNamespace, ledger_position: int) -
                     {"position": position},
                     _subscription_metadata(stream, "Read", origin),
                 )
-        store._write_message(
-            FAILED_STREAM,
-            "Failed",
-            {"position": 2},
-            _subscription_metadata(FAILED_STREAM, "Failed", "bank::account"),
-        )
+        for status in ("Failed", "Resolved"):
+            _record_failure(domain, status, position=2)
         store._write_message(
             RECOVERY_STREAM,
             "Checkpoint",
@@ -300,6 +305,43 @@ def test_a_single_stream_subscription_stops_the_move_before_any_write(script, st
     with pytest.raises(RuntimeError, match="reads the single stream"):
         script.move_event_store(source, target)
     assert _streams(target) == {}
+
+
+@pytest.mark.parametrize("status", ["Failed", "Exhausted"])
+def test_a_failed_message_stops_the_move_before_any_write(script, stores, status):
+    source, target, _ = stores()
+    with source.domain_context():
+        _record_failure(source, status, position=4)
+
+    with pytest.raises(RuntimeError, match=f"{FAILED_STREAM} holds .* 4"):
+        script.move_event_store(source, target)
+    assert _streams(target) == {}
+
+
+def test_a_purged_message_does_not_stop_the_move(script, stores):
+    source, target, _ = stores()
+    with source.domain_context():
+        for status in ("Failed", "Exhausted", "Purged"):
+            _record_failure(source, status, position=4)
+
+    assert script.move_event_store(source, target) == 7
+
+
+def test_a_subscription_to_all_moves_when_only_position_records_follow(script, stores):
+    source, target, _ = stores()
+    stream = "position-app.handlers.Everything-$all"
+    with source.domain_context():
+        source.event_store._write_message(
+            stream,
+            "Read",
+            {"position": 6},
+            _subscription_metadata(stream, "Read", "$all"),
+        )
+        assert source.event_store.category_head_position("$all") > 6
+
+    script.move_event_store(source, target)
+
+    assert [message[2] for message in _streams(target)[stream]] == [{"position": 7}]
 
 
 def test_a_target_stream_that_holds_a_message_stops_the_copy(script, stores):

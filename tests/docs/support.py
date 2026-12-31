@@ -247,7 +247,8 @@ def run_shell_section(
     """Run the one ``protean`` command in ``section`` of a ``docs_src`` shell file.
 
     The command runs in ``folder``, with ``extra`` appended to its arguments.
-    ``PROTEAN_DOMAIN`` is unset, because it overrides ``--domain``.
+    ``PROTEAN_DOMAIN`` is unset, because it overrides ``--domain``, and
+    ``FORCE_COLOR``, because it adds color codes to the captured output.
     """
     text = (DOCS_SRC / path).read_text(encoding="utf-8")
     _, _, rest = text.partition(f"[start:{section}]\n")
@@ -256,7 +257,8 @@ def run_shell_section(
     [line] = body.splitlines()
     program, *args = shlex.split(line)
     assert program == "protean"
-    env = {k: v for k, v in os.environ.items() if k != "PROTEAN_DOMAIN"}
+    unset = {"PROTEAN_DOMAIN", "FORCE_COLOR"}
+    env = {k: v for k, v in os.environ.items() if k not in unset}
     return subprocess.run(
         [str(Path(sys.executable).with_name(program)), *args, *extra],
         cwd=folder,
@@ -281,10 +283,12 @@ def imported_project(module: str, folder: Path) -> Generator[types.ModuleType]:
         patch.syspath_prepend(str(folder))
         try:
             imported = importlib.import_module(module)
-            imported.domain.init()
-            with imported.domain.domain_context():
-                yield imported
-            imported.domain.close()
+            try:
+                imported.domain.init()
+                with imported.domain.domain_context():
+                    yield imported
+            finally:
+                imported.domain.close()
         finally:
             for name in [n for n in sys.modules if n.partition(".")[0] == root]:
                 del sys.modules[name]

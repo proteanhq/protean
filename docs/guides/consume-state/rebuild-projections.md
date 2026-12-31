@@ -39,8 +39,29 @@ Update the projector to populate them:
 --8<-- "guides/consume-state/rebuild-projections/002/domain.py:projector"
 ```
 
-Deploy the code and stop the server. Then rebuild the projection from the
-command line:
+A rebuild replaces rows and never changes the table. On a SQL database, write a
+migration on the dev box and commit it with the code:
+
+```bash
+--8<-- "guides/consume-state/rebuild-projections/commands.sh:migrate"
+```
+
+See [Run Schema Migrations](../compose-a-domain/schema-migrations.md) to create
+the migrations folder and review the migration. Before you rename or remove a
+field, read
+[Keep the schema compatible with the running code](../compose-a-domain/schema-migrations.md#keep-the-schema-compatible-with-the-running-code).
+
+Stop the server and deploy the code. Then apply the migration:
+
+```bash
+--8<-- "guides/consume-state/rebuild-projections/commands.sh:upgrade"
+```
+
+!!! warning "Apply the migration before the rebuild"
+    Without the new columns, the rebuild empties the projection and skips every
+    event. `protean projection rebuild` still exits with code 0.
+
+Rebuild the projection from the command line:
 
 ```bash
 --8<-- "guides/consume-state/rebuild-projections/commands.sh:rebuild"
@@ -51,6 +72,11 @@ Or rebuild it from a script:
 ```python
 --8<-- "guides/consume-state/rebuild-projections/002/domain.py:rebuild"
 ```
+
+When the rebuild finishes, start the server. The server delivers the events that
+were written while it was stopped, and the rebuild has already replayed them.
+That is why the `OrderPlaced` handler skips an order whose row already exists. A
+second insert would fail with a uniqueness error.
 
 !!! note "Rebuild is idempotent"
     `rebuild_projection()` truncates existing data before replaying. Running it
@@ -75,6 +101,11 @@ database model sets `schema_name`, which names the new table:
 --8<-- "guides/consume-state/rebuild-projections/003/domain.py:blue_green"
 ```
 
+The rebuild needs the `order_summary_v2` table. On a SQL database, write and
+apply a migration with the two `protean db` commands from
+[Rebuild after a schema change](#rebuild-after-a-schema-change). The migration
+creates the new table and leaves `order_summary` unchanged.
+
 ### Deploy a projector for the new projection
 
 ```python
@@ -95,8 +126,8 @@ inserts without that check fails on the second delivery with a uniqueness error.
 
 ### Rebuild the new projection in the background
 
-Stop the Engine for the rebuild, or rebuild before the Engine starts with the
-new projector:
+Once the new table exists, stop the Engine for the rebuild, or rebuild before
+the Engine starts with the new projector:
 
 ```python
 --8<-- "guides/consume-state/rebuild-projections/003/domain.py:rebuild_v2"
@@ -110,7 +141,7 @@ them. The Engine may write a row for the same projection during the rebuild,
 from an event the rebuild did not read. The rebuild can then erase that row.
 That is why `protean projection rebuild` asks you to stop the server first.
 Reads do not go through the Engine, so the old projection keeps answering
-queries. Its updates wait until the Engine starts again.
+queries. Its updates wait until you start the Engine after the rebuild.
 
 ### Switch the traffic
 
@@ -149,9 +180,10 @@ Check `events_skipped` first. A skipped event means either:
   projector or an upcaster.
 
 !!! tip "Log skipped events"
-    The `rebuild_projection()` function logs each skipped event at `WARNING`
-    level with the event type and global position. Review these logs after
-    every rebuild to ensure no important events were silently dropped.
+    `rebuild_projection()` logs each skipped event with its global position. It
+    logs an event type it cannot resolve at `WARNING` level, with the type. It
+    logs a handler exception at `ERROR` level, with the traceback. Review these
+    logs after every rebuild.
 
 ---
 

@@ -4,7 +4,8 @@
 
 In row-level multi-tenancy, all tenants share the same tables and each row
 stores its `tenant_id`. You set the tenant once per request, and Protean carries
-it to every async handler. See
+it to every async handler of an event or a command. A subscriber to a broker
+stream does not receive it. See
 [Multi-Tenancy in Event-Driven Systems](../../patterns/multi-tenancy.md) for the
 reasons, the anti-patterns, and the other isolation strategies.
 
@@ -129,7 +130,7 @@ application that places orders with a `PlaceOrder` command:
    to `{"tenant_id": "acme"}`, and the aggregate holds the event in `_events`.
 4. **The Unit of Work commits:** Protean saves the order with its `tenant_id`
    column, writes the events to the event store with the extensions in their
-   metadata, and creates the outbox records.
+   metadata, and creates the outbox records when the domain has an outbox.
 5. **The server picks up `OrderPlaced` from the event store:** It reads
    `{"tenant_id": "acme"}` from `metadata.extensions` and creates
    `domain_context(tenant_id="acme")`. Inside the handler, `g.tenant_id` is

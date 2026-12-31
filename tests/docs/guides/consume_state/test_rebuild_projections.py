@@ -1,4 +1,7 @@
 import shutil
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -69,6 +72,15 @@ def _rows(example, projection_cls):
     )
 
 
+def _spoil_totals(example):
+    repo = example.domain.repository_for(example.OrderSummary)
+    for row in _rows(example, example.OrderSummary):
+        summary = repo.get(row["order_id"])
+        summary.total = -1.0
+        repo.add(summary)
+    assert {row["total"] for row in _rows(example, example.OrderSummary)} == {-1.0}
+
+
 def test_the_original_projection_holds_only_the_total(before):
     _place_orders(before)
 
@@ -91,6 +103,7 @@ def test_rebuild_reproduces_the_rows_with_the_new_fields(after, capsys):
         ("Grace", 40.0, 3.2, 0.0, 43.2),
     ]
 
+    _spoil_totals(after)
     result = after.rebuild_order_summary()
 
     assert result.success
@@ -106,9 +119,29 @@ def test_rebuild_twice_gives_the_same_rows(after):
     first = _rows(after, after.OrderSummary)
     assert len(first) == 2
 
+    _spoil_totals(after)
     after.rebuild_order_summary()
 
     assert _rows(after, after.OrderSummary) == first
+
+
+def test_engine_after_a_rebuild_redelivers_a_waiting_event_without_failing(after):
+    order = after.Order(customer_name="Ada", subtotal=100.0, tax=8.0)
+    order.place()
+    after.domain.repository_for(after.Order).add(order)
+    after.rebuild_order_summary()
+    rebuilt = _rows(after, after.OrderSummary)
+    assert [row["total"] for row in rebuilt] == [108.0]
+
+    engine = Engine(after.domain, test_mode=True)
+    engine.run()
+
+    assert engine.exit_code == 0
+    failed = failed_positions_stream(
+        fqn(after.OrderSummaryProjector), after.Order.meta_.stream_category
+    )
+    assert after.domain.event_store.read(failed) == []
+    assert _rows(after, after.OrderSummary) == rebuilt
 
 
 def test_v2_is_built_beside_the_live_projection(blue_green):
@@ -164,6 +197,17 @@ def test_engine_after_a_rebuild_replays_into_v2_without_failing(blue_green):
     ]
 
 
+def test_endpoint_before_the_switch_reads_the_old_projection(blue_green):
+    ids = _place_orders(blue_green)
+
+    assert blue_green.get_order_summary(ids[1]) == {
+        "order_id": ids[1],
+        "customer_name": "Grace",
+        "total": 43.2,
+        "status": "placed",
+    }
+
+
 def test_switched_endpoint_reads_the_new_projection(blue_green):
     ids = _place_orders(blue_green)
 
@@ -190,16 +234,28 @@ def test_rebuild_result_reports_volume_and_infrastructure(blue_green, capsys):
     assert "ERROR" not in out
 
 
+def _deploy(version, folder):
+    """Copy one version of the example into ``folder`` as ``my_app.ordering``."""
+    shutil.copy(
+        DOCS_SRC / f"guides/consume-state/rebuild-projections/{version}/domain.py",
+        folder / "my_app" / "ordering.py",
+    )
+
+
+def _run(section, folder):
+    result = run_shell_section(
+        "guides/consume-state/rebuild-projections/commands.sh", section, folder
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return " ".join(result.stdout.split())
+
+
 @pytest.fixture
 def ordering_project(tmp_path):
-    """Return a folder that holds the updated example as ``my_app.ordering``."""
+    """Return a folder with ``my_app``, its tables migrated for the first version."""
     package = tmp_path / "my_app"
     package.mkdir()
     (package / "__init__.py").touch()
-    shutil.copy(
-        DOCS_SRC / "guides/consume-state/rebuild-projections/002/domain.py",
-        package / "ordering.py",
-    )
     (package / "domain.toml").write_text(
         "[databases.default]\n"
         'provider = "sqlite"\n'
@@ -208,27 +264,62 @@ def ordering_project(tmp_path):
         'provider = "sql"\n',
         encoding="utf-8",
     )
+    _deploy("001", tmp_path)
+    init = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("protean")),
+            "db",
+            "init",
+            "--domain=my_app.ordering",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert init.returncode == 0, init.stdout + init.stderr
+    _run("migrate", tmp_path)
+    _run("upgrade", tmp_path)
     return tmp_path
 
 
-def test_the_command_shown_restores_the_rows(ordering_project):
+def test_the_commands_shown_fill_the_new_columns_of_the_old_table(ordering_project):
     with imported_project("my_app.ordering", ordering_project) as ordering:
-        ordering.domain.setup_database()
         _place_orders(ordering)
-        built_live = _rows(ordering, ordering.OrderSummary)
-        ordering.domain.repository_for(ordering.OrderSummary)._dao.delete_all()
-        assert _rows(ordering, ordering.OrderSummary) == []
-    assert [row["customer_name"] for row in built_live] == ["Ada", "Grace"]
+        assert "subtotal" not in _rows(ordering, ordering.OrderSummary)[0]
 
-    result = run_shell_section(
-        "guides/consume-state/rebuild-projections/commands.sh",
-        "rebuild",
-        ordering_project,
-    )
+    _deploy("002", ordering_project)
+    _run("migrate", ordering_project)
+    _run("upgrade", ordering_project)
+    output = _run("rebuild", ordering_project)
 
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "Rebuilt projection 'OrderSummary': 2 events" in " ".join(
-        result.stdout.split()
-    )
+    assert "Rebuilt projection 'OrderSummary': 2 events" in output
     with imported_project("my_app.ordering", ordering_project) as ordering:
-        assert _rows(ordering, ordering.OrderSummary) == built_live
+        assert [
+            (r["customer_name"], r["subtotal"], r["tax"], r["shipping"], r["total"])
+            for r in _rows(ordering, ordering.OrderSummary)
+        ] == [
+            ("Ada", 100.0, 8.0, 5.0, 113.0),
+            ("Grace", 40.0, 3.2, 0.0, 43.2),
+        ]
+
+
+def test_a_migration_creates_the_v2_table_beside_the_old_one(ordering_project):
+    with imported_project("my_app.ordering", ordering_project) as ordering:
+        _place_orders(ordering)
+        live = _rows(ordering, ordering.OrderSummary)
+    assert len(live) == 2
+
+    _deploy("003", ordering_project)
+    _run("migrate", ordering_project)
+    _run("upgrade", ordering_project)
+
+    with imported_project("my_app.ordering", ordering_project) as ordering:
+        result = ordering.rebuild_v2()
+        assert result.events_dispatched == 2
+        assert [r["subtotal"] for r in _rows(ordering, ordering.OrderSummaryV2)] == [
+            100.0,
+            40.0,
+        ]
+        assert _rows(ordering, ordering.OrderSummary) == live

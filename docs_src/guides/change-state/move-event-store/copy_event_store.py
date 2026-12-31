@@ -50,6 +50,31 @@ def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
 # --8<-- [end:check]
 
 
+# --8<-- [start:check_failures]
+def check_failed_messages(source: Domain) -> None:
+    """Check that every failed message has been resolved or purged.
+
+    Raises:
+        RuntimeError: A failed message has retries left, or is in the dead
+            letter queue.
+    """
+    # The last record of a failed message holds its status.
+    statuses: dict[tuple[str, int], str] = {}
+    for message in source.event_store.read_all("$all"):
+        headers = message.metadata.headers
+        if headers.stream.startswith("failed-"):
+            statuses[headers.stream, message.data["position"]] = headers.type
+
+    for (stream, position), status in statuses.items():
+        if status in ("Failed", "Exhausted"):
+            raise RuntimeError(
+                f"{stream} holds a failed message at global position {position}"
+            )
+
+
+# --8<-- [end:check_failures]
+
+
 # --8<-- [start:copy]
 def copy_messages(source: Domain, target: Domain) -> None:
     """Copy every event and command from ``source`` to ``target``."""
@@ -105,6 +130,7 @@ def move_event_store(source: Domain, target: Domain) -> int:
     # stamps each row with the target's clock.
     with target.domain_context():
         positions = read_positions(source)
+        check_failed_messages(source)
         copy_messages(source, target)
         return move_subscriptions_to_the_end(target, positions)
 

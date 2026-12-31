@@ -34,12 +34,14 @@ Copy the events and commands stream by stream, and rebuild the subscription
 positions in the new store.
 
 1. Keep the server running until every subscription has processed every
-   message, and every failed message has succeeded on a retry or reached the
-   dead letter queue.
+   message, and every failed message has succeeded on a retry or has been
+   replayed or purged from the dead letter queue.
 2. Stop every process that writes to the store: the server, the API and any
    worker. On a clean stop, the server writes each subscription's position.
 3. Check that `protean subscriptions status` shows a lag of 0 for every
-   event-store subscription.
+   event-store subscription to a category that holds messages. A subscription
+   to `$all` shows a higher lag when it has caught up, so the script checks its
+   position.
 4. Read the old store in global order, and write each event and command to the
    same stream in the new store, at the same stream position.
 5. Point every subscription at the last message in the new store.
@@ -86,16 +88,22 @@ steps and the script:
 
 - **Pending work:** Clear the dead letter queue in
   [Finish the pending work](../guides/change-state/move-event-store.md#finish-the-pending-work).
+- **Configuration:** Name the new store in `[event_store]` in
+  [Point the configuration at the new store](../guides/change-state/move-event-store.md#point-the-configuration-at-the-new-store).
 - **New store:** Create the tables in
   [Prepare the new store](../guides/change-state/move-event-store.md#prepare-the-new-store).
 - **Lag check:** Stop the move when a subscription has messages left to process, in
   [Check that every subscription has caught up](../guides/change-state/move-event-store.md#check-that-every-subscription-has-caught-up).
+- **Failed messages:** Stop the move while a failed message is not resolved or purged, in
+  [Check that no failed message is left](../guides/change-state/move-event-store.md#check-that-no-failed-message-is-left).
 - **Messages:** Write each message at its old stream position in
   [Copy the events and commands](../guides/change-state/move-event-store.md#copy-the-events-and-commands).
 - **Subscriptions:** Write the new subscription positions in
   [Move each subscription to the end](../guides/change-state/move-event-store.md#move-each-subscription-to-the-end).
 - **Run:** Move a SQLite `sql` store to Message DB in
   [Run the move](../guides/change-state/move-event-store.md#run-the-move).
+- **Pending work after the switch:** Return to the old store and clear it in
+  [Clear pending work the script finds](../guides/change-state/move-event-store.md#clear-pending-work-the-script-finds).
 - **Failed run:** Clear the new store before a second run in
   [Run the move again after a failure](../guides/change-state/move-event-store.md#run-the-move-again-after-a-failure).
 - **Snapshots:** Create snapshots in the new store in
@@ -143,4 +151,4 @@ messages it could not process. Those messages stay unprocessed.
 | Row write times | The new store stamps each row with the time of the copy |
 | Snapshots | Leaves them behind. The new store writes them on load, or with `protean snapshot create` |
 | `position-*` streams | Writes one new `Read` message at the new store's last global position |
-| `failed-*` and `recovery-*` streams | Leaves them behind. Clear the dead letter queue first |
+| `failed-*` and `recovery-*` streams | Leaves them behind. Stops the move while a failed message is not resolved or purged |

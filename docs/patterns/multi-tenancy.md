@@ -97,8 +97,8 @@ Request Phase                        Async Processing Phase
 ```
 
 As a result, the enrichers and the server carry tenant context from the
-original HTTP request, through the event store, to every async handler. No
-handler has to extract it manually.
+original HTTP request, through the event store, to every async handler of an
+event or a command. None of these handlers has to extract it manually.
 
 ---
 

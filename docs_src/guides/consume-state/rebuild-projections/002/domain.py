@@ -1,4 +1,5 @@
 from protean import Aggregate, Domain, Event, Projection, Projector, handle
+from protean.exceptions import ObjectNotFoundError
 from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
@@ -56,6 +57,13 @@ class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[O
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         repo = current_domain.repository_for(OrderSummary)
+        # A rebuild may already hold this row: the server also delivers the
+        # events that were written while it was stopped
+        try:
+            repo.get(event.order_id)
+            return
+        except ObjectNotFoundError:
+            pass
         repo.add(
             OrderSummary(
                 order_id=event.order_id,
