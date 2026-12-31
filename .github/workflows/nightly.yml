@@ -63,7 +63,9 @@ jobs:
     name: Test map
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # The core suite under coverage can take more than an hour, and a timeout
+    # leaves no maps to upload.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
