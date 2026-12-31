@@ -11,13 +11,6 @@ EXCLUDED = re.compile(
     r"reference/cli/upgrade\.md$)"
 )
 
-# The mypy message the type-checking page quotes names the class that defines
-# ``__init_subclass__``.
-KEPT_IN_TYPE_CHECKING = (
-    'Unexpected keyword argument "stream_categroy" for "__init_subclass__" of '
-    '"Aggregate"; did you mean "stream_category"?  [call-arg]'
-)
-
 _KINDS = (
     "aggregate|entity|value_object|command|event|query|projection|"
     "process_manager|command_handler|event_handler|query_handler|projector|"
@@ -37,7 +30,7 @@ OLD_FORM = re.compile(
     r"|\.register\([A-Za-z_<>][A-Za-z0-9_.<>]*, *[a-z_]+="
 )
 
-# The one old-form line of v0-19.md. It names the 0.18 base class a reader
+# This table row of v0-19.md names the 0.18 base class a reader
 # annotated a model with before the upgrade.
 KEPT_IN_V0_19 = (
     "| **A provider's model class is typed as "
@@ -52,9 +45,29 @@ KEPT_IN_V0_19 = (
     "`to_entity()` with `isinstance()`. |"
 )
 
+# The section on the removal shows each removed form beside its error or its
+# class statement.
+KEPT_IN_THE_REMOVAL_SECTION = (
+    (
+        "| An element decorator, such as `@domain.aggregate`, or a call such as "
+        "`domain.aggregate(Order)` | `AttributeError` |"
+    ),
+    (
+        "| An option on `register()`, such as `domain.register(Order, "
+        "event_sourced=True)` | `TypeError` |"
+    ),
+    (
+        "| An import of a `Base*` name of an element kind, such as `BaseAggregate` | "
+        "`ImportError` |"
+    ),
+    '@domain.aggregate(stream_category="orders")',
+    "@domain.command(part_of=Order)",
+    "class OrderCommandHandler(BaseCommandHandler):",
+    "domain.register(OrderCommandHandler, part_of=Order)",
+)
+
 KEPT_LINES = {
-    "guides/migration/v0-19.md": (KEPT_IN_V0_19,),
-    "reference/type-checking/index.md": (KEPT_IN_TYPE_CHECKING,),
+    "guides/migration/v0-19.md": (KEPT_IN_V0_19, *KEPT_IN_THE_REMOVAL_SECTION),
 }
 
 

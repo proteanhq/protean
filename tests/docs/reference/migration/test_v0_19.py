@@ -17,6 +17,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import Column, create_engine, inspect, text
 from sqlalchemy.dialects.postgresql import JSONB
+from typer.testing import CliRunner
 
 from protean import (
     Aggregate,
@@ -32,6 +33,7 @@ from protean import (
 from protean import fields as field_functions
 from protean._deprecation import RemovedInProtean021Warning
 from protean.adapters.database.sqlalchemy import render_index_ddl
+from protean.cli import app
 from protean.core.entity import invariant
 from protean.domain import Domain
 from protean.exceptions import (
@@ -48,7 +50,7 @@ from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.mixins import handle
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
 from protean.utils.reflection import fields
-from tests.docs.support import load_example
+from tests.docs.support import DOCS_SRC, load_example
 from tests.shared import MSSQL_URI, POSTGRES_URI, provider_adapter
 from tests.support.anchors import anchors, declared_ids, headings, slug, unfenced_lines
 from tests.support.migrations import (
@@ -266,6 +268,81 @@ class TestFillStreamCategory:
         assert '--8<-- "reference/migration/v0-19/001/domain.py:fill"' in _section(
             BACKFILL
         )
+
+
+class TestElementDecoratorsAreRemoved:
+    HEADING = "## The element decorators are removed"
+
+    def test_the_example_places_an_order(self):
+        example = load_example("reference/migration/v0-19/007/domain.py")
+
+        with example.domain.domain_context():
+            order_id = example.domain.process(
+                example.PlaceOrder(customer_name="Jane"), asynchronous=False
+            )
+            order = example.domain.repository_for(example.Order).get(order_id)
+
+        assert order.customer_name == "Jane"
+        assert example.Order.meta_.stream_category == "shop::orders"
+
+    def test_each_old_form_raises_the_error_in_the_table(self):
+        class PlainOrder:
+            pass
+
+        class Order(Aggregate):
+            customer_name: str | None = None
+
+        def import_the_old_name():
+            from protean.core.aggregate import BaseAggregate  # noqa: F401
+
+        domain = Domain(name="Shop")
+        old_forms = {
+            "`@domain.aggregate`": lambda: domain.aggregate,
+            "`domain.register_database_model(...)`": lambda: (
+                domain.register_database_model
+            ),
+            "`domain.register(Order, event_sourced=True)`": lambda: domain.register(
+                Order, event_sourced=True
+            ),
+            "no Protean base class": lambda: domain.register(PlainOrder),
+            "`BaseAggregate`": import_the_old_name,
+        }
+        rows = [
+            line for line in _section(self.HEADING).splitlines() if "Error`" in line
+        ]
+
+        assert len(rows) == len(old_forms)
+        for row, (old_form, use) in zip(rows, old_forms.items(), strict=True):
+            assert old_form in row
+            with pytest.raises(Exception) as exc:
+                use()
+            assert row.endswith(f"| `{type(exc.value).__name__}` |")
+        domain.close()
+
+    def test_protean_upgrade_rewrites_the_before_block(self, tmp_path):
+        page = _page()
+        before = page[page.index(f"\n{self.HEADING}\n") :]
+        block = before.split("```python\n# fragment\n", 1)[1].split("```", 1)[0]
+        module = tmp_path / "domain.py"
+        module.write_text(
+            "from protean import Domain, current_domain, handle\n"
+            "from protean.core.command_handler import BaseCommandHandler\n"
+            "from protean.fields import String\n\n"
+            f'domain = Domain(name="Shop")\n\n\n{block}',
+            encoding="utf-8",
+        )
+
+        result = CliRunner().invoke(app, ["upgrade", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        after = (DOCS_SRC / "reference/migration/v0-19/007/domain.py").read_text(
+            encoding="utf-8"
+        )
+        headers = re.compile(r"^class .*:$", flags=re.MULTILINE)
+        rewritten = module.read_text(encoding="utf-8")
+        assert headers.findall(rewritten) == headers.findall(after)
+        assert "@domain" not in rewritten
+        assert "domain.register" not in rewritten
 
 
 class TestValueObjectAnnotations:
@@ -1993,6 +2070,7 @@ class TestPageShape:
         "a-reference-field-raises-for-an-object-of-the-wrong-class": "A child's parent field raises for an object of the wrong class",
         "a-unique-field-with-referenced_as-rejects-a-duplicate": "A unique field with a stored name rejects a duplicate",
         "a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys": "A dict passed to `from_dict` for a child entity gets dotted error keys",
+        "mypy-with-the-plugin-applies-auto_add_id_fieldfalse-to-a-decorated-class": "mypy with the plugin adds no `id` for `auto_add_id_field=False` or `abstract=True`",
     }
 
     def test_each_row_id_is_the_slug_of_its_label(self):
