@@ -1037,9 +1037,9 @@ class Entity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     def _maybe_inject_auto_id(cls) -> None:
         """Refuse an ``id`` that is not the identifier, and inject ``id`` when the class declares no identifier field.
 
-        The method runs for classes that subclass ``Entity`` or
-        ``Aggregate`` directly. It skips both base classes. It adds no
-        ``id`` to a class whose own class keywords set ``abstract=True`` or ``auto_add_id_field=False``.
+        It skips the ``Entity`` and ``Aggregate`` base classes. It adds no
+        ``id`` to a class whose own class keywords set ``abstract=True`` or
+        ``auto_add_id_field=False``.
 
         Raises:
             IncorrectUsageError: The class declares a field named ``id`` that

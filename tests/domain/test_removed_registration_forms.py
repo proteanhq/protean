@@ -1,5 +1,7 @@
 """A class statement declares each element, and ``register()`` takes only the class."""
 
+import importlib
+
 import pytest
 
 import protean
@@ -108,6 +110,45 @@ def test_register_refuses_an_element_type_of_another_kind(domain):
     assert exc.value.code == DiagnosticCode.UNSUPPORTED_ELEMENT_CLASS
     assert not domain.registry.commands
     assert not domain.registry.events
+
+
+def test_a_class_statement_with_a_domain_refuses_an_element_type_of_another_kind(
+    domain,
+):
+    with pytest.raises(NotSupportedError) as exc:
+
+        class OrderPlaced(Event, part_of=Order, domain=domain):
+            element_type = DomainObjects.COMMAND
+
+    assert exc.value.code == DiagnosticCode.UNSUPPORTED_ELEMENT_CLASS
+    assert not domain.registry.commands
+
+
+def test_init_refuses_an_element_type_of_another_kind(tmp_path, monkeypatch):
+    package = tmp_path / "mislabelled_shop"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "domain.py").write_text(
+        "from protean import Domain\n\ndomain = Domain(name='Shop')\n",
+        encoding="utf-8",
+    )
+    (package / "orders.py").write_text(
+        "from protean import Event\n"
+        "from protean.utils import DomainObjects\n\n\n"
+        "class OrderPlaced(Event):\n"
+        "    element_type = DomainObjects.COMMAND\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(tmp_path)
+    domain = importlib.import_module("mislabelled_shop.domain").domain
+
+    try:
+        with pytest.raises(NotSupportedError) as exc:
+            domain.init()
+    finally:
+        domain.close()
+
+    assert exc.value.code == DiagnosticCode.UNSUPPORTED_ELEMENT_CLASS
 
 
 def test_register_refuses_a_class_directly_on_the_options_mixin(domain):

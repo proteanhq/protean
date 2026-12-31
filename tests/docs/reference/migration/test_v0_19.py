@@ -306,7 +306,9 @@ class TestElementDecoratorsAreRemoved:
             "`BaseAggregate`": import_the_old_name,
         }
         rows = [
-            line for line in _section(self.HEADING).splitlines() if "Error`" in line
+            line
+            for line in _section(self.HEADING).splitlines()
+            if line.startswith("|") and "Error`" in line
         ]
 
         assert len(rows) == len(old_forms)
@@ -326,13 +328,53 @@ class TestElementDecoratorsAreRemoved:
         class Order(BaseOrder, domain=domain):
             pass
 
+        class GiftOrder(Order):
+            pass
+
         class OrderCommandHandler(CommandHandler, part_of=Order):
             pass
 
-        for element in (BaseOrder, OrderCommandHandler):
+        for element in (BaseOrder, Order, GiftOrder, OrderCommandHandler):
             with pytest.raises(IncorrectUsageError):
                 domain.register(element)
         domain.close()
+
+    def test_a_moved_command_handler_stream_category_raises(self, tmp_path):
+        module = tmp_path / "domain.py"
+        module.write_text(
+            textwrap.dedent(
+                """
+                from protean import Aggregate, Domain
+
+                domain = Domain(name="Shop")
+
+
+                class Order(Aggregate):
+                    pass
+
+
+                @domain.command_handler(part_of=Order, stream_category="orders")
+                class OrderCommandHandler:
+                    pass
+                """
+            ),
+            encoding="utf-8",
+        )
+
+        result = CliRunner().invoke(app, ["upgrade", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        rewritten = module.read_text(encoding="utf-8")
+        keyword = ', stream_category="orders"'
+        assert keyword in rewritten
+        with pytest.raises(ConfigurationError, match="`stream_category`"):
+            exec(compile(rewritten, str(module), "exec"), {"__name__": "shop"})
+        namespace = {"__name__": "shop"}
+        exec(
+            compile(rewritten.replace(keyword, ""), str(module), "exec"),
+            namespace,
+        )
+        assert namespace["OrderCommandHandler"].meta_.part_of is namespace["Order"]
 
     def test_protean_upgrade_rewrites_the_before_block(self, tmp_path):
         before = (UPGRADE_TREES / "removed_decorators.py").read_text(encoding="utf-8")
