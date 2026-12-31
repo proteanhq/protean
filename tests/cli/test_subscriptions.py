@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 from pathlib import Path
@@ -6,9 +7,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 from typer.testing import CliRunner
 
+from protean import Aggregate, Domain, Event, EventHandler, handle
 from protean.cli import app
 from protean.cli.result import EXIT_USAGE
 from protean.exceptions import NoDomainException
+from protean.fields import Identifier
 from protean.server.subscription_status import SubscriptionStatus
 from tests.cli._envelope import assert_envelope
 from tests.shared import change_working_directory_to
@@ -383,3 +386,52 @@ class TestSubscriptionsStatus:
         assert "1 ok" in result.output
         assert "1 lagging" in result.output
         assert "1 unknown" in result.output
+
+
+class Order(Aggregate):
+    order_id: Identifier(identifier=True)
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id: Identifier(required=True)
+
+
+class ReceiptHandler(EventHandler, part_of=Order):
+    @handle(OrderPlaced)
+    def send_receipt(self, event: OrderPlaced) -> None:
+        """Receive the event."""
+
+
+@pytest.mark.no_test_domain
+def test_status_reads_the_subscriptions_of_a_real_domain(monkeypatch):
+    domain = Domain(
+        name="Store", config={"server": {"default_subscription_type": "stream"}}
+    )
+    for element in (Order, OrderPlaced, ReceiptHandler):
+        domain.register(element)
+    domain.init(traverse=False)
+    monkeypatch.setattr(
+        "protean.cli.subscriptions.load_domain", lambda *_, **__: domain
+    )
+    try:
+        with domain.domain_context():
+            order = Order(order_id="order-1")
+            order.raise_(OrderPlaced(order_id="order-1"))
+            domain.repository_for(Order).add(order)
+        result = runner.invoke(app, ["subscriptions", "status", "--json"])
+    finally:
+        domain.close()
+
+    assert result.exit_code == 0, result.output
+    rows = {
+        row["handler_name"]: (
+            row["subscription_type"],
+            row["stream_category"],
+            row["lag"],
+        )
+        for row in json.loads(result.stdout)["data"]["subscriptions"]
+    }
+    assert rows == {
+        "ReceiptHandler": ("stream", "store::order", None),
+        "OutboxProcessor": ("outbox", "default \u2192 default", 1),
+    }

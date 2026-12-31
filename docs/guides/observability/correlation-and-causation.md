@@ -250,6 +250,30 @@ protean events trace "ext-123" --flat --domain=myapp
 options and output, and the `--trace` flag that adds both IDs to
 `protean events read` and `protean events search`.
 
+When an aggregate has `fact_events=True`, the tree shows its
+[fact event](../domain-definition/events.md#fact-events) beside the domain
+event, under the same command.
+
+### Find where a chain stopped
+
+A customer placed an order, and the order was never confirmed. Print the tree
+for the correlation ID of the order, and compare it with the full chain:
+
+1. Find the `PlaceOrder` command. If it is missing, the domain stored no
+   command with this correlation ID.
+2. Find the `OrderPlaced` event under `PlaceOrder`. If it is missing, check the
+   command handler of `PlaceOrder`.
+3. Find the `ConfirmOrder` command under `OrderPlaced`. If it is missing, check
+   the event handler of `OrderPlaced`.
+4. Find the `OrderConfirmed` event under `ConfirmOrder`. If it is missing, check
+   the command handler of `ConfirmOrder`.
+
+The tree is the same when a handler failed, when it did not run, and when it ran
+and created no message. For example, a handler that only sends an email leaves
+no node. To tell the cases apart, look for the handler's error. When the server
+ran the handler, the error is in the server log. When the handler ran
+synchronously, the caller of `domain.process()` got the exception.
+
 ---
 
 ## Service boundary handling

@@ -2,6 +2,7 @@ import re
 
 import pytest
 
+from protean import handle
 from protean.server import Engine
 from tests.docs.support import load_example
 
@@ -375,3 +376,66 @@ def test_fulfillment_subscriber_commands_share_the_source_correlation_id():
         "Payments.ReserveInventory.v1",
     ]
     assert {c.metadata.domain.correlation_id for c in commands.values()} == {"ship-42"}
+
+
+@pytest.mark.parametrize(
+    ("handler_class", "method", "last_message"),
+    [
+        ("OrderCommandHandler", "place", "PlaceOrder"),
+        ("OrderEventHandler", "confirm_order", "OrderPlaced"),
+        ("OrderCommandHandler", "confirm", "ConfirmOrder"),
+    ],
+)
+@pytest.mark.parametrize("fails", [True, False], ids=["fails", "creates_nothing"])
+def test_the_tree_stops_at_the_message_whose_handler_created_none(
+    monkeypatch, handler_class, method, last_message, fails
+):
+    """The tree is the same when the handler fails and when it returns."""
+    example = _shipping_domain()
+    handled = []
+
+    def stop(self, message):
+        handled.append(type(message).__name__)
+        if fails:
+            raise ConnectionError("order service unavailable")
+
+    handled_class = getattr(example, last_message)
+    monkeypatch.setattr(
+        getattr(example, handler_class), method, handle(handled_class)(stop)
+    )
+    example.domain.init()
+
+    with example.domain.domain_context():
+        example.domain.process(
+            example.PlaceOrder(customer_id="cust-123", items=ITEMS),
+            correlation_id="ext-123",
+        )
+        Engine(example.domain, test_mode=True).run()
+
+        chain = example.domain.correlation_trace("ext-123")
+
+    full_chain = ["PlaceOrder", "OrderPlaced", "ConfirmOrder", "OrderConfirmed"]
+    expected = full_chain[: full_chain.index(last_message) + 1]
+    assert set(handled) == {last_message}
+    assert [node.message_type for node in chain] == [
+        f"Shipping.{name}.v1" for name in expected
+    ]
+
+
+def test_the_caller_gets_the_exception_of_a_synchronous_handler(monkeypatch):
+    example = _shipping_domain()
+    example.domain.config["command_processing"] = "sync"
+
+    def fail(self, command):
+        raise ConnectionError("order service unavailable")
+
+    monkeypatch.setattr(
+        example.OrderCommandHandler, "place", handle(example.PlaceOrder)(fail)
+    )
+    example.domain.init()
+
+    with example.domain.domain_context():
+        with pytest.raises(ConnectionError, match="order service unavailable"):
+            example.domain.process(
+                example.PlaceOrder(customer_id="cust-123", items=ITEMS)
+            )

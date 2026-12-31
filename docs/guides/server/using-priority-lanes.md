@@ -32,6 +32,34 @@ The command handlers run in the calling process (`command_processing =
 "async"`, the engine reads the commands from the broker, and the lanes route
 the commands too.
 
+The outbox needs a database that outlives the script. The script writes each
+event and its priority to the outbox, and the Engine publishes the event from
+another process. An asynchronous command also goes through the outbox when its
+stream category uses a stream subscription. An in-memory database loses the
+outbox when the script exits:
+
+- **Events of a state-based aggregate**: The Engine never publishes them.
+- **Asynchronous commands in the outbox**: The Engine never receives them.
+- **Events of an event-sourced aggregate**: The Engine
+  [rebuilds the missing outbox rows](./outbox.md#recover-from-a-crash-reconciliation)
+  once, at startup, when the event store outlives the script. A rebuilt row has
+  priority `0`, so with `threshold = 0` the event goes to the primary stream.
+  An event that was already published can be published again.
+
+The startup scan reads the newest 1,000 messages of the event store, and stored
+commands count toward that limit. It covers only aggregates on the `default`
+provider. For a larger batch or another provider, move the outbox to a durable
+database. Then run
+[`protean outbox reconcile`](../../reference/cli/data/outbox.md#protean-outbox-reconcile)
+with a `--limit` that covers the batch. Name another provider with `--provider`.
+Run it before the batch is older than the shorter of `published_retention_hours`
+and `abandoned_retention_hours` in
+[`[outbox.cleanup]`](../../reference/configuration/index.md#outbox). The startup
+scan and the command both skip older events, whatever the `--limit`.
+
+[Create the outbox table](./outbox.md#create-the-outbox-table) in the durable
+database before you run a batch.
+
 If you use environment overlays, you can enable lanes only in production:
 
 ```toml
@@ -125,6 +153,11 @@ yet. `pending` is the number it has read but not acknowledged. When both are
 been handled. `XLEN` does not tell you this: it counts every entry still
 stored in the stream, read or not.
 
+[`protean subscriptions status`](../../reference/cli/runtime/subscriptions.md)
+shows the lag of each handler on the primary stream only. The lag in its
+`OutboxProcessor` row counts the outbox messages with the status `pending` or
+`processing`.
+
 Zero lag does not mean the batch succeeded. Outbox records may still be waiting
 to be published (see below). When a handler fails, the subscription retries the
 message up to its retry limit. When the last retry fails, the subscription
@@ -156,6 +189,25 @@ Batch events should have a negative priority value (e.g., `-50` for
 2. Verify the Engine was restarted after the config change.
 3. Verify the script wraps calls in
    `with processing_priority(Priority.LOW):`.
+4. Verify that the outbox is in a database that outlives the script. After an
+   in-memory outbox is lost, an event that the Engine rebuilds for an
+   event-sourced aggregate goes to the primary stream.
+   [Enable Priority Lanes](#enable-priority-lanes) lists which events it
+   rebuilds.
+
+### Events reach neither stream
+
+1. Verify the Engine is running: `protean server --domain=src/my_domain`.
+2. Verify that the outbox is in a database that outlives the script. After an
+   in-memory outbox is lost, the events of a state-based aggregate are never
+   published.
+3. For an event-sourced aggregate, move the outbox to a durable database and
+   restart the Engine. The Engine looks for missing outbox rows only at startup.
+4. If events are still missing, run `protean outbox reconcile` with a higher
+   `--limit`. The command reads the event store, so it cannot recover events
+   from an event store that was lost too.
+   It also skips events older than the shorter of `published_retention_hours`
+   and `abandoned_retention_hours`, and a higher `--limit` does not change that.
 
 ### Backfill stream grows but never drains
 
