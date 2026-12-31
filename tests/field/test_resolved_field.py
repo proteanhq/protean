@@ -26,7 +26,6 @@ class TestResolvedFieldNonDictExtra:
 
         rf = ResolvedField("test_field", field_info, str)
         assert rf.identifier is False
-        assert rf.referenced_as is None
         assert rf.unique is False
         assert rf.sanitize is False
         assert rf.field_kind == "standard"
@@ -40,7 +39,6 @@ class TestResolvedFieldNoneFieldInfo:
         rf = ResolvedField("test", None, str)
         assert rf.description is None
         assert rf.identifier is False
-        assert rf.referenced_as is None
         assert rf.unique is False
         assert rf.required is False
         assert rf.default is None
@@ -385,17 +383,7 @@ class TestResolvedFieldFail:
 
 
 class TestResolvedFieldGetAttributeName:
-    def test_with_referenced_as(self):
-        field_info = MagicMock()
-        field_info.json_schema_extra = {"referenced_as": "alt_name"}
-        field_info.is_required.return_value = False
-        field_info.default = None
-        field_info.metadata = []
-
-        rf = ResolvedField("name", field_info, str)
-        assert rf.get_attribute_name() == "alt_name"
-
-    def test_without_referenced_as(self):
+    def test_the_attribute_name_is_the_field_name(self):
         field_info = MagicMock()
         field_info.json_schema_extra = None
         field_info.is_required.return_value = False

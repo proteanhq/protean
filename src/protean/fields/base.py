@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any, ClassVar, override
 
 from protean import exceptions
-from protean.fields.mixins import FieldDescriptorMixin
+from protean.fields.mixins import FieldDescriptorMixin, refuse_unknown_options
 from protean.utils import _normalize_deprecated, _with_article
 
 MISSING_ERROR_MESSAGE = (
@@ -81,7 +81,6 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
     the field's type. A value that fails raises `ValidationError`.
 
     Args:
-        referenced_as: Name of the attribute in the data store.
         description: Human-readable description of the field.
         identifier: Whether this field is the element's identity. An
             identifier field is always required and unique.
@@ -97,6 +96,9 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
             `removal` key.
         renamed_from: An old name, or a list of old names, for this field. A
             stored payload that uses an old name loads into this field.
+
+    Raises:
+        TypeError: A removed or unknown keyword is passed.
     """
 
     default_error_messages: ClassVar[dict[str, str]] = {
@@ -113,7 +115,7 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
 
     def __init__(
         self,
-        referenced_as: str | None = None,
+        *,
         description: str | None = None,
         identifier: bool = False,
         default: Any = None,
@@ -124,8 +126,10 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
         error_messages: dict[str, str] | None = None,
         deprecated: str | dict[str, Any] | None = None,
         renamed_from: str | list[str] | tuple[str, ...] | None = None,
+        **unknown: Any,
     ):
-        super().__init__(referenced_as=referenced_as, description=description)
+        refuse_unknown_options(type(self).__name__, unknown)
+        super().__init__(description=description)
 
         self.identifier = identifier
         self.default = default
@@ -152,8 +156,6 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
             values.append("identifier=True")
         if not self.identifier and self.required:
             values.append("required=True")
-        if self.referenced_as:
-            values.append(f"referenced_as='{self.referenced_as}'")
         if self.default is not None:
             if callable(self.default):
                 values.append(f"default={self.default.__name__}")
@@ -276,7 +278,6 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
 
     def _clone(self) -> "Field":
         return self.__class__(
-            referenced_as=self.referenced_as,
             description=self.description,
             identifier=self.identifier,
             default=self.default,

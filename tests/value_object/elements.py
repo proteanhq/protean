@@ -87,8 +87,8 @@ class Building(ValueObject):
 
 
 class PolymorphicConnection(ValueObject):
-    connected_id: Identifier(referenced_as="connected_id")
-    connected_type: String(referenced_as="connected_type", max_length=15)
+    connected_id: Identifier()
+    connected_type: String(max_length=15)
 
 
 class PolymorphicOwner(Aggregate):

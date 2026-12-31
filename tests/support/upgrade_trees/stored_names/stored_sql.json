@@ -1,0 +1,66 @@
+{
+  "Customer": {
+    "model": "CustomerModel",
+    "names": {
+      "customer_id": "customer_key",
+      "name": "full_name",
+      "tags": "labels",
+      "meta": "extra",
+      "shipping_address__street": "shipping_address_street",
+      "shipping_address__city": "town"
+    },
+    "schema_name": "customer",
+    "sql": []
+  },
+  "Agent": {
+    "model": "AgentModel",
+    "names": {
+      "id": "id",
+      "note": "remark",
+      "code": "code"
+    },
+    "schema_name": "agent",
+    "sql": []
+  },
+  "Broker": {
+    "model": "BrokerModel",
+    "names": {
+      "id": "id",
+      "note": "remark",
+      "code": "broker_code"
+    },
+    "schema_name": "broker",
+    "sql": []
+  },
+  "Supplier": {
+    "model": "SupplierModel",
+    "names": {
+      "id": "id",
+      "name": "name",
+      "shipping_address__city": "locality"
+    },
+    "schema_name": "supplier",
+    "sql": []
+  },
+  "Contact": {
+    "model": "ContactModel",
+    "names": {
+      "id": "id",
+      "phone": "phone_number",
+      "customer_customer_key": "customer_customer_key"
+    },
+    "schema_name": "contact",
+    "sql": []
+  },
+  "CustomerReport": {
+    "model": "CustomerReportModel",
+    "names": {
+      "report_id": "report_id",
+      "title": "heading",
+      "address__street": "address_street",
+      "address__city": "town"
+    },
+    "schema_name": "customer_report",
+    "sql": []
+  }
+}

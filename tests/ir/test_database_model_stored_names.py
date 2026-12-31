@@ -57,14 +57,14 @@ def _value_object_domain() -> Domain:
     domain = Domain(name="ValueObjectNames", root_path=".")
 
     class Address(ValueObject, domain=domain):
-        street = String(max_length=50, referenced_as="strt")
+        street: str | None = field(max_length=50, default=None)
         city: str | None = field(max_length=50, default=None)
 
     class Shop(Aggregate, domain=domain):
         address: Address | None = None
 
-    class ShopModel(DatabaseModel, part_of=Shop, domain=domain):
-        pass
+    class ShopModel(DatabaseModel, part_of=Shop, database_type="memory", domain=domain):
+        address_street = "strt"
 
     domain.init(traverse=False)
     return domain
@@ -84,7 +84,7 @@ class TestStoredNamesInTheIR:
 
         assert "stored_names" not in _model_entry(ir, "CustomerModel")
 
-    def test_a_value_object_referenced_as_is_recorded(self):
+    def test_a_rename_of_a_value_object_attribute_is_recorded(self):
         ir = IRBuilder(_value_object_domain()).build()
 
         entry = _model_entry(ir, "ShopModel")
@@ -1606,7 +1606,7 @@ def test_an_ir_compared_with_itself_reports_nothing_and_stays_unchanged():
 
 @pytest.mark.no_test_domain
 def test_the_default_names_match_those_the_builder_records():
-    """Adding a model reports only the ``referenced_as`` name, since every other name is the default."""
+    """Adding a model reports only the name it changes, since every other name is the default."""
     ir = IRBuilder(_value_object_domain()).build()
     ((fqn, cluster),) = ir["clusters"].items()
     without_model = {

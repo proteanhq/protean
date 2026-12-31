@@ -3,8 +3,10 @@
 import json
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -18,6 +20,10 @@ from tests.support.upgrade_roles import INTEGER, STRING, UUID, upgrade
 TREES = Path(__file__).parents[1] / "support" / "upgrade_trees"
 OLD = TREES / "associations_old"
 EXPECTED = TREES / "associations_expected"
+# The registry of ``OLD`` and the rows it stored, recorded on a release that still
+# accepts ``referenced_as``.
+OLD_ELEMENTS = TREES / "associations_elements.json"
+OLD_ROWS = TREES / "associations_rows.sql"
 CASES = TREES / "association_cases"
 
 
@@ -103,16 +109,13 @@ class TestTree:
     def test_the_rewritten_domain_registers_the_same_elements(self, tree):
         upgrade(tree)
 
-        old, new = (
-            json.loads(
-                _python("load_tree.py", each, "shop.domain:shop").splitlines()[-1]
-            )
-            for each in (OLD, tree)
-        )
+        old = json.loads(OLD_ELEMENTS.read_text())
+        printed = _python("load_tree.py", tree, "shop.domain:shop")
+        new = json.loads(printed.splitlines()[-1])
 
         assert "HasMany(" not in (tree / "shop" / "books.py").read_text()
-        assert ["ENTITY", "shop.comments.Comment"] in old["elements"]
-        assert new["elements"] == old["elements"]
+        assert ["ENTITY", "shop.comments.Comment"] in old
+        assert new["elements"] == old
 
     @pytest.mark.parametrize(
         "order", [("books.py", "comments.py"), ("comments.py", "books.py")]
@@ -129,11 +132,12 @@ class TestTree:
     @pytest.mark.sqlite
     def test_stored_children_load_through_the_rewritten_classes(self, tree, tmp_path):
         database = tmp_path / "shop.db"
-        _python("child_rows.py", OLD, database, "store")
+        with closing(sqlite3.connect(database)) as connection:
+            connection.executescript(OLD_ROWS.read_text())
         upgrade(tree)
 
         assert 'via="book_isbn"' in (tree / "shop" / "books.py").read_text()
-        output = _python("child_rows.py", tree, database, "load")
+        output = _python("child_rows.py", tree, database)
 
         assert json.loads(output.splitlines()[-1]) == {
             "111.comments": ["Good", "Long"],

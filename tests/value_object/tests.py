@@ -313,13 +313,13 @@ class TestBalanceVOEmbedding:
         assert email_exception.value.messages["balance"] == ["is required"]
 
 
-class TestNamedEmbedding:
-    def test_that_explicit_names_are_used(self):
+class TestEmbeddedColumnNames:
+    def test_the_value_object_declares_its_own_names(self):
         assert len(declared_fields(PolymorphicConnection)) == 2
         assert "connected_id" in declared_fields(PolymorphicConnection)
         assert "connected_type" in declared_fields(PolymorphicConnection)
 
-    def test_that_explicit_names_are_preserved_in_aggregate(self, test_domain):
+    def test_the_aggregate_prefixes_each_column_with_the_field_name(self, test_domain):
         assert len(declared_fields(PolymorphicOwner)) == 2
         assert "id" in declared_fields(PolymorphicOwner)
         assert "connector" in declared_fields(PolymorphicOwner)
@@ -328,5 +328,5 @@ class TestNamedEmbedding:
         owner = PolymorphicOwner()
         attrs = attributes(owner)
         assert attrs is not None
-        assert "connected_id" in attrs
-        assert "connected_type" in attrs
+        assert "connector_connected_id" in attrs
+        assert "connector_connected_type" in attrs

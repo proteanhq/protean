@@ -107,10 +107,6 @@ class AnnotatedInvoice(Aggregate):
     total: Money
 
 
-class RenamedPrice(Aggregate):
-    price = Decimal(referenced_as="unit_price")
-
-
 # The copy keeps no ``precision`` and ``scale`` of its source.
 WholeAmountCopy = _value_object_from_entity(WholeAmount, exclude={"id"})
 
@@ -127,8 +123,13 @@ class Quote(Aggregate):
     rate = Reference(Rate)
 
 
-class RenamedLinkQuote(Aggregate):
-    rate = Reference(Rate, referenced_as="value")
+class RateBook(Aggregate):
+    value = Decimal(identifier=True)
+    quotes: list["BookQuote"] = field(via="value", default_factory=list)
+
+
+class BookQuote(Entity, part_of=RateBook):
+    note: str | None = field(max_length=50, default=None)
 
 
 class SizedPair(Aggregate):
@@ -239,7 +240,6 @@ class TestRefusal:
             (ProductWithChoices, (), "price"),
             (OrderLine, (Order,), "price"),
             (PriceList, (), "price"),
-            (RenamedPrice, (), "unit_price"),
             (Invoice, (), "total_amount"),
             (AnnotatedInvoice, (), "total_amount"),
             (Shipment, (), "item_amount"),
@@ -251,7 +251,6 @@ class TestRefusal:
             "choices",
             "entity",
             "projection",
-            "referenced-as",
             "value-object",
             "annotated-value-object",
             "value-object-from-entity",
@@ -287,14 +286,12 @@ class TestRefusal:
     @pytest.mark.parametrize(
         ("element", "others", "source"),
         [
-            (RenamedPrice, (), "'price' of 'RenamedPrice'"),
             (Invoice, (), "'amount' of 'Money'"),
             (AnnotatedInvoice, (), "'amount' of 'Money'"),
             (Quote, (Rate,), "'value' of 'Rate'"),
-            (RenamedLinkQuote, (Rate,), "'value' of 'Rate'"),
+            (BookQuote, (RateBook,), "'value' of 'RateBook'"),
         ],
         ids=[
-            "referenced-as",
             "value-object",
             "annotated-value-object",
             "link",

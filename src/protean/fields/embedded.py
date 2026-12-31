@@ -71,22 +71,16 @@ def _build_columns(
 ) -> dict[str, _ShadowField]:
     """Return a ``_ShadowField`` per field of ``value_object_cls``, keyed by its name.
 
-    A column is named ``<field_name>_<inner name>``, or the inner field's
-    ``referenced_as``. A value object with no ``field_name``, such as a list
-    item type, names each column by the inner name.
+    A column is named ``<field_name>_<inner name>``. A value object with no
+    ``field_name``, such as a list item type, names each column by the inner name.
     """
     columns: dict[str, _ShadowField] = {}
     for inner_name, inner_obj in declared_fields(value_object_cls).items():
-        column = _ShadowField(
-            owner, inner_name, inner_obj, referenced_as=inner_obj.referenced_as
-        )
+        column = _ShadowField(owner, inner_name, inner_obj)
         column.computed = owner.computed or inner_obj.computed
-        if inner_obj.referenced_as:
-            column.attribute_name = inner_obj.referenced_as
-        elif field_name is not None:
-            column.attribute_name = f"{field_name}_{inner_name}"
-        else:
-            column.attribute_name = inner_name
+        column.attribute_name = (
+            inner_name if field_name is None else f"{field_name}_{inner_name}"
+        )
         columns[inner_name] = column
     return columns
 
@@ -96,12 +90,11 @@ class ValueObject(Field):
 
     The entity holds the value object itself. The database stores each field of
     the value object in its own column, named ``<field>_<value object field>``
-    unless the value object field sets ``referenced_as``.
+    unless the database model renames it.
 
     Args:
         value_object_cls: The value object class, or its name as a string for the
             domain to resolve later.
-        *args: Options passed on to ``Field``.
         **kwargs: Options passed on to ``Field``.
 
     Raises:
@@ -111,10 +104,9 @@ class ValueObject(Field):
     def __init__(
         self,
         value_object_cls: "str | type",
-        *args: Any,
         **kwargs: Any,
     ) -> None:
-        super().__init__(*args, **kwargs)
+        super().__init__(**kwargs)
 
         self._value_object_cls: type[BaseValueObject] | str = (
             value_object_cls

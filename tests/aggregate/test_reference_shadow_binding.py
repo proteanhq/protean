@@ -2,7 +2,7 @@
 
 import pytest
 
-from protean import Aggregate
+from protean import Aggregate, DatabaseModel
 from protean.fields import Identifier, Reference, String
 from protean.utils.reflection import attributes
 
@@ -16,8 +16,12 @@ class Buyer(Aggregate):
     name = String(max_length=50)
 
 
-class OrderWithReferencedAs(Aggregate):
-    buyer = Reference(Customer, referenced_as="customer_ref")
+class RenamedOrder(Aggregate):
+    buyer = Reference(Customer)
+
+
+class RenamedOrderModel(DatabaseModel, part_of=RenamedOrder, database_type="memory"):
+    buyer_id = "customer_ref"
 
 
 class OrderOfBuyer(Aggregate):
@@ -77,22 +81,14 @@ def _assert_bound_and_round_trips(test_domain, order_cls):
     assert reloaded.buyer_id == customer.id
 
 
-def test_reference_with_referenced_as_binds_custom_shadow_name(test_domain):
+def test_a_link_that_its_model_renames_keeps_its_name_and_round_trips(test_domain):
     test_domain.register(Customer)
-    test_domain.register(OrderWithReferencedAs)
+    test_domain.register(RenamedOrder)
+    test_domain.register(RenamedOrderModel)
     test_domain.init(traverse=False)
 
-    shadow = attributes(OrderWithReferencedAs)["customer_ref"]
-    assert shadow.field_name == "customer_ref"
-    assert shadow.attribute_name == "customer_ref"
-
-    customer = Customer(name="John")
-    test_domain.repository_for(Customer).add(customer)
-    order = OrderWithReferencedAs(buyer=customer)
-    test_domain.repository_for(OrderWithReferencedAs).add(order)
-
-    reloaded = test_domain.repository_for(OrderWithReferencedAs).get(order.id)
-    assert reloaded.customer_ref == customer.id
+    assert RenamedOrderModel.stored_names()["buyer_id"] == "customer_ref"
+    _assert_bound_and_round_trips(test_domain, RenamedOrder)
 
 
 def test_reference_to_target_with_custom_identifier(test_domain):

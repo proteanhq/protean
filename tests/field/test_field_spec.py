@@ -209,10 +209,6 @@ class TestFieldSpecRepr:
         spec = FieldSpec(str, default=my_factory)
         assert "default=my_factory" in repr(spec)
 
-    def test_repr_with_referenced_as(self):
-        spec = FieldSpec(str, referenced_as="other_name")
-        assert "referenced_as='other_name'" in repr(spec)
-
     def test_repr_with_min_length(self):
         spec = FieldSpec(str, min_length=5)
         assert "min_length=5" in repr(spec)

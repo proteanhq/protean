@@ -101,7 +101,7 @@ def test_explicit_reference_holds_the_post_id():
     assert post.comments[0].post_id == post.id
 
 
-def test_referenced_as_and_via_store_the_order_id_in_order_number():
+def test_via_stores_the_order_id_in_order_number():
     example = load_example(
         "guides/domain-definition/fields/association-fields/004/domain.py"
     )

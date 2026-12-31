@@ -7,7 +7,6 @@ from protean.fields import Text
 class TestFieldSpecCopy:
     def test_copy_basic_fieldspec(self):
         field = Text(
-            referenced_as="test_field",
             description="Test Text",
             identifier=True,
             default="default_value",
@@ -20,7 +19,6 @@ class TestFieldSpecCopy:
         cloned = copy.copy(field)
 
         assert cloned is not field, "The copied field should be a new instance"
-        assert cloned.referenced_as == field.referenced_as
         assert cloned.description == field.description
         assert cloned.identifier == field.identifier
         assert cloned.default == field.default
@@ -33,7 +31,6 @@ class TestFieldSpecCopy:
     def test_copy_with_choices(self):
         choices_mock = MagicMock()
         field = Text(
-            referenced_as="test_field",
             description="Test Text",
             identifier=False,
             default=None,
@@ -54,7 +51,6 @@ class TestFieldSpecCopy:
     def test_copy_with_validators(self):
         validators = [lambda x: x > 0]
         field = Text(
-            referenced_as="test_field",
             description="Test Text",
             identifier=False,
             default=None,
@@ -74,7 +70,6 @@ class TestFieldSpecCopy:
 
     def test_copy_with_default_callable(self):
         field = Text(
-            referenced_as="test_field",
             description="Test Text",
             identifier=False,
             default=lambda: "dynamic_default",

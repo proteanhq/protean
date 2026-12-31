@@ -19,6 +19,9 @@ from tests.ext.test_class_form_no_plugin import (
 )
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "field_form.py"
+_REMOVED_KEYWORD_FIXTURE = (
+    Path(__file__).parent / "fixtures" / "referenced_as_removed.py"
+)
 _CONFIGS = [_NO_PLUGIN, _PLUGIN]
 
 # mypy writes the module of each class, inside brackets too, and pyright does not.
@@ -86,3 +89,22 @@ class TestConstructorArguments:
 
     def test_pyright_reports_the_marked_calls(self) -> None:
         assert _pyright_results(_FIXTURE)[0] == _marked_errors(_FIXTURE)
+
+
+class TestRemovedKeyword:
+    """``field()`` declares no ``referenced_as``, so each checker reports it."""
+
+    @pytest.mark.parametrize("config", _CONFIGS)
+    def test_mypy_reports_the_marked_line(self, config: str) -> None:
+        errors = {
+            line
+            for line, kind, _ in _run_mypy(_REMOVED_KEYWORD_FIXTURE, config)
+            if kind == "error"
+        }
+
+        assert errors == _marked_errors(_REMOVED_KEYWORD_FIXTURE)
+
+    def test_pyright_reports_the_marked_line(self) -> None:
+        assert _pyright_results(_REMOVED_KEYWORD_FIXTURE)[0] == _marked_errors(
+            _REMOVED_KEYWORD_FIXTURE
+        )

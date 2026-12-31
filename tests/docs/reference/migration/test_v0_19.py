@@ -1845,6 +1845,7 @@ class TestPageShape:
         "a-status-transition-map-refuses-a-state-outside-its-enum": "A transition map refuses a state outside its Enum",
         "a-validators-valueerror-on-a-valueobject-or-reference-field-is-reported-under-the-field-name": "A validator's `ValueError` on a value object field is reported under the field name",
         "a-reference-field-raises-for-an-object-of-the-wrong-class": "A child's parent field raises for an object of the wrong class",
+        "a-unique-field-with-referenced_as-rejects-a-duplicate": "A unique field with a stored name rejects a duplicate",
         "a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys": "A dict passed to `from_dict` for a child entity gets dotted error keys",
     }
 

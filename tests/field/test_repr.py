@@ -23,18 +23,6 @@ def test_required_in_repr():
     assert repr(email) == str(email) == "String(default='John Doe', max_length=255)"
 
 
-def test_referenced_as_in_repr():
-    name = String(referenced_as="fullname")
-    email = String(required=True, referenced_as="email_address")
-
-    assert repr(name) == str(name) == "String(referenced_as='fullname', max_length=255)"
-    assert (
-        repr(email)
-        == str(email)
-        == "String(required=True, referenced_as='email_address', max_length=255)"
-    )
-
-
 def test_description_in_repr():
     permit = String(description="Licences and Approvals", required=True)
     name = String(description="Full Name", required=True)
