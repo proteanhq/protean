@@ -1,0 +1,892 @@
+word,mark,count,example heading
+A,lower,1,Solution A: Combine into a single handler
+Acceptable,lower,2,When Thin Events Are Acceptable
+Accepted,lower,1,Testing That Valid State Is Accepted
+Access,lower,4,Data Access Object (DAO)
+Account,lower,6,Defining the Account Aggregate
+Accounts,lower,1,Chapter 12: Snapshots for High-Volume Accounts
+Acknowledgment,lower,1,No Acknowledgment Support
+Across,lower,8,Connecting Concepts Across Bounded Contexts
+Act,lower,3,Create Operations: Check-Then-Act
+Action,lower,4,Ubiquitous Language in Action
+Actually,lower,1,What You're Actually Testing
+Adaptation,lower,1,Part III: Evolution and Adaptation
+Adapter,lower,10,Write a Broker Adapter
+Adapters,lower,13,Event Store Adapters
+Additional,lower,1,Loading Additional Data for Domain Services
+Additive,lower,1,Example 1: Loyalty Points (Additive Operation)
+Address,lower,1,The Address Value Object
+Adjust,lower,1,4. Monitor and Adjust
+After,lower,2,Stream Position After Schema Changes
+Against,lower,1,What This Protects Against
+Agent,lower,2,Giving an Agent Domain Context
+Aggregate,lower,43,Choosing an Aggregate's Storage
+Aggregates,lower,25,Why Aggregates?
+Agnostic,lower,1,Standalone and Technology-Agnostic
+Alert,lower,1,The Compliance Alert Handler
+Algorithm,lower,2,Chain Construction Algorithm
+Aligned,lower,1,How Protean Keeps Them Aligned
+All,lower,3,1. Include Identifiers for All Referenced Aggregates
+Alone,lower,1,Event-Sourced Aggregates: Expected Version Alone Does Not Stop Duplicates
+Already,lower,1,How Protean Already Protects You
+Always,lower,2,The Always-Valid Guarantee
+Annotations,lower,1,Child Entity Annotations
+Another,lower,4,Changing Another Aggregate
+Anti,lower,4,Common Code Smells and Anti-Patterns
+Append,lower,1,"Immutable, Append-Only Writes"
+Application,lower,14,"Domain Service, Application Service and Command Handler { data-toc-label=""Compared with Handlers"" }"
+Applications,lower,2,Multi-Domain Applications
+Applied,lower,1,CQRS Patterns Applied
+Apply,lower,2,Domain Methods and Apply Handlers
+Approach,lower,3,Testing Approach
+Appropriate,lower,1,Use Read Models Where Appropriate
+Architecture,lower,7,Engine Architecture
+Architectures,lower,2,Migrating Between Architectures
+Are,lower,10,Streams Are Created When a Message Is Written
+Arguments,lower,1,Common Arguments
+Around,lower,1,Design Projection Granularity Around Consumer Needs
+Associations,lower,2,Chapter 3: Entities and Associations
+Asymmetry,lower,1,The Synchronous / Asynchronous Asymmetry
+Async,lower,9,Forcing Async When Sync Is Needed
+Asynchronous,lower,3,Synchronous vs Asynchronous Processing
+Asynchronously,lower,1,Sending Commands Asynchronously
+Atomicity,lower,1,True Business Atomicity Requirements
+Attributes,lower,3,Testing Event Attributes
+Audit,lower,3,"Temporal Queries for Audit, Debugging, and Compliance"
+Authors,lower,1,For External Adapter Authors
+Auto,lower,1,Domain Auto-Discovery
+Automatically,lower,1,Upcasters Apply Automatically
+Avoid,lower,3,Anti-Patterns to Avoid
+Avro,keep,1,Protobuf / Avro Definitions
+Aware,lower,1,Audit-Aware Projector
+Back,lower,3,Calling Back to the External Domain
+Backdoors,lower,1,Mutable State Through Backdoors
+Backfill,lower,1,Route Commands to the Backfill Lane
+Banking,lower,1,Why Event Sourcing for Banking?
+Based,lower,3,Natural Idempotency: Set-Based Operations
+Bases,lower,1,Element Bases
+Be,lower,1,Identity Should Be Immutable
+Before,lower,2,Check-Before-Act
+Beginning,lower,1,Replaying from the Beginning
+Behavior,lower,9,Default Behavior
+Belongs,lower,1,Where Each Validation Type Belongs
+Bend,lower,1,When to Bend the Rule
+Benefits,lower,2,Testing Benefits
+Better,lower,1,Why Invariants Are Better
+Between,lower,5,Deciding Between Elements
+Block,lower,1,Subscription Block
+Blocks,lower,3,Building Blocks
+Book,lower,4,Defining the Book Aggregate
+Both,lower,3,Defining Both for the Same Operation
+Bound,lower,1,"Deadlines Bound Staleness, Not Failure"
+Boundaries,lower,5,Why Boundaries Exist
+Boundary,lower,4,Step 2: Aggregate Boundary Check
+Bounded,lower,3,Characteristics of a Bounded Context
+Break,lower,1,Chapter 4: Business Rules That Never Break
+Breakdown,lower,1,Test Breakdown
+Breaking,lower,1,Strategies for Breaking Changes
+Broker,lower,10,Write a Broker Adapter
+Brokers,lower,6,Dispatching Published Events to External Brokers
+Build,lower,3,Step 3: Consume Events and Build Local Models
+Building,lower,1,Chain Building
+Built,lower,36,What We Built
+Business,lower,5,Add Business Rules
+Cache,lower,2,Write a Cache Adapter
+Caches,lower,1,Available Caches
+Calls,lower,2,Treating Events as Remote Procedure Calls
+Capabilities,lower,4,Broker Capabilities
+Capability,lower,1,Provider Capability Matrix
+Capture,lower,1,What the IR Does Not Capture
+Care,lower,1,Prefer Opt-In; Default With Care
+Carried,lower,1,Event-Carried State Transfer
+Carry,lower,1,Step 2: Identify What Data Each Event Must Carry
+Catalog,lower,1,Fitness Function Catalog
+Categories,lower,12,Stream Categories
+Category,lower,6,What is a Stream Category?
+Causality,lower,1,Command→Event Causality
+Chain,lower,4,How the Event Chain Works
+Chaining,lower,2,Multi-Command Chaining
+Change,lower,4,Handle Requests and Change State
+Changed,lower,1,Delta Events: What Changed
+Changelog,lower,1,Writing the Changelog
+Changes,lower,13,React to Changes
+Chapters,lower,1,What We Built Across 18 Chapters
+Characteristics,lower,1,Performance Characteristics
+Charter,lower,1,Applicability Charter
+Check,lower,3,Step 1: Identity Check
+Checking,lower,3,Invariant Checking
+Checklists,lower,1,Decision Checklists
+Checks,lower,6,When Protean Checks an Invariant
+Checksum,lower,1,Diagnostics in Checksum
+Choices,lower,1,Constraining with Choices
+Choose,lower,2,When to Choose Schema-Per-Tenant
+Class,lower,3,The `Upcaster` Class Statement
+Classes,lower,7,In Classes
+Cleanup,lower,3,Message Cleanup
+Cluster,lower,1,Other Cluster Elements
+Clusters,lower,1,Aggregate Clusters
+Code,lower,10,Common Code Smells and Anti-Patterns
+Codes,lower,1,Exit Codes
+Colocate,lower,1,Capability Files Colocate Commands with Their Handlers
+Come,lower,1,Where Keys Come From
+Command,lower,28,5. Change Another Aggregate Through a Command
+Commands,lower,25,Defining Commands
+Comments,lower,1,Writing Docstrings and Comments
+Commit,lower,1,What Happens at Commit Time
+Communication,lower,3,Identity & Communication
+Compatibility,lower,1,Check Compatibility
+Compatible,lower,1,Backward-Compatible Changes
+Compensation,lower,1,The Compensation Pattern
+Complement,lower,1,Invariants Complement Methods
+Complete,lower,4,The Complete Structure
+Completeness,lower,1,Handler Completeness
+Complexity,lower,2,Cyclomatic Complexity
+Compliance,lower,2,"Temporal Queries for Audit, Debugging, and Compliance"
+Compose,lower,1,[When to Compose](./when-to-compose.md)
+Concept,lower,2,"Same Concept, Multiple Contexts"
+Concepts,lower,8,Key Concepts
+Concern,lower,1,"Expiry Is a Delivery Concern, Not a Domain Rule"
+Concurrency,lower,5,Version Control and Concurrency Checks
+Concurrent,lower,1,Designing for Concurrent Event Processing
+Confidence,lower,1,Test with Confidence
+Configuration,lower,24,Example Configuration
+Configure,lower,1,Set Up and Configure
+Confirmed,lower,1,How an Order Is Confirmed and Shipped
+Conflict,lower,1,Outbox / Subscription Type Conflict
+Conformance,lower,2,Adapter Conformance Testing
+Connect,lower,1,The Event Chain: How Steps Connect
+Connection,lower,1,The Command-Method Connection
+Considerations,lower,5,Scaling Considerations
+Consistency,lower,5,Bridge the Eventual Consistency Gap in User Interfaces
+Consistent,lower,1,2. Be Consistent
+Constraints,lower,1,Layer 1: Field Constraints
+Construction,lower,2,Aggregate Construction
+Constructor,lower,1,Domain Constructor
+Constructors,lower,1,Business Logic in Constructors
+Consumer,lower,4,Choosing the Right Consumer
+Consumers,lower,3,Design Events for Consumers
+Consumption,lower,1,Subset Consumption
+Containers,lower,1,Docker Containers
+Context,lower,16,Characteristics of a Bounded Context
+Contexts,lower,6,Bounded Contexts
+Contract,lower,5,CloudEvents as a Boundary Contract
+Contracts,lower,3,5. Events Are Immutable Contracts
+Control,lower,3,Version Control and Concurrency Checks
+Convenience,lower,1,Step 3: Add Convenience Targets
+Conventions,lower,6,Query Naming Conventions
+Coordination,lower,3,Cross-Aggregate Coordination
+Copy,lower,1,The Copy-Transform Pattern
+Core,lower,2,Understanding the Core Differences
+Correlation,lower,7,String Correlation
+Corruption,lower,2,Separate Domains: Subscribers as Anti-Corruption Layers
+Coverage,lower,2,Infrastructure Coverage
+Create,lower,1,Testing a Create Command
+Created,lower,1,Streams Are Created When a Message Is Written
+Creation,lower,6,Subscription Creation
+Criteria,lower,1,Storage Selection Criteria
+Critical,lower,1,Performance-Critical Paths
+Cross,lower,5,3. Include Cross-Aggregate Data at Event Time
+Custom,lower,1,With Custom Options
+Cutting,lower,2,Enrich Messages with Cross-Cutting Metadata
+Dashboard,lower,3,Observatory Dashboard
+Data,lower,20,"Commands are essentially Data Transfer Objects (DTO). { data-toc-label=""Data Transfer Objects"" }"
+Database,lower,10,QuerySet → DAO service → Database
+Databases,lower,1,Setting Up and Tearing Down Databases for Tests
+Dead,lower,1,Retry and Dead Letter Queue (DLQ)
+Debugging,lower,3,"Temporal Queries for Audit, Debugging, and Compliance"
+Decision,lower,3,Team Decision Flow
+Decisions,lower,3,Design Decisions
+Decline,lower,1,Accounts That Decline a Transfer
+Decorator,lower,6,The `@use_case` Decorator
+Deduplication,lower,2,Layer 1: Submission-Level Deduplication
+Default,lower,2,Configuring Default Processing Behavior
+Defaults,lower,4,1. Memory Adapters as Defaults
+Define,lower,2,Invariants Define Aggregate Boundaries
+Definitions,lower,3,Writing Step Definitions
+Deletions,lower,1,Handling Deletions
+Delivery,lower,1,"Expiry Is a Delivery Concern, Not a Domain Rule"
+Dependent,lower,1,Time-Dependent Operations
+Deployment,lower,5,Production Deployment
+Depth,lower,1,Queue Depth: `GET /api/queue-depth`
+Derived,lower,1,Scenario 6: Computing a Derived Field
+Descriptive,lower,1,1. Use Descriptive Names
+Deserialization,lower,2,All Deserialization Paths
+Design,lower,15,Philosophy & Design Principles
+Details,lower,1,Look Up API Details
+Detection,lower,2,Slow Query Detection
+Determinism,lower,1,Excluded from Determinism
+Development,lower,3,Hot Reload in Development
+Diagnostics,lower,2,Init-time and Runtime Diagnostics
+Differ,lower,1,Events vs Commands: Why Handlers Differ
+Differences,lower,1,Understanding the Core Differences
+Different,lower,1,Testing with Different Adapters
+Directly,lower,2,Testing a Command Handler Directly
+Directory,lower,3,BDD Directory Conventions
+Discovery,lower,9,Domain Discovery
+Disguised,lower,1,Setter Methods Disguised as Business Methods
+Dispatch,lower,3,External Event Dispatch
+Distinction,lower,1,The Core Distinction
+Diverge,lower,1,When Modes May Diverge
+Do,lower,4,How Do I...?
+Docstrings,lower,1,Writing Docstrings and Comments
+Does,lower,4,When Identity Does Not Matter
+Domain,lower,62,E-commerce Domain Examples
+Domains,lower,5,Handling Events from Other Domains
+Doubt,lower,1,When in Doubt
+Down,lower,1,Setting Up and Tearing Down Databases for Tests
+Driven,lower,14,Domain-Driven Design with Protean
+Dual,lower,1,The Dual-Write Transition
+Duplicates,lower,1,Event-Sourced Aggregates: Expected Version Alone Does Not Stop Duplicates
+During,lower,3,Monitoring During the Migration
+Each,lower,3,Why Each Design Principle Matters
+Early,lower,2,Generate Identity Early
+Easy,lower,1,Testing with Thin Handlers (Easy)
+Edges,lower,1,Method Edges
+Effect,lower,2,Example 2: Inventory Reservation (Cross-Aggregate Side Effect)
+Effects,lower,2,External Side Effects
+Element,lower,1,Common Element Shape
+Elements,lower,12,Deciding Between Elements
+Empty,lower,2,Starting with an Empty Event Store
+End,lower,4,End-to-End: Multi-Tenant SaaS
+Endpoints,lower,4,Write Endpoints: Commands
+Enforcement,lower,1,Read-Only Enforcement
+Engine,lower,1,Running the Engine
+Enough,lower,1,2. Carry Enough Context for Consumers to Act Without Querying Back
+Enriched,lower,1,Consuming Enriched Metadata
+Enricher,lower,1,Building One Monolithic Enricher
+Enrichers,lower,5,Registering Enrichers
+Enrichment,lower,6,Message Tracing & Enrichment
+Enter,lower,1,How Messages Enter the DLQ
+Entities,lower,6,"Aggregates can hold two types of objects - Entities and Value Objects. { data-toc-label=""Types of Objects"" }"
+Entity,lower,6,Choose an Entity when:
+Entries,lower,1,Validator Entries
+Entry,lower,1,Built-in Entry Points
+Envelope,lower,2,External Envelope
+Environments,lower,1,Multiple Environments
+Equality,lower,1,Value Equality
+Errors,lower,7,Handler Errors
+Event,lower,73,External Event Dispatch
+Events,lower,69,External Dispatch for Published Events
+Eventual,lower,1,Bridge the Eventual Consistency Gap in User Interfaces
+Every,lower,2,Adding Tenant ID to Every Event Class
+Everything,lower,2,4. Don't Include Everything
+Evolution,lower,4,Event Versioning and Evolution
+Evolves,lower,1,The Language Evolves
+Example,lower,4,Complete Example
+Examples,lower,10,Practical Examples
+Exception,lower,1,Domain Services: The Exception That Isn't
+Execution,lower,2,Runtime Execution
+Exist,lower,1,Why Boundaries Exist
+Existing,lower,1,Required Fields on Existing Events
+Expected,lower,1,Handling Expected Failures
+Expiry,lower,1,Make Async Expiry Observable
+External,lower,15,Dispatching Published Events to External Brokers
+Extra,lower,1,When the Handler Has Extra Lines
+Extract,lower,1,When to Extract a Value Object
+Fact,lower,10,Delta Events vs. Fact Events
+Failed,lower,1,What a Failed Check Undoes
+Failure,lower,2,What Happens on Failure
+Failures,lower,1,Handling Expected Failures
+Faithful,lower,2,Chapter 1: The Faithful Ledger
+Fallback,lower,1,Events with Fact Event Fallback
+Fast,lower,1,Step 4: Add a CI Fast Lane
+Feature,lower,3,Writing Feature Files
+Features,lower,2,Key Features {#stream-key-features}
+Field,lower,17,Scenario 1: Adding a New Required Field
+Fields,lower,15,Lock Fields
+File,lower,3,2. Domain Configuration File
+Files,lower,6,Writing Feature Files
+Filtering,lower,2,Example 5: Origin Stream Filtering
+Filters,lower,1,Forgetting Tenant Filters on Queries
+First,lower,2,Chapter 1: Your First Aggregate
+Fits,lower,1,How It All Fits Together
+Fixture,lower,1,Common Fixture Patterns
+Fixtures,lower,3,Event Fixtures
+Flag,lower,1,Pattern: Status Flag
+Flags,lower,5,🚩 Aggregate Red Flags
+Flow,lower,10,Team Decision Flow
+Flows,lower,3,Test Event-Driven Flows End-to-End
+Folder,lower,3,In Folder Structure
+Folders,lower,1,Aggregates Are Top-Level Folders
+Follow,lower,2,Event Handlers Follow the Same Pattern
+Foreign,lower,1,Customizing Foreign Keys with `via`
+Format,lower,6,Connection String Format
+Formats,lower,1,Connection String Formats
+Foundation,lower,1,Part I: Building the Foundation
+Four,lower,1,The Four Concurrency Problem Classes
+Framework,lower,4,Decision Framework
+Freely,lower,1,"Prototype Rapidly, Iterate Freely"
+From,lower,1,Where Keys Come From
+Fulfillment,lower,2,Order Fulfillment Pipeline
+Full,lower,6,Testing a Full Lifecycle
+Function,lower,1,Fitness Function Catalog
+Functions,lower,1,Fitness Functions
+Funds,lower,2,Chapter 9: Transferring Funds
+Gap,lower,1,Bridge the Eventual Consistency Gap in User Interfaces
+Generate,lower,1,Where to Generate correlation_id
+Generation,lower,2,[Schema Generation](./schema-generation.md)
+Generic,lower,1,6. Avoid Generic Names
+Get,lower,1,Projections Get Their Own Folder
+Gets,lower,1,Shared Domain Vocabulary Gets Its Own Folder
+Glance,lower,1,At a Glance
+Global,lower,1,Per-Test Global State Reset
+Go,lower,1,Where to Go from Here
+Goals,lower,1,Coverage Goals
+Good,lower,1,Tips for Good Feature Files
+Granularity,lower,2,Design Projection Granularity Around Consumer Needs
+Graphs,lower,1,Object Graphs
+Group,lower,3,Check Consumer Group Lag
+Grouping,lower,1,3. Consider Logical Grouping
+Groups,lower,3,Consumer Groups
+Guarantee,lower,1,The Always-Valid Guarantee
+Guarantees,lower,2,Ordering Guarantees
+Guard,lower,1,Existence Guard
+Guards,lower,2,Layer 4 Guards
+Guide,lower,1,Decision Guide
+Guidelines,lower,2,Default Guidelines
+Guides,lower,2,Migration Guides
+Handle,lower,1,Classify and Handle Async Processing Errors
+Handler,lower,36,"Pattern 1: Single Aggregate, Single Handler"
+Handlers,lower,40,Stream Categories in Handlers
+Handling,lower,22,Error Handling
+Happened,lower,1,What Just Happened?
+Happens,lower,4,What Happens on Failure
+Hard,lower,1,Testing with Thick Handlers (Hard)
+Hardening,lower,2,Server Hardening Reference
+Has,lower,1,When the Handler Has Extra Lines
+Helper,lower,1,Repository Helper
+Here,lower,1,Where to Go from Here
+Hexagonal,keep,1,External vs. Internal (Hexagonal)
+Hierarchy,lower,2,Configuration Hierarchy
+High,lower,1,Chapter 12: Snapshots for High-Volume Accounts
+History,lower,5,Testing a Command with History
+Hot,lower,1,Current-Version Events (Hot Path)
+Idempotency,lower,9,Command Idempotency
+Idempotent,lower,2,Strategy 1: Naturally Idempotent Operations
+Identifiers,lower,1,1. Include Identifiers for All Referenced Aggregates
+Identify,lower,1,How to Identify Boundaries
+Identities,lower,1,Creating Identities Early
+Identity,lower,3,When Identity Does Not Matter
+Immutable,lower,2,Identity Should Be Immutable
+Implementation,lower,1,Protean's Implementation
+Impractical,lower,1,When Perfect Idempotency Is Impractical
+In,lower,1,Prefer Opt-In; Default With Care
+Include,lower,1,4. Don't Include Everything
+Incrementally,lower,1,Evolve Architecture Incrementally
+Independent,lower,1,Fields That Are Truly Independent
+Independently,lower,1,Event Handlers Run Independently
+Index,lower,2,Maintainability Index
+Indexes,lower,2,[Declaring Indexes](./indexes.md)
+Infrastructure,lower,4,Separate Domain from Infrastructure
+Initialization,lower,1,Engine Initialization
+Inline,lower,1,Testing with Inline Broker
+Inside,lower,3,Accessing g.tenant_id Inside Aggregate Methods
+Inspect,lower,1,DLQ Inspect: `GET /api/dlq/{dlq_id}`
+Instance,lower,1,The Domain Instance
+Integration,lower,10,The `to_domain_object()` Integration
+Integrations,lower,1,14. External Integrations
+Interfaces,lower,1,Bridge the Eventual Consistency Gap in User Interfaces
+Internal,lower,4,Exposing Internal State
+Internals,lower,3,Event Sourcing Internals
+Interoperability,lower,3,CloudEvents Interoperability
+Invalid,lower,1,Testing That Invalid State Is Rejected
+Invariant,lower,2,When Protean Checks an Invariant
+Invariants,lower,13,Types of Invariants
+Inventory,lower,1,The Inventory Aggregate
+Invocation,lower,1,Mixing Invocation Styles Within a Bounded Context
+Irrelevant,lower,1,Filtering Irrelevant Events
+Is,lower,12,Streams Are Created When a Message Is Written
+Isn't,lower,2,Signs Your Handler Isn't Idempotent
+Isolation,lower,1,Testing Domain Logic in Isolation
+Issues,lower,1,Same Domain: An Event Handler That Issues Commands
+It,lower,31,How It Works
+Items,lower,1,Adding Items After Creation
+Iterate,lower,1,"Prototype Rapidly, Iterate Freely"
+Its,lower,1,Shared Domain Vocabulary Gets Its Own Folder
+Just,lower,2,"The ""Just Load It"" Event"
+Keeps,lower,1,How Protean Keeps Them Aligned
+Kernel,lower,2,Intentional Shared Kernel
+Key,lower,4,Without an Idempotency Key
+Keys,lower,6,Idempotency Keys
+Keyword,lower,1,By Keyword
+Keywords,lower,3,Class Keywords
+Kinds,lower,1,Field Kinds
+Lag,lower,1,Check Consumer Group Lag
+Lane,lower,2,Route Commands to the Backfill Lane
+Lanes,lower,7,Priority Lanes
+Language,lower,8,"Domain Services should follow Ubiquitous Language. { data-toc-label=""Service Names"" }"
+Latency,lower,1,Example 2: Low-Latency Handler
+Layer,lower,9,Application Layer
+Layering,lower,1,Validation Layering
+Layers,lower,5,Testing Layers
+Layout,lower,3,Flat Layout
+Learning,lower,1,Continue Learning
+Ledger,lower,4,Chapter 1: The Faithful Ledger
+Letter,lower,5,Dead Letter Queue Management
+Level,lower,13,Database-Level Locking
+Levels,lower,3,Priority Levels
+Lifecycle,lower,9,Outbox Message Lifecycle
+Limitations,lower,1,Known Limitations
+Line,lower,1,The Three-Line Handler Test
+Lines,lower,1,When the Handler Has Extra Lines
+List,lower,1,Dict and List value types
+Litmus,lower,1,The Litmus Test
+Lives,lower,2,The Language Lives in Code
+Load,lower,2,"The ""Just Load It"" Event"
+Loading,lower,1,Bulk Data Loading
+Local,lower,1,Step 3: Consume Events and Build Local Models
+Lock,lower,1,Stale Lock Recovery
+Locking,lower,1,Database-Level Locking
+Logging,lower,2,Verbose Logging
+Logic,lower,6,Business Logic in Constructors
+Logical,lower,1,3. Consider Logical Grouping
+Long,lower,1,Coordinating Long-Running Processes
+Lookups,lower,1,Required Lookups
+Loop,lower,1,Polling Loop
+Machine,lower,1,Model Aggregate Lifecycle as a State Machine
+Machines,lower,1,Aggregate State Machines
+Maintain,lower,1,Evolve and Maintain
+Maintenance,lower,1,DLQ Maintenance
+Management,lower,3,Dead Letter Queue Management
+Manager,lower,16,When to Use a Process Manager vs. an Event Handler
+Managers,lower,9,Process Managers
+Manipulation,lower,1,Before: Direct Field Manipulation
+Map,lower,1,Process Manager Handler Map
+Mapping,lower,3,Context Mapping
+Markers,lower,1,Pytest Markers
+Mastery,lower,1,Part IV: System Mastery
+Match,lower,1,Why `stream_categories` Must Match the Aggregates You Command
+Matrix,lower,3,Decision Matrix
+Matter,lower,2,When Identity Does Not Matter
+Matters,lower,2,Why Each Design Principle Matters
+May,lower,1,When Modes May Diverge
+Mechanics,lower,1,Don't Test Framework Mechanics
+Mechanism,lower,1,Retry Mechanism
+Members,lower,1,Element Members
+Memory,lower,4,In-Memory Adapters
+Message,lower,6,Async Message Processing
+Messages,lower,9,Rejection Messages
+Messaging,lower,1,Server & Messaging
+Metadata,lower,4,Enrich Messages with Cross-Cutting Metadata
+Method,lower,9,The `_build_upcaster_chains()` Method
+Methods,lower,12,Encapsulate State Changes in Named Methods
+Mid,lower,1,Testing Rejection Mid-Chain
+Migration,lower,2,A Complete Migration Script
+Migrations,lower,3,[Run Schema Migrations](./schema-migrations.md)
+Mock,lower,1,Don't Mock Domain Objects
+Mode,lower,11,Debug Mode
+Model,lower,25,Domain Model
+Modeling,lower,1,Domain Modeling (Part I)
+Models,lower,6,Custom Database Models
+Modes,lower,3,Processing Modes
+Modifiers,lower,1,Behavior Modifiers
+Modify,lower,1,Never Modify Stored Events
+Module,lower,2,Logging Module (`shared/logging.py`)
+Modules,lower,1,Generated Modules
+Money,lower,2,The Money Transfer Example
+Monolithic,lower,1,Building One Monolithic Enricher
+Multi,lower,2,Chapter 16: Orchestrating Multi-Step Workflows with Process Managers
+Multiple,lower,5,"Pattern 2: Single Aggregate, Multiple Handlers"
+Must,lower,2,Why `stream_categories` Must Match the Aggregates You Command
+Mutation,lower,1,Aggregate Mutation
+My,lower,3,Model My Domain
+Name,lower,3,"Different Concepts, Same Name"
+Named,lower,1,Encapsulate State Changes in Named Methods
+Names,lower,5,1. Use Descriptive Names
+Naming,lower,3,Query Naming Conventions
+Necessary,lower,1,4. Override When Necessary
+Need,lower,3,What Elements Do I Need?
+Needed,lower,1,Forcing Async When Sync Is Needed
+Needs,lower,1,Design Projection Granularity Around Consumer Needs
+Never,lower,1,Chapter 4: Business Rules That Never Break
+New,lower,6,Scenario 1: Adding a New Required Field
+Normalization,lower,1,Value Normalization
+Not,lower,20,When Identity Does Not Matter
+Notes,lower,1,Upgrade Notes come first
+Notification,lower,1,The Notification Handler
+Now,lower,1,Why Restructure Now?
+Nox,keep,2,Multi-Version Testing with Nox
+Numbers,lower,1,Use Event Sequence Numbers
+Object,lower,15,Choose a Value Object when:
+Objects,lower,40,"Aggregates can hold two types of objects - Entities and Value Objects. { data-toc-label=""Types of Objects"" }"
+Observable,lower,1,Make Async Expiry Observable
+Observatory,keep,11,Viewing correlation chains in Observatory
+Obsolete,lower,1,Scenario 5: Removing an Obsolete Field
+One,lower,3,Building One Monolithic Enricher
+Only,lower,4,"Immutable, Append-Only Writes"
+Operation,lower,2,Defining Both for the Same Operation
+Operations,lower,11,Natural Idempotency: Set-Based Operations
+Opt,lower,1,Prefer Opt-In; Default With Care
+Optimistic,lower,1,Use Optimistic Concurrency as a Design Tool
+Option,lower,2,3. The `--protean-env` Pytest Option
+Optional,lower,1,Adding Optional Fields with Defaults
+Options,lower,29,Configuration Options
+Order,lower,7,Priority Resolution Order
+Ordering,lower,3,Event Ordering
+Organization,lower,3,Message Organization
+Other,lower,5,Relationship to Other Systems
+Out,lower,2,Trying It Out
+Outbox,lower,7,External Outbox Processors
+Outcomes,lower,1,Asserting Outcomes
+Outline,lower,1,Scenario Outline Steps
+Outlines,lower,1,Scenario Outlines for Data-Driven Tests
+Output,lower,2,Specifying an Output Directory
+Outside,lower,2,Chapter 14: Connecting to the Outside World with Subscribers
+Overlay,lower,1,Step 1: Add the `[memory]` Overlay to `domain.toml`
+Overlays,lower,2,2. Environment Overlays in `domain.toml`
+Overview,lower,3,Architecture Overview
+Own,lower,2,Projections Get Their Own Folder
+Package,lower,1,Creating the Package
+Parameter,lower,1,Explicit Parameter
+Parameters,lower,1,Basic Configuration Parameters
+Parsing,lower,1,Type String Parsing
+Part,lower,4,Domain Modeling (Part I)
+Partition,lower,2,Sequential Processing by Partition Key (`sequential_by`)
+Party,lower,1,Third-Party Providers
+Path,lower,8,Current-Version Events (Hot Path)
+Paths,lower,4,All Deserialization Paths
+Pattern,lower,84,Outbox Pattern
+Patterns,lower,54,Anti-Patterns to Avoid
+Payload,lower,2,Event Payload Design Principles
+Payment,lower,1,Command Handler: Order Payment Processing
+Per,lower,7,Mixing Patterns Per Aggregate
+Perfect,lower,1,When Perfect Idempotency Is Impractical
+Performance,lower,1,Indexing for Performance
+Persistence,lower,2,Limited Persistence
+Picture,lower,4,Chapter 18: The Full Picture
+Pipeline,lower,6,CI/CD Pipeline
+Pitfalls,lower,1,Common Pitfalls
+Place,lower,1,In-Place Transformation
+Platform,lower,2,Growing the Platform (Part II)
+Plugin,lower,5,Protean's Pytest Plugin
+Point,lower,1,1. Use Profiles as a Starting Point
+Points,lower,4,Example 1: Loyalty Points (Additive Operation)
+Policy,lower,1,Versioning Policy
+Ports,lower,1,Capability Ports
+Position,lower,3,EventStoreSubscription Position
+Positions,lower,1,Event Store Positions
+Practices,lower,13,Best Practices
+Preconditions,lower,1,1. Validate Preconditions
+Prefer,lower,1,When to Prefer Set-Based Design
+Prefixing,lower,1,Namespace Prefixing
+Preview,lower,1,Running a Preview Server
+Price,lower,1,Recording Price Changes
+Primitives,lower,1,Replace Primitives with Value Objects
+Principle,lower,1,Why Each Design Principle Matters
+Principles,lower,6,Philosophy & Principles
+Priority,lower,8,How Priority Lanes Work
+Problem,lower,46,The Problem
+Procedure,lower,1,Treating Events as Remote Procedure Calls
+Process,lower,13,Step-by-Step Process
+Processed,lower,2,Additive Operations: Track Processed Commands
+Processes,lower,2,Coordinating Long-Running Processes
+Processing,lower,26,Async Message Processing
+Processors,lower,2,Outbox Processors
+Production,lower,6,[Configure for Production](./production-configuration.md)
+Profile,lower,7,`production` Profile
+Profiles,lower,6,Configuration Profiles
+Programmatically,lower,1,Rebuilding Programmatically
+Project,lower,6,Organize My Project
+Projection,lower,16,"Rebuild a Projection <span class=""pathway-tag pathway-tag-cqrs"">CQRS</span> <span class=""pathway-tag pathway-tag-es"">ES</span>"
+Projections,lower,10,Pattern 4: Multi-Aggregate Projections
+Projector,lower,6,Defining a Projector
+Projectors,lower,5,Upcasters and Event Handlers / Projectors
+Propagates,lower,1,How Priority Propagates
+Propagation,lower,4,Context Propagation
+Protects,lower,2,What This Protects Against
+Provide,lower,1,When to Provide Idempotency Keys
+Provided,lower,1,Protean's Design: Caller-Provided Keys
+Provider,lower,1,Memory Provider
+Providers,lower,2,Available Providers
+Provides,lower,1,What Protean Provides Today
+Provisional,keep,1,What is Provisional
+Published,lower,3,External Dispatch for Published Events
+Publishing,lower,2,Basic Publishing and Subscribing
+Purge,lower,1,DLQ Purge: `DELETE /api/dlq`
+Purity,lower,1,Pragmatism over Purity
+Pyramid,lower,1,The Testing Pyramid
+Pytest,lower,2,Protean's Pytest Plugin
+Qualified,lower,1,Fully Qualified Name (FQN)
+Quality,lower,4,Architecture & Quality
+Queries,lower,10,"Temporal Queries <span class=""pathway-tag pathway-tag-es"">ES</span>"
+Query,lower,8,Defining a Query Handler
+Querying,lower,1,2. Carry Enough Context for Consumers to Act Without Querying Back
+Queue,lower,4,Dead Letter Queue Management
+Queues,lower,1,Dead Letter Queues
+Queuing,lower,1,Use for Simple Queuing
+Raising,lower,1,Event Raising
+Rapidly,lower,1,"Prototype Rapidly, Iterate Freely"
+Reactions,lower,3,Using Application Services for Event Reactions
+Read,lower,7,Three Levels of Read Access
+Reader,lower,1,Strategy 3: Tolerant Reader
+Reading,lower,7,Further Reading
+Reads,lower,1,Blocking Reads
+Ready,lower,1,Integration-Ready conftest.py
+Real,lower,5,Configuring for Real Infrastructure
+Rebuild,lower,1,When to Rebuild
+Rebuilding,lower,1,How Projection Rebuilding Works
+Rebuilds,lower,3,Treat Projection Rebuilds as a Deployment Strategy
+Recipes,lower,1,Patterns & Recipes
+Recommended,lower,1,`DomainFixture`: The Recommended Approach
+Records,lower,1,Check Outbox Records
+Recovery,lower,1,Stale Lock Recovery
+Red,lower,3,🚩 Aggregate Red Flags
+Reference,lower,13,Quick Reference
+Referenced,lower,1,1. Include Identifiers for All Referenced Aggregates
+Registration,lower,3,Subscription Registration
+Registry,lower,2,`_events_and_commands` Registry
+Rejected,lower,2,Testing That Invalid State Is Rejected
+Rejection,lower,2,Testing Command Rejection
+Rejections,lower,1,Testing Rejections
+Related,lower,1,Event Handlers vs. Related Elements
+Relationships,lower,1,Expressing Relationships
+Reload,lower,1,Hot Reload in Development
+Remote,lower,1,Treating Events as Remote Procedure Calls
+Replay,lower,2,DLQ Replay: `POST /api/dlq/{dlq_id}/replay`
+Report,lower,3,Quality Report
+Reporting,lower,5,Coverage Reporting
+Repositories,lower,1,"Aggregates persist data with the help of Repositories. { data-toc-label=""Repositories"" }"
+Repository,lower,1,Custom Repository
+Representation,lower,4,Intermediate Representation (IR)
+Requests,lower,2,Process Requests
+Required,lower,1,Scenario 1: Adding a New Required Field
+Requirements,lower,2,True Business Atomicity Requirements
+Reservation,lower,1,Example 2: Inventory Reservation (Cross-Aggregate Side Effect)
+Reset,lower,3,Per-Test Global State Reset
+Resolution,lower,2,Priority Resolution Order
+Responsibilities,lower,1,The Three Responsibilities of an Aggregate Method
+Responsibility,lower,1,Command Query Responsibility Segregation (CQRS)
+Restructure,lower,1,Why Restructure Now?
+Retries,lower,1,Automatic Retries
+Retrieving,lower,1,Persisting and Retrieving
+Retry,lower,2,Version Retry
+Rich,lower,2,"Thin Handlers, Rich Domain"
+Right,lower,3,Choosing the Right Consumer
+Root,lower,2,The Root `conftest.py`
+Round,lower,1,Persistence Round-Trip
+Routing,lower,1,Verify That Routing Works
+Row,lower,4,Isolate Tenants by Row
+Rule,lower,4,The Rule
+Rules,lower,14,Add Rules and Behavior
+Run,lower,1,Event Handlers Run Independently
+Running,lower,2,Coordinating Long-Running Processes
+Runtime,lower,4,What Happens at Runtime
+Safe,lower,1,Event Streams Are Typically Safe
+Same,lower,5,"Multiple Handlers, Same Stream"
+Satisfy,lower,1,Step 3: Design Events to Satisfy the Projection
+Scalability,lower,1,Independent Scalability
+Scales,lower,1,How It Scales
+Scenario,lower,2,A Command Processing Scenario
+Scenarios,lower,2,Real-World Scenarios
+Schema,lower,9,[Run Schema Migrations](./schema-migrations.md)
+Schemas,lower,1,"Why Schemas, Not Classes"
+Scoped,lower,2,Domain-Scoped Categories
+Script,lower,2,A Complete Migration Script
+Scripts,lower,1,Activation Scripts
+Segregation,lower,1,Command Query Responsibility Segregation (CQRS)
+Selection,lower,1,Storage Selection Criteria
+Selective,lower,1,Using Tags for Selective Execution
+Selectively,lower,1,Running Tests Selectively
+Semantics,lower,1,Changing Field Semantics
+Separate,lower,1,Events Stay Separate
+Sequence,lower,1,Use Event Sequence Numbers
+Serialization,lower,1,Default Value Serialization
+Server,lower,12,Configuration to Use the Server
+Service,lower,14,"Domain Service, Application Service and Command Handler { data-toc-label=""Compared with Handlers"" }"
+Services,lower,30,Application Services
+Sessions,lower,1,Available Nox Sessions
+Set,lower,1,When to Prefer Set-Based Design
+Sets,lower,1,Convenience Sets
+Setup,lower,8,Event Store Setup
+Setups,lower,1,Other Setups
+Shadow,lower,1,Custom Shadow Field Names
+Shape,lower,2,Test Query Shape
+Share,lower,1,Don't Share State Between Tests
+Shared,lower,4,Root-Level Shared Steps
+Sharing,lower,1,When Sharing Code Is Acceptable
+Shell,lower,3,Launching the Shell
+Shift,lower,1,The Validation Shift
+Ship,lower,1,Chapter 13: Checking Before You Ship with Domain Services
+Shipped,lower,1,How an Order Is Confirmed and Shipped
+Shipping,lower,1,The Shipping Aggregate
+Should,lower,1,Identity Should Be Immutable
+Side,lower,7,External Side Effects
+Signals,lower,1,Operational Signals
+Simple,lower,2,Truly Simple Strings
+Single,lower,3,"Pattern 1: Single Aggregate, Single Handler"
+Size,lower,1,Message Size
+Skip,lower,2,Completed Process Managers Skip Events
+Small,lower,1,Design Small Aggregates
+Smells,lower,1,Common Code Smells and Anti-Patterns
+Snapshot,lower,3,Fact Events: Complete State Snapshot
+Snapshots,lower,4,Automatic Snapshots
+Solve,lower,1,The Problem They Solve
+Source,lower,34,The Single Source of Truth
+Sourced,lower,4,`raise_()` for Event-Sourced Aggregates
+Sources,lower,1,Stream Sources
+Sourcing,lower,11,Event Sourcing
+Specific,lower,4,Use Specific Technologies
+Specification,lower,2,IR Specification
+Stable,keep,1,What is Stable
+Stale,lower,1,Expiring Stale Commands
+Staleness,lower,1,"Deadlines Bound Staleness, Not Failure"
+Start,lower,1,Quick Start
+Started,lower,2,Get Started
+Starting,lower,1,1. Use Profiles as a Starting Point
+Startup,lower,1,Validation at Startup
+State,lower,23,Changing State
+Statement,lower,1,The `Upcaster` Class Statement
+States,lower,1,Message States
+Statistics,lower,1,Domain-Wide Statistics
+Stay,lower,1,Events Stay Separate
+Step,lower,4,Step-by-Step Process
+Steps,lower,7,The Event Chain: How Steps Connect
+Stock,lower,1,Reserving the Stock
+Stop,lower,1,Event-Sourced Aggregates: Expected Version Alone Does Not Stop Duplicates
+Storage,lower,1,Choosing an Aggregate's Storage
+Store,lower,21,"Events are stored in an Event Store. { data-toc-label=""Event Store"" }"
+Stored,lower,1,Never Modify Stored Events
+Stores,lower,5,Event Stores
+Strategies,lower,3,Migration Strategies
+Strategy,lower,2,Choosing a Strategy
+Stream,lower,16,What is a Stream Category?
+Streams,lower,5,Entity Streams
+String,lower,8,Type String Parsing
+Strings,lower,2,"Format: Flexible Strings, Not UUIDs"
+Structure,lower,11,In Folder Structure
+Structures,lower,1,Data Structures
+Styles,lower,1,Mixing Invocation Styles Within a Bounded Context
+Subscriber,lower,3,Defining a Subscriber
+Subscribers,lower,1,Chapter 14: Connecting to the Outside World with Subscribers
+Subscribing,lower,1,Basic Publishing and Subscribing
+Subscription,lower,6,What is a Subscription?
+Subscriptions,lower,8,Handler Subscriptions
+Sufficient,lower,1,Eventual Consistency Is Usually Sufficient
+Suffix,lower,1,Custom Suffix
+Suite,lower,1,Test Suite
+Summary,lower,1,Recommendation Summary
+Supervisor,keep,1,The multi-worker Supervisor waits for the drain window
+Support,lower,2,Multi-Worker Support
+Supports,lower,16,How Protean Supports This
+Surface,lower,1,Stable Surface
+Sync,lower,1,Forcing Async When Sync Is Needed
+Synchronous,lower,1,The Synchronous / Asynchronous Asymmetry
+System,lower,4,Ambitious System
+Systems,lower,5,Relationship to Other Systems
+Table,lower,1,Missing Outbox Table
+Tables,lower,2,Creating the Tables
+Tag,lower,1,By Gherkin Tag
+Tags,lower,1,Using Tags for Selective Execution
+Takeaways,lower,1,Key Takeaways
+Target,lower,1,The Target Layout
+Targets,lower,1,Step 3: Add Convenience Targets
+Teardown,lower,1,Database Setup and Teardown
+Tearing,lower,1,Setting Up and Tearing Down Databases for Tests
+Technologies,lower,1,Use Specific Technologies
+Technology,lower,1,Standalone and Technology-Agnostic
+Tempo,keep,1,Grafana Tempo + Grafana
+Tenancy,lower,2,Multi-Tenancy in Event-Driven Systems
+Tenant,lower,9,Setting Up Tenant Context
+Tenants,lower,2,Isolate Tenants by Row
+Test,lower,9,Per-Test Data Cleanup
+Testable,lower,1,100% Testable
+Testing,lower,15,Unit Testing
+Tests,lower,22,Endpoint Tests
+Text,lower,1,String and Text no longer sanitize by default
+That,lower,9,Verify That Routing Works
+Their,lower,2,Capability Files Colocate Commands with Their Handlers
+Them,lower,1,How Protean Keeps Them Aligned
+Then,lower,1,Create Operations: Check-Then-Act
+They,lower,1,The Problem They Solve
+Thick,lower,2,Signs Your Handler Is Too Thick
+Thin,lower,2,When Thin Events Are Acceptable
+This,lower,13,How Protean Supports This
+Three,lower,3,The Three Words
+Threshold,lower,2,Custom Threshold
+Through,lower,7,5. Change Another Aggregate Through a Command
+Tiers,lower,1,Capability Tiers
+Time,lower,4,Freezing Time
+Timeouts,lower,1,Deadlines and Timeouts
+Timestamp,lower,1,Querying by Timestamp
+Today,lower,1,What Protean Provides Today
+Together,lower,4,How the Layers Work Together
+Too,lower,1,Signs Your Handler Is Too Thick
+Tool,lower,1,Use Optimistic Concurrency as a Design Tool
+Tools,lower,1,Using CLI Tools
+Top,lower,1,Aggregates Are Top-Level Folders
+Topic,lower,1,Browse by Topic
+Tracing,lower,4,Message Tracing & Enrichment
+Tracking,lower,6,Position Tracking
+Trade,lower,4,Key Trade-offs
+Transaction,lower,2,One Aggregate Per Transaction
+Transfer,lower,6,"Commands are essentially Data Transfer Objects (DTO). { data-toc-label=""Data Transfer Objects"" }"
+Transform,lower,1,The Copy-Transform Pattern
+Transformation,lower,1,In-Place Transformation
+Transition,lower,1,The Dual-Write Transition
+Transitions,lower,4,Status Transitions
+Translation,lower,2,The Translation Layer
+Tree,lower,3,The Decision Tree
+Trip,lower,1,Persistence Round-Trip
+Truly,lower,1,Fields That Are Truly Independent
+Truth,lower,3,The Single Source of Truth
+Type,lower,8,When to Use Upcasting vs. New Event Type
+Types,lower,8,Event Types
+Typically,lower,1,Event Streams Are Typically Safe
+Ubiquitous,lower,2,"Domain Services should follow Ubiquitous Language. { data-toc-label=""Service Names"" }"
+Undoes,lower,1,What a Failed Check Undoes
+Unhandled,lower,1,Claiming Unhandled Messages
+Unit,lower,1,Same Deployment Unit
+Up,lower,12,Set Up the Domain
+Upcast,lower,1,Old-Version Events (Upcast Path)
+Upcaster,lower,1,Writing the Upcaster
+Upcasters,lower,2,Defining Upcasters
+Upcasting,lower,6,Event Upcasting
+Upserts,lower,1,Projector Upserts
+Usage,lower,4,Basic Usage
+Use,lower,31,Configuration to Use the Server
+User,lower,1,Bridge the Eventual Consistency Gap in User Interfaces
+Usually,lower,1,Eventual Consistency Is Usually Sufficient
+Valid,lower,4,The Always-Valid Guarantee
+Validating,lower,1,Wrapping Without Validating
+Validation,lower,12,Step 3: Aggregate Validation
+Validations,lower,1,Basic Validations
+Validators,lower,1,Business Rules in Field Validators
+Value,lower,26,"Aggregates can hold two types of objects - Entities and Value Objects. { data-toc-label=""Types of Objects"" }"
+Values,lower,3,Return Values
+Variations,lower,1,Two Variations
+Version,lower,5,Current-Version Events (Hot Path)
+Versioned,lower,1,Naming Conventions for Versioned Events
+Versioning,lower,1,Event Versioning and Evolution
+Violating,lower,1,Signs You're Violating the Pattern
+Violations,lower,1,Testing Invariant Violations
+Vocabulary,lower,1,Shared Domain Vocabulary Gets Its Own Folder
+Volume,lower,1,Chapter 12: Snapshots for High-Volume Accounts
+Warning,lower,1,Production Warning
+We,lower,39,What We Built
+What,lower,1,Step 2: Identify What Data Each Event Must Carry
+When,lower,4,4. Override When Necessary
+Where,lower,1,Use Read Models Where Appropriate
+Which,lower,1,When to Use Which Pattern
+Wide,lower,1,Domain-Wide Statistics
+Will,lower,3,What We Will Build
+Wiring,lower,1,Handler Wiring
+With,lower,1,Prefer Opt-In; Default With Care
+Withdrawals,lower,2,Chapter 2: Deposits and Withdrawals
+Within,lower,1,Mixing Invocation Styles Within a Bounded Context
+Without,lower,5,Processing External Events Without Translation
+Words,lower,1,The Three Words
+Work,lower,5,How Priority Lanes Work
+Worker,lower,2,Multi-Worker Support
+Workers,lower,4,Multiple Workers
+Workflow,lower,2,Process Manager Workflow
+Workflows,lower,1,Chapter 16: Orchestrating Multi-Step Workflows with Process Managers
+Works,lower,21,How It Works
+World,lower,4,Real-World Scenarios
+Would,lower,2,What Would Need to Change
+Write,lower,3,The Dual-Write Transition
+Writes,lower,1,"Immutable, Append-Only Writes"
+Written,lower,1,Streams Are Created When a Message Is Written
+You,lower,3,Why `stream_categories` Must Match the Aggregates You Command
+You'll,lower,3,Elements You'll Use
+You're,lower,2,What You're Actually Testing
+Your,lower,10,Choose Your Path

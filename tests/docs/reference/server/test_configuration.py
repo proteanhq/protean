@@ -421,7 +421,7 @@ def test_the_event_store_subscription_table_states_every_default():
 
 def test_the_broker_subscription_table_states_every_default():
     shown = table_defaults(
-        "reference/server/configuration.md", "\n### BrokerSubscription Options\n"
+        "reference/server/configuration.md", "\n### BrokerSubscription options\n"
     )
 
     assert shown == Domain(name="Shop").config["server"]["broker_subscription"]

@@ -1,10 +1,10 @@
-# Subscription Configuration
+# Subscription configuration
 
 Protean provides a flexible configuration system for subscriptions that allows
 you to configure settings at multiple levels. Configuration follows a priority
 hierarchy, with more specific settings overriding general ones.
 
-## Configuration Priority Hierarchy
+## Configuration priority hierarchy
 
 Configuration is resolved using this priority order (highest to lowest):
 
@@ -35,12 +35,12 @@ flowchart TD
     style G fill:#fce4ec
 ```
 
-## Configuration Profiles
+## Configuration profiles
 
 Profiles provide pre-configured settings optimized for common scenarios. Using
 profiles simplifies configuration while still allowing overrides.
 
-### Available Profiles
+### Available profiles
 
 | Profile | Type | Description |
 |---------|------|-------------|
@@ -50,9 +50,9 @@ profiles simplifies configuration while still allowing overrides.
 | `debug` | Stream | Development and debugging |
 | `projection` | Event Store | Building read models |
 
-### Profile Defaults
+### Profile defaults
 
-#### `production` Profile
+#### `production` profile
 
 Optimized for production workloads with reliability guarantees:
 
@@ -60,7 +60,7 @@ Optimized for production workloads with reliability guarantees:
 --8<-- "reference/server/configuration/001/domain.py:production"
 ```
 
-#### `fast` Profile
+#### `fast` profile
 
 Optimized for low-latency processing:
 
@@ -68,7 +68,7 @@ Optimized for low-latency processing:
 --8<-- "reference/server/configuration/001/domain.py:fast"
 ```
 
-#### `batch` Profile
+#### `batch` profile
 
 Optimized for high-throughput batch processing:
 
@@ -76,7 +76,7 @@ Optimized for high-throughput batch processing:
 --8<-- "reference/server/configuration/001/domain.py:batch"
 ```
 
-#### `debug` Profile
+#### `debug` profile
 
 Optimized for development and debugging:
 
@@ -84,7 +84,7 @@ Optimized for development and debugging:
 --8<-- "reference/server/configuration/001/domain.py:debug"
 ```
 
-#### `projection` Profile
+#### `projection` profile
 
 Optimized for building read models:
 
@@ -92,7 +92,7 @@ Optimized for building read models:
 --8<-- "reference/server/configuration/001/domain.py:projection"
 ```
 
-### Custom Profiles
+### Custom profiles
 
 When the built-in profiles don't match your workload, define your own named
 profiles under `[server.profiles.<name>]` in `domain.toml`. A custom profile is a
@@ -148,14 +148,14 @@ To apply a whole profile, name it at a higher level: a per-handler `profile`
 (priority 4) or a handler's `subscription_profile` class keyword (priority 3). Built-in
 and custom profiles behave the same way here.
 
-## Configuration Options Reference
+## Configuration options reference
 
 Each default below is the value a handler gets in a domain with no `[server]`
 settings and no profile. One exception: `enable_dlq` defaults to true, but such
 a domain resolves to the `event_store` subscription type, and the engine turns
 `enable_dlq` off for that type.
 
-### Common Options
+### Common options
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -163,7 +163,7 @@ a domain resolves to the `event_store` subscription type, and the engine turns
 | `messages_per_tick` | int | 100 | Messages to process per batch |
 | `tick_interval` | int | 0 | Seconds between polling cycles |
 
-### StreamSubscription Options
+### StreamSubscription options
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -192,7 +192,7 @@ the state machine, the metric, and the trace events. See
 [Tuning subscriptions](../../guides/server/tuning-subscriptions.md) for how to
 choose values for the subscription options on this page.
 
-### EventStoreSubscription Options
+### EventStoreSubscription options
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -216,7 +216,7 @@ An event-store subscription never reads `enable_dlq`. A position that uses up
 its retries stays in the event store, where
 [`protean eventstore dlq`](../cli/data/eventstore-dlq.md) lists it.
 
-### BrokerSubscription Options
+### BrokerSubscription options
 
 A broker subscription feeds a subscriber. Set its options under
 `[server.broker_subscription]` in `domain.toml`. They apply to every subscriber
@@ -228,9 +228,9 @@ in the domain, and a subscriber cannot override them.
 | `retry_delay_seconds` | float | 1 | Delay between retries |
 | `enable_dlq` | bool | true | Move a message that uses up its attempts to the dead letter queue. When `false`, the message is dropped |
 
-## Configuration Methods
+## Configuration methods
 
-### 1. Handler Class Keywords
+### 1. Handler class keywords
 
 The examples on this page use this model:
 
@@ -254,7 +254,7 @@ The options combine with priority:
 `Domain.init()` logs a warning for a `subscription_config` key that is not an
 option on this page. The key has no effect.
 
-### 2. Domain Configuration File
+### 2. Domain configuration file
 
 Configure in `domain.toml`:
 
@@ -262,7 +262,7 @@ Configure in `domain.toml`:
 --8<-- "reference/server/configuration/server.toml"
 ```
 
-### 3. Environment-Specific Configuration
+### 3. Environment-specific configuration
 
 Use environment sections for different deployment environments. Protean picks
 the section that matches `PROTEAN_ENV` and merges it into the base `[server]`
@@ -277,9 +277,9 @@ To use a different profile per environment, name it per handler under
 `default_subscription_profile` has a lower priority than the server-level
 defaults, so it sets few fields (see the [caveat](#custom-profiles)).
 
-## Configuration Examples
+## Configuration examples
 
-### Example 1: Production Event Handler
+### Example 1: Production event handler
 
 A handler with production settings and custom batch size:
 
@@ -292,7 +292,7 @@ Resolved configuration:
 --8<-- "reference/server/configuration/003/domain.py:production_resolved"
 ```
 
-### Example 2: Low-Latency Handler
+### Example 2: Low-latency handler
 
 A handler optimized for fast processing:
 
@@ -305,7 +305,7 @@ Resolved configuration:
 --8<-- "reference/server/configuration/003/domain.py:fast_resolved"
 ```
 
-### Example 3: Projection Handler
+### Example 3: Projection handler
 
 A projector using EventStoreSubscription:
 
@@ -318,7 +318,7 @@ Resolved configuration:
 --8<-- "reference/server/configuration/003/domain.py:projector_resolved"
 ```
 
-### Example 4: Mixed Configuration
+### Example 4: Mixed configuration
 
 Combining domain config with handler config. The handler's server config names
 the profile, so the profile takes priority over the server-level defaults (see
@@ -337,7 +337,7 @@ Resolved configuration:
 --8<-- "reference/server/configuration/004/domain.py:special_resolved"
 ```
 
-### Example 5: Origin Stream Filtering
+### Example 5: Origin stream filtering
 
 Filter events by their origin stream:
 
@@ -345,17 +345,17 @@ Filter events by their origin stream:
 --8<-- "reference/server/configuration/003/domain.py:origin_stream"
 ```
 
-## Configuration Validation
+## Configuration validation
 
 Protean validates configuration and provides helpful error messages:
 
-### Outbox / Subscription Type Conflict
+### Outbox / subscription type conflict
 
 Setting `enable_outbox = true` with `default_subscription_type = "event_store"`
 is a configuration error.  The outbox publishes events to Redis Streams, but
 event-store subscriptions never read from them, resulting in a broken pipeline.
 
-```
+```text
 ConfigurationError: Configuration conflict: 'enable_outbox' is True but
 'server.default_subscription_type' is 'event_store'. When outbox is enabled,
 subscription type must be 'stream' so that subscriptions read from the broker
@@ -366,7 +366,7 @@ or remove enable_outbox.
 Setting `default_subscription_type = "stream"` automatically enables the outbox
 without needing to set `enable_outbox` at all.
 
-### Missing External Broker
+### Missing external broker
 
 Configuring an `external_brokers` entry that doesn't match a registered broker
 is a startup error. This configuration is wrong on purpose:
@@ -377,29 +377,29 @@ is a startup error. This configuration is wrong on purpose:
 external_brokers = ["nonexistent_broker"]
 ```
 
-```
+```text
 ValueError: External broker 'nonexistent_broker' configured in
 outbox.external_brokers but not found in domain broker configuration
 ```
 
-### Missing Outbox Table
+### Missing outbox table
 
 When the outbox is on, every managed database provider needs its outbox table.
 The server checks for it at startup and stops when it is missing. Starting the
 server before running `protean db setup` gives:
 
-```
+```text
 ConfigurationError: Outbox table not found for provider 'default'. Run
 'protean db setup' to create it, or 'protean db migrate' and 'protean db
 upgrade' on a database under migrations.
 ```
 
-### Published Events Without External Brokers
+### Published events without external brokers
 
 If your domain has events with `published=True` but no `external_brokers`
 configured, Protean logs a warning during initialization:
 
-```
+```text
 WARNING: Domain has published events but no external_brokers configured
 in outbox settings. Published events will only be dispatched internally.
 ```
@@ -408,7 +408,7 @@ This is informational, not an error. See
 [Dispatching Published Events to External Brokers](../../guides/server/external-event-dispatch.md)
 to configure external dispatch.
 
-### Invalid Subscription Type
+### Invalid subscription type
 
 ```python
 # fragment
@@ -419,14 +419,14 @@ class OrderEventHandler(EventHandler, part_of=Order, subscription_type="invalid"
 An unknown subscription type does not raise. The engine logs a warning when it
 builds the handler's subscription and falls back to `event_store`:
 
-```
+```text
 WARNING: Unknown subscription type 'invalid', defaulting to EVENT_STORE
 ```
 
 If a handler does not get the subscription you expect, check the log
 at startup.
 
-### Invalid Profile
+### Invalid profile
 
 ```python
 # fragment
@@ -436,12 +436,12 @@ class OrderEventHandler(EventHandler, part_of=Order, subscription_profile="nonex
 
 The engine raises this error when it builds the handler's subscription:
 
-```
+```text
 ConfigurationError: Unknown subscription profile 'nonexistent'.
 Valid profiles: batch, debug, fast, production, projection
 ```
 
-### Incompatible Options
+### Incompatible options
 
 ```python
 # fragment
@@ -463,7 +463,7 @@ stream and retries them in a recovery pass, described in
 
 ## Configuration guidance
 
-### 1. Use Profiles as a Starting Point
+### 1. Use profiles as a starting point
 
 Start with a profile and override specific options:
 
@@ -480,13 +480,13 @@ class OrderEventHandler(
     ...
 ```
 
-### 2. Configure at the Right Level
+### 2. Configure at the right level
 
 - **Handler level**: Handler-specific tuning
 - **Server config**: Domain-wide defaults
 - **Environment config**: Environment-specific overrides
 
-### 3. Use `debug` Profile in Development
+### 3. Use `debug` profile in development
 
 Name the `debug` profile on the handlers you are working on:
 
@@ -499,7 +499,7 @@ server-level defaults set the fields that the `debug` profile changes, and the
 resolver applies those defaults after the profile, as the
 [caveat](#custom-profiles) explains.
 
-### 4. Monitor and Adjust
+### 4. Monitor and adjust
 
 Start with conservative settings and adjust based on monitoring:
 
@@ -512,7 +512,7 @@ subscription_config={"messages_per_tick": 10}
 subscription_config={"messages_per_tick": 100}
 ```
 
-### 5. Enable DLQ in Production
+### 5. Enable DLQ in production
 
 Always enable DLQ for production workloads to capture failed messages:
 

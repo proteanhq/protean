@@ -1,4 +1,4 @@
-# Chapter 16: Orchestrating Multi-Step Workflows with Process Managers
+# Chapter 16: Orchestrating multi-step workflows with process managers
 
 Order fulfillment in a real bookstore is a multi-step process: confirm
 the order, reserve inventory, arrange shipping. If shipping fails
@@ -11,7 +11,7 @@ cross-aggregate validation: it checks the rule before one aggregate changes.
 A **process manager** handles asynchronous, multi-step workflows with
 compensation logic.
 
-### Domain Service vs. Process Manager
+## Domain service vs. process manager
 
 | | Domain Service | Process Manager |
 |---|---------------|----------------|
@@ -20,7 +20,7 @@ compensation logic.
 | **Failure** | Rejects the command, so nothing is saved | Issues compensating commands |
 | **Use case** | "Check inventory before confirming" | "Confirm → reserve → ship → complete" |
 
-## The Shipping Aggregate
+## The shipping aggregate
 
 First, we need a `Shipment` aggregate to represent shipments. Add it to
 `bookshelf/models.py`, its `ShipmentCreated` and `ShipmentFailed` events to
@@ -36,7 +36,7 @@ The `create_shipment` method validates the address and raises either
 `ShipmentCreated` or `ShipmentFailed`. The process manager reacts to these
 events to decide the next step.
 
-## The Process Manager
+## The process manager
 
 In Chapter 13, the `reserve_inventory` method on `OrderEventHandler` sent a
 `ReserveInventory` command for each title in `OrderConfirmed`. The process
@@ -60,7 +60,7 @@ module, `bookshelf/process_managers.py`, for it:
 --8<-- "guides/getting-started/tutorial/ch16/domain.py:process_manager"
 ```
 
-### Key Concepts
+### Key concepts
 
 **`stream_categories`**, The process manager subscribes to events from the `order`, `inventory`, and `shipment`
 streams. It sees all events from these three aggregates.
@@ -92,7 +92,7 @@ instances:
 Subsequent events for this `order_id` are skipped. Both the success handler and
 the compensation handler end the workflow.
 
-### How It Works
+### How it works
 
 1. **`OrderConfirmed`** fires → PM starts (via `start=True`), issues one
    `ReserveInventory` command per title.
@@ -103,11 +103,11 @@ the compensation handler end the workflow.
 4. **`ShipmentFailed`** fires → PM issues `ReleaseInventory` and
    `CancelOrder` commands (compensation) and completes (`end=True`).
 
-## The Compensation Pattern
+## The compensation pattern
 
 When `ShipmentFailed` fires, the PM must undo the reservation:
 
-```
+```text
 OrderConfirmed ──► ReserveInventory ──► CreateShipment
                                               │
                                        ShipmentFailed
@@ -143,7 +143,7 @@ The full source below also has the command handlers that carry out each
 command: reserving and releasing stock, creating the shipment, and completing
 or cancelling the order.
 
-## Testing the Process Manager
+## Testing the process manager
 
 Add the test to a new file, `tests/test_process_managers.py`:
 
@@ -158,7 +158,7 @@ the full event chain. In sync processing mode
 immediately. Saving the confirmed order runs the whole chain, and the test
 then checks the final state of the order and the stock.
 
-## What We Built
+## What we built
 
 - A **Shipping aggregate** representing shipments with success and
   failure outcomes.
@@ -172,7 +172,7 @@ then checks the final state of the order and the stock.
 In the next chapter, we will explore advanced query patterns for
 building a rich storefront.
 
-## Full Source
+## Full source
 
 ??? example "bookshelf.py after chapter 16"
 

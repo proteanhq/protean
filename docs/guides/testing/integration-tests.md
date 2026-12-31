@@ -1,4 +1,4 @@
-# Integration Tests
+# Integration tests
 
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
@@ -18,7 +18,7 @@ definitions, but they swap in real adapters (PostgreSQL, Redis, etc.) via
 configuration overrides. Use pytest markers to
 keep them separate from your fast in-memory suite.
 
-## Configuring for Real Infrastructure
+## Configuring for real infrastructure
 
 The key difference from application tests is the domain configuration. Override
 your database, broker, or event store settings in
@@ -35,7 +35,7 @@ The feature files below start with a step that the same `conftest.py` defines:
 --8<-- "guides/testing/integration-tests/integration/conftest.py:domain_step"
 ```
 
-## Using Server Test Mode
+## Using server test mode
 
 For integration tests that exercise async message flows (event handlers,
 projectors, process managers), use the server's **test mode**. It processes
@@ -80,7 +80,7 @@ raises another, the engine continues until all chains are complete:
 
 You can also invoke test mode from the CLI:
 
-```bash
+```shell
 protean server --domain=my_domain --test-mode
 ```
 
@@ -138,24 +138,24 @@ silently swallowed. An engine pass stops once nothing is left to process and
 takes at most about a second, so raise `max_cycles` only for flows that
 genuinely need more passes.
 
-## Full-Flow Feature Files
+## Full-flow feature files
 
 Integration tests exercise complete flows from command to projection,
 verifying that every layer works together through real infrastructure.
 
-### Command Through to Projection
+### Command through to projection
 
 ```gherkin
 --8<-- "guides/testing/integration-tests/integration/features/order_flow.feature:feature"
 ```
 
-### Persistence Round-Trip
+### Persistence round-trip
 
 ```gherkin
 --8<-- "guides/testing/integration-tests/integration/features/persistence.feature"
 ```
 
-## Step Definitions for Integration Tests
+## Step definitions for integration tests
 
 Step definitions are written the same way as in application tests. They import
 your domain and use `domain.process()` and `domain.repository_for()`:
@@ -172,7 +172,7 @@ The persistence feature's steps go in `tests/integration/test_persistence.py`:
 --8<-- "guides/testing/integration-tests/integration/test_persistence.py:steps"
 ```
 
-## Separating Integration Tests
+## Separating integration tests
 
 Use Gherkin tags and pytest markers to separate integration tests from fast
 in-memory tests:
@@ -199,7 +199,7 @@ pytest tests/integration/
 
 You can also separate them by directory structure:
 
-```
+```text
 tests/
 ├── conftest.py                  # Shared root fixtures
 ├── unit/                        # Domain model tests (always fast)
@@ -215,9 +215,9 @@ tests/
     └── test_persistence.py
 ```
 
-## Testing with Different Adapters
+## Testing with different adapters
 
-!!!tip "Prefer `--protean-env` for adapter switching"
+!!! tip "Prefer `--protean-env` for adapter switching"
     Instead of writing per-directory `conftest.py` overrides, consider using
     Protean's built-in **dual-mode testing** support. Define a `[memory]`
     overlay in `domain.toml` and switch modes from the command line:
@@ -236,7 +236,7 @@ To switch one adapter at a time, pick it from an environment variable. See
 [Integration-Ready conftest.py](./fixtures-and-patterns.md#integration-ready-conftestpy).
 The feature files and step definitions run unchanged against each adapter.
 
-## Coverage Reporting
+## Coverage reporting
 
 Run your full test suite with coverage to verify you're hitting the 100%
 target on business logic:
