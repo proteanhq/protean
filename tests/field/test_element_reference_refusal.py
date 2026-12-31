@@ -69,6 +69,8 @@ ItemId = NewType("ItemId", Item)
 
 type QuotedItems = list["Item"]
 type Nested = list[QuotedItems]
+QuotedItemId = NewType("QuotedItemId", "Item")
+QuotedItemsId = NewType("QuotedItemsId", QuotedItems)
 type QuotedWrap[T] = list["Item"]
 type InCall = Callable[[QuotedItems], None]
 type QuotedOrders = list["Order"]
@@ -1037,6 +1039,8 @@ class TestATypeStatementBesideAFieldFunction:
             Literal["QuotedItems"],
             Annotated[str, QuotedItems],
             QuotedParameter[int],
+            QuotedItemId,
+            QuotedItemsId,
         ],
         ids=[
             "quoted-cycle",
@@ -1049,6 +1053,8 @@ class TestATypeStatementBesideAFieldFunction:
             "literal",
             "annotated-metadata",
             "type-parameter",
+            "quoted-base-of-a-new-type",
+            "statement-as-the-base-of-a-new-type",
         ],
     )
     @pytest.mark.parametrize("in_mixin", [False, True], ids=["element", "mixin"])

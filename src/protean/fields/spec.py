@@ -5852,6 +5852,8 @@ def _check_beside(
 ) -> None:
     """Raise when the annotation beside a field function, or the value of a ``type`` statement in it, names an entity or aggregate ``cls`` cannot hold.
 
+    A quoted name in the base type of a ``NewType`` passes.
+
     Raises:
         IncorrectUsageError: As ``check_element_reference`` raises.
     """
@@ -7338,10 +7340,10 @@ def _alias_value(alias: TypeAliasType) -> Any:
 
 
 def _type_statements_in(annotation: Any) -> list[TypeAliasType]:
-    """Return each ``type`` statement that ``annotation`` holds, in the order written.
+    """Return the ``type`` statements written in ``annotation`` outside a ``NewType``, in the order written.
 
     A statement inside another statement's value, ``Annotated`` metadata and
-    the content of a ``ClassVar`` are left out.
+    the content of a ``ClassVar`` are left out too.
     """
     if isinstance(annotation, TypeAliasType):
         return [annotation]
