@@ -273,8 +273,13 @@ def _find_module_paths(domain_path: str) -> list[tuple[Path, Path]]:
     *domain_path*. A namespace package gives one pair per folder of its top-level
     name. A top-level module gives its file, suffix included, as both paths. The
     function imports no module, so it looks up only the top-level name and the
-    module's path may not exist. It also misses a folder that a package adds to
-    its ``__path__`` when it runs.
+    module's path may not exist.
+
+    A top-level package that is already loaded gives the folders in its ``__path__``.
+    Otherwise the list leaves out a folder that the top-level package adds to its
+    ``__path__`` when it runs. The bytecode patch in ``protean.mcp.tools`` looks for
+    that folder in the loaded package. Neither reads the ``__path__`` of a
+    subpackage.
 
     The list is empty when both sources are empty, when the lookup raises, or when
     the top-level name has no source location.
@@ -304,10 +309,26 @@ def _find_module_paths(domain_path: str) -> list[tuple[Path, Path]]:
         return [(folder, folder.joinpath(*rest)) for folder in folders]
     except Exception:
         # The import in ``derive_domain`` reports a bad path to the user. An error
-        # that only this lookup meets appears in the debug log alone, and an
-        # installed domain then loads from its bytecode cache.
+        # that only this lookup meets appears in the debug log alone.
         logger.debug("Found no module path for %s", domain_path, exc_info=True)
         return []
+
+
+def _find_top_level_name(domain_path: str) -> str | None:
+    """Return the first part of the module name that ``derive_domain`` would import.
+
+    ``PROTEAN_DOMAIN`` comes before *domain_path*. The function imports no module,
+    and the named module may not exist. It puts the import root of the path on
+    ``sys.path``. It returns None when both sources are empty or when the lookup
+    raises.
+    """
+    try:
+        target = _import_target(domain_path)
+    except Exception:
+        # The import in ``derive_domain`` reports a bad path to the user.
+        logger.debug("Found no module name for %s", domain_path, exc_info=True)
+        return None
+    return None if target is None else target[0].split(".")[0]
 
 
 def derive_domain(domain_path: str | None = None) -> Domain | None:
