@@ -147,6 +147,8 @@ Protean opens one around each of these:
 - a handler method of a command handler, an event handler, a projector or a
   process manager
 - a `@use_case` method of an application service
+- the call to a subscriber with
+  [`idempotent=True`](../../guides/consume-state/subscribers.md#idempotent-optional-default-false)
 - a call to `repository.add()` while no Unit of Work is active, which commits as
   soon as the aggregate is written
 
@@ -182,7 +184,7 @@ Nesting usually comes from composition. A command handler that calls a
 `@use_case` method runs it in the handler's transaction, so the whole use case
 stays atomic.
 
-Protean uses no savepoints, so a nested Unit of Work cannot undo only its own
+A nested Unit of Work opens no savepoint, so it cannot undo only its own
 work. When it fails, the whole transaction rolls back, even when your code catches
 the error. The commit of the outermost Unit of Work then raises the exception that
 failed the nested one. After an explicit `rollback()` with no exception, it raises
@@ -205,7 +207,7 @@ sequenceDiagram
 
     UoW->>IM: Gather events from aggregates saved by add()
     UoW->>ES: Append events to event store
-    UoW->>OB: Write outbox messages, one per event (outbox on only)
+    UoW->>OB: Write outbox rows (outbox on only)
     UoW->>DB: Commit database session(s)
     UoW->>BR: Publish messages to broker
     UoW->>EH: Dispatch to sync event handlers (if configured)
@@ -220,15 +222,17 @@ sequenceDiagram
    is the first durable write. See
    [ADR-0015](../../adr/0015-event-store-append-as-durable-anchor.md).
 
-3. **Write outbox messages**: Each event gets an outbox row in the same database
-   transaction. This step runs only when the outbox is on, which is when
-   `server.default_subscription_type` is `"stream"` or `enable_outbox` is `true`.
-   The rows carry the current processing priority. An asynchronous command
-   submitted in the transaction gets a row too when the server reads it from the
-   broker, and that row keeps the priority of the command. The Unit of Work builds the
-   rows before step 2 and saves them here. An error while it builds a row, such as an
-   invalid `sequential_by` value, fails the commit before any event is appended, and
-   reaches the caller unwrapped.
+3. **Write outbox rows**: Each event gets one outbox row for the internal broker. An
+   event with `published=True` gets one more row for each broker in
+   `outbox.external_brokers`. The rows are saved in the same database transaction.
+   This step runs only when the outbox is on, which is when
+   `server.default_subscription_type` is `"stream"` or `enable_outbox` is `true`. The
+   rows carry the current processing priority. An asynchronous command submitted in
+   the transaction gets a row too when the server reads it from the broker, and that
+   row keeps the priority of the command. The Unit of Work builds the rows before
+   step 2 and saves them here. An error while it builds a row, such as an invalid
+   `sequential_by` value, fails the commit before any event is appended, and reaches
+   the caller unwrapped.
 
 4. **Commit database sessions**: The session of each provider commits on its own.
    A failed database commit raises `TransactionError`, except after a
