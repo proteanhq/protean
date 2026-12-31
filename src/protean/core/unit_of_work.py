@@ -136,10 +136,7 @@ class _StateUndo:
     def record_version(self, provider_name: str, aggregate: Any, version: int) -> None:
         """Keep the ``version`` that ``aggregate`` had before this transaction.
 
-        A claim calls it, because a claim advances ``_next_version`` before the
-        commit. A refused native claim also calls it for each aggregate of its
-        database that was first saved during the claim. The first record of an
-        aggregate stays.
+        The first record of an aggregate stays.
         """
         self._versions.setdefault(id(aggregate), (provider_name, aggregate, version))
 
@@ -171,26 +168,10 @@ class _StateUndo:
 
     def drop(self, provider_name: str) -> None:
         """Forget the records of ``provider_name``, whose writes are committed."""
-        self._flags = {
-            key: record
-            for key, record in self._flags.items()
-            if record[0] != provider_name
-        }
-        self._last_saves = {
-            key: record
-            for key, record in self._last_saves.items()
-            if record[0] != provider_name
-        }
-        self._versions = {
-            key: record
-            for key, record in self._versions.items()
-            if record[0] != provider_name
-        }
-        self._trackers = {
-            key: record
-            for key, record in self._trackers.items()
-            if record[0] != provider_name
-        }
+        self._flags = _without_provider(self._flags, provider_name)
+        self._last_saves = _without_provider(self._last_saves, provider_name)
+        self._versions = _without_provider(self._versions, provider_name)
+        self._trackers = _without_provider(self._trackers, provider_name)
         self._fact_events = [
             record for record in self._fact_events if record[0] != provider_name
         ]
@@ -243,6 +224,15 @@ class _StateUndo:
             changes = entity._temp_cache.get(field_name)
             if undone(provider_name) and isinstance(changes, HasManyChanges):
                 _settle_has_many(entity, field_name, changes)
+
+
+def _without_provider[K, R: tuple[Any, ...]](
+    records: dict[K, R], provider_name: str
+) -> dict[K, R]:
+    """Return ``records`` without those whose first item is ``provider_name``."""
+    return {
+        key: record for key, record in records.items() if record[0] != provider_name
+    }
 
 
 def _can_hold_edits(state: Any, was_destroyed: bool) -> bool:
@@ -489,6 +479,12 @@ class UnitOfWork:
         self._identity_map[provider_name][key] = aggregate
         if saved:
             self._saved.add((provider_name, *key))
+            # An event-sourced aggregate moves its version with each event.
+            if not aggregate.meta_.is_event_sourced:
+                # A save leaves ``_next_version`` as it is until the commit.
+                self._state_undo.record_version(
+                    provider_name, aggregate, aggregate._next_version - 1
+                )
 
     @contextmanager
     def _undo_tracking_on_failure(self, provider_name: str) -> Iterator[None]:
@@ -504,12 +500,6 @@ class UnitOfWork:
         try:
             yield
         except BaseException:
-            # ``_settle_versions_on_rollback`` reads ``_saved``, so it misses
-            # the aggregates that leave the set here.
-            for name, item in self._state_based_items():
-                key = (name, *self._identity_key(item))
-                if name == provider_name and key not in saved:
-                    self._state_undo.record_version(name, item, item._next_version - 1)
             self._identity_map[provider_name] = tracked
             self._saved = saved | {
                 key for key in self._saved if key[0] != provider_name
@@ -632,23 +622,15 @@ class UnitOfWork:
             if item_provider == provider_name:
                 item._next_version = item._version + 1
 
-    def _settle_versions_on_rollback(self) -> None:
-        """Make each saved aggregate's versions match its store after a rollback.
-
-        Where the provider undoes the write, ``_version`` goes back to the
-        version the instance had before this transaction. A save advances
-        ``_next_version`` only on commit, so it is still one past that version.
-        A claim advances it at once, and ``_StateUndo`` puts back the versions
-        of a claimed aggregate. It also puts back those of an aggregate that a
-        refused native claim took out of ``_saved``.
+    def _advance_kept_versions(self) -> None:
+        """Move each saved aggregate past its stored version where a rollback keeps the write.
 
         A provider without transactions has already kept the write, so its
-        aggregates advance as they would on commit.
+        aggregates advance as they would on commit. ``_StateUndo`` puts back
+        the versions of the other aggregates.
         """
         for provider_name, item in self._state_based_items():
-            if self._undoes_writes(provider_name):
-                item._version = item._next_version - 1
-            else:
+            if not self._undoes_writes(provider_name):
                 item._next_version = item._version + 1
 
     def _undoes_writes(self, provider_name: str) -> bool:
@@ -1229,7 +1211,7 @@ class UnitOfWork:
         # traceback it holds.
         self._rollback_cause = None
 
-        self._settle_versions_on_rollback()
+        self._advance_kept_versions()
         self._state_undo.restore(self._undoes_writes)
 
         try:
