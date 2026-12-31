@@ -58,7 +58,7 @@ You can explicitly specify a stream category:
 --8<-- "concepts/async-processing/stream-categories/002/domain.py:explicit"
 ```
 
-[Name the stream category](../../guides/domain-definition/aggregates.md#name-the-stream-category) shows the default and the option.
+[Name the stream category](../../guides/domain-definition/aggregates.md#name-the-stream-category) shows the option on an aggregate.
 
 ### Events
 

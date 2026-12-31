@@ -156,10 +156,16 @@ aggregate's transaction commits first, and each handler then runs in a Unit of W
 of its own. A failed handler therefore never undoes the change that raised the
 event.
 
-### Synchronous handlers run before the save returns. { data-toc-label="Synchronous" }
+### Synchronous handlers run in the same process. { data-toc-label="Synchronous" }
 
-The Unit of Work calls the event handlers in the same process, right after it
-commits. The caller waits until every handler has finished.
+The Unit of Work calls the event handlers right after it commits, and the caller
+waits until every handler has finished. Outside a Unit of Work, a repository's
+`add()` commits by itself, so the handlers finish before `add()` returns. Inside
+one, such as in a command handler, `add()` returns first. The handlers run when the
+outermost Unit of Work commits.
+
+When a handler fails, the caller gets a `TransactionError`, and the change stays
+saved.
 
 ```mermaid
 sequenceDiagram
@@ -175,7 +181,7 @@ sequenceDiagram
 
 Synchronous processing suits these cases:
 
-- The caller needs to see the result of the handlers as soon as the save returns.
+- The caller needs to see the result of the handlers as soon as the commit returns.
 - The handlers do essential work that must finish before the caller continues.
 
 ### Asynchronous handlers run on the Protean server. { data-toc-label="Asynchronous" }
@@ -201,8 +207,8 @@ sequenceDiagram
     Protean Server->>Event Store: Update processed position
 ```
 
-This subscription skips an event stored with `asynchronous=False`, because its
-handlers have already run. [Engine Architecture](../async-processing/engine.md)
+This subscription skips an event stored with `asynchronous=False`, because the
+Unit of Work calls the handlers of that event itself. [Engine Architecture](../async-processing/engine.md)
 explains how the server creates subscriptions and calls handlers.
 
 Asynchronous processing suits these cases:

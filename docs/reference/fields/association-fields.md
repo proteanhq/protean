@@ -65,7 +65,7 @@ Out[3]:
 
 When a repository saves an aggregate, it saves the associated entities in the
 same transaction. See
-[how an aggregate saves and deletes its entities](../../concepts/building-blocks/aggregates.md#aggregates-save-and-delete-their-entities-with-them).
+[how an aggregate saves its entities](../../concepts/building-blocks/aggregates.md#aggregates-save-their-entities-with-them).
 
 ## A list of child entities {#hasmany}
 
@@ -134,7 +134,9 @@ Out[3]: {'content': 'Bar', 'rating': 2.5, 'id': '3b7fd92e-be11-4b3b-96e9-1caf027
 Reading a child list returns a list that records its changes. Each
 operation below that adds or removes an entity runs the aggregate's invariants
 once. The next save stores the result. An operation that breaks an invariant
-raises and leaves the list as it was.
+raises and leaves the list as it was. Inside an
+[`atomic_change`](../../guides/domain-behavior/invariants.md#atomic-changes) block,
+the invariants run once at the end of the block instead.
 
 | Operation | Behavior |
 |---|---|
@@ -143,8 +145,13 @@ raises and leaves the list as it was.
 | `post.comments.remove(comment)` | Removes the entity with the same identity, or raises `ValueError` |
 | `post.comments.pop()`, `post.comments.pop(index)` | Removes one entity and returns it, or raises `IndexError` |
 | `del post.comments[index]` | Removes one entity, or each entity in a slice |
-| `post.comments.clear()` | Removes every entity |
+| `post.comments.clear()` | Removes every loaded entity |
 | `post.comments = comments` | Replaces the list: adds the new entities and removes the missing ones |
+
+A child list loads at most as many rows as the `limit` of its child entity, 100 by
+default. The save deletes only loaded entities, so `clear()` and an assignment leave
+the rows over the limit in the database. Set `limit=None` on the child entity to load
+them all.
 
 A database stores no order for the entities. `insert()`, `sort()`,
 `reverse()`, `*=` and an assignment to an index or a slice raise

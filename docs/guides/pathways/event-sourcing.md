@@ -107,7 +107,7 @@ handlers, if requests reach your aggregates that way. Then read these guides:
 | Step | Guide | What You'll Learn |
 |------|-------|-------------------|
 | 1 | [Event Sourcing Concepts](../../concepts/architecture/event-sourcing.md) | What event sourcing is, with a workflow diagram |
-| 2 | [Events](../domain-definition/events.md) | Delta events vs. fact events |
+| 2 | [Event Types](../../concepts/building-blocks/events.md#event-types) | Delta events vs. fact events |
 | 3 | [Raising Events](../domain-behavior/raising-events.md) | How aggregates raise events and the `@apply` decorator |
 
 ### Persist and organize events

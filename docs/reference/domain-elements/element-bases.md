@@ -216,6 +216,7 @@ Guide: [Aggregates](../../guides/domain-definition/aggregates.md) ·
 | `ValidationError` | An `@invariant.post` or `@invariant.pre` check raises it. |
 | `NotSupportedError` | Your code creates an instance of an abstract aggregate. |
 | `ConfigurationError` | The aggregate raises an event whose `part_of` names another aggregate. |
+| `IncorrectUsageError` | A field names another aggregate. Store the identity of that aggregate in a field instead. |
 | `IncorrectUsageError` | An event-sourced aggregate raises or replays an event with no matching `@apply` handler. |
 | `IncorrectUsageError` | An event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier. |
 | `IncorrectUsageError` | An event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. `domain.init()` raises it. |
@@ -236,7 +237,9 @@ Guide: [Entities](../../guides/domain-definition/entities.md) ·
 
 | Exception | When it occurs |
 |---|---|
-| `IncorrectUsageError` | `part_of` names a class that is neither an aggregate nor an entity. |
+| `IncorrectUsageError` | `part_of` is a class that is neither an aggregate nor an entity. |
+| `ConfigurationError` | `part_of` is a string that names no aggregate or entity of the domain. `domain.init()` raises it. |
+| `NotSupportedError` | Your code creates an instance of an abstract entity. |
 | `ValidationError` | A field check fails when you create the entity, such as a missing required field. `messages` on the exception maps each field name to a list of errors. |
 | `ValidationError` | An `@invariant.post` check on the entity fails when the entity joins its aggregate, or on a later change in that aggregate. |
 | `ConfigurationError` | The entity raises an event whose `part_of` names another aggregate. |
@@ -259,8 +262,9 @@ Guide: [Value Objects](../../guides/domain-definition/value-objects.md)
 | Exception | When it occurs |
 |---|---|
 | `ValidationError` | A field check fails when you create the value object, such as a missing required field or an invalid format. `messages` on the exception maps each field name to a list of errors. |
+| `NotSupportedError` | Your code creates an instance of an abstract value object. |
 | `ValidationError` | An `@invariant.post` check raises it, such as "balance cannot be negative for USD". |
-| `IncorrectUsageError` | Your code changes a field of the value object after creation. Use `replace()` instead. |
+| `IncorrectUsageError` | Your code assigns a value to a field after creation, or changes a list, dict or set in the value object in place. Use `replace()` instead. |
 | `IncorrectUsageError` | `replace()` gets a field name that the value object does not have. |
 | `IncorrectUsageError` | A field declares `unique=True` or `identifier=True`. A value object has no identity. |
 | `IncorrectUsageError` | A field names an entity or an aggregate. Declare a value object with the fields it needs, and use it as the type. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. |
@@ -314,10 +318,11 @@ Reference: [Compatibility](../compatibility/index.md)
 | Exception | When it occurs |
 |---|---|
 | `ValidationError` | A required field is missing or a field value is invalid when you create the event. |
-| `IncorrectUsageError` | Your code changes a field of the event after creation. |
+| `IncorrectUsageError` | Your code assigns a value to a field after creation, or changes a list, dict or set in the event in place. |
 | `NotSupportedError` | Your code creates an instance of an event declared with `abstract=True`. Create a concrete subclass instead. |
 | `IncorrectUsageError` | A concrete event has no `part_of`. |
-| `IncorrectUsageError` | `part_of` names a class that is neither an aggregate nor a process manager, such as an entity. |
+| `IncorrectUsageError` | `part_of` is a class that is neither an aggregate nor a process manager, such as an entity. |
+| `ConfigurationError` | `part_of` is a string that names no aggregate or process manager of the domain. `domain.init()` raises it. |
 | `ConfigurationError` | An aggregate that the event's `part_of` does not name raises the event. |
 | `IncorrectUsageError` | A field names an entity or an aggregate. Use a value object as the type. |
 

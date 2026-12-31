@@ -81,6 +81,10 @@ other objects to any depth. Protean recommends at most 2 levels of nesting.
 [Value objects](./value-objects.md) don't have identity; their data defines
 their identity.
 
+A field that holds entities is either a **child list** or a **single-child field**.
+A child list is annotated with a list of one entity class, such as `list[Comment]`.
+A single-child field is annotated with one entity class, such as `Note | None`.
+
 ### Entities are accessible only via aggregates. { data-toc-label="Entity Access" }
 Entities within aggregates are loaded and accessible only through the aggregate.
 All changes to entities should be driven through the aggregates.
@@ -96,10 +100,10 @@ shows the code.
 
 ### Aggregates load their entities with them. { data-toc-label="Loading" }
 
-The object graph under an aggregate is loaded eagerly. When you retrieve an
-aggregate with `get`, `get_or_none` or `find_by`, the repository
-loads its enclosed entities in the same operation. An aggregate that `find()`
-or `query` returns loads its entities the first time code reads them.
+The object graph under an aggregate is loaded eagerly. A repository loads the
+enclosed entities, at every depth, together with the aggregate. This holds for
+`get`, `get_or_none`, `find_by`, `find()` and `query`. A listing therefore runs
+more queries for the entities of each aggregate it returns.
 
 An aggregate is a consistency boundary, and its invariants can span the root and
 its children. A check on part of the graph could miss a broken rule.
@@ -112,11 +116,15 @@ invariant can read the parent's fields and its collections, such as
 `self.post.comments`. A child you load through its own repository has no loaded
 parent, so its link fetches the parent on first read.
 
-### Aggregates save and delete their entities with them. { data-toc-label="Cascades" }
+### Aggregates save their entities with them. { data-toc-label="Cascades" }
 
 When an aggregate is persisted, all enclosed entities are persisted together as part of the same transaction.
-When an aggregate is deleted, its enclosed entities are deleted with it. They
-cannot exist independently.
+They cannot exist independently.
+
+A repository has no method that deletes an aggregate. `_dao.delete()` deletes only
+the row of the aggregate, and leaves the rows of its entities. To delete those rows
+too, first remove the entities from the aggregate and save it. Then call
+`_dao.delete()`.
 
 #### Removed entities
 
@@ -128,7 +136,12 @@ entity out. Removing an entity
 that was never stored drops it from the pending changes, so the save writes
 nothing for it.
 
-The save also deletes the entities enclosed in a removed entity, at every
+The save deletes only rows that the aggregate loaded. A child list loads at most as
+many rows as the [`limit`](#aggregates-have-configurable-entity-limits) of its child
+entity. When the database holds more, `clear()` and a save leave the rest, and the
+next load returns them.
+
+The save also deletes the loaded entities enclosed in a removed entity, at every
 depth. This holds for an entity removed from a child list, and for a single
 child set to `None` or replaced. The save deletes each row after the rows enclosed
 in it.
@@ -164,16 +177,27 @@ it again, together with the entities it holds.
 A new object assigned to a single-child field replaces the stored entity when it
 carries the same identity, also when you set the field to `None` first. The save
 deletes the stored entity and the entities enclosed in it, and then stores the new
-object with the entities you gave it. To keep an entity enclosed in the stored
-entity, assign the new object first. Then add the enclosed entity
-to its child list, or assign the enclosed entity to its single-child field.
+object with the entities you gave it.
+
+To keep an entity enclosed in the stored entity, such as a `Mark` in the `marks` list
+of a `Note`:
+
+1. Build the new `Note` with an empty list, as in
+   `Note(id=note.id, text="New", marks=[])`.
+2. Assign the new `Note` to the single-child field of the aggregate.
+3. Append the stored `Mark` to the `marks` list of the new `Note`. When a
+   single-child field of the `Note` holds the enclosed entity, assign the entity to
+   that field.
+
+Passing the stored `Mark` to the constructor of the new `Note` raises
+`IncorrectUsageError`, because the new `Note` has not joined the aggregate.
 
 A child entity field that you pass when you build the new object shows only
 what you passed. Until the save, a field that you leave out shows the entities of the
-stored entity. The save drops them, together with any edit you made to them. To keep
-one, pass it when you build the new object, or assign it to its single-child
-field. The save checks the invariants without the dropped entities, and raises
-`ValidationError` when an invariant fails.
+stored entity. Appending a stored `Mark` to such a list raises
+`IncorrectUsageError`. The save drops the entities that the field shows, together with
+any edit you made to them. The save checks the invariants without the dropped
+entities, and raises `ValidationError` when an invariant fails.
 
 Assigning the stored object back to a single-child field before the save keeps its row
 and the entities enclosed in it. Assigning a copy that you load through the

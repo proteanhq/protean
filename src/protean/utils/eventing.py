@@ -182,14 +182,18 @@ class MessageHeaders(BaseValueObject):
         stream: The stream that holds the message. An event of the ``User``
             aggregate with identity ``1234`` in the ``Auth`` domain goes to
             ``auth::user-1234``, its fact event to ``auth::user-fact-1234``, and
-            a command to ``auth::user:command-1234``.
+            a command to ``auth::user:command-1234``. A command with no identifier
+            field gets a new UUID4 in place of the identity. The domain name is
+            normalized, such as ``my_shop`` for ``My Shop``.
         traceparent: The W3C Trace Context of the request that led to the message.
             Protean takes it from the current OpenTelemetry span. It is ``None``
             when no trace is active. A tracing backend uses it to connect the
             processing that started from one request.
         idempotency_key: The key a caller gives a command for deduplication.
         deadline: The absolute UTC time after which a command must not run.
-            Downstream commands in the message chain carry the same deadline.
+            A command issued while another command is handled inherits its
+            deadline, unless the caller sets one. An event carries no deadline, so
+            a command that an event handler issues inherits none.
     """
 
     id: str | None = None
@@ -237,21 +241,24 @@ class DomainMeta(BaseValueObject):
     """The domain context of a message: its class, stream and causal chain.
 
     Attributes:
-        fqn: The fully qualified name of the message class. Protean uses it to
-            rebuild the object from a stored message.
+        fqn: The fully qualified name of the message class. Protean finds the class
+            of a stored message by the ``type`` header instead.
         kind: ``"EVENT"`` or ``"COMMAND"``.
         origin_stream: The stream of the event whose handler issued the command. An
             event raised while that command is handled carries the same value.
-            Otherwise it is ``None``.
+            Otherwise it is ``None``. Use it to find the aggregate whose event led
+            to this message.
         stream_category: The stream category of the message, with the domain name,
             such as ``auth::user``.
         version: The version of the message class. A class sets its own version
             with the ``__version__`` attribute or the ``version`` class keyword.
         sequence_id: The place of the event in its aggregate. On an event-sourced
             aggregate, it is the position of the event in its stream, such as
-            ``"3"``. On any other aggregate, it is the aggregate version that the
-            next save stores and the number of the event within that save, such as
-            ``"3.2"`` for the second event. It is ``None`` on a command.
+            ``"3"``. A fact event of that aggregate carries the aggregate version,
+            which can differ from the position in the fact event stream. On any
+            other aggregate, it is the aggregate version that the next save stores
+            and the number of the event within that save, such as ``"3.2"`` for the
+            second event. It is ``None`` on a command.
         asynchronous: Whether the Protean server handles the message later. An
             event takes it from the domain's ``event_processing`` config. When
             ``False``, the handlers run in the process that saved the aggregate.

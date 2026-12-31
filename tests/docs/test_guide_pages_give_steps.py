@@ -15,13 +15,14 @@ from tests.docs.support import DOCS
 
 pytestmark = pytest.mark.no_test_domain
 
-PAGES = (
-    "guides/domain-definition/aggregates.md",
-    "guides/domain-definition/entities.md",
-    "guides/domain-definition/events.md",
-    "guides/domain-definition/relationships.md",
-    "guides/domain-definition/value-objects.md",
-)
+# Each guide page, with the concept page its opener links.
+PAGES = {
+    "guides/domain-definition/aggregates.md": "concepts/building-blocks/aggregates.md",
+    "guides/domain-definition/entities.md": "concepts/building-blocks/entities.md",
+    "guides/domain-definition/events.md": "concepts/building-blocks/events.md",
+    "guides/domain-definition/relationships.md": "concepts/building-blocks/aggregates.md",
+    "guides/domain-definition/value-objects.md": "concepts/building-blocks/value-objects.md",
+}
 
 CONCEPTS = DOCS / "concepts"
 
@@ -60,7 +61,7 @@ def headings(text: str) -> list[tuple[int, str]]:
 
 
 def opener_concept_links(page: str, text: str) -> list[str]:
-    """Return the links before the first H2 that resolve to a file under ``docs/concepts/``."""
+    """Return the ``docs/concepts/`` pages linked before the first H2, relative to ``docs/``."""
     opener = []
     for line in lines_outside_fences(text):
         if line.startswith("## "):
@@ -68,7 +69,7 @@ def opener_concept_links(page: str, text: str) -> list[str]:
         opener.append(line)
     folder = (DOCS / page).parent
     return [
-        target
+        path.relative_to(DOCS).as_posix()
         for target in _LINK.findall("\n".join(opener))
         if (path := (folder / target).resolve()).is_file()
         and path.is_relative_to(CONCEPTS)
@@ -92,11 +93,11 @@ def option_headings(text: str) -> list[str]:
 
 
 @pytest.mark.parametrize("page", PAGES)
-def test_the_opener_links_a_concept_page(page: str):
+def test_the_opener_links_the_concept_page(page: str):
     text = (DOCS / page).read_text(encoding="utf-8")
 
-    assert opener_concept_links(page, text), (
-        f"{page} links no page under docs/concepts/ before its first H2"
+    assert PAGES[page] in opener_concept_links(page, text), (
+        f"{page} does not link {PAGES[page]} before its first H2"
     )
 
 
@@ -170,7 +171,7 @@ def test_a_heading_after_a_fence_is_still_read():
     [
         pytest.param(
             "See [Events](../../concepts/building-blocks/events.md#facts).\n\n## Define",
-            ["../../concepts/building-blocks/events.md"],
+            ["concepts/building-blocks/events.md"],
             id="concept-link",
         ),
         pytest.param("Define an event.\n\n## Define", [], id="no-link"),

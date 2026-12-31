@@ -27,6 +27,12 @@ Once created, the state of a value object cannot be changed. Because value
 objects are immutable, they preserve their integrity and consistency. To change a
 value, code replaces the whole object, so every invariant holds at all times.
 
+The shell sessions on this page use this `Balance`, and import `Decimal` as `D`:
+
+```python
+--8<-- "guides/domain-definition/011/domain.py:full"
+```
+
 An assignment to a field raises `IncorrectUsageError`:
 
 ```shell
@@ -40,16 +46,16 @@ IncorrectUsageError: "Value Objects are immutable and cannot be modified once cr
 A list, dict or set field value refuses in-place changes too. A call such as
 `append()` or an item assignment raises the same `IncorrectUsageError`.
 [In-place changes](../../reference/fields/container-fields.md#in-place-changes)
-states which nested values refuse changes.
+states which nested values refuse changes. To change one, build a new list, dict or
+set and pass it to [`replace()`](../../guides/domain-definition/value-objects.md#replacing-fields).
+
+Protean does not refuse `del balance.amount`. The statement removes the value, and the
+object no longer equals another `Balance` with the same values.
 
 ### Value Objects are defined by their attributes. { data-toc-label="Data-based definition" }
 The identity of a value object is based entirely on its attributes.
 Two value objects with the same attribute values are considered equal,
-regardless of their instance. The shell sessions import `Decimal` as `D`:
-
-```python
---8<-- "guides/domain-definition/011/domain.py:full"
-```
+regardless of their instance:
 
 ```shell
 In [1]: bal1 = Balance(currency='USD', amount=D('100.00'))

@@ -182,7 +182,7 @@ keys it takes and the errors it raises.
 ## Enforce a rule across fields {#invariants}
 
 Write an `@invariant.post` method for a rule that needs more than one field. Protean
-runs it every time your code creates the value object:
+runs it each time a value object is created, and when a repository loads one:
 
 ```python hl_lines="14-17"
 --8<-- "guides/domain-definition/012/domain.py:full"
@@ -351,7 +351,9 @@ aggregate sets `fact_events=True`, so you write none.
 ## Common errors
 
 The [errors table](../../reference/domain-elements/element-bases.md#value-object-errors)
-lists each exception that declaring, creating or changing a value object raises.
+lists the common exceptions from declaring, creating or changing a value object.
+[Errors at class creation](../../reference/domain-elements/element-bases.md#errors-at-class-creation)
+lists the errors that an invalid declaration raises.
 
 ---
 

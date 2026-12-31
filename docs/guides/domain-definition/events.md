@@ -196,7 +196,9 @@ consumers need the full state.
 ## Common errors
 
 The [errors table](../../reference/domain-elements/element-bases.md#event-errors)
-lists each exception that declaring, building or raising an event raises.
+lists the common exceptions from declaring, building or raising an event.
+[Errors at class creation](../../reference/domain-elements/element-bases.md#errors-at-class-creation)
+lists the errors that an invalid declaration raises.
 
 ---
 

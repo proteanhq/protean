@@ -61,14 +61,17 @@ Entities are persisted and retrieved through their aggregates. You should not
 query or update entities directly, because that skips the aggregate's invariant
 checks. The entity can then end up in an invalid state.
 
-On every provider, each entity type gets its own table or index, with a
-reference back to its parent. The aggregate's repository saves each entity
+In a state-stored aggregate, each entity type gets its own table or index on every
+provider, with a reference back to its parent. The aggregate's repository saves each entity
 through the entity's own repository, in the aggregate's transaction. A child
 list loads its entities with a query on that table or index.
 
+An event-sourced aggregate stores no entity rows. Protean
+[rebuilds its entities from events](./aggregates.md#event-sourced-aggregates-rebuild-their-entities-from-events).
+
 ### Entities track what the next save has to do. { data-toc-label="Lifecycle State" }
 Protean records whether each entity is new, persisted, changed or destroyed. The
-save of the aggregate reads that state to insert a new entity's row and update a
+save of a state-stored aggregate reads that state to insert a new entity's row and update a
 changed one. Protean sets the state on each change and each save, so your code
 never does. The [`state_`][protean.Entity.state_] property lists
 the states.

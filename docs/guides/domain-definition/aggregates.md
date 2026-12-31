@@ -299,7 +299,9 @@ Out[12]: 'e288ee30-e1d5-4fb3-94d8-d8083a6dc9db'
 ## Common errors
 
 The [errors table](../../reference/domain-elements/element-bases.md#aggregate-errors)
-lists each exception that declaring, building or changing an aggregate raises.
+lists the common exceptions from declaring, building or changing an aggregate.
+[Errors at class creation](../../reference/domain-elements/element-bases.md#errors-at-class-creation)
+lists the errors that an invalid declaration raises.
 
 ---
 
