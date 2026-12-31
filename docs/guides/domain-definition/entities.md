@@ -86,7 +86,7 @@ aggregate. While the aggregate holds the entity, it checks the entity's `pre`
 and `post` invariants on every later change in the aggregate. An entity you build on its own runs its field
 checks and status transitions only. Entity invariants work alongside aggregate-level invariants. Both
 must pass for the aggregate cluster to be in a valid state. See
-[Entities Built on Their Own](../domain-behavior/invariants.md#entities-built-on-their-own)
+[Build an entity before its aggregate](../domain-behavior/invariants.md#entities-built-on-their-own)
 for details.
 
 ## Compute a default from other fields {#defaults-from-other-fields}

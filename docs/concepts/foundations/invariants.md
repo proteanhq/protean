@@ -28,6 +28,69 @@ its rules on every field assignment, as
 several fields that are valid only together, use
 [`atomic_change`](../../guides/domain-behavior/invariants.md#atomic-changes).
 
+## When Protean Checks an Invariant
+
+A field constraint checks one value. It cannot state a rule such as "a shipment
+leaves only after the order is confirmed", because that rule reads the state of the
+whole aggregate. You write such a rule as a method marked `@invariant.pre` or
+`@invariant.post`, on an aggregate, an entity, a value object or a domain service.
+
+- A **`post` invariant** checks the result. Protean runs it after an aggregate is
+  built and after every change.
+- A **`pre` invariant** checks whether a change is allowed in the current state.
+  Protean runs it before every change. It does not run while an aggregate is
+  built, because no earlier state exists.
+
+A value object cannot change, so only its `post` invariants run, when it is built.
+A domain service runs its `pre` invariants before an operation and its `post`
+invariants after it.
+
+The aggregate is the root of these checks. A change to a child entity, or to a list
+of child entities, runs the invariants of the aggregate and of every entity it
+holds. A rule on the aggregate therefore holds however deep the change is.
+
+### Entities wait for their aggregate
+
+An entity can exist before an aggregate holds it. Until then, Protean checks its
+fields and its status transitions, and its invariants wait. They can read the
+parent, and there is no parent yet.
+
+The entity's `post` invariants first run when it joins the aggregate, through the
+constructor, a list call or an assignment. Its `pre` invariants first run before
+the next change to the aggregate. An entity held by another entity waits until the
+outermost entity joins.
+
+An entity that was refused still waits, and can join another aggregate.
+
+## What a Failed Check Undoes
+
+When a check fails, Protean undoes the change that ran it:
+
+- **An assignment.** The field goes back to its previous value. An in-place change
+  to a list, dict or set field counts as an assignment.
+- **A list call on child entities**, such as `order.items.append(item)`. The list
+  goes back to its previous children.
+- **An [`atomic_change`](../../guides/domain-behavior/invariants.md#atomic-changes)
+  block.** Every change made in the block is undone.
+
+Protean also discards the events that the aggregate raised during the failed
+change. The events stay when a `post` invariant saved the aggregate during the
+change and that save was not rolled back. The same rollback happens when an
+invariant raises an error other than `ValidationError`, such as a `TypeError` from
+comparing `None`.
+
+Each assignment is a change of its own. When a method sets two fields and the
+second assignment fails, the first one stays. An `atomic_change` block makes them
+one change.
+
+An invariant can itself change the aggregate, and Protean undoes those changes
+with the failed one. Two kinds of change stay: a change to another aggregate, and a
+change that a `pre` invariant made as an `atomic_change` block started.
+
+When a constructor raises, Protean restores the child entities passed to it. A
+child that another aggregate holds stays with that aggregate and keeps its values.
+A change that your own constructor code made to the other aggregate stays.
+
 ## Invariants Define Aggregate Boundaries
 
 The most important design principle for aggregates is this: **group together the data that must be consistent to enforce an invariant.**
@@ -49,5 +112,5 @@ For example, when an `Order` is placed, it raises an `OrderPlaced` event. An eve
 
 - [The Always-Valid Domain](../philosophy/always-valid.md): How the four validation layers work and what the always-valid guarantee means for your code
 - [Aggregates](../building-blocks/aggregates.md): Invariant enforcement within aggregate boundaries
-- [Invariants Guide](../../guides/domain-behavior/invariants.md): Implementing invariants in Protean
+- [Invariants Guide](../../guides/domain-behavior/invariants.md): Declaring invariants, changing several fields together, and reading the code of a failure
 - [Validation Layering](../../patterns/validation-layering.md): Where different types of validation belong

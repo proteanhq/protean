@@ -802,6 +802,16 @@ class TestAtomicChangeRollsBack:
         assert account.balance == 3.0
         assert account.state_.is_changed is True
 
+    def test_a_failed_exit_check_replaces_an_error_inside_the_block(self, account):
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(account):
+                account.balance = -5.0
+                raise RuntimeError("stop")
+
+        assert exc.value.messages == {"balance": ["Balance cannot be negative"]}
+        assert account.balance == 10.0
+        assert account.state_.is_changed is False
+
     def test_in_place_changes_to_list_and_dict_fields_are_undone(self):
         playlist = Playlist(tags=["rock"], settings={"shuffle": True})
         playlist.state_.mark_saved()

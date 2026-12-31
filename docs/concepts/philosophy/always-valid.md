@@ -72,7 +72,7 @@ construction and on every assignment. The pattern page shows
 
 `atomic_change` holds the invariant checks until the end of a block, for changes
 that are valid only together. See
-[Atomic Changes](../../guides/domain-behavior/invariants.md#atomic-changes).
+[Change several fields together](../../guides/domain-behavior/invariants.md#atomic-changes).
 
 ---
 

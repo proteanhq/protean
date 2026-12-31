@@ -228,7 +228,7 @@ def test_a_withdrawal_within_the_balance_succeeds(accounts):
 
 def _inheritance_section() -> str:
     text = (DOCS / "guides" / "domain-behavior" / "invariants.md").read_text()
-    start = text.index("\n## Invariant Inheritance\n")
+    start = text.index("\n## Replace an inherited invariant\n")
     return text[start : text.index("\n## ", start + 1)]
 
 
@@ -256,7 +256,7 @@ def test_a_subclass_invariant_replaces_the_inherited_one():
     assert exc.value.messages == {"total": ["Total must be at most 1000"]}
 
 
-def test_the_page_prints_the_message_a_plain_method_raises():
+def test_the_reference_prints_the_message_a_plain_method_raises():
     class Order(Aggregate):
         total: float | None = None
 
@@ -271,4 +271,5 @@ def test_the_page_prints_the_message_a_plain_method_raises():
     with pytest.raises(IncorrectUsageError) as exc:
         Domain(name="Shop", root_path=".").register(WholesaleOrder)
 
-    assert f"IncorrectUsageError: {exc.value}" in _inheritance_section()
+    reference = DOCS / "reference" / "domain-elements" / "element-bases.md"
+    assert f"IncorrectUsageError: {exc.value}" in reference.read_text(encoding="utf-8")

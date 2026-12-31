@@ -14,7 +14,7 @@ design rationale.
 
 ## atomic_change
 
-See [Atomic Changes](../../guides/domain-behavior/invariants.md#atomic-changes) for usage.
+See [Change several fields together](../../guides/domain-behavior/invariants.md#atomic-changes) for usage.
 [`invariant`](entity.md#invariant) declares the checks that the block turns off.
 
 ::: protean.atomic_change

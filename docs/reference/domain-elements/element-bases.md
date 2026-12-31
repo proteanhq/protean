@@ -191,7 +191,7 @@ A class statement raises `IncorrectUsageError` when:
   class or a class it names, and it runs in the domain's folder after
   `domain.init()`.
 - a command, event, query or projection declares or inherits an `@invariant`
-  method.
+  method. Put a rule on its data in field constraints and validators.
 - a concrete event or command has a `version` keyword other than `None`
   that is not a positive integer.
 - a concrete event or command has a `version` keyword other than `None`
@@ -242,9 +242,15 @@ A subclass inherits every invariant of its parents. An `@invariant.pre` or
 runs under its own stage. A value object runs only `post` invariants, so a `pre`
 method in a value object subclass removes the inherited rule.
 
-A plain method with the name of an inherited invariant raises
-`IncorrectUsageError` when Protean registers the class. An entity or value object
-class that is never registered raises when it is first instantiated.
+Protean checks the invariants of a class as it registers the class. It raises
+`IncorrectUsageError` when a plain method has the name of an inherited invariant,
+and when an `@invariant` method is wrapped in `@classmethod` or `@staticmethod`. A
+value object that is never registered raises the same error when it is first
+instantiated. The message for a plain method names both classes:
+
+```
+IncorrectUsageError: `WholesaleOrder.total_within_limit` shadows the invariant `total_within_limit` of `Order` with a plain method. Mark `total_within_limit` with `@invariant.pre` or `@invariant.post` to replace the inherited invariant.
+```
 
 ### Invariants of an entity before it joins { #invariants-before-an-entity-joins }
 

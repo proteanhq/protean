@@ -1329,7 +1329,9 @@ class atomic_change:
     children linked inside the block go back to their state from block entry.
     Events raised inside the block are discarded, and ``_version`` and
     ``_event_position`` go back to their values from block entry.
-    An exception raised by the block body does not undo the block's changes.
+    When the block body raises and the checks on exit pass, the changes stay.
+    When the body raises and a check on exit fails, the block undoes its
+    changes, and the ``ValidationError`` replaces the exception from the body.
 
     A save of the aggregate, or of one of its entities, inside the block
     raises ``IncorrectUsageError``. So does a ``UnitOfWork`` commit after

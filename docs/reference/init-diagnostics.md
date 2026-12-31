@@ -281,6 +281,10 @@ at runtime. The `ValidationError` still carries its errors dict; it also carries
 the code below, or the code you passed as `@invariant.post(code=...)`. When
 several invariants fail together, `codes` lists each distinct code once.
 
+The registry holds no entry for a code you define, so `rationale` and `fix` are
+`None` for it. In the errors dict, the key `_entity` holds the messages that apply
+to the whole element and not to one field.
+
 ### INVARIANT_PRE_FAILED { #invariant-pre-failed }
 
 | | |
