@@ -8,16 +8,13 @@ statistics, searching by type, and understanding the stream naming conventions.
 ## Starting with an Empty Event Store
 
 This chapter's output counts only the events its own script writes, so empty
-the event store first. Remove chapter 8's Message DB container, which
+the event store first. Remove the `fidelis-message-db` container, which
 deletes the events of the earlier chapters, and start a new one:
 
 ```shell
 docker rm -f fidelis-message-db
 docker run -d --name fidelis-message-db -p 5433:5432 ethangarofolo/message-db:1.3.1
 ```
-
-Message DB takes a few seconds to start. If `python fidelis.py` cannot connect
-to it, wait a few seconds and run the script again.
 
 ## Reading Events from a Stream
 
@@ -29,6 +26,9 @@ $ python fidelis.py
 Account ACC-001 opened: a39bd011-6447-4650-b061-6da8e4163c96
 Account ACC-002 opened: fae6acb0-c3e8-4d1d-af2e-34cb07b340f1
 ```
+
+The new Message DB container takes a few seconds to start. If the script cannot
+connect to it, wait a few seconds and run the script again.
 
 View the events of the first account. Use the account ID your run printed:
 

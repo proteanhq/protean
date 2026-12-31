@@ -10,16 +10,13 @@ materializes automatically.
 ## Starting with an Empty Event Store
 
 This chapter's output counts only the events its own script writes, so empty
-the event store first. Remove chapter 8's Message DB container, which
+the event store first. Remove the `fidelis-message-db` container, which
 deletes the events of the earlier chapters, and start a new one:
 
 ```shell
 docker rm -f fidelis-message-db
 docker run -d --name fidelis-message-db -p 5433:5432 ethangarofolo/message-db:1.3.1
 ```
-
-Message DB takes a few seconds to start. If `python fidelis.py` cannot connect
-to it, wait a few seconds and run the script again.
 
 ## How Projection Rebuilding Works
 
@@ -67,6 +64,9 @@ After rebuild - Balance: $1300.00, Transactions: 3
 
 All checks passed!
 ```
+
+The new Message DB container takes a few seconds to start. If the script cannot
+connect to it, wait a few seconds and run the script again.
 
 Rebuild a specific projection from the CLI:
 

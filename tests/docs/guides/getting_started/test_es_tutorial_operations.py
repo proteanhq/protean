@@ -575,6 +575,54 @@ def test_chapter_recreates_message_db_with_the_chapter_8_command(name):
     assert _message_db_run_commands(PAGES / name) == chapter_8
 
 
+@pytest.mark.parametrize("name", EMPTY_STORE_PAGES)
+def test_chapter_says_why_it_empties_the_event_store(name):
+    text = (PAGES / name).read_text(encoding="utf-8")
+    heading = "## Starting with an Empty Event Store\n"
+    assert text.count(heading) == 1
+
+    reason = text.split(heading)[1].split("```shell", 1)[0]
+    assert (
+        "This chapter's output counts only the events its own script writes"
+        in " ".join(reason.split())
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "command", "count"),
+    [
+        (
+            "20-rebuilding-projections.md",
+            "python fidelis.py",
+            "Rebuilt 'AccountSummary': 3 events processed, 0 skipped",
+        ),
+        (
+            "20-rebuilding-projections.md",
+            "protean projection rebuild --domain=fidelis",
+            "Rebuilt 1 projection(s), 3 total events processed.",
+        ),
+        (
+            "21-event-store-database.md",
+            'protean events read "fidelis::account" --limit=10 --domain=fidelis',
+            "Showing 6 event(s) from position 0",
+        ),
+        (
+            "21-event-store-database.md",
+            "protean events stats --domain=fidelis",
+            "Total: 6 event(s) across 2 aggregate instance(s)",
+        ),
+    ],
+)
+def test_chapter_shows_the_counts_of_an_empty_event_store(name, command, count):
+    outputs = [
+        body.splitlines()[1:]
+        for _, body in _fenced_blocks(PAGES / name)
+        if body.startswith(f"$ {command}\n")
+    ]
+    assert len(outputs) == 1
+    assert count in outputs[0]
+
+
 def test_priority_lanes_toml_blocks_extend_the_chapter_8_domain_toml():
     chapter_8 = (CHAPTERS / "ch08" / "project" / "domain.toml").read_text(
         encoding="utf-8"
