@@ -37,7 +37,8 @@ A `conftest.py` that assigns `os.environ["PROTEAN_ENV"]` replaces the value the
 plugin set. `os.environ.setdefault("PROTEAN_ENV", ...)` there has no effect
 when the plugin loads first, because the plugin has already set the variable. In a
 `conftest.py` that registers the plugin through `pytest_plugins`, `setdefault` sets the
-variable, and the plugin keeps that value.
+variable when the shell sets none. The plugin keeps a value that this `conftest.py` sets
+or assigns, unless you pass `--protean-env`. The option then replaces the value.
 
 ## Registered markers
 

@@ -360,6 +360,35 @@ def test_a_changed_unique_value_is_not_checked_on_the_memory_database():
     assert len(stored.items) == 2
 
 
+def test_a_changed_unique_value_object_is_checked_on_the_memory_database():
+    assert (
+        "Protean checks the value, and the save raises `ValidationError` on every "
+        "provider."
+    ) in FLAT_PAGE
+
+    class Seat(ValueObject):
+        row: str = field(max_length=5)
+        number: int
+
+    class Ticket(Aggregate):
+        seat: Seat = field(unique=True)
+
+    with _domain_of(Seat, Ticket) as domain:
+        repo = domain.repository_for(Ticket)
+        repo.add(Ticket(seat=Seat(row="A", number=1)))
+        second = Ticket(seat=Seat(row="A", number=2))
+        repo.add(second)
+
+        loaded = repo.get(second.id)
+        loaded.seat = Seat(row="A", number=1)
+        with pytest.raises(ValidationError) as exc:
+            repo.add(loaded)
+        stored_seat = repo.get(second.id).seat
+
+    assert list(exc.value.messages) == ["seat"]
+    assert stored_seat == Seat(row="A", number=2)
+
+
 def _refuse_with(text):
     def validator(value):
         raise ValueError(text)

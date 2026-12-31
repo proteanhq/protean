@@ -73,9 +73,11 @@ declarations and validates them for shape at `Domain.init()`. Non-unique
 indexes are **advisory**, because the in-memory store performs no index-backed
 lookups. **Unique** indexes (`Index(..., unique=True)`), however, are
 **enforced**: a duplicate insert or update that violates a single-column or
-composite unique index raises `ValidationError`. Protean raises the same error
-for a field-level `unique=True`. A SQL backend rejects the duplicate at the
-database instead. NULLs are treated as distinct (PostgreSQL/SQLite semantics).
+composite unique index raises `ValidationError`. A SQL backend rejects the
+duplicate at the database instead. For a field-level `unique=True`, Protean raises
+`ValidationError` when you save a new object, and
+[`unique`](../../fields/arguments.md#unique) describes the save of a changed one.
+NULLs are treated as distinct (PostgreSQL/SQLite semantics).
 Because the memory provider accepts these index declarations, you can declare
 the indexes your aggregates need, develop against the memory provider, and
 switch to a SQL backend without changing the domain.

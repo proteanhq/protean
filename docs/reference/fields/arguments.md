@@ -218,10 +218,14 @@ A save of a new object raises this error on every provider. The deprecated query
 when the column has a
 [stored name of its own](../domain-elements/element-bases.md#renamed-columns).
 
-Protean does not check the value when you change the field on a loaded object and save
-the object. On a SQL database, the unique constraint refuses the row and the save raises
-`TransactionError`. The memory and Elasticsearch databases have no unique constraint, so
-they store both records.
+When you change the field on a loaded object and save the object, the result depends on
+what the field holds:
+
+- **A value object:** Protean checks the value, and the save raises `ValidationError` on
+  every provider.
+- **Any other value:** Protean does not check the value. On a SQL database, the unique
+  constraint refuses the row and the save raises `TransactionError`. The memory and
+  Elasticsearch databases have no unique constraint, so they store both records.
 
 An event-sourced aggregate and its entities cannot declare `unique=True` on a
 field other than the identifier. The event store keeps one stream per

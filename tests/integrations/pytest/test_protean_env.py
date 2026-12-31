@@ -94,3 +94,21 @@ def test_the_option_applies_when_a_conftest_registers_the_plugin(assert_overlay)
         conftest="registers_plugin",
         env={"PROTEAN_ENV": "test", "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
     )
+
+
+@pytest.mark.parametrize(
+    "args, expected",
+    [
+        pytest.param([], MEMORY, id="kept-without-the-option"),
+        pytest.param(["--protean-env=test"], TEST, id="replaced-by-the-option"),
+    ],
+)
+def test_a_value_set_by_the_conftest_that_registers_the_plugin(
+    assert_overlay, args, expected
+):
+    assert_overlay(
+        expected,
+        *args,
+        conftest="registers_plugin_and_sets_env",
+        env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+    )
