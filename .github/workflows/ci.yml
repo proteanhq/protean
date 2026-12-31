@@ -16,11 +16,12 @@ name: CI
 # - docs.yml publishes the docs on every push to main.
 # - Every run builds the docs in strict mode in the `Docs lane`, and each
 #   `Python X Tests` leg fails when that build fails.
-# - A PR that changes only files under docs/, mkdocs.yml, changes/*.md,
-#   changes/migration/ or the Markdown of the skills runs the `Docs lane` in
-#   place of the test suite: the strict docs build and the tests that read those
-#   files. The required checks still report, and the push to main runs the full
-#   suite.
+# - A docs-only PR runs the `Docs lane` in place of the test suite: the strict
+#   docs build, the tests that read the docs or the source text, and the test
+#   files the PR changes. It runs the adapter legs only when it changes a test
+#   that needs them. scripts/classify_change.py says which changes are
+#   docs-only. The required checks still report, and the push to main runs the
+#   full suite.
 #
 # Every required check runs on the PR itself. A `workflow_dispatch` run never
 # counts toward a PR's checks, even when it runs on the PR's head commit.
@@ -49,6 +50,8 @@ jobs:
     name: Detect a docs-only change
     outputs:
       docs-only: ${{ steps.detect.outputs.docs-only }}
+      tests: ${{ steps.detect.outputs.tests }}
+      adapters: ${{ steps.detect.outputs.adapters }}
     steps:
       # A PR run checks out the PR's merge commit. Depth 2 brings its first
       # parent, the base branch tip, so the diff between them is the PR's change.
@@ -57,8 +60,6 @@ jobs:
         with:
           fetch-depth: 2
 
-      # `docs_src/` holds tested code, so a change there is not docs-only. The
-      # same holds for a skill's Python files.
       - name: Classify the changed files
         id: detect
         env:
@@ -68,23 +69,19 @@ jobs:
             echo "docs-only=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # With rename detection on, a moved file lists only its new path.
-          git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
-          cat "$RUNNER_TEMP/changed-files.txt"
-          if [ -s "$RUNNER_TEMP/changed-files.txt" ] \
-            && ! grep -vqE '^(docs/|mkdocs\.yml$|changes/(migration/[^/]+/)?[^/]+\.md$|(src/protean/dx/pack|plugins/protean)/skills/.+\.md$)' "$RUNNER_TEMP/changed-files.txt"; then
-            echo "docs-only=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "docs-only=false" >> "$GITHUB_OUTPUT"
-          fi
+          git diff --no-renames --name-status HEAD^1 HEAD
+          python3 scripts/classify_change.py --base HEAD^1 > "$RUNNER_TEMP/change.txt"
+          cat "$RUNNER_TEMP/change.txt"
+          cat "$RUNNER_TEMP/change.txt" >> "$GITHUB_OUTPUT"
 
   # Builds the docs in strict mode on every run. A change to code can break the
   # build too, because mkdocstrings renders docstrings from src/. The
   # `Python X Tests` legs fail when this job fails, so a broken page blocks the
   # merge. On a docs-only PR it also runs the docs tests in place of the test
-  # suite: every test file that names docs/, mkdocs.yml, changes/ or the skill
-  # pack, or loads pages through tests/support/snippets.py, plus tests/docs and
-  # tests/dx. Adapter tests need services and stay in the full run.
+  # suite: every test file that names docs/, mkdocs.yml, changes/, the skill pack
+  # or src/, reads a docstring, or loads pages through tests/support/snippets.py,
+  # plus tests/docs, tests/dx and the test files the PR changes. A test that
+  # needs a service is skipped here and runs in the adapter legs.
   docs-lane:
     needs: changes
     runs-on: ubuntu-latest
@@ -125,6 +122,8 @@ jobs:
 
       - name: Run the tests that read the docs
         if: needs.changes.outputs.docs-only == 'true'
+        env:
+          CHANGED_TESTS: ${{ needs.changes.outputs.tests }}
         run: |
           {
             echo tests/docs
@@ -133,8 +132,11 @@ jobs:
               -e '"docs"|docs/[A-Za-z_]|mkdocs|"changes"|changes/' \
               -e 'support\.snippets|support import snippets' \
               -e 'protean\.dx|dx/pack|"dx" / "pack"' \
-              tests
-          } | grep -vE '^tests/(docs/|dx/|adapters/)' | sort -u > "$RUNNER_TEMP/docs-tests.txt"
+              -e '__doc__|"src"|src/protean' \
+              -e 'getsource|getdoc|getcomments' \
+              tests | grep -vE '^tests/(docs/|dx/|adapters/)'
+            for path in $CHANGED_TESTS; do echo "$path"; done
+          } | sort -u > "$RUNNER_TEMP/docs-tests.txt"
           cat "$RUNNER_TEMP/docs-tests.txt"
           xargs uv run pytest -q -n logical --dist loadgroup --durations=20 -p no:cacheprovider <"$RUNNER_TEMP/docs-tests.txt"
 
@@ -202,7 +204,7 @@ jobs:
   # changed: every `pr` adapter, plus each `touched` adapter whose paths changed.
   adapter-select:
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.docs-only != 'true'
+    if: github.event_name == 'pull_request' && (needs.changes.outputs.docs-only != 'true' || needs.changes.outputs.adapters == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     name: Select adapters
@@ -274,11 +276,12 @@ jobs:
       - name: Check the adapter legs
         env:
           DOCS_ONLY: ${{ needs.changes.outputs.docs-only }}
+          ADAPTER_TESTS: ${{ needs.changes.outputs.adapters }}
           SELECT: ${{ needs.adapter-select.result }}
           LEGS: ${{ needs.adapters.result }}
         run: |
-          if [ "$DOCS_ONLY" = "true" ]; then
-            echo "Docs-only change: no adapter legs run."
+          if [ "$DOCS_ONLY" = "true" ] && [ "$ADAPTER_TESTS" != "true" ]; then
+            echo "Docs-only change with no adapter test: no adapter legs run."
             exit 0
           fi
           echo "Select adapters: $SELECT, adapter legs: $LEGS"
