@@ -31,6 +31,13 @@ def _selected(tmp_path: Path) -> list[str]:
     return (tmp_path / "docs-tests.txt").read_text(encoding="utf-8").splitlines()
 
 
+def test_docs_lane_selects_the_tests_that_read_source_text(tmp_path):
+    selected = _selected(tmp_path)
+
+    assert "tests/utils/test_backoff.py" in selected  # calls inspect.getsource
+    assert "tests/test_decorator_options_documented.py" in selected  # reads __doc__
+
+
 def test_docs_lane_selects_no_file_of_the_affected_test_project(tmp_path):
     """The conftest of that project clashes with the one of the main suite."""
     selected = _selected(tmp_path)
