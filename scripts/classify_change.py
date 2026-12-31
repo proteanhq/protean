@@ -47,8 +47,8 @@ ADAPTER_TEST = re.compile(
     r"mark\.(sqlite|postgresql|mssql|mysql|elasticsearch|redis|message_db|database"
     r"|eventstore|sa_provider|basic_storage|transactional)\b"
 )
-# mypy and coverage read these comments.
-DIRECTIVE = re.compile(r"#\s*(type|pragma|mypy|pyright)\s*:")
+# mypy and coverage read these comments, and Python reads the `coding` one.
+DIRECTIVE = re.compile(r"#\s*(type|pragma|mypy|pyright)\s*:|#.*coding[:=]")
 LAYOUT = {
     tokenize.COMMENT,
     tokenize.NL,
@@ -60,7 +60,11 @@ LAYOUT = {
 
 def git(*args: str) -> str:
     return subprocess.run(
-        ["git", *args], check=True, capture_output=True, encoding="utf-8"
+        ["git", *args],
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+        errors="surrogateescape",  # A file can declare another encoding.
     ).stdout
 
 
@@ -101,7 +105,7 @@ def same_code(before: str, after: str) -> bool:
     """Whether two sources differ only in docstrings, comments or layout."""
     try:
         return code_of(before) == code_of(after)
-    except (SyntaxError, tokenize.TokenError):
+    except (SyntaxError, UnicodeError, tokenize.TokenError):
         return False
 
 

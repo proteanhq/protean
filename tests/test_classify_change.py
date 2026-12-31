@@ -57,6 +57,10 @@ def _classify(repo: Path, before: Files, after: Files) -> dict[str, str]:
     _git(repo, "init")
     _commit(repo, {"README.md": "start", **before})
     _commit(repo, after)
+    return _run(repo)
+
+
+def _run(repo: Path) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--base", "HEAD^1"],
@@ -202,6 +206,21 @@ def test_a_docstring_that_users_see_needs_the_full_suite(
     after = MODULE.replace("Add the items.", "Return the sum.")
 
     assert _classify(tmp_path, {path: MODULE}, {path: after})["docs-only"] == "false"
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "latin-1"])
+def test_a_changed_encoding_line_needs_the_full_suite(
+    tmp_path: Path, encoding: str
+) -> None:
+    path = "src/protean/core/a.py"
+    before = '# coding: utf-8\nNAME = "café"\n'
+    after = before.replace("utf-8", "latin-1")
+    _git(tmp_path, "init")
+    _commit(tmp_path, {path: before})
+    (tmp_path / path).write_text(after, encoding=encoding)
+    _commit(tmp_path, {})
+
+    assert _run(tmp_path)["docs-only"] == "false"
 
 
 def test_a_deleted_source_or_test_file_needs_the_full_suite(tmp_path: Path) -> None:
