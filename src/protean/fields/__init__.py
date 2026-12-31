@@ -11,7 +11,6 @@ from .resolved import ResolvedField
 from .simple import (
     Auto,
     Boolean,
-    Custom,
     Date,
     DateTime,
     Decimal,
@@ -28,7 +27,6 @@ from .spec import FieldSpec, field, timestamp
 __all__ = [
     "Auto",
     "Boolean",
-    "Custom",
     "Date",
     "DateTime",
     "Decimal",

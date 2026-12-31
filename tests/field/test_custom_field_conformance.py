@@ -5,23 +5,28 @@ A broken recipe on the page then fails here.
 
 from __future__ import annotations
 
+import datetime
 import importlib.util
 import itertools
 import os
 import sys
 from collections.abc import Iterator
-from decimal import Decimal
 from types import ModuleType
+from typing import Annotated, Any
 
 import pytest
-from pydantic import AfterValidator, PlainSerializer, PlainValidator
 
+import protean.fields
+import protean.fields.simple
 from protean import Aggregate, Entity, ValueObject
 from protean.core.value_object import _value_object_from_entity
-from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Custom, HasOne, String
+from protean.exceptions import (
+    IncorrectUsageError,
+    ObjectNotFoundError,
+    ValidationError,
+)
+from protean.fields import HasOne, String, auto, field
 from protean.fields import ValueObject as ValueObjectField
-from protean.fields.resolved import custom_field_declaration
 from protean.integrations.pytest.custom_field_conformance import (
     run_custom_field_conformance,
 )
@@ -45,6 +50,7 @@ _conformance_example._example.domain.close()
 
 Color = _conformance_example.Color
 parse_color = _conformance_example.parse_color
+color_to_hex = _conformance_example.color_to_hex
 
 
 @pytest.fixture
@@ -63,17 +69,15 @@ def worked_example() -> Iterator[ModuleType]:
         close_added_examples(before)
 
 
-# The factory tests use their own Point type, so they do not depend on the docs
-# example's Color.
+# The tests use their own Point type, so they do not depend on the docs
+# example's Color. It has no ``to_dict()``, so only the serializer can give the
+# stored form.
 class Point:
     __slots__ = ("x", "y")
 
     def __init__(self, x: int, y: int) -> None:
         self.x = x
         self.y = y
-
-    def to_dict(self) -> str:
-        return f"{self.x},{self.y}"
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Point) and (other.x, other.y) == (self.x, self.y)
@@ -91,43 +95,37 @@ def parse_point(value: object) -> Point:
     raise ValueError(f"cannot parse {value!r} as a Point")
 
 
-def _point_field(**constraints):
-    return Custom(
-        Point,
-        validators=[PlainValidator(parse_point)],
-        serializers=[PlainSerializer(lambda p: p.to_dict(), return_type=str)],
-        **constraints,
+def point_text(point: Point) -> str:
+    return f"{point.x},{point.y}"
+
+
+def parse_packed_point(value: object) -> Point:
+    if isinstance(value, int):
+        return Point(*divmod(value, 100))
+    return parse_point(value)
+
+
+def pack_point(point: Point) -> int:
+    return point.x * 100 + point.y
+
+
+def _point_field(**options: Any) -> Any:
+    return field(converter=parse_point, serializer=point_text, **options)
+
+
+def _unique_point_field(**options: Any) -> Any:
+    # A unique field refuses a serializer that returns ``str``.
+    return field(
+        converter=parse_packed_point, serializer=pack_point, unique=True, **options
     )
 
 
-class Opaque:
-    __slots__ = ("label",)
-
-    def __init__(self, label: str) -> None:
-        self.label = label
-
-    def to_dict(self) -> object:
-        return object()
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, Opaque) and other.label == self.label
-
-    def __repr__(self) -> str:
-        return f"Opaque({self.label!r})"
+type SharedPoint = Annotated[Point, field(converter=parse_point, serializer=point_text)]
 
 
-def parse_opaque(value: object) -> Opaque:
-    if isinstance(value, Opaque):
-        return value
-    if isinstance(value, str):
-        return Opaque(value)
-    raise ValueError(f"cannot parse {value!r} as an Opaque")
-
-
-def reject_origin(point: Point) -> Point:
+def reject_origin(point: Point) -> None:
     if point == Point(0, 0):
         raise ValueError("the origin is not allowed")
-    return point
 
 
 # The probes record what each stage receives. A test clears its log first.
@@ -135,58 +133,35 @@ _parser_calls: list[object] = []
 _validator_seen: list[object] = []
 
 
-def probing_parser(value: object) -> Point | None:
+def probing_parser(value: object) -> Point:
     _parser_calls.append(value)
-    # A parser that tolerates None: the value alone cannot show whether the
-    # empty check short-circuited, so the call log is the evidence.
-    if value is None:
-        return None
     return parse_point(value)
 
 
-def probing_validator(value: object) -> object:
+def probing_validator(value: object) -> None:
     _validator_seen.append(value)
-    return value
 
 
 class Marker(Aggregate):
-    at: Point = _point_field(required=True)
-
-
-class MarkerWithOptionalPoint(Aggregate):
     at: Point = _point_field()
 
 
+class MarkerWithOptionalPoint(Aggregate):
+    at: Point | None = _point_field(default=None)
+
+
 class MarkerRejectingOrigin(Aggregate):
-    at: Point = Custom(
-        Point,
-        validators=[PlainValidator(parse_point), AfterValidator(reject_origin)],
-        required=True,
-    )
+    at: Point = _point_field(validators=[reject_origin])
 
 
 class MarkerWithProbingParser(Aggregate):
-    at: Point = Custom(Point, validators=[PlainValidator(probing_parser)])
+    at: Point | None = field(
+        default=None, converter=probing_parser, serializer=point_text
+    )
 
 
 class MarkerWithProbingValidator(Aggregate):
-    at: Point = Custom(
-        Point,
-        validators=[
-            PlainValidator(parse_point),
-            AfterValidator(probing_validator),
-        ],
-        required=True,
-    )
-
-
-class MarkerWithPipeSerializer(Aggregate):
-    at: Point = Custom(
-        Point,
-        validators=[PlainValidator(parse_point)],
-        serializers=[PlainSerializer(lambda p: f"({p.x}|{p.y})")],
-        required=True,
-    )
+    at: Point = _point_field(validators=[probing_validator])
 
 
 class MarkerWithDefault(Aggregate):
@@ -194,49 +169,20 @@ class MarkerWithDefault(Aggregate):
 
 
 class MarkerWithUniquePoint(Aggregate):
-    at: Point = _point_field(required=True, unique=True)
-
-
-class MarkerWithUniqueDefault(Aggregate):
-    at: Point = _point_field(unique=True, default=Point(1, 2))
+    at: Point = _unique_point_field()
 
 
 class MarkerWithFactEvents(Aggregate, fact_events=True):
-    at: Point = _point_field(required=True)
+    at: Point = _point_field()
 
 
 class Location(ValueObject):
-    at: Point = _point_field(required=True)
+    at: Point = _point_field()
 
 
 class MarkerWithLocation(Aggregate):
     label: str = String(max_length=50)
     place = ValueObjectField(Location)
-
-
-class Tag(Aggregate):
-    code: str = Custom(
-        str,
-        validators=[PlainValidator(lambda v: str(v).upper())],
-        max_length=3,
-    )
-
-
-class Invoice(Aggregate):
-    total: Decimal = Custom(
-        Decimal,
-        validators=[PlainValidator(lambda v: Decimal(str(v)))],
-        precision=5,
-        scale=2,
-    )
-
-
-class Batch(Aggregate):
-    size: int = Custom(int, validators=[PlainValidator(lambda v: int(v))], min_value=1)
-
-
-class Holder(Aggregate):
-    count: int = Custom(int, required=True)
 
 
 class Route(Aggregate, fact_events=True):
@@ -245,7 +191,7 @@ class Route(Aggregate, fact_events=True):
 
 
 class Waypoint(Entity, part_of=Route):
-    at: Point = _point_field(required=True)
+    at: Point = _point_field()
 
 
 Place = _value_object_from_entity(Marker)
@@ -256,7 +202,20 @@ class Trip(Aggregate):
     place = ValueObjectField(Place)
 
 
-class TestCustomFactory:
+class TestCustomIsRemoved:
+    def test_importing_custom_raises(self):
+        with pytest.raises(ImportError, match="Custom"):
+            from protean.fields import Custom  # noqa: F401
+
+    def test_the_package_and_the_simple_module_do_not_name_it(self):
+        assert "Custom" not in protean.fields.__all__
+        assert not hasattr(protean.fields.simple, "Custom")
+
+    def test_auto_still_comes_from_the_same_module(self):
+        assert protean.fields.simple.auto is auto
+
+
+class TestConvertedField:
     def test_cast_parses_raw_input(self, test_domain):
         test_domain.register(Marker)
 
@@ -299,7 +258,7 @@ class TestCustomFactory:
 
 
 class TestCustomValidationOrder:
-    """Empty, then cast, then the supplied validators."""
+    """Empty, then cast, then the functions in ``validators``."""
 
     def test_empty_short_circuits_before_cast(self, test_domain):
         # An optional field left unset is None; the cast is never called, so it
@@ -310,16 +269,16 @@ class TestCustomValidationOrder:
 
         assert MarkerWithOptionalPoint().at is None
 
-    def test_after_validator_runs_after_cast(self, test_domain):
-        # The AfterValidator sees the parsed Point (the cast ran first) and can
+    def test_validator_runs_after_cast(self, test_domain):
+        # The validator sees the parsed Point (the cast ran first) and can
         # reject it. This is the "validators" stage of the order.
         test_domain.register(MarkerRejectingOrigin)
 
         test_domain.init(traverse=False)
 
-        # Cast succeeds, then the AfterValidator accepts a non-origin point.
+        # Cast succeeds, then the validator accepts a non-origin point.
         assert MarkerRejectingOrigin(at="1,1").at == Point(1, 1)
-        # Cast succeeds, then the AfterValidator rejects the origin.
+        # Cast succeeds, then the validator rejects the origin.
         with pytest.raises(ValidationError):
             MarkerRejectingOrigin(at="0,0")
 
@@ -327,10 +286,8 @@ class TestCustomValidationOrder:
 class TestCustomValidationOrderProbes:
     """Prove the stage each callable runs at, not just the final value.
 
-    Observing the final value cannot tell a correct order from a wrong one: a
-    parser that happens to accept ``None`` produces the same ``None`` whether it
-    ran or was skipped. These fields carry probes that fail if a stage runs on
-    the wrong input.
+    The final value does not show which input each stage received. These fields
+    carry probes that record it.
     """
 
     def test_parser_is_never_called_for_a_missing_optional_value(self, test_domain):
@@ -350,7 +307,7 @@ class TestCustomValidationOrderProbes:
             f"the parser did not see the raw value: {_parser_calls!r}"
         )
 
-    def test_after_validator_receives_the_parsed_instance(self, test_domain):
+    def test_validator_receives_the_parsed_instance(self, test_domain):
         _validator_seen.clear()
 
         test_domain.register(MarkerWithProbingValidator)
@@ -359,78 +316,23 @@ class TestCustomValidationOrderProbes:
 
         MarkerWithProbingValidator(at="3,4")
         assert _validator_seen == [Point(3, 4)], (
-            f"the AfterValidator did not receive the parsed instance: "
-            f"{_validator_seen!r}"
+            f"the validator did not receive the parsed instance: {_validator_seen!r}"
         )
         assert isinstance(_validator_seen[0], Point)
 
 
 class TestCustomReflection:
-    def test_resolved_field_reports_required_and_field_kind(self, test_domain):
+    def test_resolved_field_reports_required_and_the_serialized_value(
+        self, test_domain
+    ):
         test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
         resolved = fields(Marker)["at"]
         assert resolved.required is True
-        assert resolved.field_kind == "custom"
         assert resolved.as_dict(Point(3, 4)) == "3,4"
-
-    def test_supplied_serializer_is_attached_to_the_field(self, test_domain):
-        # ``as_dict`` goes through the value's ``to_dict()`` and would pass even
-        # if the serializers never reached the annotation. ``model_dump`` is the
-        # one path that runs the supplied ``PlainSerializer``.
-        test_domain.register(MarkerWithPipeSerializer)
-
-        test_domain.init(traverse=False)
-
-        assert MarkerWithPipeSerializer(at="3,4").model_dump()["at"] == "(3|4)"
-
-
-class TestCustomConstraintPassthrough:
-    """``**constraints`` reach the field, including the type-specific ones."""
-
-    def test_max_length_applies_to_a_custom_over_str(self, test_domain):
-        test_domain.register(Tag)
-
-        test_domain.init(traverse=False)
-
-        assert fields(Tag)["code"].max_length == 3
-        assert Tag(code="ab").code == "AB"
-        with pytest.raises(ValidationError):
-            Tag(code="abcd")
-
-    def test_decimal_precision_and_scale_apply_to_a_custom_over_decimal(
-        self, test_domain
-    ):
-        test_domain.register(Invoice)
-
-        test_domain.init(traverse=False)
-
-        assert Invoice(total="123.45").total == Decimal("123.45")
-        with pytest.raises(ValidationError):
-            Invoice(total="1234.567")
-
-    def test_min_value_applies_to_a_custom_over_int(self, test_domain):
-        test_domain.register(Batch)
-
-        test_domain.init(traverse=False)
-
-        assert Batch(size="2").size == 2
-        with pytest.raises(ValidationError):
-            Batch(size="0")
-
-
-class TestCustomRejectsChoices:
-    """A choice set would replace the custom type with a Literal."""
-
-    def test_choices_are_rejected_at_declaration(self):
-        with pytest.raises(IncorrectUsageError, match="does not support choices"):
-            Custom(
-                Point,
-                validators=[PlainValidator(parse_point)],
-                choices=["0,0", "1,1"],
-            )
+        assert Marker(at="3,4").to_dict()["at"] == "3,4"
 
 
 class TestCustomDefault:
@@ -443,20 +345,27 @@ class TestCustomDefault:
         assert MarkerWithDefault(at="3,4").at == Point(3, 4)
 
     def test_a_field_with_a_default_passes_conformance(self):
-        # The harness must not insist that a missing value is None: a default is
-        # part of the factory contract.
-        field = _point_field(default=Point(0, 0))
         run_custom_field_conformance(
-            field,
+            Point,
+            _point_field(default=Point(0, 0)),
             valid_input="3,4",
             expected=Point(3, 4),
             invalid_input="garbage",
         )
 
-    def test_a_field_with_a_callable_default_passes_conformance(self):
-        field = _point_field(default=lambda: Point(1, 1))
+    def test_a_field_with_a_raw_default_passes_conformance(self):
         run_custom_field_conformance(
-            field,
+            Point,
+            _point_field(default="0,0"),
+            valid_input="3,4",
+            expected=Point(3, 4),
+            invalid_input="garbage",
+        )
+
+    def test_a_field_with_a_default_factory_passes_conformance(self):
+        run_custom_field_conformance(
+            Point,
+            _point_field(default_factory=lambda: Point(1, 1)),
             valid_input="3,4",
             expected=Point(3, 4),
             invalid_input="garbage",
@@ -491,7 +400,7 @@ class TestCustomAtTheAdapterBoundary:
             repository.add(MarkerWithUniquePoint(at="3,4"))
 
             # The duplicate is found even though the filter carries a live Point
-            # while the store holds the serialized "3,4".
+            # while the store holds the serialized 304.
             with pytest.raises(ValidationError):
                 repository.add(MarkerWithUniquePoint(at="3,4"))
 
@@ -507,6 +416,8 @@ class TestCustomAtTheAdapterBoundary:
             dao = repository._dao
             assert dao.find_by(at=Point(3, 4)).at == Point(3, 4)
             assert dao.find_by(at="3,4").at == Point(3, 4)
+            with pytest.raises(ObjectNotFoundError):
+                dao.find_by(at=Point(4, 3))
 
     def test_custom_field_inside_a_value_object_is_serialized(self, test_domain):
         # An embedded value object is flattened into shadow attributes, and the
@@ -528,25 +439,13 @@ class TestCustomAtTheAdapterBoundary:
             assert repository.get(marker.id).place.at == Point(3, 4)
 
 
-class TestCustomWithoutMetadata:
-    """A Custom over a type Pydantic already understands needs no validators."""
-
-    def test_bare_type_needs_no_validators(self, test_domain):
-        test_domain.register(Holder)
-
-        test_domain.init(traverse=False)
-
-        assert Holder(count=5).count == 5
-
-
 class TestCustomFieldProjectsToValueObject:
     """A custom field must survive projection into a value object.
 
-    ``_value_object_from_entity`` mirrors an entity's fields into a generated
+    ``_value_object_from_entity`` copies an entity's fields into a generated
     value object, and fact-event generation projects a child entity through the
-    same path. Both read the bare Pydantic annotation, which for a custom field
-    is the raw class with no schema, so the projected VO field needs the field's
-    metadata re-attached or the VO fails at schema build.
+    same path. The class has no Pydantic schema of its own, so each copy needs
+    the field's converter.
     """
 
     def test_value_object_from_entity_projects_a_custom_field(self, test_domain):
@@ -563,8 +462,7 @@ class TestCustomFieldProjectsToValueObject:
     def test_custom_field_on_child_entity_of_fact_event_aggregate(self, test_domain):
         # A custom field on a child entity of a fact_events aggregate round-trips
         # through save, reload, and event replay. ``domain.init()`` builds the
-        # fact event, which projects the child entity into a VO; without the
-        # metadata re-attach it crashes here at schema build.
+        # fact event, which projects the child entity into a VO.
         test_domain.register(Route)
         test_domain.register(Waypoint)
         test_domain.init(traverse=False)
@@ -584,61 +482,50 @@ class TestCustomFieldProjectsToValueObject:
             assert replayed.stop.at == Point(3, 4)
 
 
-class TestProjectedCustomFieldKeepsItsKind:
-    """A projected custom field must stay classified ``custom``.
+class TestProjectedCustomFieldKeepsItsConverter:
+    """A projected custom field must convert and serialize as its source does.
 
     ``_value_object_from_entity`` and fact-event generation both rebuild a field
-    from the source element's ``FieldInfo``. The ``field_kind`` marker lives in
-    ``json_schema_extra``, not in the annotation metadata, so a rebuild that
-    carries only the metadata leaves the field classified ``standard``.
-    ``serialize_custom_value`` reads that kind to decide whether a value needs
-    ``as_dict``, so losing it hands the adapter a live custom instance.
+    from the source element's ``FieldInfo``. A copy without the serializer hands
+    the adapter a live custom instance.
     """
 
-    def test_projected_value_object_field_is_still_custom(self, test_domain):
+    def test_projected_value_object_field_serializes(self, test_domain):
         test_domain.register(Marker)
 
         test_domain.init(traverse=False)
 
         VO = _value_object_from_entity(Marker)
-        assert fields(VO)["at"].field_kind == "custom"
+        assert fields(VO)["at"].has_converter
+        assert VO(at="3,4").to_dict() == {"id": None, "at": "3,4"}
 
-    def test_projected_unique_field_is_still_custom(self, test_domain):
+    def test_projected_unique_field_serializes(self, test_domain):
         # A unique field is made optional during projection, which rewrites the
-        # class attribute and would otherwise discard the marker again.
+        # annotation.
         test_domain.register(MarkerWithUniquePoint)
 
         test_domain.init(traverse=False)
 
         VO = _value_object_from_entity(MarkerWithUniquePoint)
-        assert fields(VO)["at"].field_kind == "custom"
+        assert VO(at="3,4").at == Point(3, 4)
+        assert VO(at="3,4").to_dict()["at"] == 304
+        assert VO().at is None
 
-    def test_redeclaration_keeps_metadata_default_and_kind_only(self, test_domain):
-        test_domain.register(MarkerWithUniqueDefault)
-
-        test_domain.init(traverse=False)
-
-        source = MarkerWithUniqueDefault.model_fields["at"]
-        annotation, attribute = custom_field_declaration(source)
-
-        assert annotation.__metadata__ == tuple(source.metadata)
-        assert attribute.default == Point(1, 2)
-        assert attribute.json_schema_extra == {"field_kind": "custom"}
-
-    def test_fact_event_field_is_still_custom(self, test_domain):
+    def test_fact_event_field_serializes(self, test_domain):
         test_domain.register(MarkerWithFactEvents)
 
         test_domain.init(traverse=False)
 
-        assert fields(MarkerWithFactEvents._fact_event_cls)["at"].field_kind == "custom"
+        event = MarkerWithFactEvents._fact_event_cls(id="1", at="3,4")
+        assert event.at == Point(3, 4)
+        assert event.payload["at"] == "3,4"
 
     def test_embedded_projected_value_object_reaches_the_adapter_serialized(
         self, test_domain
     ):
         # The generated VO embedded in another aggregate is flattened into a
         # shadow attribute, and that is what every adapter's ``from_entity``
-        # is handed. With the marker lost the shadow carries a live Point, and
-        # a driver that maps an unknown type to a string column fails on write.
+        # is handed.
         test_domain.register(Marker)
 
         test_domain.init(traverse=False)
@@ -654,12 +541,7 @@ class TestProjectedCustomFieldKeepsItsKind:
 
 
 class TestCallableDefaultConformance:
-    """A stateful default factory is a conforming field.
-
-    The harness must not compute an expected default of its own: Pydantic has
-    already run the factory to fill the instance, so running it again compares
-    against a second, different value.
-    """
+    """A default factory that returns another value on each call is a conforming field."""
 
     def test_a_stateful_callable_default_passes_conformance(self):
         counter = itertools.count()
@@ -668,7 +550,8 @@ class TestCallableDefaultConformance:
             return Point(next(counter), 0)
 
         run_custom_field_conformance(
-            _point_field(default=next_point),
+            Point,
+            _point_field(default_factory=next_point),
             valid_input="3,4",
             expected=Point(3, 4),
             invalid_input=object(),
@@ -682,13 +565,9 @@ class TestWorkedExampleConformance:
         _conformance_example.test_color_field_conformance()
 
     def test_optional_example_field_passes_conformance(self):
-        field = Custom(
-            Color,
-            validators=[PlainValidator(parse_color)],
-            serializers=[PlainSerializer(lambda c: c.hex, return_type=str)],
-        )
         run_custom_field_conformance(
-            field,
+            Color | None,
+            field(default=None, converter=parse_color, serializer=color_to_hex),
             valid_input="#00ff00",
             expected=Color("#00FF00"),
             invalid_input="nope",
@@ -717,81 +596,218 @@ class TestWorkedExampleConformance:
             assert replayed.brand == Color("#3366FF")
 
 
+class TestConformanceOfASharedType:
+    def test_a_shared_type_passes_with_an_empty_field_call(self):
+        run_custom_field_conformance(
+            SharedPoint,
+            field(),
+            valid_input="3,4",
+            expected=Point(3, 4),
+            invalid_input="garbage",
+        )
+
+    def test_a_list_of_a_shared_type_passes(self):
+        run_custom_field_conformance(
+            list[SharedPoint],
+            field(default_factory=list),
+            valid_input=["3,4"],
+            expected=[Point(3, 4)],
+            invalid_input=["garbage"],
+        )
+
+
+def drop_y(point: Point) -> str:
+    return f"{point.x},0"
+
+
+def unparsable_text(point: Point) -> str:
+    return "nowhere"
+
+
+def mistyped_text(point: Point) -> str:
+    return point  # type: ignore[return-value]
+
+
+def point_date(point: Point) -> datetime.date:
+    return datetime.date(2030, point.x, point.y)
+
+
+def point_from_date(value: object) -> Point:
+    if isinstance(value, datetime.date):
+        return Point(value.month, value.day)
+    if isinstance(value, str):
+        return Point(1, 1)
+    raise ValueError(f"cannot read {value!r} as a Point")
+
+
+def point_from_date_only(value: object) -> Point:
+    if isinstance(value, datetime.date):
+        return Point(value.month, value.day)
+    raise ValueError(f"cannot read {value!r} as a Point")
+
+
 class TestConformanceHarnessGuards:
     """The harness must fail loudly when a field breaks the contract."""
 
-    def test_rejects_a_non_fieldspec(self):
-        with pytest.raises(TypeError):
-            run_custom_field_conformance(
-                object(),
-                valid_input="x",
-                expected="x",
-                invalid_input="y",
-            )
+    @staticmethod
+    def _run(annotation: Any, declaration: Any, **values: Any) -> None:
+        given = {
+            "valid_input": "3,4",
+            "expected": Point(3, 4),
+            "invalid_input": "garbage",
+        }
+        run_custom_field_conformance(annotation, declaration, **(given | values))
 
-    def test_rejects_a_built_in_field(self):
-        # A built-in factory returns a FieldSpec too, so the isinstance check
-        # alone would let a String() through and report it as custom-field
-        # conformance.
-        with pytest.raises(TypeError, match="built by Custom"):
-            run_custom_field_conformance(
-                String(max_length=10),
-                valid_input="x",
-                expected="x",
-                invalid_input=1,
-            )
+    def test_rejects_an_argument_not_built_by_field(self):
+        with pytest.raises(TypeError, match=r"built by field\(\); got int"):
+            self._run(int, 3, valid_input=3, expected=3, invalid_input="x")
+
+    @pytest.mark.parametrize(
+        "annotation, valid", [(int, 3), (Location, Location(at="3,4"))]
+    )
+    def test_rejects_a_field_with_no_converter(self, annotation, valid):
+        with pytest.raises(TypeError, match="sets converter and serializer"):
+            self._run(annotation, field(), valid_input=valid, expected=valid)
+
+    def test_a_custom_class_with_no_converter_raises_at_class_creation(self):
+        with pytest.raises(IncorrectUsageError, match="not a legal field type"):
+            self._run(Point, field())
+
+    def test_a_converter_on_a_legal_type_raises_at_class_creation(self):
+        with pytest.raises(IncorrectUsageError, match="its annotation is `int`"):
+            self._run(int, _point_field())
+
+    def test_flags_a_valid_value_the_field_rejects(self):
+        with pytest.raises(AssertionError, match="rejected the valid value"):
+            self._run(Point, _point_field(), valid_input="garbage")
+
+    def test_flags_a_cast_to_another_value(self):
+        with pytest.raises(AssertionError, match="casting '3,4' produced"):
+            self._run(Point, _point_field(), expected=Point(4, 3))
 
     def test_flags_a_parser_that_accepts_everything(self):
-        # A parser that returns a fixed value for any input never rejects, so the
-        # harness must catch that the invalid value was not rejected.
-        field = Custom(
-            Point,
-            validators=[PlainValidator(lambda _: Point(9, 9))],
-            serializers=[PlainSerializer(lambda p: p.to_dict(), return_type=str)],
-            required=True,
+        declaration = field(
+            converter=lambda _: Point(9, 9),
+            serializer=point_text,
         )
-        with pytest.raises(AssertionError):
-            run_custom_field_conformance(
-                field,
-                valid_input="anything",
-                expected=Point(9, 9),
-                invalid_input="garbage",
-            )
+        with pytest.raises(AssertionError, match="was accepted"):
+            self._run(Point, declaration, expected=Point(9, 9))
 
-    def test_flags_an_as_dict_that_is_not_json_encodable(self):
-        # ``as_dict`` goes through the value's ``to_dict()``. One that returns an
-        # object JSON cannot encode breaks persistence and the event payload, and
-        # the harness promises an AssertionError naming the rule, not the raw
-        # TypeError ``json.dumps`` raises.
-        field = Custom(
-            Opaque,
-            validators=[PlainValidator(parse_opaque)],
-            serializers=[PlainSerializer(lambda o: o.label, return_type=str)],
-        )
-        with pytest.raises(AssertionError, match="not JSON-encodable"):
-            run_custom_field_conformance(
-                field,
-                valid_input="here",
-                expected=Opaque("here"),
-                invalid_input=1,
-            )
+    def test_flags_a_factory_whose_value_the_field_rejects(self):
+        declaration = _point_field(default_factory=lambda: "garbage")
+        with pytest.raises(AssertionError, match="rejected its own default"):
+            self._run(Point, declaration)
 
-    def test_flags_a_required_field_that_accepts_a_missing_value(self):
-        # required=True with a default makes the field effectively optional (the
-        # default is honored), so a required field accepts a missing value. The
-        # harness must catch that mismatch.
-        with pytest.warns(UserWarning, match="required=True"):
-            field = Custom(
+    def test_flags_a_serializer_that_loses_part_of_the_value(self):
+        declaration = field(converter=parse_point, serializer=drop_y)
+        with pytest.raises(
+            AssertionError,
+            match=r"round trip through a save and a reload .* got Point\(3, 0\)",
+        ):
+            self._run(Point, declaration)
+
+    def test_flags_a_converter_that_misreads_the_json_form(self):
+        # The memory database returns the ``date``, and the fact event holds text.
+        declaration = field(converter=point_from_date, serializer=point_date)
+        with pytest.raises(
+            AssertionError,
+            match=r"round trip through the fact event .* got Point\(1, 1\)",
+        ):
+            self._run(
                 Point,
-                validators=[PlainValidator(parse_point)],
-                serializers=[PlainSerializer(lambda p: p.to_dict(), return_type=str)],
-                required=True,
-                default=Point(0, 0),
+                declaration,
+                valid_input=datetime.date(2030, 3, 4),
+                invalid_input=5,
             )
-        with pytest.raises(AssertionError):
-            run_custom_field_conformance(
-                field,
-                valid_input="1,1",
-                expected=Point(1, 1),
-                invalid_input="garbage",
+
+    def test_flags_a_serializer_whose_output_the_converter_rejects(self):
+        declaration = field(converter=parse_point, serializer=unparsable_text)
+        with pytest.raises(AssertionError, match="rejected its stored value"):
+            self._run(Point, declaration)
+
+    def test_flags_a_converter_that_rejects_the_json_form(self):
+        # The converter takes the stored ``date`` and refuses its JSON text.
+        declaration = field(converter=point_from_date_only, serializer=point_date)
+        with pytest.raises(AssertionError, match="or the JSON form of that value"):
+            self._run(
+                Point,
+                declaration,
+                valid_input=datetime.date(2030, 3, 4),
+                invalid_input=5,
             )
+
+    def test_flags_a_converter_that_raises_a_usage_error(self):
+        def misused(value: object) -> Point:
+            raise IncorrectUsageError("the converter is misused")
+
+        declaration = field(converter=misused, serializer=point_text)
+        with pytest.raises(AssertionError, match="the converter is misused"):
+            self._run(Point, declaration)
+
+    def test_another_error_of_the_converter_passes_through(self):
+        declaration = field(
+            converter=lambda value: Point(*map(int, value.split(","))),
+            serializer=point_text,
+        )
+        with pytest.raises(AttributeError, match="split"):
+            self._run(Point, declaration, invalid_input=5)
+
+    def test_flags_a_serializer_that_raises_a_validation_error(self):
+        def refusing_text(point: Point) -> str:
+            raise ValidationError({"sample": ["no text for this point"]})
+
+        declaration = field(converter=parse_point, serializer=refusing_text)
+        with pytest.raises(
+            AssertionError,
+            match="serializer raised ValidationError: .*no text for this point",
+        ):
+            self._run(Point, declaration)
+
+    @pytest.mark.parametrize("error", [ValueError, TypeError, RuntimeError])
+    def test_an_error_of_the_serializer_passes_through(self, error):
+        def failing_text(point: Point) -> str:
+            raise error("no text for this point")
+
+        declaration = field(converter=parse_point, serializer=failing_text)
+        with pytest.raises(error, match="no text for this point"):
+            self._run(Point, declaration)
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ValueError("no number"),
+            AssertionError("no number"),
+            ValidationError({"sample": ["no number"]}),
+        ],
+        ids=lambda error: type(error).__name__,
+    )
+    def test_an_error_of_a_bounded_serializer_refuses_the_value(self, error):
+        def failing_x(point: Point) -> int:
+            raise error
+
+        declaration = field(converter=parse_point, serializer=failing_x, min_value=0)
+        with pytest.raises(
+            AssertionError, match="rejected the valid value .*no number"
+        ):
+            self._run(Point, declaration)
+
+    def test_a_bounded_serializer_can_refuse_the_invalid_input(self):
+        def point_number(point: Point) -> int:
+            if point.x > 9 or point.y > 9:
+                raise ValueError("each coordinate has one digit")
+            return point.x * 10 + point.y
+
+        def point_from_number(value: object) -> Point:
+            if isinstance(value, int):
+                return Point(*divmod(value, 10))
+            return parse_point(value)
+
+        declaration = field(
+            converter=point_from_number, serializer=point_number, min_value=0
+        )
+        self._run(Point, declaration, invalid_input="10,4")
+
+    def test_flags_a_serializer_whose_output_does_not_fit_its_annotation(self):
+        declaration = field(converter=parse_point, serializer=mistyped_text)
+        with pytest.raises(AssertionError, match="does not fit its return annotation"):
+            self._run(Point, declaration)

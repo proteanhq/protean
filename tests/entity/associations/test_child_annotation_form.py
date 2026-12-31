@@ -931,23 +931,6 @@ class TestSharedLinkClashes:
 
 
 class TestDescriptorParentReference:
-    def test_a_reference_under_another_name_with_the_link_raises(self, test_domain):
-        class Post(Aggregate):
-            comments = HasMany("Comment")
-
-        test_domain.register(Post)
-
-        class Comment(Entity, part_of=Post):
-            article = Reference(Post, referenced_as="post_id")
-
-        test_domain.register(Comment)
-
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
-
-        assert "Comment.article" in str(exc.value)
-        assert "`post`" in str(exc.value)
-
     def test_a_reference_named_as_the_parent_to_another_class_raises(self, test_domain):
         class Warehouse(Aggregate):
             name: str
@@ -992,6 +975,59 @@ class TestDescriptorParentReference:
             test_domain.init(traverse=False)
 
         assert "does not refer" in str(exc.value)
+
+    @pytest.mark.parametrize(
+        "via, link, declares_link, fix",
+        [
+            (
+                "article_id",
+                "article_id",
+                False,
+                (
+                    "Remove `Comment.article`, and declare `article_id` as a field "
+                    "of `Comment`."
+                ),
+            ),
+            (
+                "written_on",
+                "written_on",
+                True,
+                "Remove `Comment.article`.",
+            ),
+            (None, "post_id", False, "Remove `Comment.article`."),
+        ],
+        ids=["via", "via_declared_on_the_child", "no_via"],
+    )
+    def test_a_reference_to_the_parent_under_another_name_raises(
+        self, test_domain, via, link, declares_link, fix
+    ):
+        class Post(Aggregate):
+            comments = HasMany("Comment", via=via)
+
+        test_domain.register(Post)
+
+        if declares_link:
+
+            class Comment(Entity, part_of=Post):
+                article = Reference(Post)
+                written_on: str | None = None
+
+        else:
+
+            class Comment(Entity, part_of=Post):
+                article = Reference(Post)
+
+        test_domain.register(Comment)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert str(exc.value) == (
+            "Field `comments` of `Post` cannot link to `Comment.article`, a "
+            "`Reference` that holds the link `article_id`. `Comment` links to "
+            f"`Post` through a `Reference` named `post` that holds the link `{link}`. "
+            f"{fix}"
+        )
 
 
 class TestQuotedTargetRefusals:

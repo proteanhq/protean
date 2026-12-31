@@ -1,5 +1,7 @@
 """An aggregate read more than once in one UnitOfWork is one instance."""
 
+import copy
+
 import pytest
 
 from protean import Aggregate, Event
@@ -163,6 +165,29 @@ def test_a_rollback_after_two_saves_restores_the_stored_version(test_domain, tal
     second.value += 1
     repo.add(second)
     assert repo.get(tally.id)._version == 1
+
+
+def test_a_rollback_restores_the_version_of_each_saved_copy(test_domain, tally):
+    repo = test_domain.repository_for(Tally)
+
+    with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+        first = repo.get(tally.id)
+        first.value = 1
+        repo.add(first)
+
+        second = copy.deepcopy(first)
+        second.value = 2
+        repo.add(second)
+        raise RuntimeError("abort")
+
+    assert second is not first
+    assert (first._version, first._next_version) == (0, 1)
+    assert (second._version, second._next_version) == (0, 1)
+
+    first.value = 3
+    repo.add(first)
+    stored = repo.get(tally.id)
+    assert (stored.value, stored._version) == (3, 1)
 
 
 def test_aggregates_of_two_types_with_one_id_are_tracked_apart(test_domain):

@@ -4,14 +4,14 @@ from contextlib import nullcontext
 
 import pytest
 
-from protean import Aggregate, Entity, Event, invariant
+from protean import Aggregate, DatabaseModel, Entity, Event, invariant
 from protean.core.aggregate import apply, atomic_change
 from protean.exceptions import (
     IncorrectUsageError,
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne, Integer, auto, field
+from protean.fields import HasMany, HasOne, auto, field
 from protean.utils.reflection import attributes
 
 REFUSED = "refused-writer"
@@ -1034,6 +1034,28 @@ class Crate(Entity, part_of=Depot):
     lent_ref: str | None = None
 
 
+class TestEmptyVia:
+    @pytest.mark.parametrize("via", ["", None])
+    def test_an_empty_via_keeps_the_default_link(self, test_domain, via):
+        class School(Aggregate):
+            name: str | None = None
+            pupils = HasMany("Pupil", via=via)
+
+        class Pupil(Entity, part_of=School):
+            name: str | None = None
+            school_id: str | None = None
+
+        test_domain.register(School)
+        test_domain.register(Pupil)
+        test_domain.init(traverse=False)
+
+        school = School(name="Hill")
+        school.pupils.append(Pupil(name="Ada"))
+
+        assert School.__dict__["pupils"]._linked_attribute(School) == "school_id"
+        assert school.pupils[0].school_id == school.id
+
+
 class TestLinkWithADefault:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
@@ -1167,7 +1189,11 @@ class Slot(Aggregate):
 
 class Coin(Entity, part_of=Slot):
     title: str | None = None
-    slot_number: Integer(referenced_as="slot_column")
+    slot_number: int | None = None
+
+
+class CoinModel(DatabaseModel, part_of=Coin, database_type="memory"):
+    slot_number = "slot_column"
 
 
 class Crew(Aggregate):
@@ -1187,7 +1213,17 @@ class Sailor(Entity, part_of=Crew):
 class TestParentGivenToADeclaredLink:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        for element in (Kiosk, Paper, Tower, Floor, Slot, Coin, Crew, Sailor):
+        for element in (
+            Kiosk,
+            Paper,
+            Tower,
+            Floor,
+            Slot,
+            Coin,
+            CoinModel,
+            Crew,
+            Sailor,
+        ):
             test_domain.register(element)
         test_domain.init(traverse=False)
 

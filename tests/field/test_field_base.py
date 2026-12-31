@@ -26,11 +26,6 @@ class TestFieldReprParams:
         values = field._generic_param_values_for_repr()
         assert "identifier=True" in values
 
-    def test_referenced_as_in_repr(self):
-        field = ConcreteField(referenced_as="alt_name")
-        values = field._generic_param_values_for_repr()
-        assert "referenced_as='alt_name'" in values
-
     def test_non_string_default_in_repr(self):
         field = ConcreteField(default=42)
         values = field._generic_param_values_for_repr()
@@ -71,7 +66,6 @@ class TestFieldRunValidators:
 class TestFieldClone:
     def test_clone_preserves_attributes(self):
         field = ConcreteField(
-            referenced_as="test_ref",
             description="A field",
             identifier=False,
             default="hello",
@@ -82,7 +76,6 @@ class TestFieldClone:
         cloned = field._clone()
         assert cloned is not field
         assert type(cloned) is type(field)
-        assert cloned.referenced_as == field.referenced_as
         assert cloned.description == field.description
         assert cloned.default == field.default
         assert cloned.required == field.required

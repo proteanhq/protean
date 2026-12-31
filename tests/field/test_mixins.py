@@ -126,12 +126,11 @@ class TestFieldDescriptorMixin:
             mixin.__delete__(None)
 
     def test_field_descriptor_mixin_init(self):
-        mixin = FieldDescriptorMixin(description="Test field", referenced_as="test_ref")
+        mixin = FieldDescriptorMixin(description="Test field")
 
         assert mixin.field_name is None
         assert mixin.attribute_name is None
         assert mixin.description == "Test field"
-        assert mixin.referenced_as == "test_ref"
 
     def test_field_descriptor_mixin_set_name(self):
         mixin = FieldDescriptorMixin()
@@ -145,13 +144,7 @@ class TestFieldDescriptorMixin:
         assert mixin.attribute_name == "test_field"
         assert mixin._entity_cls == DummyEntity
 
-    def test_field_descriptor_mixin_get_attribute_name_with_referenced_as(self):
-        mixin = FieldDescriptorMixin(referenced_as="custom_name")
-        mixin.field_name = "original_name"
-
-        assert mixin.get_attribute_name() == "custom_name"
-
-    def test_field_descriptor_mixin_get_attribute_name_without_referenced_as(self):
+    def test_field_descriptor_mixin_get_attribute_name_is_the_field_name(self):
         mixin = FieldDescriptorMixin()
         mixin.field_name = "original_name"
 

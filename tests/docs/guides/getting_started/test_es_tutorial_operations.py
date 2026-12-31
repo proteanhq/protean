@@ -193,7 +193,8 @@ class TestRebuildingProjections:
         project.chapter = "ch16"
         project.write(database=True)
         project.protean("db", "setup")
-        project.run_script()
+        output = project.run_script()
+        assert "Rebuilt 'AccountSummary': 3 events processed, 0 skipped" in output
 
         output = project.protean("projection", "rebuild", "--projection=AccountSummary")
         assert (
@@ -336,6 +337,98 @@ def test_snapshots_chapter_says_the_counts_cover_every_account():
     )
     paragraph = text[: text.rindex("```shell", 0, command)].rsplit("\n\n", 2)[-2]
     assert "each account in the event store" in paragraph
+
+
+def _message_db_run_commands(page: Path) -> list[str]:
+    """Return each ``docker run`` line of ``page`` that starts Message DB."""
+    return [
+        line
+        for language, body in _fenced_blocks(page)
+        if language == "shell"
+        for line in body.splitlines()
+        if line.startswith("docker run ") and "fidelis-message-db" in line
+    ]
+
+
+EMPTY_STORE_PAGES = ["16-rebuilding-projections.md", "17-event-store-database.md"]
+
+
+@pytest.mark.parametrize("name", EMPTY_STORE_PAGES)
+def test_chapter_empties_the_event_store_before_running_its_script(name):
+    blocks = _fenced_blocks(PAGES / name)
+    resets = [
+        (index, body)
+        for index, (language, body) in enumerate(blocks)
+        if language == "shell" and "docker rm -f fidelis-message-db" in body
+    ]
+    scripts = [
+        index for index, (_, body) in enumerate(blocks) if "python fidelis.py" in body
+    ]
+    assert len(resets) == 1
+    assert scripts
+
+    index, body = resets[0]
+    remove, run = body.splitlines()
+    assert remove == "docker rm -f fidelis-message-db"
+    assert run.startswith("docker run ")
+    assert "--name fidelis-message-db " in run
+    assert index < scripts[0]
+
+
+@pytest.mark.parametrize("name", EMPTY_STORE_PAGES)
+def test_chapter_recreates_message_db_with_the_chapter_8_command(name):
+    chapter_8 = _message_db_run_commands(PAGES / "08-going-async.md")
+    assert len(chapter_8) == 1
+
+    assert _message_db_run_commands(PAGES / name) == chapter_8
+
+
+@pytest.mark.parametrize("name", EMPTY_STORE_PAGES)
+def test_chapter_says_why_it_empties_the_event_store(name):
+    text = (PAGES / name).read_text(encoding="utf-8")
+    heading = "## Starting with an Empty Event Store\n"
+    assert text.count(heading) == 1
+
+    reason = text.split(heading)[1].split("```shell", 1)[0]
+    assert (
+        "This chapter's output counts only the events its own script writes"
+        in " ".join(reason.split())
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "command", "count"),
+    [
+        (
+            "16-rebuilding-projections.md",
+            "python fidelis.py",
+            "Rebuilt 'AccountSummary': 3 events processed, 0 skipped",
+        ),
+        (
+            "16-rebuilding-projections.md",
+            "protean projection rebuild --domain=fidelis",
+            "Rebuilt 1 projection(s), 3 total events processed.",
+        ),
+        (
+            "17-event-store-database.md",
+            'protean events read "fidelis::account" --limit=10 --domain=fidelis',
+            "Showing 6 event(s) from position 0",
+        ),
+        (
+            "17-event-store-database.md",
+            "protean events stats --domain=fidelis",
+            "Total: 6 event(s) across 2 aggregate instance(s)",
+        ),
+    ],
+)
+def test_chapter_shows_the_counts_of_an_empty_event_store(name, command, count):
+    outputs = [
+        body.splitlines()[1:]
+        for _, body in _fenced_blocks(PAGES / name)
+        if body.startswith(f"$ {command}\n")
+    ]
+    assert len(outputs) == 1
+    assert count in outputs[0]
 
 
 @pytest.mark.message_db

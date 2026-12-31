@@ -54,11 +54,8 @@ def unwrap_type(python_type: type | None) -> type | None:
     if isinstance(python_type, typing.TypeAliasType):
         return unwrap_type(python_type.__value__)
 
-    # A custom field with Pydantic validators or serializers wraps its
-    # concrete type in ``Annotated``. The wrapper carries that metadata.
-    # ``Custom`` accepts any class. A class can carry an unrelated
-    # ``__metadata__`` attribute, so the check calls ``get_origin`` and
-    # never reads that attribute.
+    # A field's class can carry an unrelated ``__metadata__`` attribute, so the
+    # check calls ``get_origin`` and never reads that attribute.
     if typing.get_origin(python_type) is typing.Annotated:
         return unwrap_type(typing.get_args(python_type)[0])
 
@@ -98,16 +95,10 @@ def resolve_type_name(python_type: type | None, kind: str) -> str:
         result = _TYPE_MAP.get((python_type, kind))
         if result:
             return result
-        if kind in ("auto", "custom"):
-            # A custom field over a primitive stores that primitive, because
-            # ``as_dict`` returns the value unchanged. The IR names that
-            # primitive type. The schema, Avro and Protobuf generators read
-            # this name. Without the lookup, ``Custom(int, ...)`` is
-            # persisted as an integer but published as a string. An
-            # arbitrary class serializes through its own ``to_dict``, whose
-            # shape the builder cannot know, so it keeps the String
-            # fallback. An ``auto`` field holds a ``str``, an ``int`` or a
-            # ``uuid.UUID``, each of which the lookup names.
+        if kind == "auto":
+            # An ``auto`` field holds a ``str``, an ``int`` or a ``uuid.UUID``.
+            # The bound check reads this name, so it checks a bound on an integer
+            # identity as an integer.
             primitive = _TYPE_MAP.get((python_type, "standard"))
             if primitive:
                 return primitive

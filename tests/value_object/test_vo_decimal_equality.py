@@ -4,11 +4,10 @@ from decimal import Decimal as D
 from typing import Any
 
 import pytest
-from pydantic import PlainValidator
 
 from protean import ValueObject
 from protean.core.value_object import _value_hashed_field_names
-from protean.fields import Custom, field
+from protean.fields import field
 
 
 class Price(ValueObject):
@@ -163,10 +162,6 @@ class UnhashableDecimal(D):
     __hash__ = None  # type: ignore[assignment]
 
 
-def _keep_unhashable_decimal(value):
-    return value if isinstance(value, D) else UnhashableDecimal(str(value))
-
-
 OMITTED = object()
 
 
@@ -178,7 +173,7 @@ OMITTED = object()
 # - the schema's output type: a built-in scalar, ``None``, an enum, a
 #   nested value object, a container or a custom type.
 # - the validators around the cast: none, Protean's own after-validators, or a
-#   ``PlainValidator`` that replaces the cast on a ``Custom`` field.
+#   converter that replaces the cast.
 # - the stored values: equal or unequal, of the same or different types,
 #   hashable or not.
 # - where a value comes from: assigned, a static default, or a default
@@ -273,25 +268,6 @@ HASH_SPACE = [
     ),
     ("custom-hashable", lambda: _custom(Code), "x", "x", True, False),
     ("custom-hashable-differs", lambda: _custom(Code), "x", "y", False, False),
-    (
-        "custom-decimal-parser-keeps-unhashable-subclass",
-        lambda: (Custom(D, validators=[PlainValidator(_keep_unhashable_decimal)]),),
-        UnhashableDecimal("9.99"),
-        D("9.9900"),
-        True,
-        False,
-    ),
-    # Without a replacing validator, Pydantic casts a ``Decimal`` subclass to a
-    # plain ``Decimal``, so the declared type still bounds the stored value.
-    ("custom-decimal-no-validator", lambda: (Custom(D),), D("1.0"), D(1), True, True),
-    (
-        "custom-decimal-no-validator-differs",
-        lambda: (Custom(D),),
-        D("1.0"),
-        D(2),
-        False,
-        True,
-    ),
     (
         "decimal-given-unhashable-subclass",
         lambda: (D | None, None),

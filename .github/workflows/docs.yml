@@ -10,8 +10,8 @@ name: Docs
 #   which is how older releases were added. A manual run with no inputs
 #   publishes `dev` and redeploys the site.
 #
-# On failure the `report-failure` job opens or updates the `ci-failure` issue it
-# shares with ci.yml and nightly.yml.
+# On failure the `report-failure` job opens or updates the `ci-failure` issue
+# for docs runs on the same branch or tag.
 on:
   push:
     branches: [main]

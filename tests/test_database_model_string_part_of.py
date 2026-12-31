@@ -301,8 +301,8 @@ class TestALinkThatInitAddsWithAStringTarget:
             fresh_domain.init(traverse=False)
         assert str(exc.value) == (
             "Database Model `WorkerModel` renames `person_id` to `x`, and "
-            "`person_id` already stores as `chief_id` through `referenced_as` or "
-            "`via`. Keep one of the two names."
+            "`person_id` already stores as `chief_id` through `via`. "
+            "Keep one of the two names."
         )
 
     def test_a_rename_of_the_default_name_with_two_links_is_refused(

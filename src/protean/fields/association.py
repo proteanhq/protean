@@ -20,7 +20,7 @@ from protean.utils.reflection import (
 )
 
 from .base import Field, FieldBase, dict_refusal_message
-from .mixins import FieldCacheMixin, FieldDescriptorMixin
+from .mixins import FieldCacheMixin, FieldDescriptorMixin, refuse_referenced_as
 from .tempdata import (
     HasManyChanges,
     HasOneChanges,
@@ -170,9 +170,9 @@ class Reference(FieldCacheMixin, Field):
     """A field that refers to another entity, the reverse side of an association.
 
     The entity holds the referenced entity's identifier in an attribute named
-    ``referenced_as`` when set, else ``<field>_<identifier field>``. The attribute is
-    a shadow attribute, or a field the entity declares when the ``via`` of a
-    parent's ``HasMany`` or ``HasOne`` names it.
+    ``<field>_<identifier field>``, unless a field of the parent links the entity
+    through another name. The attribute is a shadow attribute, or a field the
+    entity declares when the ``via`` of a parent's field names it.
 
     Assigning an unsaved entity, whose identifier is ``None``, raises ``ValueError``.
     Assigning an object that is not an instance of the resolved ``to_cls``, or
@@ -190,6 +190,9 @@ class Reference(FieldCacheMixin, Field):
     def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._to_cls = to_cls
+        #: The attribute name that a field of the parent gives the link, in place
+        #: of ``<field>_<linked attribute>``.
+        self._link_name: str | None = None
 
         self.relation = _ReferenceField(self)
         #: The links to the same parent that other fields of the parent read,
@@ -209,7 +212,7 @@ class Reference(FieldCacheMixin, Field):
 
     @override
     def get_attribute_name(self) -> str:
-        return self.referenced_as or f"{self.field_name}_{self.linked_attribute}"
+        return self._link_name or f"{self.field_name}_{self.linked_attribute}"
 
     def get_shadow_field(self) -> "tuple[str | None, _ReferenceField]":
         """Return the ``(attribute name, shadow field)`` pair.
@@ -538,6 +541,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
     change: str | None
 
     def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
+        refuse_referenced_as(kwargs)
         super().__init__(**kwargs)
 
         self._to_cls = to_cls
@@ -720,8 +724,8 @@ class HasOne(Association):
 
     Args:
         to_cls: The target entity class, or its name.
-        **kwargs: ``description``, ``referenced_as``, and ``via``: the attribute on
-            the target entity that holds the parent's identifier, in place of
+        **kwargs: ``description``, and ``via``: the attribute on the target entity
+            that holds the parent's identifier, in place of
             ``<parent>_<identifier>``.
 
     Raises:
@@ -967,8 +971,8 @@ class HasMany(Association):
 
     Args:
         to_cls: The target entity class, or its name.
-        **kwargs: ``description``, ``referenced_as``, and ``via``: the attribute on
-            the target entity that holds the parent's identifier, in place of
+        **kwargs: ``description``, and ``via``: the attribute on the target entity
+            that holds the parent's identifier, in place of
             ``<parent>_<identifier>``.
 
     Raises:

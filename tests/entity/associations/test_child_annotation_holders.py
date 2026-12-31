@@ -624,12 +624,12 @@ class TestDescriptorParentLink:
         self, test_domain
     ):
         class Post(Aggregate):
-            comments = HasMany("Comment")
+            comments = HasMany("Comment", via="article_id")
 
         test_domain.register(Post)
 
         class Comment(Entity, part_of=Post):
-            post = Reference(Post, referenced_as="article_id")
+            post = Reference(Post)
 
         test_domain.register(Comment)
 
@@ -638,10 +638,10 @@ class TestDescriptorParentLink:
 
         assert str(exc.value) == (
             "Field `comments` of `Post` cannot link to `Comment.post`, a "
-            "`Reference` that holds the link `article_id`. `Comment` links to "
+            "`Reference` that holds the link `post_id`. `Comment` links to "
             "`Post` through a `Reference` named `post` that holds the link "
-            "`post_id`. Rename `Comment.post` to `post`, and give it the link "
-            "`post_id`."
+            "`article_id`. Remove `Comment.post`, and declare `article_id` as a "
+            "field of `Comment`."
         )
 
     def test_an_annotation_before_a_descriptor_on_one_link_raises(self, test_domain):

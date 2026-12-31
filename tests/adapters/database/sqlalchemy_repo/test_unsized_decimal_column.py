@@ -28,7 +28,7 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Custom, Decimal, Reference, auto, computed, field
+from protean.fields import Decimal, FieldSpec, Reference, auto, computed, field
 from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
 from tests.support.ddl import unquoted_collations
 
@@ -107,10 +107,6 @@ class AnnotatedInvoice(Aggregate):
     total: Money
 
 
-class RenamedPrice(Aggregate):
-    price = Decimal(referenced_as="unit_price")
-
-
 # The copy keeps no ``precision`` and ``scale`` of its source.
 WholeAmountCopy = _value_object_from_entity(WholeAmount, exclude={"id"})
 
@@ -127,28 +123,34 @@ class Quote(Aggregate):
     rate = Reference(Rate)
 
 
-class RenamedLinkQuote(Aggregate):
-    rate = Reference(Rate, referenced_as="value")
+class RateBook(Aggregate):
+    value = Decimal(identifier=True)
+    quotes: list["BookQuote"] = field(via="value", default_factory=list)
+
+
+class BookQuote(Entity, part_of=RateBook):
+    note: str | None = field(max_length=50, default=None)
 
 
 class SizedPair(Aggregate):
     price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
 
 
+# An annotation refuses a union of several types, and ``FieldSpec`` accepts one.
 class SeveralTypes(Aggregate):
-    price = Custom(decimal.Decimal | int)
+    price = FieldSpec(decimal.Decimal | int)
 
 
 class IntegerFirst(Aggregate):
-    price = Custom(int | decimal.Decimal)
+    price = FieldSpec(int | decimal.Decimal)
 
 
 class TextFirst(Aggregate):
-    price = Custom(str | decimal.Decimal)
+    price = FieldSpec(str | decimal.Decimal)
 
 
 class IntegerOrText(Aggregate):
-    price = Custom(int | str)
+    price = FieldSpec(int | str)
 
 
 class IntegerFirstModel(DatabaseModel, part_of=IntegerFirst):
@@ -238,7 +240,6 @@ class TestRefusal:
             (ProductWithChoices, (), "price"),
             (OrderLine, (Order,), "price"),
             (PriceList, (), "price"),
-            (RenamedPrice, (), "unit_price"),
             (Invoice, (), "total_amount"),
             (AnnotatedInvoice, (), "total_amount"),
             (Shipment, (), "item_amount"),
@@ -250,7 +251,6 @@ class TestRefusal:
             "choices",
             "entity",
             "projection",
-            "referenced-as",
             "value-object",
             "annotated-value-object",
             "value-object-from-entity",
@@ -286,14 +286,12 @@ class TestRefusal:
     @pytest.mark.parametrize(
         ("element", "others", "source"),
         [
-            (RenamedPrice, (), "'price' of 'RenamedPrice'"),
             (Invoice, (), "'amount' of 'Money'"),
             (AnnotatedInvoice, (), "'amount' of 'Money'"),
             (Quote, (Rate,), "'value' of 'Rate'"),
-            (RenamedLinkQuote, (Rate,), "'value' of 'Rate'"),
+            (BookQuote, (RateBook,), "'value' of 'RateBook'"),
         ],
         ids=[
-            "referenced-as",
             "value-object",
             "annotated-value-object",
             "link",

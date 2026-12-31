@@ -278,7 +278,12 @@ class TestFieldOverloads:
     ]
 
     def test_each_overload_carries_the_other_runtime_keywords(self) -> None:
-        runtime = set(inspect.signature(field).parameters)
+        # The catch-all only refuses a keyword, so no overload declares it.
+        runtime = {
+            name
+            for name, parameter in inspect.signature(field).parameters.items()
+            if parameter.kind is not inspect.Parameter.VAR_KEYWORD
+        }
         assert "transitions" in runtime
         carried = [
             set(inspect.signature(overload).parameters)

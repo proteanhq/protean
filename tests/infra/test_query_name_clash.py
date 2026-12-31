@@ -2,7 +2,7 @@
 
 import pytest
 
-from protean import Aggregate, Entity, ValueObject
+from protean import Aggregate, DatabaseModel, Entity, ValueObject
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, Reference, String, field
 from protean.fields import ValueObject as ValueObjectField
@@ -41,11 +41,10 @@ def test_a_field_with_the_name_of_a_path_raises(test_domain):
 
 def test_a_field_with_the_name_of_a_link_raises(test_domain):
     class Order(Aggregate):
-        label = String(max_length=50)
+        notes: list["Note"] = field(via="order_ref", default_factory=list)
 
-    class Note(Aggregate):
-        order = Reference(Order, referenced_as="order_ref")
-        order_id = String(max_length=50)
+    class Note(Entity, part_of=Order):
+        order_id: str | None = field(max_length=50, default=None)
 
     assert _refusal(test_domain, Order, Note) == (
         "Fields `order_id` and `order` of `Note` both take the query name "
@@ -97,41 +96,31 @@ def test_each_of_two_links_goes_by_its_own_name_in_either_order(test_domain, via
     }
 
 
-class TestALeadingDash:
-    MESSAGE = (
-        "`{}` of `Parcel` stores under `-c`. A leading `-` in a sort key means "
-        "descending order, so give it a stored name that starts with another "
+def test_a_dash_inside_a_stored_name_is_kept(test_domain):
+    class Parcel(Aggregate):
+        code: str | None = field(max_length=50, default=None)
+
+    class ParcelModel(DatabaseModel, part_of=Parcel, database_type="memory"):
+        code = "c-1"
+
+    test_domain.register(ParcelModel)
+
+    assert _query_names(test_domain, Parcel)["code"] == "c-1"
+
+
+def test_a_link_stored_under_a_leading_dash_raises(test_domain):
+    class DashedReference(Reference):
+        def get_attribute_name(self):
+            return "-c"
+
+    class Carrier(Aggregate):
+        name: str | None = None
+
+    class Parcel(Aggregate):
+        carrier = DashedReference(Carrier)
+
+    assert _refusal(test_domain, Carrier, Parcel) == (
+        "`carrier_id` of `Parcel` stores under `-c`. A leading `-` in a sort key "
+        "means descending order, so give it a stored name that starts with another "
         "character."
     )
-
-    def test_on_a_field_raises(self, test_domain):
-        class Parcel(Aggregate):
-            code = String(max_length=50, referenced_as="-c")
-
-        assert _refusal(test_domain, Parcel) == self.MESSAGE.format("code")
-
-    def test_on_a_value_object_attribute_raises(self, test_domain):
-        class Place(ValueObject):
-            city = String(max_length=50, referenced_as="-c")
-
-        class Parcel(Aggregate):
-            ship = ValueObjectField(Place)
-
-        assert _refusal(test_domain, Place, Parcel) == (
-            self.MESSAGE.format("ship__city")
-        )
-
-    def test_on_a_link_raises(self, test_domain):
-        class Crate(Aggregate):
-            label = String(max_length=50)
-
-        class Parcel(Aggregate):
-            crate = Reference(Crate, referenced_as="-c")
-
-        assert _refusal(test_domain, Crate, Parcel) == self.MESSAGE.format("crate_id")
-
-    def test_inside_a_name_is_kept(self, test_domain):
-        class Parcel(Aggregate):
-            code = String(max_length=50, referenced_as="c-1")
-
-        assert _query_names(test_domain, Parcel)["code"] == "c-1"

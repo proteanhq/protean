@@ -12,7 +12,7 @@ from sqlalchemy import VARBINARY, Column
 
 from protean import Aggregate, DatabaseModel, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Custom, FieldSpec, field
+from protean.fields import FieldSpec, field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import F, Q
 
@@ -77,12 +77,6 @@ class UniqueBlob(Aggregate):
     digest: bytes = field(unique=True)
 
 
-class TextBlob(Aggregate):
-    digest: Custom(bytes, identifier=True)
-    # The base64 text of ``RAW`` is longer than two characters.
-    content: Custom(bytes, max_length=2)
-
-
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     provider = test_domain.config["databases"]["default"]["provider"]
@@ -91,7 +85,6 @@ def register_elements(test_domain):
     test_domain.register(Seal)
     test_domain.register(Digest)
     test_domain.register(Attachment)
-    test_domain.register(TextBlob)
     test_domain.init(traverse=False)
 
 
@@ -307,19 +300,6 @@ class TestUniqueValueObject:
             repo.add(aggregate_cls(digest=Digest(value=value)))
 
         assert list(exc.value.messages) == ["digest"]
-
-
-@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
-class TestCustomFields:
-    def test_a_custom_field_and_identifier_load_equal(self, test_domain, db):
-        repo = test_domain.repository_for(TextBlob)
-        repo.add(TextBlob(digest=RAW, content=RAW))
-        repo.add(TextBlob(digest=b"hi", content=b""))
-
-        found = repo._dao.query.filter(content=RAW).all().items
-
-        assert [(item.digest, item.content) for item in found] == [(RAW, RAW)]
-        assert repo.get(b"hi").content == b""
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)

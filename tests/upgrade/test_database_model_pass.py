@@ -97,6 +97,11 @@ def _storage(tree: Path, target: str, *options: str) -> dict[str, dict[str, obje
     return json.loads(printed.splitlines()[-1])
 
 
+def _recorded(form: str) -> dict[str, dict[str, object]]:
+    """Return the storage of the old tree, from a release that accepts ``referenced_as``."""
+    return json.loads((STORED / f"stored_{form}.json").read_text())
+
+
 def _table(adapter: str, form: str) -> dict[str, str]:
     """Return the expected modules of ``form``, written for ``adapter``."""
     base = {"sql": "sqlite", "text": "memory"}[form]
@@ -333,7 +338,7 @@ class TestStoredNames:
     @pytest.mark.parametrize(("adapter", "form"), ON_BOTH_SIDES)
     def test_each_element_keeps_its_stored_names(self, tmp_path, adapter, form):
         tree = _tree(tmp_path, adapter)
-        before = _storage(tree, "shop.domain:shop")
+        before = _recorded(form)
 
         result = upgrade(tree)
 
@@ -365,7 +370,7 @@ class TestStoredNames:
 
     def test_a_domain_with_no_databases_keeps_its_stored_names(self, tmp_path):
         tree = _tree(tmp_path, None)
-        before = _storage(tree, "shop.domain:shop")
+        before = _recorded("text")
 
         result = upgrade(tree)
 

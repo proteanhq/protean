@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from datetime import time as PlainTime
+from datetime import timedelta as PlainDuration
 from decimal import Decimal
 from enum import Enum
 from fractions import Fraction
@@ -32,6 +33,7 @@ class Tab(Entity):
 LateInt = int
 
 type Opens = PlainTime
+type Grace = PlainDuration
 type Price = Decimal
 type Moment = datetime
 type Count = int

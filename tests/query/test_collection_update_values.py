@@ -1,6 +1,7 @@
 """An ``exact`` filter finds the row after ``update_all()`` or ``claim()`` writes a list or a set field."""
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, time
 from decimal import Decimal
 from enum import Enum
@@ -9,7 +10,8 @@ from typing import Annotated, Any, NamedTuple
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.fields import Custom, field
+from protean.exceptions import IncorrectUsageError
+from protean.fields import field
 from protean.utils.query import Q
 
 
@@ -57,6 +59,24 @@ def dump_keyword(keyword: Keyword) -> str:
     return keyword.text
 
 
+@dataclass(frozen=True)
+class Score:
+    points: float
+    judge: str = ""
+
+
+def read_score(value: Any) -> Score:
+    return Score(value["points"] if isinstance(value, dict) else value)
+
+
+def dump_score(score: Score) -> dict[str, Any]:
+    return {"points": score.points}
+
+
+type ScoreDocument = Annotated[
+    Score, field(converter=read_score, serializer=dump_score)
+]
+
 type KeywordText = Annotated[Keyword, field(converter=Keyword, serializer=dump_keyword)]
 
 
@@ -70,9 +90,9 @@ class Article(Aggregate):
     editors: set[uuid.UUID] = field(default_factory=set)
     reviews: set[datetime] = field(default_factory=set)
     keywords: set[KeywordText] = field(default_factory=set)
-    corners = Custom(frozenset[Point])
+    corners: set[Point] = field(default_factory=set)
     prices: set[Decimal] = field(default_factory=set)
-    scores = Custom(set[Any])
+    scores: set[ScoreDocument] = field(default_factory=set)
     tags: TagGroup | None = None
     route: Route | None = field(
         converter=read_route, serializer=dump_route, default=None
@@ -115,20 +135,24 @@ NEW_YEAR = datetime(2024, 1, 1, tzinfo=UTC)
         pytest.param(
             "alarms", [NINE, "07:00:00", "09:00:00"], {SEVEN, NINE}, id="mixed-times"
         ),
-        pytest.param(
-            "corners", [FAR, NEAR, FAR], frozenset({NEAR, FAR}), id="custom-set"
-        ),
+        pytest.param("corners", [FAR, NEAR, FAR], {NEAR, FAR}, id="value-objects"),
         pytest.param(
             "prices",
             [Decimal("1.0"), Decimal("1.00")],
             {Decimal("1.0")},
-            id="custom-set-equal-items",
+            id="equal-items",
         ),
         pytest.param(
             "keywords",
             [Keyword("Ddd"), Keyword("DDD")],
             {Keyword("Ddd")},
             id="serialized-equal-items",
+        ),
+        pytest.param(
+            "scores",
+            [Score(1.0, "Ann"), Score(1.0, "Bob")],
+            {Score(1.0)},
+            id="items-with-equal-documents",
         ),
         pytest.param("colors", [RED, "red", BLUE], {RED, BLUE}, id="enum-list"),
         pytest.param("colors", {RED, "red", BLUE}, {RED, BLUE}, id="enum-set"),
@@ -166,6 +190,17 @@ def test_a_filter_with_the_written_items_finds_the_row(dao, collection, lookup):
     assert [article.name for article in found] == ["a"]
 
 
+def test_a_filter_drops_items_that_serialize_to_equal_documents(dao, test_domain):
+    repo = test_domain.repository_for(Article)
+    repo.add(Article(name="scored", scores={Score(1.0)}))
+
+    written = [Score(1.0, "Ann"), Score(1.0, "Bob")]
+    [article] = dao.query.filter(scores=written).all().items
+
+    assert article.name == "scored"
+    assert article.scores == {Score(1.0)}
+
+
 def test_a_list_field_keeps_order_and_repeated_items(dao):
     assert dao.update_all(Q(name="a"), {"lines": ["b", "a", "b"]}) == 1
 
@@ -182,22 +217,18 @@ def test_a_tuple_subclass_with_a_serializer_is_one_value(dao):
     assert article.route == Route("home", "work")
 
 
-@pytest.mark.parametrize("number", [float("nan"), float("inf")])
-def test_a_custom_set_refuses_a_number_outside_json(dao, number):
-    with pytest.raises(ValueError, match="Canonical JSON cannot write"):
-        dao.update_all(Q(name="a"), {"scores": [number, 1.0], "marks": ["a"]})
+@pytest.mark.parametrize("collection", [list, set])
+@pytest.mark.parametrize("points", [float("nan"), object()])
+def test_a_set_refuses_an_item_whose_serialized_form_json_cannot_hold(
+    dao, collection, points
+):
+    written = collection([Score(points), Score(1.0)])
+
+    with pytest.raises(IncorrectUsageError, match="does not fit its return annotation"):
+        dao.update_all(Q(name="a"), {"scores": written, "marks": ["a"]})
 
     [article] = dao.query.filter(name="a").all().items
-    assert article.scores is None
-    assert article.marks == set()
-
-
-def test_a_custom_set_refuses_an_item_of_a_type_json_cannot_hold(dao):
-    with pytest.raises(TypeError, match="Canonical JSON cannot write"):
-        dao.update_all(Q(name="a"), {"scores": [object()], "marks": ["a"]})
-
-    [article] = dao.query.filter(name="a").all().items
-    assert article.scores is None
+    assert article.scores == set()
     assert article.marks == set()
 
 

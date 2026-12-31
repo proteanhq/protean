@@ -53,7 +53,6 @@ from protean.fields.legal_types import refuse_association_field
 from protean.fields.naive_time import naive_time_validator
 from protean.fields.resolved import (
     ResolvedField,
-    custom_field_declaration,
     validation_error_from_pydantic,
 )
 from protean.fields.spec import (
@@ -62,10 +61,11 @@ from protean.fields.spec import (
     _FieldDeclaration,
     _isoformat_reader,
     _item_floor,
-    _late_time_check,
-    _LateTimeCheck,
+    _late_value_check,
+    _LateValueCheck,
     _literal_reader,
     _status_items_refuse_text,
+    _timedelta_reader,
     adopt_mixin_declarations,
     check_annotations_beside,
     fill_time_roles,
@@ -1033,15 +1033,7 @@ def _project_resolved_field(
     ``time_role`` marks a ``timestamp()`` field. Its copy accepts ``None``,
     because an event-sourced aggregate holds an unset time role as ``None``.
     """
-    # A custom field (built by ``Custom``) needs its Pydantic metadata and its
-    # kind marker on the projected field, and ``custom_field_declaration``
-    # builds both. Without the metadata, the projection fails when Pydantic
-    # builds the schema. Without the marker, the projected field is classified
-    # ``standard`` and a live custom instance reaches the adapter.
     finfo = projection.field(finfo)
-    if value.field_kind == "custom":
-        annotations[key], namespace[key] = custom_field_declaration(finfo)
-        return
     metadata = _copied_metadata(entity_cls, key, value, finfo)
     annotations[key] = (
         Annotated[finfo.annotation, *metadata] if metadata else finfo.annotation
@@ -1080,7 +1072,7 @@ def _copied_metadata(
 def _copied_readers(
     entity_cls: type[Any], key: str, value: ResolvedField, finfo: FieldInfo
 ) -> list[Any]:
-    """Return the text readers, UTC validators and time reader that the copy of ``value`` takes."""
+    """Return the text readers, UTC validators, time reader and ``timedelta`` check that the copy of ``value`` takes."""
     # Without the text readers, the base64 text of the source's ``to_dict()``
     # reads as UTF-8 bytes, Pydantic refuses datetime text with seconds in the
     # offset, and the ``Literal`` of a ``choices`` field refuses the text of a
@@ -1101,7 +1093,9 @@ def _copied_readers(
         readers.append(BeforeValidator(literal_reader))
     if time_validator := naive_time_validator(finfo):
         readers.append(time_validator)
-    elif late_check := _late_time_check(finfo):
+    elif timedelta_reader := _timedelta_reader(finfo.annotation):
+        readers.append(BeforeValidator(timedelta_reader))
+    elif late_check := _late_value_check(finfo):
         readers.append(late_check)
     return readers
 
@@ -1120,8 +1114,6 @@ def _refuses_choice_text(entity_cls: type[Any], key: str, value: ResolvedField) 
 
 def _copied_marker(source: ResolvedField) -> dict[str, Any] | None:
     """Return the ``json_schema_extra`` that marks a copy of ``source``, or ``None`` when it needs no mark."""
-    if source.field_kind == "custom":
-        return {"field_kind": "custom"}
     if source._auto_generated and source.identifier:
         return {"_added_id_copy": True}
     return None
@@ -1144,10 +1136,10 @@ def _make_identity_fields_optional(
         ):
             metadata = getattr(annotations[key], "__metadata__", ())
             annotations[key] = annotations[key] | None
-            if any(isinstance(item, _LateTimeCheck) for item in metadata):
+            if any(isinstance(item, _LateValueCheck) for item in metadata):
                 # ``Domain.init()`` reads the marker from the field, and not from
                 # a member of the union.
-                annotations[key] = Annotated[annotations[key], _LateTimeCheck()]
+                annotations[key] = Annotated[annotations[key], _LateValueCheck()]
             # A bare ``None`` would discard the marker that
             # ``_project_resolved_field`` carried over.
             namespace[key] = PydanticField(

@@ -5,9 +5,10 @@ import pytest
 from protean import Aggregate, F, ValueObject
 from protean.core.queryset import QuerySet
 from protean.exceptions import TooManyObjectsError
-from protean.fields import String, field
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
+from tests.support.stored_names import register_renamed
 
 
 class Person(Aggregate):
@@ -23,14 +24,14 @@ class Address(ValueObject):
 
 
 class Shipment(Aggregate):
-    code: String(max_length=50, referenced_as="shipment_code")
+    code: str | None = field(max_length=50, default=None)
     to: Address | None = None
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
-    test_domain.register(Shipment)
+    register_renamed(test_domain, Shipment, {"code": "shipment_code"})
 
 
 @pytest.mark.requires(
@@ -603,7 +604,7 @@ class TestFilterNames:
         with pytest.raises(KeyError, match=f"takes the domain name: `{name}`"):
             repo.query.filter(Q(code="A") | Q(**{stored: "A"}))
 
-    def test_a_field_with_referenced_as_takes_its_field_name(self, repo):
+    def test_a_renamed_field_takes_its_field_name(self, repo):
         assert repo.get("s1").code == "A"
         assert repo.query.filter(code="A").all().first.id == "s1"
         assert [s.id for s in repo.query.order_by("-code").all().items] == [

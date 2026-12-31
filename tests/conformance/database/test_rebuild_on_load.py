@@ -83,7 +83,7 @@ class Booking(Aggregate):
     """A class with a ``from_dict`` of its own, as 0.18 allowed."""
 
     seats: int = 1
-    customer = Reference(Customer, referenced_as="_customer_ref")
+    _customer = Reference(Customer)
     label: CustomerLabel | None = None
 
     @classmethod
@@ -247,10 +247,10 @@ def test_an_underscore_link_and_a_copied_value_object_load_as_saved(test_domain,
     repository = test_domain.repository_for(Booking)
     # The value object leaves out the time field of its source class.
     label = CustomerLabel(id="c-1", name="Ann")
-    repository.add(Booking(id="b-1", seats=2, _customer_ref="c-1", label=label))
+    repository.add(Booking(id="b-1", seats=2, _customer_id="c-1", label=label))
 
     loaded = repository.get("b-1")
 
     assert loaded.seats == 2
-    assert loaded._customer_ref == "c-1"
+    assert loaded._customer_id == "c-1"
     assert loaded.label == label

@@ -18,7 +18,7 @@ import typing
 import uuid
 import weakref
 from abc import abstractmethod
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import UTC
 from datetime import date as _date
 from datetime import datetime as _datetime
@@ -652,8 +652,8 @@ def _identifier_column_type(field_obj: ResolvedField) -> typing.Any:
     The implicit ``id``, and an ``Auto`` or ``Identifier`` field, take the
     ``identity_type`` the field sets, or the domain's when it sets none. An
     annotation-driven ``auto`` field and any other identifier take the column
-    of their own Python type. A union of several types and a ``Custom`` field
-    over ``bytes`` take a string column.
+    of their own Python type. A union of several types takes a string
+    column.
     """
     if not field_obj._annotated_auto and (
         field_obj._auto_generated or field_obj.field_kind in ("auto", "identifier")
@@ -861,23 +861,14 @@ def _resolve_python_type(shim: ResolvedField) -> type | None:
     ``Literal``. A ``Literal`` whose values share one mapped type gives that
     type. An Enum whose values are all ``str`` or all ``int`` gives that value
     type, because the column holds the member's value. Any other ``Literal``, or
-    any other annotation that is not a class, gives ``None``. So does a
-    ``Custom`` field over ``bytes``, which keeps a string column.
+    any other annotation that is not a class, gives ``None``.
     """
     python_type = _union_column_arm(shim._stored_type)
     if python_type is None:
         return None
     origin = typing.get_origin(python_type)
-    value_type: type | None = (
-        _literal_value_type(python_type) if origin is typing.Literal else python_type
-    )
-    # ``serialize_custom_value`` gives the adapter base64 text for such a field.
-    # That text is longer than the value, so the field's ``max_length`` must not
-    # size the column, as it would for ``str``.
-    if value_type is bytes and shim.field_kind == "custom":
-        return None
     if origin is typing.Literal:
-        return value_type
+        return _literal_value_type(python_type)
 
     if origin in (list, set) or python_type in (list, set):
         return list
@@ -4366,9 +4357,9 @@ class SADAO(
         declares ``NATIVE_CLAIM``, and every other dialect takes the portable
         claim. ADR-0013 shows the statement.
 
-        Inside a Unit of Work, the statement and the load of its rows run in a
-        savepoint. A row that an entity refuses then leaves every row unchanged
-        when the caller catches the error and commits.
+        The caller undoes the statement when an entity refuses its row. The
+        ``DAO`` service rolls back the session of a standalone claim, and the
+        savepoint from ``_claim_savepoint`` inside a Unit of Work.
         """
         table, id_col, inner = self._bounded_id_select(criteria, limit, order_by)
         inner = inner.with_for_update(skip_locked=True, of=table)
@@ -4411,41 +4402,46 @@ class SADAO(
         stmt = update(table).where(claimable).values(**values).returning(table)
 
         conn = typing.cast(Session, session)
-        # A Unit of Work holds the scoped registry. The DAO rolls a standalone
-        # session back on an error, so that claim stays one statement.
-        in_uow = isinstance(session, orm.scoped_session)
-        if in_uow:
-            self._prepare_savepoint(conn)
         try:
-            with conn.begin_nested() if in_uow else contextlib.nullcontext():
-                rows = list(conn.execute(stmt).all())
-
-                # ``RETURNING`` does not preserve the inner ``ORDER BY`` used to
-                # select the top-N rows, so restore the requested order here.
-                # Stable sorts from the last key to the first apply each key in its
-                # own direction. The sort reads the column values, not the
-                # entity's: an ``Auto`` id on an integer column is a ``str`` on the
-                # entity, and ``"10"`` sorts before ``"2"``.
-                for key in reversed(_order_keys(order_by)):
-                    rows.sort(
-                        key=functools.partial(
-                            _null_aware_sort_key, key.removeprefix("-")
-                        ),
-                        reverse=key.startswith("-"),
-                    )
-
-                claimed = []
-                for row in rows:
-                    entity = self.database_model_cls.to_entity(row)
-                    entity.state_.mark_retrieved()
-                    claimed.append(entity)
+            rows = list(conn.execute(stmt).all())
         except DatabaseError:
             logger.exception("repository.sqlalchemy.claim_atomically_failed")
             raise
+        # The statement writes the table without the session. A model that the
+        # session keeps would give the next save the version before the claim.
+        for model_obj in conn.identity_map.values():
+            if isinstance(model_obj, self.database_model_cls):
+                conn.expire(model_obj)
+
+        # ``RETURNING`` does not preserve the inner ``ORDER BY`` used to
+        # select the top-N rows, so restore the requested order here.
+        # Stable sorts from the last key to the first apply each key in its
+        # own direction. The sort reads the column values, not the
+        # entity's: an ``Auto`` id on an integer column is a ``str`` on the
+        # entity, and ``"10"`` sorts before ``"2"``.
+        for key in reversed(_order_keys(order_by)):
+            rows.sort(
+                key=functools.partial(_null_aware_sort_key, key.removeprefix("-")),
+                reverse=key.startswith("-"),
+            )
+
+        claimed = []
+        for row in rows:
+            entity = self.database_model_cls.to_entity(row)
+            entity.state_.mark_retrieved()
+            claimed.append(entity)
 
         # This method's return type names entities only. A DAO over a
         # projection returns projections here.
         return typing.cast("list[BaseEntity]", claimed)
+
+    @override
+    @contextlib.contextmanager
+    def _claim_savepoint(self, session: SessionProtocol) -> Iterator[None]:
+        conn = typing.cast(Session, session)
+        self._prepare_savepoint(conn)
+        with conn.begin_nested():
+            yield
 
     @override
     def delete(self, session: SessionProtocol, model: typing.Any) -> typing.Any:

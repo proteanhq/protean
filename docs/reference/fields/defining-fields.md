@@ -31,10 +31,11 @@ A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
 declares the same field as `born_on: date = field()`. A bare `int` or `float`
 field refuses `True` and `False`.
 
-A bare annotation of `time` or `bytes`, alone or in one of these collections,
-also builds a field. The `time` field
-[refuses a UTC offset](simple-fields.md#time-and-timedelta). The `bytes` field
-[reads base64 text](simple-fields.md#base64-text-for-bytes).
+A bare annotation of `time`, `timedelta` or `bytes`, alone or in one of these
+collections, also builds a field. The `time` field
+[refuses a UTC offset](simple-fields.md#time-and-timedelta). The `timedelta`
+field [refuses text with two readings](simple-fields.md#text-for-a-timedelta-field).
+The `bytes` field [reads base64 text](simple-fields.md#base64-text-for-bytes).
 
 A bare `str` field has no `max_length`, so it accepts text of any length.
 
