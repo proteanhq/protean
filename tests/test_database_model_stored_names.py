@@ -8,12 +8,20 @@ import sqlalchemy as sa
 from elasticsearch.dsl import Text as ESText
 from sqlalchemy import orm
 
-from protean import Aggregate, DatabaseModel, Domain, Entity, Projection, ValueObject
+from protean import (
+    Aggregate,
+    DatabaseModel,
+    Domain,
+    Entity,
+    Index,
+    Projection,
+    ValueObject,
+)
 from protean.adapters.database.elasticsearch import ElasticsearchModel
 from protean.adapters.database.memory import MemoryModel
 from protean.adapters.database.sqlalchemy import SqlalchemyModel
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import HasMany, HasOne, field
+from protean.fields import HasMany, HasOne, Reference, field
 from protean.infra.registry import databases
 
 
@@ -1728,6 +1736,435 @@ class TestTheLinkNameOfAnAnnotatedField:
             assert [part.name for part in products.get("A1").parts] == ["bolt"]
             with pytest.raises(KeyError, match="`product_sku`"):
                 parts.query.filter(product_sku="B2")
+
+
+def _worker_model(domain, Person, Worker, database_type, part_of=None, **declared):
+    """Register the elements, and return a model of ``Worker`` with *declared*."""
+    WorkerModel = type(
+        "WorkerModel",
+        (DatabaseModel,),
+        declared,
+        part_of=part_of or Worker,
+        database_type=database_type,
+    )
+    domain.register(Person)
+    domain.register(Worker, part_of=Person)
+    domain.register(WorkerModel)
+    return WorkerModel
+
+
+OWN_NAMES = {
+    "id": "id",
+    "name": "name",
+    "person_id": "person_id",
+    "chief_id": "chief_id",
+}
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize(
+    "database_type, rename",
+    [("memory", str), ("elasticsearch", str), ("sqlite", sa.Column)],
+    ids=["memory", "search", "sqlite"],
+)
+class TestAChildFieldUnderTheDefaultNameOfAViaLink:
+    """``Worker`` declares ``person_id``, and ``via`` names its link ``chief_id``."""
+
+    @staticmethod
+    def _register(domain, database_type, **declared):
+        class Worker(Entity):
+            name: str
+            person_id: str
+
+        class Person(Aggregate):
+            lead: Worker | None = field(default=None, via="chief_id")
+
+        return _worker_model(domain, Person, Worker, database_type, **declared)
+
+    def test_every_init_keys_the_link_by_its_own_name(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._register(fresh_domain, database_type)
+
+        fresh_domain.init(traverse=False)
+        assert model.stored_names() == OWN_NAMES
+
+        fresh_domain.init(traverse=False)
+        assert model.stored_names() == OWN_NAMES
+
+    def test_an_init_after_close_gives_the_same_map(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._register(fresh_domain, database_type)
+        fresh_domain.init(traverse=False)
+        fresh_domain.close()
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == OWN_NAMES
+
+    def test_the_field_stored_under_the_link_name_is_refused(
+        self, fresh_domain, database_type, rename
+    ):
+        self._register(fresh_domain, database_type, person_id=rename("chief_id"))
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `WorkerModel` stores `person_id` and `chief_id` under "
+            "the same name `chief_id`. Give each attribute its own stored name."
+        )
+
+    def test_a_rename_of_the_link_leaves_the_field(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._register(
+            fresh_domain, database_type, chief_id=rename("chief_ref")
+        )
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {**OWN_NAMES, "chief_id": "chief_ref"}
+
+    def test_a_rename_of_the_default_name_applies_to_the_field(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._register(fresh_domain, database_type, person_id=rename("badge"))
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {**OWN_NAMES, "person_id": "badge"}
+
+
+@pytest.mark.no_test_domain
+class TestTheOwnNameOfAViaLink:
+    @staticmethod
+    def _person(Worker):
+        class Person(Aggregate):
+            name: str | None = None
+            lead: Worker | None = field(default=None, via="chief_id")
+
+        return Person
+
+    def test_a_query_finds_a_child_by_the_link_and_by_the_field(self, fresh_domain):
+        class Worker(Entity):
+            name: str
+            person_id: str
+
+        Person = self._person(Worker)
+        _worker_model(fresh_domain, Person, Worker, "memory")
+        fresh_domain.init(traverse=False)
+
+        with fresh_domain.domain_context():
+            people = fresh_domain.repository_for(Person)
+            ann = Person(name="Ann", lead=Worker(name="Lee", person_id="HR-7"))
+            bob = Person(name="Bob", lead=Worker(name="Max", person_id="HR-8"))
+            people.add(ann)
+            people.add(bob)
+
+            lead = people.get(ann.id).lead
+            assert lead.person_id == "HR-7"
+            assert lead.chief_id == ann.id
+
+            workers = fresh_domain.repository_for(Worker)._dao
+            by_link = workers.query.filter(chief_id=bob.id).all().items
+            assert [worker.name for worker in by_link] == ["Max"]
+            by_field = workers.query.filter(person_id="HR-7").all().items
+            assert [worker.name for worker in by_field] == ["Lee"]
+
+    def test_an_index_names_the_link(self, fresh_domain):
+        class Worker(Entity):
+            name: str
+            person_id: str
+
+        Person = self._person(Worker)
+        fresh_domain.register(Person)
+        fresh_domain.register(Worker, part_of=Person, indexes=[Index("chief_id")])
+
+        fresh_domain.init(traverse=False)
+
+        assert [index.fields for index in Worker.meta_.indexes] == [("chief_id",)]
+
+    def test_a_typed_column_under_the_default_name_applies_to_the_field(
+        self, fresh_domain
+    ):
+        class Worker(Entity):
+            name: str
+            person_id: str
+
+        fresh_domain.config["databases"]["default"] = {
+            "provider": "sqlite",
+            "database_uri": "sqlite:///:memory:",
+        }
+        model = _worker_model(
+            fresh_domain,
+            self._person(Worker),
+            Worker,
+            "sqlite",
+            person_id=sa.Column(sa.String(40)),
+        )
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == OWN_NAMES
+        with fresh_domain.domain_context():
+            table = fresh_domain.repository_for(Worker)._database_model.__table__
+        assert table.c.person_id.type.length == 40
+        assert table.c.chief_id.type.length is None
+
+    def test_an_attribute_stored_under_the_default_name_frees_it(self, fresh_domain):
+        class Badge(ValueObject):
+            code: str | None = None
+
+        class Worker(Entity):
+            name: str
+            person_staff: Badge | None = None
+
+        class Person(Aggregate):
+            staff_code: str = field(identifier=True, max_length=20)
+            lead: Worker | None = field(default=None, via="chief_id")
+
+        model = _worker_model(fresh_domain, Person, Worker, "memory")
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "name",
+            "person_staff__code": "person_staff_code",
+            "chief_id": "chief_id",
+        }
+
+    def test_a_reference_that_links_through_the_default_name_frees_it(
+        self, fresh_domain
+    ):
+        class Boss(Aggregate):
+            code: str = field(identifier=True, max_length=20)
+
+        class Worker(Entity):
+            name: str
+            person_staff = Reference(Boss)
+
+        class Person(Aggregate):
+            staff_code: str = field(identifier=True, max_length=20)
+            lead: Worker | None = field(default=None, via="chief_id")
+
+        fresh_domain.register(Boss)
+        model = _worker_model(fresh_domain, Person, Worker, "memory")
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "name",
+            "person_staff_code": "person_staff_code",
+            "chief_id": "chief_id",
+        }
+
+    def test_a_value_object_field_with_the_default_name_frees_it(self, fresh_domain):
+        class Worker(Entity):
+            name: str
+            person_id: Address | None = None
+
+        model = _worker_model(fresh_domain, self._person(Worker), Worker, "memory")
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "name",
+            "person_id__city": "person_id_city",
+            "chief_id": "chief_id",
+        }
+
+    def test_a_reference_with_the_default_name_frees_it(self, fresh_domain):
+        class Boss(Aggregate):
+            name: str
+
+        class Worker(Entity):
+            name: str
+            person_id = Reference(Boss)
+
+        fresh_domain.register(Boss)
+        model = _worker_model(fresh_domain, self._person(Worker), Worker, "memory")
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "name",
+            "person_id_id": "person_id_id",
+            "chief_id": "chief_id",
+        }
+
+    def test_a_list_of_children_with_the_default_name_frees_it(self, fresh_domain):
+        class Leaf(Entity):
+            name: str
+
+        class Worker(Entity):
+            name: str
+            person_id: list[Leaf] = field(default_factory=list)
+
+        fresh_domain.register(Leaf, part_of=Worker)
+        model = _worker_model(fresh_domain, self._person(Worker), Worker, "memory")
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "name",
+            "chief_id": "chief_id",
+        }
+
+    def test_a_link_of_another_parent_with_the_default_name_frees_it(
+        self, fresh_domain
+    ):
+        class Worker(Entity):
+            name: str
+
+        class Team(Entity):
+            cap: Worker | None = field(default=None, via="person_id")
+
+        class Person(Aggregate):
+            lead: Worker | None = field(default=None, via="team_id")
+            team: Team | None = None
+
+        fresh_domain.register(Team, part_of=Person)
+        model = _worker_model(fresh_domain, Person, Worker, "memory")
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "name",
+            "team_id": "team_id",
+            "person_id": "person_id",
+        }
+        with fresh_domain.domain_context():
+            people = fresh_domain.repository_for(Person)
+            person = Person(lead=Worker(name="Lee"), team=Team(cap=Worker(name="Max")))
+            people.add(person)
+
+            workers = fresh_domain.repository_for(Worker)._dao.query
+            by_lead = workers.filter(team_id=person.id).all().items
+            assert [worker.name for worker in by_lead] == ["Lee"]
+            by_cap = workers.filter(person_id=person.team.id).all().items
+            assert [worker.name for worker in by_cap] == ["Max"]
+
+    def test_a_rename_of_the_default_name_points_to_the_link(self, fresh_domain):
+        class Worker(Entity):
+            person_id: Address | None = None
+
+        _worker_model(
+            fresh_domain, self._person(Worker), Worker, "memory", person_id="x"
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `WorkerModel` renames `person_id` to `x`, and "
+            "`domain.init()` gave the links of `Worker` other names: `chief_id`. "
+            "Remove the rename, or rename `chief_id` instead."
+        )
+
+    def test_a_forward_reference_with_no_via_is_refused_by_init(self, fresh_domain):
+        class Person(Aggregate):
+            lead: "Worker | None" = None
+
+        class Worker(Entity):
+            name: str
+            person_id: str
+
+        fresh_domain.register(Person)
+        fresh_domain.register(Worker, part_of=Person)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Field `lead` of `Person` links each `Worker` to its person through "
+            "`Worker.person_id`, and `Worker` declares `person_id` itself. Remove "
+            "`Worker.person_id`, or name another link with `via`."
+        )
+
+    def test_a_field_with_the_default_name_and_no_via_is_refused(self):
+        class Worker(Entity):
+            name: str
+            person_id: str
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Person(Aggregate):
+                lead: Worker | None = None
+
+        assert str(exc.value) == (
+            "Field `lead` of `Person` links each `Worker` to its person through "
+            "`Worker.person_id`, and `Worker` declares `person_id` itself. Remove "
+            "`Worker.person_id`, or name another link with `via`."
+        )
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize("via_first", [True, False], ids=["via_first", "via_last"])
+@pytest.mark.parametrize(
+    "database_type, rename",
+    [("memory", str), ("elasticsearch", str), ("sqlite", sa.Column)],
+    ids=["memory", "search", "sqlite"],
+)
+class TestAViaLinkBesideADefaultLink:
+    """Two fields of ``Person`` hold ``Worker``, one through ``chief_id`` and one through ``person_id``."""
+
+    @staticmethod
+    def _register(domain, database_type, via_first, by_name=False, **declared):
+        class Worker(Entity):
+            name: str
+
+        if via_first:
+
+            class Person(Aggregate):
+                lead: Worker | None = field(default=None, via="chief_id")
+                backup: Worker | None = None
+
+        else:
+
+            class Person(Aggregate):
+                backup: Worker | None = None
+                lead: Worker | None = field(default=None, via="chief_id")
+
+        part_of = "Worker" if by_name else Worker
+        return _worker_model(domain, Person, Worker, database_type, part_of, **declared)
+
+    def test_each_link_is_keyed_by_its_own_name(
+        self, fresh_domain, database_type, rename, via_first
+    ):
+        model = self._register(fresh_domain, database_type, via_first)
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == OWN_NAMES
+
+    def test_two_links_under_one_stored_name_are_refused(
+        self, fresh_domain, database_type, rename, via_first
+    ):
+        self._register(
+            fresh_domain, database_type, via_first, person_id=rename("chief_id")
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `WorkerModel` stores `person_id` and `chief_id` under "
+            "the same name `chief_id`. Give each attribute its own stored name."
+        )
+
+    @pytest.mark.parametrize("by_name", [False, True], ids=["class", "name"])
+    def test_a_rename_of_the_via_link_leaves_the_default_link(
+        self, fresh_domain, database_type, rename, via_first, by_name
+    ):
+        model = self._register(
+            fresh_domain,
+            database_type,
+            via_first,
+            by_name,
+            chief_id=rename("chief_ref"),
+        )
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {**OWN_NAMES, "chief_id": "chief_ref"}
 
 
 @pytest.mark.no_test_domain

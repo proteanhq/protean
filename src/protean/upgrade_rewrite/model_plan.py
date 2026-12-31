@@ -10,6 +10,7 @@ from typing import TypeVar
 from protean.core.database_model import BaseDatabaseModel
 from protean.upgrade_rewrite.class_form import _binds
 from protean.upgrade_rewrite.classes import ClassRef, literal_name
+from protean.upgrade_rewrite.field_names import assigned_names
 from protean.upgrade_rewrite.imports import import_offset
 from protean.upgrade_rewrite.indexes import is_raw
 from protean.upgrade_rewrite.model_elements import (
@@ -31,7 +32,6 @@ from protean.upgrade_rewrite.scope import (
     Scope,
     _imported_paths,
     _walk_scope,
-    assigned_names,
 )
 
 Move = TypeVar("Move")

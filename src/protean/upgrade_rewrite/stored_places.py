@@ -11,12 +11,13 @@ from protean.upgrade_rewrite.associations import Links, plain_annotation
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import ClassRef
 from protean.upgrade_rewrite.field_names import (
+    assigned_names,
     declared_name,
     element_expression,
     resolve_field,
 )
 from protean.upgrade_rewrite.held_types import HeldTypes, Unsettled
-from protean.upgrade_rewrite.scope import assigned_names, class_bindings, last_name
+from protean.upgrade_rewrite.scope import class_bindings, last_name
 from protean.upgrade_rewrite.value_object_uses import STORED_KINDS, ValueObjectUses
 
 

@@ -1955,6 +1955,7 @@ class TestTheLinksOfAGeneratedReference:
             ({"parts": None}, (), {"product_id": "product_id"}),
             ({"parts": HasMany("Part")}, (), {"product_sku": "product_sku"}),
             ({"parts": "chief_id"}, (), {"product_sku": "chief_id"}),
+            ({"parts": "chief_id"}, ("product_sku",), {"chief_id": "chief_id"}),
             (
                 {"parts": None, "spares": "chief_id"},
                 (),
@@ -2068,6 +2069,24 @@ class TestTheLinksOfAGeneratedReference:
 
         assert _stored_name_changes(left, right) == []
         assert _stored_name_changes(right, left) == []
+
+    def test_a_plain_field_with_the_default_name_leaves_the_via_link(self):
+        left = _holding_ir({"parts": "chief_id"})
+        right = _holding_ir({"parts": "chief_id"}, declared=("product_sku",))
+
+        assert _stored_name_changes(left, right) == []
+        assert _stored_name_changes(right, left) == []
+
+    def test_a_renamed_via_link_beside_a_field_with_its_default_name_is_reported(self):
+        holders = {"parts": "chief_id"}
+        declared = ("product_sku",)
+
+        (message,) = _stored_name_changes(
+            _holding_ir(holders, declared=declared),
+            _holding_ir(holders, declared=declared, columns={"chief_id": "ref"}),
+        )
+
+        assert "from 'chief_id' to 'ref'" in message
 
     @pytest.mark.parametrize(
         "holder", [None, HasMany("Part"), "chief_id"], ids=["plain", "has_many", "via"]

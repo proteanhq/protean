@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ast
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from keyword import iskeyword
 
@@ -35,6 +35,7 @@ from protean.upgrade_rewrite.field_names import (
     element_expression,
     field_calls,
     field_value,
+    is_class_variable,
     quoted_expression,
 )
 from protean.upgrade_rewrite.field_values import FieldValue, Other, Reading
@@ -110,6 +111,16 @@ class Declaration:
     def label(self) -> str:
         """Return ``Child.field``."""
         return f"{self.child.name}.{self.name}"
+
+
+@dataclass(frozen=True, eq=False)
+class DeclaredField:
+    """A field under one name, and the class whose body declares it."""
+
+    holder: ClassRef
+    statement: ast.stmt
+    name: str
+    value: Reading
 
 
 @dataclass(eq=False)
@@ -620,10 +631,32 @@ class Links:
             for each in [child, *self.classes.ancestors(child)]:
                 reason = self._name_clash(each, owner, names, deleted)
                 if reason is None and query is None:
-                    reason = _possible_query_clash(each, owner, link, deleted)
+                    reason = self._possible_query_clash(each, owner, link, deleted)
                 if reason:
                     return reason
         return None
+
+    def _possible_query_clash(
+        self,
+        ref: ClassRef,
+        owner: ClassRef,
+        link: str | None,
+        deleted: set[ast.stmt],
+    ) -> str | None:
+        """Return why a name of ``ref`` can be the query name of a link whose identifier is unsettled.
+
+        The name of a field declared directly in the class body does not count.
+        """
+        prefix = f"{underscore(owner.name)}_"
+        fields = {declared.name for declared in self._own_fields(ref)}
+        found = [
+            name
+            for name in _kept_names(ref, deleted) - fields
+            if name != link and name.startswith(prefix)
+        ]
+        if not found:
+            return None
+        return f"Left unchanged: a query names the new link `{prefix}<identifier>`, the source does not settle the identifier of `{owner.name}`, and `{ref.name}` already has `{min(found)}`. Rename `{ref.name}.{min(found)}`, then run the command again."
 
     def _name_clash(
         self,
@@ -676,10 +709,11 @@ class Links:
         return name == f"{field_name}_{identifier.attribute}"
 
     def _query_name(self, association: Association, owner: ClassRef) -> str | None:
-        """Return the name that a query gives the link to ``owner`` in the new form.
+        """Return the name that a query gives to the link of ``owner`` in the new form.
 
-        That is the link's own name when the field states no ``via``, or when
-        another listed field of ``owner`` holds the same child. It is
+        That is the link's own name when the field states no ``via``, when
+        another listed field of ``owner`` holds the same child, or when
+        ``_child_has`` finds ``<parent>_<identifier>`` on the child. It is
         ``<parent>_<identifier>`` otherwise. The name is ``None`` when the source
         does not settle it.
         """
@@ -687,7 +721,110 @@ class Links:
             association, owner
         ):
             return association.links[owner]
-        return self._identifier_link(owner)
+        default = self._identifier_link(owner)
+        if default is not None and self._child_has(association, owner, default):
+            return association.links[owner]
+        return default
+
+    def _child_has(self, association: Association, owner: ClassRef, name: str) -> bool:
+        """Return whether the child has a field, or stores an attribute, named ``name``.
+
+        These declarations do not count, because the new form replaces them: a
+        ``Reference`` to ``owner``, and a link that a base class declares. A class
+        does not inherit the link that Protean adds to its base class. A
+        declaration that the source does not settle, such as one in an ``if``
+        block, does not count either.
+        """
+        child = association.child
+        if name in self._link_names(child, association):
+            return True
+        return any(
+            name in self._names_taken(declared) or self._stores_link(declared, name)
+            for declared in self._fields(child)
+            if declared.statement
+            not in {call.statement for call in self._references(declared.holder, owner)}
+            and (
+                declared.holder == child
+                or name not in self._link_names(declared.holder, association)
+            )
+        )
+
+    def _stores_link(self, declared: DeclaredField, name: str) -> bool:
+        """Return whether ``declared`` is a ``Reference`` that is sure to store its link under ``name``."""
+        return any(
+            self._stores(declared.holder, call, name) is True
+            for call in self.calls(declared.holder.module)
+            if call.kind == "Reference" and call.statement is declared.statement
+        )
+
+    def _link_names(self, ref: ClassRef, but: Association) -> set[str]:
+        """Return the link names that every listed field except ``but`` gives to ``ref``."""
+        return {
+            link
+            for other in self._associations.values()
+            if other is not but and other.child == ref
+            for link in other.links.values()
+            if link is not None
+        }
+
+    def _names_taken(self, declared: DeclaredField) -> set[str]:
+        """Return the name of a field, and the name of each attribute that a value object in it stores.
+
+        A ``referenced_as`` does not count, because the new form moves it to a database model.
+        """
+        target = self._value_object(declared)
+        if target is None:
+            return {declared.name}
+        inner = {f"{declared.name}_{each.name}" for each in self._fields(target)}
+        return {declared.name, *inner}
+
+    def _fields(self, ref: ClassRef) -> Iterator[DeclaredField]:
+        """Yield each field that ``ref`` has, as the nearest class that binds its name declares it."""
+        seen: set[str] = set()
+        for holder in [ref, *self.classes.ancestors(ref)]:
+            for declared in self._own_fields(holder):
+                if declared.name not in seen:
+                    yield declared
+            seen |= _kept_names(holder, set())
+
+    def _own_fields(self, ref: ClassRef) -> Iterator[DeclaredField]:
+        """Yield each field that the body of ``ref`` declares, by the last statement that binds its name.
+
+        A statement in a nested block, such as an ``if``, may not run and is left out.
+        """
+        last = {
+            name: statement
+            for statement, names in class_bindings(ref.cls)
+            for name in names
+        }
+        for name, statement in last.items():
+            annotation = (
+                statement.annotation if isinstance(statement, ast.AnnAssign) else None
+            )
+            if statement not in ref.cls.body or (
+                annotation is not None and is_class_variable(annotation)
+            ):
+                continue
+            value = self.classes.fields.statement(ref.module, statement)
+            if annotation is not None or isinstance(value, FieldValue):
+                yield DeclaredField(ref, statement, name, value)
+
+    def _value_object(self, declared: DeclaredField) -> ClassRef | None:
+        """Return the value object class that a field embeds, or ``None``."""
+        statement, value = declared.statement, declared.value
+        module = declared.holder.module
+        at: ast.AST = statement
+        named: ast.expr | None = None
+        if isinstance(value, FieldValue) and value.kind == "ValueObject":
+            named = element_expression(value.kind, value.call)
+            at = statement if value.module.source is module.source else value.call
+            module = value.module
+        elif isinstance(statement, ast.AnnAssign):
+            named = plain_annotation(statement.annotation)
+        target = self.classes.resolve(module, named, at) if named is not None else None
+        if target is None or self.classes.kind(target) != "ValueObject":
+            return None
+        return target
 
     def _identifier_link(self, owner: ClassRef) -> str | None:
         """Return ``<parent>_<identifier>``, or ``None`` when the source does not settle the identifier."""
@@ -1049,21 +1186,6 @@ def _reference_clash(ref: ClassRef, call: FieldCall, use: str, *, settled: bool)
     if settled:
         return f"Left unchanged: {use}, and the `Reference` `{label}` stores its link under that name. Give one of the two links another name, move its stored values to that column, then run the command again."
     return f"Left unchanged: {use}, and the source does not settle whether the `Reference` `{label}` stores its link under that name. Give that `Reference` a string literal in `referenced_as`, then run the command again."
-
-
-def _possible_query_clash(
-    ref: ClassRef, owner: ClassRef, link: str | None, deleted: set[ast.stmt]
-) -> str | None:
-    """Return why a name of ``ref`` can be the query name of a link whose identifier is unsettled."""
-    prefix = f"{underscore(owner.name)}_"
-    found = [
-        name
-        for name in _kept_names(ref, deleted)
-        if name != link and name.startswith(prefix)
-    ]
-    if not found:
-        return None
-    return f"Left unchanged: a query names the new link `{prefix}<identifier>`, the source does not settle the identifier of `{owner.name}`, and `{ref.name}` already has `{min(found)}`. Rename `{ref.name}.{min(found)}`, then run the command again."
 
 
 def _unsettled_identifier(owner: ClassRef) -> str:

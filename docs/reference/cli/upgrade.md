@@ -718,13 +718,21 @@ same run leaves the field out.
   command cannot read `indexes`. The indexes of each project class that extends the
   child count too. This rule excludes a link field with the name that a
   query gives the link. That is the link's own name when the new field has no
-  `via=`, or when another field of the parent holds the same child. Otherwise it is
+  `via=`, when another field of the parent holds the same child, or when the child
+  has another field or attribute named `<parent>_<identifier>`. Otherwise it is
   the parent's class name in snake case, followed by the parent's identifier, such
   as `book_isbn`. An index of a class that extends the child still counts when a
   query gives each link of that class to the parent another name. When no field of
   the parent holds that class, its link has the name with the identifier. This rule
   does not count a field of the parent that stands in an `if` block, takes its value
-  from another name or names a class that the command cannot find.
+  from another name or names a class that the command cannot find. It also does not
+  count the attributes of a value object whose class the command cannot find.
+  A field of the child counts only when it stands directly in the class body, outside
+  a block such as `if`. When a class declares a name that it also inherits, only its own
+  declaration counts. A name in `referenced_as` counts only when it is a string
+  literal on a `Reference`. The command moves the `referenced_as` of a field function to
+  a database model, so that name is no attribute of the child. The attributes of a value
+  object count only when a `ValueObject` field or an annotation names its class.
 - A statement that the rewrite keeps, such as a method, has the name of the link, the
   name of the parent object or the name that a query gives the link. The command
   checks the body of the child and of each project class that the child extends.
@@ -733,7 +741,8 @@ same run leaves the field out.
   does not settle whether it does.
 - The source does not settle the parent's identifier, and a name in one of these class
   bodies starts with the parent's class name in snake case, followed by `_`. The name
-  of the link itself does not count.
+  of the link itself does not count. The name of a field does not count when the field
+  stands directly in the class body. The name of a field in a block such as `if` counts.
 - Another statement of the class body reads the name of the `Reference`, as
   `alias = buyer` does.
 - The target's identifier is a `field()` or an `auto()` with an annotation other than
