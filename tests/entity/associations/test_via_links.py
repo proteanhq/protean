@@ -1,17 +1,19 @@
 """A child that names its foreign key with ``via`` stores one identifier per association (#2863)."""
 
+import datetime
 from contextlib import nullcontext
 
 import pytest
 
-from protean import Aggregate, DatabaseModel, Entity, Event, invariant
+from protean import Aggregate, DatabaseModel, Entity, Event, UnitOfWork, invariant
 from protean.core.aggregate import apply, atomic_change
 from protean.exceptions import (
     IncorrectUsageError,
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne, auto, field
+from protean.fields import DateTime, HasMany, HasOne, auto, field, timestamp
+from protean.infra.dao import DAO
 from protean.utils.reflection import attributes
 
 REFUSED = "refused-writer"
@@ -1343,3 +1345,942 @@ class TestTwoAnnotatedFields:
 
         assert leaflet.draft_rack == rack.id
         assert getattr(leaflet, "rack_id", None) is None
+
+
+class Shelter(Aggregate):
+    name: str | None = None
+    guests = HasMany("Guest")
+    regulars = HasMany("Guest", via="regular_at")
+    host = HasOne("Guest", via="host_at")
+    pets = HasMany("Pet")
+
+    @invariant.post
+    def has_a_guest_and_a_host(self):
+        if self.name == "strict" and not (self.guests and self.host):
+            raise ValidationError({"_entity": ["empty"]})
+        if self.name == "closed" and (self.guests or self.host):
+            raise ValidationError({"_entity": ["closed"]})
+
+
+class Guest(Entity, part_of=Shelter):
+    title: str | None = None
+    regular_at: str | None = None
+    host_at: str | None = None
+
+
+class Pet(Entity, part_of=Shelter):
+    title: str | None = None
+
+
+class Board(Aggregate):
+    name: str | None = None
+    cards = HasMany("Card")
+    card_of_the_day = HasOne("Card", via="daily_for")
+    closed_at: datetime.datetime | None = None
+
+    @invariant.post
+    def card_is_saved_before_the_board_closes(self):
+        card = self.card_of_the_day
+        if self.closed_at and card and card.saved_at > self.closed_at:
+            raise ValidationError({"_entity": ["closed"]})
+
+
+class Card(Entity, part_of=Board):
+    title: str | None = None
+    daily_for: str | None = None
+    saved_at: datetime.datetime = timestamp(on="save")
+    updated_at = DateTime(auto_now=True)
+
+
+class Machine(Aggregate):
+    name: str | None = None
+    parts = HasMany("Part")
+
+
+class Part(Entity, part_of=Machine):
+    name: str | None = None
+    main = HasOne("Bolt", via="main_of")
+    a = HasMany("Bolt")
+    b = HasMany("Bolt", via="b_of")
+
+
+class Bolt(Entity, part_of=Part):
+    title: str | None = None
+    b_of: str | None = None
+    main_of: str | None = None
+
+
+class Fleet(Aggregate):
+    trucks = HasMany("Truck")
+    spares = HasMany("Tyre", via="spare_of")
+    winter_tyres = HasMany("Tyre", via="winter_of")
+
+
+class Truck(Entity, part_of=Fleet):
+    name: str | None = None
+    tyres = HasMany("Tyre")
+
+
+class Tyre(Entity, part_of=Truck):
+    title: str | None = None
+    spare_of: str | None = None
+    winter_of: str | None = None
+
+
+def _remove(children):
+    children.remove(children[0])
+
+
+def _pop(children):
+    children.pop()
+
+
+def _in_both_fields(test_domain):
+    """Return a stored author whose two fields each hold their own object of one post."""
+    author = Author(name="a", posts_default=[BlogPost(title="p")])
+    author.posts_default[0].author_uuid = author.id
+    loaded = _stored(test_domain, author)
+    assert loaded.posts_default[0] is not loaded.posts_custom[0]
+    assert loaded.posts_default[0].id == loaded.posts_custom[0].id
+    return loaded
+
+
+def _with_a_card_of_the_day(test_domain):
+    """Return a stored board whose list and ``HasOne`` each hold their own object of one card."""
+    board = Board(name="b", cards=[Card(title="p")])
+    board.cards[0].daily_for = board.id
+    loaded = _stored(test_domain, board)
+    assert loaded.card_of_the_day is not loaded.cards[0]
+    assert loaded.card_of_the_day.id == loaded.cards[0].id
+    return loaded
+
+
+def _strict_shelter(test_domain):
+    """Return a stored shelter that refuses an empty field, and the object of one guest in each field."""
+    shelter = Shelter(name="s", guests=[Guest(title="g")])
+    guest = shelter.guests[0]
+    guest.regular_at = guest.host_at = shelter.id
+    shelter = _stored(test_domain, shelter)
+    shelter.name = "strict"
+    loaded = _stored(test_domain, shelter)
+    copies = [loaded.guests[0], loaded.regulars[0], loaded.host]
+    assert len({id(copy) for copy in copies}) == 3
+    return loaded, copies
+
+
+def _relaxed_shelter(test_domain, *links):
+    """Return a stored shelter whose guest is also held through each of ``links``."""
+    shelter = Shelter(name="relaxed", guests=[Guest(title="g")])
+    for link in links:
+        setattr(shelter.guests[0], link, shelter.id)
+    return _stored(test_domain, shelter)
+
+
+def _guest_links(guest):
+    return (guest.shelter_id, guest.regular_at, guest.host_at)
+
+
+class TestRemovalFromOneOfTwoFields:
+    """A child removed from one field stays in the other after a save and a load (#3153)."""
+
+    @pytest.fixture(autouse=True)
+    def register_shared(self, test_domain):
+        elements = (
+            Shelter,
+            Guest,
+            Pet,
+            Board,
+            Card,
+            Machine,
+            Part,
+            Bolt,
+            Fleet,
+            Truck,
+            Tyre,
+            Archive,
+            Scroll,
+            Studio,
+            Film,
+            Gallery,
+            Painting,
+        )
+        for element in elements:
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    @pytest.mark.parametrize("drop", [_remove, _pop, None], ids=["remove", "pop", "[]"])
+    @pytest.mark.parametrize(
+        ("name", "other", "link", "other_link"),
+        [
+            ("posts_default", "posts_custom", "author_id", "author_uuid"),
+            ("posts_custom", "posts_default", "author_uuid", "author_id"),
+        ],
+        ids=["default", "via"],
+    )
+    def test_the_removed_child_loads_in_the_other_field_only(
+        self, test_domain, drop, name, other, link, other_link
+    ):
+        author = _in_both_fields(test_domain)
+
+        if drop is None:
+            setattr(author, name, [])
+        else:
+            drop(getattr(author, name))
+        loaded = _stored(test_domain, author)
+
+        assert getattr(loaded, name) == []
+        assert _titles(getattr(loaded, other)) == ["p"]
+        post = getattr(loaded, other)[0]
+        assert getattr(post, link) is None
+        assert getattr(post, other_link) == author.id
+
+    def test_the_kept_object_loses_the_link_before_a_save(self, test_domain):
+        author = _in_both_fields(test_domain)
+        kept = author.posts_custom[0]
+
+        author.posts_default.pop()
+
+        assert (kept.author_id, kept.author_uuid) == (None, author.id)
+        assert kept.state_.is_changed is True
+        assert kept.author is author
+
+    def test_removal_from_both_fields_deletes_the_child(self, test_domain):
+        """Guards the row deletion in ``_remove_with_descendants``, which clears no link."""
+        author = _in_both_fields(test_domain)
+        post_id = author.posts_default[0].id
+
+        author.posts_default.pop()
+        author.posts_custom.pop()
+        loaded = _stored(test_domain, author)
+
+        assert (loaded.posts_default, loaded.posts_custom) == ([], [])
+        with pytest.raises(ObjectNotFoundError):
+            test_domain.repository_for(BlogPost).get(post_id)
+
+    def test_other_children_of_the_other_field_stay_unchanged(self, test_domain):
+        author = _in_both_fields(test_domain)
+        author.posts_custom.append(BlogPost(title="q"))
+        author = _stored(test_domain, author)
+        shared, single = sorted(author.posts_custom, key=lambda post: post.title)
+
+        author.posts_default.pop()
+
+        assert shared.state_.is_changed is True
+        assert single.state_.is_changed is False
+        assert single.author_uuid == author.id
+
+    def test_a_kept_object_with_an_edited_link_keeps_the_edit(self, test_domain):
+        author = _in_both_fields(test_domain)
+        kept = author.posts_custom[0]
+        kept.author_id = "another"
+
+        author.posts_default.pop()
+
+        assert kept.author_id == "another"
+
+    def test_none_in_a_has_one_field_keeps_the_child_in_the_list(self, test_domain):
+        loaded = _with_a_card_of_the_day(test_domain)
+
+        loaded.card_of_the_day = None
+        loaded = _stored(test_domain, loaded)
+
+        assert loaded.card_of_the_day is None
+        assert _titles(loaded.cards) == ["p"]
+        assert loaded.cards[0].daily_for is None
+
+    def test_removal_from_the_list_keeps_the_child_in_a_has_one_field(
+        self, test_domain
+    ):
+        loaded = _with_a_card_of_the_day(test_domain)
+
+        loaded.cards.pop()
+        loaded = _stored(test_domain, loaded)
+
+        assert loaded.cards == []
+        assert loaded.card_of_the_day.title == "p"
+
+    def test_another_has_one_child_unlinks_the_replaced_child(self, test_domain):
+        loaded = _with_a_card_of_the_day(test_domain)
+
+        loaded.card_of_the_day = Card(title="q")
+        loaded = _stored(test_domain, loaded)
+
+        assert loaded.card_of_the_day.title == "q"
+        assert _titles(loaded.cards) == ["p"]
+        assert loaded.cards[0].daily_for is None
+
+    def test_another_object_of_the_has_one_child_keeps_every_link(self, test_domain):
+        shelter, (guest, regular, _) = _strict_shelter(test_domain)
+
+        shelter.host = guest
+
+        assert _guest_links(regular) == (shelter.id,) * 3
+        assert regular.state_.is_changed is False
+
+    def test_removal_clears_the_link_on_the_object_of_each_other_field(
+        self, test_domain
+    ):
+        shelter, (_, regular, host) = _strict_shelter(test_domain)
+        shelter.name = "relaxed"
+
+        shelter.guests.pop()
+
+        links = (None, shelter.id, shelter.id)
+        assert _guest_links(regular) == links
+        assert _guest_links(host) == links
+        loaded = _stored(test_domain, shelter)
+        assert loaded.guests == []
+        assert _titles(loaded.regulars) == ["g"]
+        assert loaded.host.title == "g"
+
+    @pytest.mark.parametrize("name", ["guests", "host"])
+    @pytest.mark.parametrize("in_block", [False, True], ids=["alone", "atomic_change"])
+    @pytest.mark.parametrize("edited", [False, True], ids=["unchanged", "edited"])
+    def test_a_failed_removal_restores_the_links_of_every_object(
+        self, test_domain, name, in_block, edited
+    ):
+        shelter, copies = _strict_shelter(test_domain)
+        if edited:
+            for copy in copies:
+                copy.title = "edited"
+
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(shelter) if in_block else nullcontext():
+                setattr(shelter, name, [] if name == "guests" else None)
+                if in_block:
+                    assert None in _guest_links(shelter.regulars[0])
+
+        assert exc.value.messages == {"_entity": ["empty"]}
+        assert [shelter.guests[0], shelter.regulars[0], shelter.host] == copies
+        for copy in copies:
+            assert _guest_links(copy) == (shelter.id,) * 3
+            assert copy.shelter is shelter
+            assert copy.state_.is_changed is edited
+
+    def test_a_put_back_after_a_failed_removal_leaves_the_object_unchanged(
+        self, test_domain
+    ):
+        shelter, (_, regular, host) = _strict_shelter(test_domain)
+        with pytest.raises(ValidationError):
+            shelter.guests = []
+        shelter.name = "relaxed"
+        shelter.host = None
+        assert _guest_links(regular) == (shelter.id, shelter.id, None)
+
+        shelter.host = host
+
+        assert _guest_links(regular) == (shelter.id,) * 3
+        assert regular.state_.is_changed is False
+
+    def test_a_frozen_link_stays_on_every_object(self, test_domain):
+        archive = Archive(name="a")
+        scroll = Scroll(title="s", sealed_in=archive.id)
+        archive.papers.append(scroll)
+        archive.seal = scroll
+        loaded = _stored(test_domain, archive)
+        kept = loaded.papers[0]
+        removed = loaded.seal
+        assert kept is not removed
+
+        loaded.seal = None
+
+        assert (removed.sealed_in, kept.sealed_in) == (archive.id, archive.id)
+        assert kept.state_.is_changed is False
+
+    def test_a_link_that_takes_no_none_stays_on_every_object(self, test_domain):
+        gallery = Gallery(name="g", shown=[Painting(title="p")])
+        gallery.shown[0].store_ref = gallery.id
+        loaded = _stored(test_domain, gallery)
+        kept, removed = loaded.stored[0], loaded.shown[0]
+        assert kept is not removed
+
+        loaded.shown.remove(removed)
+
+        assert (removed.gallery_id, kept.gallery_id) == (gallery.id, gallery.id)
+        assert kept.state_.is_changed is False
+        loaded = _stored(test_domain, loaded)
+        assert _titles(loaded.shown) == ["p"]
+        assert _titles(loaded.stored) == ["p"]
+
+    @pytest.mark.parametrize("name", ["posts_default", "posts_custom"])
+    def test_a_child_put_back_loads_in_both_fields(self, test_domain, name):
+        author = _in_both_fields(test_domain)
+        other = "posts_custom" if name == "posts_default" else "posts_default"
+        kept = getattr(author, other)[0]
+        post = getattr(author, name).pop()
+        assert None in (kept.author_id, kept.author_uuid)
+
+        post.title = "edited"
+        getattr(author, name).append(post)
+
+        assert (kept.author_id, kept.author_uuid) == (author.id, author.id)
+        assert kept.author is author
+        assert kept.state_.is_changed is False
+        loaded = _stored(test_domain, author)
+        assert _titles(loaded.posts_default) == ["edited"]
+        assert _titles(loaded.posts_custom) == ["edited"]
+
+    @pytest.mark.parametrize("edit_first", [True, False], ids=["before", "between"])
+    def test_a_put_back_keeps_an_edit_of_the_other_object(
+        self, test_domain, edit_first
+    ):
+        author = _in_both_fields(test_domain)
+        kept = author.posts_custom[0]
+        if edit_first:
+            kept.title = "edited"
+        post = author.posts_default.pop()
+        assert kept.author_id is None
+
+        if not edit_first:
+            kept.title = "edited"
+        author.posts_default.append(post)
+
+        assert kept.state_.is_changed is True
+        assert kept.author_id == author.id
+        loaded = _stored(test_domain, author)
+        assert _titles(loaded.posts_default) == ["edited"]
+        assert _titles(loaded.posts_custom) == ["edited"]
+
+    @pytest.mark.parametrize("back", ["same", "copy"])
+    def test_a_put_back_after_an_unsaved_add_stores_the_link(self, test_domain, back):
+        """The row holds no link to restore, so the save writes it from the returned object."""
+        shelter = _relaxed_shelter(test_domain, "regular_at", "host_at")
+        shelter.guests.pop()
+        shelter = _stored(test_domain, shelter)
+        regular, host = shelter.regulars[0], shelter.host
+        assert (regular.shelter_id, host.shelter_id) == (None, None)
+        returned, kept = (regular, host) if back == "same" else (host, regular)
+
+        shelter.guests.append(regular)
+        shelter.guests.remove(regular)
+        shelter.guests.append(returned)
+
+        assert returned.state_.is_changed is True
+        assert kept.shelter_id == shelter.id
+        loaded = _stored(test_domain, shelter)
+        assert _titles(loaded.guests) == ["g"]
+        assert _titles(loaded.regulars) == ["g"]
+        assert loaded.host.title == "g"
+
+    def test_a_put_back_of_one_of_two_cleared_links_leaves_the_object_changed(
+        self, test_domain
+    ):
+        shelter, (guest, regular, _) = _strict_shelter(test_domain)
+        shelter.name = "relaxed"
+        shelter.guests.pop()
+        shelter.host = None
+        assert _guest_links(regular) == (None, shelter.id, None)
+
+        shelter.guests.append(guest)
+
+        assert _guest_links(regular) == (shelter.id, shelter.id, None)
+        assert regular.state_.is_changed is True
+        loaded = _stored(test_domain, shelter)
+        assert _titles(loaded.guests) == ["g"]
+        assert _titles(loaded.regulars) == ["g"]
+        assert loaded.host is None
+
+    def test_a_has_one_child_put_back_loads_in_both_fields(self, test_domain):
+        loaded = _with_a_card_of_the_day(test_domain)
+        kept, daily = loaded.cards[0], loaded.card_of_the_day
+        loaded.card_of_the_day = None
+        assert kept.daily_for is None
+
+        loaded.card_of_the_day = daily
+
+        assert kept.daily_for == loaded.id
+        assert kept.state_.is_changed is False
+        loaded = _stored(test_domain, loaded)
+        assert loaded.card_of_the_day.title == "p"
+        assert _titles(loaded.cards) == ["p"]
+
+    def test_a_nested_child_stays_in_the_other_field_of_its_parent(self, test_domain):
+        part = Part(name="one", a=[Bolt(title="b")])
+        machine = Machine(name="m", parts=[part])
+        part.a[0].b_of = part.id
+        loaded = _stored(test_domain, machine)
+        assert loaded.parts[0].a[0] is not loaded.parts[0].b[0]
+
+        loaded.parts[0].a.pop()
+        loaded = _stored(test_domain, loaded)
+
+        assert loaded.parts[0].a == []
+        assert _titles(loaded.parts[0].b) == ["b"]
+
+    def test_a_nested_child_stays_in_the_field_of_another_parent(self, test_domain):
+        one, two = Part(name="one", a=[Bolt(title="b")]), Part(name="two")
+        machine = Machine(name="m", parts=[one, two])
+        one.a[0].b_of = two.id
+        loaded = _stored(test_domain, machine)
+        first, second = sorted(loaded.parts, key=lambda part: part.name)
+        kept = second.b[0]
+        assert kept is not first.a[0]
+
+        first.a.pop()
+
+        assert (kept.part_id, kept.b_of) == (None, second.id)
+        assert kept.part is second
+        loaded = _stored(test_domain, loaded)
+        first, second = sorted(loaded.parts, key=lambda part: part.name)
+        assert first.a == []
+        assert _titles(second.b) == ["b"]
+
+    def test_a_put_back_keeps_the_other_parent_of_the_kept_object(self, test_domain):
+        one, two = Part(name="one", a=[Bolt(title="b")]), Part(name="two")
+        one.a[0].b_of = two.id
+        loaded = _stored(test_domain, Machine(name="m", parts=[one, two]))
+        first, second = sorted(loaded.parts, key=lambda part: part.name)
+        kept = second.b[0]
+        bolt = first.a.pop()
+
+        first.a.append(bolt)
+
+        assert (kept.part_id, kept.b_of) == (first.id, second.id)
+        assert kept.part is second
+        assert kept.state_.is_changed is False
+
+    def test_a_removal_keeps_an_edit_that_an_earlier_save_stored(self, test_domain):
+        shelter = _relaxed_shelter(test_domain, "regular_at")
+        shelter.guests[0].title = "edited"
+        test_domain.repository_for(Shelter).add(shelter)
+
+        shelter.guests.pop()
+        loaded = _stored(test_domain, shelter)
+
+        assert loaded.guests == []
+        assert _titles(loaded.regulars) == ["edited"]
+
+    def test_a_removal_keeps_an_unsaved_edit_of_another_kept_object(self, test_domain):
+        shelter = _relaxed_shelter(test_domain, "regular_at", "host_at")
+        shelter.regulars[0].title = "edited"
+
+        shelter.guests.pop()
+        loaded = _stored(test_domain, shelter)
+
+        assert loaded.guests == []
+        assert _titles(loaded.regulars) == ["edited"]
+        assert loaded.host.title == "edited"
+
+    def test_a_save_of_the_link_alone_refreshes_the_save_time(self, test_domain):
+        board = _with_a_card_of_the_day(test_domain)
+        kept = board.card_of_the_day
+        before = kept.saved_at
+        updated_before = kept.updated_at
+
+        board.cards.pop()
+        loaded = _stored(test_domain, board)
+
+        assert kept.saved_at > before
+        assert kept.updated_at > updated_before
+        assert loaded.card_of_the_day.saved_at == kept.saved_at
+        assert loaded.card_of_the_day.updated_at == kept.updated_at
+        assert kept.state_.is_changed is False
+
+    def test_a_save_of_the_link_alone_runs_the_invariants_on_the_save_time(
+        self, test_domain
+    ):
+        board = _with_a_card_of_the_day(test_domain)
+        kept = board.card_of_the_day
+        before = kept.saved_at
+        board.closed_at = before
+        board.cards.pop()
+
+        with pytest.raises(ValidationError) as exc:
+            test_domain.repository_for(Board).add(board)
+
+        assert exc.value.messages == {"_entity": ["closed"]}
+        assert kept.saved_at == before
+        assert kept.state_.is_changed is True
+        stored = test_domain.repository_for(Board).get(board.id)
+        assert _titles(stored.cards) == ["p"]
+        assert stored.card_of_the_day.saved_at == before
+
+    def test_a_retry_after_a_failed_save_of_the_link_keeps_a_stored_edit(
+        self, test_domain, monkeypatch
+    ):
+        board = _with_a_card_of_the_day(test_domain)
+        board.cards[0].title = "edited"
+        test_domain.repository_for(Board).add(board)
+        board.cards.pop()
+        save = DAO.save
+
+        def refuse_card(dao, entity, **kwargs):
+            if type(entity) is Card:
+                raise RuntimeError("write failed")
+            return save(dao, entity, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(DAO, "save", refuse_card)
+            with pytest.raises(RuntimeError, match="write failed"):
+                test_domain.repository_for(Board).add(board)
+        loaded = _stored(test_domain, board)
+
+        assert loaded.cards == []
+        assert loaded.card_of_the_day.title == "edited"
+
+    def test_a_child_moved_from_a_list_to_a_has_one_stays_in_the_third_field(
+        self, test_domain
+    ):
+        shelter = _relaxed_shelter(test_domain, "regular_at")
+        guest, regular = shelter.guests[0], shelter.regulars[0]
+
+        shelter.guests.pop()
+        shelter.host = guest
+
+        assert _guest_links(regular) == (None, shelter.id, shelter.id)
+        loaded = _stored(test_domain, shelter)
+        assert loaded.guests == []
+        assert _titles(loaded.regulars) == ["g"]
+        assert loaded.host.title == "g"
+
+    def test_a_child_moved_to_another_parent_stays_in_the_third_field(
+        self, test_domain
+    ):
+        one, two = Part(name="one", main=Bolt(title="b")), Part(name="two")
+        one.main.b_of = two.id
+        loaded = _stored(test_domain, Machine(name="m", parts=[one, two]))
+        first, second = sorted(loaded.parts, key=lambda part: part.name)
+        bolt = first.main
+        assert second.b[0] is not bolt
+
+        first.main = None
+        second.main = bolt
+        loaded = _stored(test_domain, loaded)
+
+        first, second = sorted(loaded.parts, key=lambda part: part.name)
+        assert first.main is None
+        assert second.main.title == "b"
+        assert _titles(second.b) == ["b"]
+
+    def test_a_put_back_after_a_rollback_keeps_the_edit_of_the_child(self, test_domain):
+        shelter = _relaxed_shelter(test_domain, "regular_at")
+        guest = shelter.guests.pop()
+        uow = UnitOfWork()
+        uow.start()
+        test_domain.repository_for(Shelter).add(shelter)
+        uow.rollback()
+
+        guest.title = "edited"
+        shelter.guests.append(guest)
+        loaded = _stored(test_domain, shelter)
+
+        assert _titles(loaded.guests) == ["edited"]
+        assert _titles(loaded.regulars) == ["edited"]
+
+    def test_a_put_back_after_a_rollback_keeps_the_edit_of_the_kept_object(
+        self, test_domain
+    ):
+        shelter = _relaxed_shelter(test_domain, "regular_at")
+        uow = UnitOfWork()
+        uow.start()
+        shelter.regulars[0].title = "edited"
+        test_domain.repository_for(Shelter).add(shelter)
+        guest = shelter.guests.pop()
+        uow.rollback()
+
+        shelter.guests.append(guest)
+        loaded = _stored(test_domain, shelter)
+
+        assert _titles(loaded.guests) == ["edited"]
+        assert _titles(loaded.regulars) == ["edited"]
+
+    def test_a_child_of_two_parent_classes_stays_in_the_other_field(self, test_domain):
+        fleet = Fleet(trucks=[Truck(name="t", tyres=[Tyre(title="x")])])
+        fleet.trucks[0].tyres[0].spare_of = fleet.id
+        loaded = _stored(test_domain, fleet)
+        assert _titles(loaded.spares) == ["x"]
+
+        loaded.trucks[0].tyres.pop()
+        loaded = _stored(test_domain, loaded)
+
+        assert loaded.trucks[0].tyres == []
+        assert _titles(loaded.spares) == ["x"]
+
+    def test_removal_from_the_fields_of_two_parent_classes_leaves_the_third(
+        self, test_domain
+    ):
+        fleet = Fleet(trucks=[Truck(name="t", tyres=[Tyre(title="x")])])
+        tyre = fleet.trucks[0].tyres[0]
+        tyre.spare_of = tyre.winter_of = fleet.id
+        loaded = _stored(test_domain, fleet)
+
+        loaded.trucks[0].tyres.pop()
+        loaded.spares.pop()
+        loaded = _stored(test_domain, loaded)
+
+        assert loaded.trucks[0].tyres == []
+        assert loaded.spares == []
+        assert _titles(loaded.winter_tyres) == ["x"]
+
+    def test_a_removal_reaches_the_object_below_a_removed_parent(self, test_domain):
+        one, two = Part(name="one", a=[Bolt(title="b")]), Part(name="two")
+        one.a[0].b_of = two.id
+        loaded = _stored(test_domain, Machine(name="m", parts=[one, two]))
+        first, second = sorted(loaded.parts, key=lambda part: part.name)
+        assert _titles(second.b) == ["b"]
+
+        loaded.parts.remove(second)
+        first.a.pop()
+        loaded.parts.append(second)
+        loaded = _stored(test_domain, loaded)
+
+        first, second = sorted(loaded.parts, key=lambda part: part.name)
+        assert first.a == []
+        assert _titles(second.b) == ["b"]
+
+    @pytest.mark.parametrize("name", ["guests", "host"])
+    def test_a_failed_put_back_leaves_the_link_cleared(self, test_domain, name):
+        shelter, (guest, regular, host) = _strict_shelter(test_domain)
+        shelter.name = "relaxed"
+        shelter.guests.pop()
+        shelter.host = None
+
+        with pytest.raises(ValidationError):
+            with atomic_change(shelter):
+                if name == "guests":
+                    shelter.guests.append(guest)
+                else:
+                    shelter.host = host
+                assert _guest_links(regular) != (None, shelter.id, None)
+                shelter.name = "strict"
+
+        assert _guest_links(regular) == (None, shelter.id, None)
+        assert regular.state_.is_changed is True
+
+    @pytest.mark.parametrize("name", ["guests", "host"])
+    def test_a_put_back_that_an_invariant_refuses_leaves_the_link_cleared(
+        self, test_domain, name
+    ):
+        shelter = _relaxed_shelter(test_domain, "regular_at", "host_at")
+        guest, regular, host = shelter.guests[0], shelter.regulars[0], shelter.host
+        shelter.guests.pop()
+        shelter.host = None
+        shelter.name = "closed"
+
+        with pytest.raises(ValidationError) as exc:
+            if name == "guests":
+                shelter.guests.append(guest)
+            else:
+                shelter.host = host
+
+        assert exc.value.messages == {"_entity": ["closed"]}
+        assert _guest_links(regular) == (None, shelter.id, None)
+        assert regular.state_.is_changed is True
+
+    @pytest.mark.parametrize("first", ["guests", "host"])
+    def test_a_put_back_of_both_links_leaves_the_object_unchanged(
+        self, test_domain, first
+    ):
+        shelter = _relaxed_shelter(test_domain, "regular_at", "host_at")
+        guest, regular, host = shelter.guests[0], shelter.regulars[0], shelter.host
+        shelter.guests.pop()
+        shelter.host = None
+
+        if first == "guests":
+            shelter.guests.append(guest)
+        shelter.host = host
+        if first == "host":
+            assert regular.state_.is_changed is True
+            shelter.guests.append(guest)
+
+        assert _guest_links(regular) == (shelter.id,) * 3
+        assert regular.state_.is_changed is False
+
+    def test_a_put_back_after_a_failed_change_leaves_the_object_unchanged(
+        self, test_domain
+    ):
+        shelter = _relaxed_shelter(test_domain, "regular_at", "host_at")
+        regular = shelter.regulars[0]
+        guest = shelter.guests.pop()
+        with pytest.raises(ValidationError):
+            shelter.name = "strict"
+        assert (shelter.name, regular.shelter_id) == ("relaxed", None)
+
+        shelter.guests.append(guest)
+
+        assert regular.shelter_id == shelter.id
+        assert regular.state_.is_changed is False
+
+    def test_a_put_back_after_a_save_and_a_second_removal_keeps_the_edit(
+        self, test_domain
+    ):
+        shelter = _relaxed_shelter(test_domain, "regular_at", "host_at")
+        regular, host = shelter.regulars[0], shelter.host
+        shelter.guests.pop()
+        test_domain.repository_for(Shelter).add(shelter)
+
+        shelter.host = None
+        host.title = "edited"
+        shelter.host = host
+
+        assert regular.state_.is_changed is False
+        loaded = _stored(test_domain, shelter)
+        assert loaded.guests == []
+        assert loaded.host.title == "edited"
+        assert _titles(loaded.regulars) == ["edited"]
+
+    def test_a_put_back_keeps_a_link_edited_to_another_parent(self, test_domain):
+        author = _in_both_fields(test_domain)
+        kept = author.posts_custom[0]
+        kept.author_id = "another"
+        post = author.posts_default.pop()
+
+        author.posts_default.append(post)
+
+        assert kept.author_id == "another"
+
+    def test_a_removal_leaves_the_second_shared_child_in_both_fields(self, test_domain):
+        author = Author(
+            name="a", posts_default=[BlogPost(title="p"), BlogPost(title="q")]
+        )
+        for post in author.posts_default:
+            post.author_uuid = author.id
+        author = _stored(test_domain, author)
+        removed = next(post for post in author.posts_default if post.title == "p")
+        other = next(post for post in author.posts_custom if post.title == "q")
+
+        author.posts_default.remove(removed)
+
+        assert (other.author_id, other.author_uuid) == (author.id, author.id)
+        assert other.state_.is_changed is False
+        loaded = _stored(test_domain, author)
+        assert _titles(loaded.posts_default) == ["q"]
+        assert sorted(_titles(loaded.posts_custom)) == ["p", "q"]
+
+    def test_a_removal_leaves_a_child_of_another_type_with_the_same_identity(
+        self, test_domain
+    ):
+        shelter = Shelter(
+            name="relaxed",
+            guests=[Guest(id="1", title="g")],
+            pets=[Pet(id="1", title="p")],
+        )
+        shelter.guests[0].regular_at = shelter.id
+        shelter = _stored(test_domain, shelter)
+        pet = shelter.pets[0]
+
+        shelter.guests.pop()
+
+        assert (pet.shelter_id, pet.state_.is_changed) == (shelter.id, False)
+        loaded = _stored(test_domain, shelter)
+        assert _titles(loaded.pets) == ["p"]
+        assert _titles(loaded.regulars) == ["g"]
+
+    def test_a_move_to_a_has_one_keeps_an_edit_that_an_earlier_save_stored(
+        self, test_domain
+    ):
+        shelter = _relaxed_shelter(test_domain, "regular_at")
+        guest = shelter.guests[0]
+        shelter.regulars[0].title = "edited"
+        test_domain.repository_for(Shelter).add(shelter)
+
+        shelter.guests.pop()
+        shelter.host = guest
+        loaded = _stored(test_domain, shelter)
+
+        assert loaded.guests == []
+        assert loaded.host.title == "edited"
+        assert _titles(loaded.regulars) == ["edited"]
+
+    def test_a_move_to_a_list_keeps_an_edit_that_an_earlier_save_stored(
+        self, test_domain
+    ):
+        shelter = Shelter(name="relaxed", host=Guest(title="g"))
+        shelter.host.regular_at = shelter.id
+        shelter = _stored(test_domain, shelter)
+        guest = shelter.host
+        shelter.regulars[0].title = "edited"
+        test_domain.repository_for(Shelter).add(shelter)
+
+        shelter.host = None
+        shelter.guests.append(guest)
+        loaded = _stored(test_domain, shelter)
+
+        assert loaded.host is None
+        assert _titles(loaded.guests) == ["edited"]
+        assert _titles(loaded.regulars) == ["edited"]
+
+    def test_a_removal_reaches_the_object_that_a_has_one_removed(self, test_domain):
+        shelter = _relaxed_shelter(test_domain, "regular_at", "host_at")
+        host = shelter.host
+        shelter.host = None
+        shelter.guests.pop()
+        assert _guest_links(host) == (None, shelter.id, None)
+
+        host.title = "edited"
+        shelter.host = host
+        loaded = _stored(test_domain, shelter)
+
+        assert loaded.guests == []
+        assert loaded.host.title == "edited"
+
+    def test_an_object_that_loses_its_last_link_has_no_parent(self, test_domain):
+        shelter = _relaxed_shelter(test_domain, "host_at")
+        host = shelter.host
+        shelter.host = None
+        assert host.shelter is shelter
+
+        shelter.guests.pop()
+
+        assert _guest_links(host) == (None, None, None)
+        assert host.shelter is None
+
+    def test_a_frozen_link_put_back_keeps_an_edit_that_an_earlier_save_stored(
+        self, test_domain
+    ):
+        archive = Archive(name="a")
+        scroll = Scroll(title="s", sealed_in=archive.id)
+        archive.papers.append(scroll)
+        archive.seal = scroll
+        loaded = _stored(test_domain, archive)
+        sealed = loaded.seal
+        loaded.papers[0].title = "edited"
+        test_domain.repository_for(Archive).add(loaded)
+
+        loaded.seal = None
+        loaded.seal = sealed
+        loaded = _stored(test_domain, loaded)
+
+        assert loaded.seal.title == "edited"
+        assert _titles(loaded.papers) == ["edited"]
+
+    def test_a_child_added_after_a_save_links_every_object(self, test_domain):
+        one, two = Part(name="one", a=[Bolt(title="b")]), Part(name="two")
+        one.a[0].b_of = two.id
+        loaded = _stored(test_domain, Machine(name="m", parts=[one, two]))
+        first, second = sorted(loaded.parts, key=lambda part: part.name)
+        kept = second.b[0]
+        bolt = first.a.pop()
+        second.a.append(bolt)
+
+        assert (kept.part_id, kept.b_of) == (second.id, second.id)
+
+    def test_a_has_one_put_back_keeps_an_edit_that_an_earlier_save_stored(
+        self, test_domain
+    ):
+        board = _with_a_card_of_the_day(test_domain)
+        daily = board.card_of_the_day
+        board.cards[0].title = "edited"
+        test_domain.repository_for(Board).add(board)
+
+        board.card_of_the_day = None
+        board.card_of_the_day = daily
+        loaded = _stored(test_domain, board)
+
+        assert loaded.card_of_the_day.title == "edited"
+        assert _titles(loaded.cards) == ["edited"]
+
+    def test_a_link_that_takes_no_none_put_back_keeps_a_stored_edit(self, test_domain):
+        gallery = Gallery(name="g", shown=[Painting(title="p")])
+        gallery.shown[0].store_ref = gallery.id
+        loaded = _stored(test_domain, gallery)
+        painting = loaded.shown[0]
+        loaded.stored[0].title = "edited"
+        test_domain.repository_for(Gallery).add(loaded)
+
+        loaded.shown.remove(painting)
+        loaded.shown.append(painting)
+        loaded = _stored(test_domain, loaded)
+
+        assert _titles(loaded.shown) == ["edited"]
+        assert _titles(loaded.stored) == ["edited"]

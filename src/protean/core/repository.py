@@ -28,6 +28,7 @@ from protean.fields.tempdata import (
     take_loaded,
 )
 from protean.infra.dao import DAO
+from protean.infra.dao_write import update_timestamp_fields
 from protean.ir.diagnostics import DiagnosticCode
 from protean.port.database import DatabaseModelPort
 from protean.utils import (
@@ -307,7 +308,11 @@ class Repository(Element, OptionsMixin):
         return item
 
     def _persist_child(self, child_cls: type[Any], item: Any) -> None:
-        self._domain.repository_for(child_cls)._dao.save(item)
+        dao = self._domain.repository_for(child_cls)._dao
+        if item.state_.changed_links:
+            _write_links(dao, item)
+        else:
+            dao.save(item)
 
     def _remove_child(self, child_cls: type[Any], item: Any) -> None:
         self._domain.repository_for(child_cls)._dao.delete(item)
@@ -630,6 +635,31 @@ def _sync_has_many(
             repo._persist_child(child_cls, item)
 
 
+def _write_links(dao: DAO, item: Any) -> None:
+    """Write the changed links of ``item`` and the timestamps that a save sets to its row.
+
+    Every other column stays as stored.
+
+    Raises:
+        ObjectNotFoundError: ``item`` has no row.
+        ValidationError: The aggregate fails an invariant with the new timestamps.
+    """
+    state = item.state_
+    current_uow._state_undo.record_flags(dao.provider.name, item)
+    row = dao.get(_identity_of(item))
+    links = state.changed_links
+    # ``row`` has no aggregate, so the hooks run on ``item`` to check the invariants.
+    dao.apply_pre_persist_hooks(item)
+    # A timestamp write clears the links. A retry after a failed write needs them.
+    state.changed_links = links
+    for name in (*links, *update_timestamp_fields(item)):
+        row.__dict__[name] = getattr(item, name)
+    row.state_.mark_changed()
+    dao.save(row, apply_hooks=False)
+    state.mark_saved()
+    state.number_save()
+
+
 def _write_added(
     repo: Repository,
     child_cls: type[Any],
@@ -640,7 +670,8 @@ def _write_added(
     """Update the row of an added ``item`` in ``moved``, and insert any other ``item``."""
     key = (child_cls, _identity_of(item))
     if key in moved:
-        item.state_.mark_changed()
+        if not item.state_.is_changed:
+            item.state_.mark_changed()
     else:
         _mark_for_insert(repo, item)
         if key in rows.deleted:
@@ -819,7 +850,8 @@ def _sync_has_one_change(
         else:
             # A prior save can clear the entity's ``is_changed`` flag after
             # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
-            item.state_.mark_changed()
+            if not item.state_.is_changed:
+                item.state_.mark_changed()
             repo._persist_child(child_cls, item)
     elif replaced is not None:  # "DELETED"
         _remove_with_descendants(repo, child_cls, replaced, rows)

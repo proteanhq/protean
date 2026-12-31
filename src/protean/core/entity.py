@@ -52,6 +52,7 @@ from protean.fields.association import (
     check_assigned_type,
     is_linked_now,
     is_linking_child,
+    loaded_copies,
 )
 from protean.fields.base import (
     Field,
@@ -312,6 +313,7 @@ class _EntitySnapshot(NamedTuple):
     owner: Any
     has_joined: bool
     flags: tuple[bool, bool, bool]
+    changed_links: frozenset[str]
     cache: dict[str, Any]
     cache_items: dict[str, list[Any]]
     changes: dict[str, HasManyChanges | HasOneChanges]
@@ -378,6 +380,7 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
         owner=entity._owner,
         has_joined=entity._has_joined,
         flags=(state._new, state._changed, state._destroyed),
+        changed_links=state.changed_links,
         cache=dict(cache),
         cache_items={
             name: list(value)
@@ -442,6 +445,7 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
 
         state = entity._state
         state._new, state._changed, state._destroyed = snapshot.flags
+        state.changed_links = snapshot.changed_links
 
         cache = state.fields_cache
         cache.clear()
@@ -758,6 +762,12 @@ class _EntityState:
         # repeat save in one Unit of Work leaves the version of an aggregate as it
         # is, so the version cannot show such a save.
         self.last_save = 0
+        # The links to a parent that a child list or a ``HasOne`` wrote on this object,
+        # while nothing else changed it since the last save. Empty after any other
+        # change. The save then writes these links and the timestamps it sets
+        # alone, because the row can hold newer values of the other fields, saved from
+        # another object of the child.
+        self.changed_links: frozenset[str] = frozenset()
 
     @property
     def is_new(self) -> bool:
@@ -780,6 +790,7 @@ class _EntityState:
         # to another parent, must accept later edits and deletes.
         self._new = True
         self._destroyed = False
+        self.changed_links = frozenset()
 
     def number_save(self) -> None:
         """Give the save that wrote the row a number higher than every earlier save."""
@@ -788,6 +799,7 @@ class _EntityState:
     def mark_saved(self) -> None:
         self._new = False
         self._changed = False
+        self.changed_links = frozenset()
 
     mark_retrieved = (
         mark_saved  # A separate name lets retrieval diverge from saving later.
@@ -796,10 +808,12 @@ class _EntityState:
     def mark_changed(self) -> None:
         if not (self._new or self._destroyed):
             self._changed = True
+        self.changed_links = frozenset()
 
     def mark_destroyed(self) -> None:
         self._destroyed = True
         self._changed = False
+        self.changed_links = frozenset()
         self.fact_event_due = False
 
     def copy(self) -> "_EntityState":
@@ -813,6 +827,7 @@ class _EntityState:
         other._destroyed = self._destroyed
         other.fact_event_due = self.fact_event_due
         other.last_save = self.last_save
+        other.changed_links = self.changed_links
         cache = self.fields_cache
         assert isinstance(cache, dict)
         # ``_restore_entities`` writes into a cached list in place, so the copy
@@ -1512,11 +1527,13 @@ class Entity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         That is this entity and the ``incoming`` children with their own
         children, because the association links each incoming child to this
         entity. For a ``HasOne``, the current child and its own children are
-        included too, because a replacement drops them. A child list change passes
-        the children it adds, moves or drops in ``incoming``. A new order of the
-        same children passes none, so all of them are included. Otherwise the
-        other children are left out, so repeated ``append`` calls do not copy the
-        whole aggregate each time.
+        included too, because a replacement drops them. So is each other loaded
+        object of the current and the incoming child, because the change can write the
+        link on it. A child list change passes the children it adds, moves or drops,
+        and their other loaded objects, in ``incoming``. A new order of the same
+        children passes none, so all of them are included. Otherwise the other
+        children are left out, so repeated ``append`` calls do not copy the whole
+        aggregate each time.
 
         With invariant checks off and no ``atomic_change`` block open, as in
         event replay, nothing can use the snapshot, so none is taken.
@@ -1528,6 +1545,8 @@ class Entity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         items = incoming if isinstance(incoming, list) else [incoming]
         if isinstance(descriptor, HasOne):
             items = [*items, cache.get(name)]
+            children = [item for item in items if item is not None]
+            items += loaded_copies(descriptor, self, children)
         elif not items:
             items = cache.get(name) or []
         return [_snapshot_entity(self), *_snapshot_entity_trees(items)]
@@ -1554,8 +1573,9 @@ class Entity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     ) -> None:
         """Make one change to the child list of ``field_obj``, undoing it on failure.
 
-        ``plan`` returns every child the change adds, moves or removes, and the
-        function that makes the change. It raises when the list cannot take the change.
+        ``plan`` returns every child the change adds, moves or removes, with the other
+        loaded objects whose link it writes, and the function that makes the change.
+        It raises when the list cannot take the change.
         The root runs its invariant checks once before and once after the change.
         A shallow copy of an entity that has joined an aggregate runs its own
         invariants at the same two points. Any other entity that has never joined
