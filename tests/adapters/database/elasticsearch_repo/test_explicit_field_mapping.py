@@ -3,7 +3,7 @@ from datetime import date, datetime
 from typing import Annotated, Any
 
 import pytest
-from elasticsearch.dsl import Text
+from elasticsearch.dsl import Nested, Text
 
 from protean import Aggregate, DatabaseModel, ValueObject
 from protean.fields import ValueObjectList, field
@@ -136,6 +136,10 @@ class PartialCustomModel(DatabaseModel, part_of=MappedAggregate):
     name = Text(analyzer="standard")
 
 
+class NestedTagsModel(DatabaseModel, part_of=AggregateWithVO):
+    tags = Nested()
+
+
 @pytest.mark.elasticsearch
 class TestShadowAndReferenceFieldMapping:
     @pytest.fixture(autouse=True)
@@ -151,11 +155,17 @@ class TestShadowAndReferenceFieldMapping:
         assert props["address_street"]["type"] == "keyword"
         assert props["address_city"]["type"] == "keyword"
 
-    def test_value_object_list_is_mapped_dynamically(self, test_domain):
+    def test_value_object_list_mapped_as_nested(self, test_domain):
+        """The list is ``nested`` only when the database model declares it so."""
         props = _get_mapping_props(test_domain, AggregateWithVO)
-
         assert props["name"]["type"] == "keyword"
         assert "tags" not in props
+
+        test_domain.register(NestedTagsModel)
+        test_domain.init(traverse=False)
+        model_cls = test_domain.repository_for(AggregateWithVO)._database_model
+        props = model_cls._doc_type.mapping.to_dict()["properties"]
+        assert props["tags"]["type"] == "nested"
 
 
 class Handling(ValueObject, part_of="Parcel"):
