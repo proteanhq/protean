@@ -1,9 +1,11 @@
 """A domain class warns for a Pydantic field validator or setting, and raises for a ``@model_validator`` or a weaker setting."""
 
+import gc
 import json
 import subprocess
 import sys
 import warnings
+import weakref
 from pathlib import Path
 
 import pytest
@@ -474,21 +476,31 @@ class TestModelValidator:
                 name: str | None = None
 
     def test_a_refused_class_registers_nowhere(self, shop):
-        with pytest.raises(IncorrectUsageError, match="`check_all`"):
+        class Collected(Aggregate):
+            name: str | None = None
+
+        collected = weakref.ref(Collected)
+        assert collected() in folder_candidates()
+
+        # The candidates are weakly held. Each bound exception's traceback keeps
+        # its refused class alive for the check at the end.
+        with pytest.raises(IncorrectUsageError, match="`check_all`") as _account:
 
             class Account(ModelRule, Aggregate, domain=shop):
                 name: str | None = None
 
-        with pytest.raises(IncorrectUsageError, match="`extra='allow'`"):
+        with pytest.raises(IncorrectUsageError, match="`extra='allow'`") as _loose:
 
             class Loose(Aggregate):
                 model_config = ConfigDict(extra="allow")
 
+        del Collected
+        gc.collect()
+        assert collected() is None
+
         assert "Account" not in {
             record.name for record in shop.registry._elements["AGGREGATE"].values()
         }
-        # The candidates are weakly held, so a count can drop when the garbage
-        # collector frees a class from an earlier test.
         here = f"{type(self).__name__}.test_a_refused_class_registers_nowhere."
         assert not [
             cls for cls in folder_candidates() if cls.__qualname__.startswith(here)
