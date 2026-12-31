@@ -61,7 +61,13 @@ _WHOLE_COLLECTION_LOOKUPS = frozenset({"exact", "in"})
 
 # These lookups compare the stored value itself, so an identity takes its stored
 # form. The other lookups match text or take a flag.
-_IDENTITY_LOOKUPS = frozenset({"exact", "in", "gt", "gte", "lt", "lte"})
+_IDENTITY_LOOKUPS = frozenset(
+    {"exact", "in", "any", "overlap", "gt", "gte", "lt", "lte"}
+)
+
+
+# These lookups take a list of values, and each value is compared on its own.
+_MEMBER_LOOKUPS = frozenset({"in", "any", "overlap"})
 
 
 def _refuse_element_lookup(
@@ -219,8 +225,9 @@ def _filter_value(field_obj: Any, name: str, lookup_name: str, value: Any) -> An
     stored = stored_filter_value(field_obj, name, value)
     if lookup_name not in _IDENTITY_LOOKUPS:
         return stored
-    if lookup_name == "in" and isinstance(stored, (list, tuple)):
-        return [stored_identity(field_obj, member) for member in stored]
+    if lookup_name in _MEMBER_LOOKUPS and isinstance(stored, (list, tuple)):
+        members = [stored_identity(field_obj, member) for member in stored]
+        return tuple(members) if isinstance(stored, tuple) else members
     return stored_identity(field_obj, stored)
 
 

@@ -763,6 +763,12 @@ class TestLookupsByTheIdOnAnIntegerDomain:
             ({"id": 42}, [42]),
             ({"id__in": ["42", 7]}, [7, 42]),
             ({"id__in": ("42",)}, [42]),
+            ({"id__any": ["42"]}, [42]),
+            ({"id__any": ("42", 7)}, [7, 42]),
+            ({"id__any": "42"}, [42]),
+            ({"id__overlap": ["42"]}, [42]),
+            ({"id__overlap": ("42", 7)}, [7, 42]),
+            ({"id__overlap": "42"}, [42]),
             ({"id__gt": "7"}, [42]),
             ({"id__gte": "7"}, [7, 42]),
             ({"id__lt": "42"}, [7]),
@@ -839,6 +845,18 @@ class TestLookupsByTheIdOnAnIntegerDomain:
         for value in ("42", 42):
             [found] = repo.query.filter(consignment_id=value).all().items
             assert found.id == 1
+
+    @pytest.mark.parametrize("lookup", ["in", "any", "overlap"])
+    @pytest.mark.parametrize("value", [["42"], ("42",), [42]])
+    def test_a_member_filter_on_a_link_reads_digit_text_as_the_int(
+        self, domain, lookup, value
+    ):
+        repo = domain.repository_for(Delivery)
+        repo.add(Delivery(id=1, consignment_id="42"))
+        repo.add(Delivery(id=2, consignment_id=7))
+
+        [found] = repo.query.filter(**{f"consignment_id__{lookup}": value}).all().items
+        assert found.id == 1
 
     def test_an_update_stores_a_text_link_as_the_int(self, domain):
         repo = domain.repository_for(Delivery)
