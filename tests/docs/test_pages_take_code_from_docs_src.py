@@ -26,6 +26,8 @@ PAGES = (
     "concepts/async-processing/subscriptions.md",
     "concepts/building-blocks/choosing-element-types.md",
     "concepts/building-blocks/commands.md",
+    "concepts/building-blocks/events.md",
+    "concepts/building-blocks/value-objects.md",
     "concepts/internals/event-sourcing.md",
     "concepts/internals/event-upcasting.md",
     "concepts/internals/field-system.md",

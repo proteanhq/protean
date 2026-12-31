@@ -22,9 +22,9 @@ need by what you're trying to accomplish.
 | Define a root entity with business logic        | [Aggregates](./domain-definition/aggregates.md) |
 | Add a child object with identity to an aggregate | [Entities](./domain-definition/entities.md) |
 | Create an immutable descriptive value (Money, Email, Address) | [Value Objects](./domain-definition/value-objects.md) |
-| Create a copy of a value object with some fields changed | [Replacing Fields](./domain-definition/value-objects.md#replacing-fields) |
-| Carry an entity's data in a command or an event | [Projecting Entities into Value Objects](./domain-definition/value-objects.md#projecting-entities-into-value-objects) |
-| Convert a value object back into an entity instance | [Constructing from Value Objects](./domain-definition/entities.md#constructing-from-value-objects) |
+| Create a copy of a value object with some fields changed | [Replace fields](./domain-definition/value-objects.md#replacing-fields) |
+| Carry an entity's data in a command or an event | [Carry entity data in a value object](./domain-definition/value-objects.md#projecting-entities-into-value-objects) |
+| Convert a value object back into an entity instance | [Build an entity from a value object](./domain-definition/entities.md#constructing-from-value-objects) |
 | Choose between an entity and a value object     | [Choosing Element Types](../concepts/building-blocks/choosing-element-types.md) |
 | Model lookup or reference data (currencies, statuses, countries) | [Model Reference Data as Domain Concepts](../patterns/model-reference-data.md) |
 | Track created/updated timestamps and audit users (`created_by`/`updated_by`) | [Track Audit and Lifecycle Fields](../patterns/track-audit-fields.md) |

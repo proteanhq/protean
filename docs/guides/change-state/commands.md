@@ -52,8 +52,7 @@ class PlaceOrder(Command, part_of=Order):
 `OrderId` is the shared type of the order's identity, such as
 `type OrderId = str`. `lines` has no default, so the command requires it and refuses
 `[]`. To carry the data of an entity, see
-[Projecting Entities into Value
-Objects](../domain-definition/value-objects.md#projecting-entities-into-value-objects).
+[Carry entity data in a value object](../domain-definition/value-objects.md#projecting-entities-into-value-objects).
 
 ### Class keywords
 

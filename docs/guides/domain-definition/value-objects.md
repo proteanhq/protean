@@ -2,41 +2,28 @@
 
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-Value Objects represent distinct domain concepts, with attributes, behavior and
-validations built into them. They don't have distinct identities, so they are
-*identified* by attributes values. They tend to act primarily as data
-containers, enclosing attributes of primitive types.
+Here is how to define a value object, embed it in an aggregate, check its rules and
+replace its fields. To learn what a value object is and how two of them compare, see
+[Value Objects](../../concepts/building-blocks/value-objects.md).
 
-## Defining a Value Object
+## Define a value object {#defining-a-value-object}
 
-Consider the example of an Email Address. You can treat a user's email as a
-plain string. The checks for a correct value (an email address) then go either
-in the lifecycle methods of the `User` class or in separate business logic in
-the services layer.
+Subclass `ValueObject`, declare its fields, and attach a validator for the rules of a
+single field. An email address has rules like these:
 
-But an Email is more than just another string in the system. It has
-well-defined, explicit rules associated with it, like:
+- It has an @ symbol.
+- The part before the @ symbol holds only accepted characters, such as `.` or `_`.
+- A valid domain follows the @ symbol.
+- The domain is on the list of accepted domains, if you define one.
+- The address has at most 254 characters.
 
-- The presence of an @ symbol
-- A string with acceptable - characters (like . or _) before the @ symbol
-- A valid domain URL right after the @ symbol
-- The domain URL to be among the list of acceptable domains, if defined
-- A total length of less 255 characters
-
-So it makes better sense to make Email a Value Object. It has a simple string
-representation to the outer world, but it keeps a distinct local_part (the part
-of the email address before @) and domain_part (the domain part of the
-address). Any value assignment must satisfy the domain rules listed above.
-
-Below is a sample implementation of the `Email` concept as a Value Object:
+`EmailValidator` checks the shape of the address, and `max_length` limits its length:
 
 ```python hl_lines="9-31 34-41"
 --8<-- "guides/domain-definition/009/domain.py:full"
 ```
 
-The complex validation logic of an email address is contained in a
-validator class attached to the `Email` Value Object. Assigning an invalid
-email address now raises a `ValidationError`.
+An invalid email address raises a `ValidationError`:
 
 ```shell
 In [1]: Email(address="john.doe@gmail.com")
@@ -47,21 +34,16 @@ In [2]: Email(address="john.doegmail.com")
 ValidationError: {'address': ['Invalid email address']}
 ```
 
-`Email` is now a Value Object that can be used across your application.
-
 !!!note
-    This example was for illustration purposes only. It is better to
-    validate an email address with [regex](https://emailregex.com/).
-
-## Configuration
+    This validator is an example. In an application, validate an email address with a
+    [regex](https://emailregex.com/).
 
 The [`ValueObject`](../../reference/domain-elements/element-bases.md#value-object)
 reference lists each option the class statement accepts.
 
-## Embedding Value Objects
+## Embed a value object {#embedding-value-objects}
 
-Value Objects can be embedded into Aggregates and Entities by naming the class in
-a field's annotation:
+Name the value object class in the annotation of an aggregate or entity field:
 
 ```python hl_lines="44-45"
 --8<-- "guides/domain-definition/009/domain.py:full"
@@ -107,9 +89,9 @@ In [3]: User(
 ValidationError: {'address': ['Invalid email address']}
 ```
 
-## Assigning Values
+## Assign a value {#assigning-values}
 
-Value Objects are typically initialized along with the enclosing entity.
+Pass the value object when you create the aggregate or entity that holds it:
 
 ```python hl_lines="20-21"
 --8<-- "guides/domain-definition/010/domain.py:full"
@@ -117,8 +99,6 @@ Value Objects are typically initialized along with the enclosing entity.
 
 `Balance` holds money, so `amount` is a `decimal.Decimal`. The shell sessions
 import the class as `D`: `from decimal import Decimal as D`.
-
-You assign a value by passing a `Balance` object:
 
 ```shell
 ...
@@ -136,17 +116,14 @@ Out[2]:
 ```
 
 A keyword such as `balance_currency="USD"` raises a `ValidationError` that
-says to pass `balance=Balance(...)` instead. You change the balance by
-assigning a new `Balance` object, because Value Objects are immutable. Read
-more in the [Immutability](#immutability) section.
+says to pass `balance=Balance(...)` instead.
 
-Replacing the whole Value Object, rather than editing its attributes, also
-keeps every invariant satisfied at all times.
+To change the balance, assign a new `Balance` object. A value object
+[refuses a change to its own fields](../../concepts/building-blocks/value-objects.md#value-objects-are-immutable).
 
-## Nested Value Objects
+## Nest value objects {#nested-value-objects}
 
-Value objects can be composed of other value objects, forming richer domain
-concepts:
+Name one value object class in the annotation of a field of another:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/002/domain.py:value_objects"
@@ -166,20 +143,6 @@ The domain resolves these names in its registered value objects. It also
 resolves them in the value objects that a registered element embeds by class,
 as `address: Address | None` or `addresses: list[Address]`.
 
-When a value object is embedded in an aggregate, the database stores its
-fields flattened one level. Each column name joins the aggregate's field name
-and the value object's field name with an underscore. To store a value object
-field under another column name, name `address_street` in a
-[database model](../change-state/database-models.md#renaming-a-stored-column). A
-nested value object is stored whole in one column.
-
-| Aggregate field | VO field | Database column |
-|---|---|---|
-| `address` | `street` | `address_street` |
-| `address` | `city` | `address_city` |
-| `address` | `zip_code` | `address_zip_code` |
-| `address` | `location` | `address_location` (the whole `GeoLocation`) |
-
 Build a nested value object and pass it in:
 
 ```python
@@ -190,6 +153,9 @@ The aggregate takes a value object, and has no attribute for a column name. A ke
 assignment such as `address_city="Springfield"` raises a `ValidationError` that
 says to pass `address=Address(...)` instead. A repository filter names the
 attribute by its path, as in `filter(address__city="Springfield")`.
+
+[Values, columns and options](../../reference/fields/container-fields.md#annotation-form)
+lists the database columns that an embedded value object gets.
 
 ## Build a value object from a dictionary
 
@@ -213,11 +179,10 @@ An assignment raises the same error. See
 [`from_dict`](../../reference/domain-elements/object-model.md#from_dict) for the
 keys it takes and the errors it raises.
 
-## Invariants
+## Enforce a rule across fields {#invariants}
 
-When a validation spans across multiple fields, you can specify it in an
-`invariant` method. These methods are executed every time the value object is
-initialized.
+Write an `@invariant.post` method for a rule that needs more than one field. Protean
+runs it each time a value object is created, and when a repository loads one:
 
 ```python hl_lines="14-17"
 --8<-- "guides/domain-definition/012/domain.py:full"
@@ -229,31 +194,23 @@ In [1]: Balance(currency="USD", amount=D("-100.00"))
 ValidationError: {'balance': ['Balance cannot be negative for USD']}
 ```
 
-### Field Validators vs. Invariants
+### Choose a validator or an invariant
 
-Protean offers two ways to validate value object data:
+- When the rule needs one field, such as "is this a valid phone number?", attach a
+  validator to the field, as in `validators=[EmailValidator()]`.
+- When the rule needs two or more fields, such as "balance cannot be negative for
+  USD", write an `@invariant.post` method.
 
-- **Field-level `validators`**: Callable validators attached to individual
-  fields (e.g. `validators=[EmailValidator()]`). Use these for single-field
-  format validation, "is this a valid email?" or "is this a valid phone
-  number?"
-- **`@invariant.post` methods**: Cross-field business rules that span
-  multiple attributes (e.g. "balance cannot be negative for USD"). Use
-  these when validation depends on the combination of two or more fields.
+The [Invariants](../domain-behavior/invariants.md) guide covers when invariants run.
+[Validation Layering](../../patterns/validation-layering.md) assigns each kind of
+check to a layer.
 
-As a rule of thumb: if the rule involves only one field, use a field
-validator; if it involves multiple fields, use an invariant.
-
-Refer to the [Invariants](../domain-behavior/invariants.md) guide for a
-deeper explanation, and [Validation Layering](../../patterns/validation-layering.md)
-for the overall strategy.
-
-## Defaults from other fields
+## Compute a default from other fields {#defaults-from-other-fields}
 
 Compute a default that depends on other attributes in a factory classmethod, by
 the rule in
-[Defaults from other fields](./aggregates.md#defaults-from-other-fields) in the
-aggregates guide:
+[Compute a default from other fields](./aggregates.md#defaults-from-other-fields) in
+the aggregates guide:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/004/domain.py:value_object"
@@ -262,88 +219,10 @@ aggregates guide:
 `Duration.between` sets `total_seconds` to `3600.0` for a start and end one
 hour apart.
 
-## Equality
+## Replace fields {#replacing-fields}
 
-Two value objects are considered to be equal if their values are equal.
-
-```python
---8<-- "guides/domain-definition/011/domain.py:full"
-```
-
-```shell
-In [1]: bal1 = Balance(currency='USD', amount=D('100.00'))
-
-In [2]: bal2 = Balance(currency='USD', amount=D('100.00'))
-
-In [3]: bal3 = Balance(currency='CAD', amount=D('100.00'))
-
-In [4]: bal1 == bal2
-Out[4]: True
-
-In [5]: bal1 == bal3
-Out[5]: False
-```
-
-Value objects compare and hash the values of their fields, except
-[`@computed`](./fields.md#storing-a-computed-value) fields. `D('100.0')` and
-`D('100.00')` therefore count as the same amount. A `Balance` holding one equals a
-`Balance` holding the other, and both hash the same. `to_dict()` still keeps
-each amount as it was given, so the two render as `"100.0"` and `"100.00"`.
-A value object never equals a value object of a different class, including a
-subclass, even when the field values match.
-
-## Identity
-
-Unlike Aggregates and Entities, Value Objects do not have any inbuilt concept
-of unique identities. This allows two instances of value objects to be swapped
-or even be replaced by a single object instance.
-
-Because Value Objects have no unique identity, no functionality related to
-identity or uniqueness applies to them.
-
-For example, when you mark a Value Object field with `unique = True` or
-`identifier = True`, Protean raises an `IncorrectUsageError` exception.
-
-```shell
-In [1]: class Balance(ValueObject):
-   ...:     currency: str = field(max_length=3, unique=True)
-   ...:     amount: decimal.Decimal = field(precision=19, scale=4)
-...
-IncorrectUsageError: "Value Objects cannot contain fields marked 'unique' (field 'currency')"
-```
-
-A Value Object also has no `id_field`. Asking for it returns `None`:
-
-```shell
-In [4]: from protean.utils.reflection import id_field
-
-In [5]: id_field(Balance) is None
-Out[5]: True
-```
-
-## Immutability
-
-A Value Object cannot be altered once initialized. Trying to do so raises an
-`IncorrectUsageError`.
-
-```shell
-In [1]: bal1 = Balance(currency='USD', amount=D('100.00'))
-
-In [2]: bal1.currency = "CAD"
-...
-IncorrectUsageError: "Value Objects are immutable and cannot be modified once created"
-```
-
-A list, dict or set field value refuses in-place changes too. A call such as
-`append()` or an item assignment raises the same `IncorrectUsageError`. Build the new value and pass it to `replace()`.
-[Container fields](../../reference/fields/container-fields.md#in-place-changes) states which nested
-values refuse changes.
-
-## Replacing Fields
-
-Since value objects are immutable, you cannot modify them after creation.
-Instead, use `replace()` to create a new instance with selected fields
-changed, similar to `dataclasses.replace()`:
+Call `replace()` to create a new instance with some fields changed, as
+`dataclasses.replace()` does:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/005/domain.py:replace"
@@ -353,7 +232,7 @@ changed, similar to `dataclasses.replace()`:
 overlays the provided keyword arguments, and constructs a new instance of the
 same class. The new instance computes its own `@computed` values. Invariants are
 re-validated on the new instance, so invalid replacements are rejected. Here
-`Balance` is the version from [Invariants](#invariants), which rejects negative
+`Balance` is the version from [Enforce a rule across fields](#invariants), which rejects negative
 USD amounts:
 
 ```python
@@ -379,33 +258,10 @@ Unknown field names raise `IncorrectUsageError`:
 `replace()` also works with nested value objects. Pass a new value object
 instance for the nested field, or omit it to preserve the original.
 
-## Hashability
+## Carry entity data in a value object {#projecting-entities-into-value-objects}
 
-Because value objects are immutable and define equality by their attributes,
-they are hashable by default. This means you can use them as dictionary
-keys or in sets:
-
-```python
-# fragment
---8<-- "guides/domain-definition/value-objects/008/domain.py:hash"
-```
-
-`hash()` hashes the value of a field whose type hashes by value, such as an
-`int`, a `datetime.date`, a `str` without `choices`, a `str | None` or a nested
-value object.
-When one of these fields holds an unhashable value, `hash()` raises a
-`TypeError` that names the value object and the field. An instance of a `date`
-subclass that sets `__hash__ = None` is one such value. The cause of the error
-is the original `TypeError`. For a nested value object, the cause is the error
-of the inner value object, and the original `TypeError` is the cause of that
-error. A field of another type, such as a `list`, a `dict` or a `str` with
-`choices` that accepts no `None`, adds a constant to the hash and raises nothing,
-even when it holds an unhashable value.
-
-## Projecting Entities into Value Objects
-
-When building commands and events, you often need a value object that
-mirrors an entity's fields, for example, to carry `OrderItem` data in a `PlaceOrder` command.
+A command or an event holds a value object in place of an entity, such as the
+`OrderItem` data in a `PlaceOrder` command.
 
 Write the value object class, and declare each field that the message carries.
 Give each field the entity's type and limits, such as `max_length`, `precision`
@@ -432,7 +288,7 @@ A payload can carry fewer fields than the entity. `OrderItemPayload` leaves out
 --8<-- "guides/domain-definition/value-objects/009/domain.py:custom"
 ```
 
-### Payload in a command {#inline-field-descriptor}
+### Put the payload in a command {#inline-field-descriptor}
 
 Annotate the field of the command or event with the value object class:
 
@@ -440,10 +296,10 @@ Annotate the field of the command or event with the value object class:
 --8<-- "guides/domain-definition/value-objects/009/domain.py:command"
 ```
 
-### Round-trip: VO back to Entity
+### Convert the payload back to an entity
 
-To convert a value object back into an entity instance (e.g., in a command
-handler), use the `from_value_object()` classmethod on the entity:
+Call the `from_value_object()` classmethod on the entity, for example in a command
+handler:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/009/domain.py:handler"
@@ -457,7 +313,7 @@ such as `sku: str = field(identifier=True, max_length=20)`, raises
 `ValidationError` when the value object holds `None` for it. An entity of an event-sourced aggregate, and each child in it,
 takes no time from the value object. An event sets those times.
 
-### Fields missing from a payload {#payload-written-by-hand}
+### Find fields missing from a payload {#payload-written-by-hand}
 
 `protean check` compares a payload with the entity it converts to. This
 `OrderItemPayload` leaves out a field of `OrderItem`:
@@ -486,22 +342,18 @@ Add `gift_note: str | None = None` to `OrderItemPayload` to clear the finding.
 [`VALUE_OBJECT_ENTITY_MISMATCH`](../../reference/check-rules/value-object-entity-mismatch.md)
 lists the options the rule compares and the calls it reads.
 
-### Fact events {#fact-event-refactoring}
+### Get value objects in fact events {#fact-event-refactoring}
 
 A [fact event](./events.md#fact-events) carries the child entities of its
 aggregate as value objects. Protean generates these value objects when the
 aggregate sets `fact_events=True`, so you write none.
 
-## Common Errors
+## Common errors
 
-| Exception | When it occurs |
-|---|---|
-| `ValidationError` | Field validation fails during construction (e.g. missing required field, invalid format). Contains a `messages` dict. |
-| `ValidationError` | An `@invariant.post` check raises a validation error (e.g. "balance cannot be negative for USD"). |
-| `IncorrectUsageError` | Trying to modify a value object attribute after creation (value objects are immutable). Use `replace()` instead. |
-| `IncorrectUsageError` | Passing an unknown field name to `replace()`. |
-| `IncorrectUsageError` | Defining a field with `unique=True` or `identifier=True`, value objects have no concept of identity. |
-| `IncorrectUsageError` | A field names an entity or an aggregate. Declare a value object with the fields it needs, and use it as the type. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. |
+The [errors table](../../reference/domain-elements/element-bases.md#value-object-errors)
+lists the common exceptions from declaring, creating or changing a value object.
+[Errors at class creation](../../reference/domain-elements/element-bases.md#errors-at-class-creation)
+lists the errors that an invalid declaration raises.
 
 ---
 

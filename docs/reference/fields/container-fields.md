@@ -48,6 +48,24 @@ order = Order(shipping_address=Address(city="Pune"))
 order.shipping_address  # Address(city="Pune")
 ```
 
+By default, each column name joins the aggregate's field name and the value object's
+field name with an underscore. When the value object sets a stored name in a field
+function such as `String()`, the column takes that name alone.
+[`protean upgrade`](../cli/upgrade.md#database-models) moves the name to a database
+model. Only the first level becomes columns, so a nested value object is stored whole
+in one column. For an `address` field that holds an `Address` with a nested
+`GeoLocation`, the default columns are:
+
+| Aggregate field | Value object field | Database column |
+|---|---|---|
+| `address` | `street` | `address_street` |
+| `address` | `city` | `address_city` |
+| `address` | `zip_code` | `address_zip_code` |
+| `address` | `location` | `address_location` (the whole `GeoLocation`) |
+
+To store a value object field under another column name, name `address_street` in a
+[database model](../../guides/change-state/database-models.md#renaming-a-stored-column).
+
 `field()` gives the field its options, such as `default`, `description`,
 `unique`, `frozen` and `init`. A keyword that fits a scalar type, such as
 `max_length` or `min_value`, raises `IncorrectUsageError` that names the field
@@ -117,7 +135,7 @@ out the identity of a new item:
 --8<-- "guides/domain-definition/fields/container-fields/005/domain.py:place_order"
 ```
 
-See [Projecting Entities into Value Objects](../../guides/domain-definition/value-objects.md#projecting-entities-into-value-objects)
+See [Carry entity data in a value object](../../guides/domain-definition/value-objects.md#projecting-entities-into-value-objects)
 for the full guide including round-trip conversion back to entities.
 
 ## `list` {#list}

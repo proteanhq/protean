@@ -333,4 +333,4 @@ verify compatibility without code dependencies.
 
     **Guides:**
 
-    - [Events](../guides/domain-definition/events.md): Defining events, metadata, and versioning.
+    - [Events](../guides/domain-definition/events.md): Defining and versioning events.

@@ -468,4 +468,4 @@ real-world concepts they all model.
     **Guides:**
 
     - [Subscribers](../guides/consume-state/subscribers.md): Defining subscribers for external message consumption.
-    - [Events](../guides/domain-definition/events.md): Event definition and structure.
+    - [Events](../guides/domain-definition/events.md): Defining events and reading their payload.

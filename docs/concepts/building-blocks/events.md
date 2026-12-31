@@ -43,7 +43,13 @@ occurred. This keeps them lightweight and focused.
 
 ### Events are immutable. { data-toc-label="Immutable" }
 Once created, events cannot be changed. They are a factual record of something
-that has occurred in the past within the domain.
+that has occurred in the past within the domain, and a snapshot of the domain
+state at that point in time.
+
+An assignment to a field raises `IncorrectUsageError`. So does an in-place change
+to a list, dict or set that the event holds, such as `append()`.
+[In-place changes](../../reference/fields/container-fields.md#in-place-changes)
+states which nested values refuse changes.
 
 ### Events communicate state changes. { data-toc-label="Propagate State Change" }
 Events inform other parts of the system about significant state changes in
@@ -138,6 +144,98 @@ multiple delta event types, which can be risky and error-prone, especially as
 data schemas evolve and change over time. Instead, they rely on the owning
 service to compute and produce a fully detailed fact event.
 
+Protean writes fact events to a stream of their own. Internal consumers can
+subscribe to the delta events, and external consumers can subscribe to the
+complete state.
+
+## Synchronous and asynchronous processing
+
+The [`event_processing`](../../reference/configuration/index.md#event_processing)
+setting of the domain decides when event handlers run. In both modes, the
+aggregate's transaction commits first, and each handler then runs in a Unit of Work
+of its own. A failed handler therefore never undoes the change that raised the
+event.
+
+### Synchronous handlers run in the same process. { data-toc-label="Synchronous" }
+
+The Unit of Work calls the event handlers right after it commits, and the caller
+waits until every handler has finished. Outside a Unit of Work, a repository's
+`add()` commits by itself, so the handlers finish before `add()` returns. Inside
+one, such as in a command handler, `add()` returns first. The handlers run when the
+outermost Unit of Work commits.
+
+When a handler fails, the caller gets a `TransactionError`, and the change stays
+saved.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    Aggregate->>Aggregate: Raise event
+    Unit of Work->>Event Store: Store event (asynchronous=False)
+    Unit of Work->>Unit of Work: Commit
+    Unit of Work->>Event Handler: Process event
+    Event Handler->>Event Handler: Handle event
+    Event Handler-->>Unit of Work: Return
+    Unit of Work-->>Client: Continue execution
+```
+
+Synchronous processing suits these cases:
+
+- The caller needs to see the result of the handlers as soon as the commit returns.
+- The handlers do essential work that must finish before the caller continues.
+
+### Asynchronous handlers run on the Protean server. { data-toc-label="Asynchronous" }
+
+The Unit of Work stores the event and returns. A background worker, the Protean
+server, reads the event later and calls the handlers. The diagram shows the
+default subscription, which reads from the event store:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    Aggregate->>Aggregate: Raise event
+    Unit of Work->>Event Store: Store event (asynchronous=True)
+    Unit of Work->>Unit of Work: Commit
+    Unit of Work-->>Client: Continue execution
+
+    Note over Protean Server: Later, in another process
+
+    Protean Server->>Event Store: Poll for new events
+    Event Store-->>Protean Server: Return event
+    Protean Server->>Event Handler: Process event
+    Event Handler->>Event Handler: Handle event
+    Protean Server->>Event Store: Update processed position
+```
+
+This subscription skips an event stored with `asynchronous=False`, because the
+Unit of Work calls the handlers of that event itself. [Engine Architecture](../async-processing/engine.md)
+explains how the server creates subscriptions and calls handlers.
+
+Asynchronous processing suits these cases:
+
+- The caller has to respond before the handlers finish.
+- The handlers take a long time.
+- Several background workers share the load.
+- The system follows an event-driven or reactive architecture.
+
+### Commands have the same two modes. { data-toc-label="Commands" }
+
+The [`command_processing`](../../reference/configuration/index.md#command_processing)
+setting decides when command handlers run. The `asynchronous` argument of
+`domain.process()` overrides the setting for one command.
+
+### An event goes from the aggregate to its handlers. { data-toc-label="End-to-End Flow" }
+
+This example defines an event, raises it from an aggregate and handles it in an
+event handler:
+
+```python
+--8<-- "guides/domain-definition/events/009/domain.py:full"
+```
+
+`order.place()` raises `OrderPlaced` and collects it in `order._events`. When a
+repository or a Unit of Work persists the aggregate, Protean hands the event to
+`OrderPlacedNotification`, in the mode that `event_processing` sets.
 
 ## Persistence
 
@@ -171,7 +269,7 @@ sender because the sender's state could have already mutated.
 
 For practical details on defining and using events in Protean, see the guides:
 
-- [Events](../../guides/domain-definition/events.md): Defining events, event structure, metadata, versioning, and fact events.
+- [Events](../../guides/domain-definition/events.md): Defining events, setting when their handlers run, reading the payload and versioning.
 - [Raising Events](../../guides/domain-behavior/raising-events.md): Raising events from aggregates and entities, dispatching, and event sourcing patterns.
 - [Event Handlers](../../guides/consume-state/event-handlers.md): Consuming events and performing side effects.
 

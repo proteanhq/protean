@@ -58,7 +58,7 @@ You can explicitly specify a stream category:
 --8<-- "concepts/async-processing/stream-categories/002/domain.py:explicit"
 ```
 
-Learn more in the [Aggregates configuration](../../guides/domain-definition/aggregates.md#stream_category) section.
+[Name the stream category](../../guides/domain-definition/aggregates.md#name-the-stream-category) shows the option on an aggregate.
 
 ### Events
 
@@ -74,7 +74,7 @@ Events inherit their stream category from their associated aggregate. The event'
 
 This stream name is automatically constructed from the aggregate's stream category and identity.
 
-Learn more in the [Events metadata](../../guides/domain-definition/events.md#stream-category) section.
+The [eventing reference](../../reference/api/eventing.md) describes each metadata field.
 
 ### Commands
 

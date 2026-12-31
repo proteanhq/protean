@@ -178,13 +178,13 @@ and utility functions.
 
 ## How Protean Supports This
 
-The value objects guide shows each mechanic:
+The value objects guide and concept page show each mechanic:
 
 - [Embedding value objects](../guides/domain-definition/value-objects.md#embedding-value-objects): Hold a value object in an aggregate or entity.
-- [Immutability](../guides/domain-definition/value-objects.md#immutability): What happens when code assigns to a field after construction.
+- [Immutability](../concepts/building-blocks/value-objects.md#value-objects-are-immutable): What happens when code assigns to a field after construction.
 - [Replacing fields](../guides/domain-definition/value-objects.md#replacing-fields): Build a changed copy.
-- [Identity](../guides/domain-definition/value-objects.md#identity): Why an identifier field is refused.
-- [Equality](../guides/domain-definition/value-objects.md#equality): How two value objects compare.
+- [Identity](../concepts/building-blocks/value-objects.md#value-objects-have-no-identity): Why an identifier field is refused.
+- [Equality](../concepts/building-blocks/value-objects.md#value-objects-are-defined-by-their-attributes): How two value objects compare.
 - [Invariants](../guides/domain-definition/value-objects.md#invariants): Rules that a value object checks at construction.
 
 ---
