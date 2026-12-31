@@ -2,6 +2,15 @@
 
 The finance team changes their regulatory reporting requirements. The `AccountSummary` projection needs new fields and different aggregation logic. Rather than writing a complex data migration, we **rebuild the projection from scratch**: truncate the existing data, replay all events through the updated projector, and the new projection materializes automatically.
 
+## Starting with an Empty Event Store
+
+This chapter's output counts only the events its own script writes, so empty the event store first. Remove the `fidelis-message-db` container, which deletes the events of the earlier chapters, and start a new one:
+
+```
+docker rm -f fidelis-message-db
+docker run -d --name fidelis-message-db -p 5433:5432 ethangarofolo/message-db:1.3.1
+```
+
 ## How Projection Rebuilding Works
 
 1. **Discover** the projectors for the target projection
@@ -54,6 +63,8 @@ After rebuild - Balance: $1300.00, Transactions: 3
 
 All checks passed!
 ```
+
+The new Message DB container takes a few seconds to start. If the script cannot connect to it, wait a few seconds and run the script again.
 
 Rebuild a specific projection from the CLI:
 

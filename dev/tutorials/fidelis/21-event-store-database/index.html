@@ -1646,6 +1646,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#starting-with-an-empty-event-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Starting with an Empty Event Store
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#reading-events-from-a-stream" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2241,6 +2252,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#starting-with-an-empty-event-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Starting with an Empty Event Store
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#reading-events-from-a-stream" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2442,6 +2464,13 @@
 handlers for the entire tutorial. But we have never looked at the event
 store directly. Now we explore it as a database, reading raw events, viewing
 statistics, searching by type, and understanding the stream naming conventions.</p>
+<h2 id="starting-with-an-empty-event-store">Starting with an Empty Event Store</h2>
+<p>This chapter's output counts only the events its own script writes, so empty
+the event store first. Remove the <code>fidelis-message-db</code> container, which
+deletes the events of the earlier chapters, and start a new one:</p>
+<div class="highlight"><pre><span></span><code>docker<span class="w"> </span>rm<span class="w"> </span>-f<span class="w"> </span>fidelis-message-db
+docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>fidelis-message-db<span class="w"> </span>-p<span class="w"> </span><span class="m">5433</span>:5432<span class="w"> </span>ethangarofolo/message-db:1.3.1
+</code></pre></div>
 <h2 id="reading-events-from-a-stream">Reading Events from a Stream</h2>
 <p>Save the Full Source below as <code>fidelis.py</code> and run it. It opens two accounts,
 each with a deposit and a withdrawal:</p>
@@ -2449,6 +2478,8 @@ each with a deposit and a withdrawal:</p>
 Account<span class="w"> </span>ACC-001<span class="w"> </span>opened:<span class="w"> </span>a39bd011-6447-4650-b061-6da8e4163c96
 Account<span class="w"> </span>ACC-002<span class="w"> </span>opened:<span class="w"> </span>fae6acb0-c3e8-4d1d-af2e-34cb07b340f1
 </code></pre></div>
+<p>The new Message DB container takes a few seconds to start. If the script cannot
+connect to it, wait a few seconds and run the script again.</p>
 <p>View the events of the first account. Use the account ID your run printed:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>events<span class="w"> </span><span class="nb">read</span><span class="w"> </span><span class="s2">"fidelis::account-a39bd011-6447-4650-b061-6da8e4163c96"</span><span class="w"> </span>--domain<span class="o">=</span>fidelis
 ┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓

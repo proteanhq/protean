@@ -1618,6 +1618,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#starting-with-an-empty-event-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Starting with an Empty Event Store
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-projection-rebuilding-works" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2241,6 +2252,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#starting-with-an-empty-event-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Starting with an Empty Event Store
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-projection-rebuilding-works" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2444,6 +2466,13 @@ logic. Rather than writing a complex data migration, we
 <strong>rebuild the projection from scratch</strong>: truncate the existing data,
 replay all events through the updated projector, and the new projection
 materializes automatically.</p>
+<h2 id="starting-with-an-empty-event-store">Starting with an Empty Event Store</h2>
+<p>This chapter's output counts only the events its own script writes, so empty
+the event store first. Remove the <code>fidelis-message-db</code> container, which
+deletes the events of the earlier chapters, and start a new one:</p>
+<div class="highlight"><pre><span></span><code>docker<span class="w"> </span>rm<span class="w"> </span>-f<span class="w"> </span>fidelis-message-db
+docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>fidelis-message-db<span class="w"> </span>-p<span class="w"> </span><span class="m">5433</span>:5432<span class="w"> </span>ethangarofolo/message-db:1.3.1
+</code></pre></div>
 <h2 id="how-projection-rebuilding-works">How Projection Rebuilding Works</h2>
 <ol>
 <li><strong>Discover</strong> the projectors for the target projection</li>
@@ -2492,6 +2521,8 @@ After<span class="w"> </span>rebuild<span class="w"> </span>-<span class="w"> </
 
 All<span class="w"> </span>checks<span class="w"> </span>passed!
 </code></pre></div>
+<p>The new Message DB container takes a few seconds to start. If the script cannot
+connect to it, wait a few seconds and run the script again.</p>
 <p>Rebuild a specific projection from the CLI:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>projection<span class="w"> </span>rebuild<span class="w"> </span>--projection<span class="o">=</span>AccountSummary<span class="w"> </span>--domain<span class="o">=</span>fidelis
 Rebuilt<span class="w"> </span>projection<span class="w"> </span><span class="s1">'AccountSummary'</span>:<span class="w"> </span><span class="m">3</span><span class="w"> </span>events<span class="w"> </span>processed<span class="w"> </span>through<span class="w"> </span><span class="m">1</span><span class="w"> </span>projector<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>across<span class="w"> </span><span class="m">1</span><span class="w"> </span>category/categories.
