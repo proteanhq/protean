@@ -260,7 +260,7 @@ aggregate during that rebuild runs them on each change. A rebuild from an event 
 snapshot runs them on the snapshot too. When the snapshot breaks a check, the event
 store discards the snapshot and replays the events.
 
-A child sits in one field of its parent, once. When a list given to the
+An annotated field holds a child once, and no other field of the parent holds that child. When a list given to the
 constructor holds one child twice, the constructor raises `ValidationError`
 under the field. An assignment, `append`, `extend` or `+=` that would put a child in the list twice
 raises `IncorrectUsageError`. The checks raise `ValidationError` under the field
@@ -365,9 +365,9 @@ Protean adds the `via` field to the child. A child that also declares it raises 
 
 When two fields of one parent hold the same child type through different links:
 
-- Adding a child to a field stores the parent's identifier in that field's link and clears the other link. Protean keeps the other link while the other field holds the child too.
+- Adding a child to a field stores the parent's identifier in that field's link and clears the other link. When both fields are declared with `HasMany(...)` or `HasOne(...)` and the other field holds the child too, Protean keeps the other link.
 - Removing the child from a field clears that field's link.
-- Two fields declared with `HasMany(...)` or `HasOne(...)` can hold one child. When you remove the child from one field, the other field keeps the child. When you set the second link by assignment, save the parent and load it again before you remove the child. Otherwise the save after the removal deletes the child.
+- Two fields declared with `HasMany(...)` or `HasOne(...)` can hold one child, and a save stores the child once. When you remove the child from one field, the other field keeps the child. When you set the second link by assignment, save the parent and load it again before you remove the child. Otherwise the save after the removal deletes the child.
 - With `HasMany(...)` or `HasOne(...)`, the child can declare the link as a field. A declared link that is frozen or takes no `None` keeps its value after a removal, and the child loads in both fields again.
 - Assigning a parent object to the child's parent field writes the link of the field declared first, even if that field sets `via`. A child held through the other link then holds two identifiers and loads under both parents. To move the child to another parent in the same aggregate, remove it from one parent and add it to the other. A move into a child list needs [a save between the two steps](../../guides/domain-definition/relationships.md#entities-saved-under-another-parent).
 
