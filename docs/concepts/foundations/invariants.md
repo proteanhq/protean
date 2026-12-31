@@ -66,13 +66,15 @@ invariants then raises the error.
 
 ### Writes that skip only `pre` invariants
 
-Two kinds of write run the `post` invariants and skip the `pre` invariants:
+These writes run the `post` invariants and skip the `pre` invariants:
 
 - A write that Protean makes during a save: the time it sets on a field such as
   `updated_at`, and the changes of an aggregate enricher. A `pre` invariant that
   refuses changes to a closed aggregate therefore does not stop its save.
 - An `atomic_change` block inside another `atomic_change` block on the same
   aggregate. The outer block ran the `pre` invariants when it started.
+- The fields that `DAO.claim()` writes to the aggregates it claims. A `pre`
+  invariant therefore cannot refuse a claim.
 
 ### When the invariants of an entity first run
 
