@@ -14,6 +14,7 @@ import shutil
 import sys
 import sysconfig
 import time
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
@@ -628,11 +629,13 @@ def install_package(request):
 def split_package(install_package, monkeypatch):
     """Return a function that installs a package whose ``__init__.py`` adds a folder.
 
-    The function returns the package's first folder and the added second folder.
+    *init_head* and *init_tail* are the code before and after the line that adds the
+    folder. The function returns the package's first folder and the added second
+    folder.
     """
 
     def install(
-        name: str, extend: str = "by hand", init_tail: str = ""
+        name: str, extend: str = "by hand", init_head: str = "", init_tail: str = ""
     ) -> tuple[Path, Path]:
         first = install_package(name)
         container = install_package(f"{name}_second")
@@ -648,10 +651,47 @@ def split_package(install_package, monkeypatch):
             )
         else:
             init = f"__path__.append({str(second)!r})\n"
-        (first / "__init__.py").write_text(init + init_tail, encoding="utf-8")
+        (first / "__init__.py").write_text(
+            init_head + init + init_tail, encoding="utf-8"
+        )
         return first, second
 
     return install
+
+
+@pytest.fixture
+def limit_beside_loaded_package(tmp_path, monkeypatch):
+    """Return a function that loads ``limits.py`` while a given package is loaded.
+
+    The file lies in ``site-packages/added`` of the test's folder. The function
+    returns 90 when it compiles from source and 50 when it loads from the cache.
+    """
+    libraries = tmp_path.resolve() / "site-packages"
+    limits = libraries / "added" / "limits.py"
+    limits.parent.mkdir(parents=True)
+    limits.write_bytes(b"NAME_LENGTH = 50\n")
+    _edit_behind_the_cache(limits, b"NAME_LENGTH = 90\n")
+
+    def load(package: object, before_load: Callable[[], None] | None = None) -> int:
+        loader_class = importlib.machinery.SourceFileLoader
+        monkeypatch.setattr(sys, "path", [*sys.path])
+        monkeypatch.setattr(tools, "_cached_roots", lambda: [libraries])
+        # This call restores the loader's own ``get_code`` when the test ends.
+        monkeypatch.setattr(loader_class, "get_code", loader_class.get_code)
+        tools._import_sources_without_bytecode_cache("mcp_loaded_3150.domain:domain")
+        if before_load is not None:
+            before_load()
+        # The package loads after the patch, as it does in the child process. It
+        # leaves ``sys.modules`` before the test ends, because the suite's teardown
+        # raises for a ``__path__`` that is not iterable or has a non-string entry.
+        with monkeypatch.context() as patch:
+            patch.setitem(sys.modules, "mcp_loaded_3150", package)
+            code = loader_class("limits", str(limits)).get_code("limits")
+        namespace: dict[str, int] = {}
+        exec(code, namespace)
+        return namespace["NAME_LENGTH"]
+
+    return load
 
 
 @pytest.mark.no_test_domain
@@ -920,6 +960,60 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
 
         assert _aggregate_names(ir) == {"Invoice"}
 
+    def test_an_edit_is_seen_when_a_split_package_first_imports_a_library(
+        self, install_package, split_package
+    ):
+        # The library loads before the package adds its second folder.
+        library = install_package("mcp_split_early_library_3150")
+        name = "mcp_split_late_3150"
+        _, second = split_package(name, init_head=f"import {library.name}\n")
+        module = second / "domain.py"
+        shutil.copyfile(DOMAINS / "edited_account.py", module)
+        _edit_behind_the_cache(
+            module, (DOMAINS / "edited_invoice_same_size.py").read_bytes()
+        )
+
+        ir = tools.introspect(f"{name}.domain:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    def test_an_edit_is_seen_when_a_split_package_replaces_its_module(
+        self, split_package
+    ):
+        name = "mcp_split_wrapped_3150"
+        wrapper = (
+            "import sys\n"
+            "class Wrapper:\n"
+            "    def __init__(self, module):\n"
+            "        self.module = module\n"
+            "    def __getattr__(self, name):\n"
+            "        return getattr(self.module, name)\n"
+            "sys.modules[__name__] = Wrapper(sys.modules[__name__])\n"
+        )
+        _, second = split_package(name, init_tail=wrapper)
+        module = second / "domain.py"
+        shutil.copyfile(DOMAINS / "edited_account.py", module)
+        _edit_behind_the_cache(
+            module, (DOMAINS / "edited_invoice_same_size.py").read_bytes()
+        )
+
+        ir = tools.introspect(f"{name}.domain:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    def test_an_edit_in_an_added_folder_is_seen_through_a_file_path(
+        self, split_package
+    ):
+        first, second = split_package("mcp_split_file_path_3150")
+        limits = second / "limits.py"
+        limits.write_bytes(b"NAME_LENGTH = 50\n")
+        _edit_behind_the_cache(limits, b"NAME_LENGTH = 90\n")
+        _write_domain_with_limit(first / "domain.py", "from .limits import NAME_LENGTH")
+
+        ir = tools.introspect(f"{first / 'domain.py'}:domain")
+
+        assert _name_max_length(ir) == 90
+
     def test_an_edit_to_a_traversed_module_of_a_split_package_is_seen(
         self, split_package
     ):
@@ -977,7 +1071,7 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
         ("package_path", "expected"),
         [
             (["{libraries}/added"], 90),
-            ([5, "null\0character", "{libraries}/added"], 90),
+            ([5, "null\0character", "{libraries}/loop", "{libraries}/added"], 90),
             (["{libraries}"], 50),
             (["{libraries}/.."], 50),
             (5, 50),
@@ -993,13 +1087,10 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
         ],
     )
     def test_the_path_of_the_loaded_package_selects_what_compiles_from_source(
-        self, tmp_path, monkeypatch, package_path, expected
+        self, tmp_path, limit_beside_loaded_package, package_path, expected
     ):
         libraries = tmp_path.resolve() / "site-packages"
-        limits = libraries / "added" / "limits.py"
-        limits.parent.mkdir(parents=True)
-        limits.write_bytes(b"NAME_LENGTH = 50\n")
-        _edit_behind_the_cache(limits, b"NAME_LENGTH = 90\n")
+        (libraries / "loop").symlink_to(libraries / "loop")
         if isinstance(package_path, list):
             package_path = [
                 entry.replace("{libraries}", str(libraries))
@@ -1007,25 +1098,72 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
                 else entry
                 for entry in package_path
             ]
-
-        loader_class = importlib.machinery.SourceFileLoader
-        monkeypatch.setattr(sys, "path", [*sys.path])
-        monkeypatch.setattr(tools, "_cached_roots", lambda: [libraries])
-        # This call restores the loader's own ``get_code`` when the test ends.
-        monkeypatch.setattr(loader_class, "get_code", loader_class.get_code)
-        tools._import_sources_without_bytecode_cache("mcp_loaded_3150.domain:domain")
-        # The package loads after the patch, as it does in the child process.
         package = ModuleType("mcp_loaded_3150")
         package.__path__ = package_path
-        # The suite's teardown reads every loaded module's ``__path__`` and fails on
-        # these values, so the module leaves ``sys.modules`` before the test ends.
-        with monkeypatch.context() as patch:
-            patch.setitem(sys.modules, "mcp_loaded_3150", package)
-            code = loader_class("limits", str(limits)).get_code("limits")
 
-        namespace: dict[str, int] = {}
-        exec(code, namespace)
-        assert namespace["NAME_LENGTH"] == expected
+        assert limit_beside_loaded_package(package) == expected
+
+    def test_a_relative_path_entry_is_skipped_when_the_current_folder_is_deleted(
+        self, tmp_path, monkeypatch, limit_beside_loaded_package
+    ):
+        deleted = tmp_path / "deleted"
+        deleted.mkdir()
+        package = ModuleType("mcp_loaded_3150")
+        added = tmp_path.resolve() / "site-packages" / "added"
+        package.__path__ = ["relative", str(added)]
+
+        # The suite's teardown reads the current folder, so the test leaves the
+        # deleted one first.
+        with monkeypatch.context() as patch:
+            patch.chdir(deleted)
+            limit = limit_beside_loaded_package(package, before_load=deleted.rmdir)
+
+        assert limit == 90
+
+    def test_a_path_that_the_class_of_a_module_computes_is_read(
+        self, tmp_path, limit_beside_loaded_package
+    ):
+        class ComputedPath(ModuleType):
+            @property
+            def __path__(self):
+                return [str(tmp_path / "site-packages" / "added")]
+
+        assert limit_beside_loaded_package(ComputedPath("mcp_loaded_3150")) == 90
+
+    def test_a_path_that_raises_when_it_is_read_keeps_the_bytecode_cache(
+        self, limit_beside_loaded_package
+    ):
+        class BrokenPath(ModuleType):
+            @property
+            def __path__(self):
+                raise RuntimeError("no path")
+
+        assert limit_beside_loaded_package(BrokenPath("mcp_loaded_3150")) == 50
+
+    def test_the_getattr_function_of_a_plain_module_never_runs(
+        self, limit_beside_loaded_package
+    ):
+        requested = []
+
+        def module_getattr(name):
+            requested.append(name)
+            raise AttributeError(name)
+
+        module = ModuleType("mcp_loaded_3150")
+        module.__getattr__ = module_getattr
+
+        assert limit_beside_loaded_package(module) == 50
+        assert requested == []
+
+    def test_an_iterator_path_keeps_its_entries(
+        self, tmp_path, limit_beside_loaded_package
+    ):
+        added = str(tmp_path / "site-packages" / "added")
+        package = ModuleType("mcp_loaded_3150")
+        package.__path__ = iter([added])
+
+        assert limit_beside_loaded_package(package) == 50
+        assert list(package.__path__) == [added]
 
     def test_the_source_root_is_inside_the_innermost_cached_root(
         self, tmp_path, monkeypatch

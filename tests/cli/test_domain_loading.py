@@ -259,6 +259,16 @@ class TestFindTopLevelName:
 
         assert _find_top_level_name("linked_3150.domain:domain") == "linked_3150"
 
+    def test_file_path_gives_the_outermost_package(self, tmp_path):
+        subpackage = tmp_path / "file_path_3150" / "sales"
+        subpackage.mkdir(parents=True)
+        (subpackage.parent / "__init__.py").write_text("")
+        (subpackage / "__init__.py").write_text("")
+
+        name = _find_top_level_name(f"{subpackage / 'domain.py'}:domain")
+
+        assert name == "file_path_3150"
+
     def test_protean_domain_wins_over_the_path(self, monkeypatch):
         monkeypatch.setenv("PROTEAN_DOMAIN", "selected_3150.domain:domain")
 

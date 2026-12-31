@@ -22,7 +22,7 @@ import sys
 import sysconfig
 from collections.abc import Callable
 from pathlib import Path
-from types import CodeType
+from types import CodeType, ModuleType
 from typing import TYPE_CHECKING, Any, TypedDict
 
 # This import loads the ``protean.cli`` package. The module imports no MCP SDK,
@@ -195,23 +195,34 @@ def _holds_cached_root(folder: Path, cached_roots: list[Path]) -> bool:
 def _loaded_package_folders(top_level: str | None) -> list[Path]:
     """Return the resolved folders in the ``__path__`` of the loaded package *top_level*.
 
-    The list is empty when the module is not loaded or is not a package. It leaves
-    out an entry that is not a string or that cannot be resolved.
+    The list is empty when the module is not loaded, when it is not a package, or
+    when its ``__path__`` cannot be read. It is also empty for a ``__path__`` that is
+    an iterator. It leaves out an entry that is not a string or that cannot be
+    resolved.
     """
     module = sys.modules.get(top_level) if top_level else None
-    # ``getattr`` for ``__path__`` would run the ``__getattr__`` of a plain module,
-    # and that function can import and so call the patched loader again.
-    locations = getattr(module, "__dict__", {}).get("__path__")
+    locations: Any
     try:
-        entries = list(locations or [])
-    except TypeError:
+        if type(module) is ModuleType:
+            # Attribute access would run the ``__getattr__`` of a plain module, and
+            # that function can import and so call the patched loader again.
+            locations = vars(module).get("__path__")
+        else:
+            # A package can replace itself in ``sys.modules`` with an object that
+            # computes ``__path__``. The import system reads the attribute too.
+            locations = getattr(module, "__path__", None)
+        # The import system needs the entries of an iterator, and ``list`` would
+        # use them up.
+        entries = [] if iter(locations) is locations else list(locations)
+    except Exception:  # noqa: BLE001 - reading the path can run the package's code
         return []
     folders = []
     for entry in entries:
         if not isinstance(entry, str):
             continue
-        # A null character raises ``ValueError``, and a symlink loop raises
-        # ``RuntimeError`` before Python 3.13.
+        # ``resolve`` raises ``ValueError`` for a null character, ``OSError`` for a
+        # relative entry when the current folder was deleted, and ``RuntimeError``
+        # for a symlink loop before Python 3.13.
         with contextlib.suppress(OSError, RuntimeError, ValueError):
             folders.append(Path(entry).resolve())
     return folders
@@ -227,8 +238,10 @@ def _source_roots(domain: str, cached_roots: list[Path]) -> list[Path]:
     top-level module. The list is empty when the domain lies outside every cached
     root.
 
-    The lookup imports nothing, so the list leaves out a folder that the domain's
-    package adds to its ``__path__`` when it runs.
+    The lookup imports nothing. It reads the ``__path__`` of the top-level package
+    only when that package is already loaded, so the list otherwise leaves out a
+    folder that the package adds when it runs. It never reads the ``__path__`` of a
+    subpackage.
     """
     # The lookup below puts the domain's own import folder on ``sys.path``, so the
     # folders are read first.
@@ -258,18 +271,18 @@ def _import_sources_without_bytecode_cache(domain: str) -> None:
     CPython accepts a ``.pyc`` when the source's size and whole-second mtime
     match. An edit that keeps the size and lands in the same second as the
     last write would then load the old code. Modules under ``_cached_roots``
-    keep their cache, except those that belong to the selected domain. These lie
-    under ``_source_roots``, or in a folder that the domain's loaded top-level
-    package has in its ``__path__``. A ``__path__`` folder that contains a cached
-    root does not count. Compiling every module under ``_cached_roots`` from
-    source costs about a second per call.
+    keep their cache, except every module under ``_source_roots`` or in a folder
+    that the domain's loaded top-level package has in its ``__path__``. A
+    ``__path__`` folder that is a cached root or contains one does not count.
+    Compiling every module under ``_cached_roots`` from source costs about a
+    second per call.
     ``PROTEAN_DOMAIN`` selects the domain when it is set, and ``domain``
     selects it otherwise.
     """
     cached_roots = _cached_roots()
     source_roots = _source_roots(domain, cached_roots)
-    # The name lookup can put a folder on ``sys.path``, which ``_source_roots`` reads
-    # first.
+    # This lookup must run after ``_source_roots``, which reads ``sys.path``. The
+    # lookup can put the domain's import folder there.
     top_level = _find_top_level_name(domain)
     loader = importlib.machinery.SourceFileLoader
     load_cached = loader.get_code
