@@ -44569,16 +44569,24 @@ The class of each of these rewritten fields raises `IncorrectUsageError` until y
 change the field. A finding at the field names the change:
 
 - a custom type with no `PlainValidator` or no `PlainSerializer`
-- a lambda as the serializer, which has no return annotation
+- a lambda as the serializer, written in the call or assigned to a module-level name
+- an undecorated module-level function with no return annotation as the serializer,
+  unless it is an `async def` or a generator function
 - a converter or a serializer on `int` or another type that needs neither, or on an
   Enum or a value object of the project
+
+The command reports a missing return annotation for a serializer passed by name only
+under the conditions that the
+[`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/#custom-types) lists. One
+condition is that a single module-level statement binds the name.
 
 The command cannot tell that a class is an Enum or a value object when the class or
 its base class comes from another package. The finding at the field then says so.
 Remove `converter=` and `serializer=` from a field over such a type.
 
-No finding reports a named serializer function that has no return annotation, or has
-one that Protean cannot store. The same holds for a bound, such as `min_value`, that
+No finding reports a serializer that is decorated or comes from another module and has
+no return annotation. No finding reports a named serializer function whose return
+annotation Protean cannot store. The same holds for a bound, such as `min_value`, that
 does not fit the return type. No finding reports an Enum whose values are not all `str`
 or all `int` when a call such as `float("inf")` or a project function gives the values,
 or when a method of the Enum assigns `_value_`. The class raises in each case.
@@ -105896,15 +105904,32 @@ Protean calls the converter only with a value that is neither `None` nor an inst
 The class raises `IncorrectUsageError` until you make the change that one of these findings needs. One case under `CUSTOM_OPTION_MISSING` needs no change:
 
 - `CUSTOM_OPTION_MISSING`: The change depends on the type.
+
   - For an Enum, a value object or another name for a type such as `int`, remove `converter=` and `serializer=`. A field with neither option needs no change.
   - For a type that no field takes, such as `Url = HttpUrl` or a `TypedDict` from another package, write another type. The class raises with both options too. Declare a value object, or write `str` in place of a Pydantic type.
   - For any other class, add the option that the finding names.
+
 - `CONVERTER_ON_LEGAL_TYPE`: Remove `converter=` and `serializer=`, and check the value with `validators=[...]`.
-- `SERIALIZER_RETURN_UNANNOTATED`: Replace the lambda with a function that has a return annotation. The finding names that annotation when the old `return_type=` is a type in the first row of the table, a bare `dict` or `list`, or one of `dict[str, Any]`, `list[Any]`, `list[dict[str, Any]]` and `dict[str, Any] | list[Any]`. For any other `return_type=`, or none, it asks for an annotation that names the stored type.
+
+- `SERIALIZER_RETURN_UNANNOTATED`: The serializer has no return annotation. The serializer is a lambda written in the call or, under the conditions below, a lambda assigned to a module-level name or an undecorated module-level function. Replace a lambda with a function that has a return annotation. Add a return annotation to a function that has none.
+
+  The command reports a serializer passed by name only when all of these conditions hold:
+
+  - An assignment or a `def` at the top level of the module binds the name. A statement inside an `if` or a `try` does not meet this condition.
+  - No other statement outside a function or a comprehension binds, annotates or deletes the name. A statement in a class body counts, unless the class is inside a function.
+  - No `global` statement in the module declares the name.
+  - The class that holds the field does not bind the name, and no function around that class binds it.
+  - No module-level `from ... import *` is below the statement that binds the name.
+  - The serializer is not an `async def`, a generator function or a lambda with `yield` in its body. The class raises for that reason, with or without a return annotation.
+  - The finding `CONVERTER_ON_LEGAL_TYPE` does not cover the field.
+
+  The finding names the annotation to write when the old `return_type=` is a type in the first row of the table, a bare `dict` or `list`, or one of `dict[str, Any]`, `list[Any]`, `list[dict[str, Any]]` and `dict[str, Any] | list[Any]`. For any other `return_type=`, or none, it asks for an annotation that names the stored type. It does the same for a named serializer when a function around the class binds the name in `return_type=`.
 
 No finding reports these errors, which the class raises when it loads:
 
-- A named serializer function has no return annotation, or has one that Protean cannot store.
+- A serializer that is decorated or comes from another module has no return annotation.
+- A named serializer function has a return annotation that Protean cannot store.
+- A serializer has no return annotation, and the source does not show it as a lambda or as a module-level function that one statement binds. Examples are `str`, a `functools.partial` and a second name for a function, such as `dump = to_hex`.
 - A bound, such as `min_value`, does not fit the return type of the serializer.
 - An Enum has no members, or has values that are not all `str` or all `int`. The command [leaves an Enum unchanged](#custom-fields-left-unchanged) when one of the two Enum rules under [field declarations](#field-declarations) covers it. It rewrites the others, such as an Enum with no members, one that extends another Enum of the project, one with a method that assigns `_value_`, or one whose values come from a call that the rules do not name, such as `float("inf")` or a call of a project function.
 - The converter or the serializer is an `async def` or a generator function.
@@ -105923,7 +105948,7 @@ The rules for [field declarations](#field-declarations) also apply, such as thos
 - `validators` or `serializers` holds an `AfterValidator`, a `BeforeValidator`, a `WrapValidator` or a `WrapSerializer`. Move its work into the converter or the serializer.
 - `validators` holds a second `PlainValidator`, or `serializers` holds a second `PlainSerializer`. Join the two functions into one.
 - `validators` holds a `PlainSerializer`, or `serializers` holds a `PlainValidator`. Move it to the other argument.
-- A function needs more or fewer arguments than one, such as `lambda v, info: ...`. The command checks a lambda and an undecorated function of the same module.
+- A function needs more or fewer arguments than one, such as `lambda v, info: ...`. The command checks a lambda written in the call and an undecorated function of the same module.
 - `PlainValidator` has a keyword, `PlainSerializer` has a keyword other than `return_type`, or either one does not pass one function by position.
 - `validators` or `serializers` is not a list or tuple literal, unpacks a value with `*`, or holds an entry that the source does not show to be a Pydantic call. Write the entries in the call.
 - The first argument is a bare `list`, `tuple`, `set`, `frozenset` or `dict`. Write `list[T]`, `set[T]` or `dict[str, T]` with the item type.
@@ -106349,7 +106374,7 @@ Behaviour findings follow the left-unchanged lines and precede the summary. The 
 | `FIELD_TIME_NOW_FILLED`            | Time field now filled at construction                    | Review code that expects no time in the field. The finding names a default that the rewrite drops.                                                                                                                                                                          |
 | `REFERENCE_ATTRIBUTE_REMOVED`      | Reference attribute and keyword removed                  | Use the new field, which holds the identifier. Declare a shared identifier type to state the aggregate it names.                                                                                                                                                            |
 | `CUSTOM_OPTION_MISSING`            | Custom type lacks a converter or a serializer            | Add the option that the finding names. A new serializer that returns what `to_dict()` returns keeps the stored form. On an Enum or a value object from another package, remove `converter=` and `serializer=` instead. Replace a type that [no field takes](#custom-types). |
-| `SERIALIZER_RETURN_UNANNOTATED`    | Serializer has no return annotation                      | Replace the lambda with a function that has the return annotation.                                                                                                                                                                                                          |
+| `SERIALIZER_RETURN_UNANNOTATED`    | Serializer has no return annotation                      | Replace a lambda, written in the call or assigned to a module-level name, with a function that has the return annotation. Add the annotation to a module-level function that has none.                                                                                      |
 | `CONVERTER_ON_LEGAL_TYPE`          | Converter or serializer on a type that needs neither     | Remove `converter=` and `serializer=`, and check the value with `validators=[...]`.                                                                                                                                                                                         |
 | `SERIALIZER_FORM_CHANGED`          | Stored value now comes from the serializer               | Make the converter accept the old stored form, or convert the stored values.                                                                                                                                                                                                |
 | `CUSTOM_VALUE_OBJECT_EMBEDDED`     | Value object field now stored embedded                   | Move the values from the one column that Protean 0.18 wrote to one column for each field of the value object. On a SQL database, the old column holds a pickled dictionary.                                                                                                 |

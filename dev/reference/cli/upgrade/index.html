@@ -6736,17 +6736,43 @@ findings needs. One case under <code>CUSTOM_OPTION_MISSING</code> needs no chang
 </li>
 <li><code>CONVERTER_ON_LEGAL_TYPE</code>: Remove <code>converter=</code> and <code>serializer=</code>, and check the
   value with <code>validators=[...]</code>.</li>
-<li><code>SERIALIZER_RETURN_UNANNOTATED</code>: Replace the lambda with a function that has a
-  return annotation. The finding names that annotation when the old <code>return_type=</code>
-  is a type in the first row of the table, a bare <code>dict</code> or <code>list</code>, or one of
-  <code>dict[str, Any]</code>, <code>list[Any]</code>, <code>list[dict[str, Any]]</code> and
-  <code>dict[str, Any] | list[Any]</code>. For any other <code>return_type=</code>, or none, it asks for an
-  annotation that names the stored type.</li>
+<li>
+<p><code>SERIALIZER_RETURN_UNANNOTATED</code>: The serializer has no return annotation. The
+  serializer is a lambda written in the call or, under the conditions below, a lambda
+  assigned to a module-level name or an undecorated module-level function. Replace a
+  lambda with a function that has a return annotation. Add a return annotation to a
+  function that has none.</p>
+<p>The command reports a serializer passed by name only when all of these conditions
+hold:</p>
+<ul>
+<li>An assignment or a <code>def</code> at the top level of the module binds the name. A
+  statement inside an <code>if</code> or a <code>try</code> does not meet this condition.</li>
+<li>No other statement outside a function or a comprehension binds, annotates or
+  deletes the name. A statement in a class body counts, unless the class is inside a
+  function.</li>
+<li>No <code>global</code> statement in the module declares the name.</li>
+<li>The class that holds the field does not bind the name, and no function around that
+  class binds it.</li>
+<li>No module-level <code>from ... import *</code> is below the statement that binds the name.</li>
+<li>The serializer is not an <code>async def</code>, a generator function or a lambda with <code>yield</code>
+  in its body. The class raises for that reason, with or without a return annotation.</li>
+<li>The finding <code>CONVERTER_ON_LEGAL_TYPE</code> does not cover the field.</li>
+</ul>
+<p>The finding names the annotation to write when the old <code>return_type=</code> is a type in
+the first row of the table, a bare <code>dict</code> or <code>list</code>, or one of <code>dict[str, Any]</code>, <code>list[Any]</code>,
+<code>list[dict[str, Any]]</code> and <code>dict[str, Any] | list[Any]</code>. For any other
+<code>return_type=</code>, or none, it asks for an annotation that names the stored type. It
+does the same for a named serializer when a function around the class binds the name
+in <code>return_type=</code>.</p>
+</li>
 </ul>
 <p>No finding reports these errors, which the class raises when it loads:</p>
 <ul>
-<li>A named serializer function has no return annotation, or has one that Protean cannot
-  store.</li>
+<li>A serializer that is decorated or comes from another module has no return annotation.</li>
+<li>A named serializer function has a return annotation that Protean cannot store.</li>
+<li>A serializer has no return annotation, and the source does not show it as a lambda or
+  as a module-level function that one statement binds. Examples are <code>str</code>, a
+  <code>functools.partial</code> and a second name for a function, such as <code>dump = to_hex</code>.</li>
 <li>A bound, such as <code>min_value</code>, does not fit the return type of the serializer.</li>
 <li>An Enum has no members, or has values that are not all <code>str</code> or all <code>int</code>. The
   command <a href="#custom-fields-left-unchanged">leaves an Enum unchanged</a> when one of the two
@@ -6783,7 +6809,8 @@ specific to <code>Custom</code>:</p>
 <li><code>validators</code> holds a <code>PlainSerializer</code>, or <code>serializers</code> holds a <code>PlainValidator</code>.
   Move it to the other argument.</li>
 <li>A function needs more or fewer arguments than one, such as <code>lambda v, info: ...</code>. The
-  command checks a lambda and an undecorated function of the same module.</li>
+  command checks a lambda written in the call and an undecorated function of the same
+  module.</li>
 <li><code>PlainValidator</code> has a keyword, <code>PlainSerializer</code> has a keyword other than
   <code>return_type</code>, or either one does not pass one function by position.</li>
 <li><code>validators</code> or <code>serializers</code> is not a list or tuple literal, unpacks a value with
@@ -7629,7 +7656,7 @@ behaviour findings, and the JSON list includes them. <code>DEFAULTS_HOOK_REMOVED
 <tr>
 <td><code>SERIALIZER_RETURN_UNANNOTATED</code></td>
 <td>Serializer has no return annotation</td>
-<td>Replace the lambda with a function that has the return annotation.</td>
+<td>Replace a lambda, written in the call or assigned to a module-level name, with a function that has the return annotation. Add the annotation to a module-level function that has none.</td>
 </tr>
 <tr>
 <td><code>CONVERTER_ON_LEGAL_TYPE</code></td>

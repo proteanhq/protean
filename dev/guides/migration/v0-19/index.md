@@ -4091,16 +4091,24 @@ The class of each of these rewritten fields raises `IncorrectUsageError` until y
 change the field. A finding at the field names the change:
 
 - a custom type with no `PlainValidator` or no `PlainSerializer`
-- a lambda as the serializer, which has no return annotation
+- a lambda as the serializer, written in the call or assigned to a module-level name
+- an undecorated module-level function with no return annotation as the serializer,
+  unless it is an `async def` or a generator function
 - a converter or a serializer on `int` or another type that needs neither, or on an
   Enum or a value object of the project
+
+The command reports a missing return annotation for a serializer passed by name only
+under the conditions that the
+[`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/#custom-types) lists. One
+condition is that a single module-level statement binds the name.
 
 The command cannot tell that a class is an Enum or a value object when the class or
 its base class comes from another package. The finding at the field then says so.
 Remove `converter=` and `serializer=` from a field over such a type.
 
-No finding reports a named serializer function that has no return annotation, or has
-one that Protean cannot store. The same holds for a bound, such as `min_value`, that
+No finding reports a serializer that is decorated or comes from another module and has
+no return annotation. No finding reports a named serializer function whose return
+annotation Protean cannot store. The same holds for a bound, such as `min_value`, that
 does not fit the return type. No finding reports an Enum whose values are not all `str`
 or all `int` when a call such as `float("inf")` or a project function gives the values,
 or when a method of the Enum assigns `_value_`. The class raises in each case.
