@@ -782,23 +782,3 @@ def class_bindings(cls: ast.ClassDef) -> tuple[tuple[ast.stmt, frozenset[str]], 
             (s, frozenset(_own_bindings(s))) for s in _statements(cls.body)
         )
     return _class_bindings[cls]
-
-
-def is_class_variable(annotation: ast.expr) -> bool:
-    """Return whether ``annotation`` is ``ClassVar``, with or without a type."""
-    head = annotation.value if isinstance(annotation, ast.Subscript) else annotation
-    return dotted(head)[-1:] == ["ClassVar"]
-
-
-def assigned_names(cls: ast.ClassDef) -> set[str]:
-    """Return the names that assignments in the class body bind, except a ``ClassVar``."""
-    return {
-        name
-        for statement, names in class_bindings(cls)
-        if isinstance(statement, ast.Assign)
-        or (
-            isinstance(statement, ast.AnnAssign)
-            and not is_class_variable(statement.annotation)
-        )
-        for name in names
-    }

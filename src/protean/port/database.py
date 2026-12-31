@@ -256,8 +256,11 @@ class DatabaseModelPort(Protocol):
         the parent's field names it otherwise. The link of a parent's annotated
         field with no `via` is keyed `<parent>_id`, whatever the parent's
         identifier is called. A `Reference` that holds more than one link keys
-        each by the link's own name. A `via` link that the child declares as a
-        field is keyed by that field's name. `_version` has no entry.
+        each by the link's own name. A `via` link that Protean adds to the child
+        is keyed by its own name when the child has another field, or stores
+        another attribute, under the default name. A `via` link that the child
+        declares as a field is keyed by that field's name. `_version` has no
+        entry.
         """
 
 

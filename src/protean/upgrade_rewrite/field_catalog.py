@@ -19,9 +19,10 @@ from protean.upgrade_rewrite.field_names import (
     FIELD_KINDS,
     bound_arguments,
     element_expression,
+    is_class_variable,
 )
 from protean.upgrade_rewrite.field_values import FieldValue, Other
-from protean.upgrade_rewrite.scope import class_bindings, dotted, is_class_variable
+from protean.upgrade_rewrite.scope import class_bindings, dotted
 
 # The element kinds whose classes declare fields.
 FIELD_HOLDERS = {

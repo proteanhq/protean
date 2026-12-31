@@ -39,17 +39,19 @@ def test_a_field_with_the_name_of_a_path_raises(test_domain):
     )
 
 
-def test_a_field_with_the_name_of_a_link_raises(test_domain):
+def test_a_field_with_the_default_name_of_a_via_link_leaves_the_link_its_own(
+    test_domain,
+):
     class Order(Aggregate):
         notes: list["Note"] = field(via="order_ref", default_factory=list)
 
     class Note(Entity, part_of=Order):
         order_id: str | None = field(max_length=50, default=None)
 
-    assert _refusal(test_domain, Order, Note) == (
-        "Fields `order_id` and `order` of `Note` both take the query name "
-        "`order_id`. Rename one of the fields."
-    )
+    names = _query_names(test_domain, Order, Note)
+
+    assert names["order_id"] == "order_id"
+    assert names["order_ref"] == "order_ref"
 
 
 def test_a_field_that_shares_the_column_of_a_link_is_one_attribute(test_domain):

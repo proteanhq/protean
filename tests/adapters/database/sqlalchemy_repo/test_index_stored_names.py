@@ -117,7 +117,9 @@ def test_a_field_with_two_underscores_keeps_them_in_the_index_name(shipping):
     ]
 
 
-def test_a_path_beside_a_link_with_its_flat_name_keeps_its_index_name_apart(shipping):
+def test_a_path_with_the_default_name_of_a_via_link_keeps_its_index_name_apart(
+    shipping,
+):
     class Move(ValueObject):
         home_id: str | None = field(max_length=50, default=None)
 
@@ -127,13 +129,13 @@ def test_a_path_beside_a_link_with_its_flat_name_keeps_its_index_name_apart(ship
     class Crate(
         Entity,
         part_of=ShipHome,
-        indexes=[Index("ship__home_id"), Index("ship_home_id")],
+        indexes=[Index("ship__home_id"), Index("home_ref")],
     ):
         ship: Move | None = None
 
     assert _index_names(shipping, Crate, ShipHome) == [
-        "ix_crate_ship__home_id",
         "ix_crate_ship_home_id",
+        "ix_crate_home_ref",
     ]
 
 

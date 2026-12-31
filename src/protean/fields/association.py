@@ -15,6 +15,8 @@ from protean.utils.globals import _uow_context_stack, current_domain
 from protean.utils.inflection import underscore
 from protean.utils.reflection import (
     association_fields,
+    attributes,
+    declared_fields,
     fields,
     id_field,
 )
@@ -236,7 +238,22 @@ class Reference(FieldCacheMixin, Field):
         # so it does too.
         if self.extra_links or self._annotation_link or link in self._declared_links:
             return link
-        return f"{self.field_name}_{self.linked_attribute}"
+        default = f"{self.field_name}_{self.linked_attribute}"
+        if (
+            self._auto_generated
+            and default != link
+            and self._child_has_attribute(default)
+        ):
+            return link
+        return default
+
+    def _child_has_attribute(self, name: str) -> bool:
+        """Return whether the child has a field, or stores an attribute, named ``name``."""
+        # A value object field or a ``Reference`` stores attributes under names that
+        # are not its own, so the child can hold ``name`` in either map.
+        return name in declared_fields(self._entity_cls) or name in attributes(
+            self._entity_cls
+        )
 
     def add_extra_link(self, owner_cls: type, name: str) -> None:
         """Add attribute ``name`` to ``owner_cls`` as a further link to the reference's target."""
