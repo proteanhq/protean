@@ -164,15 +164,17 @@ It recognizes an alias and a call through the imported `protean.fields` module.
 A same-named class of your application does not match, and neither does a name
 that the class body binds again.
 
-After it rewrites a field, the command removes each old import that no code still
-reads, such as `from protean.fields import String` or
+After it rewrites a field, the command removes each old import at the top level of the
+module that only the rewritten fields used, such as `from protean.fields import String` or
 `import protean.fields.simple as s`. It lists these uses as `OLD_FIELD_IMPORT` and
 leaves them unchanged:
 
 - an import of a removed name, or of `protean.fields.simple` or
   `protean.fields.containers`, that stays in the file
-- a removed name read through the module, such as `fields.HasMany`, or through a star
-  import
+- a removed name read through a module that the file imports at its top level, such as
+  `fields.HasMany`
+- a removed name read through a star import, when every star import in the file is from
+  one of the modules above or `protean.fields.base`
 
 An import gets no finding of its own when other findings already list its every use.
 

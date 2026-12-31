@@ -419,7 +419,7 @@ class _Reference(FieldCacheMixin, _Field):
 
     @override
     def _load(self, value: Any) -> Any:
-        """Return ``value`` after ``Field._load``.
+        """Return ``value`` after ``_Field._load``.
 
         Raises:
             ValidationError: ``value`` is neither an empty value nor an instance of

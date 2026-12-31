@@ -255,7 +255,7 @@ class ResolvedField:
     def fail(self, key: str, **kwargs: Any) -> None:
         """Raise ``ValidationError`` with the ``key`` message, formatted by ``kwargs``.
 
-        It takes the arguments of ``Field.fail()``, so
+        It takes the arguments of ``_Field.fail()``, so
         ``protean.infra.dao_write._validate_unique()`` calls either one. The
         field's own ``error_messages`` text under ``key`` replaces the default
         message. It takes no placeholder.

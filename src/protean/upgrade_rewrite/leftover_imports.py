@@ -19,6 +19,7 @@ from protean.upgrade_rewrite.findings import OldForm, guide, old_form
 from protean.upgrade_rewrite.scope import FUNCTIONS
 
 REMOVED = SUPPORTED | {"Field", "FieldBase"}
+_MODULES = FIELD_MODULES | {"protean.fields.base"}
 _FIELDS = "protean.fields"
 _GUIDE = "the-type-named-field-functions-are-removed"
 _COMPOUND = (*FUNCTIONS[:2], ast.ClassDef)
@@ -53,15 +54,9 @@ class _Leftovers:
 
     def run(self) -> list[OldForm]:
         reads = self._kept_reads()
-        reported: set[int] = set()
-        for place, _ in reads:
-            name = self._used_name(place)
-            if (
-                name is not None
-                and place.lineno not in reported
-                and not self._is_listed(place)
-            ):
-                reported.add(place.lineno)
+        for place, node in reads:
+            name = self._used_name(node)
+            if name is not None and not self._is_listed(place):
                 self._report(
                     place,
                     f"Left unchanged: `{name}` is removed from `{_FIELDS}`. Change this use by hand.",
@@ -108,11 +103,11 @@ class _Leftovers:
             node.id in self.module.scope.imported or self._other_star_import()
         ):
             return None
-        return resolve_from(self.module, node, REMOVED, FIELD_MODULES)
+        return resolve_from(self.module, node, REMOVED, _MODULES)
 
     def _other_star_import(self) -> bool:
         return any(
-            level or name not in FIELD_MODULES
+            level or name not in _MODULES
             for name, level, _ in self.module.scope.star_imports
         )
 
@@ -168,7 +163,7 @@ def _is_removed(module: str, name: str) -> bool:
     return (
         module in GONE_MODULES
         or f"{module}.{name}" in GONE_MODULES
-        or (module in FIELD_MODULES and name in REMOVED)
+        or (module in _MODULES and name in REMOVED)
     )
 
 

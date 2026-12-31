@@ -292,7 +292,7 @@ class ElementResolver:
 
         A field such as ``shipping_address: "Address | None"``, a ``field()``
         whose annotation did not resolve when the class was created, and a
-        ``FieldSpec(list, content_type="Address")`` field hold a name. Each name
+        ``FieldSpec(list["Address"])`` field hold a name. Each name
         resolves from the defining function, then the registered value
         objects, then the defining module, then the other registered
         elements. A deferred ``field()`` declaration then builds its spec,

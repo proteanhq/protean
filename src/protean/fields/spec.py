@@ -262,8 +262,7 @@ class FieldSpec:
     # the annotation-driven factory distinct from a ``FieldSpec`` of the same kind.
     _annotated_auto: bool
     # Set on a field its annotation declares, with or without ``field()``. It
-    # keeps ``name: str`` distinct from ``FieldSpec(str)``, which builds
-    # the same spec.
+    # keeps such a field distinct from one declared with a ``FieldSpec``.
     _from_annotation: bool
     # A spec built from an annotation sets both. ``_default_is_value`` passes a
     # callable ``default`` to Pydantic as a value. ``_accepts_none`` records the
@@ -775,7 +774,7 @@ def _is_collection_type(python_type: Any) -> bool:
     """Return whether the type is a ``list``, a ``set``, a ``dict``, or a union of lists and dicts.
 
     The union covers the free-form JSON type ``dict[str, Any] | list[Any]`` and
-    the ``dict | list`` of an untyped dict.
+    the ``dict | list`` of a ``FieldSpec(dict | list)``.
     """
     origin = get_origin(python_type)
     if origin is types.UnionType or origin is Union:
@@ -988,8 +987,8 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
             BeforeValidator(functools.partial(_reject_bool_each, depth=depth))
         )
 
-    # ``dict | list`` is the untyped dict, and a list of untyped dicts
-    # holds a list of them. Their content is stored as JSON. Before, not after:
+    # A ``FieldSpec(dict | list)`` holds free-form JSON, and so does each item of a
+    # list whose ``content_type`` is one. Before, not after:
     # Pydantic's lax mode turns a top-level set or tuple into a list.
     if spec.python_type == dict | list:
         validators.append(BeforeValidator(_require_json_content))
@@ -1947,8 +1946,7 @@ else:
         """Declare a field whose value comes from the domain's identity settings.
 
         The annotation states the field's type. ``auto`` accepts the options of
-        ``field()``, apart from ``default`` and
-        ``default_factory``.
+        ``field()``, apart from ``default``, ``default_factory`` and ``via``.
         """
         if "default" in kwargs or "default_factory" in kwargs:
             raise TypeError(
@@ -3120,7 +3118,7 @@ def _spec_from_annotation(
         required=required,
         default=default,
         default_factory=default_factory,
-        # ``FieldSpec(list, content_type=int)`` records the element type the same way.
+        # A ``FieldSpec`` the author writes takes its element type in ``content_type`` too.
         content_type=next(iter(get_args(python_type)), None)
         if get_origin(python_type) is list
         else None,
@@ -5862,7 +5860,7 @@ def _states_a_field_type(name: str, annotation: Any, default: Any) -> bool:
 
 
 def _check_assigned_references(cls: type, assigned: Mapping[str, FieldSpec]) -> None:
-    """Raise when a ``FieldSpec``, such as ``FieldSpec(list, content_type=Item)`` as the value or the annotation, holds an entity or aggregate ``cls`` cannot hold."""
+    """Raise when a ``FieldSpec``, such as ``FieldSpec(list[Item])`` as the value or the annotation, has a type that holds an entity or aggregate ``cls`` cannot hold."""
     kind = getattr(cls, "element_type", None)
     for name, spec in assigned.items():
         check_element_reference(cls.__name__, kind, name, spec.python_type)
@@ -6397,14 +6395,14 @@ def resolve_fieldspecs(
     ``datetime | None``, ``time | None`` or ``timedelta | None``. A bare
     annotation with a name that does not resolve here goes to Pydantic, and
     ``Domain.init()`` adds the ``time`` or ``timedelta`` check to it.
-    ``Domain.init()`` also adds the check to a list field whose ``content_type`` is
-    or holds a string or a ``type`` statement that does not evaluate here, when
-    the resolved type is or holds a ``time`` or a ``timedelta``. Any other
-    legal annotation goes to Pydantic as written. So do a name that starts
+    ``Domain.init()`` also adds the check to a ``FieldSpec`` whose type holds a
+    string or a ``type`` statement that does not evaluate here, such as
+    ``FieldSpec(list["Slot"])``, when the resolved type holds a ``time`` or a
+    ``timedelta``. Any other legal annotation goes to Pydantic as written. So do a name that starts
     with ``_``, a ``ClassVar``, a name whose class attribute is a descriptor, and
     every bare annotation of a class the framework builds, such as a fact event.
     A free-form JSON annotation that goes to Pydantic, such as ``dict[str, Any]``,
-    gets the JSON content check that a ``dict`` field runs on build and assignment. An
+    gets a check on build and assignment that refuses content that is not JSON. An
     annotation that holds a value object, such as ``list[Address]``, gets a check
     that refuses a dict in place of the value object. So does either one with no
     value or a plain default on a base that is not a Pydantic model, such as a
@@ -6974,7 +6972,7 @@ def _stored_choice_validators(spec: FieldSpec) -> list[Any]:
 def _item_choice_validators(spec: FieldSpec) -> list[Any]:
     """Return the before-validators that read the items of a list field whose ``content_type`` has ``choices``.
 
-    A ``content_type`` nested in other list fields counts too. A list of
+    The ``content_type`` of an inner ``FieldSpec(list[...])`` counts too. A list of
     ``status`` or datetime items gets no reader here.
     """
     content = _innermost_content(spec)
@@ -6994,7 +6992,7 @@ def _item_choice_validators(spec: FieldSpec) -> list[Any]:
 
 
 def _innermost_content(spec: FieldSpec) -> FieldSpec | None:
-    """Return the ``FieldSpec`` that declares the items of a list field, through nested list fields."""
+    """Return the ``FieldSpec`` that declares the items of a list field, through each inner ``FieldSpec(list[...])``."""
     content = spec.content_type
     while isinstance(content, FieldSpec) and get_origin(content.python_type) is list:
         content = content.content_type

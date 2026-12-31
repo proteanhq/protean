@@ -68,7 +68,7 @@ from mypy.types import Type as MypyType
 # The type of a ``Custom`` field is its first positional argument.
 _CUSTOM_FIELD_NAMES: set[str] = {"protean.fields.simple.Custom"}
 
-# Maps a re-exported name such as ``protean.fields.Custom`` to its canonical name.
+# Maps the ``protean.fields`` path of each name in ``_CUSTOM_FIELD_NAMES`` to that name.
 _REEXPORT_MAP: dict[str, str] = {}
 
 
@@ -871,7 +871,7 @@ def _field_factory_fullname(callee: Expression) -> str | None:
 def _add_annotation_only_fields(
     ctx: ClassDefContext, fields: list[tuple[str, Type]]
 ) -> None:
-    """Append annotation-only fields such as ``name: FieldSpec(str)`` to *fields*."""
+    """Append annotation-only fields such as ``name: FieldSpec(str, max_length=50)`` to *fields*."""
     # Mypy rejected the call in the annotation at parse time and kept no Python
     # type, so the keyword is typed ``Any``.
     for stmt in _field_statements(ctx.cls.defs):

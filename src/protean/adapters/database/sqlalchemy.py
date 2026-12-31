@@ -4394,8 +4394,8 @@ class SADAO(
         # select the top-N rows, so restore the requested order here.
         # Stable sorts from the last key to the first apply each key in its
         # own direction. The sort reads the column values, not the
-        # entity's: an ``auto()`` id on an integer column is a ``str`` on the
-        # entity, and ``"10"`` sorts before ``"2"``.
+        # entity's: a ``FieldSpec(str, field_kind="auto")`` id on an integer
+        # column is a ``str`` on the entity, and ``"10"`` sorts before ``"2"``.
         for key in reversed(_order_keys(order_by)):
             rows.sort(
                 key=functools.partial(_null_aware_sort_key, key.removeprefix("-")),

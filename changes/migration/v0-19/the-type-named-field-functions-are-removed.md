@@ -46,6 +46,10 @@ The command rewrites every form in this table apart from `Field` and `FieldBase`
 
 `field()` takes no `auto_now` or `auto_now_add` argument. Passing one raises `TypeError`.
 
+The IR drops both keys, and the v0.5.0 schema does not declare them. The entry of a
+`timestamp()` field carries `timestamp`, with the value `"create"` or `"save"`. Update
+each tool that reads `auto_now` or `auto_now_add` from the IR.
+
 Change these uses by hand:
 
 - **`Date(auto_now_add=True)` and `Date(auto_now=True)`**: The command writes

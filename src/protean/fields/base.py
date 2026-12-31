@@ -404,7 +404,7 @@ def merge_field_messages(
 def _load_empty_value(field: _Field, value: Any) -> tuple[bool, Any]:
     """Resolve an empty ``value`` for ``field``.
 
-    Returns ``(True, result)`` when ``Field._load`` should return ``result`` as is.
+    Returns ``(True, result)`` when ``_Field._load`` should return ``result`` as is.
     Returns ``(False, value)`` when the empty value still goes through the choice
     check, the cast and the validators. ``None`` on an optional field with no default
     returns as is.

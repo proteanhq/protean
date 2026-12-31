@@ -349,7 +349,7 @@ def validate_lint_table(lint_config: Any) -> str | None:
 
 def _authored_error_messages(field_obj: Any) -> dict[str, str]:
     """Return the ``error_messages`` of a field descriptor that differ from its class defaults."""
-    # ``Field.__init__`` merges the class defaults into ``error_messages``, so
+    # ``_Field.__init__`` merges the class defaults into ``error_messages``, so
     # a message the author repeats word for word cannot be told apart.
     defaults: dict[str, str] = {}
     for klass in reversed(type(field_obj).__mro__):

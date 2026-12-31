@@ -134,6 +134,66 @@ def test_a_name_read_through_the_fields_module_is_listed(tmp_path, imports):
     ]
 
 
+def test_each_removed_name_on_one_line_is_listed(tmp_path):
+    path = _module(
+        tmp_path,
+        "from protean import fields\n\nKINDS = (fields.HasMany, fields.HasOne)\n",
+    )
+
+    result = _run("--check", path)
+
+    assert _import_lines(result) == [
+        "3: OLD_FIELD_IMPORT Left unchanged: `HasMany` is removed from `protean.fields`. Change this use by hand.",
+        "3: OLD_FIELD_IMPORT Left unchanged: `HasOne` is removed from `protean.fields`. Change this use by hand.",
+    ]
+
+
+def test_a_quoted_annotation_that_reads_a_removed_name_is_listed(tmp_path):
+    path = _module(
+        tmp_path,
+        "from protean import fields\n\n\n"
+        'def target(value: "fields.HasMany"):\n    return value\n',
+    )
+
+    result = _run("--check", path)
+
+    assert _import_lines(result) == [
+        "4: OLD_FIELD_IMPORT Left unchanged: `HasMany` is removed from `protean.fields`. Change this use by hand."
+    ]
+
+
+def test_a_removed_name_from_the_base_module_is_listed(tmp_path):
+    path = _module(
+        tmp_path,
+        "from protean.fields import base\n"
+        "from protean.fields.base import Field, FieldBase\n\n\n"
+        "class Money(Field):\n    pass\n\n\n"
+        "def is_field(value):\n    return isinstance(value, base.FieldBase)\n",
+    )
+
+    result = _run("--check", path)
+
+    assert result.exit_code == 1
+    assert _import_lines(result) == [
+        "2: OLD_FIELD_IMPORT Left unchanged: this import raises `ImportError`, because Protean 0.19 removes `Field`, `FieldBase`. Change each use by hand, then remove the import.",
+        "10: OLD_FIELD_IMPORT Left unchanged: `FieldBase` is removed from `protean.fields`. Change this use by hand.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("other", "listed"),
+    [("from protean.fields.base import *", 1), ("from app.models import *", 0)],
+)
+def test_a_bare_name_is_listed_when_every_star_import_is_from_a_field_module(
+    tmp_path, other, listed
+):
+    path = _module(
+        tmp_path, f"from protean.fields import *\n{other}\n\nKIND = HasMany\n"
+    )
+
+    assert len(_import_lines(_run("--check", path))) == listed
+
+
 def test_a_name_read_through_a_star_import_is_listed(tmp_path):
     path = _module(
         tmp_path,
