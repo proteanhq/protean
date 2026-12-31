@@ -751,9 +751,15 @@ class HasOne(Association):
             self.set_cached_value(instance, None)
         assert self.field_name is not None
         current_value = getattr(instance, self.field_name)
+        cache = instance._temp_cache.setdefault(self.field_name, HasOneChanges())
         if current_value is not None and current_value is not value:
             _unlink_from_shared_child(self, instance, current_value)
-        cache = instance._temp_cache.setdefault(self.field_name, HasOneChanges())
+            if not _is_same_child(current_value, value):
+                _unlink_copies(
+                    self, instance, loaded_copies(self, instance, [current_value])
+                )
+        if _is_same_child(cache.old_value, value):
+            _relink_copies(self, instance, loaded_copies(self, instance, [value]))
         _record_has_one_change(instance, cache, current_value, value)
 
         self._set_own_value(instance, value)
@@ -1189,6 +1195,9 @@ def _replace_children(
         # An open block restores each child it has a snapshot of. The caller takes the
         # snapshots after this call, so a refused child must raise here.
         field.refuse_moving(instance, [*added, *moved])
+        returned = _pending_removal(field, instance, added)
+        unlinked = loaded_copies(field, instance, removed)
+        relinked = loaded_copies(field, instance, returned)
 
         def change() -> None:
             Association.__set__(field, instance, [*added, *moved])
@@ -1197,16 +1206,18 @@ def _replace_children(
             for child in removed:
                 _record_removed(cache, child)
                 _unlink_from_shared_child(field, instance, child)
+            _unlink_copies(field, instance, unlinked)
             for child in added:
                 if _cancels_removal(cache, child):
                     _link_added(field, instance, child)
                 else:
                     _record_added(field, instance, cache, child)
+            _relink_copies(field, instance, relinked)
             if instance.state_.is_new:
                 _record_loaded(cache, assigned)
             list.__setitem__(held, slice(None), children)
 
-        return [*added, *moved, *removed], change
+        return [*added, *moved, *removed, *unlinked, *relinked], change
 
     instance._change_children(field, plan)
 
@@ -1401,14 +1412,143 @@ def _unlink_from_shared_child(field: Association, instance: Any, child: Any) -> 
     """Clear the link of ``field`` on a removed ``child`` that another field of the parent can hold.
 
     A link that the child declares as a field stays when that field is frozen or
-    takes no ``None``.
+    takes no ``None``. ``_unlink_copies`` clears the link on the other objects of
+    the child.
     """
-    reference = fields(child).get(field._linked_reference(type(instance)))
-    if not isinstance(reference, Reference) or not reference.extra_links:
+    if not _has_extra_links(field, instance, child):
         return
     # Moved to another field, the child would otherwise keep this link and
     # load in both fields.
     _clear_link(child, field._linked_attribute(type(instance)))
+
+
+def _has_extra_links(field: Association, instance: Any, child: Any) -> bool:
+    """Return whether ``child`` can sit in two fields of a parent through different links."""
+    reference = fields(child).get(field._linked_reference(type(instance)))
+    return isinstance(reference, Reference) and bool(reference.extra_links)
+
+
+def _is_same_child(child: Any, other: Any) -> bool:
+    return (
+        child is not None and other is not None and child_key(child) == child_key(other)
+    )
+
+
+def _pending_removal(field: HasMany, instance: Any, children: list[Any]) -> list[Any]:
+    """Return each of ``children`` that ``field`` removed since the last save."""
+    cache = instance._temp_cache.get(field.field_name)
+    if cache is None:
+        return []
+    removed = {child_key(child) for child in cache.removed.values()}
+    return [child for child in children if child_key(child) in removed]
+
+
+def loaded_copies(field: Association, instance: Any, children: list[Any]) -> list[Any]:
+    """Return every other loaded object of the aggregate with the type and identity of one of ``children``.
+
+    ``field`` of ``instance`` holds, loses or gets ``children``. A load builds one
+    object for each field that holds a child. Runs no query. Returns nothing for a
+    child that has one link to its parent.
+    """
+    shared = [child for child in children if _has_extra_links(field, instance, child)]
+    if not shared:
+        return []
+    keys = {child_key(child) for child in shared}
+    given = {id(child) for child in shared}
+    return [
+        child
+        for child in _loaded_in_table(instance, field._target_cls)
+        if id(child) not in given and child_key(child) in keys
+    ]
+
+
+def _loaded_in_table(instance: Any, child_cls: type) -> list[Any]:
+    """Return each loaded child in the aggregate of ``instance`` that a field of type ``child_cls`` holds."""
+    found: dict[int, Any] = {}
+    seen: set[int] = set()
+    # A parent that was removed is no longer below its root.
+    pending = [instance, instance._root if instance._root is not None else instance]
+    while pending:
+        entity = pending.pop()
+        if id(entity) in seen:
+            continue
+        seen.add(id(entity))
+        for field in association_fields(entity).values():
+            children = _loaded_children(cast("Association", field), entity)
+            pending.extend(children)
+            if children and cast("Association", field)._target_cls is child_cls:
+                found.update((id(child), child) for child in children)
+    return list(found.values())
+
+
+def _loaded_children(field: Association, entity: Any) -> list[Any]:
+    held = field.get_cached_value(entity, None)
+    children = held if isinstance(held, list) else [held]
+    return [child for child in children if child is not None]
+
+
+def _unlink_copies(field: Association, instance: Any, copies: list[Any]) -> None:
+    """Clear the link of ``field`` on each of ``copies`` that still names ``instance``.
+
+    The objects share one row, so a link left on one of them would put the removed
+    child back in ``field`` at the next load.
+    """
+    link = field._linked_attribute(type(instance))
+    own = str(_identity_or_none(instance))
+    for child in copies:
+        held = getattr(child, link, None)
+        # The link can hold the text form of the parent's identity.
+        if not _holds_identifier(held) or str(held) != own:
+            continue
+        state = child.state_
+        cleared = state.cleared_links
+        only_links = bool(cleared) or not state.is_changed
+        _write_copy_link(field, instance, child, None)
+        if only_links and state.is_changed and getattr(child, link, None) is None:
+            state.cleared_links = cleared | {link}
+
+
+def _relink_copies(field: Association, instance: Any, copies: list[Any]) -> None:
+    """Write the link of ``field`` back on each of ``copies`` that holds none.
+
+    A copy that changed in nothing but its cleared links becomes unchanged again. A
+    save would otherwise write its old values over an edit of the child put back.
+    """
+    link = field._linked_attribute(type(instance))
+    for child in copies:
+        if _holds_identifier(getattr(child, link, None)):
+            continue
+        state = child.state_
+        cleared = state.cleared_links
+        _write_copy_link(field, instance, child, _identity_or_none(instance))
+        if cleared == {link}:
+            state.mark_retrieved()
+        else:
+            state.cleared_links = cleared - {link}
+
+
+def _write_copy_link(field: Association, instance: Any, child: Any, value: Any) -> None:
+    """Write the link of ``field`` on ``child``, which another field holds, and keep its loaded parent.
+
+    ``None`` leaves a declared link that is frozen or takes no ``None``. No
+    invariant runs.
+    """
+    from protean.core.entity import (  # noqa: PLC0415
+        _clear_declared_link,
+        _set_shadow_field,
+    )
+
+    owner = type(instance)
+    link = field._linked_attribute(owner)
+    reference = cast("Reference", fields(child)[field._linked_reference(owner)])
+    parent = reference.get_cached_value(child, None)
+    if value is None and link in type(child).model_fields:
+        _clear_declared_link(child, link)
+    else:
+        _set_shadow_field(child, link, value)
+    if parent is not None:
+        # A changed link drops the loaded parent.
+        _cache_link(reference, child, parent)
 
 
 def _clear_other_links(field: Association, instance: Any, child: Any) -> None:
