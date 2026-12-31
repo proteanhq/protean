@@ -3893,8 +3893,10 @@ def _expand_field_type(
     base, item, item_levels = _expand_items(owner, name, base)
     if not levels and not item_levels:
         return annotation, None
-    field_type = base | None if optional else base
-    return field_type, _SharedUse(levels, item_levels, item, annotation)
+    if optional:
+        # ``type Name = "Address"`` has a string as its value, and a string has no ``|``.
+        base = (ForwardRef(base) if isinstance(base, str) else base) | None
+    return base, _SharedUse(levels, item_levels, item, annotation)
 
 
 def _expand_items(
@@ -5807,10 +5809,7 @@ def _check_each_annotation(
             ):
                 refuse_pydantic_default(owner.__name__, name, annotation)
             if _states_a_field_type(name, annotation, default):
-                # The expansion drops the ``type`` statement, whose module gives
-                # its quoted names their meaning.
-                use = shared_uses.get(name)
-                written = annotation if use is None else use.written
+                written = _as_written(annotation, shared_uses.get(name))
                 _check_beside(cls, owner, name, written, reader)
             continue
         checked = _check_element_reference(cls, owner, name, annotation, reader)
@@ -5821,6 +5820,13 @@ def _check_each_annotation(
         check_annotation(owner.__name__, name, checked, options, item_options)
         if isinstance(default, FieldInfo):
             refuse_pydantic_default(owner.__name__, name, annotation)
+
+
+def _as_written(annotation: Any, shared_use: _SharedUse | None) -> Any:
+    """Return the annotation of a field before its shared types were expanded."""
+    # The expansion drops the ``type`` statement, whose module gives its quoted
+    # names their meaning.
+    return annotation if shared_use is None else shared_use.written
 
 
 def _holds_before(cls: type, owner: type, name: str) -> bool:
@@ -5857,7 +5863,11 @@ def _check_beside(
 ) -> None:
     """Raise when the annotation beside a field function, or the value of a ``type`` statement in it, names an entity or aggregate ``cls`` cannot hold.
 
-    A quoted name in the base type of a ``NewType`` passes.
+    The annotation, and the value of each statement, is judged on its own. A
+    value that does not evaluate passes. When one quoted name does not resolve,
+    every quoted name in the same annotation or value passes, and a quoted name
+    in the argument list of a ``Callable`` never resolves. A quoted name in the
+    base type of a ``NewType`` passes.
 
     Raises:
         IncorrectUsageError: As ``check_element_reference`` raises.

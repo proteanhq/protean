@@ -69,16 +69,20 @@ ItemId = NewType("ItemId", Item)
 
 type QuotedItems = list["Item"]
 type Nested = list[QuotedItems]
+type QuotedItem = "Item"
+type QuotedAddress = "Address"
 QuotedItemId = NewType("QuotedItemId", "Item")
 QuotedItemsId = NewType("QuotedItemsId", QuotedItems)
 type QuotedWrap[T] = list["Item"]
 type InCall = Callable[[QuotedItems], None]
+type QuotedInCall = Callable[["Item"], None]
 type QuotedOrders = list["Order"]
 type QuotedTree = dict[str, "QuotedTree | Item"]
 type MaybeAddress = Optional["Address"]  # noqa: UP045 - `"Address" | None` raises
 type Box[T] = list[T]
 type QuotedParameter[Item] = list["Item"]
 type Unknowns = list["Unknown"]  # noqa: F821 - the name under test
+type ItemOrUnknown = dict["Item", "Unknown"]  # noqa: F821 - the name under test
 type Loop = list["Loop"]
 type Ping = list["Pong"]
 type Pong = list[Ping]
@@ -980,6 +984,7 @@ class TestATypeStatementBesideAFieldFunction:
             "QuotedWrap[int]",
             QuotedWrap[int],
             Optional["QuotedItems"],
+            QuotedItem | None,
             Annotated[QuotedItems, "note"],
             InCall,
             Box[QuotedItems],
@@ -995,6 +1000,7 @@ class TestATypeStatementBesideAFieldFunction:
             "quoted-generic",
             "generic",
             "typing-optional",
+            "quoted-class-or-none",
             "annotated",
             "callable-argument",
             "generic-argument",
@@ -1045,6 +1051,8 @@ class TestATypeStatementBesideAFieldFunction:
             "MaybeAddress",
             MaybeAddress,
             Unknowns,
+            ItemOrUnknown,
+            QuotedInCall,
             ClassVar[QuotedItems],
             Literal["QuotedItems"],
             Annotated[str, QuotedItems],
@@ -1059,6 +1067,8 @@ class TestATypeStatementBesideAFieldFunction:
             "quoted-value-object",
             "value-object",
             "unknown-name",
+            "item-beside-an-unknown-name",
+            "quoted-callable-argument",
             "class-variable",
             "literal",
             "annotated-metadata",
@@ -1069,7 +1079,7 @@ class TestATypeStatementBesideAFieldFunction:
     )
     @pytest.mark.parametrize("in_mixin", [False, True], ids=["element", "mixin"])
     @pytest.mark.parametrize("kind", CHECKED_KINDS)
-    def test_statement_that_names_no_refused_class(self, kind, in_mixin, annotation):
+    def test_statement_that_passes(self, kind, in_mixin, annotation):
         holder = _declare_beside(kind, annotation, in_mixin=in_mixin)
 
         assert holder.__name__ == "Holder"
@@ -1114,6 +1124,27 @@ class TestATypeStatementBesideAFieldFunction:
                 in_mixin=in_mixin,
                 module=shop.__name__,
             )
+
+    def test_plain_field_refuses_a_statement_whose_value_is_a_quoted_name(self):
+        with pytest.raises(IncorrectUsageError, match="names the entity `Item`"):
+
+            class Shipped(Event, part_of=Order):
+                item: QuotedItem | None = None
+
+    def test_plain_field_takes_a_statement_whose_value_is_a_quoted_name(
+        self, test_domain
+    ):
+        class Shipped(Event, part_of=Order):
+            address: QuotedAddress | None = None
+
+        test_domain.register(Order)
+        test_domain.register(Shipped)
+        test_domain.init(traverse=False)
+
+        address = Address(street="1 Main St")
+
+        assert Shipped(address=address).address == address
+        assert Shipped().address is None
 
     def test_private_name_in_a_mixin_is_no_field(self):
         class Tagged:
