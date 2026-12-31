@@ -15,6 +15,7 @@ import sys
 import sysconfig
 import time
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -623,6 +624,36 @@ def install_package(request):
     return install
 
 
+@pytest.fixture
+def split_package(install_package, monkeypatch):
+    """Return a function that installs a package whose ``__init__.py`` adds a folder.
+
+    The function returns the package's first folder and the added second folder.
+    """
+
+    def install(
+        name: str, extend: str = "by hand", init_tail: str = ""
+    ) -> tuple[Path, Path]:
+        first = install_package(name)
+        container = install_package(f"{name}_second")
+        (container / "__init__.py").unlink()
+        second = container / name
+        second.mkdir()
+        if extend == "extend_path":
+            # The child process gets a copy of this ``sys.path``.
+            monkeypatch.setattr(sys, "path", [*sys.path, str(container)])
+            init = (
+                "from pkgutil import extend_path\n"
+                "__path__ = extend_path(__path__, __name__)\n"
+            )
+        else:
+            init = f"__path__.append({str(second)!r})\n"
+        (first / "__init__.py").write_text(init + init_tail, encoding="utf-8")
+        return first, second
+
+    return install
+
+
 @pytest.mark.no_test_domain
 class TestReadToolsSeeEditsToAnInstalledDomain:
     """The selected domain's package compiles from source inside ``site-packages``."""
@@ -859,6 +890,142 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
         code = loader_class("limits", str(limits)).get_code("limits")
         assert 50 in code.co_consts
         assert 90 not in code.co_consts
+
+    @pytest.mark.parametrize("extend", ["extend_path", "by hand"])
+    def test_an_edit_in_a_folder_the_package_adds_is_seen(self, split_package, extend):
+        name = f"mcp_split_{extend.replace(' ', '_')}_3150"
+        _, second = split_package(name, extend)
+        module = second / "domain.py"
+        shutil.copyfile(DOMAINS / "edited_account.py", module)
+        _edit_behind_the_cache(
+            module, (DOMAINS / "edited_invoice_same_size.py").read_bytes()
+        )
+
+        ir = tools.introspect(f"{name}.domain:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    def test_an_edit_is_seen_when_the_init_of_a_split_package_imports_the_domain(
+        self, split_package
+    ):
+        name = "mcp_split_eager_3150"
+        _, second = split_package(name, init_tail="from .domain import domain\n")
+        module = second / "domain.py"
+        shutil.copyfile(DOMAINS / "edited_account.py", module)
+        _edit_behind_the_cache(
+            module, (DOMAINS / "edited_invoice_same_size.py").read_bytes()
+        )
+
+        ir = tools.introspect(f"{name}.domain:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    def test_an_edit_to_a_traversed_module_of_a_split_package_is_seen(
+        self, split_package
+    ):
+        name = "mcp_split_traversed_3150"
+        _, second = split_package(name)
+        shutil.copyfile(DOMAINS / "traversed_domain.py", second / "domain.py")
+        models = second / "models.py"
+        shutil.copyfile(DOMAINS / "traversed_account.py", models)
+        _edit_behind_the_cache(
+            models, (DOMAINS / "traversed_invoice_same_size.py").read_bytes()
+        )
+
+        ir = tools.introspect(f"{name}.domain:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    @pytest.mark.parametrize("extend", ["extend_path", "by hand"])
+    def test_an_edit_to_the_init_of_a_split_package_is_seen(
+        self, split_package, extend
+    ):
+        name = f"mcp_split_init_{extend.replace(' ', '_')}_3150"
+        first, second = split_package(name, extend, init_tail="NAME_LENGTH = 50\n")
+        init = first / "__init__.py"
+        _edit_behind_the_cache(
+            init, init.read_bytes().replace(b"NAME_LENGTH = 50", b"NAME_LENGTH = 90")
+        )
+        _write_domain_with_limit(second / "domain.py", "from . import NAME_LENGTH")
+
+        ir = tools.introspect(f"{name}.domain:domain")
+
+        assert _name_max_length(ir) == 90
+
+    def test_another_package_keeps_its_bytecode_cache_beside_a_split_package(
+        self, install_package, split_package
+    ):
+        library = install_package("mcp_split_library_3150")
+        limits = library / "limits.py"
+        limits.write_bytes(b"NAME_LENGTH = 50\n")
+        _edit_behind_the_cache(limits, b"NAME_LENGTH = 90\n")
+        name = "mcp_split_consumer_3150"
+        _, second = split_package(name)
+        module = second / "domain.py"
+        _write_domain_with_limit(
+            module, f"from {library.name}.limits import NAME_LENGTH"
+        )
+        account = module.read_bytes()
+        _edit_behind_the_cache(module, account.replace(b"Account", b"Invoice"))
+
+        ir = tools.introspect(f"{name}.domain:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+        assert _name_max_length(ir) == 50
+
+    @pytest.mark.parametrize(
+        ("package_path", "expected"),
+        [
+            (["{libraries}/added"], 90),
+            ([5, "null\0character", "{libraries}/added"], 90),
+            (["{libraries}"], 50),
+            (["{libraries}/.."], 50),
+            (5, 50),
+            (None, 50),
+        ],
+        ids=[
+            "added folder",
+            "unusable entries before the added folder",
+            "cached root",
+            "parent of a cached root",
+            "not iterable",
+            "none",
+        ],
+    )
+    def test_the_path_of_the_loaded_package_selects_what_compiles_from_source(
+        self, tmp_path, monkeypatch, package_path, expected
+    ):
+        libraries = tmp_path.resolve() / "site-packages"
+        limits = libraries / "added" / "limits.py"
+        limits.parent.mkdir(parents=True)
+        limits.write_bytes(b"NAME_LENGTH = 50\n")
+        _edit_behind_the_cache(limits, b"NAME_LENGTH = 90\n")
+        if isinstance(package_path, list):
+            package_path = [
+                entry.replace("{libraries}", str(libraries))
+                if isinstance(entry, str)
+                else entry
+                for entry in package_path
+            ]
+
+        loader_class = importlib.machinery.SourceFileLoader
+        monkeypatch.setattr(sys, "path", [*sys.path])
+        monkeypatch.setattr(tools, "_cached_roots", lambda: [libraries])
+        # This call restores the loader's own ``get_code`` when the test ends.
+        monkeypatch.setattr(loader_class, "get_code", loader_class.get_code)
+        tools._import_sources_without_bytecode_cache("mcp_loaded_3150.domain:domain")
+        # The package loads after the patch, as it does in the child process.
+        package = ModuleType("mcp_loaded_3150")
+        package.__path__ = package_path
+        # The suite's teardown reads every loaded module's ``__path__`` and fails on
+        # these values, so the module leaves ``sys.modules`` before the test ends.
+        with monkeypatch.context() as patch:
+            patch.setitem(sys.modules, "mcp_loaded_3150", package)
+            code = loader_class("limits", str(limits)).get_code("limits")
+
+        namespace: dict[str, int] = {}
+        exec(code, namespace)
+        assert namespace["NAME_LENGTH"] == expected
 
     def test_the_source_root_is_inside_the_innermost_cached_root(
         self, tmp_path, monkeypatch

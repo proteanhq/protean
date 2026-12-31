@@ -10,6 +10,7 @@ from protean import Domain
 from protean.cli import NoDomainException
 from protean.utils.domain_discovery import (
     _find_module_paths,
+    _find_top_level_name,
     derive_domain,
     find_domain_in_module,
     locate_domain,
@@ -227,6 +228,45 @@ class TestFindModulePaths:
     )
     def test_path_without_a_source_file_gives_no_path(self, domain_path):
         assert _find_module_paths(domain_path) == []
+
+
+class TestFindTopLevelName:
+    @pytest.fixture(autouse=True)
+    def isolate_discovery(self, monkeypatch):
+        """Give each test its own `sys.path` and no `PROTEAN_DOMAIN`."""
+        monkeypatch.setattr(sys, "path", [*sys.path])
+        monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
+
+    def test_module_string_gives_its_first_part_without_an_import(self, tmp_path):
+        package = tmp_path / "top_level_3150"
+        package.mkdir()
+        (package / "__init__.py").write_text("raise RuntimeError\n")
+        sys.path.append(str(tmp_path))
+
+        name = _find_top_level_name("top_level_3150.sales.domain:domain")
+
+        assert name == "top_level_3150"
+        assert "top_level_3150" not in sys.modules
+
+    def test_symlinked_package_gives_the_name_it_imports_under(
+        self, tmp_path, monkeypatch
+    ):
+        target = tmp_path / "target_3150"
+        target.mkdir()
+        (target / "__init__.py").write_text("")
+        (tmp_path / "linked_3150").symlink_to(target)
+        monkeypatch.chdir(tmp_path)
+
+        assert _find_top_level_name("linked_3150.domain:domain") == "linked_3150"
+
+    def test_protean_domain_wins_over_the_path(self, monkeypatch):
+        monkeypatch.setenv("PROTEAN_DOMAIN", "selected_3150.domain:domain")
+
+        assert _find_top_level_name("ignored_3150.domain:domain") == "selected_3150"
+
+    @pytest.mark.parametrize("domain_path", ["", "null\0character"])
+    def test_path_without_a_module_name_gives_none(self, domain_path):
+        assert _find_top_level_name(domain_path) is None
 
 
 class TestLocateDomain:
