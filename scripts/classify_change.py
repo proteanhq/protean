@@ -48,6 +48,13 @@ ADAPTER_TEST = re.compile(
 )
 # mypy and coverage read these comments.
 DIRECTIVE = re.compile(r"#\s*(type|pragma|mypy|pyright)\s*:")
+LAYOUT = {
+    tokenize.COMMENT,
+    tokenize.NL,
+    tokenize.NEWLINE,
+    tokenize.INDENT,
+    tokenize.DEDENT,
+}
 
 
 def git(*args: str) -> str:
@@ -56,20 +63,37 @@ def git(*args: str) -> str:
     ).stdout
 
 
-def code_of(source: str) -> tuple[str, list[str]]:
+def directives(source: str, docstring_lines: set[int]) -> list[tuple[int, int, str]]:
+    """Return each comment that a tool reads, with its place among the code tokens.
+
+    The place is the number of tokens before the comment's line and before the
+    comment itself. Docstrings are left out of the count.
+    """
+    found: list[tuple[int, int, str]] = []
+    line = count = before_line = 0
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.start[0] != line:
+            line, before_line = token.start[0], count
+        if token.type == tokenize.COMMENT and DIRECTIVE.match(token.string):
+            found.append((before_line, count, token.string))
+        docstring = token.type == tokenize.STRING and line in docstring_lines
+        if token.type not in LAYOUT and not docstring:
+            count += 1
+    return found
+
+
+def code_of(source: str) -> tuple[str, list[tuple[int, int, str]]]:
     """Return the code without its docstrings, and the comments that tools read."""
     tree = ast.parse(source)
+    docstring_lines: set[int] = set()
     for node in ast.walk(tree):
         if isinstance(
             node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
         ) and ast.get_docstring(node, clean=False):
-            del node.body[0]
-    comments = [
-        token.string
-        for token in tokenize.generate_tokens(io.StringIO(source).readline)
-        if token.type == tokenize.COMMENT and DIRECTIVE.match(token.string)
-    ]
-    return ast.dump(tree), comments
+            docstring = node.body.pop(0)
+            end = docstring.end_lineno or docstring.lineno
+            docstring_lines.update(range(docstring.lineno, end + 1))
+    return ast.dump(tree), directives(source, docstring_lines)
 
 
 def same_code(before: str, after: str) -> bool:

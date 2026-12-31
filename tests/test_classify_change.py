@@ -121,7 +121,7 @@ def test_an_empty_change_needs_the_full_suite(tmp_path: Path) -> None:
         ("Add the items.", "Return the sum."),
         ('    """Add the items."""\n', ""),
         ("\n\ndef", "\n\n# --8<-- [start:total]\ndef"),
-        ("sum(items)", "sum(\n        items\n    )"),
+        ("total(items)", "total(\n    items\n)"),
     ],
     ids=["docstring", "docstring removed", "comment", "layout"],
 )
@@ -141,9 +141,17 @@ def test_a_source_change_outside_the_code_is_docs_only(
         ("(items):", "(items=()):"),
         ("  # type: ignore", ""),
         ("  # type: ignore", "  # pragma: no cover"),
+        ("sum(items)", "sum(\n        items\n    )"),
         ("return sum", "return return"),
     ],
-    ids=["body", "signature", "type comment removed", "coverage comment", "syntax"],
+    ids=[
+        "body",
+        "signature",
+        "type comment removed",
+        "coverage comment",
+        "layout of a line with a type comment",
+        "syntax",
+    ],
 )
 def test_a_source_change_in_the_code_needs_the_full_suite(
     tmp_path: Path, old: str, new: str
@@ -151,6 +159,29 @@ def test_a_source_change_in_the_code_needs_the_full_suite(
     assert old in MODULE
     path = "src/protean/core/a.py"
     result = _classify(tmp_path, {path: MODULE}, {path: MODULE.replace(old, new)})
+
+    assert result["docs-only"] == "false"
+
+
+@pytest.mark.parametrize("comment", ["# type: ignore[index]", "# pragma: no cover"])
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("a = f()  {c}\nb = g()\n", "a = f()\nb = g()  {c}\n"),
+        ("f()  {c}\nf()\n", "f()\nf()  {c}\n"),
+        ("{c}\na = f()\nb = g()\n", "a = f()\n{c}\nb = g()\n"),
+    ],
+    ids=["another line", "an identical line", "a line of its own"],
+)
+def test_a_moved_tool_comment_needs_the_full_suite(
+    tmp_path: Path, before: str, after: str, comment: str
+) -> None:
+    path = "src/protean/core/a.py"
+    result = _classify(
+        tmp_path,
+        {path: before.format(c=comment)},
+        {path: after.format(c=comment)},
+    )
 
     assert result["docs-only"] == "false"
 
