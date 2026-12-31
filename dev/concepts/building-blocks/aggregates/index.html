@@ -3781,6 +3781,16 @@ it again, together with the entities it holds.</p>
 carries the same identity, also when you set the field to <code>None</code> first. The save
 deletes the stored entity and the entities enclosed in it, and then stores the new
 object with the entities you gave it.</p>
+<p>Two fields declared with <code>HasOne(...)</code> can hold the same stored entity, such as the
+<code>head</code> and <code>deputy</code> of a <code>Department</code>. While <code>deputy</code> holds the stored entity, a new
+object with the same identity in <code>head</code> makes the save raise <code>ValidationError</code> and
+write nothing. Do one of these before you save:</p>
+<ul>
+<li>Assign the new object to <code>deputy</code> too.</li>
+<li>Set <code>deputy</code> to <code>None</code>.</li>
+</ul>
+<p>When more <code>HasOne(...)</code> fields of the <code>Department</code> hold the stored entity, make one of
+these changes in each of them.</p>
 <p>To keep an entity enclosed in the stored entity, such as a <code>Mark</code> in the <code>marks</code> list
 of a <code>Note</code>:</p>
 <ol>

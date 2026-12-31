@@ -5536,7 +5536,7 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 </tr>
 <tr>
 <td>A new object with the identity of the stored child goes into a single child field, directly or after <code>None</code></td>
-<td>The save deletes the stored child and its enclosed entities, and stores the new object with the entities you gave it.</td>
+<td>The save deletes the stored child and its enclosed entities, and stores the new object with the entities you gave it. While another <code>HasOne(...)</code> field of the same parent holds the stored child, the save raises <code>ValidationError</code> and <a href="../../../concepts/building-blocks/aggregates/#replaced-single-children">writes nothing</a>.</td>
 </tr>
 <tr>
 <td>A new object with the identity of a removed child goes into the same list field</td>
