@@ -493,7 +493,7 @@ _MESSAGE_MARKS = ("_target_cls", "_event_cls")
 
 # The attributes of a field that hold an element class, or an annotation that
 # names one.
-_FIELD_TARGETS = ("to_cls", "value_object_cls", "_python_type")
+_FIELD_TARGETS = ("to_cls", "_python_type")
 
 
 def referenced_classes(cls: type) -> Iterator[type]:

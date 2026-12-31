@@ -11,8 +11,6 @@ from pydantic import BaseModel, ConfigDict, PrivateAttr
 from pydantic import ValidationError as PydanticValidationError
 
 from protean.core.entity import (
-    _add_missing_required_errors,
-    _assign_descriptor_values,
     _collect_identity_overflow,
     _EntityState,
     _merge_validation_error,
@@ -20,7 +18,6 @@ from protean.core.entity import (
     _pop_init_context,
     _raise_descriptor_failures,
     _refuse_flattened_value_object_name,
-    _split_init_values,
     check_status_assignment,
     inject_id_when_undeclared,
     refuse_frozen_assignment,
@@ -32,7 +29,7 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne, Reference, ValueObject
+from protean.fields import HasMany, HasOne, Reference
 from protean.fields.computed import computed
 from protean.fields.computed_fields import (
     check_computed_methods,
@@ -51,11 +48,9 @@ from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
     adopt_mixin_declarations,
-    check_annotations_beside,
     deferred_fields,
     fill_time_roles,
     is_rebuilding,
-    refuse_field_call_on_descriptor,
     refuse_init_false,
     refuse_reserved_field_name,
     resolve_fieldspecs,
@@ -103,12 +98,12 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     """Base class for projections, read-optimized views that projectors update from events.
 
     Projections are mutable. Two projections are equal when their
-    identifiers are equal. They accept basic field types and ``ValueObject``
-    fields. ``Reference``, ``HasOne`` and ``HasMany`` fields are not allowed.
+    identifiers are equal. They accept basic field types and value
+    objects. ``Reference``, ``HasOne`` and ``HasMany`` fields are not allowed.
     A projection has exactly one identifier. It declares at most one field
     marked ``identifier=True``, and a projection that declares none gets an
     added ``id`` field. A field named ``id`` is always the identifier.
-    Each attribute of a ``ValueObject`` field can be queried on its own. See
+    Each attribute of a value object field can be queried on its own. See
     the Projections guide for storage and querying.
 
     **Meta Options**
@@ -200,7 +195,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             HasOne,
             HasMany,
             Reference,
-            ValueObject,
             FieldSpec,
             _FieldDeclaration,
             computed,
@@ -249,44 +243,11 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
         adopt_mixin_declarations(cls)
-        # Python puts the value of ``field: ValueObject(Email)`` into
-        # ``__annotations__``, outside ``vars(cls)``. Pydantic and
-        # ``__pydantic_init_subclass__`` look for descriptors in ``vars(cls)``,
-        # so the loop moves them there. ``setattr`` does not call
-        # ``__set_name__``, so the loop calls it.
-        #
-        # In the typed-annotation style (``total: Money | None =
-        # ValueObject(Money)``) the descriptor is already in ``vars(cls)``, but
-        # the annotation stays. Pydantic would build a plain model field from
-        # it that shadows the descriptor, so the loop drops that annotation too.
-        own_annots = inspect.get_annotations(cls)
-        namespace = vars(cls)
-        to_remove: list[str] = []
-        beside: list[str] = []
-        for name, value in list(own_annots.items()):
-            if isinstance(value, ValueObject):
-                refuse_field_call_on_descriptor(name, value, namespace.get(name))
-                setattr(cls, name, value)
-                value.__set_name__(cls, name)
-                to_remove.append(name)
-            elif isinstance(namespace.get(name), ValueObject):
-                beside.append(name)
-                to_remove.append(name)
-        check_annotations_beside(cls, own_annots, beside)
-        if to_remove:
-            annots = dict(own_annots)
-            for name in to_remove:
-                del annots[name]
-            cls.__annotations__ = annots
-
         resolve_fieldspecs(cls)
 
     @classmethod
     def __validate_for_basic_field_types(cls) -> None:
-        """Raise ``IncorrectUsageError`` for a ``Reference``, ``HasOne`` or ``HasMany`` field.
-
-        A ``ValueObject`` field is allowed, because its shadow fields store it flat.
-        """
+        """Raise ``IncorrectUsageError`` for a ``Reference``, ``HasOne`` or ``HasMany`` field."""
         for field_name, field_obj in vars(cls).items():
             refuse_association_field(
                 cls.__name__, DomainObjects.PROJECTION, field_name, field_obj
@@ -297,16 +258,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         super().__pydantic_init_subclass__(**kwargs)
 
-        fields_dict: dict[str, ResolvedField | ValueObject] = {}
+        fields_dict: dict[str, ResolvedField] = {}
         for fname, finfo in cls.model_fields.items():
             fields_dict[fname] = ResolvedField(fname, finfo, finfo.annotation)
-
-        # Add ValueObject descriptors from the full MRO so that
-        # reflection utilities (attributes, value_object_fields, etc.) work.
-        for klass in cls.__mro__:
-            for name, attr in vars(klass).items():
-                if isinstance(attr, ValueObject) and name not in fields_dict:
-                    fields_dict[name] = attr
         fields_dict.update(computed_fields(cls))
 
         setattr(cls, _FIELDS, fields_dict)
@@ -318,13 +272,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     @classmethod
     def __track_id_field(cls) -> None:
         _track_projection_id_field(cls)
-
-    @staticmethod
-    def _is_vo_descriptor(klass: type, name: str) -> bool:
-        for mro_cls in klass.__mro__:
-            if name in vars(mro_cls) and isinstance(vars(mro_cls)[name], ValueObject):
-                return True
-        return False
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
@@ -341,42 +288,26 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             refuse_init_false(type(self), kwargs)
             fill_time_roles(type(self), kwargs)
 
-        # A flattened value object key such as ``address_street`` and the
-        # ``ValueObject`` values must not reach Pydantic's ``__init__``,
-        # because ``extra="forbid"`` rejects them.
+        # Pydantic would refuse a flattened value object key such as
+        # ``address_street`` with its own message.
         projection_cls = type(self)
         flattened = _pop_flattened_value_object_keys(projection_cls, kwargs)
-        values = _split_init_values(
-            kwargs,
-            set(),
-            lambda name: self._is_vo_descriptor(projection_cls, name),
-        )
 
         stack: list[dict[str, Any]] = getattr(_projection_init_context, "stack", [])
         depth_before_init = len(stack)
-        stack.append(
-            {
-                "descriptor_kwargs": values.descriptor_kwargs,
-                "shadow_kwargs": values.shadow_kwargs,
-                "failures": flattened,
-            }
-        )
+        stack.append({"failures": flattened})
         _projection_init_context.stack = stack
 
-        # Raise the Pydantic errors and the missing required value objects
-        # together.
-        collected_errors: dict[str, list[str]] = {}
-        collected_codes: list[str] = []
-
         try:
-            super().__init__(**values.kwargs)
+            super().__init__(**kwargs)
         except PydanticValidationError as e:
             collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
             _collect_identity_overflow(
-                projection_cls, values.kwargs, collected_errors, collected_codes
+                projection_cls, kwargs, collected_errors, collected_codes
             )
             for name, err in flattened:
                 _merge_validation_error(collected_errors, collected_codes, name, err)
+            raise ValidationError(collected_errors, codes=collected_codes) from e
         finally:
             # ``model_post_init`` pops this call's entry on a successful init.
             # When Pydantic validation raises before it runs, the entry is left
@@ -384,16 +315,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             # balanced, without popping a parent's entry or double-popping one
             # ``model_post_init`` already removed.
             del stack[depth_before_init:]
-
-        _add_missing_required_errors(
-            projection_cls,
-            values.descriptor_kwargs,
-            values.shadow_kwargs,
-            collected_errors,
-        )
-
-        if collected_errors:
-            raise ValidationError(collected_errors, codes=collected_codes)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
@@ -408,8 +329,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         Rebuild mode also takes ``init=False`` fields. It calls no ``auto``
         generator and fills no time field, so it raises when the identifier, a
         time field or an ``auto()`` field is absent. It skips the length limit
-        of a generated UUID identifier, and a required ``ValueObject`` field
-        accepts ``None``. Any other absent field takes its default or the value
+        of a generated UUID identifier. Any other absent field takes its default or the value
         of its factory, and a required field with neither raises.
 
         Args:
@@ -426,32 +346,21 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
                 key that starts with an underscore or names an ``init=False``
                 or ``@computed`` field. Rebuild mode refuses every underscore key
                 and an absent value that it does not generate. One error
-                holds the failures of the whole tree. After a refused underscore
-                or ``init=False`` key, an absent value that rebuild mode does not
-                generate or a failed nested build, the error also names each
-                ``ValueObject`` value passed to the constructor whose check
-                raises ``ValidationError``. A class with its own ``__init__``
-                does not get these ``ValueObject`` errors. When the constructor
+                holds the failures of the whole tree. When the constructor
                 call on the incomplete values raises an exception other than
                 ``ValidationError``, such as a ``RuntimeError`` from a validator,
                 the error leaves out the errors of that call and keeps the rest.
-                When the check of a ``ValueObject`` value raises one, the error
-                leaves out only that value.
         """
         return build_from_dict(cls, data, rebuild=rebuild)
 
     @override
     def model_post_init(self, context: Any, /) -> None:
         ctx = _pop_init_context(_projection_init_context)
-        descriptor_kwargs: dict[str, Any] = ctx["descriptor_kwargs"]
-        shadow_kwargs: dict[str, Any] = ctx["shadow_kwargs"]
-
         failures: list[tuple[str, ValidationError]] = list(ctx.get("failures", ()))
         overflow = generated_identity_overflow(type(self), self.__dict__)
         if overflow is not None:
             failures.append(overflow)
-        _assign_descriptor_values(self, descriptor_kwargs, failures)
-        _raise_descriptor_failures(self, failures, descriptor_kwargs, shadow_kwargs)
+        _raise_descriptor_failures(self, failures, {}, {})
 
         bind_fields(self)
         self._initialized = True
@@ -461,13 +370,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         refuse_computed_assignment(self, name)
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
             self._set_model_field(name, value)
-        elif getattr(self, "_initialized", False) and self._is_vo_descriptor(
-            type(self), name
-        ):
-            # ``object.__setattr__`` runs the ``ValueObject`` descriptor and
-            # bypasses Pydantic.
-            object.__setattr__(self, name, value)
-            self._state.mark_changed()
         else:
             _refuse_flattened_value_object_name(self, name)
             super().__setattr__(name, value)
@@ -557,7 +459,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         return hash(getattr(self, id_field_name))
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the field values as a dict, with ``ValueObject`` fields in their ``as_dict()`` form."""
+        """Return the field values as a dict, with each value object as a dict of its own."""
         result: dict[str, Any] = {}
         for fname, shim in getattr(self, _FIELDS, {}).items():
             value = _field_value(self, fname)

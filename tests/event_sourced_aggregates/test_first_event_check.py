@@ -7,8 +7,7 @@ import pytest
 from protean import Aggregate, Entity, Event, ValueObject, invariant
 from protean.core.aggregate import apply, atomic_change
 from protean.exceptions import InvalidOperationError, ValidationError
-from protean.fields import Identifier, Reference, ValueObjectList, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Identifier, Reference, field
 from protean.utils.reflection import declared_fields
 
 AFTER_FIRST = (
@@ -365,7 +364,7 @@ class ParcelBooked(Event, part_of="Parcel"):
 class Parcel(Aggregate, event_sourced=True):
     carrier = Reference(Carrier, required=True)
     label: Label
-    stops = ValueObjectList(content_type=ValueObjectField(Address), required=True)
+    stops: list[Address]
 
     @apply
     def booked(self, event: ParcelBooked) -> None:

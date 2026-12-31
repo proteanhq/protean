@@ -228,13 +228,6 @@ class TestAssociationFields:
         assert types[1].startswith("list[")
         assert "OrderItem" in types[1]
 
-    def test_value_object_resolves_to_optional_vo(self) -> None:
-        notes, _errors = _get_field_results("association_fields.py")
-        types = _extract_revealed_types(notes)
-        # ValueObject(Address) → Address | None
-        assert "| None" in types[2]
-        assert "Address" in types[2]
-
 
 class TestFieldAnnotations:
     """Field descriptors used as type annotations resolve to Python types."""

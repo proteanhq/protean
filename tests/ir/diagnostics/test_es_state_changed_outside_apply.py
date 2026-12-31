@@ -88,6 +88,7 @@ _EXPECTED = {
     ("Account", "forget", "meta"),
     ("Account", "annotate_nested", "meta"),
     ("Account", "retag_all", "tags"),
+    ("Account", "add_amount", "amounts"),
     ("Entry", "relabel", "label"),
     ("Entry", "update", "label"),
     ("Entry", "title", "label"),
@@ -297,7 +298,6 @@ class TestUnreportedMethods:
             ("Account", "__reloaded"),
             ("Account", "rename_by_setattr"),
             ("Account", "sort_entries"),
-            ("Account", "add_amount"),
             ("Wallet", "deposit"),
         ],
         ids=[
@@ -335,7 +335,6 @@ class TestUnreportedMethods:
             "name-mangled-apply-under-an-alias",
             "setattr-known-gap",
             "has-many-in-place-change",
-            "value-object-list-in-place-change",
             "state-based-aggregate",
         ],
     )

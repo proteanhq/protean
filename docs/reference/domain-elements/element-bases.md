@@ -251,9 +251,8 @@ Two instances with the same attributes are equal.
 
 Options: [`ValueObject`][protean.ValueObject].
 
-The `protean.fields.ValueObject` field embeds a value object in another
-element. A module that imports both names imports the field under another
-name, such as `ValueObjectField`.
+To embed a value object in another element, annotate a field with its class, as
+in `address: Address`.
 
 Guide: [Value Objects](../../guides/domain-definition/value-objects.md)
 

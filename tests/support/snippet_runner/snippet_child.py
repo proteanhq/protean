@@ -106,9 +106,6 @@ def new_module(index, segment, page_path):
         namespace[name] = getattr(protean.fields, name)
     for name in protean.__all__:
         namespace[name] = getattr(protean, name)
-    # The class form imports the field under this alias, the one ``protean
-    # upgrade`` writes, so that ``ValueObject`` stays the element base.
-    namespace["ValueObjectField"] = protean.fields.ValueObject
     # ``protean upgrade`` writes these names in annotations and adds each import
     # at the top of the file, outside the section a page includes.
     namespace.update({"Any": Any, "datetime": datetime, "decimal": decimal})

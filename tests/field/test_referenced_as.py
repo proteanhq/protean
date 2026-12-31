@@ -17,7 +17,6 @@ from protean.fields import (
     field,
     timestamp,
 )
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.base import Field
 from protean.utils.reflection import declared_fields
 
@@ -39,10 +38,7 @@ CONSTRUCTORS = {
     "FieldSpec": lambda **options: FieldSpec(str, **options),
     "String": lambda **options: String(max_length=50, **options),
     "List": lambda **options: List(content_type=str, **options),
-    "ValueObject": lambda **options: ValueObjectField(Address, **options),
-    "ValueObjectList": lambda **options: ValueObjectList(
-        content_type=ValueObjectField(Address), **options
-    ),
+    "ValueObjectList": lambda **options: ValueObjectList(content_type=str, **options),
     "Reference": lambda **options: Reference("Customer", **options),
     "HasOne": lambda **options: HasOne("Customer", **options),
     "HasMany": lambda **options: HasMany("Customer", **options),
@@ -79,7 +75,7 @@ def test_each_constructor_raises_the_same_message(constructor, value):
     assert str(exc.value) == REMOVED
 
 
-@pytest.mark.parametrize("constructor", ["field", "FieldSpec", "ValueObject"])
+@pytest.mark.parametrize("constructor", ["field", "FieldSpec", "ValueObjectList"])
 def test_an_unknown_keyword_is_named(constructor):
     with pytest.raises(TypeError) as exc:
         CONSTRUCTORS[constructor](colour="red")
@@ -89,7 +85,7 @@ def test_an_unknown_keyword_is_named(constructor):
     )
 
 
-@pytest.mark.parametrize("constructor", ["field", "FieldSpec", "ValueObject"])
+@pytest.mark.parametrize("constructor", ["field", "FieldSpec", "ValueObjectList"])
 def test_an_unknown_keyword_before_it_keeps_the_message(constructor):
     with pytest.raises(TypeError) as exc:
         CONSTRUCTORS[constructor](colour="red", referenced_as="full_name")
@@ -157,8 +153,3 @@ def test_a_field_subclass_takes_keywords_only():
     assert Tag(description="A label").description == "A label"
     with pytest.raises(TypeError, match="positional argument"):
         Tag("A label")
-
-
-def test_a_value_object_field_takes_one_positional_argument():
-    with pytest.raises(TypeError, match="positional argument"):
-        ValueObjectField(Address, "home_address")

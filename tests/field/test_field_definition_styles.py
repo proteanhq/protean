@@ -19,7 +19,6 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean.exceptions import ValidationError
 from protean.fields import Boolean, Float, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.resolved import ResolvedField
 from protean.utils.reflection import declared_fields
 
@@ -95,7 +94,7 @@ class CmdPlain(Command, part_of=AggPlain):
 class CmdVOAssign(Command, part_of=AggAssign):
     user_id = Identifier(identifier=True)
     email = String(required=True)
-    address = ValueObjectField(VOAssign)
+    address: VOAssign | None = None
 
 
 class CmdVOPlain(Command, part_of=AggPlain):
@@ -122,7 +121,7 @@ class EvtPlain(Event, part_of=AggPlain):
 class EvtVOAssign(Event, part_of=AggAssign):
     user_id = Identifier(identifier=True)
     email = String(required=True)
-    address = ValueObjectField(VOAssign)
+    address: VOAssign | None = None
 
 
 class EvtVOPlain(Event, part_of=AggPlain):
@@ -309,7 +308,7 @@ class TestEntityFieldStyles:
             cls(label="X" * 31)  # max_length=30
 
 
-class TestValueObjectFieldStyles:
+class TestEmbeddedValueObjectStyles:
     @pytest.mark.parametrize(
         "cls",
         [VOAssign, VOAnnot, VOPlain],
@@ -383,7 +382,7 @@ class TestEventFieldStyles:
 
 
 class TestValueObjectInCommandsAndEvents:
-    """ValueObject() descriptors work in commands/events (converted to annotations)."""
+    """A command and an event hold a value object."""
 
     @pytest.mark.parametrize(
         "cls,vo_cls",

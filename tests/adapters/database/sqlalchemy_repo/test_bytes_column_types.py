@@ -21,7 +21,6 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.exceptions import IncorrectUsageError
 from protean.fields import FieldSpec, String, ValueObjectList, field
-from protean.fields import ValueObject as ValueObjectField
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
     compiled_type,
     host_domain,
@@ -58,7 +57,7 @@ class Attachment(Aggregate):
     chunks: list[bytes] = field(default_factory=list)
     gaps: list[bytes | None] = field(default_factory=list)
     keys: set[bytes] = field(default_factory=set)
-    seals = ValueObjectList(content_type=ValueObjectField(Seal), pickled=True)
+    seals = ValueObjectList(content_type=str, pickled=True)
     mark: Mark | None = field(converter=Mark, serializer=mark_bytes, default=None)
 
 
@@ -73,9 +72,7 @@ class UniqueBlob(Aggregate):
 
 
 class PickledKey(Aggregate):
-    seals = ValueObjectList(
-        content_type=ValueObjectField(Seal), pickled=True, unique=True
-    )
+    seals = ValueObjectList(content_type=str, pickled=True, unique=True)
 
 
 class Vault(Aggregate):

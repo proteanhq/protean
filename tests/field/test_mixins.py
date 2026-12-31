@@ -23,7 +23,6 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import HasMany, Reference, String, auto, field, timestamp
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.mixins import NOT_PROVIDED, FieldCacheMixin, FieldDescriptorMixin
 from protean.utils import DomainObjects
 from protean.utils.globals import current_domain
@@ -659,7 +658,7 @@ class TestWhichDeclarationAnElementTakes:
         if on_base_element:
 
             class Priced(Aggregate):
-                price = ValueObjectField(Money)
+                price: Money | None = None
 
             class Item(Priced, MoneyMixin):
                 pass
@@ -667,14 +666,14 @@ class TestWhichDeclarationAnElementTakes:
         else:
 
             class Item(MoneyMixin, Aggregate):
-                price = ValueObjectField(Money)
+                price: Money | None = None
 
         item = register(Item)()
 
         assert item.price is None
         item.price = Money(amount=9)
         assert item.price.amount == 9
-        assert "price" not in Item.model_fields
+        assert Item.model_fields["price"].annotation == Money | None
 
     def test_a_field_function_in_the_class_body_replaces_the_mixin_field(
         self, register
@@ -888,16 +887,17 @@ class TestAFieldNamedElementType:
             class Book(Aggregate):
                 element_type: "LaterKind"  # noqa: F821
 
-    @pytest.mark.parametrize(
-        "make_field",
-        [lambda: ValueObjectField(Category), lambda: HasMany(Slot)],
-        ids=["ValueObject", "HasMany"],
-    )
-    def test_an_embedded_or_association_field_raises(self, make_field):
+    def test_an_association_field_raises(self):
         with pytest.raises(IncorrectUsageError, match=self.in_body):
 
             class Book(Aggregate):
-                element_type = make_field()
+                element_type = HasMany(Slot)
+
+    def test_a_value_object_annotation_raises(self):
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(Aggregate):
+                element_type: Category | None = None
 
     def test_a_decorated_plain_class_raises(self, test_domain):
         with pytest.raises(IncorrectUsageError, match=self.in_body):
@@ -1054,7 +1054,7 @@ class TestAFieldNamedElementType:
 
     def test_a_value_object_may_store_a_column_of_that_name(self, register):
         class Book(Aggregate):
-            element = ValueObjectField(Category)
+            element: Category | None = None
 
         class Novel(Book):
             pass

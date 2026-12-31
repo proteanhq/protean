@@ -3,7 +3,7 @@ import pytest
 from protean import Aggregate, Entity, Event, Projector, Query
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import HasMany, HasOne, Reference, ValueObject, field
+from protean.fields import HasMany, HasOne, Reference, field
 
 
 class Catalog(Aggregate):
@@ -28,7 +28,7 @@ class LineItem(Entity, part_of=Order):
 
 class Product(Aggregate):
     name: str | None = field(max_length=100, default=None)
-    price = ValueObject("Money")
+    price: "Money | None" = None  # noqa: F821
 
 
 class Orphan(Entity, part_of="MissingAggregate"):
@@ -133,7 +133,7 @@ class TestUnresolvedValueObject:
             assert "Unresolved references" in msg
             assert "Product.price" in msg
             assert "Money" in msg
-            assert "ValueObject" in msg
+            assert "type annotation" in msg
         finally:
             domain.close()
 

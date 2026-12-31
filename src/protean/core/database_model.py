@@ -3,7 +3,16 @@
 from abc import abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, get_args, override
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    ForwardRef,
+    Self,
+    cast,
+    get_args,
+    override,
+)
 
 from protean.core.index import validate_model_indexes
 from protean.core.queryset import Record
@@ -13,8 +22,8 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.fields.association import Association, Reference, _ReferenceField
-from protean.fields.embedded import ValueObject, stored_columns
-from protean.fields.resolved import identity_value, serialize_custom_value
+from protean.fields.embedded import stored_columns
+from protean.fields.resolved import _sole_member, identity_value, serialize_custom_value
 from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
@@ -153,12 +162,11 @@ class BaseDatabaseModel(Element, OptionsMixin):
         else the attribute name. The method opens no connection.
 
         Raises:
-            IncorrectUsageError: ``part_of``, or the value object of one of
-                its fields, is still a name, which ``domain.init()`` resolves,
-                or the model inherits a rename string. A model of an entity
-                that sets ``database_type`` also raises before
-                ``domain.init()`` when it renames a name that the entity does
-                not have.
+            IncorrectUsageError: ``part_of`` is still a name, which
+                ``domain.init()`` resolves, or the model inherits a rename
+                string. A model that sets ``database_type`` also raises before
+                ``domain.init()`` when it renames a name that ``domain.init()``
+                can still add to its target.
             ConfigurationError: The model declares an attribute, and the
                 adapter of its ``database_type`` fails to load or no
                 registered adapter provides that ``database_type``.
@@ -169,15 +177,6 @@ class BaseDatabaseModel(Element, OptionsMixin):
                 f"Database Model `{cls.__name__}` has `part_of` `{part_of}`, "
                 f"which `domain.init()` resolves. Call `stored_names()` after "
                 f"`domain.init()`."
-            )
-        unresolved = unresolved_value_objects(part_of)
-        if unresolved:
-            field_name, value_object_name = next(iter(sorted(unresolved.items())))
-            raise IncorrectUsageError(
-                f"Database Model `{cls.__name__}` stores "
-                f"`{part_of.__name__}.{field_name}`, whose value object "
-                f"`{value_object_name}` `domain.init()` resolves. Call "
-                f"`stored_names()` after `domain.init()`."
             )
         renames = _model_renames(cls)
         return {
@@ -381,13 +380,11 @@ def value_object_from_columns(
 def loads_empty_as_none(field_obj: Any) -> bool:
     """Return whether a value object whose columns are all ``None`` loads as ``None``.
 
-    A ``ValueObject`` field and an annotation whose type accepts ``None``, such
-    as ``phone: Phone | None``, load as ``None``. An annotation whose type
-    refuses ``None``, such as ``phone: Phone`` with or without a default, loads
-    a value object whose fields are ``None``.
+    An annotation whose type accepts ``None``, such as ``phone: Phone | None``,
+    loads as ``None``. An annotation whose type refuses ``None``, such as
+    ``phone: Phone`` with or without a default, loads a value object whose fields
+    are ``None``.
     """
-    if isinstance(field_obj, ValueObject):
-        return True
     return type(None) in get_args(field_obj._python_type)
 
 
@@ -438,14 +435,28 @@ def _undeclared_names(model_cls: type[BaseDatabaseModel]) -> set[str]:
     )
 
 
-def _may_name_a_later_link(model_cls: type[BaseDatabaseModel]) -> bool:
+def _may_name_a_later_attribute(model_cls: type[BaseDatabaseModel]) -> bool:
     """Return whether ``model_cls`` declares a name that ``domain.init()`` can still add to its target.
 
-    ``domain.init()`` adds the links of a parent's fields to child entities only.
+    ``domain.init()`` adds the links of a parent's fields to child entities
+    only. It also resolves each annotation that names a class with no definition
+    yet. When that class is a value object, the target gains the attribute
+    ``<field>_<attribute>`` for each of its fields.
     """
-    return model_cls.meta_.part_of.element_type == DomainObjects.ENTITY and bool(
-        _undeclared_names(model_cls)
+    part_of = model_cls.meta_.part_of
+    undeclared = _undeclared_names(model_cls)
+    if not undeclared:
+        return False
+    if part_of.element_type == DomainObjects.ENTITY:
+        return True
+    prefixes = tuple(
+        f"{field_name}_"
+        for field_name, field_obj in declared_fields(part_of).items()
+        if isinstance(
+            _sole_member(getattr(field_obj, "_python_type", None)), ForwardRef
+        )
     )
+    return any(name.startswith(prefixes) for name in undeclared)
 
 
 def check_database_model_fields(model_cls: type[BaseDatabaseModel]) -> None:
@@ -507,19 +518,6 @@ class _StoredName:
 
     field: str
     """The name of the field of ``part_of`` that holds the attribute."""
-
-
-def unresolved_value_objects(part_of: Any) -> dict[str, str]:
-    """Return the value object name of each ``ValueObject`` field of ``part_of`` that holds a name.
-
-    ``domain.init()`` resolves each name to its class.
-    """
-    return {
-        field_name: field_obj.value_object_cls
-        for field_name, field_obj in declared_fields(part_of).items()
-        if isinstance(field_obj, ValueObject)
-        and isinstance(field_obj.value_object_cls, str)
-    }
 
 
 def _stored_name_entries(part_of: Any) -> dict[str, _StoredName]:
@@ -658,7 +656,7 @@ def _renames_by_key(
 
     Raises:
         IncorrectUsageError: A declared name matches neither, such as the name
-            of a ``HasMany``, ``ValueObject`` or ``Reference`` field, or a
+            of a ``HasMany``, value object or ``Reference`` field, or a
             stored name is empty or starts with ``-``.
     """
     entries = _stored_name_entries(model_cls.meta_.part_of)
@@ -708,8 +706,8 @@ def _model_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
 
     Raises:
         IncorrectUsageError: ``_refuse_inherited_renames`` or
-            ``_renames_by_key`` refuses the model, or a model of an entity
-            renames a name that the entity does not have.
+            ``_renames_by_key`` refuses the model, or the model renames a name
+            that ``domain.init()`` can still add to its target.
         ConfigurationError: The model declares an attribute, and the adapter
             of its ``database_type`` fails to load.
     """
@@ -726,13 +724,14 @@ def _model_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
         return {}
     adapter_model = _adapter_model_or_error(model_cls, database_type)
     declared = adapter_model._declared_renames(model_cls)
-    if _may_name_a_later_link(model_cls):
+    if _may_name_a_later_attribute(model_cls):
         waiting = sorted(_undeclared_names(model_cls) & declared.keys())
         if waiting:
             raise IncorrectUsageError(
                 f"Database Model `{model_cls.__name__}` renames `{waiting[0]}`, "
                 f"which `{model_cls.meta_.part_of.__name__}` does not have. "
-                f"`domain.init()` adds the links of a child entity. Call "
+                f"`domain.init()` adds the links of a child entity and the "
+                f"attributes of a value object named by a string. Call "
                 f"`stored_names()` after `domain.init()`."
             )
     return _renames_by_key(model_cls, declared)
@@ -1033,13 +1032,13 @@ def check_fields_and_register_stored_names(
 
     A model whose renames are already read keeps them. They are checked for
     conflicts again, because ``domain.init()`` and ``domain.check()`` add and
-    rename the links of a child entity after the model registers. While the
-    target names a value object by a string, the value object's attributes are
-    unknown, so both steps wait for ``domain.init()`` or ``domain.check()`` to
-    call this again. Both steps also wait when a model of an entity declares a
-    name the entity does not have, because the name can be a link that those
-    two methods add. ``links_wired`` says that the links are added, which ends
-    that wait. ``meta_.part_of`` must already be a class.
+    rename the links of a child entity after the model registers. Both steps wait
+    for ``domain.init()`` or ``domain.check()`` to call this again when the model
+    declares a name its target does not have yet, and those two methods can add
+    the name. The name can be a link of a child entity, or an attribute of a
+    value object that the target names by a string. ``links_wired`` says that
+    the links are added, which ends that wait. ``meta_.part_of`` must already be
+    a class.
 
     Raises:
         IncorrectUsageError: ``check_database_model_fields`` or
@@ -1049,8 +1048,6 @@ def check_fields_and_register_stored_names(
             Also, once the links are added, when ``_refuse_replaced_link_columns``
             refuses it.
     """
-    if unresolved_value_objects(model_cls.meta_.part_of):
-        return
     if STORED_NAME_RENAMES in vars(model_cls):
         _refuse_replaced_link_names(model_cls)
         _recheck_registered_renames(model_cls)
@@ -1059,7 +1056,7 @@ def check_fields_and_register_stored_names(
         return
     if links_wired:
         _refuse_replaced_link_columns(model_cls)
-    elif _may_name_a_later_link(model_cls):
+    elif _may_name_a_later_attribute(model_cls):
         return
     check_database_model_fields(model_cls)
     register_stored_names(model_cls)

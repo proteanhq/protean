@@ -37,7 +37,6 @@ from protean.fields.computed_fields import (
     ComputedField,
 )
 from protean.fields.conversion import callable_name
-from protean.fields.embedded import ValueObject
 from protean.fields.resolved import (
     ResolvedField,
     generated_uuid_text_length,
@@ -1269,16 +1268,15 @@ class IRBuilder:
 
     @staticmethod
     def _resolved_fqn(target: type | str) -> str:
-        """Return the FQN of an association or value object target class."""
+        """Return the FQN of an association target class."""
         return fqn(IRBuilder._resolved_class(target))
 
     @staticmethod
     def _resolved_class(target: type | str) -> type:
-        """Return an association or value object target class.
+        """Return an association target class.
 
-        Association (``HasOne``, ``HasMany``, ``Reference``) and embedded
-        (``ValueObject``) fields hold their target as a class, or as a string
-        name before resolution. IRBuilder requires an initialized domain, where
+        Association fields (``HasOne``, ``HasMany``, ``Reference``) hold their
+        target as a class, or as a string name before resolution. IRBuilder requires an initialized domain, where
         every target is a class. The ``str`` check is a defensive guard.
         """
         assert not isinstance(target, str), (
@@ -1467,8 +1465,8 @@ class IRBuilder:
 
         Returns ``None`` for a field type the IR does not describe.
         """
-        if isinstance(field_obj, (ValueObject, ValueObjectList)):
-            return self._value_object_descriptor_entry(cls, field_obj)
+        if isinstance(field_obj, ValueObjectList):
+            return self._primitive_list_entry(field_obj)
         if isinstance(field_obj, (HasOne, HasMany)):
             return self._association_entry(field_obj)
         if isinstance(field_obj, Reference):
@@ -1532,27 +1530,14 @@ class IRBuilder:
             "validators": getattr(field_obj, "_validators", ()),
         }
 
-    def _value_object_descriptor_entry(
-        self, cls: Any, field_obj: ValueObject | ValueObjectList
-    ) -> dict[str, Any]:
-        """Return the IR entry of a ``ValueObject`` or ``ValueObjectList`` field.
+    def _primitive_list_entry(self, field_obj: ValueObjectList) -> dict[str, Any]:
+        """Return the IR entry of a ``ValueObjectList`` field.
 
-        A ``ValueObjectList`` over a type other than a value object gives a
-        ``standard`` list entry, which carries ``required`` as any other
-        ``standard`` entry does. Either field holds ``None`` until it is set, so
-        the entry of one that is not required is nullable.
+        The field holds ``None`` until it is set, so the entry of one that is not
+        required is nullable.
         """
-        held = self._held_value_object(cls, field_obj)
-        if held is not None:
-            entry = self._value_object_entry(*held)
-        else:
-            # Only a ``ValueObjectList`` over a non-value-object type holds none.
-            content_type = typing.cast(ValueObjectList, field_obj).content_type
-            entry = self._standard_collection_entry(list, content_type)
-        if field_obj.required and (isinstance(field_obj, ValueObject) or held is None):
-            entry["required"] = True
-        if not field_obj.required:
-            entry["nullable"] = True
+        entry = self._standard_collection_entry(list, field_obj.content_type)
+        entry["required" if field_obj.required else "nullable"] = True
         if field_obj.description:
             entry["description"] = field_obj.description
         return entry
@@ -1702,18 +1687,6 @@ class IRBuilder:
         and its value object's cluster come from one place. Returns ``None`` for
         a field that holds no value object.
         """
-        if isinstance(field_obj, ValueObject):
-            return "value_object", self._resolved_class(field_obj.value_object_cls)
-        if isinstance(field_obj, ValueObjectList):
-            content = field_obj.content_type
-            item: Any = (
-                self._resolved_class(content.value_object_cls)
-                if isinstance(content, ValueObject)
-                else content
-            )
-            if _is_value_object_class(item):
-                return "value_object_list", typing.cast(type, item)
-            return None
         if not isinstance(field_obj, ResolvedField):
             return None
         single = self._field_value_object(cls, field_obj)
@@ -1738,14 +1711,10 @@ class IRBuilder:
     def _field_value_object(self, cls: Any, field: ResolvedField) -> type | None:
         """Return the value object class a single-value field holds, if any.
 
-        In a command, an event or a value object, each ``ValueObject`` field
-        resolves to a plain field. That field has the value object class as its
-        type (``Addr`` or ``Addr | None``). A bare annotation such as ``addr:
-        Addr`` gives the same type, on these elements and on an aggregate, an
-        entity or a projection. Fields of any other element, list, set and dict
-        fields, and
-        unions of more than one type besides ``None`` (``Addr | str``) return
-        ``None``.
+        Such a field has the value object class as its type, ``Addr`` or
+        ``Addr | None``. Fields of a kind of element other than the ones listed
+        here, list, set and dict fields, and unions of more than one type besides
+        ``None`` (``Addr | str``) return ``None``.
         """
         if getattr(cls, "element_type", None) not in (
             DomainObjects.AGGREGATE,

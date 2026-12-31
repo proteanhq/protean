@@ -2,10 +2,9 @@ from typing import Annotated, Any, Literal, Optional, Union
 
 import pytest
 
-from protean import Aggregate, Entity, ValueObject
+from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
 from protean.fields import Integer, List, field
-from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.spec import FieldSpec
 
 
@@ -33,12 +32,8 @@ class OuterVO(ValueObject):
     items: list[InnerVO] = field(default_factory=list)
 
 
-class NotAVO(Entity):
-    foo: str | None = None
-
-
 class Foo(Aggregate):
-    foos: List(content_type=ValueObjectField("InnerVO"))
+    foos: "list[InnerVO]" = field(default_factory=list)
 
 
 class TestListFieldContentType:
@@ -68,10 +63,6 @@ class TestListFieldContentType:
         vo = OuterVO(items=[InnerVO(foo="bar"), InnerVO(foo="baz")])
         assert len(vo.items) == 2
 
-    def test_list_field_with_invalid_value_object(self):
-        with pytest.raises(Exception):
-            List(content_type=ValueObjectField(NotAVO))
-
     def test_list_field_with_value_object_string_is_resolved(self, test_domain):
         test_domain.register(InnerVO)
         test_domain.register(Foo)
@@ -79,7 +70,7 @@ class TestListFieldContentType:
 
         # domain.init() resolves the "InnerVO" string reference to the class.
         field_meta = Foo.__protean_field_meta__["foos"]
-        assert field_meta.content_type.value_object_cls == InnerVO
+        assert field_meta.content_type is InnerVO
 
 
 class TestListFieldThroughAggregates:

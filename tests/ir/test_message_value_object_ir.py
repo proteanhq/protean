@@ -14,7 +14,6 @@ import pytest
 from protean import Aggregate, Command, Event, Projection, Query, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.domain import Domain
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import auto, field
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
@@ -50,8 +49,8 @@ class Other(Aggregate):
 
 class Moved(Event, part_of=Acct):
     acct_id: str | None = None
-    addr = ValueObjectField(Addr)
-    home = ValueObjectField(Addr, required=True)
+    addr: Addr | None = None
+    home: Addr
     shared: Shared | None = None
     pinned: Pinned | None = None
     note: str | None = None
@@ -66,8 +65,8 @@ class Relocated(Event, part_of=Acct):
 
 class Move(Command, part_of=Acct):
     acct_id: str | None = None
-    addr = ValueObjectField(Addr)
-    home = ValueObjectField(Addr, required=True)
+    addr: Addr | None = None
+    home: Addr
 
 
 class Relocate(Command, part_of=Acct):
@@ -515,7 +514,7 @@ class Mapped(Event, part_of=Acct):
     pin: Pin | None = None
 
 
-class TestValueObjectField:
+class TestEmbeddedValueObject:
     @pytest.fixture
     def held_by_aggregate(self, test_domain):
         for vo_cls in (Geo, Place, Spot, Pin):

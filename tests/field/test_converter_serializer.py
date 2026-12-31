@@ -27,7 +27,6 @@ from protean import (
 )
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
 from protean.fields.resolved import serialize_custom_value
 from protean.utils.reflection import fields
@@ -965,7 +964,7 @@ class Address(ValueObject):
 class Customer(Aggregate):
     name: str = field(max_length=20)
     address: Address | None = field(default=None)
-    billing = ValueObjectField(Address)
+    billing: Address | None = None
 
 
 class TestSerialization:

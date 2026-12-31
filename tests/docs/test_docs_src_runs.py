@@ -93,7 +93,6 @@ MARKERS: dict[str, str] = {
     "patterns/application-service-vs-command-handler/001/domain.py": "fastapi",
     "patterns/application-service-vs-command-handler/002/domain.py": "fastapi",
     "patterns/application-service-vs-command-handler/003/domain.py": "fastapi",
-    "reference/migration/v0-15/005.py": "elasticsearch",
     "reference/server/observability/001/domain.py": "fastapi",
     "reference/server/observability/002/domain.py": "fastapi",
     "reference/troubleshooting/003/domain.py": "fastapi",
@@ -146,7 +145,8 @@ def discover_examples(root: Path) -> list[str]:
     A plain ``.py`` file is one example. A package is one example, named by its
     folder, and the files inside it are not listed on their own. An ``app.py``
     loads the ``domain.py`` of each subfolder beside it, so those ``domain.py``
-    files are not listed on their own. Every other file is listed.
+    files are not listed on their own. The examples of the released migration
+    guides are left out. Every other file is listed.
     """
     packages = set(package_dirs(root).values())
     loaded_by_apps = {
@@ -160,18 +160,31 @@ def discover_examples(root: Path) -> list[str]:
         return packages.isdisjoint(path.parents) and path not in loaded_by_apps
 
     files = [path for path in root.rglob("*.py") if listed(path)]
-    return sorted(path.relative_to(root).as_posix() for path in [*files, *packages])
+    examples = [path.relative_to(root).as_posix() for path in [*files, *packages]]
+    return sorted(
+        example
+        for example in examples
+        if not example.startswith(RELEASED_MIGRATION_FOLDERS)
+    )
 
 
 def _independent_example_count(root: Path) -> int:
     """Count the examples under ``root`` by walking the tree with ``os.walk``.
 
     This count does not call :func:`discover_examples`, so a broken glob in the
-    discovery gives a different count.
+    discovery gives a different count. The folders of the released migration
+    guides are left out.
     """
     total = 0
     loaded_by_apps = set()
+    released = {
+        os.path.join(root, *folder.split("/")[:-1])
+        for folder in RELEASED_MIGRATION_FOLDERS
+    }
     for folder, subfolders, filenames in os.walk(root):
+        if folder in released:
+            subfolders.clear()
+            continue
         if "__init__.py" in filenames:
             # The package counts once, and nothing below it counts again.
             total += 1
@@ -278,11 +291,6 @@ def run_examples(
                 "examples": examples,
                 "expected": expected,
                 "names": {example: module_name_for(example) for example in examples},
-                "untraversed": [
-                    example
-                    for example in examples
-                    if example.startswith(RELEASED_MIGRATION_FOLDERS)
-                ],
                 "timeout": timeout,
                 "workdir": str(workdir),
                 "report": str(report_path),
@@ -337,6 +345,25 @@ def test_example_discovery_is_not_vacuous():
     assert len(EXAMPLES) == _independent_example_count(DOCS_SRC)
     assert len(EXAMPLES) >= 110
     assert "guides/getting-started/tutorial/bookshelf" in EXAMPLES
+
+
+def test_only_the_released_migration_examples_are_left_out():
+    migration = {
+        example.split("/")[2]
+        for example in EXAMPLES
+        if example.startswith("reference/migration/")
+    }
+    assert "v0-19" in migration
+    assert migration.isdisjoint({"v0-15", "v0-17", "v0-18"})
+
+
+def test_discovery_leaves_out_a_released_folder_and_keeps_the_next_release(tmp_path):
+    for folder in RELEASED_MIGRATION_FOLDERS:
+        _write(tmp_path, folder + "001.py", "x = 1\n")
+    _write(tmp_path, "reference/migration/v0-19/001/domain.py", "x = 1\n")
+
+    assert discover_examples(tmp_path) == ["reference/migration/v0-19/001/domain.py"]
+    assert _independent_example_count(tmp_path) == 1
 
 
 def test_no_example_declares_an_element_with_a_decorator():

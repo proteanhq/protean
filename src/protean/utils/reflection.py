@@ -89,12 +89,11 @@ def _field_attributes(field_obj: Field) -> dict[str, Field]:
     """Return the attributes that *field_obj* stores, keyed by attribute name."""
     from protean.fields.association import Association, Reference  # noqa: PLC0415
     from protean.fields.embedded import (  # noqa: PLC0415
-        ValueObject,
         embedded_value_object_cls,
         stored_columns,
     )
 
-    if isinstance(field_obj, ValueObject) or embedded_value_object_cls(field_obj):
+    if embedded_value_object_cls(field_obj):
         return {
             column.attribute_name: column
             for column in stored_columns(field_obj).values()
@@ -174,19 +173,14 @@ def value_object_fields(
 ) -> dict[str, Field]:
     """Return the fields that embed one value object, keyed by name.
 
-    Both a ``ValueObject`` field and a field annotated with a value object
-    class, alone or with ``| None``, are returned.
+    Such a field is annotated with a value object class, alone or with ``| None``.
     """
-    from protean.fields.embedded import (  # noqa: PLC0415
-        ValueObject,
-        embedded_value_object_cls,
-    )
+    from protean.fields.embedded import embedded_value_object_cls  # noqa: PLC0415
 
     return {
         field_name: field_obj
         for field_name, field_obj in declared_fields(class_or_instance).items()
-        if isinstance(field_obj, ValueObject)
-        or embedded_value_object_cls(field_obj) is not None
+        if embedded_value_object_cls(field_obj) is not None
     }
 
 

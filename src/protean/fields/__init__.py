@@ -6,7 +6,6 @@ from .base import Field, FieldBase
 from .basic import ValueObjectList
 from .computed import computed
 from .containers import Dict, List
-from .embedded import ValueObject
 from .resolved import ResolvedField
 from .simple import (
     Auto,
@@ -31,8 +30,8 @@ __all__ = [
     "DateTime",
     "Decimal",
     "Dict",
-    # ``Field`` is the descriptor base of ``Reference`` and the value object
-    # fields, and the base class for a custom field.
+    # ``Field`` is the descriptor base of ``Reference`` and ``ValueObjectList``,
+    # and the base class for a custom field.
     "Field",
     "FieldBase",
     "FieldSpec",
@@ -47,7 +46,6 @@ __all__ = [
     "Status",
     "String",
     "Text",
-    "ValueObject",
     "ValueObjectList",
     "auto",
     "computed",

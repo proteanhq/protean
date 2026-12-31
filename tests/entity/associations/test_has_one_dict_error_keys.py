@@ -4,7 +4,6 @@ from protean import Aggregate, Entity, ValueObject
 from protean.core.entity import invariant
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import ValueObject as ValueObjectField
 
 
 class Email(ValueObject):
@@ -31,13 +30,13 @@ class Medal(Entity, part_of="Profile"):
 
 class Profile(Entity, part_of="User"):
     code: str | None = None
-    email = ValueObjectField(Email)
+    email: Email | None = None
     badge: Medal | None = None
 
 
 class User(Aggregate, fact_events=True):
     code: str | None = None
-    email = ValueObjectField(Email)
+    email: Email | None = None
     badge: Badge | None = None
     profile: Profile | None = None
 
@@ -116,38 +115,37 @@ def test_valid_dict_builds_and_links_the_child_entity():
     assert user.badge.user_id == user.id
 
 
-def test_fact_event_keys_value_object_and_has_one_errors():
+def test_fact_event_keys_errors_by_the_inner_field():
     with pytest.raises(ValidationError) as exc:
         User._fact_event_cls.from_dict({"email": {}, "badge": {"x": "y"}})
 
     assert exc.value.messages == {
-        "email.address": ["is required"],
-        "badge.code": ["is required"],
-        "badge.x": ["Extra inputs are not permitted"],
+        "address": ["is required"],
+        "code": ["is required"],
+        "x": ["Extra inputs are not permitted"],
     }
 
 
-def test_projected_value_object_keys_nested_errors():
+def test_projected_value_object_keys_errors_by_the_inner_field():
     projected = _value_object_from_entity(Profile)
 
     with pytest.raises(ValidationError) as exc:
-        projected.from_dict({"email": {"x": "y"}, "badge": {"x": "y"}})
+        projected.from_dict({"email": {}, "badge": {"x": "y"}})
 
     assert exc.value.messages == {
-        "email.address": ["is required"],
-        "email.x": ["Extra inputs are not permitted"],
-        "badge.code": ["is required"],
-        "badge.x": ["Extra inputs are not permitted"],
+        "address": ["is required"],
+        "code": ["is required"],
+        "x": ["Extra inputs are not permitted"],
     }
 
 
-def test_projected_value_object_prefixes_two_levels():
+def test_projected_value_object_nested_two_levels_keys_errors_by_the_inner_field():
     projected = _value_object_from_entity(User)
 
     with pytest.raises(ValidationError) as exc:
         projected.from_dict({"profile": {"email": {"x": "y"}}})
 
     assert exc.value.messages == {
-        "profile.email.address": ["is required"],
-        "profile.email.x": ["Extra inputs are not permitted"],
+        "address": ["is required"],
+        "x": ["Extra inputs are not permitted"],
     }

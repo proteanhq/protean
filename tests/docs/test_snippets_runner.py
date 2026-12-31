@@ -578,7 +578,7 @@ def test_a_block_that_uses_an_unimported_name_fails(tmp_path, bases):
     )
 
 
-def test_value_object_field_names_the_field_and_value_object_the_base(tmp_path, bases):
+def test_value_object_names_the_base(tmp_path, bases):
     page = _write(
         tmp_path,
         "```python\n"
@@ -590,8 +590,7 @@ def test_value_object_field_names_the_field_and_value_object_the_base(tmp_path, 
         "```\n"
         "\n"
         "```python\n"
-        "import protean.fields\n"
-        "assert ValueObjectField is protean.fields.ValueObject\n"
+        "import protean\n"
         "assert ValueObject is protean.ValueObject\n"
         "```\n",
     )

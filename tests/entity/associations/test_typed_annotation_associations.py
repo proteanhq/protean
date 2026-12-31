@@ -4,7 +4,6 @@ import pytest
 
 from protean import Aggregate, Entity, ValueObject
 from protean.fields import Float, HasMany, HasOne, Reference, String
-from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes, declared_fields
 
 
@@ -28,7 +27,7 @@ class Cart(Aggregate):
     name: str | None = String()
     entries: list[Entry] = HasMany(Entry)
     note: Note | None = HasOne(Note)
-    total: Money | None = ValueObjectField(Money)
+    total: Money | None = None
 
 
 class Basket(Aggregate):
@@ -37,7 +36,7 @@ class Basket(Aggregate):
     name: str | None = String()
     lines: list["Line"] = HasMany("Line")
     memo: "Memo | None" = HasOne("Memo")
-    total: "Money | None" = ValueObjectField("Money")
+    total: "Money | None" = None
 
 
 class Line(Entity, part_of=Basket):
@@ -124,15 +123,6 @@ class TestFieldDeclaration:
         assert isinstance(field, HasOne)
         assert field.to_cls is child_cls
         assert field_name not in aggregate_cls.model_fields
-
-    @pytest.mark.parametrize("aggregate_cls", [Cart, Basket])
-    def test_value_object_is_a_descriptor_with_shadow_fields(
-        self, aggregate_cls: Any
-    ) -> None:
-        assert isinstance(declared_fields(aggregate_cls)["total"], ValueObjectField)
-        assert "total" not in aggregate_cls.model_fields
-        assert "total_amount" in attributes(aggregate_cls)
-        assert "total_currency" in attributes(aggregate_cls)
 
     def test_reference_is_a_descriptor_with_a_shadow_field(self) -> None:
         field = declared_fields(Order)["shipment"]

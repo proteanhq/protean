@@ -128,24 +128,6 @@ def _reference_text(target_name: str, resolution_type: str, params: Any) -> str:
                 f"{type(field_obj).__name__}"
                 + _inherited_association_hint(owner_cls, field_obj.field_name)
             )
-        case "ValueObject":
-            field_obj, owner_cls = params
-            return (
-                f"`{owner_cls.__name__}.{field_obj.field_name}` "
-                f"references `{target_name}` via ValueObject"
-            )
-        case "ContainerValueObject":
-            _, owner_cls, field_name = params
-            return (
-                f"`{owner_cls.__name__}.{field_name}` "
-                f"references `{target_name}` via ValueObject"
-            )
-        case "ValueObjectName":
-            field_name, vo_cls = params
-            return (
-                f"`{vo_cls.__name__}.{field_name}` "
-                f"references `{target_name}` via ValueObject"
-            )
         case "ValueObjectAnnotation" | "ElementAnnotation":
             field_name, vo_cls = params
             return (

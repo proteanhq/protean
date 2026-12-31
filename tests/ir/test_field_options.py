@@ -15,7 +15,6 @@ from protean import Aggregate, Entity, ValueObject
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Date, DateTime, Reference, String, auto, field, timestamp
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.validators import (
     MinLengthValidator,
     MinValueValidator,
@@ -24,7 +23,6 @@ from protean.fields.validators import (
 from protean.ir import load_schema
 from protean.ir.source_hash import source_hash
 from protean.utils import fqn
-from protean.utils.reflection import declared_fields
 from tests.ir.support.source_hash import domain as hashed
 from tests.ir.support.source_hash import edited, plain
 
@@ -114,8 +112,8 @@ class Order(Aggregate):
     called: str = field(validators=[CallOnly()])
     checked_old = String(validators=[check_sku])
     plain_field: str
-    billing = ValueObjectField(Address, description="Billing address")
-    shipping = ValueObjectField(Address, error_messages={"required": "Need one"})
+    billing: Address | None = field(description="Billing address", default=None)
+    shipping: Address = field(error_messages={"required": "Need one"})
 
 
 class Part(Entity):
@@ -257,7 +255,7 @@ class TestOptionKeys:
         assert fields["name"]["error_messages"] == {"max_length": "Too long"}
         assert "error_messages" not in fields["plain_field"]
 
-    def test_value_object_descriptor_records_only_its_own_error_messages(self, fields):
+    def test_value_object_field_records_only_its_own_error_messages(self, fields):
         assert fields["shipping"]["error_messages"] == {"required": "Need one"}
         assert "error_messages" not in fields["billing"]
 
@@ -276,18 +274,6 @@ class TestOptionKeys:
         assert fields["checked_old"]["validators"] == [
             {"name": f"{__name__}.check_sku", "hash": source_hash(check_sku)}
         ]
-
-    def test_a_descriptor_given_an_iterator_records_and_keeps_its_validators(self):
-        class Parcel(Aggregate):
-            sender = ValueObjectField(
-                Address, validators=(check for check in [check_address])
-            )
-
-        ir = _build(Parcel)
-        assert _aggregate(ir, Parcel)["fields"]["sender"]["validators"] == [
-            {"name": f"{__name__}.check_address", "hash": source_hash(check_address)}
-        ]
-        assert declared_fields(Parcel)["sender"].validators == [check_address]
 
     @pytest.mark.parametrize("name", ["placed_at", "old_status", "billing"])
     def test_an_old_form_descriptor_has_no_init_key(self, fields, name):

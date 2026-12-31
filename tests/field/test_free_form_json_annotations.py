@@ -31,7 +31,6 @@ from protean import (
 )
 from protean.exceptions import ValidationError
 from protean.fields import Dict, auto, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import _require_json_content, _require_json_content_each
 from protean.utils.mixins import handle
 
@@ -1142,16 +1141,9 @@ def test_a_field_named_after_a_pydantic_method_stays_required():
     assert Element.model_fields["schema"].is_required()
 
 
-@pytest.mark.parametrize(
-    "declaration",
-    [
-        pytest.param(Dict, id="Dict"),
-        pytest.param(lambda: ValueObjectField(MixinDetail), id="ValueObject"),
-    ],
-)
-def test_a_field_function_on_a_mixin_gets_no_check(declaration):
+def test_a_field_function_on_a_mixin_gets_no_check():
     class Declared:
-        meta: dict[str, Any] = declaration()
+        meta: dict[str, Any] = Dict()
 
     class Element(Declared, Aggregate):
         pass

@@ -6,8 +6,7 @@ import pytest
 from elasticsearch.dsl import Text
 
 from protean import Aggregate, DatabaseModel, ValueObject
-from protean.fields import ValueObject as ValueObjectField
-from protean.fields import ValueObjectList, field
+from protean.fields import field
 from tests.field.coupons import (
     CouponCode,
     dump_coupon,
@@ -128,7 +127,7 @@ class Tag(ValueObject, part_of="AggregateWithVO"):
 class AggregateWithVO(Aggregate):
     name: str = field(max_length=100)
     address: Address | None = None
-    tags = ValueObjectList(content_type=ValueObjectField(value_object_cls=Tag))
+    tags: list[Tag] = field(default_factory=list)
 
 
 class PartialCustomModel(DatabaseModel, part_of=MappedAggregate):

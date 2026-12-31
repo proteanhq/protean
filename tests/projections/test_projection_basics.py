@@ -7,7 +7,6 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
 from protean.utils import _fully_qualified_name
 from protean.utils.from_dict import UNDERSCORE_KEY_MESSAGE
@@ -383,7 +382,7 @@ class Location(ValueObject):
 class Profile(Projection):
     profile_id: str = field(identifier=True, max_length=50)
     name: str
-    location = ValueObjectField(Location)
+    location: Location | None = None
 
 
 def refuse_nowhere(value):
@@ -396,15 +395,15 @@ def refuse_nowhere(value):
 class Card(Projection):
     card_id: str = field(identifier=True, max_length=50)
     name: str
-    home = ValueObjectField(Location, required=True, validators=[refuse_nowhere])
-    work = ValueObjectField(Location)
+    home: Location = field(validators=[refuse_nowhere])
+    work: Location | None = None
 
 
 class CityCard(Projection):
     """A class whose ``__init__`` takes a city name as the location."""
 
     card_id: str = field(identifier=True, max_length=50)
-    location = ValueObjectField(Location)
+    location: Location | None = None
 
     def __init__(self, **kwargs) -> None:
         if isinstance(kwargs.get("location"), str):
@@ -434,17 +433,17 @@ class TestProjectionFromDict:
         assert isinstance(profile.location, Location)
         assert profile.location.city == "Pune"
 
-    def test_keys_a_nested_error_under_the_outer_field(self):
+    def test_keys_a_nested_error_by_the_value_object_field(self):
         with pytest.raises(ValidationError) as exc:
             Profile.from_dict({"profile_id": "1", "name": "a", "location": {}})
 
-        assert exc.value.messages == {"location.city": ["is required"]}
+        assert exc.value.messages == {"city": ["is required"]}
 
     def test_reports_every_failure_in_one_error(self):
         with pytest.raises(ValidationError) as exc:
             Profile.from_dict({"profile_id": "1", "location": {}})
 
-        assert set(exc.value.messages) == {"name", "location.city"}
+        assert set(exc.value.messages) == {"name", "city"}
 
     @pytest.mark.parametrize("data", [[], "name", None])
     def test_refuses_input_that_is_not_a_dict(self, data):
@@ -461,7 +460,7 @@ class TestProjectionFromDict:
 
         assert exc.value.messages == {
             "_x": [UNDERSCORE_KEY_MESSAGE],
-            "location": ["Value is not a valid type for this field."],
+            "location": ["Input should be an instance of Location"],
         }
 
     @pytest.mark.parametrize("location", [None, {"city": "Pune"}])
@@ -485,7 +484,7 @@ class TestProjectionFromDict:
         }
         assert exc.value.codes == ["CITY_UNKNOWN"]
 
-    def test_reports_the_other_fields_when_a_validator_raises_another_exception(self):
+    def test_reports_the_refused_key_when_a_validator_raises_another_exception(self):
         with pytest.raises(ValidationError) as exc:
             Card.from_dict(
                 {
@@ -497,30 +496,24 @@ class TestProjectionFromDict:
                 }
             )
 
-        assert exc.value.messages == {
-            "_x": [UNDERSCORE_KEY_MESSAGE],
-            "name": ["Input should be a valid string"],
-            "work": ["Value is not a valid type for this field."],
-        }
+        assert exc.value.messages == {"_x": [UNDERSCORE_KEY_MESSAGE]}
 
-    def test_refuses_none_in_a_required_value_object_in_create_mode_only(self):
+    @pytest.mark.parametrize("rebuild", [False, True])
+    def test_refuses_none_in_a_required_value_object(self, rebuild):
         data = {"card_id": "1", "name": "a", "_x": 1, "home": None}
 
-        with pytest.raises(ValidationError) as create_exc:
-            Card.from_dict(data)
-        with pytest.raises(ValidationError) as rebuild_exc:
-            Card.from_dict(data, rebuild=True)
+        with pytest.raises(ValidationError) as exc:
+            Card.from_dict(data, rebuild=rebuild)
 
-        assert create_exc.value.messages == {
+        assert exc.value.messages == {
             "_x": [UNDERSCORE_KEY_MESSAGE],
-            "home": ["is required"],
+            "home": ["Input should be an instance of Location"],
         }
-        assert rebuild_exc.value.messages == {"_x": [UNDERSCORE_KEY_MESSAGE]}
 
     def test_does_not_check_a_value_object_whose_class_is_still_a_name(self):
         class Badge(Projection):
             badge_id: str = field(identifier=True, max_length=50)
-            office = ValueObjectField("Office", required=True)
+            office: "Office"  # noqa: F821
 
         with pytest.raises(ValidationError) as exc:
             Badge.from_dict({"badge_id": "1", "_x": 1, "office": None})
@@ -542,7 +535,7 @@ class TestProjectionFromDict:
 
         assert exc.value.messages == {
             "profile_id": ["is required"],
-            "location": ["Value is not a valid type for this field."],
+            "location": ["Input should be an instance of Location"],
         }
 
     def test_reports_what_the_constructor_does_when_it_refuses_no_key(self):
@@ -553,5 +546,8 @@ class TestProjectionFromDict:
         with pytest.raises(ValidationError) as exc:
             Profile.from_dict(data)
 
-        assert exc.value.messages == {"name": ["Input should be a valid string"]}
+        assert exc.value.messages == {
+            "name": ["Input should be a valid string"],
+            "location": ["Input should be an instance of Location"],
+        }
         assert exc.value.messages == constructor_exc.value.messages

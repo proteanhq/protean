@@ -422,36 +422,6 @@ def test_a_rejected_change_is_rolled_back(capsys):
     assert "{'total': ['Total cannot be negative']}" in out
 
 
-class TestOmittedValueObjectArgument:
-    @pytest.fixture
-    def example(self):
-        module = load_example("reference/migration/v0-18/008.py")
-        with activated(module.domain):
-            yield module
-
-    # Protean 0.19 removes the flattened arguments this 0.18 entry shows, so
-    # the tests check the value object's defaults through the object form.
-    def test_an_omitted_argument_gets_the_default(self, example):
-        event = example.Event(venue=example.Venue(street="1 Main St"))
-
-        assert event.venue.street == "1 Main St"
-        assert event.venue.city == "Unknown"
-
-    def test_passing_none_keeps_none(self, example):
-        event = example.Event(venue=example.Venue(street="1 Main St", city=None))
-
-        assert event.venue.city is None
-
-    def test_the_flattened_arguments_now_raise(self, example):
-        with pytest.raises(ValidationError) as exc:
-            example.event_without_a_city()
-
-        assert exc.value.messages == {
-            "venue_street": ["Pass venue=Venue(...) instead"],
-            "venue_city": ["Pass venue=Venue(...) instead"],
-        }
-
-
 class TestNonDictPositionalArgument:
     @pytest.fixture
     def example(self):

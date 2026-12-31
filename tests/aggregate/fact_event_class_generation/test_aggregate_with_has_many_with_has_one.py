@@ -1,10 +1,11 @@
+from typing import get_origin
+
 import pytest
 
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import element_to_fact_event
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
-from protean.fields.basic import ValueObjectList
+from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.reflection import declared_fields
 
 
@@ -50,20 +51,14 @@ def test_fact_event_class_generation(event_cls):
 def test_departments_is_a_list_of_value_objects(event_cls):
     departments_field = declared_fields(event_cls)["departments"]
 
-    assert isinstance(departments_field, ValueObjectList)
-    assert isinstance(departments_field.content_type, ValueObjectField)
-    assert (
-        departments_field.content_type._value_object_cls.__name__
-        == "DepartmentValueObject"
-    )
+    assert get_origin(departments_field._python_type) is list
+    assert departments_field.content_type.__name__ == "DepartmentValueObject"
 
 
 def test_dean_is_a_value_object(event_cls):
     departments_field = declared_fields(event_cls)["departments"]
-    dean_field = declared_fields(departments_field.content_type._value_object_cls)[
-        "dean"
-    ]
-    dean_vo_cls = dean_field._value_object_cls
+    dean_field = declared_fields(departments_field.content_type)["dean"]
+    dean_vo_cls = embedded_value_object_cls(dean_field)
 
     assert issubclass(dean_vo_cls, ValueObject)
     assert dean_vo_cls.__name__ == "DeanValueObject"
@@ -71,7 +66,7 @@ def test_dean_is_a_value_object(event_cls):
 
 def test_department_value_object_fields(event_cls):
     departments_field = declared_fields(event_cls)["departments"]
-    department_vo_cls = departments_field.content_type._value_object_cls
+    department_vo_cls = departments_field.content_type
 
     assert len(declared_fields(department_vo_cls)) == 3
     assert all(
@@ -82,10 +77,8 @@ def test_department_value_object_fields(event_cls):
 
 def test_dean_value_object_fields(event_cls):
     departments_field = declared_fields(event_cls)["departments"]
-    dean_field = declared_fields(departments_field.content_type._value_object_cls)[
-        "dean"
-    ]
-    dean_vo_cls = dean_field._value_object_cls
+    dean_field = declared_fields(departments_field.content_type)["dean"]
+    dean_vo_cls = embedded_value_object_cls(dean_field)
 
     assert len(declared_fields(dean_vo_cls)) == 3
     assert all(

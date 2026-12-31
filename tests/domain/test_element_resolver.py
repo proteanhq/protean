@@ -16,7 +16,7 @@ from protean import (
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, HasOne, Reference, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.mixins import handle
 from protean.utils.reflection import declared_fields
 
@@ -66,7 +66,7 @@ class Bookmark(Entity, part_of=Post):
 
 class Author(Aggregate):
     name: str | None = field(max_length=100, default=None)
-    email = ValueObjectField("Email")
+    email: "Email | None" = None
 
 
 class Reaction(Entity, part_of="Post"):
@@ -184,7 +184,7 @@ class Manager(Entity, part_of=Store):
 
 class Contact(Aggregate):
     name: str | None = field(max_length=100, default=None)
-    email = ValueObjectField("Email")
+    email: "Email | None" = None
     notes = HasMany("Note")
 
 
@@ -249,7 +249,7 @@ class TestResolveValueObjectStringReference:
         test_domain.register(Email)
         test_domain.init(traverse=False)
 
-        assert declared_fields(Author)["email"].value_object_cls is Email
+        assert embedded_value_object_cls(declared_fields(Author)["email"]) is Email
 
     def test_value_object_pending_resolutions_cleared(self, test_domain):
         test_domain.register(Author)
@@ -463,7 +463,7 @@ class TestMixedResolution:
         test_domain.register(Note)
         test_domain.init(traverse=False)
 
-        assert declared_fields(Contact)["email"].value_object_cls is Email
+        assert embedded_value_object_cls(declared_fields(Contact)["email"]) is Email
         assert declared_fields(Contact)["notes"].to_cls is Note
 
 

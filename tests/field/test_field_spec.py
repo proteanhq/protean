@@ -8,7 +8,6 @@ from protean import Aggregate, ValueObject
 from protean._deprecation import ProteanDeprecationWarning
 from protean.exceptions import ValidationError
 from protean.fields import List, String, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import (
     _UNSET,
     _UNSET_TYPE,
@@ -328,7 +327,7 @@ class TestListPickledRemoved:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             List(String())
-            List(content_type=ValueObjectField(Addr))
+            List(content_type=Addr)
             List()
 
         assert not [

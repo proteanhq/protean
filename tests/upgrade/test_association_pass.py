@@ -281,10 +281,8 @@ class TestValueObjects:
     def test_a_use_that_is_no_call_takes_the_alias(self, tmp_path):
         result = _shop(tmp_path, "value_object_unused.py", use="KIND = ValueObject")
 
-        text = result.after["shop.py"]
         assert result.has("KIND = ValueObjectField")
         assert result.has("from protean.fields import ValueObject as ValueObjectField")
-        _imports(tmp_path, text)
 
     @pytest.mark.parametrize(
         ("imported", "call"),

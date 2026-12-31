@@ -13,28 +13,6 @@ def activated(domain):
     return domain.domain_context()
 
 
-def test_a_value_object_list_holds_and_stores_value_objects():
-    example = load_example("reference/migration/v0-15/001.py")
-
-    with activated(example.domain):
-        order = example.Order(
-            items=[example.OrderItem(sku="SKU-1", quantity=2)],
-        )
-        example.domain.repository_for(example.Order).add(order)
-        saved = example.domain.repository_for(example.Order).get(order.id)
-
-    assert order.to_dict()["items"] == [{"sku": "SKU-1", "quantity": 2}]
-    assert saved.items == [example.OrderItem(sku="SKU-1", quantity=2)]
-
-
-def test_a_value_object_list_validates_each_item():
-    example = load_example("reference/migration/v0-15/001.py")
-
-    with activated(example.domain):
-        with pytest.raises(ValidationError, match="sku"):
-            example.Order.from_dict({"items": [{"quantity": 2}]})
-
-
 def test_a_value_object_takes_only_its_own_fields():
     example = load_example("reference/migration/v0-15/002.py")
 

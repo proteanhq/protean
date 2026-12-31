@@ -25,7 +25,6 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import HasOne, String, auto, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from protean.utils.mixins import handle
@@ -770,23 +769,6 @@ class TestIR:
         assert entry["target"] == fqn(Address)
         assert entry["description"] == "Where to ship"
         assert "type" not in entry
-
-    def test_matches_the_value_object_field(self, test_domain):
-        class Order(Aggregate):
-            shipping_address: Address
-
-        class Invoice(Aggregate):
-            shipping_address = ValueObjectField(Address, required=True)
-
-        test_domain.register(Order)
-        test_domain.register(Invoice)
-        test_domain.init(traverse=False)
-
-        annotated = _ir_fields(test_domain, Order)["shipping_address"]
-        declared = _ir_fields(test_domain, Invoice)["shipping_address"]
-
-        for key in ("kind", "target", "required"):
-            assert annotated[key] == declared[key]
 
 
 class TestDeferredFieldCallChecks:

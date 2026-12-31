@@ -26,7 +26,6 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import HasOne, String, auto, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.integrations.pytest.custom_field_conformance import (
     run_custom_field_conformance,
 )
@@ -182,7 +181,7 @@ class Location(ValueObject):
 
 class MarkerWithLocation(Aggregate):
     label: str = String(max_length=50)
-    place = ValueObjectField(Location)
+    place: Location | None = None
 
 
 class Route(Aggregate, fact_events=True):
@@ -199,7 +198,7 @@ Place = _value_object_from_entity(Marker)
 
 class Trip(Aggregate):
     label: str = String(max_length=50)
-    place = ValueObjectField(Place)
+    place: Place | None = None
 
 
 class TestCustomIsRemoved:

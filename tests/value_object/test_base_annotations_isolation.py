@@ -13,7 +13,6 @@ from pydantic._internal._model_construction import ModelMetaclass
 
 from protean import ValueObject
 from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import declared_fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -40,7 +39,7 @@ class TestBaseValueObjectAnnotationsStayClean:
 
         class Location(ValueObject):
             city = String(max_length=50)
-            coordinates = ValueObjectField(Coordinates)
+            coordinates: Coordinates | None = None
 
         assert "coordinates" in declared_fields(Location)
         assert inspect.get_annotations(ValueObject) == base_annotations
@@ -48,7 +47,7 @@ class TestBaseValueObjectAnnotationsStayClean:
     def test_later_value_object_has_only_its_own_fields(self):
         class Location(ValueObject):
             city = String(max_length=50)
-            coordinates = ValueObjectField(Coordinates)
+            coordinates: Coordinates | None = None
 
         class Tag(ValueObject):
             label: str | None = None

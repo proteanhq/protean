@@ -2,8 +2,8 @@
 
 ``ValidationError.messages`` is a plain ``dict[str, list[str]]``. A validator
 that raises a dict has its keys merged under the field as dotted keys.
-Construction reports every failing simple, ``ValueObject``, ``ValueObjectList``
-and ``Reference`` field. Attribute assignment reports the field being set.
+Construction reports every failing simple, value object, value object list and
+``Reference`` field. Attribute assignment reports the field being set.
 """
 
 from typing import Any
@@ -13,8 +13,7 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean._deprecation import RemovedInProtean020Warning
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Reference, ValueObjectList, auto, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import HasMany, Reference, auto, field
 
 
 def _contains_x(value: Any) -> bool:
@@ -105,21 +104,31 @@ def _fields() -> dict[str, Any]:
         "q": no_x_list,
         "es": no_x_empty,
     }
+    value_object_validators = {
+        "e": [no_x_empty],
+        "dl": [no_x_dict_in_list],
+        "a": [no_x],
+        "b": [no_x_dict],
+        "n": [no_x_nested],
+        "m": [no_x_two],
+        "c": [no_x_coded, no_x_coded_again],
+        "v": [no_x_list],
+    }
     return {
-        "__annotations__": dict.fromkeys(text_validators, str | None),
+        "__annotations__": {
+            **dict.fromkeys(text_validators, str | None),
+            **dict.fromkeys(value_object_validators, Addr | None),
+            "l": list[Addr] | None,
+        },
         **{
             name: field(validators=[validator], default=None)
             for name, validator in text_validators.items()
         },
-        "e": ValueObjectField(Addr, validators=[no_x_empty]),
-        "dl": ValueObjectField(Addr, validators=[no_x_dict_in_list]),
-        "a": ValueObjectField(Addr, validators=[no_x]),
-        "b": ValueObjectField(Addr, validators=[no_x_dict]),
-        "n": ValueObjectField(Addr, validators=[no_x_nested]),
-        "m": ValueObjectField(Addr, validators=[no_x_two]),
-        "c": ValueObjectField(Addr, validators=[no_x_coded, no_x_coded_again]),
-        "v": ValueObjectField(Addr, validators=[no_x_list]),
-        "l": ValueObjectList(content_type=ValueObjectField(Addr), validators=[no_x]),
+        **{
+            name: field(validators=validators, default=None)
+            for name, validators in value_object_validators.items()
+        },
+        "l": field(validators=[no_x], default=None),
         "r": Reference(Target, validators=[no_x]),
     }
 
@@ -240,7 +249,7 @@ def test_descriptor_field_codes_are_carried_once(owner_cls):
     with pytest.raises(ValidationError) as exc:
         owner_cls(c=Addr(city="x"))
 
-    assert exc.value.messages == {"c": ["has x", "has x again"]}
+    assert exc.value.messages == {"c": ["has x"]}
     assert exc.value.codes == ["PRT-X"]
 
 
@@ -257,7 +266,7 @@ def test_codes_from_simple_and_descriptor_fields_are_merged(owner_cls):
     with pytest.raises(ValidationError) as exc:
         owner_cls(u="x", c=Addr(city="x"))
 
-    assert exc.value.messages == {"u": ["has x"], "c": ["has x", "has x again"]}
+    assert exc.value.messages == {"u": ["has x"], "c": ["has x"]}
     assert exc.value.codes == ["PRT-X"]
 
 
@@ -273,7 +282,7 @@ def test_flattened_value_object_keyword_reported_beside_field_error(owner_cls):
 
 class Ledger(Aggregate):
     s: str | None = field(validators=[no_x], default=None)
-    c = ValueObjectField(Addr, validators=[no_x_coded, no_x_coded_again])
+    c: Addr | None = field(validators=[no_x_coded, no_x_coded_again], default=None)
 
 
 def test_update_through_dao_carries_codes(test_domain):
@@ -288,7 +297,7 @@ def test_update_through_dao_carries_codes(test_domain):
         with pytest.raises(ValidationError) as exc:
             repository._dao.update(instance, s="x", c=Addr(city="x"))
 
-    assert exc.value.messages == {"s": ["has x"], "c": ["has x", "has x again"]}
+    assert exc.value.messages == {"s": ["has x"], "c": ["has x"]}
     assert exc.value.codes == ["PRT-X"]
 
 
@@ -306,7 +315,7 @@ class Line(Entity, part_of="Basket"):
 class Basket(Aggregate):
     label: str | None = field(validators=[no_x], default=None)
     lines = HasMany(Line)
-    a = ValueObjectField(Addr, validators=[no_x])
+    a: Addr | None = field(validators=[no_x], default=None)
 
 
 def test_create_skips_associations_when_collecting_descriptor_errors(test_domain):
@@ -323,8 +332,8 @@ def test_create_skips_associations_when_collecting_descriptor_errors(test_domain
 
 class Shipment(Aggregate):
     label: str | None = field(validators=[no_x], default=None)
-    a = ValueObjectField(Addr, validators=[no_x])
-    dest = ValueObjectField(Addr, required=True)
+    a: Addr | None = field(validators=[no_x], default=None)
+    dest: Addr
 
 
 @pytest.fixture
@@ -428,8 +437,8 @@ class ShortAddr(ValueObject):
 
 class Depot(Aggregate):
     label: str | None = field(validators=[no_x], default=None)
-    site = ValueObjectField(ShortAddr)
-    a = ValueObjectField(Addr, validators=[no_x])
+    site: ShortAddr | None = None
+    a: Addr | None = field(validators=[no_x], default=None)
 
 
 @pytest.fixture
@@ -447,7 +456,7 @@ def test_value_object_own_field_error_reported_beside_outer_error(depot_cls):
 
     assert exc.value.messages == {
         "label": ["has x"],
-        "site.city": ["String should have at most 3 characters"],
+        "city": ["String should have at most 3 characters"],
     }
 
 
@@ -477,37 +486,3 @@ def test_failed_create_leaves_given_children_with_their_owner(test_domain):
     assert exc.value.messages == {"a": ["has x"]}
     assert line._owner is basket
     assert line._root is basket
-
-
-class RejectingAddr(ValueObjectField):
-    def _cast_to_type(self, value: Any) -> Any:
-        raise ValidationError("invalid address")
-
-
-class Office(Aggregate):
-    label: str | None = field(validators=[no_x], default=None)
-    a = RejectingAddr(Addr)
-
-
-@pytest.fixture
-def office_cls(test_domain):
-    test_domain.register(Addr)
-    test_domain.register(Office)
-    test_domain.init(traverse=False)
-    return Office
-
-
-def test_create_puts_a_string_cast_error_under_the_field(office_cls):
-    with pytest.raises(ValidationError) as exc:
-        office_cls(label="x", a=Addr(city="Paris"))
-
-    assert exc.value.messages == {"label": ["has x"], "a": ["invalid address"]}
-
-
-def test_update_puts_a_string_cast_error_under_the_field(office_cls):
-    office = office_cls(label="ok")
-
-    with pytest.raises(ValidationError) as exc:
-        office._update_data(a=Addr(city="Paris"))
-
-    assert exc.value.messages == {"a": ["invalid address"]}

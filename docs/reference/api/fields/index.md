@@ -32,14 +32,6 @@ usage examples, definition styles, and field arguments table.
 
     [:material-arrow-right-box: Association Fields](association.md)
 
--   **:material-cube-outline: ValueObject Field**
-
-    ---
-
-    Field descriptor for embedding value objects within aggregates or entities.
-
-    [:material-arrow-right-box: ValueObject Field](embedded.md)
-
 -   **:material-cog: FieldSpec**
 
     ---

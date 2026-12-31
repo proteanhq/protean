@@ -36,7 +36,7 @@ from typing import (
 from protean.exceptions import IncorrectUsageError
 from protean.fields.association import Association, Reference
 from protean.fields.conversion import callable_name, return_annotation
-from protean.fields.embedded import _DescriptorRefusesDict, _RefusesDict
+from protean.fields.embedded import _RefusesDict
 from protean.fields.resolved import enum_value_type
 from protean.utils import DomainObjects
 
@@ -489,18 +489,10 @@ def _annotated_advice(
 ) -> str | None:
     """Judge ``Annotated[X, ...]`` by ``X``, then refuse any metadata on a legal ``X``.
 
-    Protean writes ``Annotated[<value object>, _DescriptorRefusesDict(), ...]`` for
-    a ``ValueObject(...)`` descriptor, and that form passes when ``X`` is a value
-    object or a name that does not resolve, with or without ``| None``. It adds
-    ``_RefusesDict()`` to an annotation that holds a value object, and that form
-    is as legal as ``X``.
+    Protean adds ``_RefusesDict()`` to an annotation that holds a value object, and
+    that form is as legal as ``X``.
     """
     inner, *metadata = get_args(annotation)
-    members, _ = _split_none(inner)
-    if any(isinstance(item, _DescriptorRefusesDict) for item in metadata) and all(
-        _is_value_object(m) or isinstance(m, (str, ForwardRef)) for m in members
-    ):
-        return None
     advice = judge(inner)
     if advice is not None or all(type(item) is _RefusesDict for item in metadata):
         return advice

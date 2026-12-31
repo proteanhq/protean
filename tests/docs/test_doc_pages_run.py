@@ -59,16 +59,25 @@ SNIPPET_BASES = (REPO_ROOT / "docs_src", REPO_ROOT / "examples")
 # tutorial page imports the ``bookshelf`` package its chapters build.
 PYTHONPATH = (REPO_ROOT / "docs_src" / "guides" / "getting-started" / "tutorial",)
 
-# Folders under docs/ whose pages are not run: the decision records keep their
+# The guides of the released versions. Each keeps the code of its release, and a
+# later release can refuse that code.
+RELEASED_MIGRATION_PAGES = (
+    "guides/migration/v0-15.md",
+    "guides/migration/v0-16.md",
+    "guides/migration/v0-17.md",
+    "guides/migration/v0-18.md",
+)
+
+# Folders and pages under docs/ that are not run: the decision records keep their
 # code as it was when the decision was made, and the API pages are generated.
-EXCLUDED = ("adr", "reference/api")
+EXCLUDED = ("adr", "reference/api", *RELEASED_MIGRATION_PAGES)
 
 expand = include_expander(SNIPPET_BASES)
 
 
 def in_scope(path: Path) -> bool:
     page = path.relative_to(DOCS)
-    return not any(page.is_relative_to(folder) for folder in EXCLUDED)
+    return not any(page.is_relative_to(excluded) for excluded in EXCLUDED)
 
 
 def discover_pages(docs: Path = DOCS) -> list[Path]:
@@ -173,6 +182,22 @@ def test_page_discovery_is_not_vacuous():
     assert blocks == independent
     assert len(PAGES) >= 200
     assert blocks >= 1400
+
+
+def test_only_the_released_migration_pages_are_left_out():
+    folder = DOCS / "guides" / "migration"
+    pages = {
+        path.relative_to(DOCS).as_posix()
+        for path in folder.glob("*.md")
+        if extract_blocks(path.read_text(encoding="utf-8"))
+    }
+    assert "guides/migration/v0-19.md" in LABELS
+    assert pages - set(LABELS) == {
+        "guides/migration/v0-15.md",
+        "guides/migration/v0-17.md",
+        "guides/migration/v0-18.md",
+    }
+    assert all((DOCS / page).is_file() for page in RELEASED_MIGRATION_PAGES)
 
 
 _NESTED_PYTHON_FENCE = (

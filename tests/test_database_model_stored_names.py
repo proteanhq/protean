@@ -13,7 +13,6 @@ from protean.adapters.database.memory import MemoryModel
 from protean.adapters.database.sqlalchemy import SqlalchemyModel
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import HasMany, HasOne, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.infra.registry import databases
 
 
@@ -58,7 +57,7 @@ class Account(Aggregate):
 
 
 class Courier(Aggregate):
-    drop_address = ValueObjectField("DropAddress")
+    drop_address: "DropAddress | None" = None
 
 
 class DropAddress(ValueObject):
@@ -348,9 +347,11 @@ class TestBeforeInit:
             loaded = fresh_domain.repository_for(Customer).get(customer.id)
         assert loaded.name == "Jane"
 
-    def test_a_value_object_named_by_a_string_raises_until_init(self, fresh_domain):
-        class CourierModel(DatabaseModel, part_of=Courier):
-            pass
+    def test_a_rename_in_a_value_object_named_by_a_string_raises_until_init(
+        self, fresh_domain
+    ):
+        class CourierModel(DatabaseModel, part_of=Courier, database_type="memory"):
+            drop_address_city = "town"
 
         fresh_domain.register(Courier)
         fresh_domain.register(CourierModel)
@@ -359,8 +360,32 @@ class TestBeforeInit:
             CourierModel.stored_names()
         message = str(exc.value)
         assert "`CourierModel`" in message
-        assert "`Courier.drop_address`" in message
-        assert "`DropAddress`" in message
+        assert "`drop_address_city`" in message
+        assert "Call `stored_names()` after `domain.init()`" in message
+
+    def test_a_name_no_later_value_object_can_add_is_refused_at_registration(
+        self, fresh_domain
+    ):
+        class CourierModel(DatabaseModel, part_of=Courier, database_type="memory"):
+            nickname = "nick"
+
+        fresh_domain.register(Courier)
+
+        with pytest.raises(IncorrectUsageError, match="nickname"):
+            fresh_domain.register(CourierModel)
+
+    def test_a_name_the_value_object_does_not_have_is_refused_at_init(
+        self, fresh_domain
+    ):
+        class CourierModel(DatabaseModel, part_of=Courier, database_type="memory"):
+            drop_address_town = "town"
+
+        fresh_domain.register(Courier)
+        fresh_domain.register(DropAddress)
+        fresh_domain.register(CourierModel)
+
+        with pytest.raises(IncorrectUsageError, match="drop_address_town"):
+            fresh_domain.init(traverse=False)
 
     def test_a_value_object_named_by_a_string_is_renamed_at_init(self, fresh_domain):
         class CourierModel(DatabaseModel, part_of=Courier, database_type="memory"):
@@ -1034,7 +1059,8 @@ class TestALinkThatInitAdds:
             model.stored_names()
         assert str(exc.value) == (
             "Database Model `WorkerModel` renames `lead_id`, which `Worker` does "
-            "not have. `domain.init()` adds the links of a child entity. Call "
+            "not have. `domain.init()` adds the links of a child entity and the "
+            "attributes of a value object named by a string. Call "
             "`stored_names()` after `domain.init()`."
         )
 

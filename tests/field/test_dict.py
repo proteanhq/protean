@@ -27,7 +27,6 @@ from protean import (
 )
 from protean.exceptions import ValidationError
 from protean.fields import Dict, List, auto, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import _require_json_content
 from protean.utils.mixins import handle
 
@@ -62,7 +61,7 @@ class Dimension(ValueObject):
 
 
 class Shelf(Aggregate):
-    dimensions = Dict(value_type=ValueObjectField(Dimension))
+    dimensions: dict[str, Dimension] = field(default_factory=dict)
     readings = List()
     rows = List(content_type=Dict())
     grids = List(content_type=List(content_type=Dict()))

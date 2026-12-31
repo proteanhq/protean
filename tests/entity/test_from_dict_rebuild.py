@@ -28,7 +28,6 @@ from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import Auto, auto, field, timestamp
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import rebuilding
 from protean.testing import given
 from protean.utils.eventing import Message
@@ -136,7 +135,7 @@ class Ticket(Aggregate):
 
 class Delivery(Aggregate):
     weight: int
-    address = ValueObjectField(Address, required=True)
+    address: Address
 
 
 class Label(Entity, part_of="Crate"):
@@ -663,26 +662,20 @@ class TestAbsentFields:
 
         assert account.to_dict()["opened_at"] is None
 
-    def test_a_required_value_object_accepts_none_and_no_absent_key(self):
-        delivery = Delivery.from_dict(
-            {"id": "d-1", "weight": 1, "address": None}, rebuild=True
-        )
-
-        with pytest.raises(ValidationError) as exc:
-            Delivery.from_dict(delivery.to_dict(), rebuild=True)
-
-        assert delivery.address is None
-        assert exc.value.messages == {"address": ["is required"]}
-
-    def test_a_required_value_object_that_holds_none_adds_no_error_to_a_failed_check(
-        self,
+    @pytest.mark.parametrize(
+        ("data", "message"),
+        [
+            ({}, "is required"),
+            ({"address": None}, "Input should be an instance of Address"),
+        ],
+    )
+    def test_a_required_value_object_refuses_none_and_an_absent_key(
+        self, data, message
     ):
         with pytest.raises(ValidationError) as exc:
-            Delivery.from_dict(
-                {"id": "d-1", "weight": "heavy", "address": None}, rebuild=True
-            )
+            Delivery.from_dict({"id": "d-1", "weight": 1, **data}, rebuild=True)
 
-        assert list(exc.value.messages) == ["weight"]
+        assert exc.value.messages == {"address": [message]}
 
     def test_create_mode_reports_a_required_value_object_with_a_failed_check(self):
         with pytest.raises(ValidationError) as exc:

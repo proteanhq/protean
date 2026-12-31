@@ -11,7 +11,6 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 from protean import Aggregate, Event, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Date, DateTime, List, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.ir.builder import IRBuilder
 from protean.utils.query import Q
 from protean.utils.reflection import fields
@@ -394,7 +393,7 @@ class Account(Aggregate):
     defaulted: set[datetime] = field(default_factory=lambda: {NAIVE_NINE})
     one: set[datetime] | None = field(default=None, max_length=1)
     two: set[datetime] | None = field(default=None, min_length=2)
-    hours = ValueObjectField(Hours)
+    hours: Hours | None = None
     free = List()
     sets = List(content_type=set[datetime])
     dicts = List(content_type=dict[str, datetime])

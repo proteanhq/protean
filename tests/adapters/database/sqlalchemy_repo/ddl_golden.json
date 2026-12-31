@@ -63,7 +63,7 @@
   "mariadb/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\tlegacy_measures JSON, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -550,7 +550,7 @@
   "mssql/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60) NULL, \n\tsummary VARCHAR(max) NULL, \n\tunbounded VARCHAR(max) NULL, \n\tpages INTEGER NULL, \n\trating FLOAT NULL, \n\tactive BIT NULL, \n\tpublished_on DATETIME NULL, \n\tpublished_at DATETIME2 NULL, \n\tprice NUMERIC(10, 2) NULL, \n\tattributes NVARCHAR(max) NULL, \n\ttags NVARCHAR(max) NULL, \n\tlabels NVARCHAR(max) NULL, \n\tcounts NVARCHAR(max) NULL, \n\tplain_counts NVARCHAR(max) NULL, \n\tblobs NVARCHAR(max) NULL, \n\tmeasures NVARCHAR(max) NULL, \n\tratings NVARCHAR(max) NULL, \n\texternal_id VARCHAR(max) NULL, \n\tstatus VARCHAR(10) NULL, \n\tlevel INTEGER NULL, \n\tbare_list NVARCHAR(max) NULL, \n\tmeasure_obj_amount FLOAT NULL, \n\tmeasure_obj_unit VARCHAR(10) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\tlegacy_measures NVARCHAR(max) NULL, \n\tpickled_measures IMAGE NULL, \n\tlegacy_names NVARCHAR(max) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60) NULL, \n\tsummary VARCHAR(max) NULL, \n\tunbounded VARCHAR(max) NULL, \n\tpages INTEGER NULL, \n\trating FLOAT NULL, \n\tactive BIT NULL, \n\tpublished_on DATETIME NULL, \n\tpublished_at DATETIME2 NULL, \n\tprice NUMERIC(10, 2) NULL, \n\tattributes NVARCHAR(max) NULL, \n\ttags NVARCHAR(max) NULL, \n\tlabels NVARCHAR(max) NULL, \n\tcounts NVARCHAR(max) NULL, \n\tplain_counts NVARCHAR(max) NULL, \n\tblobs NVARCHAR(max) NULL, \n\tmeasures NVARCHAR(max) NULL, \n\tratings NVARCHAR(max) NULL, \n\tlegacy_measures NVARCHAR(max) NULL, \n\texternal_id VARCHAR(max) NULL, \n\tstatus VARCHAR(10) NULL, \n\tlevel INTEGER NULL, \n\tbare_list NVARCHAR(max) NULL, \n\tmeasure_obj_amount FLOAT NULL, \n\tmeasure_obj_unit VARCHAR(10) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\tpickled_measures IMAGE NULL, \n\tlegacy_names NVARCHAR(max) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1041,7 +1041,7 @@
   "mysql/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\tlegacy_measures JSON, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1528,7 +1528,7 @@
   "postgresql/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\tprice NUMERIC(10, 2), \n\tattributes JSON, \n\ttags JSON, \n\tlabels VARCHAR[], \n\tcounts INTEGER[], \n\tplain_counts INTEGER[], \n\tblobs JSON[], \n\tmeasures JSON[], \n\tratings FLOAT[], \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON[], \n\tpickled_measures BYTEA, \n\tlegacy_names VARCHAR[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\tprice NUMERIC(10, 2), \n\tattributes JSON, \n\ttags JSON, \n\tlabels VARCHAR[], \n\tcounts INTEGER[], \n\tplain_counts INTEGER[], \n\tblobs JSON[], \n\tmeasures JSON[], \n\tratings FLOAT[], \n\tlegacy_measures JSON[], \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tpickled_measures BYTEA, \n\tlegacy_names VARCHAR[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1699,7 +1699,7 @@
       "indexes": [
         "CREATE INDEX ix_vo_list_key_measures ON public.vo_list_key (measures)"
       ],
-      "table": "CREATE TABLE public.vo_list_key (\n\tid UUID NOT NULL, \n\tmeasures JSON[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.vo_list_key (\n\tmeasures JSON[], \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2021,7 +2021,7 @@
   "sqlite/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at DATETIME, \n\tprice VARCHAR COLLATE protean_decimal, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures BLOB, \n\tpickled_measures BLOB, \n\tlegacy_names BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at DATETIME, \n\tprice VARCHAR COLLATE protean_decimal, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\tlegacy_measures JSON, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tpickled_measures BLOB, \n\tlegacy_names BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2200,7 +2200,7 @@
         "CREATE INDEX ix_vo_list_key_measures ON vo_list_key (measures)",
         "CREATE INDEX ix_vo_list_key_measures_nl ON vo_list_key (CASE WHEN (measures IS NULL) THEN 1 ELSE 0 END, measures)"
       ],
-      "table": "CREATE TABLE vo_list_key (\n\tid CHAR(32) NOT NULL, \n\tmeasures BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE vo_list_key (\n\tmeasures JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [

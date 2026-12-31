@@ -197,10 +197,7 @@ def _find_computed(annotation: Any, seen: set[type]) -> tuple[type, str] | None:
 
 def _held_type(field: Any) -> Any:
     """Return the type of the value ``field`` holds."""
-    if isinstance(field, ResolvedField):
-        return field._python_type
-    content = getattr(field, "content_type", None)
-    return getattr(content or field, "value_object_cls", None)
+    return field._python_type if isinstance(field, ResolvedField) else None
 
 
 def refuse_computed_value_objects(event_cls: type) -> None:

@@ -6,7 +6,8 @@ example's behaviour.
 
 A file fails when no test loads it and ``ALLOWLIST`` does not list it. A listed
 file fails once a test loads it. The list then shrinks as tests are written
-and never hides a loaded file.
+and never hides a loaded file. The examples of the released migration guides
+need no test, because a later release can refuse the code of its predecessor.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import pytest
 
 from tests.docs.support import (
     DOCS_SRC,
+    RELEASED_MIGRATION_FOLDERS,
     REPO_ROOT,
     imported_package_files,
     package_dirs,
@@ -125,15 +127,18 @@ def _files_loaded_by_call(
 
 
 def coverage_problems(
-    root: Path, loaded: set[str], allowlist: set[str]
+    root: Path, loaded: set[str], allowlist: set[str], released: tuple[str, ...] = ()
 ) -> tuple[list[str], list[str]]:
     """Return ``(untested, stale)`` for the files under ``root``.
 
-    ``untested`` are files no test loads and the allowlist does not list.
+    ``untested`` are files no test loads and the allowlist does not list. A file
+    in a ``released`` folder is never untested.
     ``stale`` are allowlist entries a test now loads, or that name no file.
     """
     files = _docs_src_files(root)
-    untested = sorted(files - loaded - allowlist)
+    untested = sorted(
+        file for file in files - loaded - allowlist if not file.startswith(released)
+    )
     stale = sorted((allowlist & loaded) | (allowlist - files))
     return untested, stale
 
@@ -153,7 +158,9 @@ def test_the_loaded_set_is_read_from_real_tests():
 
 
 def test_every_docs_src_file_is_loaded_by_a_test():
-    untested, stale = coverage_problems(DOCS_SRC, _real_loaded(), ALLOWLIST)
+    untested, stale = coverage_problems(
+        DOCS_SRC, _real_loaded(), ALLOWLIST, RELEASED_MIGRATION_FOLDERS
+    )
 
     assert untested == [], (
         "docs_src files that no test loads (load them with load_example in a "
@@ -163,6 +170,16 @@ def test_every_docs_src_file_is_loaded_by_a_test():
         "ALLOWLIST entries to remove (a test loads the file now, or the file "
         "is gone):\n" + "\n".join(stale)
     )
+
+
+def test_the_released_folders_are_the_guides_of_past_releases():
+    assert RELEASED_MIGRATION_FOLDERS == (
+        "reference/migration/v0-15/",
+        "reference/migration/v0-17/",
+        "reference/migration/v0-18/",
+    )
+    for folder in RELEASED_MIGRATION_FOLDERS:
+        assert (DOCS_SRC / folder).is_dir()
 
 
 def _write(path: Path, source: str) -> None:
@@ -222,6 +239,30 @@ class TestCoverageGuard:
         )
 
         assert untested == ["guides/b.py"]
+        assert stale == []
+
+    def test_a_released_folder_needs_no_test_and_other_files_still_do(self, layout):
+        root, _ = layout
+        for release in ["v0-18", "v0-19"]:
+            _write(root / f"reference/migration/{release}/001.py", "x = 1\n")
+
+        untested, stale = coverage_problems(
+            root,
+            set(),
+            {
+                "tut/ch01.py",
+                "tut/ch02.py",
+                "tut/shop/__init__.py",
+                "tut/shop/models.py",
+            },
+            ("reference/migration/v0-18/",),
+        )
+
+        assert untested == [
+            "guides/a.py",
+            "guides/b.py",
+            "reference/migration/v0-19/001.py",
+        ]
         assert stale == []
 
     def test_an_allowlisted_file_that_is_loaded_is_named_stale(self, layout):

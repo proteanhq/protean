@@ -84,8 +84,6 @@ Field factories resolve to their Python types:
 | `Dict()` | `dict` |
 | `Identifier(identifier=True)` | `str` |
 | `Auto(identifier=True)` | `str` |
-| `ValueObject(Money)` | <code>Money &#124; None</code> |
-| `ValueObject(Money, required=True)` | `Money` |
 | `Reference(Order)` | <code>Order &#124; None</code> |
 | `Reference(Order, required=True)` | `Order` |
 | `HasOne(Shipment)` | <code>Shipment &#124; None</code> |
@@ -94,8 +92,8 @@ Field factories resolve to their Python types:
 Fields are `Optional` (union with `None`) unless they are `required=True`,
 have a `default` other than `None`, or are `identifier=True`. Container fields (`List`, `Dict`)
 always have an implicit default and are never `Optional`. A `default` does not
-make `ValueObject` or `Reference` non-optional: a value object or reference
-left out at construction reads as `None`. `HasOne` is always
+make `Reference` non-optional: a reference left out at construction reads as
+`None`. `HasOne` is always
 `Optional`, because an association cannot be required at runtime. A target
 named by string, such as `Reference("Order")`, resolves to `Any`, so the
 annotation on the field states the type.

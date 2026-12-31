@@ -11,10 +11,9 @@ import pytest
 from protean import Aggregate, Entity, Index, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import String, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.embedded import embedded_value_object_cls, stored_columns
 from protean.utils.outbox import Outbox
-from protean.utils.reflection import attributes
+from protean.utils.reflection import attributes, declared_fields
 
 
 class Address(ValueObject):
@@ -158,13 +157,9 @@ class TestConstructor:
 
 class TestEmbeddedValueObjectHelpers:
     def test_value_object_field_embeds_its_class(self):
-        assert embedded_value_object_cls(ValueObjectField(Address)) is Address
+        billing_address = declared_fields(Customer)["billing_address"]
 
-    def test_value_object_field_with_an_unresolved_name_embeds_no_class(self):
-        assert embedded_value_object_cls(ValueObjectField("Address")) is None
-
-    def test_value_object_field_with_an_unresolved_name_has_no_columns(self):
-        assert stored_columns(ValueObjectField("Address")) == {}
+        assert embedded_value_object_cls(billing_address) is Address
 
     def test_scalar_field_has_no_columns(self):
         assert stored_columns(String(max_length=50)) == {}

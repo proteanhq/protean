@@ -18,7 +18,6 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.fields import Dict, Float, field
 from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import ValueObject as ValueObjectField
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -29,7 +28,7 @@ class Address(ValueObject):
 
 class TestFieldMappingForEmbeddedFields:
     def test_value_object_list_maps_to_pickle_type(self):
-        field = ValueObjectList(content_type=ValueObjectField(Address))
+        field = ValueObjectList(content_type=str)
         assert _field_mapping_for(field) is sa_types.PickleType
 
     def test_unknown_field_object_maps_to_string(self):
@@ -38,16 +37,7 @@ class TestFieldMappingForEmbeddedFields:
 
 class TestPostgresqlArrayItemType:
     def test_value_object_item_is_json_when_not_pickled(self):
-        assert (
-            _postgresql_array_item_type(ValueObjectField(Address), pickled=False)
-            is psql.JSON
-        )
-
-    def test_value_object_item_is_pickle_type_when_pickled(self):
-        assert (
-            _postgresql_array_item_type(ValueObjectField(Address), pickled=True)
-            is sa_types.PickleType
-        )
+        assert _postgresql_array_item_type(Address, pickled=False) is psql.JSON
 
     def test_value_object_class_item_is_pickle_type_when_pickled(self):
         assert _postgresql_array_item_type(Address, pickled=True) is sa_types.PickleType

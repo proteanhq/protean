@@ -7,12 +7,9 @@ the module in ``sys.modules`` before it runs, so the folder traversal of the
 example's ``init()`` does not run the file again. A package example runs as
 one: the script imports the package and each of its modules, then initializes
 each domain the package binds with ``init()``. A file example initializes its
-own domain, and the script calls no ``init()`` after it. A released migration
-example keeps its release's code, so the script initializes its domains with
-``init(traverse=False)``. After each example the script closes the domains the
-example's modules bind and removes those modules, so the next example starts
-clean. The
-script runs all examples before reporting, so one run names every broken
+own domain, and the script calls no ``init()`` after it. After each example the
+script closes the domains the example's modules bind and removes those modules,
+so the next example starts clean. The script runs all examples before reporting, so one run names every broken
 file. Before each example, it rewrites the report with that example under
 "running". A child that dies mid-run then still names its file. It writes the
 report to the file the spec names, so the framework's own logging on stdout
@@ -82,16 +79,12 @@ def run_example(root, example, name):
         run_file(path, name)
 
 
-def initialize(root, before, domain_class, *, traverse=True):
-    """Initialize the domains of a package or released migration example.
-
-    An example the spec lists under ``untraversed`` shares its folder with
-    sibling examples, and its domains are initialized with ``traverse=False``.
-    """
+def initialize(root, before, domain_class):
+    """Initialize the domains of a package example."""
     domains = bound_domains(example_modules(root, before).values(), domain_class)
     for domain in domains:
         if not domain._validated:
-            domain.init(traverse=traverse)
+            domain.init()
 
 
 def clean_up(root, before, domain_class):
@@ -165,9 +158,8 @@ def main(spec_path):
         signal.alarm(timeout)
         try:
             run_example(root, example, spec["names"][example])
-            untraversed = example in spec["untraversed"]
-            if untraversed or (root / example).is_dir():
-                initialize(root, before, Domain, traverse=not untraversed)
+            if (root / example).is_dir():
+                initialize(root, before, Domain)
         except BaseException as exc:  # report the failure, then keep going
             raised = exc
         finally:

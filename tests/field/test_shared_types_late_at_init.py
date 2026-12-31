@@ -26,7 +26,6 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import HasMany, HasOne, String, field, timestamp
-from protean.fields import ValueObject as Embedded
 from protean.fields.association import Association
 from protean.utils.reflection import _FIELDS, id_field
 
@@ -615,11 +614,14 @@ def test_a_field_function_keeps_its_own_type():
 
 
 @pytest.mark.parametrize("base", [Aggregate, ValueObject, Event])
-def test_a_value_object_descriptor_beside_a_late_shared_type_works(base):
+def test_a_value_object_field_beside_a_late_shared_type_works(base):
     def add_classes(module):
         add_window(module)
-        hours = Embedded(module.Window)
-        add_class(module, "Slot", base, {"x": ("Opens | None", None)}, hours=hours)
+        fields = {
+            "x": ("Opens | None", None),
+            "hours": (module.Window | None, None),
+        }
+        add_class(module, "Slot", base, fields)
         if base is not Aggregate:
             add_class(module, "Root", Aggregate, {"label": ("str", "a")})
 

@@ -15,7 +15,6 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean.domain import Domain
 from protean.fields import (
-    Dict,
     HasMany,
     HasOne,
     Identifier,
@@ -25,7 +24,6 @@ from protean.fields import (
     ValueObjectList,
     field,
 )
-from protean.fields import ValueObject as ValueObjectField
 from protean.ir import load_schema
 from protean.utils import fqn
 
@@ -105,13 +103,13 @@ class Order(Aggregate):
     shipment: Shipment
     parcel: Parcel | None = None
     lines: list[Line]
-    o_vo = ValueObjectField(Addr)
-    o_vo_req = ValueObjectField(Addr, required=True)
-    o_vol = ValueObjectList(ValueObjectField(Addr))
-    o_vol_req = ValueObjectList(ValueObjectField(Addr), required=True)
+    o_vo: Addr | None = None
+    o_vo_req: Addr
+    o_vol: list[Addr] | None = None
+    o_vol_req: list[Addr]
     o_vol_float = ValueObjectList(content_type=float)
     o_vol_float_req = ValueObjectList(content_type=float, required=True)
-    o_vod = Dict(value_type=ValueObjectField(Addr))
+    o_vod: dict[str, Addr] = field(default_factory=dict)
     o_one = HasOne(Box)
     o_many = HasMany(Crate)
     text = Text()
@@ -221,8 +219,8 @@ class TestKinds:
             "required": True,
         }
 
-    def test_a_required_value_object_list_has_no_required_key(self, fields):
-        assert "required" not in fields["o_vol_req"]
+    def test_a_required_value_object_list_has_the_required_key(self, fields):
+        assert fields["o_vol_req"]["required"] is True
 
     def test_a_list_of_optional_value_objects_holds_the_value_object(
         self, fields, cluster

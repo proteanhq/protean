@@ -90,7 +90,6 @@ from protean.fields import (
     Status,
     String,
     Text,
-    ValueObject,
     field,
 )
 from protean.fields import (
@@ -99,7 +98,6 @@ from protean.fields import (
 from protean.fields import (
     List as ListField,
 )
-from protean.fields.basic import ValueObjectList
 from protean.fields.child import wire_child_links
 from protean.infra.broker import Brokers
 from protean.infra.causation import CausationNode
@@ -1912,7 +1910,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -1951,7 +1948,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -1990,7 +1986,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2029,7 +2024,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2062,7 +2056,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2101,7 +2094,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2140,7 +2132,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2177,7 +2168,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2212,7 +2202,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2247,7 +2236,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2282,7 +2270,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2321,7 +2308,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2360,7 +2346,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2399,7 +2384,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2436,7 +2420,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2475,7 +2458,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -2514,7 +2496,6 @@ class Domain:
             Status,
             String,
             Text,
-            ValueObject,
             field,
         )
     )
@@ -3355,33 +3336,6 @@ def _record_pending_field_resolutions(
         ):
             pending[field_obj.to_cls].append(("Association", (field_obj, new_cls)))
 
-        if isinstance(field_obj, ValueObject) and isinstance(
-            field_obj.value_object_cls, str
-        ):
-            pending[field_obj.value_object_cls].append(
-                ("ValueObject", (field_obj, new_cls))
-            )
-
-        if (
-            isinstance(field_obj, ValueObjectList)
-            and isinstance(field_obj.content_type, ValueObject)
-            and isinstance(field_obj.content_type.value_object_cls, str)
-        ):
-            pending[field_obj.content_type.value_object_cls].append(
-                ("ValueObject", (field_obj.content_type, new_cls))
-            )
-
-    # A ``Dict`` or ``List`` whose values are a ``ValueObject`` appears only in
-    # the ``FieldSpec`` metadata.
-    field_meta = getattr(new_cls, "__protean_field_meta__", {})
-    for field_name, spec in field_meta.items():
-        ct = getattr(spec, "content_type", None)
-        if isinstance(ct, ValueObject) and isinstance(ct.value_object_cls, str):
-            # The inner descriptor has no field name, so the entry carries it.
-            pending[ct.value_object_cls].append(
-                ("ContainerValueObject", (ct, new_cls, field_name))
-            )
-
 
 def _pending_owner(resolution_type: str, params: Any) -> Any:
     """Return the class whose field, option or annotation a pending entry stands for.
@@ -3390,14 +3344,7 @@ def _pending_owner(resolution_type: str, params: Any) -> Any:
         NotSupportedError: ``resolution_type`` is not a known entry type.
     """
     match resolution_type:
-        case (
-            "Association"
-            | "ValueObject"
-            | "ContainerValueObject"
-            | "ValueObjectName"
-            | "ValueObjectAnnotation"
-            | "ElementAnnotation"
-        ):
+        case "Association" | "ValueObjectAnnotation" | "ElementAnnotation":
             return params[1]
         case (
             "AggregateCls"

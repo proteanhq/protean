@@ -6,7 +6,6 @@ from decimal import Decimal
 
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.value_object import _value_object_from_entity
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import computed
 
 
@@ -35,7 +34,7 @@ class Address(ValueObject):
 
 
 class Parcel(Entity, part_of="Product"):
-    address = ValueObjectField(Address)
+    address: Address | None = None
 
 
 ParcelValue = _value_object_from_entity(Parcel)

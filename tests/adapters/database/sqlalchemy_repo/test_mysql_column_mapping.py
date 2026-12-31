@@ -47,7 +47,6 @@ from protean.fields import (
     ValueObjectList,
     field,
 )
-from protean.fields.embedded import ValueObject as VOField
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import _domain_context_stack
 from tests.shared import MARIADB_URI, MYSQL_URI, POSTGRES_URI
@@ -292,11 +291,11 @@ class Item(ValueObject):
 
 
 class CartWithUniqueItems(Aggregate):
-    items = ValueObjectList(VOField(Item), pickled=True, unique=True)
+    items = ValueObjectList(str, pickled=True, unique=True)
 
 
 class Basket(Aggregate):
-    items = ValueObjectList(VOField(Item), pickled=True)
+    items = ValueObjectList(str, pickled=True)
 
 
 class LongProse(Aggregate):
@@ -728,7 +727,7 @@ def cart_indexed_on_items(pickled):
         items: list[Item] = field(default_factory=list)
 
     class PickledCart(Aggregate, indexes=[Index("items", name="ix_items")]):
-        items = ValueObjectList(VOField(Item), pickled=True)
+        items = ValueObjectList(str, pickled=True)
 
     return PickledCart if pickled else Cart
 

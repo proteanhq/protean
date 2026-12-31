@@ -139,7 +139,7 @@ class TestState:
 
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
-class TestValueObjectFieldState:
+class TestEmbeddedValueObjectState:
     @pytest.fixture(autouse=True)
     def register_vo_elements(self, test_domain):
         test_domain.register(Account)

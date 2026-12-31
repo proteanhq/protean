@@ -31,6 +31,9 @@ MOVED_FOLDERS = {
     "reference/migration/": "guides/migration/",
 }
 
+# Old paths whose page is gone. Each redirects to the index of its folder.
+REMOVED_PAGES = {"api/fields/embedded.md"}
+
 
 def _plugin_config(name: str) -> dict:
     return next(
@@ -133,6 +136,7 @@ def test_each_redirect_leads_from_a_removed_page_to_an_existing_one():
             "concepts/protean-check/rules/unindexed-filter-path.md",
             "reference/check-rules/unindexed-filter-path.md",
         ),
+        ("api/fields/embedded.md", "reference/api/fields/index.md"),
         ("contents.md", "overview/contents.md"),
         ("glossary.md", "reference/glossary.md"),
         (
@@ -144,6 +148,7 @@ def test_each_redirect_leads_from_a_removed_page_to_an_existing_one():
         ("guides/getting-started/quickstart.md", "tutorials/quickstart.md"),
         ("guides/getting-started/tutorial/index.md", "tutorials/bookshelf/index.md"),
         ("how-do-i.md", "guides/how-do-i.md"),
+        ("reference/api/fields/embedded.md", "reference/api/fields/index.md"),
         ("reference/applicability.md", "overview/applicability.md"),
         ("reference/migration/v0-19.md", "guides/migration/v0-19.md"),
         ("reference/security.md", "overview/security.md"),
@@ -160,7 +165,7 @@ def test_a_moved_folder_keeps_its_page_names(old_folder, new_folder):
     redirects = {
         old: new
         for old, new in _plugin_config("redirects")["redirect_maps"].items()
-        if old.startswith(old_folder)
+        if old.startswith(old_folder) and old not in REMOVED_PAGES
     }
 
     assert redirects

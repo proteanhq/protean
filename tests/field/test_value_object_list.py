@@ -7,15 +7,10 @@ from protean import ValueObject
 from protean._deprecation import ProteanDeprecationWarning
 from protean.exceptions import ValidationError
 from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import ValueObject as ValueObjectField
 
 
 class Inner(ValueObject):
     name: str | None = None
-
-
-class InnerWithRequiredName(ValueObject):
-    name: str
 
 
 class TestValueObjectListInit:
@@ -27,25 +22,26 @@ class TestValueObjectListInit:
             ValueObjectList(content_type=Dummy)
         assert "content_type" in exc_info.value.messages
 
+    def test_a_value_object_content_type_raises_error(self):
+        with pytest.raises(ValidationError) as exc_info:
+            ValueObjectList(content_type=Inner)
+        assert exc_info.value.messages == {
+            "content_type": ["Content type not supported"]
+        }
+
     def test_supported_primitive_content_types(self):
         for ct in (bool, datetime.date, datetime.datetime, float, int, str, dict):
             field = ValueObjectList(content_type=ct)
             assert field.content_type is ct
-
-    def test_value_object_content_type(self):
-        vo = ValueObjectField(value_object_cls=Inner)
-        field = ValueObjectList(content_type=vo)
-        assert field.content_type is vo
 
     def test_pickled_is_live_and_not_deprecated(self):
         """The SQLAlchemy PickleType mapping reads this field's ``pickled`` flag.
 
         List's ``pickled`` kwarg has no effect.
         """
-        vo = ValueObjectField(value_object_cls=Inner)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            field = ValueObjectList(content_type=vo, pickled=True)
+            field = ValueObjectList(content_type=str, pickled=True)
 
         assert field.pickled is True
         assert not [
@@ -58,20 +54,6 @@ class TestValueObjectListCastToType:
         field = ValueObjectList(content_type=str)
         with pytest.raises(ValidationError):
             field._cast_to_type("not a list")
-
-    def test_value_object_content_type_cast(self):
-        vo = ValueObjectField(value_object_cls=Inner)
-        field = ValueObjectList(content_type=vo)
-        result = field._cast_to_type([Inner(name="Alice"), Inner(name="Bob")])
-        assert len(result) == 2
-        assert result[0].name == "Alice"
-        assert result[1].name == "Bob"
-
-    def test_value_object_content_type_invalid_data(self):
-        vo = ValueObjectField(value_object_cls=InnerWithRequiredName)
-        field = ValueObjectList(content_type=vo)
-        with pytest.raises(ValidationError):
-            field._cast_to_type(["not a valid vo input"])
 
     def test_primitive_content_type_cast(self):
         field = ValueObjectList(content_type=int)
@@ -90,15 +72,8 @@ class TestValueObjectListCastToType:
 
 
 class TestValueObjectListAsDict:
-    def test_as_dict_with_value_object_content(self):
-        vo = ValueObjectField(value_object_cls=Inner)
-        field = ValueObjectList(content_type=vo)
-        items = [Inner(name="Alice"), Inner(name="Bob")]
-        result = field.as_dict(items)
-        assert result == [{"name": "Alice"}, {"name": "Bob"}]
-
     def test_as_dict_of_an_unset_field_is_none(self):
-        field = ValueObjectList(content_type=ValueObjectField(Inner))
+        field = ValueObjectList(content_type=str)
 
         assert field.as_dict(None) is None
 

@@ -121,8 +121,11 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   from another module stays.
 - **The `ValueObject` field:** the rewrite adds the `ValueObject` base to a
   module that also imports the `ValueObject` field. When a use of the field
-  stays, or `__all__` lists the name, the import binds the field as
-  `ValueObjectField`. The name `ValueObject` stays free for the base. When no
+  stays, or `__all__` lists the name, the import binds the field to another name,
+  so the name `ValueObject` stays free for the base. That import raises
+  `ImportError` on this release, so
+  [rewrite each use that stays](../../guides/migration/v0-19.md#the-valueobject-field-is-removed)
+  by hand. When no
   use of the field is left and `__all__` does not list the name, the command
   removes the import.
 

@@ -45,7 +45,6 @@ from protean.fields import (
     HasMany,
     HasOne,
     Reference,
-    ValueObject,
 )
 from protean.fields.association import (
     Association,
@@ -89,7 +88,6 @@ from protean.fields.spec import (
     _NoClassValue,
     _split_optional,
     adopt_mixin_declarations,
-    check_annotations_beside,
     deferred_fields,
     field,
     field_text,
@@ -250,7 +248,6 @@ def filling_on_save(element: Any, field_name: str) -> Iterator[None]:
 _DESCRIPTOR_TYPES = (
     Association,
     Reference,
-    ValueObject,
     ValueObjectList,
     _ReferenceField,
 )
@@ -833,7 +830,7 @@ class _EntityState:
 # ``**data``), so field order does not matter to a type checker.
 @dataclass_transform(
     kw_only_default=True,
-    field_specifiers=(FieldSpec, HasMany, HasOne, Reference, ValueObject, field),
+    field_specifiers=(FieldSpec, HasMany, HasOne, Reference, field),
 )
 class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     """Base class for entities, domain objects with a unique identity inside an aggregate.
@@ -929,7 +926,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
             HasOne,
             HasMany,
             Reference,
-            ValueObject,
             ValueObjectList,
             FieldSpec,
             _FieldDeclaration,
@@ -1016,7 +1012,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         own_annots: dict[str, Any] = inspect.get_annotations(cls)
         namespace = vars(cls)
         to_remove: list[str] = []
-        beside: list[str] = []
         for name, value in list(own_annots.items()):
             if isinstance(value, _DESCRIPTOR_TYPES):
                 refuse_field_call_on_descriptor(name, value, namespace.get(name))
@@ -1028,10 +1023,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
                 # The annotation beside an association field gives a type
                 # checker the field's type, such as ``order: Order | None =
                 # Reference(Order)``.
-                if isinstance(namespace.get(name), ValueObject):
-                    beside.append(name)
                 to_remove.append(name)
-        check_annotations_beside(cls, own_annots, beside)
         if to_remove:
             annots = dict(own_annots)
             for name in to_remove:
@@ -1074,9 +1066,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         for klass in cls.__mro__:
             for name, attr in vars(klass).items():
                 if (
-                    isinstance(
-                        attr, (Association, Reference, ValueObject, ValueObjectList)
-                    )
+                    isinstance(attr, (Association, Reference, ValueObjectList))
                     and name not in fields_dict
                 ):
                     fields_dict[name] = attr
@@ -1236,10 +1226,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         Rebuild mode also takes ``init=False`` fields and the ``_version`` of an
         aggregate. It calls no ``auto`` generator and fills no time field, so it
         raises when the identifier, a time field or an ``auto()`` field is
-        absent. It skips the length limit of a generated UUID identifier, and a
-        required ``ValueObject`` field accepts ``None``. An absent time field of
-        an event-sourced aggregate or its entity stays unset, because an event
-        sets it. Any other absent field takes its default or the value of its
+        absent. It skips the length limit of a generated UUID identifier. An
+        absent time field of an event-sourced aggregate or its entity stays
+        unset, because an event sets it. Any other absent field takes its default or the value of its
         factory, and a required field with neither raises.
 
         Args:
@@ -1772,8 +1761,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         """Return the entity's data as a dictionary.
 
         The dictionary leaves out ``Reference`` fields, which hold navigation.
-        It includes a ``ValueObject`` field only when its value is not
-        ``None``.
         """
         result: dict[str, Any] = {}
         time_roles = set(time_role_fields(type(self)))
@@ -1789,16 +1776,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
                 else _field_value(self, fname)
             )
 
-            if isinstance(field_obj, ValueObject):
-                # ``as_dict`` returns ``None`` only when the value object is
-                # ``None``, so a value object with all defaults is included.
-                dict_value = field_obj.as_dict(value)
-                if dict_value is not None:
-                    result[fname] = dict_value
-            elif isinstance(field_obj, Association):
-                result[fname] = field_obj.as_dict(value)
-            else:
-                result[fname] = field_obj.as_dict(value)
+            result[fname] = field_obj.as_dict(value)
         return result
 
     @classmethod
@@ -2172,13 +2150,7 @@ def _flattened_value_object_error(
     The error is keyed by ``name`` and tells the caller to pass the value object.
     """
     field_obj = fields(element_cls)[field_name]
-    # A ``ValueObject`` field whose class is still a name holds the name.
-    target = (
-        field_obj.value_object_cls
-        if isinstance(field_obj, ValueObject)
-        else embedded_value_object_cls(field_obj)
-    )
-    class_name = target if isinstance(target, str) else getattr(target, "__name__")
+    class_name = getattr(embedded_value_object_cls(field_obj), "__name__")
     return ValidationError({name: [f"Pass {field_name}={class_name}(...) instead"]})
 
 
@@ -2284,13 +2256,13 @@ def _add_missing_required_errors(
 ) -> None:
     """Add an ``is required`` error for each required descriptor field not given.
 
-    ``element_cls`` is an entity, aggregate or projection class. Covers
-    ``ValueObject`` and ``Reference`` fields. A ``Reference`` also counts as
-    given when its link field was passed.
+    Covers the ``Reference`` fields and the child entity fields of an entity or
+    aggregate class. A ``Reference`` also counts as given when its link field
+    was passed.
     """
     for field_name, field_obj in getattr(element_cls, _FIELDS, {}).items():
         if (
-            isinstance(field_obj, (ValueObject, Reference))
+            isinstance(field_obj, Reference)
             and getattr(field_obj, "required", False)
             and field_name not in descriptor_kwargs
             and not _has_shadow_value(field_obj, shadow_kwargs)
@@ -2349,8 +2321,8 @@ def _collect_descriptor_errors(
 ) -> None:
     """Add the errors and codes of each descriptor value that fails to load.
 
-    Covers the descriptor fields that run field validators (``ValueObject``,
-    ``ValueObjectList``, ``Reference``). Each value is loaded and validated and
+    Covers the descriptor fields that run field validators
+    (``ValueObjectList``, ``Reference``). Each value is loaded and validated and
     never assigned, so the entity is left untouched.
     """
     for name, value in descriptor_kwargs.items():
@@ -2358,10 +2330,7 @@ def _collect_descriptor_errors(
         if not isinstance(descriptor, Field):
             continue
         try:
-            if isinstance(descriptor, ValueObject):
-                descriptor._load_assigned(value)
-            else:
-                descriptor._load(value)
+            descriptor._load(value)
         except ValidationError as err:
             _merge_validation_error(collected_errors, collected_codes, name, err)
 

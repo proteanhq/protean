@@ -188,9 +188,8 @@ def _assert_in_utc(value):
 
 def _held_class(fact_cls, name):
     """Return the value object class that the fact event class holds for a field."""
-    descriptor = fields(fact_cls)[name]
-    held = getattr(descriptor, "content_type", None) or descriptor
-    return embedded_value_object_cls(held)
+    field_obj = fields(fact_cls)[name]
+    return field_obj.content_type or embedded_value_object_cls(field_obj)
 
 
 class TestDatetimesInUTC:

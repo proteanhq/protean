@@ -13,7 +13,6 @@ import pytest
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
 from protean.fields import String, field
-from protean.fields import ValueObject as ValueObjectField
 from tests.field.coupons import (
     CouponCode,
     dump_coupon,
@@ -109,7 +108,7 @@ class Palette(ValueObject):
 
 class Product(Aggregate):
     title = String(max_length=50, required=True)
-    palette = ValueObjectField(Palette)
+    palette: Palette | None = None
 
 
 @pytest.fixture

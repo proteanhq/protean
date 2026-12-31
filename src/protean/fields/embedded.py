@@ -7,14 +7,10 @@ from typing import TYPE_CHECKING, Annotated, Any, Union, get_args, get_origin, o
 from pydantic import GetCoreSchemaHandler
 from pydantic_core import CoreSchema, PydanticKnownError, core_schema
 
-from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Field
 from protean.fields.base import _FieldValidatorError, dict_refusal_message
 from protean.utils import DomainObjects
-from protean.utils.reflection import (
-    _field_value,
-    declared_fields,
-)
+from protean.utils.reflection import declared_fields
 
 if TYPE_CHECKING:
     from protean.core.value_object import BaseValueObject
@@ -67,194 +63,30 @@ class _ShadowField(Field):
 
 
 def _build_columns(
-    owner: Any, value_object_cls: "type[BaseValueObject]", field_name: str | None
+    owner: Any, value_object_cls: "type[BaseValueObject]", field_name: str
 ) -> dict[str, _ShadowField]:
     """Return a ``_ShadowField`` per field of ``value_object_cls``, keyed by its name.
 
-    A column is named ``<field_name>_<inner name>``. A value object with no
-    ``field_name``, such as a list item type, names each column by the inner name.
+    A column is named ``<field_name>_<inner name>``.
     """
     columns: dict[str, _ShadowField] = {}
     for inner_name, inner_obj in declared_fields(value_object_cls).items():
         column = _ShadowField(owner, inner_name, inner_obj)
         column.computed = owner.computed or inner_obj.computed
-        column.attribute_name = (
-            inner_name if field_name is None else f"{field_name}_{inner_name}"
-        )
+        column.attribute_name = f"{field_name}_{inner_name}"
         columns[inner_name] = column
     return columns
-
-
-class ValueObject(Field):
-    """A field that embeds a value object in an entity.
-
-    The entity holds the value object itself. The database stores each field of
-    the value object in its own column, named ``<field>_<value object field>``
-    unless the database model renames it.
-
-    Args:
-        value_object_cls: The value object class, or its name as a string for the
-            domain to resolve later.
-        **kwargs: Options passed on to ``Field``.
-
-    Raises:
-        IncorrectUsageError: ``value_object_cls`` is not a value object class.
-    """
-
-    def __init__(
-        self,
-        value_object_cls: "str | type",
-        **kwargs: Any,
-    ) -> None:
-        super().__init__(**kwargs)
-
-        self._value_object_cls: type[BaseValueObject] | str = (
-            value_object_cls
-            if isinstance(value_object_cls, str)
-            else self._validate_value_object_cls(value_object_cls)
-        )
-
-        self._embedded_fields: dict[str, _ShadowField] = {}
-
-    def _validate_value_object_cls(
-        self, value_object_cls: type
-    ) -> "type[BaseValueObject]":
-        from protean.core.value_object import BaseValueObject  # noqa: PLC0415
-
-        if not issubclass(value_object_cls, BaseValueObject):
-            raise IncorrectUsageError(
-                f"`{value_object_cls.__name__}` is not a valid Value Object "
-                "and cannot be embedded in a Value Object field"
-            )
-        return value_object_cls
-
-    @property
-    def value_object_cls(self) -> "type[BaseValueObject] | str":
-        """Return the value object class, or its name until the domain resolves it."""
-        return self._value_object_cls
-
-    def _resolve_to_cls(
-        self,
-        domain: Any,
-        value_object_cls: "type[BaseValueObject]",
-        owner_cls: Any,
-    ) -> None:
-        assert isinstance(self._value_object_cls, str)
-        self._validate_value_object_cls(value_object_cls)
-
-        self._value_object_cls = value_object_cls
-
-        self._construct_embedded_fields()
-
-        # Refresh the attribute name now that the class is resolved.
-        self.attribute_name = self.get_attribute_name()
-
-    @property
-    def embedded_fields(self) -> dict[str, _ShadowField]:
-        """Return the shadow fields, keyed by value object field name."""
-        if len(self._embedded_fields) == 0:
-            self._construct_embedded_fields()
-
-        return self._embedded_fields
-
-    def _construct_embedded_fields(self) -> None:
-        # ``_resolve_to_cls`` has replaced a forward-reference string by now.
-        assert not isinstance(self._value_object_cls, str)
-        # A domain that registers the class after another one closed can
-        # resolve the name to a value object with other fields.
-        self._embedded_fields.clear()
-        self._embedded_fields.update(
-            _build_columns(self, self._value_object_cls, self.field_name)
-        )
-
-    @override
-    def __set_name__(self, entity_cls: type, name: str) -> None:
-        super().__set_name__(entity_cls, name)
-
-    def get_shadow_fields(self) -> list[tuple[str | None, _ShadowField]]:
-        """Return ``(column name, shadow field)`` pairs, one per stored column."""
-        return [
-            (field.attribute_name, field) for field in self.embedded_fields.values()
-        ]
-
-    @override
-    def _cast_to_type(self, value: Any) -> Any:
-        # ``_resolve_to_cls`` has replaced a forward-reference string by now.
-        assert not isinstance(self._value_object_cls, str)
-
-        if isinstance(value, dict):
-            message = dict_refusal_message(self._value_object_cls, value)
-            raise ValidationError({self.field_name or "_entity": [message]})
-
-        if not isinstance(value, self._value_object_cls):
-            self.fail("invalid", value=value)
-        return value
-
-    @override
-    def as_dict(self, value: Any) -> Any:
-        return (
-            {
-                field_name: shadow_field_obj.field_obj.as_dict(
-                    _field_value(value, field_name)
-                )
-                for field_name, shadow_field_obj in self.embedded_fields.items()
-            }
-            # ``__bool__`` makes a value object of all defaults, such as all zeros,
-            # falsy. It is still set, so it serializes to its dict.
-            if value is not None
-            else None
-        )
-
-    def _load_assigned(self, value: Any) -> Any:
-        """Return ``value`` after the checks, or ``None`` as is inside ``rebuilding()``.
-
-        Raises:
-            ValidationError: ``value`` fails one of the checks.
-        """
-        from protean.fields.spec import is_rebuilding  # noqa: PLC0415
-
-        # A stored record whose columns are all empty loads the field as
-        # ``None``, even when it is required.
-        if value is None and is_rebuilding():
-            return None
-        return self._load(value)
-
-    @override
-    def __set__(self, instance: Any, value: Any) -> None:
-        value = self._load_assigned(value)
-
-        # ``if value`` would reset a falsy value object of all defaults, as in
-        # ``as_dict``.
-        if value is not None:
-            instance.__dict__[self.field_name] = value
-        else:
-            self._reset_values(instance)
-
-        if hasattr(instance, "state_"):
-            instance.state_.mark_changed()
-
-    @override
-    def __delete__(self, instance: Any) -> None:
-        self._reset_values(instance)
-
-    def _reset_values(self, instance: Any) -> None:
-        instance.__dict__.pop(self.field_name, None)
 
 
 def embedded_value_object_cls(field_obj: Any) -> "type[BaseValueObject] | None":
     """Return the value object class ``field_obj`` embeds, or ``None``.
 
-    A ``ValueObject`` field embeds one, and so does a field annotated with one
-    value object class, alone or with ``| None``. A ``ValueObject`` field whose
-    class is still a name, and a framework field stored in one column, return
-    ``None``.
+    A field annotated with one value object class, alone or with ``| None``,
+    embeds it. A framework field stored in one column returns ``None``.
     """
     from protean.core.value_object import BaseValueObject  # noqa: PLC0415
     from protean.fields.resolved import ResolvedField, _sole_member  # noqa: PLC0415
 
-    if isinstance(field_obj, ValueObject):
-        value_object_cls = field_obj.value_object_cls
-        return None if isinstance(value_object_cls, str) else value_object_cls
     if isinstance(field_obj, ResolvedField) and not field_obj._stored_whole:
         python_type = _sole_member(field_obj._python_type)
         if isinstance(python_type, type) and issubclass(python_type, BaseValueObject):
@@ -268,10 +100,6 @@ def stored_columns(field_obj: Any) -> dict[str, _ShadowField]:
     The columns are keyed by the value object's field name. A field that embeds
     no value object returns an empty dict.
     """
-    if isinstance(field_obj, ValueObject):
-        if isinstance(field_obj.value_object_cls, str):
-            return {}
-        return field_obj.embedded_fields
     value_object_cls = embedded_value_object_cls(field_obj)
     if value_object_cls is None:
         return {}
@@ -347,10 +175,6 @@ class _RefusesDict:
         return core_schema.no_info_before_validator_function(
             refuse, handler(source_type)
         )
-
-
-class _DescriptorRefusesDict(_RefusesDict):
-    """The ``_RefusesDict`` of a field that a ``ValueObject(...)`` descriptor declares."""
 
 
 def _is_value_object(annotation: Any) -> bool:

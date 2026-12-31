@@ -101,8 +101,9 @@ plugins:
         api/exceptions.md: reference/api/exceptions.md
         api/fields/association.md: reference/api/fields/association.md
         api/fields/containers.md: reference/api/fields/containers.md
-        api/fields/embedded.md: reference/api/fields/embedded.md
+        api/fields/embedded.md: reference/api/fields/index.md
         api/fields/index.md: reference/api/fields/index.md
+        reference/api/fields/embedded.md: reference/api/fields/index.md
         api/fields/simple.md: reference/api/fields/simple.md
         api/fields/spec.md: reference/api/fields/spec.md
         api/handlers.md: reference/api/handlers.md
@@ -710,7 +711,6 @@ nav:
         - reference/api/fields/simple.md
         - reference/api/fields/containers.md
         - reference/api/fields/association.md
-        - reference/api/fields/embedded.md
         - reference/api/fields/spec.md
       - Ports:
         - reference/api/ports/index.md

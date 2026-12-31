@@ -4,7 +4,6 @@ import pytest
 
 from protean import Aggregate, Event, ValueObject
 from protean.exceptions import IncorrectUsageError, NotSupportedError, ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
 from protean.utils import _fully_qualified_name
 from protean.utils.eventing import MessageEnvelope
@@ -32,9 +31,9 @@ class UserAdded(Event, part_of=User):
     name: str | None = None
 
 
-class UserAddedWithValueObjectField(Event, part_of=User):
+class UserAddedWithEmbeddedValueObject(Event, part_of=User):
     id: str = field(identifier=True)
-    email = ValueObjectField(Email)
+    email: Email | None = None
     name: str | None = None
 
 
@@ -228,10 +227,10 @@ class TestDomainEventDefinition:
 
     def test_event_can_hold_vo_descriptor(self, test_domain):
         test_domain.register(User)
-        test_domain.register(UserAddedWithValueObjectField)
+        test_domain.register(UserAddedWithEmbeddedValueObject)
         test_domain.init(traverse=False)
 
-        event = UserAddedWithValueObjectField(
+        event = UserAddedWithEmbeddedValueObject(
             id="user-1",
             email=Email(address="john@example.com"),
             name="John",
@@ -243,7 +242,7 @@ class TestDomainEventDefinition:
         assert d["email"] == {"address": "john@example.com"}
 
         # The value object adds no flattened shadow field.
-        df = declared_fields(UserAddedWithValueObjectField)
+        df = declared_fields(UserAddedWithEmbeddedValueObject)
         assert "email" in df
         assert "email_address" not in df
 

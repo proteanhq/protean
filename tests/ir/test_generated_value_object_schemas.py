@@ -18,8 +18,7 @@ from jsonschema import Draft202012Validator, ValidationError, validate
 
 from protean import Aggregate, Command, Domain, Entity, Event, ValueObject
 from protean.core.value_object import _value_object_from_entity
-from protean.fields import Dict, List, computed, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import computed, field
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
 from protean.ir.generators.avro import (
@@ -46,8 +45,21 @@ def _entity(name: str, /, module: str = __name__, **attrs: Any) -> type:
     return type(name, (Entity,), {"__module__": module, **field_namespace(attrs)})
 
 
-def _copy_field(entity_cls: type) -> ValueObjectField:
-    return ValueObjectField(_value_object_from_entity(entity_cls))
+def _copy_field(entity_cls: type) -> tuple[Any, Any]:
+    """Return the annotation and default of a field that holds a copy of the entity."""
+    return _value_object_from_entity(entity_cls) | None, None
+
+
+def _copy_list(entity_cls: type) -> tuple[Any, Any]:
+    """Return the annotation and default of a field that holds a list of copies."""
+    copy = _value_object_from_entity(entity_cls)
+    return list[copy], field(default_factory=list)  # type: ignore[valid-type]
+
+
+def _copy_dict(entity_cls: type) -> tuple[Any, Any]:
+    """Return the annotation and default of a field that maps names to copies."""
+    copy = _value_object_from_entity(entity_cls)
+    return dict[str, copy], field(default_factory=dict)  # type: ignore[valid-type]
 
 
 def _item() -> type:
@@ -233,7 +245,7 @@ class TestFieldEntry:
 
     def test_a_published_contract_carries_the_fields_and_diffs_clean(self):
         class OrderPlaced(Event):
-            items = List(content_type=_copy_field(_item()))
+            items: list[_value_object_from_entity(_item())]
 
         domain = Domain(name="Shop")
         order = _aggregate("Order")
@@ -318,9 +330,9 @@ class TestGeneratedSchemas:
         written = json.loads(_written(ir, tmp_path, "avro", "OrderFactEvent"))
         for schema in (written, generate_avro_schemas(ir)[fqn]):
             items = next(f for f in schema["fields"] if f["name"] == "items")
-            (array,) = [branch for branch in items["type"] if branch != "null"]
-            assert array["items"]["namespace"] == "abc"
-            assert array["items"]["name"] == "ItemValueObject"
+            assert items["type"]["type"] == "array"
+            assert items["type"]["items"]["namespace"] == "abc"
+            assert items["type"]["items"]["name"] == "ItemValueObject"
 
     def test_a_has_one_child(self, tmp_path):
         item = _item()
@@ -352,14 +364,16 @@ class TestGeneratedSchemas:
         "make_field",
         [
             lambda: _copy_field(_item()),
-            lambda: List(content_type=_copy_field(_item())),
-            lambda: Dict(value_type=_copy_field(_item())),
+            lambda: _copy_list(_item()),
+            lambda: _copy_dict(_item()),
         ],
         ids=["single", "list", "dict"],
     )
     def test_a_command_field(self, make_field, tmp_path):
         add_item = type(
-            "AddItem", (Command,), {"__module__": __name__, "item": make_field()}
+            "AddItem",
+            (Command,),
+            {"__module__": __name__, **field_namespace({"item": make_field()})},
         )
         ir = _domain({"name": (str | None, None)}, add_item).to_ir()
         _assert_lists(ir, "AddItem", {"ItemValueObject": {"id", "quantity"}}, tmp_path)
@@ -607,8 +621,8 @@ class TestNameClash:
     @pytest.mark.parametrize("fmt", SUPPORTED_FORMATS)
     def test_two_entities_of_one_name_in_a_command_raise(self, fmt, tmp_path):
         class MoveItem(Command):
-            ordered = _copy_field(_item())
-            carted = _copy_field(_cart_item())
+            ordered: _value_object_from_entity(_item()) | None = None
+            carted: _value_object_from_entity(_cart_item()) | None = None
 
         ir = _domain({"name": (str | None, None)}, MoveItem).to_ir()
         with pytest.raises(ValueError, match="distinct names") as raised:
@@ -623,8 +637,9 @@ class TestNameClash:
         def ir(**options: Any) -> dict[str, Any]:
             lite = _value_object_from_entity(item, exclude={"quantity"}, **options)
             attrs = {
-                "full": _copy_field(item),
-                **field_namespace({"lite": (lite | None, None)}),
+                **field_namespace(
+                    {"full": _copy_field(item), "lite": (lite | None, None)}
+                ),
             }
             command = type("AddItem", (Command,), {"__module__": __name__, **attrs})
             return _domain({"name": (str | None, None)}, command).to_ir()
@@ -640,8 +655,8 @@ class TestNameClash:
     @pytest.mark.parametrize("fmt", [*SUPPORTED_FORMATS, None])
     def test_a_clash_leaves_the_files_of_the_last_run(self, fmt, tmp_path):
         class MoveItem(Command):
-            ordered = _copy_field(_item())
-            carted = _copy_field(_cart_item())
+            ordered: _value_object_from_entity(_item()) | None = None
+            carted: _value_object_from_entity(_cart_item()) | None = None
 
         ir = _domain({"name": (str | None, None)}, MoveItem).to_ir()
         kept = tmp_path / "schemas" / "old.json"
@@ -664,8 +679,8 @@ class TestNameClash:
         item = _item()
 
         class SwapItem(Command):
-            old = _copy_field(item)
-            new = _copy_field(item)
+            old: _value_object_from_entity(item) | None = None
+            new: _value_object_from_entity(item) | None = None
 
         ir = _domain({"name": (str | None, None)}, SwapItem).to_ir()
         _assert_lists(ir, "SwapItem", {"ItemValueObject": {"id", "quantity"}}, tmp_path)
@@ -678,7 +693,7 @@ class TestNameClash:
 
         class SwapItem(Command):
             old: registered | None = None
-            new = _copy_field(item)
+            new: _value_object_from_entity(item) | None = None
 
         ir = _domain({"name": (str | None, None)}, registered, SwapItem).to_ir()
         fields = _message(ir, "SwapItem")["fields"]
@@ -992,7 +1007,10 @@ def _placed_ir(make_field: Any = _copy_field, /, **attrs: Any) -> dict:
     placed = type(
         "OrderPlaced",
         (Event,),
-        {"__module__": __name__, "item": make_field(_entity("Item", **attrs))},
+        {
+            "__module__": __name__,
+            **field_namespace({"item": make_field(_entity("Item", **attrs))}),
+        },
     )
     return _domain({"name": (str | None, None)}, placed).to_ir()
 
@@ -1012,8 +1030,8 @@ class TestCompatibility:
         "make_field",
         [
             _copy_field,
-            lambda item: List(content_type=_copy_field(item)),
-            lambda item: Dict(value_type=_copy_field(item)),
+            _copy_list,
+            _copy_dict,
         ],
         ids=["single", "list", "dict"],
     )
@@ -1050,27 +1068,6 @@ class TestCompatibility:
         _, breaking, _ = _changes(older, newer)
         assert breaking == [("field_check_tightened", "item.sku")]
 
-    def test_a_declared_rename_of_a_value_object_field_is_safe(self):
-        def ir(**attrs: Any) -> dict[str, Any]:
-            placed = type(
-                "OrderPlaced",
-                (Event,),
-                {
-                    "__module__": __name__,
-                    "item": _copy_field(_entity("Item", **attrs)),
-                },
-            )
-            return _domain({"name": (str | None, None)}, money, placed).to_ir()
-
-        money = _money()
-        older = ir(cost=ValueObjectField(money))
-        newer = ir(price=ValueObjectField(money, renamed_from="cost"))
-        report, breaking, safe = _changes(older, newer)
-        assert breaking == []
-        assert [change_type for change_type, _ in safe] == ["field_renamed"]
-        assert "'item.cost' renamed to 'item.price'" in safe[0][1]
-        assert report.avro_verdict == "FULL"
-
     def test_a_declared_rename_of_a_plain_field_is_a_removal(self):
         older = _placed_ir(qty=(int | None, None))
         newer = _placed_ir(
@@ -1086,7 +1083,7 @@ class TestCompatibility:
         [
             (_copy_field, []),
             (
-                lambda entity: List(content_type=_copy_field(entity)),
+                _copy_list,
                 [("field_type_changed", "address")],
             ),
         ],
@@ -1094,8 +1091,9 @@ class TestCompatibility:
     )
     def test_a_swap_to_another_entity_is_compared(self, make_field, extra, base):
         def ir(name: str, **attrs: Any) -> dict[str, Any]:
-            attrs = {"address": make_field(_entity(name, **attrs))}
-            holder = type("Ship", (base,), {"__module__": __name__, **attrs})
+            address = make_field(_entity(name, **attrs))
+            namespace = field_namespace({"address": address})
+            holder = type("Ship", (base,), {"__module__": __name__, **namespace})
             return _domain({"name": (str | None, None)}, holder).to_ir()
 
         older = ir("Home", street=(str | None, None), zip=(str | None, None))

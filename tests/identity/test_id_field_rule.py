@@ -5,7 +5,6 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Identifier, String, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import _FIELDS, id_field
 
 
@@ -54,7 +53,7 @@ class TestSubclassPath:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(base):
-                id = ValueObjectField(Address)
+                id: Address | None = None
 
         assert str(exc.value) == _message("Order")
 
@@ -189,7 +188,7 @@ class TestDecoratorPath:
 
             @decorator(**options)
             class Order:
-                id = ValueObjectField(Address)
+                id: Address | None = None
 
         assert str(exc.value) == _message("Order")
 

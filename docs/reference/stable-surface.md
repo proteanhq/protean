@@ -132,7 +132,7 @@ disappears.
   exist for the framework's own wiring.
 - **Direct `FieldSpec` instantiation**: `FieldSpec` is the declaration carrier
   the field factories build for you.
-- **`ValueObjectList`**, an internal helper for value-object collections.
+- **`ValueObjectList`**, an internal helper for lists of plain values.
 
 ---
 
@@ -244,7 +244,6 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `Status` | `protean.fields` | Stable |
 | `String` | `protean.fields` | Stable |
 | `Text` | `protean.fields` | Stable |
-| `ValueObject` | `protean.fields` | Stable |
 | `ValueObjectList` | `protean.fields` | Internal |
 | `auto` | `protean.fields` | Stable |
 | `computed` | `protean.fields` | Stable |

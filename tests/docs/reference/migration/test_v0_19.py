@@ -3,6 +3,7 @@ import functools
 import importlib
 import json
 import pathlib
+import pickle
 import re
 import shlex
 import sqlite3
@@ -265,6 +266,58 @@ class TestFillStreamCategory:
         assert '--8<-- "reference/migration/v0-19/001/domain.py:fill"' in _section(
             BACKFILL
         )
+
+
+class TestValueObjectAnnotations:
+    DIFFERENCES = "### Differences between the field and the annotation"
+
+    @pytest.fixture
+    def example(self):
+        example = load_example("reference/migration/v0-19/004/domain.py")
+        with example.domain.domain_context():
+            yield example
+
+    def test_the_annotated_fields_store_and_load(self, example):
+        address = example.Address(street="1 Main St", city="Pune")
+        order = example.Order(
+            billing_address=address, stops=[address], address_book={"home": address}
+        )
+        example.domain.repository_for(example.Order).add(order)
+
+        stored = example.domain.repository_for(example.Order).get(order.id)
+
+        assert stored.billing_address == address
+        assert stored.stops == [address]
+        assert stored.address_book == {"home": address}
+        assert stored.to_dict()["shipping_address"] is None
+
+    def test_the_page_states_the_error_text(self, example):
+        section = _section(self.DIFFERENCES)
+        address = example.Address(street="1 Main St", city="Pune")
+        for values in ({"billing_address": None}, {"billing_address": 3}):
+            with pytest.raises(ValidationError) as exc:
+                example.Order(**values)
+            [message] = exc.value.messages["billing_address"]
+            assert message == "Input should be an instance of Address"
+            assert message in section
+        with pytest.raises(ValidationError) as exc:
+            example.Order(shipping_address=address)
+        assert exc.value.messages == {"billing_address": ["is required"]}
+
+    def test_convert_rewrites_only_the_pickled_values(self):
+        convert = load_example("reference/migration/v0-19/005/convert.py")
+        stops = [{"street": "1 Main St", "city": "Pune"}]
+        with contextlib.closing(sqlite3.connect(":memory:")) as connection:
+            connection.execute('CREATE TABLE "order" (id TEXT, depots BLOB)')
+            connection.executemany(
+                'INSERT INTO "order" VALUES (?, ?)',
+                [("1", pickle.dumps(stops)), ("2", None), ("3", "[]")],
+            )
+
+            convert.convert_depots(connection)
+
+            rows = dict(connection.execute('SELECT id, depots FROM "order"'))
+        assert rows == {"1": json.dumps(stops), "2": None, "3": "[]"}
 
 
 class TestGeneratedChildMethodsAreRemoved:

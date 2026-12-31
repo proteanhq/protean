@@ -47,7 +47,6 @@ from protean.fields import (
     auto,
     field,
 )
-from protean.fields import ValueObject as ValueObjectField
 from tests.conformance.database import (
     test_complex_fields,
     test_datetime_offsets,
@@ -122,10 +121,8 @@ class Catalogue(Aggregate):
     blobs: List(content_type=Dict())
     measures: list[Measure] = field(default_factory=list)
     ratings: list[float] = field(default_factory=list)
-    legacy_measures = ValueObjectList(content_type=ValueObjectField(Measure))
-    pickled_measures = ValueObjectList(
-        content_type=ValueObjectField(Measure), pickled=True
-    )
+    legacy_measures: list[Measure] = field(default_factory=list)
+    pickled_measures = ValueObjectList(content_type=str, pickled=True)
     legacy_names = ValueObjectList(content_type=str)
     external_id: str | None = None
     status: str | None = field(max_length=10, choices=["open", "closed"], default=None)
@@ -172,9 +169,7 @@ class UniqueLabels(Aggregate):
 
 
 class PickledKey(Aggregate):
-    measures = ValueObjectList(
-        content_type=ValueObjectField(Measure), pickled=True, unique=True
-    )
+    measures = ValueObjectList(content_type=str, pickled=True, unique=True)
 
 
 INDEXED_JOB_INDEXES = [
@@ -279,11 +274,11 @@ class WideKey(Aggregate, indexes=[Index("first", "second")]):
 
 
 class VOListKey(Aggregate, indexes=[Index("measures")]):
-    measures = ValueObjectList(content_type=ValueObjectField(Measure))
+    measures: list[Measure] = field(default_factory=list)
 
 
 class PickledVOListKey(Aggregate, indexes=[Index("measures")]):
-    measures = ValueObjectList(content_type=ValueObjectField(Measure), pickled=True)
+    measures = ValueObjectList(content_type=str, pickled=True)
 
 
 class Ticket(Aggregate, indexes=[Index("subject", "body")]):
