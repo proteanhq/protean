@@ -282,8 +282,9 @@ the code below, or the code you passed as `@invariant.post(code=...)`. When
 several invariants fail together, `codes` lists each distinct code once.
 
 The registry holds no entry for a code you define, so `rationale` and `fix` are
-`None` for it. In the errors dict, the key `_entity` holds the messages that apply
-to the whole element and not to one field.
+`None` for it. The errors dict keeps the keys that the invariant raised. By
+convention, `_entity` holds the messages that apply to a whole aggregate, entity or
+value object. A domain service can use a key of its own, such as `_service`.
 
 ### INVARIANT_PRE_FAILED { #invariant-pre-failed }
 

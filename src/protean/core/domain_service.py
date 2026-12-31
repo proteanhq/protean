@@ -48,8 +48,10 @@ class DomainService(Element, OptionsMixin):
     A class method or static method does not run the service's invariants. Call
     it on the class and pass an aggregate first, because Protean runs the first
     argument's own invariants around the call. A list as the first argument raises
-    ``AttributeError``. A call on an instance runs the service's ``pre``
-    invariants, and raises ``TypeError`` when they pass.
+    ``AttributeError``. A call on an instance runs the service's invariants and
+    passes the instance ahead of the call's own arguments. When the ``pre``
+    invariants pass and the signature does not accept the extra argument, the
+    call raises ``TypeError``.
 
     **Meta Options**
 

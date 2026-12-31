@@ -86,6 +86,14 @@ class PlaceOrder(DomainService, part_of=[Order, Inventory]):
     def describe_static(order):
         return order.status
 
+    @classmethod
+    def class_name(cls, element):
+        return type(element).__name__
+
+    @staticmethod
+    def class_name_static(element):
+        return type(element).__name__
+
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
@@ -184,6 +192,14 @@ def test_a_class_or_static_method_called_on_an_instance_raises(method):
     with pytest.raises(TypeError):
         getattr(service, method)(Order())
     assert service.checks == ["pre"]
+
+
+@pytest.mark.parametrize("method", ["class_name", "class_name_static"])
+def test_a_class_or_static_method_called_on_an_instance_receives_the_instance(method):
+    service = PlaceOrder(Order(), Inventory(quantity=5))
+
+    assert getattr(service, method)() == "PlaceOrder"
+    assert service.checks == ["pre", "post"]
 
 
 def test_a_class_method_called_on_an_instance_runs_the_pre_invariants_first():

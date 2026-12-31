@@ -1427,6 +1427,44 @@ class TestPreCheckChangeRollsBack:
         assert machine.maker_id == "maker-1"
         assert machine.tags == ["steel"]
 
+    @pytest.mark.parametrize(
+        ("write", "kept"),
+        [
+            (lambda machine: setattr(machine, "speed", 2), True),
+            (lambda machine: setattr(machine, "size", Size(width=5)), True),
+            (
+                lambda machine: setattr(
+                    machine, "maker", Maker(id="maker-2", name="Apex")
+                ),
+                True,
+            ),
+            (lambda machine: machine.units.append(_good_unit()), False),
+            (lambda machine: setattr(machine, "plate", Plate(name="new")), False),
+        ],
+        ids=["simple", "value_object", "reference", "child_add", "has_one"],
+    )
+    def test_in_place_change_of_the_post_check_to_another_field(
+        self, machine, write, kept
+    ):
+        def append_and_fail(machine):
+            machine.tags.append("late")
+            raise ValidationError({"_entity": ["Refused"]})
+
+        units = len(machine.units)
+        plate = machine.plate
+        pending_after.append(append_and_fail)
+
+        with pytest.raises(ValidationError, match="Refused"):
+            write(machine)
+
+        assert pending_after == []
+        assert machine.tags == (["steel", "late"] if kept else ["steel"])
+        assert machine.speed == 1
+        assert machine.size == Size(width=1)
+        assert machine.maker_id == "maker-1"
+        assert len(machine.units) == units
+        assert machine.plate is plate
+
     def test_change_at_the_start_of_a_block_stays(self, machine):
         events = len(machine._events)
         pending.append(_touch_and_raise_event)
