@@ -73,8 +73,8 @@ def check_failed_messages(source: Domain) -> None:
     """Check that every failed message has been resolved or purged.
 
     Raises:
-        RuntimeError: A failed message has retries left, or is in the dead
-            letter queue.
+        RuntimeError: The last record of a failed message is neither
+            ``Resolved`` nor ``Purged``.
     """
     # The last record of a failed message holds its status.
     statuses: dict[tuple[str, int], str] = {}
@@ -84,7 +84,7 @@ def check_failed_messages(source: Domain) -> None:
             statuses[headers.stream, message.data["position"]] = headers.type
 
     for (stream, position), status in statuses.items():
-        if status in ("Failed", "Exhausted"):
+        if status not in ("Resolved", "Purged"):
             raise RuntimeError(
                 f"{stream} holds a failed message at global position {position}"
             )

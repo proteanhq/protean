@@ -319,7 +319,7 @@ def test_a_single_stream_subscription_stops_the_move_before_any_write(script, st
     assert _streams(target) == {}
 
 
-@pytest.mark.parametrize("status", ["Failed", "Exhausted"])
+@pytest.mark.parametrize("status", ["Failed", "Exhausted", "Unknown"])
 def test_a_failed_message_stops_the_move_before_any_write(script, stores, status):
     source, target, _ = stores()
     with source.domain_context():
