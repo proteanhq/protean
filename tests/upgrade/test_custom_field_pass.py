@@ -617,6 +617,14 @@ class TestConverterAndSerializer:
         assert result.has(NAMED)
         assert set(result.listed("at = ")) == {"SERIALIZER_FORM_CHANGED"}
 
+    def test_a_serializer_read_from_a_module_gives_no_finding(self, tmp_path):
+        shutil.copy(CASES / "colors.py", tmp_path)
+
+        result = _named(tmp_path, "import colors", "colors.dump")
+
+        assert result.has(NAMED.replace("dump", "colors.dump"))
+        assert set(result.listed("at = ")) == {"SERIALIZER_FORM_CHANGED"}
+
     @pytest.mark.parametrize(
         "declared",
         [
