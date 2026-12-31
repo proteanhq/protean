@@ -10930,6 +10930,7 @@ name.</p>
    <code>test_domain.register(Customer)</code>, register each new model there too.</li>
 <li>Run <code>protean db check</code> against a database that holds the old tables.</li>
 </ol>
+<hr />
 <h2 id="referenced_as-is-removed"><code>referenced_as</code> is removed</h2>
 <p>No field takes <code>referenced_as</code>. <code>field()</code>, <code>auto()</code>, <code>timestamp()</code>, each field
 function such as <code>String(...)</code>, and each association raise <code>TypeError</code> for the
@@ -11064,6 +11065,7 @@ you keep the <code>Reference</code>. After <code>protean upgrade</code> replaces
 </table>
 <p>To keep the existing index, pass its name, as in
 <code>Index("reference", name="ix_shipment_ref")</code>.</p>
+<hr />
 <h2 id="outbox-claim-order">Outbox claim order</h2>
 <p>The outbox processor used to claim rows by priority alone. Rows of the same
 priority came back in whatever order the database returned them, so on
@@ -12351,6 +12353,7 @@ replace each one by hand:</p>
 </ol>
 <p>See <a href="../../../reference/fields/defining-fields/#computed-fields">Computed fields</a> for the rules
 on the method.</p>
+<hr />
 <h2 id="a-key-str-field-needs-a-max_length">A key <code>str</code> field needs a <code>max_length</code></h2>
 <p>MySQL and SQL Server refuse a key over a whole string column that has no length,
 and MySQL counts four bytes for each character. Protean 0.19 keeps a domain

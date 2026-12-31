@@ -551,6 +551,8 @@ class CustomerModel(
 1. When another module registers the element, such as a test module that calls `test_domain.register(Customer)`, register each new model there too.
 1. Run `protean db check` against a database that holds the old tables.
 
+______________________________________________________________________
+
 ## `referenced_as` is removed
 
 No field takes `referenced_as`. `field()`, `auto()`, `timestamp()`, each field function such as `String(...)`, and each association raise `TypeError` for the keyword. A stored name goes on the element's [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column).
@@ -628,6 +630,8 @@ These declarations change the default name of the index. The second row applies 
 | `Index("town")`       | `Index("destination__city")` | `ix_shipment_town`       | `ix_shipment_destination_city` |
 
 To keep the existing index, pass its name, as in `Index("reference", name="ix_shipment_ref")`.
+
+______________________________________________________________________
 
 ## Outbox claim order
 
@@ -1990,6 +1994,8 @@ replace each one by hand:
 
 See [Computed fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) for the rules
 on the method.
+
+---
 
 ## A key `str` field needs a `max_length`
 
