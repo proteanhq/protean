@@ -278,31 +278,35 @@ def given_children(entity: Any, field_name: str) -> list[Any]:
     return [held] if held is not None and changes and changes.change else []
 
 
-def take_loaded(entity: Any, field_name: str) -> dict[int, Any]:
-    """Take each stored child that no pending change records out of a field, and return them by position.
+def only_loaded(entity: Any, field_name: str) -> dict[int, Any]:
+    """Return each stored child of a field that no pending change records, by position.
 
     A field that is not loaded holds no such child.
     """
+    held = entity.state_.fields_cache.get(field_name)
+    given_ids = {id(child) for child in given_children(entity, field_name)}
+    return {
+        position: child
+        for position, child in enumerate(held if isinstance(held, list) else [held])
+        if child is not None and has_row(child) and id(child) not in given_ids
+    }
+
+
+def take_loaded(entity: Any, field_name: str) -> dict[int, Any]:
+    """Take the children that ``only_loaded`` finds out of a field, and return them by position."""
     cache = entity.state_.fields_cache
     held = cache.get(field_name)
-    given_ids = {id(child) for child in given_children(entity, field_name)}
+    loaded = only_loaded(entity, field_name)
     if isinstance(held, list):
-        loaded = {
-            position: child
-            for position, child in enumerate(held)
-            if has_row(child) and id(child) not in given_ids
-        }
         # The list's own calls would record each child as removed.
         list.__setitem__(
             held,
             slice(None),
             [child for position, child in enumerate(held) if position not in loaded],
         )
-        return loaded
-    if held is None or not has_row(held) or id(held) in given_ids:
-        return {}
-    entity.__dict__[field_name] = cache[field_name] = None
-    return {0: held}
+    elif loaded:
+        entity.__dict__[field_name] = cache[field_name] = None
+    return loaded
 
 
 def put_back_loaded(entity: Any, field_name: str, children: dict[int, Any]) -> None:

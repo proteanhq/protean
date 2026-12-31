@@ -726,6 +726,8 @@ class HasOne(Association):
     replacement leaves the recorded child in place.
     A new object that carries the stored child's identity replaces the stored child
     and the entities enclosed in it, also when ``None`` is assigned in between.
+    ``Repository.add`` raises ``ValidationError`` when another ``HasOne`` field of the
+    parent still holds the stored child.
     Assigning a stored, unchanged child back to a stored parent records no change for
     the child and marks the parent changed. A new parent records a change for it, so
     the save stores it.

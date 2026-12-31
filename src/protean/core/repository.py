@@ -15,6 +15,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
     ObjectNotFoundError,
+    ValidationError,
 )
 from protean.fields import HasMany, HasOne
 from protean.fields.tempdata import (
@@ -23,6 +24,7 @@ from protean.fields.tempdata import (
     child_key,
     given_children,
     has_row,
+    only_loaded,
     put_back_loaded,
     stored_children,
     take_loaded,
@@ -237,7 +239,9 @@ class Repository(Element, OptionsMixin):
                 assignment or a change to a child list runs. No row is written.
             ValidationError: A new object in a ``HasOne`` field has the identity of
                 the stored child, and an invariant fails without the stored
-                entities that the save deletes. No row is written.
+                entities that the save deletes. Also raised when another ``HasOne``
+                field of the same entity still holds that stored child. No row is
+                written.
             TransactionError: The active Unit of Work started in another
                 domain, or no Unit of Work is active and another domain's
                 context is. No row is written.
@@ -275,9 +279,10 @@ class Repository(Element, OptionsMixin):
             own_current_uow.start()
 
         try:
-            # This can raise on a failed invariant, so it runs before any row is
-            # written.
+            # Both calls can raise, so they run before any row is written. The
+            # first one records no change, so its error leaves nothing to put back.
             if has_association_fields(item):
+                _refuse_partial_replacement(self, item)
                 _drop_loaded_children(self, item)
 
             # The root save clears the flags that ``changed`` is computed from.
@@ -374,6 +379,9 @@ class Repository(Element, OptionsMixin):
         # A child that one field removed and another field holds keeps its
         # row, and the field that holds it now updates the row.
         rows.kept |= held.moved
+        # One of these children can be removed by a later field than the one that holds
+        # the new object, and the insert fails while the old row exists.
+        _delete_replaced_in_another_has_one(self, entity, rows, held)
 
         for field_name, field in association_fields(entity).items():
             if isinstance(field, HasMany):
@@ -817,7 +825,13 @@ def _identity_of(entity: Any) -> Any:
 
 
 def _moved_children(entity: Any) -> set[tuple[type[Any], Any]]:
-    """Return the ``(class, identity)`` of each child that one field of ``entity`` removed and another field holds."""
+    """Return the ``(class, identity)`` of each child that one field of ``entity`` removed and another field holds.
+
+    A new object in a ``HasOne`` field replaces the stored child of its identity that
+    another ``HasOne`` field removed, so that child is left out.
+    """
+    new: set[tuple[type[Any], Any]] = set()
+    replaceable: set[tuple[type[Any], Any]] = set()
     held: dict[tuple[type[Any], Any], str] = {}
     removed: dict[tuple[type[Any], Any], str] = {}
     for field_name, field in association_fields(entity).items():
@@ -828,7 +842,15 @@ def _moved_children(entity: Any) -> set[tuple[type[Any], Any]]:
         current, gone = _held_and_removed(entity, field_name, field)
         held.update(dict.fromkeys(_keys(child_cls, current), field_name))
         removed.update(dict.fromkeys(_keys(child_cls, gone), field_name))
-    return {key for key, name in removed.items() if held.get(key, name) != name}
+        if isinstance(field, HasOne):
+            new.update(_keys(child_cls, [c for c in current if _is_new(c)]))
+            replaceable.update(_keys(child_cls, gone))
+    moved = {key for key, name in removed.items() if held.get(key, name) != name}
+    return moved - (new & replaceable)
+
+
+def _is_new(child: Any) -> bool:
+    return child is not None and child.state_.is_new
 
 
 def _held_and_removed(
@@ -889,6 +911,82 @@ def _sync_has_one(
 
     _sync_has_one_change(repo, child_cls, item, cache.change, replaced, rows, held)
     return True
+
+
+def _delete_replaced_in_another_has_one(
+    repo: Repository, entity: Any, rows: _SavedRows, held: _HeldRows
+) -> None:
+    """Delete each stored child that a ``HasOne`` of ``entity`` removed and a new object in another one replaces.
+
+    Each stored entity given to a new object in a ``HasOne`` of ``entity`` is then
+    marked deleted when its row was deleted.
+    """
+    new: list[Any] = []
+    replaces = False
+    for field_name, field in association_fields(entity).items():
+        item = entity.state_.fields_cache.get(field_name)
+        if not isinstance(field, HasOne) or not _is_new(item):
+            continue
+        new.append(item)
+        child_cls = cast("type[Any]", field.to_cls)
+        for child in _replaced_in_another_has_one(entity, field_name, item):
+            _write_kept_from_inside(repo, entity, child, rows, held)
+            _remove_with_descendants(repo, child_cls, child, rows)
+            replaces = True
+
+    # A new object can hold a loaded copy of an entity under any of the deleted
+    # children, so the marks wait for the last delete.
+    if replaces:
+        for item in new:
+            _mark_deleted_children(repo, item, rows)
+
+
+def _write_kept_from_inside(
+    repo: Repository, entity: Any, replaced: Any, rows: _SavedRows, held: _HeldRows
+) -> None:
+    """Write and flush each changed child of ``entity`` that comes from inside ``replaced`` and keeps its row."""
+    written = False
+    for field_name, field in association_fields(entity).items():
+        child_cls = cast("type[Any]", cast("HasMany | HasOne", field).to_cls)
+        for child in _loaded_children(entity, field_name):
+            key = (child_cls, _identity_of(child))
+            if (
+                key in rows.kept
+                and has_row(child)
+                and child.state_.is_changed
+                and _is_enclosed_in(replaced, key)
+            ):
+                repo._persist_child(child_cls, child)
+                held.synced.add((child_cls, id(child)))
+                written = True
+    if written:
+        # The stored link of such a child can refer to a row that the delete of
+        # ``replaced`` removes, and a database can enforce the foreign key.
+        repo._dao.flush()
+
+
+def _replaced_in_another_has_one(
+    entity: Any, field_name: str, new: Any
+) -> Iterator[Any]:
+    """Yield each stored child with the identity of ``new`` that a ``HasOne`` beside ``field_name`` removed."""
+    for other_name, other in _has_one_beside(entity, field_name):
+        cache = entity._temp_cache.get(other_name)
+        child = cache.old_value if cache is not None else None
+        if (
+            child is not None
+            and _identity_of(child) == _identity_of(new)
+            and not _stored_outside_field(entity, other, child)
+        ):
+            yield child
+
+
+def _has_one_beside(entity: Any, field_name: str) -> Iterator[tuple[str, HasOne]]:
+    """Yield ``(name, field)`` for each other ``HasOne`` of ``entity`` with the target class of ``field_name``."""
+    fields = association_fields(entity)
+    target = cast("HasOne", fields[field_name]).to_cls
+    for name, field in fields.items():
+        if name != field_name and isinstance(field, HasOne) and field.to_cls is target:
+            yield name, field
 
 
 def _sync_has_one_change(
@@ -975,6 +1073,97 @@ def _stored_outside_field(entity: Any, field: HasMany | HasOne, child: Any) -> b
     return str(getattr(child, field._linked_attribute(type(entity)), own)) != str(own)
 
 
+def _refuse_partial_replacement(repo: Repository, item: Any) -> None:
+    """Refuse a new ``HasOne`` child while another ``HasOne`` holds the stored child it replaces.
+
+    Every loaded entity under ``item`` is checked, except the ones that
+    ``_drop_loaded_children`` takes out.
+
+    Raises:
+        ValidationError: Two ``HasOne`` fields of one entity hold a new object and a
+            stored child of the same class and identity.
+    """
+    for entity in _tree_to_save(item):
+        for name, field in association_fields(entity).items():
+            new = entity.state_.fields_cache.get(name)
+            if not isinstance(field, HasOne) or not _is_new(new):
+                continue
+            # ``new`` can be an instance of a subclass, which has its own repository.
+            child_cls = cast("type[Any]", field.to_cls)
+            for other_name, _ in _has_one_beside(entity, name):
+                if _holds_stored(repo, entity, other_name, child_cls, new):
+                    raise _partial_replacement_error(
+                        entity, name, other_name, child_cls, new
+                    )
+
+
+def _tree_to_save(entity: Any, *, replaces: bool = False) -> Iterator[Any]:
+    """Yield ``entity`` and each loaded entity under it that ``_take_loaded_children`` leaves in place.
+
+    ``replaces`` has the same meaning as in ``_take_loaded_children``.
+    """
+    yield entity
+    for name, field in association_fields(entity).items():
+        dropped = only_loaded(entity, name).values() if replaces else ()
+        dropped_ids = {id(child) for child in dropped}
+        for child in _loaded_children(entity, name):
+            if id(child) not in dropped_ids:
+                yield from _tree_to_save(
+                    child, replaces=_in_replacement(field, child, replaces)
+                )
+
+
+def _in_replacement(field: Any, child: Any, replaces: bool) -> bool:
+    """Return whether ``child`` of ``field`` is a new ``HasOne`` child, or a new entity under one.
+
+    ``replaces`` is the answer for the parent of ``child``.
+    """
+    return _is_new(child) and (replaces or isinstance(field, HasOne))
+
+
+def _holds_stored(
+    repo: Repository, entity: Any, field_name: str, child_cls: type[Any], new: Any
+) -> bool:
+    """Return whether a ``HasOne`` field of ``entity`` holds the stored ``child_cls`` with the identity of ``new``.
+
+    On a new ``entity``, a child that the field only loaded does not count.
+    """
+    if entity.state_.is_new:
+        # A read could load the child of the stored entity that ``entity`` replaces,
+        # and the save deletes that child.
+        children = given_children(entity, field_name)
+    else:
+        children = [getattr(entity, field_name)]
+    return any(
+        child is not None
+        and has_row(child)
+        and _identity_of(child) == _identity_of(new)
+        and _row_exists(repo, child_cls, new)
+        for child in children
+    )
+
+
+def _row_exists(repo: Repository, child_cls: type[Any], child: Any) -> bool:
+    """Return whether the storage of ``child_cls`` has a row with the identity of ``child``."""
+    # The flags cannot show this. A save that deletes a child held by two fields
+    # marks one of the two loaded objects as deleted.
+    dao = repo._domain.repository_for(child_cls)._dao
+    return dao.exists({}, **{getattr(child, _ID_FIELD_NAME): _identity_of(child)})
+
+
+def _partial_replacement_error(
+    entity: Any, field_name: str, other_name: str, child_cls: type[Any], new: Any
+) -> ValidationError:
+    child = type(new).__name__
+    message = (
+        f"`{field_name}` holds a new {child} with the identity of the stored "
+        f"{child_cls.__name__} that `{other_name}` holds on {type(entity).__name__}. "
+        f"Assign the new {child} to both `{field_name}` and `{other_name}`, or set "
+        f"`{other_name}` to `None`."
+    )
+    return ValidationError({field_name: [message]})
+
+
 def _drop_loaded_children(repo: Repository, item: Any) -> None:
     """Take the loaded entities out of each new ``HasOne`` child in the tree under ``item``.
 
@@ -1018,9 +1207,7 @@ def _take_loaded_children(
         for child in held if isinstance(held, list) else [held]:
             if child is not None:
                 yield from _take_loaded_children(
-                    child,
-                    replaces=child.state_.is_new
-                    and (replaces or isinstance(field, HasOne)),
+                    child, replaces=_in_replacement(field, child, replaces)
                 )
 
 
