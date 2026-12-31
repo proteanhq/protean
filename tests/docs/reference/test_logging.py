@@ -594,7 +594,7 @@ def test_redact_toml_extends_the_default_keys(
 
 class _AddTraceId(logging.Filter):
     def filter(self, record):
-        record.trace_id = "T1"
+        record.trace_id = "trace-1"
         return True
 
 
@@ -651,4 +651,4 @@ def test_which_dict_config_formatters_write_a_filter_s_field(
         domain.close()
 
     assert "order_placed" in line
-    assert ("T1" in line) is has_trace_id
+    assert ("trace-1" in line) is has_trace_id

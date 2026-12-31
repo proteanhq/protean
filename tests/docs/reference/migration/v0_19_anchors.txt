@@ -143,6 +143,7 @@ an-identifier-stored-as-uuid-text-holds-36-characters
 an-in-place-change-to-a-list-or-dict-field-is-saved
 an-in-place-change-to-a-set-field-or-to-a-projection-field-is-saved
 an-inner-class-meta-raises-configurationerror
+an-integer-identity-is-an-int
 an-invalid-serverdlq-value-raises-configurationerror
 an-unknown-name-on-a-database-model-of-an-entity-raises-at-domaininit
 an-unused-identity_function-raises-at-domaininit
@@ -220,6 +221,7 @@ convert-the-id-columns-under-schema-migrations
 convert-the-outbox
 convert-time-and-timedelta-columns-on-postgresql
 correct-the-stored-data
+correct-the-stored-ids
 custom-becomes-fieldconverter-serializer
 database-index-names
 database-names-before-and-after
@@ -230,6 +232,7 @@ deleting-an-absent-broker-raises-keyerror
 deleting-an-absent-cache-or-provider-raises-keyerror
 deprecation-versions-must-be-strings
 dict-fields-accept-only-json-content
+differences-between-the-decorator-and-the-class-statement
 differences-between-the-field-and-the-annotation
 differences-between-the-old-methods-and-the-list-calls
 dlq-depth-counts-subscriber-and-backfill-dlqs
@@ -296,6 +299,7 @@ ir-field-entries-before-and-after
 json-schema-accepts-null-in-a-collection-that-accepts-none
 json-schema-defs-keys-are-fully-qualified-names
 json-schema-types-the-values-of-a-dict-of-scalars
+keep-text-ids
 keep-the-time-zone-in-its-own-field
 list-and-dict-enforce-max_length-and-min_length
 list-dict-and-set-values-of-value-objects-and-messages-refuse-in-place-changes
@@ -379,6 +383,7 @@ replace-an-id-longer-than-36-characters
 replace-computed_field-with-computed
 required_lookups-moved-to-proteanportdao-and-validate_lookups-is-gone
 retention_maxlen-is-removed
+rewrite-the-ids-as-integers
 rows-already-in-the-outbox
 rows-written-before-the-upgrade
 save-existing-documents-again
@@ -409,6 +414,7 @@ the-broker-conformance-suite-drops-its-capability-markers
 the-cli-envelope-and-scaffold-schemas-name-their-published-url
 the-database-conformance-suite-drops-its-capability-markers
 the-database-port-is-named-database
+the-element-decorators-are-removed
 the-inline-broker-keeps-its-dlq-on-streamdlq
 the-ir-follows-a-handlers-helpers-for-invokes-edges
 the-ir-keeps-a-pydantic-gt-or-lt-bound-exclusive
@@ -465,6 +471,7 @@ who-is-affected_19
 who-is-affected_2
 who-is-affected_20
 who-is-affected_21
+who-is-affected_22
 who-is-affected_3
 who-is-affected_4
 who-is-affected_5

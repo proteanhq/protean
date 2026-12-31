@@ -205,11 +205,11 @@ def test_a_via_link_that_the_child_does_not_declare_raises(blog, field_type):
     class Writer(Aggregate):
         post = field_type("Post", via="writer_ref")
 
-    class Post(Entity):
+    class Post(Entity, part_of=Writer):
         title = String()
 
     blog.register(Writer)
-    blog.register(Post, part_of=Writer)
+    blog.register(Post)
     blog.init(traverse=False)
     with blog.domain_context():
         if field_type is HasMany:
@@ -277,14 +277,14 @@ def test_text_or_a_number_as_a_child_raises_under_entity(blog, value):
         "keyed `_entity`"
     ) in FLAT_PAGE
 
-    class Post(Entity):
+    class Post(Entity, part_of="Writer"):
         title: str
 
     class Writer(Aggregate):
         post = HasOne(Post)
         posts = HasMany(Post)
 
-    blog.register(Post, part_of=Writer)
+    blog.register(Post)
     blog.register(Writer)
     blog.init(traverse=False)
     with blog.domain_context():
