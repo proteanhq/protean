@@ -6,6 +6,7 @@ import pathlib
 
 import pytest
 
+from hooks.migration_guide import assemble
 from protean import Aggregate
 from tests.shared import provider_adapter
 
@@ -76,7 +77,7 @@ def longer_than(test_domain, length):
     ids=["create-copy", "copy", "copy-back"],
 )
 def test_the_guide_gives_the_request(body):
-    assert f"-d '{body}'" in MIGRATION_GUIDE.read_text(encoding="utf-8")
+    assert f"-d '{body}'" in assemble(MIGRATION_GUIDE)
 
 
 def test_the_old_mapping_compares_durations_as_text(test_domain, connection):

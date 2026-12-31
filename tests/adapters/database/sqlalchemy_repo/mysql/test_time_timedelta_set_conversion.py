@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from hooks.migration_guide import assemble
 from protean import Aggregate, ValueObject
 from protean.domain import Domain
 from tests.shared import MARIADB_URI, MYSQL_URI, provider_adapter
@@ -268,7 +269,7 @@ class TestTheGuide:
         ids=["time", "timedelta", "older-timedelta", "timedelta-type", "set"],
     )
     def test_it_gives_the_statements(self, statements):
-        assert f"```sql\n{statements}```" in MIGRATION_GUIDE.read_text(encoding="utf-8")
+        assert f"```sql\n{statements}```" in assemble(MIGRATION_GUIDE)
 
     @pytest.mark.parametrize(
         "code",
@@ -302,7 +303,7 @@ class TestTheGuide:
         ],
     )
     def test_it_gives_the_variants(self, code):
-        assert code in MIGRATION_GUIDE.read_text(encoding="utf-8")
+        assert code in assemble(MIGRATION_GUIDE)
 
 
 class TestTime:

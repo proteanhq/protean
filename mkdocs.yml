@@ -77,6 +77,8 @@ extra_javascript:
   - javascripts/app-resume.js
 
 hooks:
+  # Runs first, so the other hooks and the plugins see the whole guide.
+  - hooks/migration_guide.py
   - hooks/diagrams.py
   - hooks/docstring_params.py
 

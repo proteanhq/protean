@@ -2,6 +2,7 @@
 
 import pytest
 
+from hooks.migration_guide import assemble
 from tests.docs.support import DOCS, REPO_ROOT
 
 _SOURCES = [
@@ -27,7 +28,7 @@ def test_no_source_names(stale: str):
     hits = [
         f"{path.relative_to(REPO_ROOT)}:{number}"
         for path in _SOURCES
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        for number, line in enumerate(assemble(path).splitlines(), 1)
         if stale in line
     ]
 

@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from hooks.migration_guide import assemble
+
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 DX_PACK = ROOT / "src" / "protean" / "dx" / "pack"
@@ -218,7 +220,7 @@ def test_no_page_claims_not_implemented_error_for_a_missing_apply_handler():
     offenders = [
         f"{page.relative_to(ROOT)}:{line_no}: {sentence}"
         for page in pages
-        for line_no, sentence in _wrong_claims(page.read_text(encoding="utf-8"))
+        for line_no, sentence in _wrong_claims(assemble(page))
     ]
     assert offenders == [], (
         "A missing @apply handler raises IncorrectUsageError, "

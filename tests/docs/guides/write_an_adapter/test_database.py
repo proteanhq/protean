@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from hooks.migration_guide import assemble
 from tests.docs.support import (
     DOCS,
     DOCS_SRC,
@@ -596,7 +597,7 @@ def test_listing_links_to_the_guide(listing, link):
     ],
 )
 def test_page_links_to_the_guide_that_replaced_a_retired_page(page, link):
-    assert link in (REPO_ROOT / page).read_text(encoding="utf-8")
+    assert link in assemble(REPO_ROOT / page)
 
 
 def test_section_index_states_the_registry_facts():

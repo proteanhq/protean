@@ -2,6 +2,7 @@
 
 import re
 
+from hooks.migration_guide import assemble
 from tests.docs.support import DOCS
 
 # Pages that keep the old forms as written: ADRs, the released migration
@@ -62,7 +63,7 @@ def _old_form_lines():
         relative = page.relative_to(DOCS).as_posix()
         if EXCLUDED.match(relative):
             continue
-        for number, line in enumerate(page.read_text().splitlines(), start=1):
+        for number, line in enumerate(assemble(page).splitlines(), start=1):
             if OLD_FORM.search(line):
                 found.append((relative, number, line.strip()))
     return found
