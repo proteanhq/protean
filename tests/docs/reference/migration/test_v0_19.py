@@ -321,14 +321,12 @@ class TestElementDecoratorsAreRemoved:
         domain.close()
 
     def test_protean_upgrade_rewrites_the_before_block(self, tmp_path):
-        page = _page()
-        before = page[page.index(f"\n{self.HEADING}\n") :]
-        block = before.split("```python\n# fragment\n", 1)[1].split("```", 1)[0]
+        before = (UPGRADE_TREES / "removed_decorators.py").read_text(encoding="utf-8")
+        section = _page().split(f"\n{self.HEADING}\n")[1]
+        block = section.split("```python\n# fragment\n")[1].split("```")[0]
+        assert before.endswith(block)
         module = tmp_path / "domain.py"
-        header = UPGRADE_TREES / "removed_decorators_header.py"
-        module.write_text(
-            f"{header.read_text(encoding='utf-8')}\n\n{block}", encoding="utf-8"
-        )
+        module.write_text(before, encoding="utf-8")
 
         result = CliRunner().invoke(app, ["upgrade", str(tmp_path)])
 
