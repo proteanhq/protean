@@ -558,7 +558,7 @@ class TestConverterAndSerializer:
             ),
             (
                 "def dump(color):\n    return color.hex",
-                "the function `dump` has no return annotation. Add {} to it.",
+                "the function `dump` has no return annotation. Declare `dump` with {}.",
             ),
         ],
     )
@@ -587,6 +587,15 @@ class TestConverterAndSerializer:
             "dump = lambda color: color.hex\ndump = dump_color",
             "dump = lambda color: color.hex\nif d.debug:\n    dump = dump_color",
             "dump = dump_color",
+            "def plain(color):\n    return color.hex\n\ndump = plain",
+            "def dump(color):\n    return color.hex\n\ndump = dump_color",
+            "def dump(color):\n    return color.hex\n\ndef dump(color) -> str:\n    return color.hex",
+            "async def dump(color):\n    return color.hex",
+            "def dump(color):\n    yield color.hex",
+            "def dump(color):\n    yield from color.hex",
+            "dump = lambda color: (yield color.hex)",
+            "dump = lambda color: color.hex\nfrom colors import *",
+            "def dump(color):\n    return color.hex\n\nfrom colors import *",
         ],
     )
     def test_a_named_serializer_with_no_finding(self, tmp_path, declared):
@@ -596,6 +605,80 @@ class TestConverterAndSerializer:
 
         assert result.has(NAMED)
         assert set(result.listed("at = ")) == {"SERIALIZER_FORM_CHANGED"}
+
+    @pytest.mark.parametrize(
+        "declared",
+        [
+            "def dump(color):\n    def parts():\n        yield color.hex\n\n    return next(parts())",
+            "from colors import *\n\ndef dump(color):\n    return color.hex",
+        ],
+    )
+    def test_a_nested_generator_or_an_earlier_star_import_keeps_the_finding(
+        self, tmp_path, declared
+    ):
+        shutil.copy(CASES / "colors.py", tmp_path)
+
+        result = _named(tmp_path, declared)
+
+        assert "SERIALIZER_RETURN_UNANNOTATED" in result.listed("at = ")
+        assert "has no return annotation" in _run(result.path).stderr
+
+    @pytest.mark.parametrize(
+        "declared",
+        ["dump = lambda value: 1", "def dump(value):\n    return 1"],
+    )
+    @pytest.mark.parametrize("kind", ["int", "Status", "Addr"])
+    def test_a_named_serializer_on_a_type_that_takes_none(
+        self, tmp_path, declared, kind
+    ):
+        result = _case(
+            tmp_path,
+            "field.py",
+            module=declared,
+            field=f"at = Custom({kind}, serializers=[PlainSerializer(dump)])",
+        )
+
+        found = set(result.listed("at = "))
+        assert "CONVERTER_ON_LEGAL_TYPE" in found
+        assert "SERIALIZER_RETURN_UNANNOTATED" not in found
+
+    @pytest.mark.parametrize(
+        "declared",
+        ["dump = lambda color: 1", "def dump(color):\n    return 1"],
+    )
+    def test_the_fix_leaves_out_a_type_that_only_a_function_around_the_class_imports(
+        self, tmp_path, declared
+    ):
+        around = f"""{declared}
+
+def build():
+    from decimal import Decimal as Dec
+
+    @d.aggregate
+    class Built:
+        at = Custom(Color, {PARSE}, serializers=[PlainSerializer(dump, return_type=Dec)])
+"""
+
+        result = _case(tmp_path, "field.py", module=around)
+
+        fix = result.listed("at = ")["SERIALIZER_RETURN_UNANNOTATED"]
+        assert "a return annotation that names the stored type" in fix
+        assert "`Dec`" not in fix
+
+    def test_a_named_lambda_with_two_arguments_as_the_converter_is_still_rewritten(
+        self, tmp_path
+    ):
+        result = _case(
+            tmp_path,
+            "field.py",
+            module="conv = lambda v, info: v",
+            field=f"at = Custom(Color, validators=[PlainValidator(conv)], {DUMP})",
+        )
+
+        assert result.exit_code == 0
+        assert result.has(
+            "at: Color | None = field(converter=conv, serializer=dump_color, default=None)"
+        )
 
     @pytest.mark.parametrize(
         "declared",

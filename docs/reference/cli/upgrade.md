@@ -1168,19 +1168,31 @@ findings needs. One case under `CUSTOM_OPTION_MISSING` needs no change:
   value with `validators=[...]`.
 - `SERIALIZER_RETURN_UNANNOTATED`: The serializer has no return annotation. The finding
   covers a lambda written in the call, a lambda assigned to a module-level name, and an
-  undecorated module-level function. The pass follows a name only when one module-level
-  statement binds it. A class body in the module, or a function around the class, that
-  binds the name again stops the finding. Replace a lambda with a function that has a
-  return annotation. Add a return annotation to a function that has none. The finding
-  names that annotation when the old `return_type=` is a type in the first row of the
-  table, a bare `dict` or `list`, or one of `dict[str, Any]`, `list[Any]`,
-  `list[dict[str, Any]]` and `dict[str, Any] | list[Any]`. For any other
-  `return_type=`, or none, it asks for an annotation that names the stored type.
+  undecorated module-level function. Replace a lambda with a function that has a
+  return annotation. Add a return annotation to a function that has none.
+
+    The pass follows a name only when one module-level statement binds it. The command
+    reports no finding for a named serializer in these cases:
+
+    - A class body in the module, or a function around the class, also binds the name.
+    - A module-level `from ... import *` is below the statement that binds the name.
+    - The field type needs no serializer. The finding `CONVERTER_ON_LEGAL_TYPE` covers
+      that field.
+
+    The finding names the annotation to write when the old `return_type=` is a type in
+    the first row of the table, a bare `dict` or `list`, or one of `dict[str, Any]`, `list[Any]`,
+    `list[dict[str, Any]]` and `dict[str, Any] | list[Any]`. For any other
+    `return_type=`, or none, it asks for an annotation that names the stored type. It
+    does the same for a named serializer when a function around the class binds the name
+    in `return_type=`.
 
 No finding reports these errors, which the class raises when it loads:
 
 - A serializer that is decorated or comes from another module has no return annotation.
 - A named serializer function has a return annotation that Protean cannot store.
+- A serializer has no return annotation, and the source does not show it as a lambda or
+  as a module-level function that one statement binds. Examples are `str`, a
+  `functools.partial` and a second name for a function, such as `dump = to_hex`.
 - A bound, such as `min_value`, does not fit the return type of the serializer.
 - An Enum has no members, or has values that are not all `str` or all `int`. The
   command [leaves an Enum unchanged](#custom-fields-left-unchanged) when one of the two
@@ -1218,7 +1230,8 @@ specific to `Custom`:
 - `validators` holds a `PlainSerializer`, or `serializers` holds a `PlainValidator`.
   Move it to the other argument.
 - A function needs more or fewer arguments than one, such as `lambda v, info: ...`. The
-  command checks a lambda and an undecorated function of the same module.
+  command checks a lambda written in the call and an undecorated function of the same
+  module.
 - `PlainValidator` has a keyword, `PlainSerializer` has a keyword other than
   `return_type`, or either one does not pass one function by position.
 - `validators` or `serializers` is not a list or tuple literal, unpacks a value with
