@@ -6851,7 +6851,8 @@ def _inherited_annotations(
 ) -> Iterator[tuple[type, str, Any]]:
     """Yield the class, name and evaluated annotation that declare each field ``cls`` does not annotate.
 
-    A field of a Pydantic model that is not a Protean element is left out.
+    A field of a Pydantic model that is not a Protean element is left out, and so
+    is a field that such a model takes from a plain mixin.
     """
     declared = set(own_annots)
     for base in cls.__mro__[1:]:
@@ -6864,10 +6865,40 @@ def _inherited_annotations(
             for name in names:
                 if name in fields:
                     yield base, name, fields[name].annotation
-        elif not issubclass(base, BaseModel):
-            reader = _AnnotationReader(base, annots)
-            for name in names:
-                yield base, name, _resolve_nested(reader.evaluate(annots[name]), reader)
+        elif not issubclass(base, BaseModel) and not _comes_from_outside_model(
+            cls, base
+        ):
+            yield from _evaluated_annotations(base, names)
+
+
+def _evaluated_annotations(
+    mixin: type, names: list[str]
+) -> Iterator[tuple[type, str, Any]]:
+    """Yield ``mixin``, the name and the evaluated annotation of each of ``names``."""
+    annots = inspect.get_annotations(mixin)
+    reader = _AnnotationReader(mixin, annots)
+    for name in names:
+        yield mixin, name, _resolve_nested(reader.evaluate(annots[name]), reader)
+
+
+def _comes_from_outside_model(cls: type, mixin: type) -> bool:
+    """Return whether ``cls`` takes the fields of ``mixin`` from a Pydantic model that is not a Protean element."""
+    # The nearest model that inherits the mixin supplies its fields. An element
+    # there can itself take them from an outside model.
+    supplier = next(
+        (
+            base
+            for base in cls.__mro__[1:]
+            if issubclass(base, BaseModel) and issubclass(base, mixin)
+        ),
+        None,
+    )
+    return supplier is not None and any(
+        issubclass(base, BaseModel)
+        and not issubclass(base, Element)
+        and issubclass(base, mixin)
+        for base in supplier.__mro__
+    )
 
 
 def _keeps_its_field(

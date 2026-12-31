@@ -606,6 +606,42 @@ class TestAFieldThatSkipsTheCheck:
         assert Break(offset=AMBIGUOUS).offset == timedelta(hours=-25)
         assert_copies_refuse_the_text(Break)
 
+    @pytest.mark.parametrize("mixin", [BareOffset, OffsetWithDefault])
+    def test_a_field_that_a_pydantic_model_takes_from_a_plain_mixin(
+        self, test_domain, mixin
+    ):
+        class Outside(mixin, BaseModel):
+            pass
+
+        class Break(Outside, Aggregate, fact_events=True):
+            pass
+
+        class LongBreak(Break):
+            pass
+
+        test_domain.register(Break)
+        test_domain.register(LongBreak)
+        test_domain.init(traverse=False)
+
+        for cls in (Outside, Break, LongBreak):
+            assert cls(offset=AMBIGUOUS).offset == timedelta(hours=-25)
+        assert_copies_refuse_the_text(Break)
+
+    @pytest.mark.parametrize("mixin", [BareOffset, OffsetWithDefault])
+    def test_an_element_before_the_pydantic_model_keeps_the_check(self, mixin):
+        class Outside(mixin, BaseModel):
+            pass
+
+        class Break(mixin, ValueObject):
+            pass
+
+        class Both(Break, Outside):
+            pass
+
+        with pytest.raises(ValidationError) as exc:
+            Both(offset=AMBIGUOUS)
+        assert exc.value.messages == {"offset": [MESSAGE]}
+
     def test_a_late_name_on_a_plain_mixin(self, test_domain, define_late_duration):
         class LateMixin:
             offset: "LateDuration"  # noqa: F821
