@@ -55,7 +55,7 @@ need by what you're trying to accomplish.
 | Enforce allowed state transitions on a field    | [Status Transitions](./domain-behavior/status-transitions.md) |
 | Raise domain events from an aggregate           | [Raising Events](./domain-behavior/raising-events.md) |
 | Trace the full causal chain of commands and events | [Correlation and Causation IDs](./observability/correlation-and-causation.md) |
-| Inject tenant, user, or request context into every event and command | [Message Enrichment](../patterns/message-enrichment.md) |
+| Inject tenant, user, or request context into every event and command | [Message Enrichment](./domain-behavior/message-enrichment.md) |
 | Implement multi-tenancy in an event-driven system | [Isolate Tenants by Row](./domain-behavior/multi-tenancy.md) |
 | Isolate data by tenant with row-level filtering | [Isolate Tenants by Row](./domain-behavior/multi-tenancy.md) |
 | Coordinate logic across multiple aggregates     | [Domain Services](./domain-behavior/domain-services.md) |

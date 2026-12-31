@@ -57,21 +57,11 @@ class PlaceOrder(BaseDomainService):
         return order.status
 
 
-class RecursingService(BaseDomainService):
-    @invariant.pre
-    def calls_a_public_method(self):
-        self.operate()
-
-    def operate(self):
-        return None
-
-
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
     test_domain.register(Inventory)
     test_domain.register(PlaceOrder, part_of=[Order, Inventory])
-    test_domain.register(RecursingService, part_of=[Order, Inventory])
     test_domain.init(traverse=False)
 
 
@@ -107,13 +97,6 @@ def test_a_nested_public_call_runs_the_invariants_again():
     # The report is built after the inner call and before the outer post check.
     assert service.place_and_report() == ["pre", "pre", "post"]
     assert service.checks == ["pre", "pre", "post", "post"]
-
-
-def test_an_invariant_that_calls_a_public_method_recurses():
-    service = RecursingService(Order(), Inventory())
-
-    with pytest.raises(RecursionError):
-        service.operate()
 
 
 def test_a_class_method_runs_the_invariants_of_its_first_argument():

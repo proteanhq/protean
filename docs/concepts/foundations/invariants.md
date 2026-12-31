@@ -69,7 +69,7 @@ When a check fails, Protean undoes the change that ran it:
 - **An assignment.** The field goes back to its previous value. An in-place change
   to a list, dict or set field counts as an assignment.
 - **A list call on child entities**, such as `order.items.append(item)`. The list
-  goes back to its previous children.
+  goes back to its previous children, and a removed child gets its own children back.
 - **An [`atomic_change`](../../guides/domain-behavior/invariants.md#atomic-changes)
   block.** Every change made in the block is undone.
 

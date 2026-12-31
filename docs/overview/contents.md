@@ -157,7 +157,7 @@ in detail.
 - [Isolate Tenants by Row](../guides/domain-behavior/multi-tenancy.md): Set the tenant per request, filter queries by it, and read it in async handlers.
 - [Correlation and Causation IDs](../guides/observability/correlation-and-causation.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
 - [Explore Your Domain in the Observatory](../guides/observability/exploring-your-domain.md): Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.
-- [Domain Services](../guides/domain-behavior/domain-services.md): Complex domain logic that spans multiple aggregates.
+- [Domain Services](../guides/domain-behavior/domain-services.md): Define an operation that checks rules across several aggregates and changes one of them.
 - [Error Handling](../guides/domain-behavior/error-handling.md): Raise, propagate, and handle domain exceptions.
 
 ### Change State

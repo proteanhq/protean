@@ -36,7 +36,7 @@ A new order can start in any state, because the first value is not a move:
 Assign the new state. A move that the map does not list raises `ValidationError`:
 
 ```python
---8<-- "guides/domain-behavior/status-transitions/002/domain.py:direct"
+--8<-- "guides/domain-behavior/status-transitions/006/domain.py:field_form_usage"
 ```
 
 The error names the moves that are allowed:

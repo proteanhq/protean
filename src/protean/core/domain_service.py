@@ -37,8 +37,7 @@ class DomainService(Element, OptionsMixin):
     ``ValidationError`` before the method runs. A method whose name starts with
     ``_``, other than ``__call__``, runs no checks. A public method that calls
     another public method of the same instance runs the checks again around the
-    inner call. An invariant that calls a public method recurses until Python
-    raises ``RecursionError``.
+    inner call. An invariant must therefore call only ``_`` methods.
 
     A class method does not run the service's invariants. Call it on the class
     and pass an aggregate first, because Protean runs the first argument's own
