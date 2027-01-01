@@ -562,7 +562,12 @@ class TestAggregateFromDict:
             Signup.from_dict({"name": "a", "signup_channel": "web", "reference": "R-1"})
 
         assert exc.value.messages == {
-            "reference": ["is an `init=False` field, and from_dict does not take it"]
+            "reference": [
+                (
+                    "is an `init=False` field, and from_dict does not take it "
+                    "without `rebuild=True`"
+                )
+            ]
         }
 
     def test_refuses_init_false_key_in_a_child(self):

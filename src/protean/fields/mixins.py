@@ -20,19 +20,33 @@ def refuse_referenced_as(options: Mapping[str, Any]) -> None:
         )
 
 
+#: The fix for a keyword that ``field()`` does not take and another form replaces.
+_KEYWORD_FIXES = {
+    "max_digits": "Use `precision`.",
+    "decimal_places": "Use `scale`.",
+    "identity_strategy": "Set `identity_strategy` in the domain's config.",
+    "identity_type": "Set `identity_type` in the domain's config.",
+    "identity_function": "Use `field(identifier=True, default_factory=...)`.",
+    "increment": "Use `field(default_factory=..., unique=True)`.",
+    "references": "Annotate the field with the other aggregate's shared identifier type.",
+}
+
+
 def refuse_unknown_options(owner: str, options: Mapping[str, Any]) -> None:
     """Raise for ``options``, the keywords ``owner`` does not take.
 
     The error is about ``referenced_as`` when ``options`` holds it, and otherwise
-    names the first keyword.
+    names the first keyword, with the form that replaces it when there is one.
 
     Raises:
         TypeError: ``options`` is not empty.
     """
     refuse_referenced_as(options)
     if options:
+        keyword = next(iter(options))
+        fix = f". {_KEYWORD_FIXES[keyword]}" if keyword in _KEYWORD_FIXES else ""
         raise TypeError(
-            f"{owner}() got an unexpected keyword argument '{next(iter(options))}'"
+            f"{owner}() got an unexpected keyword argument '{keyword}'{fix}"
         )
 
 

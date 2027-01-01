@@ -6314,7 +6314,8 @@ def refuse_init_false(cls: type, kwargs: Mapping[str, Any]) -> None:
         )
         raise TypeError(
             f"{cls.__name__}() got {noun} {names}, which {verb} `init=False`, "
-            f"so the constructor does not take {pronoun}."
+            f"so the constructor does not take {pronoun}. Leave {pronoun} out. A "
+            f"default or a method of the class sets {pronoun}."
         )
 
 
