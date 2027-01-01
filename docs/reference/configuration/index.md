@@ -248,8 +248,9 @@ values that applies:
 1. **A domain context is active**: `urn:protean:<domain_name>`, from the domain's name in
    lowercase with underscores between words. A domain named `My App` gives
    `urn:protean:my_app`.
-2. **The message has a stream category**: `urn:protean:<domain-part>`, from the text before
-   `::` in the category.
+2. **The message has a stream category that does not start with `::`**:
+   `urn:protean:<domain-part>`, from the text before the first `::` in the category. A
+   category with no `::` is used whole, so `user` gives `urn:protean:user`.
 3. **Neither applies**: `urn:protean:unknown`.
 
 Default: `None`

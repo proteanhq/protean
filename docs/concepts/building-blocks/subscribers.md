@@ -74,9 +74,16 @@ stream before it returns. When one subscriber raises, the subscribers after it d
 and the exception reaches the code that called `publish()`.
 
 Inside a Unit of Work, `publish()` only records the message, and the subscribers run when
-the Unit of Work commits. An exception in a subscriber then reaches the code that commits,
-as the cause of a `TransactionError`. An `ExpectedVersionError` or a `ConfigurationError`
-arrives unchanged. The writes of the Unit of Work are already saved at that point.
+the Unit of Work commits. The writes of the Unit of Work are already saved at that point.
+An exception in a subscriber then reaches the code that commits in one of two forms:
+
+- **Unchanged**: A `TransactionError`, an `ExpectedVersionError` or a `ConfigurationError`.
+- **As the cause of a `TransactionError`**: Any other exception.
+
+A Unit of Work can also hold a command that runs
+[after the commit](../../guides/change-state/commands.md#synchronous-vs-asynchronous-processing).
+When that command fails too, the code that commits gets a `TransactionError` for every type
+of subscriber exception. Its cause is an `ExceptionGroup` that holds both failures.
 
 ### Subscribers can skip a message that arrives twice. { #repeated-messages data-toc-label="Repeated Messages" }
 

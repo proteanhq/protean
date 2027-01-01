@@ -1489,8 +1489,9 @@ class Message(Element, BaseModel, OptionsMixin):
         ``source_uri`` setting. When the setting is empty, ``source`` is
         ``urn:protean:<domain>`` with the normalized domain name, such as
         ``my_app`` for ``My App``. Without an active context, ``<domain>`` is
-        the text before ``::`` in the message's stream category, or
-        ``unknown`` when there is no such text.
+        the text before the first ``::`` in the message's stream category. A
+        category with no ``::`` is used whole. ``<domain>`` is ``unknown`` when
+        the message has no stream category, or has one that starts with ``::``.
 
         **Optional attributes** (included when available):
 
