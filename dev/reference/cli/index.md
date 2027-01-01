@@ -2,6 +2,8 @@
 
 When you install Protean, you also get the `protean` script, a command line interface, in your virtualenv. Driven by [Typer](https://typer.tiangolo.com), the script gives access to commands that can help you scaffold projects, generate new code, and run background servers. The `--help` option will give more information about any commands and options.
 
+Some commands need an extra. `protean[cli]` installs the `shell`, `scaffold` and `mcp` extras, and `protean[all]` installs `server` and `cli`.
+
 Most commands accept a domain instance. They load and initialize the domain so that it is ready for shell access. The [`--domain`](https://docs.proteanhq.com/dev/reference/cli/project/discovery/index.md) option is used to specify how to load the domain.
 
 `check` and `verify` emit one shared [result envelope and exit-code convention](https://docs.proteanhq.com/dev/reference/cli/conventions/index.md), so a script or an agent can consume them uniformly. Protean is moving its other JSON-printing commands onto the same envelope. The conventions page lists which commands follow the standard today.

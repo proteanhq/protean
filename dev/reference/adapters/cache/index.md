@@ -179,7 +179,7 @@ cache.pattern_for(OrderSummary)         # "order_summary:::*"
 
 A key is the projection class name in snake case, then `:::`, then the identifier formatted with `str()`. `add`, `remove` and `view_for(...).get` use `key_for`. `view_for(...).count` and a projection rebuild use `pattern_for`. Code that asks the service for keys needs no edit when a projection class is renamed. The entries cached before the rename stay under the old prefix, and reads and rebuilds of the renamed class do not see them. Clear the cache and rebuild the projection after a rename.
 
-The `key_pattern` on `_get_all`, `count`, and `remove_by_key_pattern` is a glob. `*` matches any run of characters, `?` matches one, `[...]` is a character class, and other characters are literal. Adapters agree on `*`, `?`, and literal characters; bracket negation and escaping can differ, so pass the pattern `pattern_for` returns.
+The `key_pattern` on `_get_all`, `count`, and `remove_by_key_pattern` is a glob. `*` matches any run of characters, `?` matches one, `[...]` is a character class, and other characters are literal. A pattern matches case-sensitively. Adapters agree on `*`, `?`, and literal characters; bracket negation and escaping can differ, so pass the pattern `pattern_for` returns.
 
 ### Methods that need a capability
 

@@ -4742,6 +4742,10 @@ a test failure:</p>
 </code></pre></div>
 <p>Now "will this upgrade break us?" is answered by running your test suite. A
 green suite on 1.N means 1.N+1 is a version-number change and nothing else.</p>
+<p>Set the filter in the pytest configuration. Python's <code>-W</code> option cannot select a Protean
+warning class. Python prints
+<code>Invalid -W option ignored: invalid module name: 'protean.exceptions'</code> and runs without
+the filter.</p>
 <p>The warnings reach you only for code your tests run. Since 0.19.0, <code>protean
 check</code> holds no rule for a framework deprecation, so it reports none of them.</p>
 <hr />

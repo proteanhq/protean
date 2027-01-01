@@ -3673,7 +3673,8 @@ reasons.</p>
    the database commit failed after a stored append. A handler's failure,
    <code>ExpectedVersionError</code> included, therefore arrives as a <code>TransactionError</code> with the
    handler's exception as its <code>__cause__</code>. When two or more handler methods fail, the
-   <code>__cause__</code> is an <code>ExceptionGroup</code> of their exceptions.</p>
+   <code>__cause__</code> is an <code>ExceptionGroup</code> of their exceptions. See
+   <a href="../../../reference/guarantees/#synchronous-handlers">Synchronous handlers</a>.</p>
 </li>
 <li>
 <p><strong>Clear events</strong>: The Unit of Work removes the gathered events from their

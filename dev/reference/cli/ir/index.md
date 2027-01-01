@@ -49,7 +49,7 @@ The full IR document, pretty-printed with 2-space indentation. Contains the sect
 
 Logs are written to stderr, so the JSON on stdout is safe to pipe (`protean ir show ... | jq`) or redirect to a file without log lines corrupting it.
 
-When the domain fails to load, the command writes the error to stderr, leaves stdout empty and exits 1.
+When the domain fails to load, the command writes the error to stderr, leaves stdout empty and exits 1. A `--format` other than `json` or `summary` also exits 1.
 
 **Summary output**
 
@@ -177,7 +177,7 @@ protean ir check --domain my_app.domain --format json
 | Code | Meaning                                                                     |
 | ---- | --------------------------------------------------------------------------- |
 | 0    | IR is fresh (matches live domain)                                           |
-| 1    | IR is stale (domain has changed)                                            |
+| 1    | IR is stale (domain has changed), or `--format` is not one of its values    |
 | 2    | No materialized IR found                                                    |
 | 3    | Schema version mismatch (baseline built against a different schema version) |
 

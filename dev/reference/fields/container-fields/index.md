@@ -48,7 +48,7 @@ Out[2]:
 
 ### Values, columns and options
 
-The field holds one nested value and takes an instance. A dict raises `ValidationError` that names [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict). The database stores one column per field of the value object, such as `shipping_address_city`. Pass and read the value object as a whole:
+The field holds one nested value and takes an instance. A dict raises `ValidationError` that names [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict). Any other value that is not an instance, and `None` for a field that does not accept it, raises `ValidationError` with `Input should be an instance of Address`. `to_dict()` of an aggregate or an entity gives `None` for an optional field with no value. The database stores one column per field of the value object, such as `shipping_address_city`. Pass and read the value object as a whole:
 
 ```
 # fragment
@@ -69,7 +69,17 @@ By default, each column name joins the aggregate's field name and the value obje
 | `address`       | `zip_code`         | `address_zip_code`                           |
 | `address`       | `location`         | `address_location` (the whole `GeoLocation`) |
 
+A column is `NOT NULL` when the value object field and the inner field are both required and the annotation of the value object field does not accept `None`. The column of a nested value object is nullable when any value object field above it is optional.
+
 To store a value object field under another column name, name `address_street` in a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column).
+
+`Domain.init()` raises `IncorrectUsageError` when a column of the value object has the same name as the column of another declared field, of an internal field such as `_version`, or of another value object field. Rename one of the fields. An event-sourced aggregate stores the value object in its events, and `Domain.init()` makes this check on it too.
+
+A filter, a sort and `only()` name an inner field by its path, as in `filter(shipping_address__city="Pune")`. They raise `KeyError` for the field name `shipping_address`.
+
+On an element that stores the value object in columns, an `Address | None` field loads as `None` when every one of its columns is empty. So a saved `Address()` with every field `None` loads as `None`. An `Address` field loads as `Address()`.
+
+On such an element, a save raises `IncorrectUsageError` when the field holds an instance of a subclass that adds fields to `Address`, because the added fields have no column. Assign an `Address`, or annotate the field with the subclass.
 
 `field()` gives the field its options, such as `default`, `description`, `unique`, `frozen` and `init`. A keyword that fits a scalar type, such as `max_length` or `min_value`, raises `IncorrectUsageError` that names the field and the keyword:
 
@@ -182,6 +192,21 @@ In [3]: user2 = User(email="jane.doe@gmail.com", roles=[1, 2])
 ValidationError: {'roles': ['item 0: Input should be a valid string', 'item 1: Input should be a valid string']}
 ```
 
+### `None` in a list or dict kept as JSON
+
+SQLite, MySQL and MariaDB keep a list field in a JSON column. PostgreSQL does so for a list with no item type, such as `list[Any] | None`, and for a list whose serializer returns a dict or a list for each item. The default of the field decides what `None` stores:
+
+| Declaration                        | Stored for `None` | `isnull=True`                                           |
+| ---------------------------------- | ----------------- | ------------------------------------------------------- |
+| With a default, as in \`list[Any]  | None = None\`     | SQL `NULL`                                              |
+| With no default, as in \`list[Any] | None = field()\`  | The JSON value `null`, because the column is `NOT NULL` |
+
+On these databases, a dict field such as `dict[str, Any] | None` stores `None` as the JSON value `null`, with or without a default. `isnull=True` does not find the row.
+
+### Items of a list with no item type
+
+A `list[Any]` field takes items that JSON holds: a string, a number, a boolean, `None`, a list or a dict. A `Decimal`, `date`, `datetime`, `UUID` or NaN item raises `ValidationError`. Each item loads with its own type.
+
 ### Items with `choices`
 
 On an element that keeps the [default model configuration](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#pydantic-validators-and-settings), an item with `choices` reads the same text as an item without them. The rule covers a list item, a set item and a dict value. The field compares the parsed value with each choice and holds the choice that is equal:
@@ -201,6 +226,8 @@ class Route(Aggregate):
 `Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])` holds `Decimal("2.00")`, `Decimal("1.50")` and `date(2025, 1, 1)`. Text that does not parse, and text of a value outside the choices, raises `ValidationError` keyed on the field. The exception for a large `int` in [`choices`](https://docs.proteanhq.com/dev/reference/fields/arguments/#choices) applies to items too.
 
 A list of Enum items with `int` values reads text only when the Enum subclasses `int`. When `Priority` is a plain `Enum` with the values 1 and 2, `list[Priority]` accepts `1` and refuses `"1"`. When `Priority` is an `IntEnum`, it accepts both.
+
+On PostgreSQL, a list or set whose item type has `choices` of one value type takes the column of the same item type without `choices`, such as `INTEGER[]` for `int` choices. A `list[X | None]` field takes the column of `list[X]`.
 
 ### List of Value Objects
 
@@ -293,7 +320,7 @@ Out[7]: 3
 
 On an aggregate, an entity or a projection, an in-place change counts as an assignment to the field. `append()` on a `list` field, `d["key"] = value` on a `dict` field and `add()` on a `set` field are such changes. The change runs the field's rules and marks the element changed, so the next save stores it. On an aggregate, or on an entity that an aggregate holds, it also runs the invariants. A call that leaves the value equal, such as `add()` of an item that the set holds, counts as a change too. The exception is `setdefault()` with a key that the dict holds. A change to a list, dict or set nested inside the field's value counts the same way.
 
-The outer list, dict or set of a process manager field is a plain one. A change to it, such as `append()` on the list, runs no check. The exception is a stored value that breaks a rule of its field, such as a list longer than `max_length`. After a load, that value is read-only, and a change to it raises `IncorrectUsageError`. To change it, assign a new value. A list, dict or set nested where the field's type says `Any` keeps the behaviour of its source:
+The outer list, dict or set of a process manager field is a plain one. A change to it, such as `append()` on the list, runs no check, so `append()` on a list of value objects accepts a dict. `+=` changes the list and then assigns it to the field. The assignment raises `ValidationError` for a dict, and the list keeps the added dict. The exception is a stored value that breaks a rule of its field, such as a list longer than `max_length`. After a load, that value is read-only, and a change to it raises `IncorrectUsageError`. To change it, assign a new value. A list, dict or set nested where the field's type says `Any` keeps the behaviour of its source:
 
 - **Assigned from a value object, an event, a command or a query:** the nested value stays read-only, and a change to it raises `IncorrectUsageError`.
 - **Loaded with the process manager:** Protean rebuilds the fields from the stored event before each later handler run, so the nested value is read-only too. `self.prefs["email"]["daily"] = True` raises in that run.

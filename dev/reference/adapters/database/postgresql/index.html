@@ -3101,6 +3101,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#lists-with-no-item-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lists with no item type
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#claims-in-a-unit-of-work" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4923,6 +4934,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#lists-with-no-item-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lists with no item type
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#claims-in-a-unit-of-work" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5225,6 +5247,55 @@ during <code>protean db setup</code>:</p>
 <li>Covering columns (<code>include=</code>) via <code>INCLUDE (...)</code>.</li>
 <li>Storage-specific indexes (GIN, GiST, BRIN, expression) via
   <code>Index.from_sql("postgresql", ddl)</code> in the <code>indexes</code> of a database model.</li>
+</ul>
+<h2 id="lists-with-no-item-type">Lists with no item type</h2>
+<p>PostgreSQL has no equality or ordering operator for a <code>JSON</code> column. The column of a
+list that declares no item type, such as <code>list[Any]</code>, is a <code>JSON</code> column, so these
+calls fail on it:</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>exact</code> with a collection, <code>in</code> with a list of collections</td>
+<td><code>NotImplementedError</code></td>
+</tr>
+<tr>
+<td><code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code>, <code>order_by</code></td>
+<td>A database error</td>
+</tr>
+<tr>
+<td>A text lookup other than <code>contains</code></td>
+<td>A database error</td>
+</tr>
+<tr>
+<td><code>any</code>, <code>overlap</code>, <code>contains</code></td>
+<td><a href="../memory/#list-lookups"><code>NotImplementedError</code> on every adapter</a></td>
+</tr>
+<tr>
+<td>The field in the <code>fields</code> of an <code>Index</code></td>
+<td><code>setup_database()</code> fails</td>
+</tr>
+</tbody>
+</table>
+<p>Declare the item type, as in <code>list[str]</code>, to get an <code>ARRAY</code> column. A <code>list[str]</code> column
+takes <code>exact</code>, <code>in</code>, <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code>, <code>order_by</code>, <code>any</code>, <code>overlap</code>, <code>contains</code> and
+an <code>Index</code>.</p>
+<p>PostgreSQL also holds these fields as <code>JSON</code>:</p>
+<ul>
+<li><strong>A list or set whose <a href="../../../fields/custom-fields/#collections">serializer</a> returns a
+  <code>dict</code> or a <code>list</code> for each item</strong>: The column is <code>JSON</code>, and the calls in the table fail
+  the same way.</li>
+<li><strong>A list of value objects</strong>: The column is an <code>ARRAY</code> of <code>JSON</code> items. <code>exact</code> with a
+  collection and <code>in</code> raise <code>NotImplementedError</code>. <code>any</code> and <code>order_by</code> raise a database
+  error. <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code>, <code>overlap</code> and <code>contains</code> raise one when PostgreSQL
+  compares a stored list. <code>contains</code> first
+  <a href="../#lookups-on-list-set-and-dict-fields">refuses some values</a>, such as a list
+  that holds a dict.</li>
 </ul>
 <h2 id="claims-in-a-unit-of-work">Claims in a Unit of Work</h2>
 <p><code>DAO.claim()</code> commits before it returns when no Unit of Work is active. Inside a

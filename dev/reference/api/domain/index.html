@@ -4851,6 +4851,10 @@
 domain elements, load configuration, and initialize and shut down
 infrastructure adapters.</p>
 <p>See <a href="../../../guides/compose-a-domain/">Compose a Domain</a> for a practical guide.</p>
+<p><code>current_domain</code>, <code>current_uow</code> and <code>g</code> use Python's <code>contextvars</code>. Each OS thread
+starts with no domain context. A new asyncio task copies the context of the code that
+creates it, so a task created inside a Unit of Work sees the same <code>current_uow</code>. The
+context holds across an <code>await</code>.</p>
 
 
 <div class="doc doc-object doc-class">

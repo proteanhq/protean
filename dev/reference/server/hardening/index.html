@@ -5524,6 +5524,9 @@ runs the same provider, broker, event-store, and cache inspection as the engine
 server. The <code>/healthz</code> and <code>/livez</code> bodies differ. The FastAPI router returns
 <code>{"status": "ok", "checks": {"application": "running"}}</code>, since there is no
 event-loop task inside the request cycle to probe.</p>
+<p><code>protean.integrations.fastapi</code> needs the <code>server</code> extra:
+<code>pip install "protean[server]"</code>. Importing it without FastAPI raises <code>ImportError</code>, and
+the message names the extra.</p>
 <h2 id="dead-letter-queue-policy">Dead-letter queue policy</h2>
 <p>See <a href="../../configuration/#dlq-maintenance">DLQ Maintenance</a> for the
 <code>[server.dlq]</code> keys and their defaults, and <a href="../../../guides/server/dead-letter-queues/#trim-old-entries-and-alert-on-depth">Trim old entries and alert on

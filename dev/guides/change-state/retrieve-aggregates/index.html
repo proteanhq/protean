@@ -6029,7 +6029,7 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
 <div class="highlight"><pre><span></span><code><span class="c1"># Sort by country ascending, then age descending</span>
 <span class="n">people</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">order_by</span><span class="p">([</span><span class="s2">"country"</span><span class="p">,</span> <span class="s2">"-age"</span><span class="p">])</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
 </code></pre></div>
-<p><a href="../../../reference/domain-elements/indexes/#sorting-on-an-optional-field">Sorting on an optional field</a>
+<p><a href="../../../reference/adapters/database/#sort-order-of-empty-fields">Sort order of empty fields</a>
 states where a record with an empty field goes.</p>
 <h2 id="pagination">Page through results</h2>
 <p>A query returns at most 100 records by default. Call <code>limit()</code> to set another limit for

@@ -278,7 +278,7 @@ class Order(
 
 ## Store the aggregate as events
 
-Set `event_sourced=True`. Change state with `raise_()` and `@apply` handlers, and never assign a field in a business method. The [Event Sourcing pathway](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md) walks through a complete aggregate. [Removing a field from an event-sourced aggregate](https://docs.proteanhq.com/dev/guides/migration/v0-18/#removing-a-field-from-an-event-sourced-aggregate-needs-reserved) shows how to use the `reserved` keyword.
+Set `event_sourced=True`. Change state with `raise_()` and `@apply` handlers, and never assign a field in a business method. The [Event Sourcing pathway](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md) walks through a complete aggregate. [Evolution-aware classification](https://docs.proteanhq.com/dev/reference/compatibility/#evolution-aware-classification) states how to remove a field from an event-sourced aggregate with the `reserved` keyword.
 
 ## Compute a default from other fields
 

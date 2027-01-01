@@ -4770,9 +4770,11 @@ generates, and <code>auto(identifier=True)</code> makes that value the identifie
 <a href="../simple-fields/#timestamp"><code>timestamp()</code></a> declares a time that Protean
 records.</p>
 <p>The field name <code>element_type</code> is reserved, because Protean stores the element's
-kind in the class attribute of that name. A domain element that declares a field
-named <code>element_type</code> raises <code>IncorrectUsageError</code> when Python creates the class.
-So does <code>class Memo(LabelMixin, Aggregate)</code> when <code>LabelMixin</code> declares the field.</p>
+kind in the class attribute of that name. An aggregate, entity, value object,
+command, event, query, projection or process manager that declares a field named
+<code>element_type</code> raises <code>IncorrectUsageError</code> when Python creates the class. So does
+<code>class Memo(LabelMixin, Aggregate)</code> when <code>LabelMixin</code> declares the field. The message
+names the field and the class.</p>
 <h2 id="plain-type-style">Annotations and <code>field()</code></h2>
 <p>A field states its type as a plain Python annotation:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span>
@@ -4822,7 +4824,8 @@ the rule:</p>
 <code>field()</code> or <code>auto()</code>, and a <code>str</code> field with <code>choices</code>. The rule skips abstract elements, commands and events. The
 identifier of a cache-backed projection needs no <code>max_length</code> unless it sets
 <code>unique=True</code> or an <code>Index</code> lists it in <code>fields</code>. An <code>auto()</code> identifier annotated <code>str</code> on the <code>uuid</code>
-strategy needs no <code>max_length</code>. <code>Domain.init()</code> checks each field again, after
+strategy needs no <code>max_length</code>. A column in the <code>include</code> of an <code>Index</code> needs none
+either. <code>Domain.init()</code> checks each field again, after
 every alias and setting is in place.</p>
 <p>Protean stores a UUID it generates as text in a <code>VARCHAR(36)</code> column, so a
 value over 36 characters for that identifier raises <code>ValidationError</code>. On the
@@ -4870,8 +4873,12 @@ longest length your function returns:
 <li><code>notes: str | None = field()</code> is required, and it accepts <code>None</code> as its value.
   A SQL database stores a required field in a <code>NOT NULL</code> column, so saving
   <code>None</code> in <code>notes</code> fails there. Declare <code>notes: str | None = None</code> to store
-  <code>None</code>. A value object field is the exception: <code>address: Address | None</code> gets
-  nullable columns, so it stores <code>None</code>.</li>
+  <code>None</code>. Three kinds of field store <code>None</code> there. A value object field such as
+  <code>address: Address | None</code> gets nullable columns. On SQLite, PostgreSQL, MySQL and
+  MariaDB, a list <a href="../container-fields/#none-in-a-json-list">kept in a JSON column</a>, such as
+  <code>tags: list[Any] | None = field()</code>, stores the JSON value <code>null</code>. So does a dict
+  field such as <code>settings: dict[str, Any] | None = field()</code>. SQL Server binds SQL
+  <code>NULL</code> for both, so saving <code>None</code> in a required list or dict fails there.</li>
 </ul>
 <p>A field declared by its annotation refuses an empty value:</p>
 <ul>
@@ -5542,6 +5549,10 @@ field of the value object instead.</p>
 <td>Include the value.</td>
 </tr>
 <tr>
+<td>Pydantic's <code>model_dump()</code> and <code>model_dump_json()</code></td>
+<td>Leave out the value.</td>
+</tr>
+<tr>
 <td><code>from_dict()</code></td>
 <td>Refuses the key. In <a href="../../domain-elements/object-model/#rebuild-mode">rebuild mode</a>, ignores it.</td>
 </tr>
@@ -5595,6 +5606,9 @@ as returned.</p>
 returned value against them only when it builds a
 <a href="../../../guides/domain-definition/events/#fact-events">fact event</a>. A save of an
 aggregate without fact events stores the value unchecked.</p>
+<p>A save of an aggregate with fact events raises <code>ValidationError</code> when the method returns a
+<code>datetime</code> outside the supported range in UTC. A returned set of <code>datetime</code> items is
+counted against the <code>min_length</code> of its type after equal instants count as one.</p>
 <p>Protean raises <code>IncorrectUsageError</code> when Python creates a class with one of
 these methods:</p>
 <ul>

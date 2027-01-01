@@ -76,6 +76,8 @@ A field named `id` on an aggregate, an entity or a projection is always the iden
 
 Protean generates a value for the added `id` and for an [`auto()`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#auto) field when the caller passes none. Any other identifier field, such as `email` above, is required unless it has a `default_factory`. The [`identity_strategy`](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy) setting picks how Protean generates the value, and [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) picks its type. With the default settings, the value is a UUID string.
 
+A SQL database stores the identifier in a `NOT NULL` column. On SQLite, a table created before 0.19 keeps its nullable column, and schema autogenerate does not report it.
+
 An identifier cannot change once it is set. Assigning another value raises `InvalidOperationError`:
 
 ```
@@ -406,6 +408,8 @@ When Protean creates the class, it checks the type of each choice. It removes `|
 | `ratio: float = field(choices=[1, 2.5])`            | `1`, an `int`                       |
 | \`size: str                                         | None = field(choices=["S", None])\` |
 | `day: date = field(choices=[datetime(2026, 1, 1)])` | the `datetime` value                |
+
+On a SQL database, a field with `choices` gets the column of its annotated type. `int` choices give an integer column, and `str` choices with `max_length=20` give `VARCHAR(20)`.
 
 On an element that keeps the [default model configuration](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#pydantic-validators-and-settings), a field with `choices` reads the same text as the field without them. The field compares the parsed value with each choice and holds the choice that is equal:
 

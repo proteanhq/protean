@@ -7026,7 +7026,7 @@ events.</p>
 <p>The practice of testing domain logic in isolation from infrastructure, using plain Python objects without mocks. Because Protean's domain model is technology-agnostic, aggregates, entities, value objects, and domain services can be tested directly by constructing them, invoking their methods, and asserting on their state.</p>
 <p><a href="../../guides/testing/domain-model-tests/">Learn more →</a> | <strong>See also</strong>: <a href="#domain-model">Domain Model</a>, <a href="#test-mode">Test Mode</a></p>
 <h3 id="test-mode">Test Mode</h3>
-<p>A configuration setting for the Protean engine that enables deterministic, synchronous message processing suitable for automated tests. In test mode, exceptions are propagated rather than handled by retry logic, making test failures immediately visible and debuggable.</p>
+<p>A setting of the Protean engine for automated tests. In test mode, the engine processes the waiting messages and stops when it has no work left or reaches its <a href="../cli/runtime/server/#test-mode">time limit</a>. It retries a failing handler by the same rules as in a normal run.</p>
 <p><a href="../../guides/testing/">Learn more →</a> | <strong>See also</strong>: <a href="#engine">Engine</a>, <a href="#domain-model-testing">Domain Model Testing</a></p>
 
 

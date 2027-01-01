@@ -5160,6 +5160,11 @@ A query that selects the result also rounds it to 10 decimal places, so
 <code>total + 0</code> on a stored <code>0.000000000001</code> returns <code>0E-10</code>. A result that
 <code>update_all()</code> writes to the column, or that a filter compares, does not have the
 10-place limit.</p>
+<p>A raw SQL query returns the stored text. <code>total &lt; 100</code> compares numbers. The result of a
+function, such as <code>coalesce(total, 0)</code>, is text without the collation. SQLite sorts text
+after every number, so <code>coalesce(total, 0) &lt; 100</code> finds no row that has a total. To
+compare the result as a number, name the collation:
+<code>coalesce(total, '0') COLLATE protean_decimal &lt; '100'</code>.</p>
 <p>SQLite calls a Python function for each comparison in a sort. An
 <a href="../../../domain-elements/indexes/"><code>Index</code></a> on the field speeds up sorting,
 because the index already holds the rows in order.</p>

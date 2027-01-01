@@ -461,7 +461,7 @@ ______________________________________________________________________
 
 ### IR field entries before and after
 
-IR v0.5.0 gives the kind `standard` to each field that holds a plain value, with a `type` that names the value. An `auto()` field and the added `id` keep the kind `auto`, and their `type` names the value too. A fact event's copy of either one has the kind `standard`. A value object, a collection of value objects and an association keep a kind of their own. A collection of value objects has no `type`. Each `Customer` field below shows one kind of change.
+IR v0.5.0 changes the [`kind`](https://docs.proteanhq.com/dev/reference/ir-specification/#field-kinds), `type` or other attributes of these fields. Each `Customer` field below shows one kind of change.
 
 | Field                                                                                | v0.4.0 entry                           | v0.5.0 entry                                                    |
 | ------------------------------------------------------------------------------------ | -------------------------------------- | --------------------------------------------------------------- |
@@ -503,9 +503,9 @@ The `address_book` entry in a v0.5.0 IR reads:
 
 ## Stored names, table names and SQL indexes move to a database model
 
-`protean upgrade <path>` moves `schema_name`, `Index.from_sql(...)` and the `referenced_as` of a field function from each element to its database models. The command removes each option after it writes the replacement, so the tables and columns keep their names. The examples use PostgreSQL.
+`protean upgrade <path>` moves `schema_name`, `Index.from_sql(...)` and the `referenced_as` of a field function from each element to its [database models](https://docs.proteanhq.com/dev/reference/cli/upgrade/#database-models). The tables and columns keep their names. The examples use PostgreSQL.
 
-The command drops `referenced_as` from a value object when no aggregate, entity or projection under the project root holds it in a field of its own. The project root is the nearest folder at or above `<path>` that holds `pyproject.toml`. When no folder holds one, pass the folder that holds every module of the project.
+The command drops the `referenced_as` of a value object that no aggregate, entity or projection holds in a field of its own. It looks for the holders under the [project root](https://docs.proteanhq.com/dev/reference/cli/upgrade/#where-each-class-gets-its-domain). When no `pyproject.toml` exists at or above `<path>`, pass the folder that holds every module of the project.
 
 [`referenced_as` is removed](#referenced_as-is-removed) shows the new form of a stored name.
 
@@ -608,10 +608,10 @@ class CustomerElasticsearchModel(
 
 ### Value objects and links
 
-- **An attribute of a value object** is stored as `<field>_<attribute>` in each element that embeds the value object. In 0.18, a save stored no value for an attribute that set `referenced_as`, and two fields of one value object shared its column. Each field now has its own column. To name that column, rename it on the model of each element, as in `home_city = sa.Column("town")`.
+- **An attribute of a value object** is stored as [`<field>_<attribute>`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#annotation-form) in each element that embeds the value object. In 0.18, a save stored no value for an attribute that set `referenced_as`, and two fields of one value object shared its column. Each field now has its own column. To name that column, rename it on the model of each element, as in `home_city = sa.Column("town")`.
 - **A `Reference` to another aggregate** becomes a plain field when you run `protean upgrade`. The field takes the stored name of the link, such as `parent_ref`, so the column keeps its name.
 - **A link to an identifier that set `referenced_as`** took the stored name of the identifier. With `code = String(identifier=True, referenced_as="ref")` on `Basket`, the link `basket_ref` becomes `basket_code`. To keep the column, rename the link, as in `basket_code = sa.Column("basket_ref")`.
-- **The link of a child** takes the name in `via`, as in `items: list["Item"] = field(via="basket_ref", default_factory=list)`.
+- **The link of a child** takes the [name in `via`](https://docs.proteanhq.com/dev/reference/fields/association-fields/#customizing-foreign-keys-with-via), as in `items: list["Item"] = field(via="basket_ref", default_factory=list)`.
 
 ### Query and index names
 
@@ -647,26 +647,19 @@ The outbox processor used to claim rows by priority alone. Rows of the same prio
 1. `sequence_number`, lowest first.
 1. `id`, lowest first.
 
-The last key, `id`, says nothing about commit order. It only makes the order the same on every run when the other three keys tie.
-
-The Unit of Work now writes `sequence_number` on every outbox row. It holds the event's position within its commit: 0 for the first event, 1 for the next, and so on. Each database provider has its own outbox table, and the count starts at 0 for each provider in the commit. Within a provider, the Unit of Work numbers events one aggregate at a time, each aggregate's events in the order it raised them. When two rows share a `created_at`, the row with the lower number is claimed first. Every outbox row written for one event (the internal row and one row per external broker) carries the same number. At startup, a sweep rebuilds lost outbox rows from the event store. The sweep numbers the rebuilt rows in event store order.
+The Unit of Work now writes [`sequence_number`](https://docs.proteanhq.com/dev/reference/guarantees/#outbox-ordering) on every outbox row. It holds the event's position within its commit.
 
 ### When can the claim order differ from commit order?
 
-`created_at` is the time the Unit of Work built the row, just before the commit. One aggregate's events go out in commit order, because a second commit on that aggregate has to load it after the first commit finished. Rows of different aggregates go out in the order their rows were built, which can differ from the order their commits finished.
+One aggregate's events go out in commit order. Rows of different aggregates go out in the order their rows were built. [Outbox ordering](https://docs.proteanhq.com/dev/reference/guarantees/#outbox-ordering) lists each case where the claim order differs from commit order.
 
-The claim order can also differ from commit order in these cases:
-
-- A higher-priority message is claimed ahead of an earlier lower-priority one.
-- A retried row, or a second worker, publishes events out of order. This does not apply to a category partitioned with `sequential_by`: a later row of a key waits until the key's earlier rows have published (see [below](#outbox-rows-wait-for-their-partition-keys-earlier-rows)).
-- `created_at` comes from the clock of the host that wrote the row. If two hosts' clocks disagree, or a clock steps back, a later commit can get an earlier `created_at` and be claimed first.
-- On a SQL Server outbox table created before 0.19 and not converted, `created_at` is a `DATETIME`, which rounds to about 3 milliseconds. When two commits write rows in the same rounding step, their rows share a `created_at`. Each commit numbers its events from 0, so the rows of the two commits can interleave. See [SQL Server stores a `datetime` as `DATETIME2`](#sql-server-stores-datetime-as-datetime2).
+A SQL Server outbox table created before 0.19 rounds `created_at` to about 3 milliseconds, so the rows of two commits can interleave. To prevent this, convert the column as [SQL Server stores a `datetime` as `DATETIME2`](#sql-server-stores-datetime-as-datetime2) describes.
 
 ### Rows written before the upgrade
 
-Rows already in the outbox have a NULL `sequence_number`. They are ordered by `created_at` first, like every other row. Among rows with the same `created_at`, a NULL `sequence_number` sorts after every number, on the in-memory adapter and every SQL database.
+Rows already in the outbox have a NULL `sequence_number`. Among rows with the same `created_at`, they sort after the rows that have a number.
 
-To place NULLs the same way everywhere, an ascending sort on a nullable column now puts NULLs last on SQLite, MySQL, MariaDB and SQL Server, and a descending sort puts them first. PostgreSQL and the in-memory adapter already did this. The rule applies to every repository query that orders by a nullable field, not only to the outbox. If a query relied on NULLs coming first in an ascending sort on SQLite, MySQL, MariaDB or SQL Server, the query now gets them last.
+On the SQL databases and the in-memory adapter, a repository query that orders by a nullable field now [places NULLs by one rule](https://docs.proteanhq.com/dev/reference/adapters/database/#sort-order-of-empty-fields). PostgreSQL and the in-memory adapter already followed it. If a query relied on NULLs coming first in an ascending sort on SQLite, MySQL, MariaDB or SQL Server, the query now gets them last.
 
 ### Rebuild `ix_outbox_active`
 
@@ -744,11 +737,9 @@ partition key. The outbox processor used to claim and publish each row on its
 own. If a key's first row failed, its second row could still publish, and the
 consumer saw the two events out of commit order.
 
-The claim now groups partitioned rows by target broker, stream category,
-partition key and priority lane. A row is claimed only when every earlier row
-of its group has been published or discarded, or is claimed in the same call. An earlier
-row holds the later ones while it is `pending`, `processing`, `failed` or
-`abandoned`. Rows without a partition key are claimed as before.
+The claim now [holds a row until the earlier rows of its key](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-outbox-keeps-a-key-in-order) in the same target
+broker, stream category and priority lane have been published or discarded, or are
+claimed in the same call. Rows without a partition key are claimed as before.
 
 ### Add the `stream_category` column
 
@@ -855,18 +846,16 @@ SELECT id, partition_key, created_at, last_error FROM outbox WHERE status = 'aba
 
 ### A partition key can halt
 
-A key whose earliest row is `abandoned` stops: none of its later rows publish
-until you retry or skip that row. A key whose earliest row is `failed` waits
-until the row's retry is due. When the row runs out of retries it becomes
-`abandoned` and the key stops. Other keys, rows without a key, and the other
-priority lane keep publishing.
+An [`abandoned` row now stops its key](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-outbox-keeps-a-key-in-order): none of the key's later rows publish until you
+retry or skip that row.
 
 The cleanup job no longer deletes abandoned rows that have a partition key,
 since deleting one would let the key's later rows publish out of order.
 
 To restart a halted key, either retry the abandoned row or skip it.
-`protean outbox halted` lists the halted keys with the id of each one's abandoned
-row. Retrying sends the row again with a fresh retry budget:
+[`protean outbox halted`](https://docs.proteanhq.com/dev/reference/cli/data/outbox/#protean-outbox-halted) lists the halted keys
+with the id of each one's abandoned row.
+[Retrying](https://docs.proteanhq.com/dev/reference/cli/data/outbox/#protean-outbox-retry) sends the row again:
 
 ```
 
@@ -874,19 +863,14 @@ protean outbox retry <row id> --domain=my_domain
 
 ```
 
-Skipping the row marks it `discarded` without sending it. The skipped row's
-event is dropped for the row's target broker. The processor can then claim the
-key's next row. The row stays in the table, with your reason in `last_error`,
-until cleanup deletes it after `abandoned_retention_hours`:
+[Skipping](https://docs.proteanhq.com/dev/reference/cli/data/outbox/#protean-outbox-discard) the row marks it `discarded` without
+sending it:
 
 ```
 
 protean outbox discard <row id> --reason "payload rejected by the broker" --domain=my_domain
 
 ```
-
-Both commands refuse a row that is not `failed` or `abandoned`. See the
-[`protean outbox` reference](https://docs.proteanhq.com/dev/reference/cli/data/outbox/index.md).
 
 Two outbox methods changed with these commands:
 
@@ -899,20 +883,16 @@ Two outbox methods changed with these commands:
   older than `abandoned_retention_hours`, and its result has a `discarded`
   count. `total` includes that count.
 
-Do not delete an abandoned row to restart its key. Outbox reconciliation runs
-when the server starts and can rebuild a deleted row of a recent event-sourced
-aggregate's event as `pending`. The rebuilt row would then publish after the
-key's later rows.
+Do not delete an abandoned row to restart its key.
+[Outbox reconciliation](https://docs.proteanhq.com/dev/reference/cli/data/outbox/#protean-outbox-reconcile) can rebuild the row, and
+the rebuilt row then publishes after the key's later rows.
 
 ---
 
 ## Event-sourced commits on an own-connection event store
 
-The memory and Message DB event stores commit each append on their own
-connection. A SQL event store with its own `database_uri` does the same. On
-such a store, the Unit of Work appends an event-sourced aggregate's events
-before it commits the database sessions.
-
+The memory and Message DB event stores, and a SQL event store with its own
+`database_uri`, [commit each append on their own connection](https://docs.proteanhq.com/dev/reference/guarantees/#event-store-exceptions).
 Before, a failure after the append raised `TransactionError`, and the events
 stayed in the stream. A retry of the command then applied it a second time.
 
@@ -920,11 +900,9 @@ Two things change for a Unit of Work that appends an event-sourced
 aggregate's events to such a store:
 
 1. A failure in a before-commit hook, the outbox save or the database commit
-   no longer fails the commit. Protean logs it as `uow.commit_failed`, rolls
-   back the sessions, and finishes the commit. `protean outbox reconcile`
-   rebuilds the lost outbox rows. The outbox sweep at server startup rebuilds
-   them for the `default` provider only. For another provider, run
-   `protean outbox reconcile --provider=<name>`.
+   [no longer fails the commit](https://docs.proteanhq.com/dev/reference/guarantees/#event-store-exceptions). The outbox sweep at
+   server startup rebuilds the lost outbox rows for the `default` provider only. For
+   another provider, run `protean outbox reconcile --provider=<name>`.
 2. The commit raises `IncorrectUsageError` before it appends the aggregate's
    events when any other database write ran in the same Unit of Work. Such writes include a
    state-based aggregate, a projection and the processed-message marker of an
@@ -936,8 +914,9 @@ IncorrectUsageError: Event-sourced aggregate `Order` cannot commit in the same U
 
 ```
 
-A SQL event store that shares the `default` provider appends inside the Unit
-of Work's transaction. It keeps the earlier behaviour on both points.
+A SQL event store that
+[shares the `default` provider](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/#sharing-the-default-database)
+keeps the earlier behaviour on both points.
 
 ### Who is affected
 
@@ -954,23 +933,18 @@ message's id as the command's `idempotency_key`. The
 [subscribers guide](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/#idempotent-optional-default-false)
 shows the change.
 
-`protean check` reports two of these cases as
+`protean check` reports some of these cases as
 [`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](https://docs.proteanhq.com/dev/reference/fitness-functions/#es-append-mixed-with-database-write),
-an error that fails the check. The first is a handler method where one run adds
-an event-sourced aggregate and a state-based aggregate or a projection. The
-second is an idempotent subscriber that processes a command of an event-sourced
-aggregate synchronously. The check does not report an idempotent projector.
+an error that fails the check. It does not report an idempotent projector.
 
 ---
 
 ## The processed-message marker stores unsent messages
 
-A subscriber or projector with `idempotent=True` writes a marker for each
-message it handles. The marker now also stores the broker messages the
-subscriber or projector published while it handled the message. Protean sends
-them after the commit and then clears them. When a send fails, the next
-delivery sends the stored messages and skips the subscriber or projector.
-Before, the next delivery skipped it and the messages were lost.
+The marker of a subscriber or projector with `idempotent=True` now also
+[stores the broker messages that it published](https://docs.proteanhq.com/dev/reference/guarantees/#exactly-once-effect), so
+a redelivery sends the messages of a failed send. Before, the next delivery skipped the
+subscriber or projector and the messages were lost.
 
 The `processed_message` table gains a nullable `unsent_messages` column. A
 deployment that uses `idempotent=True` needs the column before it runs the new
@@ -996,29 +970,23 @@ The column is `JSON` on PostgreSQL, SQLite, MySQL and MariaDB, and
 `NVARCHAR(max) NULL` on SQL Server, where the statement is
 `ALTER TABLE processed_message ADD unsent_messages NVARCHAR(max) NULL`.
 
-Protean stores each message as JSON text. A `datetime` or a `UUID` in a message
-comes back as a string, so a message sent again on a redelivery carries the
-string.
-
 ---
 
 ## The outbox and the processed-message marker store a text `id`
 
-`Outbox` and `ProcessedMessage` now declare their own `id`: a `str` that holds
-a generated UUID, on every `identity_type`. Its column is `VARCHAR(36)`. Before,
-the column followed the domain's `identity_type`, and the `identity_strategy`
-generated the value.
+The `id` of `Outbox` and `ProcessedMessage` is now
+[a `str` in a `VARCHAR(36)` column](https://docs.proteanhq.com/dev/reference/adapters/database/#read-the-tables-a-sql-provider-owns)
+on every `identity_type`. Before, the column followed the domain's `identity_type`, and
+the `identity_strategy` generated the value.
 
 `Outbox.target_broker` no longer replaces a NULL with the default broker name.
 Loading a row with a NULL `target_broker` raises `ValidationError`. The effect on
-the server depends on `outbox.external_brokers`:
+the server depends on [`outbox.external_brokers`](https://docs.proteanhq.com/dev/reference/configuration/#outbox):
 
-- **Not set:** The outbox processor claims rows for every broker. One row with a
-  NULL `target_broker` stops the whole batch, and the server publishes none of
-  its rows.
-- **Set:** Each processor claims only the rows that name its broker. The server
-  never publishes a row with a NULL `target_broker`, and the other rows still
-  publish.
+- **Not set:** One row with a NULL `target_broker` stops the whole batch, and the
+  server publishes none of its rows.
+- **Set:** The server never publishes a row with a NULL `target_broker`, and the
+  other rows still publish.
 
 Loading a row with an `id` longer than 36 characters also raises
 `ValidationError`. Such a row stops its whole batch under both settings.
@@ -1073,11 +1041,10 @@ UPDATE outbox SET target_broker = 'default' WHERE target_broker IS NULL;
 
 ```
 
-Run it before you start 0.19. At startup, the server reads the recent events of
-the event-sourced aggregates on the `default` database. It adds an outbox row for
-each event that has no row for the `[outbox] broker` name. A row with a NULL
-`target_broker` does not count, so the server adds a second row and publishes the
-event again. The `UPDATE` then fails on the unique index over `message_id` and
+Run it before you start 0.19. The
+[sweep at startup](https://docs.proteanhq.com/dev/reference/cli/data/outbox/#automatic-startup-sweep) does not count a row
+with a NULL `target_broker`, so the server adds a second row and publishes the event
+again. The `UPDATE` then fails on the unique index over `message_id` and
 `target_broker`.
 
 To repair the table, stop the server, delete one row of each pair, and run the
@@ -1262,23 +1229,18 @@ UPDATE processed_message SET id = lower(hex(randomblob(16)))
 
 ## SQL Server stores a `datetime` as `DATETIME2`
 
-On SQL Server, a `datetime` field used to map to a `DATETIME` column, which
-rounds to increments of about 3 milliseconds. Protean writes
-microsecond-precision timestamps, so two values written less than 3 ms apart
-could read back equal, and a value read back could differ from the one written.
-
-A `datetime` field now maps to `DATETIME2`, which keeps 100-nanosecond steps.
-`date` fields still map to `DATE`. Other databases are unchanged.
+On SQL Server, a `datetime` field used to map to a `DATETIME` column, which rounds to
+about 3 milliseconds. It now
+[maps to `DATETIME2`](https://docs.proteanhq.com/dev/reference/adapters/database/mssql/#date-and-time-columns). Other
+databases are unchanged.
 
 - **New deployments**: Nothing to do. Tables Protean creates on 0.19 get
   `DATETIME2` columns.
 - **Existing deployments**: Protean does not change an existing table, so its
   columns stay `DATETIME` and keep rounding. Convert them.
 
-The column that matters most is the outbox's `created_at`. The outbox processor
-claims rows in `created_at` order. So when SQL Server rounds `created_at`, the
-processor can publish the events of two commits interleaved
-(see [When can the claim order differ from commit order?](#when-can-the-claim-order-differ-from-commit-order)).
+Convert the outbox's `created_at`, because a rounded value can
+[change the order in which events are published](#when-can-the-claim-order-differ-from-commit-order).
 
 ### Convert a column
 
@@ -1319,8 +1281,7 @@ second, and `DATETIME2` shows them in full, so `.123` reads back as `.123333`.
 Code that compares against a timestamp it read before the conversion no longer
 finds a match.
 
-The `processed_message` table records the messages each handler has handled.
-Its `processed_at` column also stays `DATETIME`. Convert it the same way, with
+The `processed_at` column of the `processed_message` table also stays `DATETIME`. Convert it the same way, with
 `ALTER TABLE processed_message ALTER COLUMN processed_at DATETIME2 NULL`. Until
 then, the cutoff for removing old records can be off by up to 3 ms.
 
@@ -1332,9 +1293,7 @@ Elasticsearch refuses a `keyword` value over 32766 bytes. Protean used to map
 every string field to `keyword`, so a save of a long `str` value failed.
 
 Protean now maps a `str` field with no `max_length`, or a `max_length` over
-8191, to `text` with a `wildcard` sub-field named `keyword`. A field with
-`choices`, an identifier field and a field declared with `auto()` keep `keyword`. Every lookup except `isnull`,
-and every `order_by`, reads the `keyword` sub-field.
+8191, to [`text` with a `wildcard` sub-field named `keyword`](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping).
 
 ### Who is affected
 
@@ -1359,34 +1318,15 @@ and every `order_by`, reads the `keyword` sub-field.
 A custom model that subclasses `ElasticsearchModel` reads each field itself,
 as before.
 
-On a `Decimal` field that a custom model maps to `Text`, `gt`, `gte`, `lt`, `lte`
-and sorts
-[raise `IncorrectUsageError`](#a-range-filter-or-a-sort-on-a-decimal-field-raises-on-elasticsearch),
-with or without a `keyword` sub-field.
-
-See [Field Mapping](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping).
-
 ---
 
 ## Elasticsearch maps a field with `choices` by its values' type
 
 The Elasticsearch adapter used to map every field with `choices` to `keyword`.
-It now maps the field by the type its values share:
-
-| Choices | Mapping |
-| --- | --- |
-| `int` values, or an Enum whose values are all `int` | `integer`, or `long` when a value needs 64 bits |
-| `int` values, one of which needs more than 64 bits | `keyword` |
-| `float` values | `float`, or `double` when a value has no exact 32-bit form |
-| `bool` values | `boolean` |
-| `date` values | `date` |
-| `datetime` values | `date`, or `keyword` when a value has a part finer than a millisecond |
-| `timedelta` values | `long`, or `keyword` when a value holds more microseconds than 64 bits can |
-| `str` values, `time` values, `Decimal` values, values of any other type, or values of mixed types | `keyword` |
-
-This covers `level: int = field(choices=[1, 2])` and a field annotated with an
-`int`-valued Enum. A `str` field with
-`choices` keeps `keyword`, whatever its `max_length`.
+It now maps the field by
+[the type its values share](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping), such as
+`integer` for `level: int = field(choices=[1, 2])`. A field with `str` choices keeps
+`keyword`.
 
 ### Who is affected
 
@@ -1398,39 +1338,15 @@ New indexes need nothing.
   place. Drop and recreate the index, then reindex the data, to get the new
   mapping.
 
-See [Field Mapping](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping).
-
 ---
 
 ## Elasticsearch stores a `Decimal` as exact text
 
 The Elasticsearch adapter used to store a `Decimal` as a JSON number, which
 kept about 16 significant digits. It now stores the exact value as text, in a
-field, a list, a set and a dict. The text has no trailing zeros after the point
-and no exponent:
-
-| Value | Stored text |
-| --- | --- |
-| `Decimal("1.10")` | `1.1` |
-| `Decimal("2.0")` | `2` |
-| `Decimal("-3.10")` | `-3.1` |
-| `Decimal("1E+25")` | `10000000000000000000000000` |
-| `Decimal("-0")` | `0` |
-
-Saves, `update_all()` and filters turn a `Decimal`, an `int` or a `float` into
-this text. `update_all()` and filters use a `str` as you wrote it, so
-`filter(amount="1.50")` misses the stored `1.5`. Pass `Decimal("1.50")` instead.
-As before, `update_all()` raises `DatabaseError` for a `Decimal` that is `NaN` or
-infinite.
-
-A `Decimal` field, and a list, set or dict of `Decimal`, loads a saved
-`Decimal("1.10")` as `Decimal("1.1")`. The two are equal. When you load an aggregate, a field with
-`choices` holds the choice as you declared it, such as `Decimal("1.50")`.
-`only()` returns `Decimal("1.5")` for the same choice.
-
-A value object inside a list, a set, a dict or another value object is stored as
-a JSON object. A `Decimal` in that object is stored as the text of `str()`, such
-as `1.10` or `1E+25`, and loads as you saved it.
+field, a list, a set and a dict. `Decimal("1.10")` is stored as `1.1`, and loads as
+`Decimal("1.1")`. [Field Mapping](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping) states
+the form of the text, and how a filter and `update_all()` read a `str`.
 
 ### Who is affected
 
@@ -1575,19 +1491,15 @@ A database model can set `schema_name`, as in
 SQL providers already stored rows in that table. Protean now reads the
 model's `schema_name` in every other place that names the table.
 
-- **Memory provider**: Rows are kept under `crm_customers`, where they were
-kept under `customer`.
+- **[Memory provider](https://docs.proteanhq.com/dev/reference/adapters/database/memory/#overview)**: Rows are kept under
+`crm_customers`, where they were kept under `customer`.
 - **`has_table()`**: Looks for `crm_customers` on the SQL providers.
-- **`protean schema render --indexes`**: The statements name `crm_customers`,
-the default index name is `ix_crm_customers_email`, and the output file is
-`crm_customers.indexes.<dialect>.sql`. For the `mariadb` dialect, the
-renderer reads the model registered for `mysql`.
+- **[`protean schema render --indexes`](https://docs.proteanhq.com/dev/reference/cli/schema/#protean-schema-render)**: The
+statements, the default index names and the output file name `crm_customers`.
 - **Elasticsearch**: The refresh after `delete_all()` and `delete_top()`
-targets the index the delete used. A model that subclasses
-`ElasticsearchModel` and declares no inner `Index` takes its index name from
-its `schema_name`, or from the aggregate's schema name when the model sets
-none. `NAMESPACE_PREFIX` applies to either name. Such a model used to read
-and write with no index name.
+targets the index the delete used. A model that subclasses `ElasticsearchModel` and
+declares no inner `Index` used to read and write with no index name. It now
+[takes one from its `schema_name`](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#namespace-prefixing).
 
 ### Who is affected
 
@@ -1620,12 +1532,13 @@ A declared identifier now gets a column of its own type on every
 | An `int` | `INTEGER` |
 | A `uuid.UUID` | UUID |
 
-A UUID column is `CHAR(32)` on SQLite and MySQL, `UUID` on PostgreSQL and
-`UNIQUEIDENTIFIER` on SQL Server.
+[Enum and UUID fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#enum-and-uuid-fields) gives the type
+of a UUID column on each database.
 
 The implicit `id` field, and an `auto()` field annotated with the type of the
-domain's `identity_type`, keep the column type the `identity_type` sets. On a
-`string` domain, the length of that column depends on the field:
+domain's `identity_type`, keep the
+[column type of that `identity_type`](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types). On a
+`string` domain, the length of that column now depends on the field:
 
 | Identifier on a `string` domain | Column now |
 | --- | --- |
@@ -1633,13 +1546,11 @@ domain's `identity_type`, keep the column type the `identity_type` sets. On a
 | The implicit `id`, on the `uuid` strategy | `VARCHAR(36)` |
 | `auto()` with no `max_length`, on the `uuid` strategy | `VARCHAR(36)` |
 
-On the `function` strategy, a `string` domain requires a `max_length` on an
-`auto()` identifier and raises `ConfigurationError` for the implicit `id`. See
+On the `function` strategy, follow
 [A key `str` field needs a `max_length`](#a-key-str-field-needs-a-max_length).
 
-A column that links to an entity, such as a child's `<parent>_id` column, takes
-the type of the identifier it points to. Outside MySQL and MariaDB, a string link
-column carries no length.
+A column that links to an entity, such as a child's `<parent>_id` column, now takes
+[the type of the identifier it points to](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types).
 
 ### Who is affected
 
@@ -1669,7 +1580,8 @@ the type in the table above, the same way as `invoice` below.
 - **A link to a converted identifier**: Convert the link column to the same
 base type as the identifier.
 
-An `INTEGER` column holds values up to 2147483647. When the stored values of
+An `INTEGER` column holds
+[values up to 2147483647](https://docs.proteanhq.com/dev/reference/configuration/#identity_type). When the stored values of
 an `int` identifier exceed it, the conversion fails. Declare that column
 as `BIGINT` in a custom database model, and convert the column to `BIGINT`.
 
@@ -1801,10 +1713,10 @@ aggregate, the identifier can still be the number.
 [An event-sourced aggregate cannot declare a unique field](#an-event-sourced-aggregate-cannot-declare-a-unique-field)
 has the details.
 
-`_create_new()` calls a function such as `next_invoice_number` only for the
-identifier, and leaves any other number `None`. In the factory method of an
-event-sourced aggregate, call the function yourself and put the number in the
-creation event. Set the field from the event in the `@apply` handler.
+`_create_new()`
+[calls `next_invoice_number` only for the identifier](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#declarations-that-generate-a-value).
+In the factory method of an event-sourced aggregate, call the function yourself and put
+the number in the creation event. Set the field from the event in the `@apply` handler.
 
 The function must return a number higher than every stored one. Read the number
 from a source every process shares, such as a database sequence.
@@ -1966,26 +1878,24 @@ def total(self) -> Decimal:
 which forms it does not report. The command leaves the method unchanged, so
 replace each one by hand:
 
-1. On an event, remove `@computed_field` and keep `@property`. An event refuses
-   `@computed`. It also refuses a value object that has a `@computed` method, so
-   keep `@property` on a value object that an event holds.
+1. On an event, remove `@computed_field` and keep `@property`, because an event
+   [refuses `@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields). Keep `@property` also on a value object that an event holds.
 2. On any other element, use `@property` when no code needs the value in
    `to_dict()`, in a message or in the database. 0.18 left the value out of
    those three too.
 3. Otherwise, use `@computed`, and annotate the return type. `to_dict()` and
    message payloads now include the value.
 4. On a SQL database, add the new column with a migration. The column is empty in
-   the rows saved earlier, so a query on it misses them until a save writes the
-   row. A save writes the aggregate's row when a field of the aggregate or of a
-   child was assigned, and a child's row only when a field of that child was
-   assigned. To fill the column, compute the value in SQL in the migration, or
+   the rows saved earlier, so a query on it misses them
+   [until a save writes the row](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields). To fill the column, compute the value in SQL in the migration, or
    load each aggregate, assign a field to itself and save the aggregate. For the
-   column of a child entity, assign a field of each child to itself. Pick a plain
+   column of a child entity, assign a field of each child to itself, because a save
+   [writes only the children that changed](https://docs.proteanhq.com/dev/reference/fields/association-fields/#saving-child-entities). Pick a plain
    `str` or number field that has neither `frozen=True` nor `transitions`.
 5. Replace each `model_dump()` or `model_dump_json()` call that reads the value.
-   In 0.18, both included a `@computed_field`. In 0.19, both leave out a
-   `@computed` value and a `@property` value. `to_dict()` includes a `@computed`
-   value.
+   In 0.18, both included a `@computed_field`. In 0.19, both
+   [leave out a `@computed` value](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) and a
+   `@property` value. `to_dict()` includes a `@computed` value.
 
 See [Computed fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) for the rules
 on the method.
@@ -2007,17 +1917,9 @@ portable across databases, so it raises for each key `str` field with no
 | A `str` field with no `max_length` listed in the `fields` of an `Index` | `IncorrectUsageError` at `Domain.init()` | `name: str = field(max_length=100)` |
 | The added `id` on the `function` strategy with the `string` identity type | `ConfigurationError` at `Domain.init()` | `id: str = field(identifier=True, max_length=N, default_factory=...)` |
 
-The rule applies to concrete aggregates, entities and projections, event-sourced
-aggregates included. It skips abstract elements, commands and events. The
-identifier of a cache-backed projection needs no `max_length` unless it sets
-`unique=True` or an `Index` lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid`
-strategy needs no `max_length`, in an `Index` or outside one, because its text
-is a 36-character UUID. A column in the `include` of an `Index` needs no
-`max_length`. A `str` field with `choices` counts as a `str`. When a plain mixin
-annotates a `str` field that an `Index` lists, declare the field on the element
-with `field(max_length=...)`. `Domain.init()`
-checks each field again, so a field annotated with a type alias defined later,
-or an identity strategy set after registration, raises there.
+[The length rule](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style) lists the elements and
+the fields that it skips. When a plain mixin annotates a `str` field that an `Index`
+lists, declare the field on the element with `field(max_length=...)`.
 
 On the `function` strategy, set `N` to the longest value your identity function
 returns, and pass the function as `default_factory`:
@@ -2036,26 +1938,12 @@ class Customer(Aggregate): id: str = field(identifier=True, max_length=16, defau
 
 ### An identifier stored as UUID text holds 36 characters
 
-Protean stores a UUID it generates as text in 36 characters. Each identifier
-below with no `max_length` raises `ValidationError` on the `uuid` strategy
-when you pass it a value over 36 characters:
-
-- the added `id`, on the `string` identity type
-- an identifier declared `auto()` and annotated `str`, on the `string` and
-  `uuid` identity types
-
-An integer counts by the characters of its text, a minus sign included.
-`_create_new()` runs the same check. The settings of the domain that holds the
-class decide the limit, whichever domain is active. The check also covers a
-cache-backed projection, and an element whose custom database model declares a
-wider column.
-
-A value that Protean loads from a database, a cache or a snapshot skips the
-check. So does a value that an `@apply` handler gives to its own aggregate or to
-a child of that aggregate. A projector runs the check when it builds a
-projection. When a stored event gives the projection a longer identifier, a
-rebuild logs the error, counts the event as skipped and continues. The rebuilt
-projection lacks the changes from that event.
+Protean now stores a UUID it generates as text in 36 characters. On the `uuid`
+strategy, a longer value for
+[such an identifier](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types) with no
+`max_length` raises `ValidationError`. A stored value that is longer still loads. When a
+stored event gives a projection a longer identifier, a rebuild skips the event, and the
+rebuilt projection lacks the changes from that event.
 
 When your code passes longer values, declare the identifier with a
 `max_length`:
@@ -2071,24 +1959,17 @@ class Customer(Aggregate): id: str = field(identifier=True, max_length=40, defau
 The IR records `max_length: 36` on each identifier Protean sizes to 36, and
 `protean ir check` reports a committed `.protean/ir.json` as stale. Regenerate
 it with the command in the [upgrade checklist](#upgrade-checklist).
-`model_json_schema()` on the class lists no `maxLength` for such an identifier.
 
 ### Identifier columns take the identifier's length
 
-A new table stores a generated UUID identity held as text in `VARCHAR(36)`, and
-a string identifier with `max_length` in a column of that length. A UUID column
-has no such length. A link column on MySQL and MariaDB takes the length of the
-string identifier it points to.
+A new table stores a generated UUID identity held as text in
+[`VARCHAR(36)`](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types), and a string identifier
+with `max_length` in a column of that length. A link column on MySQL and MariaDB takes
+the length of the string identifier it points to.
 
-The databases limit the `max_length` of an identifier:
-
-- MySQL and MariaDB hold at most 768 characters in a key column. Protean raises
-  `IncorrectUsageError` for a longer identifier.
-- SQL Server refuses a `VARCHAR` column over 8000 characters. A primary key
-  holds at most
-  [900 bytes](https://learn.microsoft.com/en-us/sql/sql-server/maximum-capacity-specifications-for-sql-server),
-  and SQL Server refuses a longer value when you save it. The key of a
-  nonclustered index holds at most 1700 bytes.
+[MySQL and MariaDB](https://docs.proteanhq.com/dev/reference/adapters/database/mysql/#string-columns-used-as-keys) and
+[SQL Server](https://docs.proteanhq.com/dev/reference/adapters/database/mssql/#string-columns-used-as-keys) limit the
+length of a key column. Choose a `max_length` within the limit of your database.
 
 An existing `VARCHAR(255)` identifier column keeps working until you migrate.
 `protean db check` reports the column as drift when its new length differs
@@ -2134,7 +2015,6 @@ declarations:
 | Declaration | Where it raises |
 | --- | --- |
 | A `Decimal` with only `precision` or only `scale` | When Python creates the class, or at `domain.init()` when the annotation holds a name that Python cannot resolve while it creates the class. The rule covers every element and every database. |
-| A union of `Decimal` and another type, such as `Decimal | int` | The same as the row above |
 | `precision` or `scale` on a collection of `Decimal`, such as `list[Decimal]` with `field(precision=19)` | The same as the row above |
 | A `Decimal` with neither, in a column of its own | When Protean builds the table's model on MySQL, MariaDB or SQL Server, unless a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) declares the column's type |
 
@@ -2163,10 +2043,9 @@ class Product(Aggregate): price: Decimal = field(precision=19, scale=4)
 `protean upgrade` leaves a `Decimal` call with only one of the two unchanged and
 reports it. Add the missing number, then run the command again.
 
-Remove both numbers from a union of several types. When the union has a column of
-its own, MySQL, MariaDB and SQL Server then refuse it if `Decimal` is its first
-type or if the column would be `INTEGER`. For such a union, declare the column's
-type in a custom database model.
+A union of `Decimal` and another type, such as `Decimal | int`, raises with or without
+the two numbers. Annotate the field with one of the
+[legal field types](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#legal-field-types).
 
 Remove both numbers from a collection. To limit each item, use a
 [shared type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) that declares both
@@ -2195,17 +2074,15 @@ class Product(Aggregate): prices: list[Price]
   entities have no table, so their fields raise no error. PostgreSQL stores a
   value with neither number exactly, and the declaration still works there.
 
-The field of a command or an event, and a collection item, need neither.
+[`Decimal`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#decimal) lists the fields that need neither number.
 
 ### Choose the two numbers
 
 `NUMERIC(19, 0)` holds 19 digits before the point, and `NUMERIC(19, 4)` holds 15.
 Choose a `precision` that leaves room for the longest whole part you store.
 
-Protean also checks both numbers when it loads a stored event. An event whose
-value has more digits than the declaration allows fails to load with
-`DeserializationError`. On an event, choose numbers that cover the events already
-stored.
+Protean [checks both numbers](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#decimal) when it loads a stored
+event. On an event, choose numbers that cover the events already stored.
 
 ### Convert the column
 
@@ -2277,11 +2154,7 @@ Regenerate `.protean/ir.json` with the command in the
 
 SQLite stored a `Decimal` in a `NUMERIC` column, which holds a fraction as a
 float. A float keeps about 15 digits, so a saved `123456789012345.1234` loaded
-with other last digits. A new table now stores the exact value as text, and the
-column sorts and compares by number. A
-[custom model](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#sqlalchemy-model) that declares the
-column's type keeps that type. See
-[Decimals on SQLite](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#decimals).
+with other last digits. A new table now [stores the exact value as text](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#decimals).
 
 ### Who is affected
 
@@ -2296,20 +2169,18 @@ column's type keeps that type. See
   Format the value with a fixed number of places, such as
   `f"{invoice.total:.2f}"`.
 - **Code that filters by `iexact`, `contains`, `icontains`, `startswith` or
-  `endswith`**: These lookups search the stored text. A `NUMERIC` column holds a
+  `endswith`**: These lookups [search the stored text](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#decimals). A `NUMERIC` column holds a
   saved `10.50` as `10.5`, and a text column holds `10.50`. When you save `10.50`
   to a text column, `total__iexact="10.5"` and `total__endswith=".5"` do not find
   the row. A converted row holds `10.5`, and both find it. To find a number, use
   `total=Decimal("10.5")`.
 - **Raw SQL that reads a `Decimal` column**: On a text column, a query returns
-  text such as `"10.50"`. `total < 100` compares numbers. A function result such
-  as `coalesce(total, 0)` is text, and SQLite sorts text after every number, so
-  `coalesce(total, 0) < 100` finds no row that has a total. Name the collation to
-  compare the result as a number:
+  text such as `"10.50"`. `total < 100` compares numbers, and a function result such as
+  `coalesce(total, 0)` [does not](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#decimals). Name the collation to compare the result as a
+  number:
   `coalesce(total, '0') COLLATE protean_decimal < '100'`.
-- **Tools outside Protean that open the database**: They can read the column.
-  Sorting by it or comparing it with a value raises an error, and so do
-  [some writes](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#other-tools).
+- **Tools outside Protean that open the database**: They can read the column, and
+  [some other statements fail](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#other-tools).
 - **Aggregates with many rows that sort by a `Decimal`**: A sort without an index
   takes longer. Declare an [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) on the field.
 
@@ -2363,35 +2234,28 @@ A free-form list is a list field that declares no item type: `list[Any]` or
 PostgreSQL adapter used to store it in a `VARCHAR[]` or `TEXT[]` column. The
 column turned every item into text, so `[1, 2]` read back as `['1', '2']` and
 `[True]` as `['true']`. A list that mixed types, or held dicts, failed at
-save. The adapter now stores a free-form list in a `JSON` column. A string, a
-number, a boolean, `None`, a list or a dict reads back with its own type. A
-`Decimal`, `date` or `datetime` item reads back as a string. An item that JSON
-cannot hold, such as a `UUID` or `float("nan")`, fails at save. A list that
-declares its item type, such as `list[str]`
-keeps its `ARRAY` column.
+save. The adapter now stores a free-form list in a
+[`JSON` column](https://docs.proteanhq.com/dev/reference/adapters/database/postgresql/#capabilities), and
+[each item loads with its own type](https://docs.proteanhq.com/dev/reference/fields/container-fields/#items-with-no-type).
+A list that declares its item type, such as `list[str]`, keeps its `ARRAY` column.
 
-The `any`, `overlap` and `contains` lookups now raise `NotImplementedError` on
-a free-form list, on every adapter. Before, each adapter compared the items in
-its own way. SQLite raised `AttributeError` for `any` and `overlap`, and ran
-`contains` as a substring match on the stored text. On a list that declares
-its item type, the memory, PostgreSQL and Elasticsearch adapters keep these
-lookups.
+The `any`, `overlap` and `contains` lookups now
+[raise `NotImplementedError` on a free-form list](https://docs.proteanhq.com/dev/reference/adapters/database/memory/#list-lookups),
+on every adapter. Before, each adapter compared the items in its own way. SQLite raised
+`AttributeError` for `any` and `overlap`, and ran `contains` as a substring match on the
+stored text.
 
-A `JSON` column on PostgreSQL has no equality or ordering operator. On a
-free-form list, `exact` with a collection and `in` with a list of collections
-now raise `NotImplementedError` on PostgreSQL. The comparison lookups, every
-text lookup except `contains`, and `order_by` raise a database error. A
-free-form list in an `Index` fails `setup_database()` on PostgreSQL, because
-PostgreSQL cannot index a `JSON` column. On every database,
-[a list field cannot be unique](#a-list-or-set-field-cannot-be-unique).
+On PostgreSQL, `exact` with a collection, `in`, a comparison lookup such as `gt`, a text
+lookup, a sort and an `Index` on a free-form list
+[fail on the `JSON` column](https://docs.proteanhq.com/dev/reference/adapters/database/postgresql/#lists-with-no-item-type).
+`isnull`, and `exact` with `None`, work on it.
+On every database, [a list field cannot be unique](#a-list-or-set-field-cannot-be-unique).
 
-A list field with a default, such as `list[Any] | None = None`, set to `None`
-is now saved as SQL `NULL` wherever the adapter stores the list as JSON:
-PostgreSQL, SQLite, MySQL and MariaDB. The `isnull=True` lookup finds these
-rows. A list field with no default takes a NOT NULL column, so `None` is
-saved as the JSON value `null` there. On SQLite, MySQL and MariaDB, a row
-saved earlier holds the JSON value `null` instead, and `isnull=True` does not
-find it.
+A list field with a default, set to `None`, is now saved as
+[SQL `NULL`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#none-in-a-json-list) in a JSON column. SQLite,
+MySQL and MariaDB keep each list field in a JSON column, `list[str] | None = None`
+included. On these three databases, a row saved earlier holds the JSON value `null` instead, and `isnull=True` does
+not find it.
 
 ### Who is affected
 
@@ -2400,9 +2264,8 @@ array column until you convert it. Protean still reads the column, and a
 save raises `TransactionError` caused by a `DatatypeMismatch` error.
 - **A filter with `any`, `overlap` or `contains` on a free-form list**: The
 filter raises `NotImplementedError` on every adapter.
-- **A filter or sort on a free-form list on PostgreSQL**: `exact` with a
-collection and `in` with a list of collections raise `NotImplementedError`.
-Comparisons and `order_by` raise a database error.
+- **A sort on a free-form list on PostgreSQL, or a filter on one other than `isnull` and
+`exact` with `None`**: The call raises `NotImplementedError` or a database error.
 - **A free-form list in an `Index` on PostgreSQL**: Creating the table fails, and
 so does converting the column.
 - **An `isnull=True` filter on a list saved as `None` on SQLite, MySQL or
@@ -2436,16 +2299,12 @@ When a filter uses `any`, `overlap` or `contains` on the field, or the field
 needs an `Index`, declare the item type the list holds, such as `list[str]`. The
 field then keeps its `ARRAY` column on PostgreSQL, and needs no conversion.
 
-On SQLite, MySQL and MariaDB, set the column to SQL `NULL` in each row that
-holds the JSON value `null`, so that `isnull=True` finds the row.
+On SQLite, MySQL and MariaDB, set the column of each list field that has a
+default to SQL `NULL` in each row that holds the JSON value `null`, so that `isnull=True` finds the row.
 
 ---
 
 ## Enum and UUID fields store their values in typed columns
-
-An Enum field holds the Enum member, and a `uuid.UUID` field holds a `UUID`
-object. Protean stores the member's value and the UUID, and loads them back as
-the member and a `UUID` object.
 
 The SQL adapter used to give an Enum field and a `uuid.UUID` field that is not
 an identifier the column of a `str` field. On PostgreSQL, it gave a
@@ -2468,17 +2327,16 @@ it stores:
 An item type gets `choices` from a
 [shared field type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types), as in
 `list[Size]` with `type Size = Annotated[int, field(choices=[2, 10])]`.
+[Enum and UUID fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#enum-and-uuid-fields) gives the UUID
+column of each database.
 
-A UUID column is `CHAR(32)` on SQLite, MySQL and MariaDB, `UUID` on PostgreSQL
-and `UNIQUEIDENTIFIER` on SQL Server. A `list[uuid.UUID]` field keeps its
-`VARCHAR[]` column on PostgreSQL.
+The Elasticsearch adapter used to map an Enum field with `int` values to `keyword`. It now
+[maps the field to `integer`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#enum-and-uuid-fields).
 
-The Elasticsearch adapter maps an Enum field with `int` values to `integer`.
-It used to map the field to `keyword`.
-
-A text lookup (`iexact`, `contains`, `icontains`, `startswith` or `endswith`)
-on a `uuid.UUID` field that is not an identifier now raises
-`NotImplementedError` on every adapter. Filter the field with `exact` or `in`.
+A text lookup (`iexact`, `contains`, `icontains`, `startswith` or `endswith`) on a
+`uuid.UUID` field that is not an identifier now
+[raises `NotImplementedError`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#enum-and-uuid-fields). Filter the
+field with `exact` or `in`.
 
 ### Who is affected
 
@@ -3002,17 +2860,10 @@ An identifier declared as `digest: bytes = field(identifier=True)`
 [raises `IncorrectUsageError`](#an-identifier-declared-with-field-follows-the-identifier-rules)
 on every database when Python creates the class.
 
-The change covers a `bytes | None` field, a `bytes` field with `choices` and a
-`bytes` field of an embedded value object. A list, set or dict of `bytes` gets no binary column. Protean 0.19
-stores its values as base64 text.
-
-MySQL, MariaDB and SQL Server cannot use the new column as a key. On these
-databases Protean raises `IncorrectUsageError` when it builds the model for an
-aggregate, entity or projection with a unique `bytes` field or an `Index` over a
-`bytes` field. The error names the field and the class. Protean accepts both when a
-[custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md)
-declares a sized column for the field, such as `VARBINARY(64)`. PostgreSQL and
-SQLite accept both.
+The change also covers a `bytes` field with `choices` and a `bytes` field of an embedded
+value object. [Column type of a `bytes` field](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#column-type-of-a-bytes-field)
+states how a list, set or dict stores `bytes`, and which databases refuse the new column as
+a key.
 
 ### Who is affected
 
@@ -3308,37 +3159,30 @@ adapter tested one item, so `tags__contains="a"` matched `["a", "b"]` and
 one item. SQLite, MySQL, MariaDB and SQL Server ran a substring match on the
 list's JSON text, so `tags__contains="a"` also matched `["cat"]`.
 
-On every adapter, `contains` on a list or set field now raises
-`IncorrectUsageError` for these values:
+On every adapter, `contains` on a list or set field now raises `IncorrectUsageError` for a
+[single item](https://docs.proteanhq.com/dev/reference/adapters/database/#lookups-on-list-set-and-dict-fields),
+such as `tags__contains="a"`. It also raises for an empty list and for a list that holds
+`None`, which only the memory adapter matched.
 
-- a value that is not a list, a tuple or an `F` column reference, such as
-`tags__contains="a"`
-- an empty list
-- a list that holds a list, a tuple, a set or a dict
-- a list that holds `None`, which only the memory adapter matched. Filter
-missing values with `isnull`.
+On SQLite, MySQL, MariaDB and SQL Server, `contains`, `any` and `overlap` on a list or set
+field now [raise `NotImplementedError`](https://docs.proteanhq.com/dev/reference/adapters/database/#lookups-on-list-set-and-dict-fields).
+On SQLite, `any` and `overlap` raised `AttributeError` before.
 
-SQLite, MySQL, MariaDB and SQL Server store a list or set as JSON text and
-cannot compare its items. On these databases, `contains`, `any` and `overlap`
-on a list or set field now raise `NotImplementedError`. On SQLite, `any` and
-`overlap` raised `AttributeError` before.
+A list, tuple or set value for `contains` on a string field with no `choices` now raises
+[`IncorrectUsageError`](https://docs.proteanhq.com/dev/reference/adapters/database/#required-lookups).
 
-`contains` on a string field keeps its substring match on every adapter. A
-list, tuple or set value on a string field now raises `IncorrectUsageError`.
-
-On Elasticsearch, a list or set field now maps to `text` with a `wildcard`
-sub-field named `keyword` when its items are `str`, `uuid.UUID`, members of an
-Enum whose values are all `str`, or `str` choices. Elasticsearch used to choose
-the mapping of such a list field from the first item it stored. Protean 0.18
-mapped a set field to `keyword`. `contains` reads the sub-field and matches an
-item of any length.
+On Elasticsearch, a list or set field of `str`, `uuid.UUID`, `str`-valued Enum or `str`
+choice items now maps to
+[`text` with a `wildcard` sub-field named `keyword`](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping).
+Elasticsearch used to choose the mapping of such a list field from the first item it
+stored. Protean 0.18 mapped a set field to `keyword`.
 
 ### Who is affected
 
 - **A filter that passes one item to `contains` on a list or set field**: The
 filter raises `IncorrectUsageError`.
-- **A filter that passes a list to `contains` on a string field**: The filter
-raises `IncorrectUsageError`.
+- **A filter that passes a list to `contains` on a string field with no `choices`**:
+The filter raises `IncorrectUsageError`.
 - **A filter with `contains`, `any` or `overlap` on a list or set field on
 SQLite, MySQL, MariaDB or SQL Server**: The filter raises
 `NotImplementedError`.
@@ -3361,7 +3205,7 @@ keeps its `keyword` mapping, which has no sub-field. `contains` matches nothing
 until you drop, recreate and reindex the index.
 - **A filter with `any`, `overlap`, `gt`, `gte`, `lt` or `lte` on an
 Elasticsearch field that had the `date` mapping**: On the new index, these
-lookups compare the given value with the single words of an item and raise no
+lookups [compare single words](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping) and raise no
 error. `any=["2026-01-01"]` and `overlap=["2026-01-01"]` match nothing. With
 `["2026-01-01"]` and `["2026-03-03"]` stored, `gt="2026-02-01"` used to match
 the second and now matches neither. `lt="2026-02-01"` used to match the first
@@ -3404,25 +3248,15 @@ one `contains` filter per item with `Q` and `|`.
 To keep `gt`, `gte`, `lt`, `lte` or `order_by` on a field of ISO 8601 dates, map
 the field to `Keyword()` in a
 [custom model](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#custom-elasticsearch-model)
-before you reindex. In step 3, check that the field has the type `keyword`. All
-of these lookups, and `any`, `overlap` and `contains`, then compare whole items.
+before you reindex. In step 3, check that the field has the type `keyword`.
 
 ---
 
 ## `exact` and `in` on a list or set field compare the whole collection
 
 On a list or set field, such as `tags: list[str]`, `exact` and `in` now compare
-the whole collection. `exact` takes one collection, and `in` takes a list of
-collections. A list compares the order of its items and
-repeated items. A set compares neither. An empty collection matches an empty
-one, and never matches `None`.
-
-SQLite, MariaDB and SQL Server compare the stored JSON text. On these
-databases, a list of dicts does not match when the keys of a dict are in
-another order, and `[1, 2]` does not match a stored `[1.0, 2.0]`. On these
-databases and on MySQL, `Decimal("10.5")` does not match a stored
-`Decimal("10.50")`. The reference gives
-[more examples](https://docs.proteanhq.com/dev/reference/api/queryset/#values-that-a-json-comparison-misses).
+the [whole collection](https://docs.proteanhq.com/dev/reference/adapters/database/#lookups-on-list-set-and-dict-fields).
+`exact` takes one collection, and `in` takes a list of collections.
 
 The adapters used to read these filters in different ways:
 
@@ -3440,19 +3274,16 @@ The adapters used to read these filters in different ways:
   adapter does.
 
 On every adapter, `exact` and `in` on a list or set field now raise
-`IncorrectUsageError` for a single item, such as `tags="a"` or
+[`IncorrectUsageError` for a single item](https://docs.proteanhq.com/dev/reference/adapters/database/#lookups-on-list-set-and-dict-fields), such as `tags="a"` or
 `tags__in=["a", "b"]`.
 
-Two databases cannot compare every collection, and now raise
-`NotImplementedError`:
+Two databases cannot compare every collection, and now raise `NotImplementedError`:
 
-- Elasticsearch raises for `exact` and `in` on every list or set field, for any
-  value except a single item.
-- PostgreSQL raises for `in`, and for `exact` with any value except `None`, on a
-  field it stores as `JSON`. Examples are a `dict`, a list of dicts, a list of
-  value objects, and a list with no item type. A filter by a collection or a
-  dict raised a database error before. A single item on a list field raises
-  `IncorrectUsageError`, as on every adapter.
+- Elasticsearch raises for
+  [`exact` and `in` on a list or set field](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#limitations).
+- PostgreSQL raises for `in`, and for `exact` with any value except `None`, on
+  [a field it stores as `JSON`](https://docs.proteanhq.com/dev/reference/adapters/database/#lookups-on-list-set-and-dict-fields). A filter
+  by a collection or a dict raised a database error before.
 
 ### Who is affected
 
@@ -3526,13 +3357,9 @@ sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) NOT NULL constraint fail
 
 ```
 
-A column is now NOT NULL only when the value object field and the inner
-field are both required, and the value object field's annotation does not accept
-`None`. The rule holds for aggregates, entities and projections. A value object
-nested in another value object is stored in one column, and that column is
-nullable when any value object field above it is
-optional. The value object's own validation still rejects a `Money` with no
-`amount`.
+A column is now [NOT NULL only when both fields are required](https://docs.proteanhq.com/dev/reference/fields/container-fields/#annotation-form):
+the value object field and the inner field. The value object's own validation still
+rejects a `Money` with no `amount`.
 
 - **New deployments**: Nothing to do. Tables Protean creates on 0.19 get
   nullable columns for the fields of an optional value object.
@@ -3600,22 +3427,19 @@ attribute by its path, as in `filter(shipping_address__city="Pune")`. See
 To find a child by its value object, compare the whole value, as in
 `next(line for line in order.lines if line.return_address == Address(city="Pune"))`.
 
-These rules apply to every field annotated with a value object, such as
-`Address` or `Address | None`:
+These cases now raise `IncorrectUsageError`:
 
-- `Domain.init()` raises `IncorrectUsageError` when two fields store a column
-  with the same name. The check covers a declared field, an internal field
-  such as `_version`, and a column of another value object field. Two inner
-  fields of one value object that a database model stores under one name raise
-  `IncorrectUsageError` too, when the domain registers the model or at
-  `Domain.init()`. Rename one of the fields, or give each its own stored name in the
+- Two fields [store a column with the same name](https://docs.proteanhq.com/dev/reference/fields/container-fields/#annotation-form).
+  Rename one of the fields.
+- A database model
+  [stores two inner fields of one value object under one name](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#renamed-columns).
+  Give each its own stored name in the
   [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column).
-- An `Index` that names the value object field raises `IncorrectUsageError`
-  at `Domain.init()`. The message lists the paths to name instead.
-- Saving a subclass of the declared value object raises
-  `IncorrectUsageError` when the subclass adds fields, because the added
-  fields have no column. Assign the declared class, or declare the field with
-  the subclass.
+- An `Index` [names the value object field](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/#validation). The
+  message lists the paths to name instead.
+- A save stores a subclass of the declared value object that
+  [adds fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/#annotation-form). Assign the declared class, or
+  declare the field with the subclass.
 
 A value object declared by annotation, as in
 `shipping_address: Address | None = None`, is now stored in one column per
@@ -3631,14 +3455,12 @@ The new storage changes these behaviours of an annotated value object:
   rejects a second record with the same value.
   [A unique value object gets a database constraint](#a-unique-value-object-gets-a-database-constraint)
   states when a SQL database enforces the uniqueness too.
-- A query must name an attribute by its path, as in
-  `filter(shipping_address__city="Pune")`. `filter()`, `order_by()` and
-  `only()` raise `KeyError` for the field name `shipping_address`.
-- A value object whose type accepts `None`, such as `Address | None`, loads as
-  `None` when every one of its columns is empty. A saved `Address()` with
-  every field `None` used to load as that `Address()`, and now loads as
-  `None`. A type that refuses `None`, such as `Address`, still loads the
-  `Address()`.
+- A query must
+  [name an inner field by its path](https://docs.proteanhq.com/dev/reference/fields/container-fields/#annotation-form), as in
+  `filter(shipping_address__city="Pune")`.
+- A saved `Address()` with every field `None` used to load as that `Address()`. In an
+  `Address | None` field, it now
+  [loads as `None`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#annotation-form).
 - **New deployments**: Nothing to do.
 - **Existing SQL deployments**: Move the data from each pickled column into
   the new columns:
@@ -3751,27 +3573,20 @@ change to the `id` column or to another table.
 
 ## A unique value object gets a database constraint
 
-When a value object has two or more fields that are not `@computed`, a field with
-`unique=True` that holds it gets a `UNIQUE` constraint over their columns on every
-SQL database. When every field is `@computed`, there is no constraint, and the
-repository check alone applies. A value object with one field that is not
-`@computed` gets a unique column. A
-[custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) that
-declares this one column without renaming it must set `unique=True` on it. With
-the constraint, two saves that run at the same time can no longer store the same
-value. The database refuses the second, and the save raises `TransactionError`. A
-duplicate that the repository finds first still raises `ValidationError`.
+A field with `unique=True` that holds a value object now gets a
+[`UNIQUE` constraint](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique) over the columns of the value
+object on every SQL database. Two saves that run at the same time can no longer store
+the same value. The database refuses the second, and the save raises
+`TransactionError`. A [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) that
+declares the one column of a value object without renaming it must set `unique=True` on
+it. A value object whose fields are all `@computed` gets no constraint, and only the
+repository checks it.
 
-`domain.init()` raises `IncorrectUsageError`, on every database, when a field of
-the unique value object that is not `@computed`:
+On SQL Server, only one row can hold `None` in an optional unique value object field.
 
-- accepts `None`
-- holds another value object, a dict, a list or a set
-- is annotated `str` with no `max_length`, or with a class whose `serializer`
-returns `str`
-
-[`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique) states the whole rule. To pass the
-check, change the value object:
+`domain.init()` now raises `IncorrectUsageError` when a field of the unique value object
+breaks [the rule of `unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique). To pass the check,
+change the value object:
 
 - Make each of these fields required, as in `number: str = field(max_length=15)`.
 - Replace a field whose `serializer` returns `str` with a `str` field that has a
@@ -3780,16 +3595,10 @@ check, change the value object:
 identify the value into a value object of their own, and set `unique=True` on
 that one.
 
-MySQL, MariaDB and SQL Server cannot index a column with no bounded length. On
-these databases, Protean raises `IncorrectUsageError` when it generates such a
-column for a field of the unique value object:
-
-- a `bytes` field
-- an Enum field with `str` values
-
-On MySQL and MariaDB, Protean also raises it when
+On MySQL, MariaDB and SQL Server, Protean raises it too for a column that
+[cannot be a key](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique). On MySQL and MariaDB, it also raises when
 [the widths of the columns](https://docs.proteanhq.com/dev/reference/adapters/database/mysql/#string-columns-used-as-keys)
-add up to more than 3072 bytes. To fix either error, declare a bounded type that
+add up to more than the limit of a key. To fix either error, declare a bounded type that
 fits the key for the column in a custom database model, or move the field out of the
 unique value object.
 
@@ -3846,19 +3655,13 @@ required fields `country_code` and `number`.
 - **Memory and Elasticsearch**: Neither has the constraint. The repository check
 still runs before each save.
 
-SQL Server counts two empty values as equal in a unique constraint. An optional
-unique value object can be `None` in only one row there, the same as any optional
-unique field.
-
 ---
 
 ## A field named `element_type` raises
 
-`element_type` is a reserved field name. An aggregate, entity, value object,
-command, event, query, projection or process manager that declares a field with
-this name raises `IncorrectUsageError` when Python creates the class. So does a
-class that lists its element base and a mixin that declares the field, as in
-`class Book(LabelMixin, Aggregate)`. The message names the field and the class.
+`element_type` is now a
+[reserved field name](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md). A class that declares a field with
+this name, or takes one from a mixin, raises `IncorrectUsageError`.
 
 In 0.18, a class registered when its body declared the field in one of these
 forms:
@@ -3934,30 +3737,12 @@ Order(shipping_address={"city": "Pune"})
 
 ```
 
-The refusal covers these fields on every element that declares them:
-
-- A value object, such as `Address` or `Address | None`
-- A list, a set or a dict of value objects
-- A child entity, such as `OrderItem | None`, and a list of child entities, such as
-  `list[OrderItem]`
-
-These calls refuse a dict in the same way:
-
-- `append()`, `extend()` and `+=` on a `list[OrderItem]` field of an aggregate or an
-  entity
-- `append()`, `extend()` and `+=` on a `list[Address]` field of an aggregate, an
-  entity or a projection
-- `replace()` on a value object
-
-A list field of a value object, an event, a command or a query refuses every
-in-place change with
-[`IncorrectUsageError`](#list-dict-and-set-values-of-value-objects-and-messages-refuse-in-place-changes).
-
-An in-place change to a list or a dict of value objects on a process manager runs
-no check, so a call such as `append()` accepts a dict. `+=` on the list raises the error, but the list keeps the added dict.
-
-A field that holds free-form JSON, such as `dict[str, Any]` or `list[Any]`, still
-takes a dict.
+The refusal covers
+[each field that holds a value object or a child entity](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#nested-dicts),
+also inside a list, a set or a dict. That section lists the calls that refuse a dict.
+A [process manager field](https://docs.proteanhq.com/dev/reference/fields/container-fields/#in-place-changes) runs
+fewer checks. A field that holds free-form JSON, such as `dict[str, Any]` or
+`list[Any]`, still takes a dict.
 
 ### Who is affected
 
@@ -4012,23 +3797,18 @@ refuses.
 
 ### Stored messages
 
-Protean builds an event or a command from its stored message in
-[rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode). A `from_dict`
-that the class defines does not run on this load. A stored nested dict needs no
-change. A stored message raises `DeserializationError` when it has no value for
-one of these fields:
-
-- A `timestamp()` field
-- A required `auto()` field
-- A field declared with `identifier=True`
+Protean now builds an event or a command from its stored message in
+[rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode). A stored nested dict
+needs no change. A stored message raises `DeserializationError` when it has no value for a
+[field that rebuild mode requires](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode),
+such as a `timestamp()` field or an identifier.
 
 When you added such a field after the messages were stored, write an
 [upcaster](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md) that adds the value.
 
-A process manager loads when a stored value object dict no longer builds, for
-example after the value object gained a required attribute. The field then holds
-the plain dict, and the next handled event stores that dict again. Assign a new
-value object to the field in a handler to replace the dict.
+A stored process manager can hold the
+[dict of a value object that no longer builds](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#process-manager).
+Assign a new value object to the field in a handler to replace the dict.
 
 ---
 
@@ -4087,62 +3867,30 @@ lists the arguments and the errors.
 
 ### Finish the rewrite by hand
 
-The class of each of these rewritten fields raises `IncorrectUsageError` until you
-change the field. A finding at the field names the change:
+Some rewritten fields need a change by hand, and their class raises `IncorrectUsageError`
+until you make it. A finding at the field names the change.
+[Custom types](https://docs.proteanhq.com/dev/reference/cli/upgrade/#custom-types) lists each finding, and the errors that no
+finding reports. The class raises those errors when it loads.
 
-- a custom type with no `PlainValidator` or no `PlainSerializer`
-- a lambda as the serializer, written in the call or assigned to a module-level name
-- an undecorated module-level function with no return annotation as the serializer,
-  unless it is an `async def` or a generator function
-- a converter or a serializer on `int` or another type that needs neither, or on an
-  Enum or a value object of the project
-
-The command reports a missing return annotation for a serializer passed by name only
-under the conditions that the
-[`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/#custom-types) lists. One
-condition is that a single module-level statement binds the name.
-
-The command cannot tell that a class is an Enum or a value object when the class or
-its base class comes from another package. The finding at the field then says so.
-Remove `converter=` and `serializer=` from a field over such a type.
-
-No finding reports a serializer that is decorated or comes from another module and has
-no return annotation. No finding reports a named serializer function whose return
-annotation Protean cannot store. The same holds for a bound, such as `min_value`, that
-does not fit the return type. No finding reports an Enum whose values are not all `str`
-or all `int` when a call such as `float("inf")` or a project function gives the values,
-or when a method of the Enum assigns `_value_`. The class raises in each case.
+The command cannot tell that a class is an Enum or a value object when the class or its
+base class comes from another package. Remove `converter=` and `serializer=` from a field
+over such a type.
 
 **The converter runs on fewer values.** Protean calls it only with a value that is
 neither `None` nor an instance of the class. Protean 0.18 called the `PlainValidator`
 function with an instance too, and with `None` when the field was required. Move a
 check of an instance into `validators=[...]`.
 
-The command leaves these calls unchanged, and exits `1`:
-
-- a call with an `AfterValidator`, a `BeforeValidator`, a `WrapValidator` or a
-  `WrapSerializer`
-- a unique or indexed field over a custom type with a serializer, unless the source
-  shows that the serializer returns a scalar type other than `str`
-- `Custom(list)`, `Custom(set)` or `Custom(dict)`, which states no item type
-- `Custom(list[str])` or another type that is not the name of a class
-- `Custom` over an entity, an aggregate or a class that extends `TypedDict`
-- `Custom` over a name from `typing` or `pydantic`, such as `HttpUrl`
-- `Custom` over a plain `Enum` whose literal values are not all `str` or all `int`,
-  such as `0.5`, or `"a"` beside `1`, or with a value that calls a class such as
-  `datetime` or `Decimal`. An Enum declared as `class Rate(float, Enum)`
-  stays too. The command rewrites both when a method of the Enum assigns `_value_`
-- a `Custom` call outside a class field statement, such as in a function that returns
-  the field
-
-The [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/#custom-fields-left-unchanged)
-gives the full rules for the calls that stay unchanged.
+The command leaves some calls unchanged, and exits `1`. One example is `Custom(list)`,
+which states no item type.
+[Custom fields left unchanged](https://docs.proteanhq.com/dev/reference/cli/upgrade/#custom-fields-left-unchanged) lists each
+call and the form to write.
 
 ---
 
 ## Queries and indexes take domain names
 
-Every query, sort and index names the attributes of the domain. A stored name
+Every query, sort and index now [names the attributes of the domain](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#renamed-columns). A stored name
 raises an error, on every adapter:
 
 ```
@@ -4167,10 +3915,9 @@ Change each name by this table:
 | The link of a child, when the identifier of `Order` is `order_code` and you change `items = HasMany(Item)` to `items: list[Item]` with no `via` | `order` or `order_order_code` | `order_id` |
 
 [Query and index names](#query-and-index-names) lists the names of a field that set
-`referenced_as`. A query still names every other plain field by its field name. When
-two fields of a parent reach one child class through separate links, a query names
-each link by its own name, such as `lead_id` and `backup_id`. `raw()` queries still
-name the stored columns.
+`referenced_as`. A query still names every other plain field by its field name, and
+[each link of a child by its own name](https://docs.proteanhq.com/dev/reference/fields/association-fields/#link-name-in-a-query).
+`raw()` queries still name the stored columns.
 
 ```
 
@@ -4201,17 +3948,16 @@ shipments.query.filter(destination\_\_city\_\_startswith="Pu").order_by("-destin
 - **A projection's `order_by` option** raises `IncorrectUsageError` at
   `Domain.init()` for the same names.
 - **An `F` inside a collection**, as in `filter(retries__in=[F("cap")])`, raises
-  `IncorrectUsageError`, at any depth of a list, tuple, set or dictionary. Pass the `F` as the whole value of a lookup such as
-  `gt`.
-- **An element with two attributes under one query name** raises
-  `IncorrectUsageError` at `Domain.init()`. A field `ship__city` beside a value
+  [`IncorrectUsageError`](https://docs.proteanhq.com/dev/reference/api/queryset/#f). Pass the `F` as the whole value of a lookup
+  such as `gt`.
+- **An element with two attributes under one query name**
+  [raises `IncorrectUsageError`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#renamed-columns) at `Domain.init()`. A field `ship__city` beside a value
   object `ship` with the attribute `city` is such a pair. Rename one of the
   fields.
 - **A stored name that starts with `-`**, such as `reference = sa.Column("-ref")` in
-  a database model, raises `IncorrectUsageError`. A leading `-` in a sort key means
-  descending order.
-- **A `Record` from `only()`** holds each value under its domain name, on every
-  adapter.
+  a database model, [raises `IncorrectUsageError`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#renamed-columns).
+- **A [`Record`](https://docs.proteanhq.com/dev/reference/api/queryset/#record) from `only()`** holds each value under its domain
+  name, on every adapter.
 - **Elasticsearch fields with another stored name** get one correction.
   `delete_all()` on the field deletes the matching documents. In 0.18, it matched
   nothing.
@@ -4220,9 +3966,7 @@ shipments.query.filter(destination\_\_city\_\_startswith="Pu").order_by("-destin
 
 An index on `destination__city` gets the default name the index on
 `destination_city` had, such as `ix_shipment_destination_city`, so the database
-needs no change. When another attribute has the default stored name
-`destination_city`, the index name keeps both underscores, as in
-`ix_shipment_destination__city`.
+needs no change. [Naming](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/#naming) states the one exception.
 
 This declaration changes the default name of the index:
 
@@ -4233,15 +3977,12 @@ This declaration changes the default name of the index:
 To keep the existing index, pass its name, as in
 `Index("order_id", name="ix_shipment_order")`.
 
-`protean upgrade --check` reads the literal keys of `filter`, `exclude`, `Q`, `find_by`,
-`order_by` and `only` calls. It reports a flattened name such as `destination_city` as
-`STORED_NAME_QUERY_KEY`. It gives the same code to the `referenced_as` name of a field,
-except on a `Reference`, `ValueObject`, `HasOne` or `HasMany` field. It reports the name of a `Reference`
-field as `ASSOCIATION_NAME_QUERY_KEY`. Run it before you rewrite the source, because it
-reads `referenced_as` names and `Reference` fields only from the old declarations. The
-command does not report
-[a name that another element declares](https://docs.proteanhq.com/dev/reference/cli/upgrade/#which-names-the-rules-read),
-a name in another call such as `update_all()`, or a name in an `Index`. Search the
+`protean upgrade --check` reports a stored name in a query as `STORED_NAME_QUERY_KEY` and
+the name of a `Reference` field as `ASSOCIATION_NAME_QUERY_KEY`. Run it before you
+rewrite the source, because it reads `referenced_as` names and `Reference` fields only
+from the old declarations.
+[Which names the rules read](https://docs.proteanhq.com/dev/reference/cli/upgrade/#which-names-the-rules-read) lists the calls and the
+names that the command does not report. Search the
 queries and indexes in the code for each of these names, then run the tests:
 
 - each value object field name followed by one underscore, such as
@@ -4253,38 +3994,22 @@ queries and indexes in the code for each of these names, then run the tests:
 
 ## Identifier columns are NOT NULL, and indexes on optional fields gain a sort index
 
-SQLite, MySQL, MariaDB and SQL Server sort NULL before every other value.
-Protean places empty fields last in ascending order, so it puts a key before
-each sort column that can hold NULL. A plain index does not hold that key, so
-the database sorted the rows itself and read no index. Two schema changes let
-an index serve these sorts.
+A plain index cannot serve an ascending sort on an optional field on SQLite, MySQL,
+MariaDB and SQL Server, because Protean
+[places empty fields last](https://docs.proteanhq.com/dev/reference/adapters/database/#sort-order-of-empty-fields). Two schema
+changes let an index serve these sorts.
 
-The SQL adapter now declares each identifier column NOT NULL. A sort on the
-identifier needs no key and reads the primary key. PostgreSQL, MySQL, MariaDB
-and SQL Server already stored a primary key as NOT NULL, so only SQLite
-tables change.
+The SQL adapter now declares each
+[identifier column NOT NULL](https://docs.proteanhq.com/dev/reference/fields/arguments/#identifier). PostgreSQL, MySQL, MariaDB and
+SQL Server already stored a primary key as NOT NULL, so only SQLite tables change.
 
-On SQLite, MySQL 8.0.13 and later, MariaDB and SQL Server, each declared
-`Index` that covers an optional field gains a second index. Its name is the
-declared index's name with an `_nl` suffix, such as `ix_order_placed_at_nl`.
-Protean shortens a name that is longer than the database allows and ends it
-with a hash of the full name. MySQL and MariaDB allow 64 characters. The second
-index puts each optional column's key before the column. SQLite and MySQL hold
-the key in the index. MariaDB and SQL Server hold it in a generated column
-named `_nl_<column>`. Protean maps no field to the generated column, so entities
-and `to_dict()` leave it out. A raw `SELECT *` on the table returns it. The
-declared index stays, and filters keep reading it. PostgreSQL gets no second
-index. Protean leaves out a sort index that would pass the database's key
-limits: 3072 bytes or 16 key parts on MySQL and MariaDB, and 1700 bytes or 32
-key columns on SQL Server. A sort on that index's fields then sorts the
-matching rows. Protean builds no second index on MySQL before 8.0.13. The
-server sorts the matching rows itself. `protean schema render --indexes`
-renders the declared indexes only, with no sort index and no generated column.
+On SQLite, MySQL 8.0.13 and later, MariaDB and SQL Server, each declared `Index` that
+covers an optional field gains a second index, such as `ix_order_placed_at_nl`. On MariaDB
+and SQL Server, the table also gains a generated column for each such field.
+[Sort indexes](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/#sort-indexes) states the names, the columns and the key limits.
 
-The outbox table follows the same rule. Its `ix_outbox_active`,
-`correlation_id` and `ix_outbox_hold_back` indexes cover optional fields, so
-the outbox gains three sort indexes, and on MariaDB and SQL Server the
-generated columns they read. Each outbox insert and status update writes them.
+The outbox table gains three sort indexes by the same rule. Each outbox insert and status
+update writes them.
 
 ```
 
@@ -4292,12 +4017,11 @@ generated columns they read. Each outbox insert and status update writes them.
 
 ```
 
-Set `null_sort_indexes = false` on a database to build only the declared
-indexes and no generated columns. Sorts return the same order either way. On a
-database that already has sort indexes, the next generated migration drops
-them, and on MariaDB and SQL Server it drops the generated columns too. On
-SQLite, a table that declares an `Index.from_sql` without a `name` keeps its
-sort indexes, and you drop them by hand.
+To build only the declared indexes, set `null_sort_indexes = false` on the database.
+Sorts return the same order either way. On a database that already has sort indexes, the
+next generated migration [drops them](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/#sort-indexes). A table
+that declares an `Index.from_sql` without a `name` keeps its sort indexes, and you drop
+them by hand.
 
 ### Who is affected
 
@@ -4316,32 +4040,27 @@ Schema autogenerate adds each sort index in the model, and the generated
 column on MariaDB and SQL Server. The model has no sort index on a MySQL server
 before 8.0.13. On SQLite, schema autogenerate leaves the nullable identifier
 column of an existing table as it is, because changing it copies the whole
-table. Protean writes no NULL identifier, so only raw SQL can store one in that
-column. A table created on 0.19 refuses a NULL identifier.
+table.
 
-A migration carries the sort-index DDL of the MySQL server that generated it.
-The migration fails on MySQL before 8.0.13 when it contains a functional index.
-Schema autogenerate proposes adding sort indexes after an upgrade from MySQL
-before 8.0.13 to 8.0.13 or later. It proposes removing existing sort indexes
-when the server reports a version before 8.0.13. Set
-`null_sort_indexes = false` to keep one schema when environments run MySQL on
-both sides of 8.0.13.
+A migration generated on MySQL 8.0.13 or later
+[can fail on an earlier server](https://docs.proteanhq.com/dev/reference/adapters/database/mysql/#configuration). When your
+environments run MySQL on both sides of 8.0.13, set `null_sort_indexes = false` to keep
+one schema.
 
 ---
 
 ## Two events or commands with one class name raise at `domain.init()`
 
-An event or command's type string is `Domain.ClassName.vN`. It holds no module
-and no aggregate. Before 0.19, a domain could register two events or commands
+An event or command's [type string](https://docs.proteanhq.com/dev/reference/ir-specification/#message-type-string-__type__)
+is `Domain.ClassName.vN`. Before 0.19, a domain could register two events or commands
 with one class name, such as a `Cancelled` event in an `orders` module and
 another in a `shipments` module. At one version, both classes got one type
 string, and a stored message of either class loaded as the class registered
 last. At different versions, their upcasters joined one chain.
 
-`domain.init()` now raises `ConfigurationError` when two events or commands
-share a class name, at any versions. An event and a command with one name raise
-too. `protean check` reports the same error. The message names each class by
-its module and class name:
+`domain.init()` now
+[raises `ConfigurationError`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#type-strings) when two events or commands share a class name, at any
+versions. The message names each class by its module and class name:
 
 ```
 
@@ -4361,13 +4080,9 @@ class Cancelled(Event, part_of=Shipment): # in shipments/events.py shipment_id: 
 
 ```
 
-The check also counts the fact event of each aggregate with `fact_events=True`
-and the transition event of each process manager. Two aggregates named `Order`
-with fact events collide on `OrderFactEvent`, and the message names the two
-aggregates. Python can import one file under two module paths, such as
-`shop.orders.events` and `orders.events`, which gives two classes with one name.
-The message names that case, and the fix is to import the module under one
-path.
+The check also counts the [fact events and transition events](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#type-strings) that the domain
+generates. When the message names one file under two module paths, such as
+`shop.orders.events` and `orders.events`, import the module under one path.
 
 Rename one class, such as `OrderCancelled`. A stored message keeps the type
 string it was written with, so the stored messages of both classes still carry
@@ -4406,14 +4121,14 @@ class UpcastOrderPlacedV1ToV2( Upcaster, event_type=OrderPlaced, from_version=1,
 
 ```
 
-`domain.init()` also raises `ConfigurationError` for an upcaster whose
-`event_type` is a class that the domain does not register but that shares its
-name with a registered event or command. Before 0.19, the upcaster joined the
-chain of the registered class. Pass the registered class as `event_type`.
+`domain.init()` also [raises `ConfigurationError` for an upcaster](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#upcaster) whose
+`event_type` is another class with the name of a registered event or command. Before
+0.19, the upcaster joined the chain of the registered class. Pass the registered class as
+`event_type`.
 
-An upcaster raises `IncorrectUsageError` for a `from_version` or
-`to_version` of `True` or `False`. Before 0.19, it read `True` as version 1.
-Write the version as an integer.
+An upcaster [raises `IncorrectUsageError`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#upcaster) for a `from_version` or `to_version` of
+`True` or `False`. Before 0.19, it read `True` as version 1. Write the version as an
+integer.
 
 ---
 
@@ -4423,30 +4138,15 @@ Before 0.19, a domain with `identity_type = "uuid"` gave the added `id` the
 text of a UUID. An `auto()` field annotated `uuid.UUID` already held a
 `uuid.UUID` object.
 
-The added `id` now holds a `uuid.UUID` object. An `auto()` field annotated
-`str` still holds the text.
-`to_dict()` and event and command payloads still write the text, so the data
-Protean writes does not change.
-
-```
-
-# fragment
-
-customer = Customer(name="Jane Doe")
-
-customer.id # UUID('9cf4ddc4-2919-4021-bd1a-c8083b5fdda7') customer.to_dict()["id"] # '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7'
-
-```
-
-For a field that holds the object, the constructor and a repository's
-`get()` accept the object or its text. Text that is not a UUID raises
-`ValidationError`, which names the identifier field.
+The added `id` now holds a [`uuid.UUID` object](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types).
+`to_dict()` and event and command payloads still write the text, so the data Protean
+writes does not change. The constructor and a repository's `get()` now
+[raise `ValidationError` for text that is not a UUID](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#automatic-identity-field).
 
 `_create_new()` now converts the identity as the constructor does. An
 identifier annotated `uuid.UUID` gets a `UUID`, where it got text before.
 
-The added `id` takes its form from the active domain's `identity_type`. On
-an `integer` domain, a `UUID` passed as `id` now raises `ValidationError`, as
+On an `integer` domain, a `UUID` passed as `id` now raises `ValidationError`, as
 [An `integer` identity is an `int`](#an-integer-identity-is-an-int) describes.
 Before 0.19 it became text.
 
@@ -4475,9 +4175,9 @@ Before 0.19 it became text.
   store the identity in a UUID column and are unaffected. Before you
   upgrade, rewrite each such identity as lower-case UUID text, or set
   `identity_type = "string"`.
-- **Code that builds or loads objects outside a domain context**: The added
-  `id` keeps the type of the value it is given there, so text stays text. Build and load
-  objects inside `domain.domain_context()`.
+- **Code that builds or loads objects outside a domain context**: Text passed as the added
+  `id` [stays text there](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#automatic-identity-field). Build and
+  load objects inside `domain.domain_context()`.
 
 ---
 
@@ -4500,14 +4200,8 @@ Customer(id="42").id # 42 Customer(id="legacy-1")
 
 ```
 
-The same rule covers the value an `identity_function` returns, the copy of the
-`id` in a fact event, and the identifier passed to a repository's `get()`. In a
-filter on the `id`, or on the link that Protean adds to a child, such as
-`order_id`, a lookup that compares values also converts digit text.
 [Automatic identity field](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#automatic-identity-field)
-states what each identity type accepts and which lookups convert.
-
-Saving an object whose link holds digit text stores the `int`.
+states which other calls and lookups convert the text.
 
 An identifier you declare, such as `ref: str = field(identifier=True,
 max_length=50)`, is unchanged.
@@ -4658,9 +4352,8 @@ INSERT INTO customer (id, name, \_version) SELECT CAST(id AS TEXT), name, \_vers
 Before 0.19, a child entity that declared a `Reference` to any class got no link
 to its parent. In 0.19, Protean adds the parent object and the link to every child.
 In this example, `OrderItem` now has an `order` attribute and stores the link
-`order_id`. When an annotated field of `Order`, such as `items: list[OrderItem]`,
-holds the child, `OrderItem` cannot declare a field named `order` or `order_id`.
-`domain.init()` raises `IncorrectUsageError` for it.
+`order_id`. A child that declares a field with one of these names now
+[raises `IncorrectUsageError`](https://docs.proteanhq.com/dev/reference/fields/association-fields/#link-to-the-parent).
 
 ```
 
@@ -4688,11 +4381,9 @@ A `float` or `int` field accepted `True` and `False` and stored them as
 for each element. A flag passed to a numeric field by mistake was saved as a
 number with no error.
 
-The fields now reject `True` and `False` with a `ValidationError` keyed on the
-field name. This holds at construction on aggregates, entities, value objects,
-commands and events, and on assignment to an aggregate or entity field. The fields accept every other value
-they accepted before, including a string that holds a number. `decimal.Decimal`
-and `bool` fields are unchanged.
+The fields now
+[reject `True` and `False` with a `ValidationError`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#integer) keyed on
+the field name. `decimal.Decimal` and `bool` fields are unchanged.
 
 ```
 
@@ -4739,45 +4430,21 @@ load.
 A `datetime` field now holds every value as a UTC-aware `datetime`. The field
 reads a naive value as UTC and converts an aware value to UTC. A naive string,
 such as `"2026-01-01T09:00:00"` in a stored event payload, is read as UTC too.
-`date` fields are unchanged. Among the fields that an element class declares, or
-takes from a plain mixin's `field()`, the rule covers these, with or without
-`| None` on the field:
-
-- a field annotated `datetime`
-- each element of a `list[datetime]` field
-- each item of a `set[datetime]` field
-- each value of a `dict[str, datetime]` field
-- each item of a `list[datetime | None]` or `set[datetime | None]` field, and
-  each value of a `dict[str, datetime | None]` field, where `None` stays `None`
-
-The rule skips a field that the element takes from a Pydantic model that is not a
-Protean element, and a field that a plain mixin annotates without `field()`. To
-apply the rule, declare the field on the element class.
+[`datetime`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#datetime) lists the fields and the collections that
+the rule covers, and the fields that it skips. [`list`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#list)
+covers a collection of `datetime | None`.
 
 A plain value over a field inherited from another Protean element, such as
 `at = datetime(2026, 1, 1)` on a plain mixin,
 [replaces only the default](#a-plain-value-over-an-inherited-field-keeps-the-fields-rules).
 
-The rule also covers the fact event class of an aggregate with
-`fact_events=True`. It covers the value objects that the class holds for child
-entity fields too.
-The copy of a declared field follows the rule of that field, so the copy of a field
-that skips the rule skips it too. One copy differs. When a
-Pydantic model types a field with a
-[shared field type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types), such as
-`type Moment = datetime`, the field skips the rule and its copy follows it.
+The rule also covers
+[the fact event class](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#datetime) of an aggregate with
+`fact_events=True`.
 
-The copy of a [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) field
-follows the rule of a field declared with the method's return type. The copy of a
-value object field applies this to the `@computed` methods of its value object.
-The aggregate, entity or value object keeps each `datetime` that the method
-returns as given. To read the same value from both, return a UTC-aware
-`datetime`.
-
-The save of an aggregate with `fact_events=True` now raises `ValidationError`
-when a `@computed` method returns a `datetime` outside the supported range in
-UTC. The save also raises it when a returned set has fewer items than the
-`min_length` of its type, after equal instants count as one.
+The save of such an aggregate now raises `ValidationError` for some values that a
+[`@computed` method returns](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields), such as a
+`datetime` outside the supported range in UTC.
 
 A fact event stored before the upgrade can hold a naive `datetime`. A projector
 now reads that value as UTC when the copy follows the rule. In a projector that
@@ -4792,16 +4459,11 @@ meeting = Meeting(at=datetime(2026, 1, 1, 9)) meeting.at
 
 # datetime.datetime(2026, 1, 1, 9, 0, tzinfo=datetime.timezone.utc)
 
-meeting = Meeting(slots=[datetime(2026, 1, 1, 11, tzinfo=timezone(timedelta(hours=2)))]) meeting.slots
-
-# [datetime.datetime(2026, 1, 1, 9, 0, tzinfo=datetime.timezone.utc)]
-
 ```
 
-`update_all()` and `claim()` convert each `datetime` in the list, set and dict
-fields above to UTC before they store it. A filter on one of these fields
-converts each `datetime` in its value the same way. Each of them also parses text
-inside the collection, such as `["2026-01-01T09:00:00"]`, as the field does.
+`update_all()`, `claim()` and a filter now
+[convert each `datetime` in a list, set or dict field](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#datetime)
+the same way.
 
 SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON
 text. A row saved before the upgrade can hold a `datetime` there with no offset,
@@ -4869,16 +4531,13 @@ if meeting.at < datetime.now(UTC): ...
 An `==` comparison between a naive and an aware value raises no error and
 returns `False`. Check each `==` against a `datetime` field too.
 
-A field declared with `default_factory=datetime.now` gets the host's local time,
-and the field reads it as UTC. The same holds for a 0.18 field with
-`default=datetime.now`. Declare
+A field declared with `default_factory=datetime.now`, or a 0.18 field with
+`default=datetime.now`, now
+[reads the host's local time as UTC](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#datetime). Declare
 `at: datetime = field(default_factory=lambda: datetime.now(UTC))` instead.
 
-A field with `datetime` choices reads a naive choice as UTC. So
-`at: datetime = field(choices=[datetime(2026, 1, 1, 9)])` accepts 09:00 UTC, the
-same instant at another offset, and the naive value. Protean lists each choice as
-UTC-aware in the JSON schema (`"2026-01-01T09:00:00Z"`) and in the IR
-(`"2026-01-01T09:00:00+00:00"`). A committed `.protean/ir.json` goes stale when it
+A field with `datetime` choices now reads a naive choice as UTC, and the JSON schema and
+the IR [list each choice in UTC](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#datetime). A committed `.protean/ir.json` goes stale when it
 lists a datetime choice that is naive or not in UTC, so regenerate it. A field with
 datetime `choices` now also accepts a string, such as
 `"2026-01-01T09:00:00+00:00"`, that parses to one of the choices. A timestamp, such
@@ -4917,7 +4576,7 @@ database treated the value differently:
   offset.
 
 A `time` field that an element class declares, or takes from a plain mixin's
-`field()`, now holds only a time with no `tzinfo` or UTC offset:
+`field()`, now [holds only a time with no `tzinfo` or UTC offset](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#time-and-timedelta):
 
 ```
 
@@ -4931,46 +4590,30 @@ Shop(opens=time(9, tzinfo=UTC))
 
 ```
 
-The rule covers `time`, `list[time]`, `set[time]` and `dict[str, time]`, with or
-without `| None`, on every kind of element. A plain value over a
-field inherited from another Protean element, such as `opens = time(1)` on a plain
-mixin,
+A plain value over a field inherited from another Protean element, such as
+`opens = time(1)` on a plain mixin,
 [replaces only the default](#a-plain-value-over-an-inherited-field-keeps-the-fields-rules).
 
-The rule skips a field that the element takes from a Pydantic model that is not a
-Protean element, and a field that a plain mixin annotates without `field()`. A
-query on such a field accepts the values that the field holds. To apply the rule,
-declare the field on the element class.
+A field [skips the rule](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#time-and-timedelta) when
+the element takes it from a Pydantic model that is not a Protean element, or when a plain
+mixin annotates it without `field()`. To apply the rule, declare the field on the element
+class.
 
 These uses now raise too:
 
-- Text with an offset, such as `"09:00:00Z"`, raises `ValidationError` when the
-  field or an `update_all()` takes it.
-- A number, such as `3600`, raises `ValidationError` when the field or an
-  `update_all()` takes it. The field read it as seconds after midnight UTC.
-- A `time` with a `tzinfo` in a repository query's filter or in an
-  `update_all()` raises `ValidationError`.
-- When an element class or a plain mixin's `field()` declares a `time` field by
-  its annotation, a default or choice with a `tzinfo` raises
-  `IncorrectUsageError`. The error comes as Python creates the class, or at
-  `domain.init()` when the annotation holds a name that Python cannot resolve
-  while it creates the class. A default skips this check when the field has a
-  `before`, `wrap` or `plain` Pydantic validator. When you build an instance with
-  the default, an aware `time` that a `before` validator returns, or that a `wrap`
-  validator passes to its handler, raises `ValidationError`. A `plain` validator
-  replaces the check, so the field keeps the value that the validator returns.
+- **Text with an offset, such as `"09:00:00Z"`**: `ValidationError`.
+- **A number, such as `3600`**: `ValidationError`. The field read it as seconds after
+  midnight UTC.
+- **A `time` with a `tzinfo` in a repository query's filter or in an `update_all()`**:
+  `ValidationError`.
+- **A choice with a `tzinfo`**: `IncorrectUsageError`.
+- **A default with a `tzinfo`**: `IncorrectUsageError`.
+  [Other rules](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#time-and-timedelta) apply to the
+  value that a default function returns and to a field with a Pydantic validator.
 
 ### Keep the time zone in its own field
 
-```
-
-# fragment
-
-class Shop(Aggregate): opens: time time_zone: str = field(max_length=64)
-
-Shop(opens=time(9), time_zone="Europe/Paris")
-
-```
+[Store the time zone in a second field](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#time-and-timedelta), such as `time_zone: str`.
 
 Replace a number of seconds with a `time`, such as `time(1)` for `3600`.
 
@@ -5014,35 +4657,15 @@ Before 0.19, a field declared by its annotation accepted an empty value.
 `body: str` and `nickname: str = "anon"` accepted `""`, `slots: list[str]`
 accepted `[]` and `[""]`, and `nick: str = ""` built.
 
-Protean now applies these rules to a field declared by its annotation:
+Such a `str` field with no `| None`, each item of a `list[str]` or `set[str]`, and a
+collection field with no default now
+[refuse an empty value](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style). A `str` field
+with no `| None` and no `min_length` raises `IncorrectUsageError` when it declares the
+default `""`, `max_length=0` or the choice `""`. The IR and each fact event
+[record the `min_length`](https://docs.proteanhq.com/dev/reference/ir-specification/#field-attributes) of these fields.
 
-- A `str` field with no `| None` refuses `""`, with or without a default.
-- Each item of a `list[str]` or `set[str]` refuses `""`. The message names the
-  item by its index in a list, as in `item 1: ...`, and by its value in a set,
-  as in `item '': ...`.
-- A `list`, `set` or `dict` field with no default refuses `[]`, `set()` or `{}`.
-- A `str` field with no `| None` and the default `""` raises
-  `IncorrectUsageError` when Python creates the class.
-- A `str` field with no `| None` and no `min_length` that declares
-  `max_length=0` or the choice `""` raises `IncorrectUsageError` when Python
-  creates the class. A `list`, `set` or `dict` field with no default and no
-  `min_length` that declares `max_length=0` raises the same error.
-- The IR records `"min_length": 1` on a `str` field with no `| None`, and on a
-  `list`, `set` or `dict` field with no default.
-- A fact event keeps the `min_length` of each field it copies.
-- An annotation on a plain mixin follows the same rules when it has no value, a
-  plain default or a `field()`. A plain mixin is a base class that is neither a
-  Protean element nor a Pydantic model.
-  [Defining fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md) lists the mixin fields the
-  rules skip.
-
-A `str | None` field accepts `""`, and so does an item of a
-`list[str | None]`.
-
-An error that Pydantic reports on a list or set item now starts with the
-item's name. A field validator's error, such as the boolean check on a
-`list[int]`, sits on the whole field and names no item. This example shows an item
-error:
+An error on a list or set item now starts with
+[the item's name](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style):
 
 ```
 
@@ -5141,17 +4764,16 @@ migration for each table, that replaces the empty value.
 
 **Behaviour change, event handlers that set `stream_category` or
 `source_stream`, and projectors that set `stream_categories`.** Protean now
-prefixes each of these values with the domain name when the value has no `::`.
+[prefixes each of these values with the domain name](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#event-handler)
+when the value has no `::`.
 In a domain named `ecommerce`, `stream_category="all_orders"` registers as
 `ecommerce::all_orders`, which is the category an aggregate with
-`stream_category="all_orders"` writes to. Two values stay as written: `$all`,
-and a value that already contains `::`, such as `billing::invoice`.
+`stream_category="all_orders"` writes to.
 
-An aggregate's category follows a different rule. Protean prefixes it even
-when it contains `::`, so an aggregate with `stream_category="billing::invoice"`
-in a domain named `ecommerce` writes to `ecommerce::billing::invoice`. To read
-that aggregate, a handler names `ecommerce::billing::invoice` or uses
-`part_of`.
+Protean still prefixes an aggregate's category
+[even when it contains `::`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#aggregate). To read such an
+aggregate, a handler names the prefixed category, such as
+`ecommerce::billing::invoice`, or uses `part_of`.
 
 The handler and the projector now read the same streams on the memory store
 and on Message DB. Before, Message DB delivered nothing to a bare category, and
@@ -5217,28 +4839,15 @@ A Unit of Work started under one domain's context joined an open Unit of Work of
 another domain. Both domains' repositories then shared one database session per
 provider name, and a row could land in the other domain's database.
 
-`TransactionError` is now raised in these cases:
+Protean now raises `TransactionError` when a Unit of Work, a repository or a projection
+rebuild of one domain works inside an open Unit of Work of another domain.
+[`TransactionError`](https://docs.proteanhq.com/dev/reference/exceptions/#transactionerror) lists each case.
 
-- A Unit of Work starts under one domain's context inside an open Unit of Work
-  of another domain.
-- A repository of one domain reads or writes inside an open Unit of Work of
-  another domain. Event-sourced and projection repositories raise too.
-- `add()` runs with no Unit of Work open, on a repository of a domain other than
-  the active one. `add()` starts its Unit of Work in the active domain.
-- An aggregate that is not event-sourced reads the stored children of a child
-  entity field inside an open Unit of Work of another domain. The aggregate
-  reads them when it is built or loaded, also when a DAO from `outside_uow()`
-  loads it. A list of child entities, such as `list[OrderItem]`, reads nothing when the
-  constructor receives its children. A single child entity, such as
-  `OrderItem | None`, reads nothing when the constructor receives its child or
-  `None`.
-- `rebuild_projection()` or `rebuild_all_projections()` of one domain runs inside
-  an open Unit of Work of another domain.
-- A synchronous event handler of one domain sends a synchronous command under
-  another domain's context. In 0.18 the command's rows went to the right
-  database when the event handler had used no repository of its own domain. The
-  event handler runs after the commit, so the first domain's rows are already
-  stored when the error is raised.
+One case also raises when the event handler uses no repository of its own domain: a
+synchronous event handler of one domain sends a synchronous command under another
+domain's context. In 0.18, the rows of that command went to the right database. The
+event handler runs after the commit, so the first domain's rows are already stored when
+Protean raises the error.
 
 ```
 
@@ -5269,14 +4878,12 @@ with billing.domain_context(): with UnitOfWork(): billing.repository_for(Invoice
 The two Units of Work are separate transactions. When the second one fails, the
 first one stays committed.
 
-The Unit of Work of a command handler or an event handler starts in the active
-domain. Move the other domain's work out of the handler. Nested Units of Work of
-one domain still join the outermost one.
+Move the other domain's work out of a command handler or an event handler. Nested Units
+of Work of one domain still join the outermost one.
 
-A synchronous command is stored in its domain's event store before its handler's
-Unit of Work starts. When that Unit of Work raises `TransactionError`, the stored
-command stays there, and no handler runs it later. Send the command again outside
-the other domain's Unit of Work.
+When the handler of a synchronous command raises this `TransactionError`,
+[no handler runs the stored command later](https://docs.proteanhq.com/dev/reference/exceptions/#transactionerror). Send the
+command again outside the other domain's Unit of Work.
 
 Rows and events written before the upgrade stay where they are. If your code ran
 one of these cases, look in each domain's database for rows of the other domain.
@@ -5287,12 +4894,10 @@ so look there too.
 
 ## A load checks every stored value
 
-A database load and a projection cache read build each element in the
-[rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode) of `from_dict`.
-The build generates no identity and fills no time field from the clock. It
-raises `ValidationError` for an identifier, a `timestamp()` field or a required
-`auto()` field that has no stored value. This load reads a row whose `placed_at`
-column is empty:
+A database load and a projection cache read now build each element in the
+[rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode) of `from_dict`. An
+identifier, a `timestamp()` field or a required `auto()` field with no stored value now
+raises `ValidationError`. This load reads a row whose `placed_at` column is empty:
 
 ```
 
@@ -5304,18 +4909,15 @@ domain.repository_for(Order).get(order_id)
 
 ```
 
-As in 0.18, a stored value that breaks a field check or a `post` invariant also
-raises `ValidationError` on a load. The 36-character limit on a UUID identifier
-does not apply to a load.
-
-The build turns each nested dict into its value object before the `before`
-validators of the outer field run. A `before` validator on a
-`list[LineTag]` field that renames a key of a stored dict therefore no longer
-sees the dict.
+The build now turns each nested dict into its value object
+[before the `before` validators of the outer field run](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode).
+A `before` validator on a `list[LineTag]` field that renames a key of a stored dict
+therefore no longer sees the dict.
 
 The event store builds an aggregate from its snapshot in the same way. It
-discards a snapshot that breaks a check or holds no value for a `timestamp()`
-field, and replays the aggregate from its events.
+[discards a snapshot that breaks a check](https://docs.proteanhq.com/dev/reference/compatibility/#field-checks-validators-and-invariants),
+and replays the aggregate from its events. It also discards a snapshot with no value for a
+[`timestamp()` field](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#timestamp).
 
 ### Correct the stored data
 
@@ -5333,8 +4935,9 @@ field, and replays the aggregate from its events.
 
 ### Rebuild an object from `to_dict()`
 
-`type(obj)(**obj.to_dict())` raises `TypeError` when the class has an
-`init=False` field. Pass the dict to `from_dict` with `rebuild=True`:
+`type(obj)(**obj.to_dict())`
+[raises `TypeError`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#refused-input) when the class has
+an `init=False` field. Pass the dict to `from_dict` with `rebuild=True`:
 
 ```
 
@@ -5350,25 +4953,21 @@ copy = Order.from_dict(order.to_dict(), rebuild=True)
 
 ```
 
-See [rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode) for the keys
-it takes.
-
 ---
 
 ## An event-sourced rebuild checks the state after the last event
 
 In 0.18, every field of an event-sourced aggregate started a rebuild with `None`.
-Now each field starts with one of these values:
+Now a field with a constant default starts with that default, unless it is the identifier
+or a `timestamp()` field. A field with a `list`, `set` or `dict` factory starts with an
+empty collection.
+[`Aggregate`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#aggregate) lists the starting value of
+each field. A `ValueObjectList` field starts with `None`.
 
-- **Identifier:** `None`, even when it has a constant default.
-- **Field with a constant default:** That default. A `ValueObjectList` field starts
-  with `None`, as in the constructor.
-- **Field with `default_factory=list`, `set` or `dict`:** An empty collection.
-- **Any other field:** `None`. Protean does not call its factory.
-
-After the last event, Protean runs every field check and every `post` invariant
-once, on the aggregate and its child entities. A field that refuses `None` and
-still holds `None` raises `ValidationError`:
+After the last event, Protean now
+[checks the aggregate](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#aggregate) and its child
+entities once. A field that refuses `None` and still holds `None` raises
+`ValidationError`:
 
 ```
 
@@ -5376,11 +4975,10 @@ still holds `None` raises `ValidationError`:
 
 ```
 
-`raise_()` refuses the same field at the first event of a new aggregate, with
-"after the first event" in the message. It then runs every field check and every `post`
-invariant on the state that the event gives a blank aggregate. When a check fails,
-Protean saves no event. Protean sets a `timestamp()` field from the event's time, so no
-event needs to carry it.
+`raise_()` now makes
+[the same checks at the first event](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#aggregate) of a
+new aggregate, and the message says "after the first event". Protean sets a `timestamp()`
+field from the event's time, so no event needs to carry it.
 
 ### Who is affected
 
@@ -5517,12 +5115,12 @@ that adds the field to the older version. When a stored event carries the value
 and the `@apply` method leaves it out, change only the `@apply` method.
 
 `protean snapshot create --aggregate=Order` replays every stored order. It logs a
-warning for each stream that fails the check, with the identifier and the fields.
+[warning for each stream that fails the check](https://docs.proteanhq.com/dev/reference/cli/data/snapshot/#all-instances-of-one-aggregate).
 
 ### Rebuild the snapshots written by 0.18
 
-A snapshot now stores each link to another aggregate, such as `customer_id`. It
-leaves out a child entity's optional link to its parent. A snapshot written by 0.18
+A snapshot now [stores each link to another aggregate](https://docs.proteanhq.com/dev/reference/cli/data/snapshot/index.md), such as
+`customer_id`. A snapshot written by 0.18
 holds no link that the 0.18 code declared as a `Reference`. A load from it gives
 `None` in an optional link, unless a later event sets it. Protean discards such a
 snapshot when the link is required, and replays the stream.
@@ -5619,14 +5217,14 @@ class OrderHandler(CommandHandler, part_of=Order): @handle(PlaceOrder) def place
 
 ```
 
-`from_value_object()` still builds an entity from a value object that has the
-entity's fields.
+[`from_value_object()`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_value_object) still builds an
+entity from a value object.
 
 ### Differences between the old methods and the list calls
 
-- **Adding a child twice**: `append` and `extend` raise `IncorrectUsageError` for
-  a child that the list holds, and for another object with its identity. Change
-  the held child in place, or remove it first.
+- **Adding a child twice**: `append` and `extend`
+  [raise `IncorrectUsageError`](https://docs.proteanhq.com/dev/reference/fields/association-fields/#list-operations). Change the held
+  child in place, or remove it first.
 - **Removing a child the list does not hold**: `remove` raises `ValueError`.
   `remove_<field>()` ignored such a child.
 - **Finding a child**: `next(...)` raises `StopIteration` when no child matches,
@@ -5644,17 +5242,17 @@ entity's fields.
   such as `_filter_cache: dict = PrivateAttr(default_factory=dict)`.
 - **An `@apply` method of an old event**: Rewrite `self.add_items(...)` as
   `self.items.append(...)` also when `items` is in `reserved`. During replay,
-  `append`, `extend`, `+=`, `remove`, `pop`, `clear` and `del` on a reserved name
-  do nothing. Other list calls on it, such as `insert`, `sort` and `index`, raise
-  `AttributeError`, and so does `self.add_items`.
+  [a reserved name ignores the new call](https://docs.proteanhq.com/dev/reference/compatibility/#evolution-aware-classification)
+  and raises `AttributeError` for `self.add_items`.
 
 ---
 
 ## The `ValueObject` field is removed
 
 Importing `ValueObject` from `protean.fields` raises `ImportError`. The name
-`ValueObject` in `protean` is the base class of a value object. Annotate a field
-with the value object class instead.
+`ValueObject` in `protean` is the base class of a value object.
+[Annotate a field with the value object class](https://docs.proteanhq.com/dev/reference/fields/container-fields/#valueobject)
+instead.
 
 [`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/#value-objects-children-and-references)
 rewrites the declarations in a class body:
@@ -5698,9 +5296,9 @@ Change these uses by hand:
   field that uses the call.
 - **The name `ValueObject` read without a call, as in `KIND = ValueObject`**: Use the
   value object class in its place. The command lists this line as left unchanged.
-  It leaves the line out of the report when the module does not import `ValueObject`
-  by name and has a star import from outside `protean.fields`, such as
-  `from protean import *`. Check those modules by hand.
+  Check each module with a star import, such as `from protean import *`, by hand,
+  because the command can
+  [leave the line out of the report](https://docs.proteanhq.com/dev/reference/cli/upgrade/#associations-and-references-left-unchanged).
 - **An import that no code of the module uses**: Delete it. The command can leave an
   import that another module reads or that `__all__` lists, and does not report it.
 - **A class named by its module path, such as `ValueObject("shop.addresses.Address")`**:
@@ -5710,22 +5308,21 @@ Change these uses by hand:
 ### Differences between the field and the annotation
 
 - **Error text of a wrong value**: A value of another type, or `None` for a
-  required field, gives `Input should be an instance of Address`. On an aggregate, an
+  required field, [gives `Input should be an instance of Address`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#annotation-form). On an aggregate, an
   entity or a projection, 0.18 gave `Value is not a valid type for this field.` for
   a wrong type and `is required` for `None`. Leaving out a required field of an
   aggregate or an entity still gives `is required`. A projection
   [now gives it too](#projections-require-their-required-value-objects).
-- **Several failing `validators`**: The error holds the message of the first one. In
-  0.18, it held the message of each validator that raised `ValidationError`.
+- **Several failing `validators`**: The error holds
+  [the message of the first one](https://docs.proteanhq.com/dev/reference/fields/arguments/#validators). In 0.18, it held the message of each validator that raised `ValidationError`.
 - **`renamed_from` on a value object field of an entity**: The value object that Protean
   [builds from the entity](https://docs.proteanhq.com/dev/reference/compatibility/#value-objects-built-from-an-entity)
-  drops it. `protean ir diff` reports the rename as a breaking `field_removed` on a
-  fact event that holds the entity.
-- **`to_dict()` of an unset field**: `to_dict()` of an aggregate or an entity
-  returns `None` under the name of an optional field with no value. In 0.18, it left
-  the name out.
-- **A required value object that holds only `None`**: A saved `Address()` loads as that
-  `Address()`. In 0.18, it loaded as `None`, and the next save of an aggregate with
+  drops it.
+- **`to_dict()` of an unset field**: The result now
+  [holds `None` under the field's name](https://docs.proteanhq.com/dev/reference/fields/container-fields/#annotation-form).
+  In 0.18, `to_dict()` of an aggregate or an entity left the name out.
+- **A required value object that holds only `None`**: A saved `Address()`
+  [loads as that `Address()`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#annotation-form). In 0.18, it loaded as `None`, and the next save of an aggregate with
   `fact_events=True` stored a `null` for the field in the fact event. See
   [Read a fact event with a `null` value object](#read-a-fact-event-with-a-null-value-object).
 - **A `default`**: It applies when the code leaves the argument out. See the
@@ -5778,8 +5375,9 @@ SQLite steps above write an empty list there. On another database, declare the f
 ### Reindex a `ValueObjectList` field on Elasticsearch
 
 Protean 0.18 mapped `ValueObjectList(content_type=ValueObject(Address))` to the
-Elasticsearch type `nested`. A new index maps a `list[Address]` field dynamically, as an
-object. An index that 0.18 created keeps the `nested` type. It still loads and saves
+Elasticsearch type `nested`. A new index
+[maps a `list[Address]` field dynamically](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping),
+as an object. An index that 0.18 created keeps the `nested` type. It still loads and saves
 records, and an `isnull` filter on the field treats every record as `None`, as in 0.18.
 
 To make `depots__isnull` find the right records,
@@ -5906,12 +5504,10 @@ removed form rebuilt by hand:
   fields in each constructor call and add their columns to the table.
 - **An event handler, projector, process manager or subscriber declared inside another
   class or a function**: Its qualified name gains the enclosing name, so `shop.H` becomes
-  `shop.Outer.H`. The qualified name is the Redis consumer group of each of these kinds. An
-  event handler, projector or process manager that reads from the event store keeps its
-  position in the stream `position-<qualified name>-<category>`. Under a new name, the
-  handler or subscriber starts again from the first message in the stream and repeats its
-  side effects. Set `__qualname__` to the old name before you start the 0.19 server. The
-  handler or subscriber then continues from the message where it stopped:
+  `shop.Outer.H`. Under the new name, the handler or subscriber
+  [starts again from the first message](https://docs.proteanhq.com/dev/reference/server/subscription-types/#renamed-handler)
+  and repeats its side effects. Set `__qualname__` to the old name before you start the
+  0.19 server. The handler or subscriber then continues from the message where it stopped:
 
 ```
 

@@ -5038,7 +5038,10 @@ a running Redis server:</p>
 <li>✅ <strong>STREAM_RETENTION</strong> - Trims a stream to what every consumer group has
   acknowledged (see <a href="../../../server/subscription-types/#stream-retention">Stream retention</a>)</li>
 </ul>
-<p>This includes:</p>
+<p>A blocking read with <code>timeout_ms=0</code> returns at once. With a positive value it waits at
+most 1000 milliseconds. With a negative value the broker logs a failed read and returns
+no messages.</p>
+<p>The capabilities include:</p>
 <ul>
 <li><strong>Publish/subscribe</strong> messaging</li>
 <li><strong>Consumer groups</strong> for distributed processing</li>

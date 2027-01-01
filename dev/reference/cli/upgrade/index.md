@@ -1063,6 +1063,7 @@ The rules do not report these sites:
 - a dictionary passed to a method, as in `order.add_items({"sku": "S1"})` or `order.items.append({"sku": "S1"})`
 - a dictionary in a tuple assignment, as in `order.name, order.address = "x", {}`
 - a name in another call, such as `update_all(address_city="Pune")`, `claim(address_city="Pune")` or `F("address_city")`
+- a name in an `Index`, such as `Index("address_city")`
 - a dictionary held in a variable, as in `Order(shipping_address=payload)`
 - a call through `cls(...)` or `type(self)(...)`
 - a key inside an unpacked dictionary, as in `Order(**data)` or `filter(**criteria)`

@@ -4990,7 +4990,8 @@ dependencies.</p>
 <p>The Memory provider stores data using Python dictionaries protected by
 threading locks:</p>
 <ul>
-<li>Records are kept in <code>defaultdict(dict)</code> keyed by entity class name</li>
+<li>Records are kept in <code>defaultdict(dict)</code> keyed by the <code>schema_name</code> of the
+  database model, or by the schema name of the element when the model sets none</li>
 <li>Thread-safe access via <code>Lock</code> for concurrent operations</li>
 <li>All data is lost when the process terminates</li>
 </ul>
@@ -5089,6 +5090,9 @@ evaluated against in-memory records:</p>
 <p><code>results</code> holds one record, Ada's. Tim is too young and Lin is inactive.</p>
 <p>The query string is parsed as JSON and interpreted as filter criteria using the
 same lookup syntax as the QuerySet API.</p>
+<p><code>raw()</code> reads each single quote in the query as a double quote. A query that is not
+valid JSON raises <code>DatabaseError</code>. On a store that has never held a record, <code>raw()</code>
+returns no records for any query.</p>
 <p>The JSON query has no placeholders, so <code>raw(query, data)</code> raises
 <code>NotSupportedError</code> when <code>data</code> is not empty. <code>None</code> and an empty mapping run
 the query.</p>

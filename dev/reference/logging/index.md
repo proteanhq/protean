@@ -309,7 +309,7 @@ bind_event_context(user_id="u-42", plan="premium")
 unbind_event_context("plan")
 ```
 
-Adds or removes business-specific fields on the **current wide event**. Uses `structlog.contextvars`, which is async-safe and thread-local. Each coroutine or thread sees its own bindings.
+Adds or removes business-specific fields on the **current wide event**. Uses `structlog.contextvars`, which uses Python's `contextvars`. Each thread has its own bindings, and a new asyncio task starts with a copy of the bindings of the code that creates it.
 
 The `access_log_handler` context manager snapshots outer bindings at handler entry, clears them for a clean handler scope, and restores them on exit. Before it emits the wide event, `access_log_handler` strips fields that collide with framework-reserved names or stdlib `LogRecord` attributes, to protect the logging contract.
 
@@ -580,25 +580,29 @@ ______________________________________________________________________
 
 Engine lifecycle events. DEBUG-level events appear only when the root logger is set to DEBUG. The other events are visible when the root logger is at INFO.
 
-| Event                                       | Level       | Fields         |
-| ------------------------------------------- | ----------- | -------------- |
-| `engine.starting`                           | DEBUG       |                |
-| `engine.subscription_started`               | INFO        | `subscription` |
-| `engine.broker_subscription_started`        | INFO        | `subscription` |
-| `engine.outbox_processor_started`           | INFO        | `processor`    |
-| `engine.dlq_maintenance_started`            | INFO        |                |
-| `engine.draining_tasks`                     | DEBUG       | `count`        |
-| `engine.shutting_down`                      | INFO        |                |
-| `engine.subscriptions_stopped`              | INFO        |                |
-| `engine.stopped`                            | INFO        |                |
-| `engine.no_subscriptions`                   | WARNING     |                |
-| `engine.outbox_disabled`                    | DEBUG       |                |
-| `engine.outbox_initializing`                | DEBUG       |                |
-| `engine.creating_outbox_processor`          | DEBUG       | `processor`    |
-| `engine.creating_external_outbox_processor` | DEBUG       | `processor`    |
-| `engine.dlq_maintenance_init_skipped`       | ERROR (exc) |                |
-| `engine.error_handler_failed`               | ERROR (exc) |                |
-| `engine.cleanup_failed`                     | ERROR (exc) |                |
+| Event                                       | Level       | Fields                    |
+| ------------------------------------------- | ----------- | ------------------------- |
+| `engine.starting`                           | DEBUG       |                           |
+| `engine.subscription_started`               | INFO        | `subscription`            |
+| `engine.broker_subscription_started`        | INFO        | `subscription`            |
+| `engine.outbox_processor_started`           | INFO        | `processor`               |
+| `engine.dlq_maintenance_started`            | INFO        |                           |
+| `engine.draining_tasks`                     | DEBUG       | `count`                   |
+| `engine.shutting_down`                      | INFO        |                           |
+| `engine.subscriptions_stopped`              | INFO        |                           |
+| `engine.stopped`                            | INFO        |                           |
+| `engine.no_subscriptions`                   | WARNING     |                           |
+| `engine.outbox_disabled`                    | DEBUG       |                           |
+| `engine.outbox_initializing`                | DEBUG       |                           |
+| `engine.creating_outbox_processor`          | DEBUG       | `processor`               |
+| `engine.creating_external_outbox_processor` | DEBUG       | `processor`               |
+| `engine.dlq_maintenance_init_skipped`       | ERROR (exc) |                           |
+| `engine.outbox_rows_without_processor`      | WARNING     | `provider`, `unpublished` |
+| `engine.outbox_leftover_probe_failed`       | WARNING     | `provider`                |
+| `engine.error_handler_failed`               | ERROR (exc) |                           |
+| `engine.cleanup_failed`                     | ERROR (exc) |                           |
+
+`engine.outbox_rows_without_processor` names a provider that has unpublished outbox rows and no outbox processor. `engine.outbox_leftover_probe_failed` names a provider for which that check failed.
 
 ______________________________________________________________________
 
@@ -649,16 +653,20 @@ ______________________________________________________________________
 
 Transaction-boundary events. DEBUG covers the happy path; commit/rollback failures use `logger.exception(...)` so stack traces are preserved.
 
-| Event                      | Level       | Fields        |
-| -------------------------- | ----------- | ------------- |
-| `uow.committing`           | DEBUG       | `uow_id`      |
-| `uow.commit_successful`    | DEBUG       |               |
-| `uow.commit_failed`        | ERROR (exc) |               |
-| `uow.rollback_successful`  | DEBUG       |               |
-| `uow.rollback_failed`      | ERROR (exc) |               |
-| `uow.queued_commands_lost` | ERROR (exc) | `command_ids` |
+| Event                               | Level       | Fields        |
+| ----------------------------------- | ----------- | ------------- |
+| `uow.committing`                    | DEBUG       | `uow_id`      |
+| `uow.commit_successful`             | DEBUG       |               |
+| `uow.commit_failed`                 | ERROR (exc) |               |
+| `uow.rollback_successful`           | DEBUG       |               |
+| `uow.rollback_failed`               | ERROR (exc) |               |
+| `uow.queued_commands_lost`          | ERROR (exc) | `command_ids` |
+| `uow.after_commit_callback_failed`  | ERROR (exc) |               |
+| `uow.after_publish_callback_failed` | ERROR (exc) |               |
 
 `uow.queued_commands_lost` names the asynchronous commands whose outbox rows could not be saved after the transaction committed. The server does not run these commands. Submit them again. The `protean.domain.command_processor` logger writes the same event when the Unit of Work belongs to another domain.
+
+Protean writes `uow.after_commit_callback_failed` or `uow.after_publish_callback_failed` when a callback that runs after the commit raises. The commit still returns normally.
 
 ______________________________________________________________________
 
@@ -760,6 +768,8 @@ Always present on every record when auto-configuration is active:
 | ---------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `correlation_id` | `str` | From `g.message_in_context.metadata.domain.correlation_id`, falling back to `g.correlation_id`. `""` outside any domain context. |
 | `causation_id`   | `str` | Same extraction path, falling back to `g.causation_id`.                                                                          |
+
+Protean overwrites a `correlation_id` or `causation_id` that a call passes through `extra=`. Outside a domain context it sets both to `""`. To supply your own values, set `g.correlation_id` and `g.causation_id`.
 
 See [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) for how IDs propagate across HTTP headers, OTel spans, events, and CLI commands.
 

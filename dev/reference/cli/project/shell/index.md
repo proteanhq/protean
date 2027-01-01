@@ -8,6 +8,8 @@ The `shell` command starts an interactive shell with your Protean application pr
 protean shell [OPTIONS]
 ```
 
+The command needs the `shell` extra: `pip install "protean[shell]"`. Without it, the command prints the install command and exits with a non-zero code.
+
 ## Options
 
 | Option       | Description                            | Default |

@@ -5535,6 +5535,8 @@
 filtering, excluding, ordering, pagination, and lookup operations.</p>
 <p>See <a href="../../../guides/change-state/retrieve-aggregates/">Retrieve Aggregates guide</a>
 for practical usage.</p>
+<p>Each call to <code>QuerySet.update()</code> or <code>DAO.update()</code> emits a <code>RemovedInProtean020Warning</code>.
+Protean 0.20.0 removes both methods.</p>
 
 
 <div class="doc doc-object doc-class">
@@ -7780,6 +7782,8 @@ never reads as <code>None</code>.</p>
 of a lookup inside <code>filter()</code>/<code>Q</code> (e.g. <code>filter(retry_count__lt=F("max_retries"))</code>).
 The in-memory and SQLAlchemy adapters resolve <code>F</code> natively, but the
 Elasticsearch adapter raises <code>NotImplementedError</code> for <code>F</code>-bearing predicates.
+An <code>F</code> is the whole value of a lookup. An <code>F</code> inside a list, tuple, set or dict, as in
+<code>filter(retries__in=[F("cap")])</code>, raises <code>IncorrectUsageError</code> at any depth.
 See the <a href="../../../guides/change-state/retrieve-aggregates/#comparing-two-fields-with-f">Retrieve Aggregates guide</a>
 for usage.</p>
 
@@ -7875,6 +7879,9 @@ they can be combined into boolean expressions and passed to <code>filter()</code
 <code>exclude()</code>. Combine <code>Q</code> objects with <code>&amp;</code> (AND), <code>|</code> (OR), and <code>~</code> (NOT) to
 express conditions that keyword arguments alone cannot, for example <code>filter(Q(status="active") | Q(status="pending"))</code>. <code>Q</code> is
 a top-level export: <code>from protean import Q</code>.</p>
+<p><code>~Q(a=1, b=2)</code> leaves out only the records that meet both conditions.
+<code>exclude(a=1, b=2)</code> leaves out the records that meet either condition, because
+<code>exclude()</code> negates each positional <code>Q</code> and each keyword on its own.</p>
 
 
 <div class="doc doc-object doc-class">

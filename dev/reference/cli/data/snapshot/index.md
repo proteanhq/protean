@@ -2,6 +2,8 @@
 
 The `protean snapshot` command group creates snapshots for event-sourced aggregates. A snapshot captures aggregate state at a point in time to make hydration faster. Instead of replaying the entire event history, Protean loads the aggregate from the latest snapshot and replays only the events that follow it.
 
+A snapshot stores the value of each link to another aggregate, such as `customer_id`. It leaves out a child entity's optional link to its parent, and Protean sets that link when it loads the aggregate.
+
 Protean auto-creates snapshots when the event count reaches the `snapshot_threshold` (default 10). You can also create snapshots by hand for:
 
 - **Admin maintenance**: Force snapshot creation after data migrations or bulk event imports
@@ -36,7 +38,7 @@ A stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/refere
 protean snapshot create --domain=my_domain --aggregate=User
 ```
 
-Discovers all instances of the specified aggregate and creates a snapshot for each. The command skips each pruned stream and each aggregate that fails its checks. It keeps the existing snapshot, logs a warning and leaves the aggregate out of the count.
+Discovers all instances of the specified aggregate and creates a snapshot for each. The command skips each pruned stream and each aggregate that fails its checks. It keeps the existing snapshot, logs a warning and leaves the aggregate out of the count. The warning for a failed check gives the identifier and the error message. For an error other than `ValidationError`, such as `TypeError`, it adds the error type and a traceback.
 
 ### All event-sourced aggregates
 

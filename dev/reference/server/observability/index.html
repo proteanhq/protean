@@ -6073,6 +6073,8 @@ that holds each window's result for 3 seconds.</p>
 <h4 id="trace-detail-get-apitracesstream_id">Trace detail: <code>GET /api/traces/{stream_id}</code></h4>
 <p>One trace event, looked up by its Redis stream ID. <code>GET /api/traces</code> returns
 that ID as <code>_stream_id</code>.</p>
+<p>An unknown ID returns 404. An entry that does not decode returns 500, and
+<code>GET /api/traces</code> leaves that entry out.</p>
 <h4 id="handlers-get-apihandlers">Handlers: <code>GET /api/handlers</code></h4>
 <p>Every registered handler with its trace metrics and subscription status, and a
 summary.</p>

@@ -5327,6 +5327,9 @@ adapters this covers <code>filter</code>, <code>count</code>, <code>exists</code
 validation inside the Unit of Work. A rollback discards the Unit of Work's
 uncommitted writes. Across Units of Work, the relational adapters show only
 committed state.</p>
+<p>Within a Unit of Work, <code>get()</code> or a query for an aggregate already loaded or saved returns
+the same instance, with its unsaved changes. A QuerySet runs its query again when code
+reads it in a different transaction.</p>
 <h3 id="no-lost-update">No lost update</h3>
 <p>Two concurrent updates to one aggregate cannot both succeed. On the relational
 adapters the version check and the write are one conditional <code>UPDATE</code>, which is
@@ -5337,6 +5340,11 @@ COMMITTED is unsupported. SQLite has no READ COMMITTED level: it serializes
 writers, and a contended write raises <code>SQLITE_BUSY</code>. On Memory, commit
 re-checks each aggregate's version against the live store under the provider
 lock, so aggregate-level concurrency tests can run against it.</p>
+<p>Each committed transaction that saves a state-based aggregate raises its <code>_version</code> by
+one, however many times the code adds the aggregate. Saving an aggregate that has no
+change and no new event leaves <code>_version</code> as it is. The same instance can be saved again
+without a reload. A rollback puts the version and the changed flags of the instance back.
+On a provider that keeps its writes, such as Elasticsearch, a rollback leaves them.</p>
 <h3 id="no-save-inside-an-open-change">No save inside an open change</h3>
 <p>While a change to an aggregate is open, a save of the aggregate or of one of its child entities
 raises <code>IncorrectUsageError</code> and writes no row or event. The rule covers
@@ -5372,7 +5380,9 @@ guarantee but blocks where PostgreSQL skips.</p>
   cross-process coordination.</li>
 <li><strong>Nested Units of Work</strong>: A Unit of Work started inside another of the same
   domain joins the outer transaction. There are no savepoints, so a nested rollback rolls back
-  the whole transaction. This holds on every adapter.</li>
+  the whole transaction. This holds on every adapter. When a nested Unit
+  of Work fails and the code catches the error, the outermost commit rolls back
+  and raises the same exception object.</li>
 <li><strong>Ordering</strong>: Without sort keys, SQLAlchemy appends <code>ORDER BY &lt;pk&gt; ASC</code> and
   Memory keeps insertion order. Neither is part of the contract. Pass
   <code>order_by</code>. A projection query with no <code>order_by()</code> call sorts by the
@@ -5460,6 +5470,16 @@ by its per-stream <code>position</code>, and a category or <code>$all</code> rea
 <li><strong>Memory append survives a rollback</strong>: The memory store writes each
   append at once, outside the Unit of Work, as MessageDB does. A Unit of Work
   that rolls back leaves its appended events in the store.</li>
+<li><strong>Failure after the append</strong>: The memory store, MessageDB and a <code>sql</code> store with its
+  own <code>database_uri</code> commit each append on their own connection. When a before-commit
+  hook, the outbox save or the database commit then fails for an event-sourced
+  aggregate's events, the commit does not raise. Protean logs <code>uow.commit_failed</code>,
+  rolls back the database sessions and finishes the commit. The
+  <a href="../cli/data/outbox/#automatic-startup-sweep">outbox sweep</a> rebuilds the lost outbox
+  rows.</li>
+<li><strong>No other database write beside the events</strong>: On such a store, a commit of an
+  event-sourced aggregate's events raises <code>IncorrectUsageError</code> when another database
+  write ran in the same Unit of Work. Protean raises it before it appends the events.</li>
 </ul>
 <div class="admonition warning">
 <p class="admonition-title">Interim: not yet a stable contract</p>
@@ -5502,7 +5522,7 @@ store.</p>
 </tr>
 <tr>
 <td><strong>Delivery</strong></td>
-<td>At-most-once, no retry</td>
+<td>At-most-once</td>
 <td>At-least-once</td>
 </tr>
 <tr>
@@ -5517,7 +5537,7 @@ store.</p>
 </tr>
 <tr>
 <td><strong>Retry</strong></td>
-<td>None</td>
+<td>In place, on a version conflict or a configured transient error</td>
 <td>Up to <code>max_retries</code> on a recovery pass</td>
 </tr>
 <tr>
@@ -5531,9 +5551,20 @@ store.</p>
 Options</a> for the default
 of each setting named below.</p>
 <h3 id="synchronous-handlers">Synchronous handlers</h3>
-<p>A synchronous handler runs once, after the aggregate write has committed. Its
-failure does not roll back that write. The error reaches the caller as
-<code>TransactionError</code>, or as <code>ExpectedVersionError</code> for a version conflict.</p>
+<p>A synchronous handler runs after the aggregate write has committed. Its failure
+does not roll back that write. The caller gets a
+<a href="../exceptions/#transactionerror"><code>TransactionError</code></a> for a failure of any type,
+<code>ExpectedVersionError</code> included. Its <code>__cause__</code> is the handler's exception.</p>
+<p>The other handler classes of the event still run. When several handlers fail, the
+<code>__cause__</code> is an <code>ExceptionGroup</code> that holds their exceptions.</p>
+<p>A command handler does not rerun when a synchronous handler fails, because
+neither <a href="../configuration/#version-retry">retry policy</a> matches a
+<code>TransactionError</code> by default. Protean reruns a method of an event handler or a
+projector in place when that method's own save raises <code>ExpectedVersionError</code>. It
+also reruns the method on a
+<a href="../configuration/#transient-retry">transient error</a> when that retry is
+enabled. The caller sees the error only after the last rerun fails. A process
+manager's method does not rerun.</p>
 <h3 id="asynchronous-delivery">Asynchronous delivery</h3>
 <p>The read cursor advances after each message, including a failed one, whose
 failure is first recorded to the recovery stream. The cursor is saved every
@@ -5598,12 +5629,21 @@ the message. Two failure cases follow:</p>
 <li><strong>Commands</strong>: A command with an <code>idempotency_key</code> is deduplicated against
   the idempotency store, and only when that store is active. Accepted and
   successful entries expire after <code>ttl</code>, and failed ones after <code>error_ttl</code>. See
-  <a href="../configuration/#idempotency"><code>idempotency</code></a> for both keys.</li>
+  <a href="../configuration/#idempotency"><code>idempotency</code></a> for both keys. For a
+  command handled synchronously, Protean records the key after the outer transaction
+  commits. For an asynchronous command that the engine handles, it records the key
+  once the command is stored for the engine. Inside an active Unit of Work, that is after
+  the commit in two cases: the engine reads the command from the broker, or the event
+  store writes the command with that commit. When JSON cannot encode
+  the handler's result, Protean logs the failure and does not record the key,
+  so a repeat of the command runs it again.</li>
 </ul>
 <p>An idempotent projector or subscriber stores each broker message it publishes
 on its marker, in the same transaction, and sends the message after the
 commit. A second write then clears the stored messages. A redelivery that finds
-stored messages sends them and skips the handler. Each stored message is sent
+stored messages sends them and skips the handler. The marker holds each message as
+JSON text, so a message sent again carries a string in place of a <code>datetime</code> or a
+<code>UUID</code>. Each stored message is sent
 at least once while Protean still redelivers the message that triggered it. A
 message is sent again when the process stops between the send and the clear,
 when the clear fails, or when a later send of the same commit fails. The stored
@@ -5686,13 +5726,35 @@ up.</p>
 <p>Rows are claimed by priority first, so a later message with a higher priority
 can overtake an earlier one. Within a priority, rows are claimed by
 <code>created_at</code> (when the Unit of Work built the row, just before the commit) and
-then by the event's position in its commit. One aggregate's events are
-therefore published in commit order.</p>
-<p>The outbox can still publish events out of that order in four cases: a retried
-row, a second worker, host clocks that disagree or step back, and the
-<code>DATETIME</code> rounding (about 3 ms) of a SQL Server outbox table created before
-0.19 and <a href="../../guides/migration/v0-19/#sql-server-stores-datetime-as-datetime2">not converted</a>.
-End-to-end FIFO through the outbox is therefore not promised.</p>
+then by <code>sequence_number</code>, the event's position in its commit. One aggregate's
+events are therefore published in commit order. <code>id</code> breaks a tie between rows
+that match on the other three.</p>
+<p>The Unit of Work sets <code>sequence_number</code>:</p>
+<ul>
+<li>The first event of a commit gets 0, and each later event gets the next number.
+  Each database provider has its own count.</li>
+<li>The Unit of Work numbers the events of one aggregate, in the order raised,
+  before the events of the next.</li>
+<li>All rows written for one event, the internal row and one row per external
+  broker, have the same number.</li>
+<li>The startup sweep numbers the rows it rebuilds in event store order.</li>
+</ul>
+<p>Rows of different aggregates are claimed in the order the rows were built. That
+order can differ from the order their commits finished.</p>
+<p>The outbox can still publish one aggregate's events out of commit order in these
+cases:</p>
+<ul>
+<li><strong>A retried row or a second worker</strong>: A category partitioned with
+  <code>sequential_by</code> is the exception.</li>
+<li><strong>Host clocks</strong>: The clock of the host that wrote the row sets <code>created_at</code>. When
+  two hosts' clocks disagree, or a clock steps back, a later commit can get an
+  earlier <code>created_at</code>.</li>
+<li><strong><code>DATETIME</code> rounding</strong>: A SQL Server outbox table created before 0.19 and
+  <a href="../../guides/migration/v0-19/#sql-server-stores-datetime-as-datetime2">not converted</a>
+  rounds <code>created_at</code> to about 3 ms. Two commits in the same step share a
+  <code>created_at</code>, and each numbers its events from 0, so their rows can interleave.</li>
+</ul>
+<p>End-to-end FIFO through the outbox is therefore not promised.</p>
 <p>A category partitioned with
 <a href="../server/sequential-by/#how-the-outbox-keeps-a-key-in-order"><code>sequential_by</code></a>
 keeps a key's rows in write order for each target broker and priority lane.

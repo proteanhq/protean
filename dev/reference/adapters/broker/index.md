@@ -220,6 +220,8 @@ On a broker that declares `DEAD_LETTER_QUEUE`, the `Broker` service reads and ch
 | `dlq_trim(dlq_stream, older_than)`              | Remove the entries older than `older_than`, and return how many. The Redis Streams broker counts from the time the entry joined the DLQ stream, and the inline broker from the time the message failed. Raises `TypeError` when `older_than` is not a `datetime`, and `ValueError` when it has no time zone |
 | `dlq_depth(dlq_stream)`                         | Return the number of entries                                                                                                                                                                                                                                                                                |
 
+On the Redis Streams broker, a call on a missing stream or with a malformed `dlq_id` returns an empty list, `None`, `False` or `0`. Any other Redis error reaches the caller, with one exception: on a `ResponseError`, `dlq_trim` logs a warning and returns `0`.
+
 ## Health Checks
 
 Monitor broker health and connectivity. `health()` returns a dict with `status` (`"healthy"`, `"degraded"` or `"unhealthy"`), `connected`, `last_ping_ms`, `uptime_seconds` and a broker-specific `details` dict:
@@ -269,6 +271,8 @@ redis_pubsub = "protean.adapters.broker.redis_pubsub:register"
 ```
 
 Each entry point maps a broker name to a `register()` function. The function is called on first access and registers the broker class path with `protean.infra.brokers`, the `AdapterRegistry` for brokers. When the `redis` package is not installed, the Redis broker modules fail to import, and Protean skips those brokers without an error.
+
+Protean skips a plugin that fails to load. It logs an `ImportError` at DEBUG. For any other error it logs a WARNING that names the plugin.
 
 A broker added to Protean registers the same way. [Write a Broker Adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/broker/index.md) shows the steps.
 

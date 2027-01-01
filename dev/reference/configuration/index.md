@@ -186,7 +186,7 @@ On a SQL provider (SQLite, PostgreSQL, MySQL/MariaDB or MSSQL), an `integer` ide
 - `identity_strategy = "function"`, with an `identity_function` that returns integers that fit the column. The id is set when the object is created.
 - An identifier declared as [`field(identifier=True, default_factory=...)`](https://docs.proteanhq.com/dev/reference/fields/arguments/#identifiers-declared-with-field), annotated `int`, with a function that returns integers that fit the column.
 
-Otherwise `Domain.init()` raises `ConfigurationError`, naming the aggregate, entity or projection and its provider. An element whose custom database model declares the identity column is not checked, because the model sets that column's type. The memory provider holds the 128-bit value. Elasticsearch stores it as a string, so it loads back as a string. The rule does not apply to either provider.
+Otherwise `Domain.init()` raises `ConfigurationError`, naming the aggregate, entity or projection and its provider. An element whose custom database model declares the identity column is not checked, because the model sets that column's type. The integer column is `INTEGER`. It holds values up to 2147483647, except on SQLite, which stores larger values. The memory provider holds the 128-bit value. Elasticsearch stores it as a string, so it loads back as a string. The rule does not apply to either provider.
 
 ### `command_processing`
 
@@ -277,6 +277,8 @@ sanitize = false
 The framework default is `false`: a String/Text field with no `sanitize=` kwarg stores the raw input (sanitization is a display-layer concern, encoded where output is rendered). Set `sanitize = true` to sanitize every unset String/Text field across the domain instead.
 
 Precedence is field kwarg > this domain default > framework default. A field that passes `sanitize=True` or `sanitize=False` always wins over the domain default, so a domain default of `true` still lets a single field opt out with `sanitize=False`.
+
+A field with no `sanitize=` reads the setting each time it validates a value, also when Protean loads the value from a database or replays an event. After a domain sets `sanitize = true`, Protean sanitizes stored text on its next load. Sanitizing can make text longer. A value that grows past the field's `max_length` fails to load.
 
 The value is checked when the domain loads its config. `sanitize` must be a boolean, or one of the strings `true`/`1`/`yes`/`on`/`false`/`0`/`no`/`off`, or the empty string, which reads as false. The string spellings are there because env-var interpolation always yields a string: `sanitize = "${SANITIZE|false}"` arrives as `"false"`, and `"${SANITIZE|}"` with the variable unset arrives as `""`. Anything else raises [`CONFIG_INVALID_FIELD_DEFAULTS`](https://docs.proteanhq.com/dev/reference/init-diagnostics/#config-invalid-field-defaults). A typo is rejected rather than read as "do not sanitize", so it cannot quietly turn sanitization off.
 
@@ -518,6 +520,10 @@ The `[server.version_retry]` section configures the retries of a handler that fa
 | `base_delay_seconds` | float | `0.05`  | Wait before the first retry. Each further retry doubles it.                                      |
 | `max_delay_seconds`  | float | `1.0`   | Longest wait before a retry.                                                                     |
 
+When `[server.version_retry]` is not a table, or holds a value that is not a number, Protean uses the defaults. It logs one warning for each distinct `[server]` table.
+
+Only the outermost handler reruns. A handler called inside an active Unit of Work runs once, whatever `[server.version_retry]`, `[server.transient_retry]` and its own `retries` say. Protean still checks its [transient retry](#transient-retry) settings before it runs, and raises `ConfigurationError` for the same values as it does for an outermost handler.
+
 See [Version conflict auto-retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry).
 
 #### Transient Retry
@@ -532,6 +538,8 @@ The `[server.transient_retry]` section configures the retries of a handler that 
 | `base_delay_seconds` | float     | `0.1`                                                                                   | Wait before the first retry.                                                                                                     |
 | `max_delay_seconds`  | float     | `5.0`                                                                                   | Longest wait before a retry.                                                                                                     |
 | `exceptions`         | list[str] | `["builtins.ConnectionError", "builtins.TimeoutError", "protean.exceptions.SendError"]` | Exceptions that count as transient, as dotted paths or bare builtin names.                                                       |
+
+When `[server.transient_retry]` is not a table, or holds a value that is not a number, Protean uses the defaults and logs a warning. When the retry is active for a handler, an exception path that Protean cannot import raises `ConfigurationError`. A handler called inside an active Unit of Work [runs once](#version-retry).
 
 See [Transient retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#transient-retry).
 
@@ -602,6 +610,8 @@ This section configures the transactional outbox pattern for reliable message de
 
 With the outbox on, the server raises `ConfigurationError` at startup when a managed database provider has no outbox table. The check includes a provider that stores no aggregate. [`protean db setup`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md) creates the table.
 
+The server runs outbox processors only for a managed provider that a concrete aggregate names in its `database` option. An aggregate with no `database` option counts for the `default` provider. An event-sourced aggregate counts too.
+
 ```
 [server]
 default_subscription_type = "stream"  # Turns the outbox on
@@ -638,6 +648,8 @@ batch_size = 5000                # Rows deleted per bounded batch
 | `messages_per_tick` | int       | `50`        | Most rows the outbox processor claims in one tick.                                                                                                             |
 | `tick_interval`     | float     | `0.01`      | Seconds between ticks.                                                                                                                                         |
 | `max_tick_interval` | float     | None        | `None`                                                                                                                                                         |
+
+With `external_brokers` set, each outbox processor claims only the rows whose `target_broker` names its broker. With it empty, a processor claims the rows of every broker.
 
 `[outbox.retry]` keys:
 

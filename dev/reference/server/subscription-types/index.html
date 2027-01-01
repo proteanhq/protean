@@ -2808,6 +2808,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#renamed-handler" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Renamed handlers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#origin-stream-filtering" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5017,6 +5028,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#renamed-handler" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Renamed handlers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#origin-stream-filtering" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5369,6 +5391,8 @@ debugging. It holds these fields:</p>
 </tr>
 </tbody>
 </table>
+<p>With priority lanes on, Protean counts retries per stream and entry ID. A primary entry and
+a backfill entry with the same ID have separate counts.</p>
 <h5 id="managing-dlq-messages">Managing DLQ Messages</h5>
 <p>Protean provides built-in tools to inspect and act on DLQ messages without
 writing custom scripts:</p>
@@ -5481,6 +5505,18 @@ history:</p>
         <span class="s2">"domain"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"kind"</span><span class="p">:</span> <span class="s2">"READ_POSITION"</span><span class="p">,</span> <span class="s2">"origin_stream"</span><span class="p">:</span> <span class="s2">"orders"</span><span class="p">},</span>
     <span class="p">},</span>
 <span class="p">}</span>
+</code></pre></div>
+<h4 id="renamed-handler">Renamed handlers</h4>
+<p>The position stream and the Redis consumer group take their names from the fully
+qualified name of the event handler, projector, process manager or subscriber. The
+name includes the module. A handler that you rename, or move to another class or module,
+starts again from the first message in the stream and repeats its side effects. To keep
+the position after a rename or a move within the module, set <code>__qualname__</code> in the class
+body to the old name:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Outer</span><span class="p">:</span>
+    <span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+        <span class="vm">__qualname__</span> <span class="o">=</span> <span class="s2">"OrderEventHandler"</span>
 </code></pre></div>
 <h4 id="origin-stream-filtering">Origin Stream Filtering</h4>
 <p>Filter messages by their origin stream. Use this filter when your handler

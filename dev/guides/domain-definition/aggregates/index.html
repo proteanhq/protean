@@ -5516,8 +5516,9 @@ covers what to index.</p>
 never assign a field in a business method. The
 <a href="../../pathways/event-sourcing/">Event Sourcing pathway</a> walks through a complete
 aggregate.
-<a href="../../migration/v0-18/#removing-a-field-from-an-event-sourced-aggregate-needs-reserved">Removing a field from an event-sourced aggregate</a>
-shows how to use the <code>reserved</code> keyword.</p>
+<a href="../../../reference/compatibility/#evolution-aware-classification">Evolution-aware classification</a>
+states how to remove a field from an event-sourced aggregate with the <code>reserved</code>
+keyword.</p>
 <h2 id="defaults-from-other-fields">Compute a default from other fields</h2>
 <p>When an attribute's default depends on other attribute values, compute it
 in a factory classmethod named after the domain action. The factory takes

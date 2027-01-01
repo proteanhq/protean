@@ -7618,6 +7618,7 @@ calls, and the literal names in <code>order_by</code> and <code>only</code> call
 <li>a dictionary in a tuple assignment, as in <code>order.name, order.address = "x", {}</code></li>
 <li>a name in another call, such as <code>update_all(address_city="Pune")</code>,
   <code>claim(address_city="Pune")</code> or <code>F("address_city")</code></li>
+<li>a name in an <code>Index</code>, such as <code>Index("address_city")</code></li>
 <li>a dictionary held in a variable, as in <code>Order(shipping_address=payload)</code></li>
 <li>a call through <code>cls(...)</code> or <code>type(self)(...)</code></li>
 <li>a key inside an unpacked dictionary, as in <code>Order(**data)</code> or <code>filter(**criteria)</code></li>

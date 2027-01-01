@@ -5259,12 +5259,27 @@ under the context of a domain other than the one it started in.</p>
 <li>A Unit of Work starts under one domain's context inside an open Unit of Work
   of another domain.</li>
 <li>A repository of one domain reads or writes inside an open Unit of Work of
-  another domain.</li>
+  another domain. Event-sourced and projection repositories raise too.</li>
 <li><code>add()</code> runs with no Unit of Work open, on a repository of a domain other than
-  the active one.</li>
-<li>A projection rebuild of one domain runs inside an open Unit of Work of another
-  domain.</li>
+  the active one. <code>add()</code> starts its Unit of Work in the active domain.</li>
+<li>An aggregate that is not event-sourced reads its stored child entities while its
+  own domain is active and the open Unit of Work belongs to another domain. The aggregate reads them when it is built or
+  loaded, also when a DAO from <code>outside_uow()</code> loads it. A <code>list[OrderItem]</code> field
+  reads nothing when the constructor receives its children. An <code>OrderItem | None</code>
+  field reads nothing when the constructor receives its child or <code>None</code>.</li>
+<li><code>rebuild_projection()</code> of one domain runs inside an open Unit of Work of another
+  domain. So does <code>rebuild_all_projections()</code> of a domain that has a projection.</li>
+<li>A synchronous event handler of one domain sends a synchronous command under
+  another domain's context.</li>
 </ul>
+<p>The Unit of Work of a command handler or an event handler starts in the active
+domain. Protean stores a synchronous command in its domain's event store before the
+Unit of Work of its handler starts. When that Unit of Work raises <code>TransactionError</code>,
+the stored command stays there, and no handler runs it later.</p>
+<p>For a failed commit, <code>extra_info</code> on the exception holds <code>original_exception</code>,
+<code>original_message</code>, <code>sessions</code>, <code>events_count</code> and <code>messages_count</code>.</p>
+<p><a href="../configuration/#version-retry">Version retry</a> reruns a handler for
+<code>ExpectedVersionError</code>. It does not rerun one for <code>TransactionError</code>.</p>
 <p><strong>What to do:</strong> For a failed commit, read <code>__cause__</code> for the original error.
 Check what is stored before you retry, because a retry can apply the changes
 twice. When publishing, a synchronous event handler or a deferred command

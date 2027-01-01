@@ -5071,7 +5071,11 @@ rest of the metadata. The map survives a serialization round trip.</p>
 
     </div>
 
-</div><p>This metadata belongs to an event of an event-sourced <code>User</code> aggregate:</p>
+</div><p>An event or a command rebuilt from a stored message keeps its stored <code>origin_stream</code>,
+<code>correlation_id</code> and <code>causation_id</code>, also when a stored value is empty.</p>
+<p><code>_metadata.event_store</code> holds the <code>position</code> and the <code>global_position</code> of a message read
+from the event store. It is <code>None</code> on a new message.</p>
+<p>This metadata belongs to an event of an event-sourced <code>User</code> aggregate:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">    </span><span class="nt">"headers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"test::user-411b2ceb-9513-45d7-9e03-bbc0846fae93-0"</span><span class="p">,</span>

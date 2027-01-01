@@ -4441,6 +4441,8 @@
 
 <h1 id="cli">CLI</h1>
 <p>When you install Protean, you also get the <code>protean</code> script, a command line interface, in your virtualenv. Driven by <a href="https://typer.tiangolo.com">Typer</a>, the script gives access to commands that can help you scaffold projects, generate new code, and run background servers. The <code>--help</code> option will give more information about any commands and options.</p>
+<p>Some commands need an extra. <code>protean[cli]</code> installs the <code>shell</code>, <code>scaffold</code> and <code>mcp</code>
+extras, and <code>protean[all]</code> installs <code>server</code> and <code>cli</code>.</p>
 <p>Most commands accept a domain instance. They load and initialize the
 domain so that it is ready for shell access. The
 <a href="project/discovery/"><code>--domain</code></a> option is used to specify how to load the

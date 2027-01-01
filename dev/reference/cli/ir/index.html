@@ -4752,7 +4752,8 @@ complete structure reference.</p>
 <p>Logs are written to stderr, so the JSON on stdout is safe to pipe (<code>protean ir
 show ... | jq</code>) or redirect to a file without log lines corrupting it.</p>
 <p>When the domain fails to load, the command writes the error to stderr, leaves
-stdout empty and exits 1.</p>
+stdout empty and exits 1. A <code>--format</code> other than <code>json</code> or <code>summary</code> also
+exits 1.</p>
 <p><strong>Summary output</strong></p>
 <p>A compact overview showing:</p>
 <ul>
@@ -5043,7 +5044,7 @@ protean<span class="w"> </span>ir<span class="w"> </span>check<span class="w"> <
 </tr>
 <tr>
 <td>1</td>
-<td>IR is stale (domain has changed)</td>
+<td>IR is stale (domain has changed), or <code>--format</code> is not one of its values</td>
 </tr>
 <tr>
 <td>2</td>

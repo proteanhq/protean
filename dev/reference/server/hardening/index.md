@@ -270,6 +270,8 @@ create_health_router(
 
 Mounts `GET /healthz`, `GET /livez`, and `GET /readyz`. The `/readyz` check runs the same provider, broker, event-store, and cache inspection as the engine server. The `/healthz` and `/livez` bodies differ. The FastAPI router returns `{"status": "ok", "checks": {"application": "running"}}`, since there is no event-loop task inside the request cycle to probe.
 
+`protean.integrations.fastapi` needs the `server` extra: `pip install "protean[server]"`. Importing it without FastAPI raises `ImportError`, and the message names the extra.
+
 ## Dead-letter queue policy
 
 See [DLQ Maintenance](https://docs.proteanhq.com/dev/reference/configuration/#dlq-maintenance) for the `[server.dlq]` keys and their defaults, and [Trim old entries and alert on depth](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#trim-old-entries-and-alert-on-depth) for the steps.

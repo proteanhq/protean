@@ -10859,7 +10859,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </table>
 <hr />
 <h3 id="ir-field-entries-before-and-after">IR field entries before and after</h3>
-<p>IR v0.5.0 gives the kind <code>standard</code> to each field that holds a plain value, with a <code>type</code> that names the value. An <code>auto()</code> field and the added <code>id</code> keep the kind <code>auto</code>, and their <code>type</code> names the value too. A fact event's copy of either one has the kind <code>standard</code>. A value object, a collection of value objects and an association keep a kind of their own. A collection of value objects has no <code>type</code>. Each <code>Customer</code> field below shows one kind of change.</p>
+<p>IR v0.5.0 changes the <a href="../../../reference/ir-specification/#field-kinds"><code>kind</code></a>, <code>type</code> or other attributes of these fields. Each <code>Customer</code> field below shows one kind of change.</p>
 <table>
 <thead>
 <tr>
@@ -11001,13 +11001,14 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </code></pre></div>
 <h2 id="stored-names-table-names-and-sql-indexes-move-to-a-database-model">Stored names, table names and SQL indexes move to a database model</h2>
 <p><code>protean upgrade &lt;path&gt;</code> moves <code>schema_name</code>, <code>Index.from_sql(...)</code> and the
-<code>referenced_as</code> of a field function from each element to its database models. The command removes
-each option after it writes the replacement, so the tables and columns keep their
+<code>referenced_as</code> of a field function from each element to its
+<a href="../../../reference/cli/upgrade/#database-models">database models</a>. The tables and columns keep their
 names. The examples use PostgreSQL.</p>
-<p>The command drops <code>referenced_as</code> from a value object when no aggregate, entity or
-projection under the project root holds it in a field of its own. The project root is the
-nearest folder at or above <code>&lt;path&gt;</code> that holds <code>pyproject.toml</code>. When no folder holds
-one, pass the folder that holds every module of the project.</p>
+<p>The command drops the <code>referenced_as</code> of a value object that no aggregate, entity or
+projection holds in a field of its own. It looks for the holders under the
+<a href="../../../reference/cli/upgrade/#where-each-class-gets-its-domain">project root</a>. When no
+<code>pyproject.toml</code> exists at or above <code>&lt;path&gt;</code>, pass the folder that holds every module of
+the project.</p>
 <p><a href="#referenced_as-is-removed"><code>referenced_as</code> is removed</a> shows the new form of a stored
 name.</p>
 <p>A table name becomes an option of the model with no <code>database_type</code>:</p>
@@ -11103,8 +11104,9 @@ models. Run it, then <a href="#check-the-result">check the result</a>.</p>
 </code></pre></div>
 <h3 id="stored-names-of-value-objects-and-links">Value objects and links</h3>
 <ul>
-<li><strong>An attribute of a value object</strong> is stored as <code>&lt;field&gt;_&lt;attribute&gt;</code> in each
-  element that embeds the value object. In 0.18, a save stored no value for
+<li><strong>An attribute of a value object</strong> is stored as
+  <a href="../../../reference/fields/container-fields/#annotation-form"><code>&lt;field&gt;_&lt;attribute&gt;</code></a> in each element that embeds
+  the value object. In 0.18, a save stored no value for
   an attribute that set <code>referenced_as</code>, and two fields of one value object shared its
   column. Each field now has its own column. To name that column, rename it on the
   model of each element, as in <code>home_city = sa.Column("town")</code>.</li>
@@ -11115,7 +11117,8 @@ models. Run it, then <a href="#check-the-result">check the result</a>.</p>
   identifier. With <code>code = String(identifier=True, referenced_as="ref")</code> on
   <code>Basket</code>, the link <code>basket_ref</code> becomes <code>basket_code</code>. To keep the column, rename
   the link, as in <code>basket_code = sa.Column("basket_ref")</code>.</li>
-<li><strong>The link of a child</strong> takes the name in <code>via</code>, as in
+<li><strong>The link of a child</strong> takes the
+  <a href="../../../reference/fields/association-fields/#customizing-foreign-keys-with-via">name in <code>via</code></a>, as in
   <code>items: list["Item"] = field(via="basket_ref", default_factory=list)</code>.</li>
 </ul>
 <h3 id="query-and-index-names">Query and index names</h3>
@@ -11189,51 +11192,22 @@ PostgreSQL one aggregate's events could be published out of commit order.</p>
 <li><code>sequence_number</code>, lowest first.</li>
 <li><code>id</code>, lowest first.</li>
 </ol>
-<p>The last key, <code>id</code>, says nothing about commit order. It only makes the order
-the same on every run when the other three keys tie.</p>
-<p>The Unit of Work now writes <code>sequence_number</code> on every outbox row. It holds
-the event's position within its commit: 0 for the first event, 1 for the
-next, and so on. Each database provider has its own outbox table, and the
-count starts at 0 for each provider in the commit. Within a provider, the Unit
-of Work numbers events one aggregate at a time, each aggregate's events in the
-order it raised them. When two rows share a
-<code>created_at</code>, the row with the lower number is claimed first. Every outbox row
-written for one event (the internal row and one row per external broker)
-carries the same number. At startup, a sweep rebuilds lost outbox rows from the
-event store. The sweep numbers the rebuilt rows in event store order.</p>
+<p>The Unit of Work now writes <a href="../../../reference/guarantees/#outbox-ordering"><code>sequence_number</code></a> on every outbox row. It holds the
+event's position within its commit.</p>
 <h3 id="when-can-the-claim-order-differ-from-commit-order">When can the claim order differ from commit order?</h3>
-<p><code>created_at</code> is the time the Unit of Work built the row, just before the
-commit. One aggregate's events go out in commit order, because a second commit
-on that aggregate has to load it after the first commit finished. Rows of
-different aggregates go out in the order their rows were built, which can
-differ from the order their commits finished.</p>
-<p>The claim order can also differ from commit order in these cases:</p>
-<ul>
-<li>A higher-priority message is claimed ahead of an earlier lower-priority one.</li>
-<li>A retried row, or a second worker, publishes events out of order. This
-  does not apply to a category partitioned with <code>sequential_by</code>: a later row
-  of a key waits until the key's earlier rows have published (see
-  <a href="#outbox-rows-wait-for-their-partition-keys-earlier-rows">below</a>).</li>
-<li><code>created_at</code> comes from the clock of the host that wrote the row. If two
-  hosts' clocks disagree, or a clock steps back, a later commit can get an
-  earlier <code>created_at</code> and be claimed first.</li>
-<li>On a SQL Server outbox table created before 0.19 and not converted,
-  <code>created_at</code> is a <code>DATETIME</code>, which rounds to about 3 milliseconds. When two
-  commits write rows in the same rounding step, their rows share a
-  <code>created_at</code>. Each commit numbers its events from 0, so the rows of the two
-  commits can interleave. See
-  <a href="#sql-server-stores-datetime-as-datetime2">SQL Server stores a <code>datetime</code> as <code>DATETIME2</code></a>.</li>
-</ul>
+<p>One aggregate's events go out in commit order. Rows of different aggregates go out in the
+order their rows were built. <a href="../../../reference/guarantees/#outbox-ordering">Outbox ordering</a> lists each case where the claim order
+differs from commit order.</p>
+<p>A SQL Server outbox table created before 0.19 rounds <code>created_at</code> to about 3 milliseconds,
+so the rows of two commits can interleave. To prevent this, convert the column as
+<a href="#sql-server-stores-datetime-as-datetime2">SQL Server stores a <code>datetime</code> as <code>DATETIME2</code></a>
+describes.</p>
 <h3 id="rows-written-before-the-upgrade">Rows written before the upgrade</h3>
-<p>Rows already in the outbox have a NULL <code>sequence_number</code>. They are ordered by
-<code>created_at</code> first, like every other row. Among rows with the same
-<code>created_at</code>, a NULL <code>sequence_number</code> sorts after every number, on the
-in-memory adapter and every SQL database.</p>
-<p>To place NULLs the same way everywhere, an ascending sort on a nullable column
-now puts NULLs last on SQLite, MySQL, MariaDB and SQL Server, and a descending
-sort puts them first. PostgreSQL and the in-memory adapter already did this.
-The rule applies to every repository query that orders by a nullable field, not
-only to the outbox. If a query relied on NULLs coming first in an ascending
+<p>Rows already in the outbox have a NULL <code>sequence_number</code>. Among rows with the same
+<code>created_at</code>, they sort after the rows that have a number.</p>
+<p>On the SQL databases and the in-memory adapter, a repository query that orders by a
+nullable field now <a href="../../../reference/adapters/database/#sort-order-of-empty-fields">places NULLs by one rule</a>. PostgreSQL
+and the in-memory adapter already followed it. If a query relied on NULLs coming first in an ascending
 sort on SQLite, MySQL, MariaDB or SQL Server, the query now gets them last.</p>
 <h3 id="rebuild-ix_outbox_active">Rebuild <code>ix_outbox_active</code></h3>
 <p>The partial polling index <code>ix_outbox_active</code> now covers the claim order:
@@ -11298,11 +11272,9 @@ CREATE INDEX ix_outbox_active
 partition key. The outbox processor used to claim and publish each row on its
 own. If a key's first row failed, its second row could still publish, and the
 consumer saw the two events out of commit order.</p>
-<p>The claim now groups partitioned rows by target broker, stream category,
-partition key and priority lane. A row is claimed only when every earlier row
-of its group has been published or discarded, or is claimed in the same call. An earlier
-row holds the later ones while it is <code>pending</code>, <code>processing</code>, <code>failed</code> or
-<code>abandoned</code>. Rows without a partition key are claimed as before.</p>
+<p>The claim now <a href="../../../reference/server/sequential-by/#how-the-outbox-keeps-a-key-in-order">holds a row until the earlier rows of its key</a> in the same target
+broker, stream category and priority lane have been published or discarded, or are
+claimed in the same call. Rows without a partition key are claimed as before.</p>
 <h3 id="add-the-stream_category-column">Add the <code>stream_category</code> column</h3>
 <p>The outbox table has a new <code>stream_category</code> column. The Unit of Work copies
 it from the event's <code>metadata.domain.stream_category</code> when it writes a row. A
@@ -11408,26 +11380,20 @@ want to halt their key:</p>
 <span class="k">WHERE</span><span class="w"> </span><span class="n">status</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'abandoned'</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">partition_key</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
 </code></pre></div>
 <h3 id="a-partition-key-can-halt">A partition key can halt</h3>
-<p>A key whose earliest row is <code>abandoned</code> stops: none of its later rows publish
-until you retry or skip that row. A key whose earliest row is <code>failed</code> waits
-until the row's retry is due. When the row runs out of retries it becomes
-<code>abandoned</code> and the key stops. Other keys, rows without a key, and the other
-priority lane keep publishing.</p>
+<p>An <a href="../../../reference/server/sequential-by/#how-the-outbox-keeps-a-key-in-order"><code>abandoned</code> row now stops its key</a>: none of the key's later rows publish until you
+retry or skip that row.</p>
 <p>The cleanup job no longer deletes abandoned rows that have a partition key,
 since deleting one would let the key's later rows publish out of order.</p>
 <p>To restart a halted key, either retry the abandoned row or skip it.
-<code>protean outbox halted</code> lists the halted keys with the id of each one's abandoned
-row. Retrying sends the row again with a fresh retry budget:</p>
+<a href="../../../reference/cli/data/outbox/#protean-outbox-halted"><code>protean outbox halted</code></a> lists the halted keys
+with the id of each one's abandoned row.
+<a href="../../../reference/cli/data/outbox/#protean-outbox-retry">Retrying</a> sends the row again:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>outbox<span class="w"> </span>retry<span class="w"> </span>&lt;row<span class="w"> </span>id&gt;<span class="w"> </span>--domain<span class="o">=</span>my_domain
 </code></pre></div>
-<p>Skipping the row marks it <code>discarded</code> without sending it. The skipped row's
-event is dropped for the row's target broker. The processor can then claim the
-key's next row. The row stays in the table, with your reason in <code>last_error</code>,
-until cleanup deletes it after <code>abandoned_retention_hours</code>:</p>
+<p><a href="../../../reference/cli/data/outbox/#protean-outbox-discard">Skipping</a> the row marks it <code>discarded</code> without
+sending it:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>outbox<span class="w"> </span>discard<span class="w"> </span>&lt;row<span class="w"> </span>id&gt;<span class="w"> </span>--reason<span class="w"> </span><span class="s2">"payload rejected by the broker"</span><span class="w"> </span>--domain<span class="o">=</span>my_domain
 </code></pre></div>
-<p>Both commands refuse a row that is not <code>failed</code> or <code>abandoned</code>. See the
-<a href="../../../reference/cli/data/outbox/"><code>protean outbox</code> reference</a>.</p>
 <p>Two outbox methods changed with these commands:</p>
 <ul>
 <li><code>Outbox.reset_for_retry()</code> now also sets <code>retry_count</code> back to 0, so a
@@ -11439,27 +11405,22 @@ until cleanup deletes it after <code>abandoned_retention_hours</code>:</p>
   older than <code>abandoned_retention_hours</code>, and its result has a <code>discarded</code>
   count. <code>total</code> includes that count.</li>
 </ul>
-<p>Do not delete an abandoned row to restart its key. Outbox reconciliation runs
-when the server starts and can rebuild a deleted row of a recent event-sourced
-aggregate's event as <code>pending</code>. The rebuilt row would then publish after the
-key's later rows.</p>
+<p>Do not delete an abandoned row to restart its key.
+<a href="../../../reference/cli/data/outbox/#protean-outbox-reconcile">Outbox reconciliation</a> can rebuild the row, and
+the rebuilt row then publishes after the key's later rows.</p>
 <hr />
 <h2 id="event-sourced-commits-on-an-own-connection-event-store">Event-sourced commits on an own-connection event store</h2>
-<p>The memory and Message DB event stores commit each append on their own
-connection. A SQL event store with its own <code>database_uri</code> does the same. On
-such a store, the Unit of Work appends an event-sourced aggregate's events
-before it commits the database sessions.</p>
-<p>Before, a failure after the append raised <code>TransactionError</code>, and the events
+<p>The memory and Message DB event stores, and a SQL event store with its own
+<code>database_uri</code>, <a href="../../../reference/guarantees/#event-store-exceptions">commit each append on their own connection</a>.
+Before, a failure after the append raised <code>TransactionError</code>, and the events
 stayed in the stream. A retry of the command then applied it a second time.</p>
 <p>Two things change for a Unit of Work that appends an event-sourced
 aggregate's events to such a store:</p>
 <ol>
 <li>A failure in a before-commit hook, the outbox save or the database commit
-   no longer fails the commit. Protean logs it as <code>uow.commit_failed</code>, rolls
-   back the sessions, and finishes the commit. <code>protean outbox reconcile</code>
-   rebuilds the lost outbox rows. The outbox sweep at server startup rebuilds
-   them for the <code>default</code> provider only. For another provider, run
-   <code>protean outbox reconcile --provider=&lt;name&gt;</code>.</li>
+   <a href="../../../reference/guarantees/#event-store-exceptions">no longer fails the commit</a>. The outbox sweep at
+   server startup rebuilds the lost outbox rows for the <code>default</code> provider only. For
+   another provider, run <code>protean outbox reconcile --provider=&lt;name&gt;</code>.</li>
 <li>The commit raises <code>IncorrectUsageError</code> before it appends the aggregate's
    events when any other database write ran in the same Unit of Work. Such writes include a
    state-based aggregate, a projection and the processed-message marker of an
@@ -11471,8 +11432,9 @@ commits its append on its own connection, so a failed database commit would
 keep the events and lose these writes. Commit each change in its own Unit of
 Work, and connect them with domain events.
 </code></pre></div>
-<p>A SQL event store that shares the <code>default</code> provider appends inside the Unit
-of Work's transaction. It keeps the earlier behaviour on both points.</p>
+<p>A SQL event store that
+<a href="../../../reference/adapters/eventstore/sql/#sharing-the-default-database">shares the <code>default</code> provider</a>
+keeps the earlier behaviour on both points.</p>
 <h3 id="who-is-affected">Who is affected</h3>
 <p>Code that saves an event-sourced aggregate with new events beside a
 state-based aggregate, a projection or another database write in one Unit of
@@ -11485,20 +11447,15 @@ write. Drop <code>idempotent=True</code>, and pass the subscriber's name and the
 message's id as the command's <code>idempotency_key</code>. The
 <a href="../../consume-state/subscribers/#idempotent-optional-default-false">subscribers guide</a>
 shows the change.</p>
-<p><code>protean check</code> reports two of these cases as
+<p><code>protean check</code> reports some of these cases as
 <a href="../../../reference/fitness-functions/#es-append-mixed-with-database-write"><code>ES_APPEND_MIXED_WITH_DATABASE_WRITE</code></a>,
-an error that fails the check. The first is a handler method where one run adds
-an event-sourced aggregate and a state-based aggregate or a projection. The
-second is an idempotent subscriber that processes a command of an event-sourced
-aggregate synchronously. The check does not report an idempotent projector.</p>
+an error that fails the check. It does not report an idempotent projector.</p>
 <hr />
 <h2 id="the-processed-message-marker-stores-unsent-messages">The processed-message marker stores unsent messages</h2>
-<p>A subscriber or projector with <code>idempotent=True</code> writes a marker for each
-message it handles. The marker now also stores the broker messages the
-subscriber or projector published while it handled the message. Protean sends
-them after the commit and then clears them. When a send fails, the next
-delivery sends the stored messages and skips the subscriber or projector.
-Before, the next delivery skipped it and the messages were lost.</p>
+<p>The marker of a subscriber or projector with <code>idempotent=True</code> now also
+<a href="../../../reference/guarantees/#exactly-once-effect">stores the broker messages that it published</a>, so
+a redelivery sends the messages of a failed send. Before, the next delivery skipped the
+subscriber or projector and the messages were lost.</p>
 <p>The <code>processed_message</code> table gains a nullable <code>unsent_messages</code> column. A
 deployment that uses <code>idempotent=True</code> needs the column before it runs the new
 version. On a database under schema migrations, run these before you deploy:</p>
@@ -11513,25 +11470,20 @@ an existing table untouched, so add the column to an existing table yourself:</p
 <p>The column is <code>JSON</code> on PostgreSQL, SQLite, MySQL and MariaDB, and
 <code>NVARCHAR(max) NULL</code> on SQL Server, where the statement is
 <code>ALTER TABLE processed_message ADD unsent_messages NVARCHAR(max) NULL</code>.</p>
-<p>Protean stores each message as JSON text. A <code>datetime</code> or a <code>UUID</code> in a message
-comes back as a string, so a message sent again on a redelivery carries the
-string.</p>
 <hr />
 <h2 id="the-outbox-and-the-processed-message-marker-store-a-text-id">The outbox and the processed-message marker store a text <code>id</code></h2>
-<p><code>Outbox</code> and <code>ProcessedMessage</code> now declare their own <code>id</code>: a <code>str</code> that holds
-a generated UUID, on every <code>identity_type</code>. Its column is <code>VARCHAR(36)</code>. Before,
-the column followed the domain's <code>identity_type</code>, and the <code>identity_strategy</code>
-generated the value.</p>
+<p>The <code>id</code> of <code>Outbox</code> and <code>ProcessedMessage</code> is now
+<a href="../../../reference/adapters/database/#read-the-tables-a-sql-provider-owns">a <code>str</code> in a <code>VARCHAR(36)</code> column</a>
+on every <code>identity_type</code>. Before, the column followed the domain's <code>identity_type</code>, and
+the <code>identity_strategy</code> generated the value.</p>
 <p><code>Outbox.target_broker</code> no longer replaces a NULL with the default broker name.
 Loading a row with a NULL <code>target_broker</code> raises <code>ValidationError</code>. The effect on
-the server depends on <code>outbox.external_brokers</code>:</p>
+the server depends on <a href="../../../reference/configuration/#outbox"><code>outbox.external_brokers</code></a>:</p>
 <ul>
-<li><strong>Not set:</strong> The outbox processor claims rows for every broker. One row with a
-  NULL <code>target_broker</code> stops the whole batch, and the server publishes none of
-  its rows.</li>
-<li><strong>Set:</strong> Each processor claims only the rows that name its broker. The server
-  never publishes a row with a NULL <code>target_broker</code>, and the other rows still
-  publish.</li>
+<li><strong>Not set:</strong> One row with a NULL <code>target_broker</code> stops the whole batch, and the
+  server publishes none of its rows.</li>
+<li><strong>Set:</strong> The server never publishes a row with a NULL <code>target_broker</code>, and the
+  other rows still publish.</li>
 </ul>
 <p>Loading a row with an <code>id</code> longer than 36 characters also raises
 <code>ValidationError</code>. Such a row stops its whole batch under both settings.</p>
@@ -11578,11 +11530,10 @@ server before you run them.</p>
 set, write that name in place of <code>default</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">UPDATE</span><span class="w"> </span><span class="n">outbox</span><span class="w"> </span><span class="k">SET</span><span class="w"> </span><span class="n">target_broker</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'default'</span><span class="w"> </span><span class="k">WHERE</span><span class="w"> </span><span class="n">target_broker</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
 </code></pre></div>
-<p>Run it before you start 0.19. At startup, the server reads the recent events of
-the event-sourced aggregates on the <code>default</code> database. It adds an outbox row for
-each event that has no row for the <code>[outbox] broker</code> name. A row with a NULL
-<code>target_broker</code> does not count, so the server adds a second row and publishes the
-event again. The <code>UPDATE</code> then fails on the unique index over <code>message_id</code> and
+<p>Run it before you start 0.19. The
+<a href="../../../reference/cli/data/outbox/#automatic-startup-sweep">sweep at startup</a> does not count a row
+with a NULL <code>target_broker</code>, so the server adds a second row and publishes the event
+again. The <code>UPDATE</code> then fails on the unique index over <code>message_id</code> and
 <code>target_broker</code>.</p>
 <p>To repair the table, stop the server, delete one row of each pair, and run the
 <code>UPDATE</code> again. When <code>[outbox] broker</code> is set, write that name in place of
@@ -11729,22 +11680,18 @@ UPDATE processed_message SET id = lower(hex(randomblob(16)))
 </code></pre>
 <hr />
 <h2 id="sql-server-stores-datetime-as-datetime2">SQL Server stores a <code>datetime</code> as <code>DATETIME2</code></h2>
-<p>On SQL Server, a <code>datetime</code> field used to map to a <code>DATETIME</code> column, which
-rounds to increments of about 3 milliseconds. Protean writes
-microsecond-precision timestamps, so two values written less than 3 ms apart
-could read back equal, and a value read back could differ from the one written.</p>
-<p>A <code>datetime</code> field now maps to <code>DATETIME2</code>, which keeps 100-nanosecond steps.
-<code>date</code> fields still map to <code>DATE</code>. Other databases are unchanged.</p>
+<p>On SQL Server, a <code>datetime</code> field used to map to a <code>DATETIME</code> column, which rounds to
+about 3 milliseconds. It now
+<a href="../../../reference/adapters/database/mssql/#date-and-time-columns">maps to <code>DATETIME2</code></a>. Other
+databases are unchanged.</p>
 <ul>
 <li><strong>New deployments</strong>: Nothing to do. Tables Protean creates on 0.19 get
   <code>DATETIME2</code> columns.</li>
 <li><strong>Existing deployments</strong>: Protean does not change an existing table, so its
   columns stay <code>DATETIME</code> and keep rounding. Convert them.</li>
 </ul>
-<p>The column that matters most is the outbox's <code>created_at</code>. The outbox processor
-claims rows in <code>created_at</code> order. So when SQL Server rounds <code>created_at</code>, the
-processor can publish the events of two commits interleaved
-(see <a href="#when-can-the-claim-order-differ-from-commit-order">When can the claim order differ from commit order?</a>).</p>
+<p>Convert the outbox's <code>created_at</code>, because a rounded value can
+<a href="#when-can-the-claim-order-differ-from-commit-order">change the order in which events are published</a>.</p>
 <h3 id="convert-a-column">Convert a column</h3>
 <div class="highlight"><pre><span></span><code><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="o">&lt;</span><span class="k">table</span><span class="o">&gt;</span><span class="w"> </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="o">&lt;</span><span class="k">column</span><span class="o">&gt;</span><span class="w"> </span><span class="n">DATETIME2</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
 </code></pre></div>
@@ -11776,8 +11723,7 @@ can read back with different microseconds. <code>DATETIME</code> stores steps of
 second, and <code>DATETIME2</code> shows them in full, so <code>.123</code> reads back as <code>.123333</code>.
 Code that compares against a timestamp it read before the conversion no longer
 finds a match.</p>
-<p>The <code>processed_message</code> table records the messages each handler has handled.
-Its <code>processed_at</code> column also stays <code>DATETIME</code>. Convert it the same way, with
+<p>The <code>processed_at</code> column of the <code>processed_message</code> table also stays <code>DATETIME</code>. Convert it the same way, with
 <code>ALTER TABLE processed_message ALTER COLUMN processed_at DATETIME2 NULL</code>. Until
 then, the cutoff for removing old records can be off by up to 3 ms.</p>
 <hr />
@@ -11785,9 +11731,7 @@ then, the cutoff for removing old records can be off by up to 3 ms.</p>
 <p>Elasticsearch refuses a <code>keyword</code> value over 32766 bytes. Protean used to map
 every string field to <code>keyword</code>, so a save of a long <code>str</code> value failed.</p>
 <p>Protean now maps a <code>str</code> field with no <code>max_length</code>, or a <code>max_length</code> over
-8191, to <code>text</code> with a <code>wildcard</code> sub-field named <code>keyword</code>. A field with
-<code>choices</code>, an identifier field and a field declared with <code>auto()</code> keep <code>keyword</code>. Every lookup except <code>isnull</code>,
-and every <code>order_by</code>, reads the <code>keyword</code> sub-field.</p>
+8191, to <a href="../../../reference/adapters/database/elasticsearch/#field-mapping"><code>text</code> with a <code>wildcard</code> sub-field named <code>keyword</code></a>.</p>
 <h3 id="who-is-affected_2">Who is affected</h3>
 <ul>
 <li><strong>Elasticsearch deployments with existing indexes</strong>: An index keeps the
@@ -11810,60 +11754,13 @@ and every <code>order_by</code>, reads the <code>keyword</code> sub-field.</p>
 </ul>
 <p>A custom model that subclasses <code>ElasticsearchModel</code> reads each field itself,
 as before.</p>
-<p>On a <code>Decimal</code> field that a custom model maps to <code>Text</code>, <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code>
-and sorts
-<a href="#a-range-filter-or-a-sort-on-a-decimal-field-raises-on-elasticsearch">raise <code>IncorrectUsageError</code></a>,
-with or without a <code>keyword</code> sub-field.</p>
-<p>See <a href="../../../reference/adapters/database/elasticsearch/#field-mapping">Field Mapping</a>.</p>
 <hr />
 <h2 id="elasticsearch-maps-a-field-with-choices-by-its-values-type">Elasticsearch maps a field with <code>choices</code> by its values' type</h2>
 <p>The Elasticsearch adapter used to map every field with <code>choices</code> to <code>keyword</code>.
-It now maps the field by the type its values share:</p>
-<table>
-<thead>
-<tr>
-<th>Choices</th>
-<th>Mapping</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>int</code> values, or an Enum whose values are all <code>int</code></td>
-<td><code>integer</code>, or <code>long</code> when a value needs 64 bits</td>
-</tr>
-<tr>
-<td><code>int</code> values, one of which needs more than 64 bits</td>
-<td><code>keyword</code></td>
-</tr>
-<tr>
-<td><code>float</code> values</td>
-<td><code>float</code>, or <code>double</code> when a value has no exact 32-bit form</td>
-</tr>
-<tr>
-<td><code>bool</code> values</td>
-<td><code>boolean</code></td>
-</tr>
-<tr>
-<td><code>date</code> values</td>
-<td><code>date</code></td>
-</tr>
-<tr>
-<td><code>datetime</code> values</td>
-<td><code>date</code>, or <code>keyword</code> when a value has a part finer than a millisecond</td>
-</tr>
-<tr>
-<td><code>timedelta</code> values</td>
-<td><code>long</code>, or <code>keyword</code> when a value holds more microseconds than 64 bits can</td>
-</tr>
-<tr>
-<td><code>str</code> values, <code>time</code> values, <code>Decimal</code> values, values of any other type, or values of mixed types</td>
-<td><code>keyword</code></td>
-</tr>
-</tbody>
-</table>
-<p>This covers <code>level: int = field(choices=[1, 2])</code> and a field annotated with an
-<code>int</code>-valued Enum. A <code>str</code> field with
-<code>choices</code> keeps <code>keyword</code>, whatever its <code>max_length</code>.</p>
+It now maps the field by
+<a href="../../../reference/adapters/database/elasticsearch/#field-mapping">the type its values share</a>, such as
+<code>integer</code> for <code>level: int = field(choices=[1, 2])</code>. A field with <code>str</code> choices keeps
+<code>keyword</code>.</p>
 <h3 id="who-is-affected_3">Who is affected</h3>
 <p>New indexes need nothing.</p>
 <ul>
@@ -11873,55 +11770,13 @@ It now maps the field by the type its values share:</p>
   place. Drop and recreate the index, then reindex the data, to get the new
   mapping.</li>
 </ul>
-<p>See <a href="../../../reference/adapters/database/elasticsearch/#field-mapping">Field Mapping</a>.</p>
 <hr />
 <h2 id="elasticsearch-stores-a-decimal-as-exact-text">Elasticsearch stores a <code>Decimal</code> as exact text</h2>
 <p>The Elasticsearch adapter used to store a <code>Decimal</code> as a JSON number, which
 kept about 16 significant digits. It now stores the exact value as text, in a
-field, a list, a set and a dict. The text has no trailing zeros after the point
-and no exponent:</p>
-<table>
-<thead>
-<tr>
-<th>Value</th>
-<th>Stored text</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>Decimal("1.10")</code></td>
-<td><code>1.1</code></td>
-</tr>
-<tr>
-<td><code>Decimal("2.0")</code></td>
-<td><code>2</code></td>
-</tr>
-<tr>
-<td><code>Decimal("-3.10")</code></td>
-<td><code>-3.1</code></td>
-</tr>
-<tr>
-<td><code>Decimal("1E+25")</code></td>
-<td><code>10000000000000000000000000</code></td>
-</tr>
-<tr>
-<td><code>Decimal("-0")</code></td>
-<td><code>0</code></td>
-</tr>
-</tbody>
-</table>
-<p>Saves, <code>update_all()</code> and filters turn a <code>Decimal</code>, an <code>int</code> or a <code>float</code> into
-this text. <code>update_all()</code> and filters use a <code>str</code> as you wrote it, so
-<code>filter(amount="1.50")</code> misses the stored <code>1.5</code>. Pass <code>Decimal("1.50")</code> instead.
-As before, <code>update_all()</code> raises <code>DatabaseError</code> for a <code>Decimal</code> that is <code>NaN</code> or
-infinite.</p>
-<p>A <code>Decimal</code> field, and a list, set or dict of <code>Decimal</code>, loads a saved
-<code>Decimal("1.10")</code> as <code>Decimal("1.1")</code>. The two are equal. When you load an aggregate, a field with
-<code>choices</code> holds the choice as you declared it, such as <code>Decimal("1.50")</code>.
-<code>only()</code> returns <code>Decimal("1.5")</code> for the same choice.</p>
-<p>A value object inside a list, a set, a dict or another value object is stored as
-a JSON object. A <code>Decimal</code> in that object is stored as the text of <code>str()</code>, such
-as <code>1.10</code> or <code>1E+25</code>, and loads as you saved it.</p>
+field, a list, a set and a dict. <code>Decimal("1.10")</code> is stored as <code>1.1</code>, and loads as
+<code>Decimal("1.1")</code>. <a href="../../../reference/adapters/database/elasticsearch/#field-mapping">Field Mapping</a> states
+the form of the text, and how a filter and <code>update_all()</code> read a <code>str</code>.</p>
 <h3 id="who-is-affected_4">Who is affected</h3>
 <ul>
 <li><strong>Existing documents with a <code>Decimal</code> value</strong>: They hold JSON numbers. They
@@ -12082,19 +11937,15 @@ with the identifiers its link fits. Write the text of the right one, such as
 SQL providers already stored rows in that table. Protean now reads the
 model's <code>schema_name</code> in every other place that names the table.</p>
 <ul>
-<li><strong>Memory provider</strong>: Rows are kept under <code>crm_customers</code>, where they were
-  kept under <code>customer</code>.</li>
+<li><strong><a href="../../../reference/adapters/database/memory/#overview">Memory provider</a></strong>: Rows are kept under
+  <code>crm_customers</code>, where they were kept under <code>customer</code>.</li>
 <li><strong><code>has_table()</code></strong>: Looks for <code>crm_customers</code> on the SQL providers.</li>
-<li><strong><code>protean schema render --indexes</code></strong>: The statements name <code>crm_customers</code>,
-  the default index name is <code>ix_crm_customers_email</code>, and the output file is
-  <code>crm_customers.indexes.&lt;dialect&gt;.sql</code>. For the <code>mariadb</code> dialect, the
-  renderer reads the model registered for <code>mysql</code>.</li>
+<li><strong><a href="../../../reference/cli/schema/#protean-schema-render"><code>protean schema render --indexes</code></a></strong>: The
+  statements, the default index names and the output file name <code>crm_customers</code>.</li>
 <li><strong>Elasticsearch</strong>: The refresh after <code>delete_all()</code> and <code>delete_top()</code>
-  targets the index the delete used. A model that subclasses
-  <code>ElasticsearchModel</code> and declares no inner <code>Index</code> takes its index name from
-  its <code>schema_name</code>, or from the aggregate's schema name when the model sets
-  none. <code>NAMESPACE_PREFIX</code> applies to either name. Such a model used to read
-  and write with no index name.</li>
+  targets the index the delete used. A model that subclasses <code>ElasticsearchModel</code> and
+  declares no inner <code>Index</code> used to read and write with no index name. It now
+  <a href="../../../reference/adapters/database/elasticsearch/#namespace-prefixing">takes one from its <code>schema_name</code></a>.</li>
 </ul>
 <h3 id="who-is-affected_5">Who is affected</h3>
 <ul>
@@ -12142,11 +11993,12 @@ as text, so rows sorted and compared as text.</p>
 </tr>
 </tbody>
 </table>
-<p>A UUID column is <code>CHAR(32)</code> on SQLite and MySQL, <code>UUID</code> on PostgreSQL and
-<code>UNIQUEIDENTIFIER</code> on SQL Server.</p>
+<p><a href="../../../reference/fields/defining-fields/#enum-and-uuid-fields">Enum and UUID fields</a> gives the type
+of a UUID column on each database.</p>
 <p>The implicit <code>id</code> field, and an <code>auto()</code> field annotated with the type of the
-domain's <code>identity_type</code>, keep the column type the <code>identity_type</code> sets. On a
-<code>string</code> domain, the length of that column depends on the field:</p>
+domain's <code>identity_type</code>, keep the
+<a href="../../../reference/domain-elements/identity/#identity-types">column type of that <code>identity_type</code></a>. On a
+<code>string</code> domain, the length of that column now depends on the field:</p>
 <table>
 <thead>
 <tr>
@@ -12169,12 +12021,10 @@ domain's <code>identity_type</code>, keep the column type the <code>identity_typ
 </tr>
 </tbody>
 </table>
-<p>On the <code>function</code> strategy, a <code>string</code> domain requires a <code>max_length</code> on an
-<code>auto()</code> identifier and raises <code>ConfigurationError</code> for the implicit <code>id</code>. See
+<p>On the <code>function</code> strategy, follow
 <a href="#a-key-str-field-needs-a-max_length">A key <code>str</code> field needs a <code>max_length</code></a>.</p>
-<p>A column that links to an entity, such as a child's <code>&lt;parent&gt;_id</code> column, takes
-the type of the identifier it points to. Outside MySQL and MariaDB, a string link
-column carries no length.</p>
+<p>A column that links to an entity, such as a child's <code>&lt;parent&gt;_id</code> column, now takes
+<a href="../../../reference/domain-elements/identity/#identity-types">the type of the identifier it points to</a>.</p>
 <h3 id="who-is-affected_6">Who is affected</h3>
 <p>New tables need nothing. An existing table needs a conversion when its
 identifier column or a link column changes type. The domain's <code>identity_type</code>
@@ -12202,7 +12052,8 @@ identifier that had <code>increment=True</code>, follow
 <li><strong>A link to a converted identifier</strong>: Convert the link column to the same
   base type as the identifier.</li>
 </ul>
-<p>An <code>INTEGER</code> column holds values up to 2147483647. When the stored values of
+<p>An <code>INTEGER</code> column holds
+<a href="../../../reference/configuration/#identity_type">values up to 2147483647</a>. When the stored values of
 an <code>int</code> identifier exceed it, the conversion fails. Declare that column
 as <code>BIGINT</code> in a custom database model, and convert the column to <code>BIGINT</code>.</p>
 <p>An identifier declared as <code>number: Decimal = field(identifier=True)</code>
@@ -12307,10 +12158,10 @@ that identifier:</p>
 aggregate, the identifier can still be the number.
 <a href="#an-event-sourced-aggregate-cannot-declare-a-unique-field">An event-sourced aggregate cannot declare a unique field</a>
 has the details.</p>
-<p><code>_create_new()</code> calls a function such as <code>next_invoice_number</code> only for the
-identifier, and leaves any other number <code>None</code>. In the factory method of an
-event-sourced aggregate, call the function yourself and put the number in the
-creation event. Set the field from the event in the <code>@apply</code> handler.</p>
+<p><code>_create_new()</code>
+<a href="../../../reference/domain-elements/identity/#declarations-that-generate-a-value">calls <code>next_invoice_number</code> only for the identifier</a>.
+In the factory method of an event-sourced aggregate, call the function yourself and put
+the number in the creation event. Set the field from the event in the <code>@apply</code> handler.</p>
 <p>The function must return a number higher than every stored one. Read the number
 from a source every process shares, such as a database sequence.</p>
 <p>The identifier holds its value from construction. Code that tested for a <code>None</code>
@@ -12432,26 +12283,24 @@ table. Drop each such constraint before step 1:</p>
 which forms it does not report. The command leaves the method unchanged, so
 replace each one by hand:</p>
 <ol>
-<li>On an event, remove <code>@computed_field</code> and keep <code>@property</code>. An event refuses
-   <code>@computed</code>. It also refuses a value object that has a <code>@computed</code> method, so
-   keep <code>@property</code> on a value object that an event holds.</li>
+<li>On an event, remove <code>@computed_field</code> and keep <code>@property</code>, because an event
+   <a href="../../../reference/fields/defining-fields/#computed-fields">refuses <code>@computed</code></a>. Keep <code>@property</code> also on a value object that an event holds.</li>
 <li>On any other element, use <code>@property</code> when no code needs the value in
    <code>to_dict()</code>, in a message or in the database. 0.18 left the value out of
    those three too.</li>
 <li>Otherwise, use <code>@computed</code>, and annotate the return type. <code>to_dict()</code> and
    message payloads now include the value.</li>
 <li>On a SQL database, add the new column with a migration. The column is empty in
-   the rows saved earlier, so a query on it misses them until a save writes the
-   row. A save writes the aggregate's row when a field of the aggregate or of a
-   child was assigned, and a child's row only when a field of that child was
-   assigned. To fill the column, compute the value in SQL in the migration, or
+   the rows saved earlier, so a query on it misses them
+   <a href="../../../reference/fields/defining-fields/#computed-fields">until a save writes the row</a>. To fill the column, compute the value in SQL in the migration, or
    load each aggregate, assign a field to itself and save the aggregate. For the
-   column of a child entity, assign a field of each child to itself. Pick a plain
+   column of a child entity, assign a field of each child to itself, because a save
+   <a href="../../../reference/fields/association-fields/#saving-child-entities">writes only the children that changed</a>. Pick a plain
    <code>str</code> or number field that has neither <code>frozen=True</code> nor <code>transitions</code>.</li>
 <li>Replace each <code>model_dump()</code> or <code>model_dump_json()</code> call that reads the value.
-   In 0.18, both included a <code>@computed_field</code>. In 0.19, both leave out a
-   <code>@computed</code> value and a <code>@property</code> value. <code>to_dict()</code> includes a <code>@computed</code>
-   value.</li>
+   In 0.18, both included a <code>@computed_field</code>. In 0.19, both
+   <a href="../../../reference/fields/defining-fields/#computed-fields">leave out a <code>@computed</code> value</a> and a
+   <code>@property</code> value. <code>to_dict()</code> includes a <code>@computed</code> value.</li>
 </ol>
 <p>See <a href="../../../reference/fields/defining-fields/#computed-fields">Computed fields</a> for the rules
 on the method.</p>
@@ -12497,17 +12346,9 @@ portable across databases, so it raises for each key <code>str</code> field with
 </tr>
 </tbody>
 </table>
-<p>The rule applies to concrete aggregates, entities and projections, event-sourced
-aggregates included. It skips abstract elements, commands and events. The
-identifier of a cache-backed projection needs no <code>max_length</code> unless it sets
-<code>unique=True</code> or an <code>Index</code> lists it in <code>fields</code>. An <code>auto()</code> identifier annotated <code>str</code> on the <code>uuid</code>
-strategy needs no <code>max_length</code>, in an <code>Index</code> or outside one, because its text
-is a 36-character UUID. A column in the <code>include</code> of an <code>Index</code> needs no
-<code>max_length</code>. A <code>str</code> field with <code>choices</code> counts as a <code>str</code>. When a plain mixin
-annotates a <code>str</code> field that an <code>Index</code> lists, declare the field on the element
-with <code>field(max_length=...)</code>. <code>Domain.init()</code>
-checks each field again, so a field annotated with a type alias defined later,
-or an identity strategy set after registration, raises there.</p>
+<p><a href="../../../reference/fields/defining-fields/#plain-type-style">The length rule</a> lists the elements and
+the fields that it skips. When a plain mixin annotates a <code>str</code> field that an <code>Index</code>
+lists, declare the field on the element with <code>field(max_length=...)</code>.</p>
 <p>On the <code>function</code> strategy, set <code>N</code> to the longest value your identity function
 returns, and pass the function as <code>default_factory</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -12522,25 +12363,12 @@ returns, and pass the function as <code>default_factory</code>:</p>
     <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="n">next_customer_id</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="an-identifier-stored-as-uuid-text-holds-36-characters">An identifier stored as UUID text holds 36 characters</h3>
-<p>Protean stores a UUID it generates as text in 36 characters. Each identifier
-below with no <code>max_length</code> raises <code>ValidationError</code> on the <code>uuid</code> strategy
-when you pass it a value over 36 characters:</p>
-<ul>
-<li>the added <code>id</code>, on the <code>string</code> identity type</li>
-<li>an identifier declared <code>auto()</code> and annotated <code>str</code>, on the <code>string</code> and
-  <code>uuid</code> identity types</li>
-</ul>
-<p>An integer counts by the characters of its text, a minus sign included.
-<code>_create_new()</code> runs the same check. The settings of the domain that holds the
-class decide the limit, whichever domain is active. The check also covers a
-cache-backed projection, and an element whose custom database model declares a
-wider column.</p>
-<p>A value that Protean loads from a database, a cache or a snapshot skips the
-check. So does a value that an <code>@apply</code> handler gives to its own aggregate or to
-a child of that aggregate. A projector runs the check when it builds a
-projection. When a stored event gives the projection a longer identifier, a
-rebuild logs the error, counts the event as skipped and continues. The rebuilt
-projection lacks the changes from that event.</p>
+<p>Protean now stores a UUID it generates as text in 36 characters. On the <code>uuid</code>
+strategy, a longer value for
+<a href="../../../reference/domain-elements/identity/#identity-types">such an identifier</a> with no
+<code>max_length</code> raises <code>ValidationError</code>. A stored value that is longer still loads. When a
+stored event gives a projection a longer identifier, a rebuild skips the event, and the
+rebuilt projection lacks the changes from that event.</p>
 <p>When your code passes longer values, declare the identifier with a
 <code>max_length</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -12549,23 +12377,15 @@ projection lacks the changes from that event.</p>
 </code></pre></div>
 <p>The IR records <code>max_length: 36</code> on each identifier Protean sizes to 36, and
 <code>protean ir check</code> reports a committed <code>.protean/ir.json</code> as stale. Regenerate
-it with the command in the <a href="#upgrade-checklist">upgrade checklist</a>.
-<code>model_json_schema()</code> on the class lists no <code>maxLength</code> for such an identifier.</p>
+it with the command in the <a href="#upgrade-checklist">upgrade checklist</a>.</p>
 <h3 id="identifier-columns-take-the-identifiers-length">Identifier columns take the identifier's length</h3>
-<p>A new table stores a generated UUID identity held as text in <code>VARCHAR(36)</code>, and
-a string identifier with <code>max_length</code> in a column of that length. A UUID column
-has no such length. A link column on MySQL and MariaDB takes the length of the
-string identifier it points to.</p>
-<p>The databases limit the <code>max_length</code> of an identifier:</p>
-<ul>
-<li>MySQL and MariaDB hold at most 768 characters in a key column. Protean raises
-  <code>IncorrectUsageError</code> for a longer identifier.</li>
-<li>SQL Server refuses a <code>VARCHAR</code> column over 8000 characters. A primary key
-  holds at most
-  <a href="https://learn.microsoft.com/en-us/sql/sql-server/maximum-capacity-specifications-for-sql-server">900 bytes</a>,
-  and SQL Server refuses a longer value when you save it. The key of a
-  nonclustered index holds at most 1700 bytes.</li>
-</ul>
+<p>A new table stores a generated UUID identity held as text in
+<a href="../../../reference/domain-elements/identity/#identity-types"><code>VARCHAR(36)</code></a>, and a string identifier
+with <code>max_length</code> in a column of that length. A link column on MySQL and MariaDB takes
+the length of the string identifier it points to.</p>
+<p><a href="../../../reference/adapters/database/mysql/#string-columns-used-as-keys">MySQL and MariaDB</a> and
+<a href="../../../reference/adapters/database/mssql/#string-columns-used-as-keys">SQL Server</a> limit the
+length of a key column. Choose a <code>max_length</code> within the limit of your database.</p>
 <p>An existing <code>VARCHAR(255)</code> identifier column keeps working until you migrate.
 <code>protean db check</code> reports the column as drift when its new length differs
 from 255, and <code>protean db migrate</code> writes an <code>alter_column</code> operation that
@@ -12617,10 +12437,6 @@ declarations:</p>
 <td>When Python creates the class, or at <code>domain.init()</code> when the annotation holds a name that Python cannot resolve while it creates the class. The rule covers every element and every database.</td>
 </tr>
 <tr>
-<td>A union of <code>Decimal</code> and another type, such as <code>Decimal &#124; int</code></td>
-<td>The same as the row above</td>
-</tr>
-<tr>
 <td><code>precision</code> or <code>scale</code> on a collection of <code>Decimal</code>, such as <code>list[Decimal]</code> with <code>field(precision=19)</code></td>
 <td>The same as the row above</td>
 </tr>
@@ -12651,10 +12467,9 @@ declarations:</p>
 </code></pre></div>
 <p><code>protean upgrade</code> leaves a <code>Decimal</code> call with only one of the two unchanged and
 reports it. Add the missing number, then run the command again.</p>
-<p>Remove both numbers from a union of several types. When the union has a column of
-its own, MySQL, MariaDB and SQL Server then refuse it if <code>Decimal</code> is its first
-type or if the column would be <code>INTEGER</code>. For such a union, declare the column's
-type in a custom database model.</p>
+<p>A union of <code>Decimal</code> and another type, such as <code>Decimal | int</code>, raises with or without
+the two numbers. Annotate the field with one of the
+<a href="../../../reference/fields/defining-fields/#legal-field-types">legal field types</a>.</p>
 <p>Remove both numbers from a collection. To limit each item, use a
 <a href="../../../reference/fields/defining-fields/#shared-field-types">shared type</a> that declares both
 as the item type:</p>
@@ -12678,14 +12493,12 @@ as the item type:</p>
   entities have no table, so their fields raise no error. PostgreSQL stores a
   value with neither number exactly, and the declaration still works there.</li>
 </ul>
-<p>The field of a command or an event, and a collection item, need neither.</p>
+<p><a href="../../../reference/fields/simple-fields/#decimal"><code>Decimal</code></a> lists the fields that need neither number.</p>
 <h3 id="choose-the-two-numbers">Choose the two numbers</h3>
 <p><code>NUMERIC(19, 0)</code> holds 19 digits before the point, and <code>NUMERIC(19, 4)</code> holds 15.
 Choose a <code>precision</code> that leaves room for the longest whole part you store.</p>
-<p>Protean also checks both numbers when it loads a stored event. An event whose
-value has more digits than the declaration allows fails to load with
-<code>DeserializationError</code>. On an event, choose numbers that cover the events already
-stored.</p>
+<p>Protean <a href="../../../reference/fields/simple-fields/#decimal">checks both numbers</a> when it loads a stored
+event. On an event, choose numbers that cover the events already stored.</p>
 <h3 id="convert-the-column">Convert the column</h3>
 <p>Protean does not change an existing table. These statements change the <code>price</code>
 column of a <code>product</code> table to 15 digits before the point and 4 after it. Check
@@ -12733,11 +12546,7 @@ no breaking change for the collection field.</p>
 <h2 id="sqlite-stores-a-decimal-as-exact-text">SQLite stores a <code>Decimal</code> as exact text</h2>
 <p>SQLite stored a <code>Decimal</code> in a <code>NUMERIC</code> column, which holds a fraction as a
 float. A float keeps about 15 digits, so a saved <code>123456789012345.1234</code> loaded
-with other last digits. A new table now stores the exact value as text, and the
-column sorts and compares by number. A
-<a href="../../../reference/adapters/database/sqlite/#sqlalchemy-model">custom model</a> that declares the
-column's type keeps that type. See
-<a href="../../../reference/adapters/database/sqlite/#decimals">Decimals on SQLite</a>.</p>
+with other last digits. A new table now <a href="../../../reference/adapters/database/sqlite/#decimals">stores the exact value as text</a>.</p>
 <h3 id="who-is-affected_9">Who is affected</h3>
 <ul>
 <li><strong>Existing tables with a <code>Decimal</code> field</strong>: The column stays <code>NUMERIC</code> until you
@@ -12751,20 +12560,18 @@ column's type keeps that type. See
   Format the value with a fixed number of places, such as
   <code>f"{invoice.total:.2f}"</code>.</li>
 <li><strong>Code that filters by <code>iexact</code>, <code>contains</code>, <code>icontains</code>, <code>startswith</code> or
-  <code>endswith</code></strong>: These lookups search the stored text. A <code>NUMERIC</code> column holds a
+  <code>endswith</code></strong>: These lookups <a href="../../../reference/adapters/database/sqlite/#decimals">search the stored text</a>. A <code>NUMERIC</code> column holds a
   saved <code>10.50</code> as <code>10.5</code>, and a text column holds <code>10.50</code>. When you save <code>10.50</code>
   to a text column, <code>total__iexact="10.5"</code> and <code>total__endswith=".5"</code> do not find
   the row. A converted row holds <code>10.5</code>, and both find it. To find a number, use
   <code>total=Decimal("10.5")</code>.</li>
 <li><strong>Raw SQL that reads a <code>Decimal</code> column</strong>: On a text column, a query returns
-  text such as <code>"10.50"</code>. <code>total &lt; 100</code> compares numbers. A function result such
-  as <code>coalesce(total, 0)</code> is text, and SQLite sorts text after every number, so
-  <code>coalesce(total, 0) &lt; 100</code> finds no row that has a total. Name the collation to
-  compare the result as a number:
+  text such as <code>"10.50"</code>. <code>total &lt; 100</code> compares numbers, and a function result such as
+  <code>coalesce(total, 0)</code> <a href="../../../reference/adapters/database/sqlite/#decimals">does not</a>. Name the collation to compare the result as a
+  number:
   <code>coalesce(total, '0') COLLATE protean_decimal &lt; '100'</code>.</li>
-<li><strong>Tools outside Protean that open the database</strong>: They can read the column.
-  Sorting by it or comparing it with a value raises an error, and so do
-  <a href="../../../reference/adapters/database/sqlite/#other-tools">some writes</a>.</li>
+<li><strong>Tools outside Protean that open the database</strong>: They can read the column, and
+  <a href="../../../reference/adapters/database/sqlite/#other-tools">some other statements fail</a>.</li>
 <li><strong>Aggregates with many rows that sort by a <code>Decimal</code></strong>: A sort without an index
   takes longer. Declare an <a href="../../../reference/domain-elements/indexes/"><code>Index</code></a> on the field.</li>
 </ul>
@@ -12812,32 +12619,25 @@ before you write the migration:</p>
 PostgreSQL adapter used to store it in a <code>VARCHAR[]</code> or <code>TEXT[]</code> column. The
 column turned every item into text, so <code>[1, 2]</code> read back as <code>['1', '2']</code> and
 <code>[True]</code> as <code>['true']</code>. A list that mixed types, or held dicts, failed at
-save. The adapter now stores a free-form list in a <code>JSON</code> column. A string, a
-number, a boolean, <code>None</code>, a list or a dict reads back with its own type. A
-<code>Decimal</code>, <code>date</code> or <code>datetime</code> item reads back as a string. An item that JSON
-cannot hold, such as a <code>UUID</code> or <code>float("nan")</code>, fails at save. A list that
-declares its item type, such as <code>list[str]</code>
-keeps its <code>ARRAY</code> column.</p>
-<p>The <code>any</code>, <code>overlap</code> and <code>contains</code> lookups now raise <code>NotImplementedError</code> on
-a free-form list, on every adapter. Before, each adapter compared the items in
-its own way. SQLite raised <code>AttributeError</code> for <code>any</code> and <code>overlap</code>, and ran
-<code>contains</code> as a substring match on the stored text. On a list that declares
-its item type, the memory, PostgreSQL and Elasticsearch adapters keep these
-lookups.</p>
-<p>A <code>JSON</code> column on PostgreSQL has no equality or ordering operator. On a
-free-form list, <code>exact</code> with a collection and <code>in</code> with a list of collections
-now raise <code>NotImplementedError</code> on PostgreSQL. The comparison lookups, every
-text lookup except <code>contains</code>, and <code>order_by</code> raise a database error. A
-free-form list in an <code>Index</code> fails <code>setup_database()</code> on PostgreSQL, because
-PostgreSQL cannot index a <code>JSON</code> column. On every database,
-<a href="#a-list-or-set-field-cannot-be-unique">a list field cannot be unique</a>.</p>
-<p>A list field with a default, such as <code>list[Any] | None = None</code>, set to <code>None</code>
-is now saved as SQL <code>NULL</code> wherever the adapter stores the list as JSON:
-PostgreSQL, SQLite, MySQL and MariaDB. The <code>isnull=True</code> lookup finds these
-rows. A list field with no default takes a NOT NULL column, so <code>None</code> is
-saved as the JSON value <code>null</code> there. On SQLite, MySQL and MariaDB, a row
-saved earlier holds the JSON value <code>null</code> instead, and <code>isnull=True</code> does not
-find it.</p>
+save. The adapter now stores a free-form list in a
+<a href="../../../reference/adapters/database/postgresql/#capabilities"><code>JSON</code> column</a>, and
+<a href="../../../reference/fields/container-fields/#items-with-no-type">each item loads with its own type</a>.
+A list that declares its item type, such as <code>list[str]</code>, keeps its <code>ARRAY</code> column.</p>
+<p>The <code>any</code>, <code>overlap</code> and <code>contains</code> lookups now
+<a href="../../../reference/adapters/database/memory/#list-lookups">raise <code>NotImplementedError</code> on a free-form list</a>,
+on every adapter. Before, each adapter compared the items in its own way. SQLite raised
+<code>AttributeError</code> for <code>any</code> and <code>overlap</code>, and ran <code>contains</code> as a substring match on the
+stored text.</p>
+<p>On PostgreSQL, <code>exact</code> with a collection, <code>in</code>, a comparison lookup such as <code>gt</code>, a text
+lookup, a sort and an <code>Index</code> on a free-form list
+<a href="../../../reference/adapters/database/postgresql/#lists-with-no-item-type">fail on the <code>JSON</code> column</a>.
+<code>isnull</code>, and <code>exact</code> with <code>None</code>, work on it.
+On every database, <a href="#a-list-or-set-field-cannot-be-unique">a list field cannot be unique</a>.</p>
+<p>A list field with a default, set to <code>None</code>, is now saved as
+<a href="../../../reference/fields/container-fields/#none-in-a-json-list">SQL <code>NULL</code></a> in a JSON column. SQLite,
+MySQL and MariaDB keep each list field in a JSON column, <code>list[str] | None = None</code>
+included. On these three databases, a row saved earlier holds the JSON value <code>null</code> instead, and <code>isnull=True</code> does
+not find it.</p>
 <h3 id="who-is-affected_10">Who is affected</h3>
 <ul>
 <li><strong>A PostgreSQL table with a free-form list column</strong>: The table keeps its
@@ -12845,9 +12645,8 @@ find it.</p>
   save raises <code>TransactionError</code> caused by a <code>DatatypeMismatch</code> error.</li>
 <li><strong>A filter with <code>any</code>, <code>overlap</code> or <code>contains</code> on a free-form list</strong>: The
   filter raises <code>NotImplementedError</code> on every adapter.</li>
-<li><strong>A filter or sort on a free-form list on PostgreSQL</strong>: <code>exact</code> with a
-  collection and <code>in</code> with a list of collections raise <code>NotImplementedError</code>.
-  Comparisons and <code>order_by</code> raise a database error.</li>
+<li><strong>A sort on a free-form list on PostgreSQL, or a filter on one other than <code>isnull</code> and
+  <code>exact</code> with <code>None</code></strong>: The call raises <code>NotImplementedError</code> or a database error.</li>
 <li><strong>A free-form list in an <code>Index</code> on PostgreSQL</strong>: Creating the table fails, and
   so does converting the column.</li>
 <li><strong>An <code>isnull=True</code> filter on a list saved as <code>None</code> on SQLite, MySQL or
@@ -12871,13 +12670,10 @@ the one that <code>unique=True</code> created in 0.18, before you convert it.</p
 <p>When a filter uses <code>any</code>, <code>overlap</code> or <code>contains</code> on the field, or the field
 needs an <code>Index</code>, declare the item type the list holds, such as <code>list[str]</code>. The
 field then keeps its <code>ARRAY</code> column on PostgreSQL, and needs no conversion.</p>
-<p>On SQLite, MySQL and MariaDB, set the column to SQL <code>NULL</code> in each row that
-holds the JSON value <code>null</code>, so that <code>isnull=True</code> finds the row.</p>
+<p>On SQLite, MySQL and MariaDB, set the column of each list field that has a
+default to SQL <code>NULL</code> in each row that holds the JSON value <code>null</code>, so that <code>isnull=True</code> finds the row.</p>
 <hr />
 <h2 id="enum-and-uuid-fields-store-their-values-in-typed-columns">Enum and UUID fields store their values in typed columns</h2>
-<p>An Enum field holds the Enum member, and a <code>uuid.UUID</code> field holds a <code>UUID</code>
-object. Protean stores the member's value and the UUID, and loads them back as
-the member and a <code>UUID</code> object.</p>
 <p>The SQL adapter used to give an Enum field and a <code>uuid.UUID</code> field that is not
 an identifier the column of a <code>str</code> field. On PostgreSQL, it gave a
 <code>VARCHAR[]</code> column to every <code>list[X | None]</code>, <code>list[time]</code> and
@@ -12928,15 +12724,15 @@ it stores:</p>
 </table>
 <p>An item type gets <code>choices</code> from a
 <a href="../../../reference/fields/defining-fields/#shared-field-types">shared field type</a>, as in
-<code>list[Size]</code> with <code>type Size = Annotated[int, field(choices=[2, 10])]</code>.</p>
-<p>A UUID column is <code>CHAR(32)</code> on SQLite, MySQL and MariaDB, <code>UUID</code> on PostgreSQL
-and <code>UNIQUEIDENTIFIER</code> on SQL Server. A <code>list[uuid.UUID]</code> field keeps its
-<code>VARCHAR[]</code> column on PostgreSQL.</p>
-<p>The Elasticsearch adapter maps an Enum field with <code>int</code> values to <code>integer</code>.
-It used to map the field to <code>keyword</code>.</p>
-<p>A text lookup (<code>iexact</code>, <code>contains</code>, <code>icontains</code>, <code>startswith</code> or <code>endswith</code>)
-on a <code>uuid.UUID</code> field that is not an identifier now raises
-<code>NotImplementedError</code> on every adapter. Filter the field with <code>exact</code> or <code>in</code>.</p>
+<code>list[Size]</code> with <code>type Size = Annotated[int, field(choices=[2, 10])]</code>.
+<a href="../../../reference/fields/defining-fields/#enum-and-uuid-fields">Enum and UUID fields</a> gives the UUID
+column of each database.</p>
+<p>The Elasticsearch adapter used to map an Enum field with <code>int</code> values to <code>keyword</code>. It now
+<a href="../../../reference/fields/defining-fields/#enum-and-uuid-fields">maps the field to <code>integer</code></a>.</p>
+<p>A text lookup (<code>iexact</code>, <code>contains</code>, <code>icontains</code>, <code>startswith</code> or <code>endswith</code>) on a
+<code>uuid.UUID</code> field that is not an identifier now
+<a href="../../../reference/fields/defining-fields/#enum-and-uuid-fields">raises <code>NotImplementedError</code></a>. Filter the
+field with <code>exact</code> or <code>in</code>.</p>
 <h3 id="who-is-affected_11">Who is affected</h3>
 <p>New tables and new indexes need nothing. An existing table keeps its old
 columns, and an existing index keeps its old mapping.</p>
@@ -13516,16 +13312,10 @@ gives the field the binary column of the database:</p>
 <p>An identifier declared as <code>digest: bytes = field(identifier=True)</code>
 <a href="#an-identifier-declared-with-field-follows-the-identifier-rules">raises <code>IncorrectUsageError</code></a>
 on every database when Python creates the class.</p>
-<p>The change covers a <code>bytes | None</code> field, a <code>bytes</code> field with <code>choices</code> and a
-<code>bytes</code> field of an embedded value object. A list, set or dict of <code>bytes</code> gets no binary column. Protean 0.19
-stores its values as base64 text.</p>
-<p>MySQL, MariaDB and SQL Server cannot use the new column as a key. On these
-databases Protean raises <code>IncorrectUsageError</code> when it builds the model for an
-aggregate, entity or projection with a unique <code>bytes</code> field or an <code>Index</code> over a
-<code>bytes</code> field. The error names the field and the class. Protean accepts both when a
-<a href="../../change-state/database-models/">custom database model</a>
-declares a sized column for the field, such as <code>VARBINARY(64)</code>. PostgreSQL and
-SQLite accept both.</p>
+<p>The change also covers a <code>bytes</code> field with <code>choices</code> and a <code>bytes</code> field of an embedded
+value object. <a href="../../../reference/fields/simple-fields/#column-type-of-a-bytes-field">Column type of a <code>bytes</code> field</a>
+states how a list, set or dict stores <code>bytes</code>, and which databases refuse the new column as
+a key.</p>
 <h3 id="who-is-affected_13">Who is affected</h3>
 <ul>
 <li><strong>A table with a <code>bytes</code> field on PostgreSQL, MySQL, MariaDB or SQL Server</strong>:
@@ -13827,34 +13617,26 @@ adapter tested one item, so <code>tags__contains="a"</code> matched <code>["a", 
 <code>tags__contains=["a"]</code> matched nothing. Elasticsearch ran a substring match on
 one item. SQLite, MySQL, MariaDB and SQL Server ran a substring match on the
 list's JSON text, so <code>tags__contains="a"</code> also matched <code>["cat"]</code>.</p>
-<p>On every adapter, <code>contains</code> on a list or set field now raises
-<code>IncorrectUsageError</code> for these values:</p>
-<ul>
-<li>a value that is not a list, a tuple or an <code>F</code> column reference, such as
-  <code>tags__contains="a"</code></li>
-<li>an empty list</li>
-<li>a list that holds a list, a tuple, a set or a dict</li>
-<li>a list that holds <code>None</code>, which only the memory adapter matched. Filter
-  missing values with <code>isnull</code>.</li>
-</ul>
-<p>SQLite, MySQL, MariaDB and SQL Server store a list or set as JSON text and
-cannot compare its items. On these databases, <code>contains</code>, <code>any</code> and <code>overlap</code>
-on a list or set field now raise <code>NotImplementedError</code>. On SQLite, <code>any</code> and
-<code>overlap</code> raised <code>AttributeError</code> before.</p>
-<p><code>contains</code> on a string field keeps its substring match on every adapter. A
-list, tuple or set value on a string field now raises <code>IncorrectUsageError</code>.</p>
-<p>On Elasticsearch, a list or set field now maps to <code>text</code> with a <code>wildcard</code>
-sub-field named <code>keyword</code> when its items are <code>str</code>, <code>uuid.UUID</code>, members of an
-Enum whose values are all <code>str</code>, or <code>str</code> choices. Elasticsearch used to choose
-the mapping of such a list field from the first item it stored. Protean 0.18
-mapped a set field to <code>keyword</code>. <code>contains</code> reads the sub-field and matches an
-item of any length.</p>
+<p>On every adapter, <code>contains</code> on a list or set field now raises <code>IncorrectUsageError</code> for a
+<a href="../../../reference/adapters/database/#lookups-on-list-set-and-dict-fields">single item</a>,
+such as <code>tags__contains="a"</code>. It also raises for an empty list and for a list that holds
+<code>None</code>, which only the memory adapter matched.</p>
+<p>On SQLite, MySQL, MariaDB and SQL Server, <code>contains</code>, <code>any</code> and <code>overlap</code> on a list or set
+field now <a href="../../../reference/adapters/database/#lookups-on-list-set-and-dict-fields">raise <code>NotImplementedError</code></a>.
+On SQLite, <code>any</code> and <code>overlap</code> raised <code>AttributeError</code> before.</p>
+<p>A list, tuple or set value for <code>contains</code> on a string field with no <code>choices</code> now raises
+<a href="../../../reference/adapters/database/#required-lookups"><code>IncorrectUsageError</code></a>.</p>
+<p>On Elasticsearch, a list or set field of <code>str</code>, <code>uuid.UUID</code>, <code>str</code>-valued Enum or <code>str</code>
+choice items now maps to
+<a href="../../../reference/adapters/database/elasticsearch/#field-mapping"><code>text</code> with a <code>wildcard</code> sub-field named <code>keyword</code></a>.
+Elasticsearch used to choose the mapping of such a list field from the first item it
+stored. Protean 0.18 mapped a set field to <code>keyword</code>.</p>
 <h3 id="who-is-affected_15">Who is affected</h3>
 <ul>
 <li><strong>A filter that passes one item to <code>contains</code> on a list or set field</strong>: The
   filter raises <code>IncorrectUsageError</code>.</li>
-<li><strong>A filter that passes a list to <code>contains</code> on a string field</strong>: The filter
-  raises <code>IncorrectUsageError</code>.</li>
+<li><strong>A filter that passes a list to <code>contains</code> on a string field with no <code>choices</code></strong>:
+  The filter raises <code>IncorrectUsageError</code>.</li>
 <li><strong>A filter with <code>contains</code>, <code>any</code> or <code>overlap</code> on a list or set field on
   SQLite, MySQL, MariaDB or SQL Server</strong>: The filter raises
   <code>NotImplementedError</code>.</li>
@@ -13877,7 +13659,7 @@ item of any length.</p>
   until you drop, recreate and reindex the index.</li>
 <li><strong>A filter with <code>any</code>, <code>overlap</code>, <code>gt</code>, <code>gte</code>, <code>lt</code> or <code>lte</code> on an
   Elasticsearch field that had the <code>date</code> mapping</strong>: On the new index, these
-  lookups compare the given value with the single words of an item and raise no
+  lookups <a href="../../../reference/adapters/database/elasticsearch/#field-mapping">compare single words</a> and raise no
   error. <code>any=["2026-01-01"]</code> and <code>overlap=["2026-01-01"]</code> match nothing. With
   <code>["2026-01-01"]</code> and <code>["2026-03-03"]</code> stored, <code>gt="2026-02-01"</code> used to match
   the second and now matches neither. <code>lt="2026-02-01"</code> used to match the first
@@ -13908,21 +13690,12 @@ one <code>contains</code> filter per item with <code>Q</code> and <code>|</code>
 <p>To keep <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code> or <code>order_by</code> on a field of ISO 8601 dates, map
 the field to <code>Keyword()</code> in a
 <a href="../../../reference/adapters/database/elasticsearch/#custom-elasticsearch-model">custom model</a>
-before you reindex. In step 3, check that the field has the type <code>keyword</code>. All
-of these lookups, and <code>any</code>, <code>overlap</code> and <code>contains</code>, then compare whole items.</p>
+before you reindex. In step 3, check that the field has the type <code>keyword</code>.</p>
 <hr />
 <h2 id="exact-and-in-on-a-list-or-set-field-compare-the-whole-collection"><code>exact</code> and <code>in</code> on a list or set field compare the whole collection</h2>
 <p>On a list or set field, such as <code>tags: list[str]</code>, <code>exact</code> and <code>in</code> now compare
-the whole collection. <code>exact</code> takes one collection, and <code>in</code> takes a list of
-collections. A list compares the order of its items and
-repeated items. A set compares neither. An empty collection matches an empty
-one, and never matches <code>None</code>.</p>
-<p>SQLite, MariaDB and SQL Server compare the stored JSON text. On these
-databases, a list of dicts does not match when the keys of a dict are in
-another order, and <code>[1, 2]</code> does not match a stored <code>[1.0, 2.0]</code>. On these
-databases and on MySQL, <code>Decimal("10.5")</code> does not match a stored
-<code>Decimal("10.50")</code>. The reference gives
-<a href="../../../reference/api/queryset/#values-that-a-json-comparison-misses">more examples</a>.</p>
+the <a href="../../../reference/adapters/database/#lookups-on-list-set-and-dict-fields">whole collection</a>.
+<code>exact</code> takes one collection, and <code>in</code> takes a list of collections.</p>
 <p>The adapters used to read these filters in different ways:</p>
 <ul>
 <li>MySQL found no row for <code>tags=["a", "b"]</code>, and none for a filter by a whole
@@ -13939,18 +13712,15 @@ databases and on MySQL, <code>Decimal("10.5")</code> does not match a stored
   adapter does.</li>
 </ul>
 <p>On every adapter, <code>exact</code> and <code>in</code> on a list or set field now raise
-<code>IncorrectUsageError</code> for a single item, such as <code>tags="a"</code> or
+<a href="../../../reference/adapters/database/#lookups-on-list-set-and-dict-fields"><code>IncorrectUsageError</code> for a single item</a>, such as <code>tags="a"</code> or
 <code>tags__in=["a", "b"]</code>.</p>
-<p>Two databases cannot compare every collection, and now raise
-<code>NotImplementedError</code>:</p>
+<p>Two databases cannot compare every collection, and now raise <code>NotImplementedError</code>:</p>
 <ul>
-<li>Elasticsearch raises for <code>exact</code> and <code>in</code> on every list or set field, for any
-  value except a single item.</li>
-<li>PostgreSQL raises for <code>in</code>, and for <code>exact</code> with any value except <code>None</code>, on a
-  field it stores as <code>JSON</code>. Examples are a <code>dict</code>, a list of dicts, a list of
-  value objects, and a list with no item type. A filter by a collection or a
-  dict raised a database error before. A single item on a list field raises
-  <code>IncorrectUsageError</code>, as on every adapter.</li>
+<li>Elasticsearch raises for
+  <a href="../../../reference/adapters/database/elasticsearch/#limitations"><code>exact</code> and <code>in</code> on a list or set field</a>.</li>
+<li>PostgreSQL raises for <code>in</code>, and for <code>exact</code> with any value except <code>None</code>, on
+  <a href="../../../reference/adapters/database/#lookups-on-list-set-and-dict-fields">a field it stores as <code>JSON</code></a>. A filter
+  by a collection or a dict raised a database error before.</li>
 </ul>
 <h3 id="who-is-affected_16">Who is affected</h3>
 <ul>
@@ -14006,13 +13776,9 @@ shows the case:</p>
 <p>On SQLite, the error read:</p>
 <div class="highlight"><pre><span></span><code>sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) NOT NULL constraint failed: order.discount_amount
 </code></pre></div>
-<p>A column is now NOT NULL only when the value object field and the inner
-field are both required, and the value object field's annotation does not accept
-<code>None</code>. The rule holds for aggregates, entities and projections. A value object
-nested in another value object is stored in one column, and that column is
-nullable when any value object field above it is
-optional. The value object's own validation still rejects a <code>Money</code> with no
-<code>amount</code>.</p>
+<p>A column is now <a href="../../../reference/fields/container-fields/#annotation-form">NOT NULL only when both fields are required</a>:
+the value object field and the inner field. The value object's own validation still
+rejects a <code>Money</code> with no <code>amount</code>.</p>
 <ul>
 <li><strong>New deployments</strong>: Nothing to do. Tables Protean creates on 0.19 get
   nullable columns for the fields of an optional value object.</li>
@@ -14058,22 +13824,19 @@ attribute by its path, as in <code>filter(shipping_address__city="Pune")</code>.
 <a href="#queries-and-indexes-take-domain-names">Queries and indexes take domain names</a>.
 To find a child by its value object, compare the whole value, as in
 <code>next(line for line in order.lines if line.return_address == Address(city="Pune"))</code>.</p>
-<p>These rules apply to every field annotated with a value object, such as
-<code>Address</code> or <code>Address | None</code>:</p>
+<p>These cases now raise <code>IncorrectUsageError</code>:</p>
 <ul>
-<li><code>Domain.init()</code> raises <code>IncorrectUsageError</code> when two fields store a column
-  with the same name. The check covers a declared field, an internal field
-  such as <code>_version</code>, and a column of another value object field. Two inner
-  fields of one value object that a database model stores under one name raise
-  <code>IncorrectUsageError</code> too, when the domain registers the model or at
-  <code>Domain.init()</code>. Rename one of the fields, or give each its own stored name in the
+<li>Two fields <a href="../../../reference/fields/container-fields/#annotation-form">store a column with the same name</a>.
+  Rename one of the fields.</li>
+<li>A database model
+  <a href="../../../reference/domain-elements/element-bases/#renamed-columns">stores two inner fields of one value object under one name</a>.
+  Give each its own stored name in the
   <a href="../../change-state/database-models/#renaming-a-stored-column">database model</a>.</li>
-<li>An <code>Index</code> that names the value object field raises <code>IncorrectUsageError</code>
-  at <code>Domain.init()</code>. The message lists the paths to name instead.</li>
-<li>Saving a subclass of the declared value object raises
-  <code>IncorrectUsageError</code> when the subclass adds fields, because the added
-  fields have no column. Assign the declared class, or declare the field with
-  the subclass.</li>
+<li>An <code>Index</code> <a href="../../../reference/domain-elements/indexes/#validation">names the value object field</a>. The
+  message lists the paths to name instead.</li>
+<li>A save stores a subclass of the declared value object that
+  <a href="../../../reference/fields/container-fields/#annotation-form">adds fields</a>. Assign the declared class, or
+  declare the field with the subclass.</li>
 </ul>
 <p>A value object declared by annotation, as in
 <code>shipping_address: Address | None = None</code>, is now stored in one column per
@@ -14088,15 +13851,13 @@ stores keys such as <code>shipping_address_city</code>.</p>
   rejects a second record with the same value.
   <a href="#a-unique-value-object-gets-a-database-constraint">A unique value object gets a database constraint</a>
   states when a SQL database enforces the uniqueness too.</li>
-<li>A query must name an attribute by its path, as in
-  <code>filter(shipping_address__city="Pune")</code>. <code>filter()</code>, <code>order_by()</code> and
-  <code>only()</code> raise <code>KeyError</code> for the field name <code>shipping_address</code>.</li>
+<li>A query must
+  <a href="../../../reference/fields/container-fields/#annotation-form">name an inner field by its path</a>, as in
+  <code>filter(shipping_address__city="Pune")</code>.</li>
 <li>
-<p>A value object whose type accepts <code>None</code>, such as <code>Address | None</code>, loads as
-  <code>None</code> when every one of its columns is empty. A saved <code>Address()</code> with
-  every field <code>None</code> used to load as that <code>Address()</code>, and now loads as
-  <code>None</code>. A type that refuses <code>None</code>, such as <code>Address</code>, still loads the
-  <code>Address()</code>.</p>
+<p>A saved <code>Address()</code> with every field <code>None</code> used to load as that <code>Address()</code>. In an
+  <code>Address | None</code> field, it now
+  <a href="../../../reference/fields/container-fields/#annotation-form">loads as <code>None</code></a>.</p>
 </li>
 <li>
 <p><strong>New deployments</strong>: Nothing to do.</p>
@@ -14207,26 +13968,18 @@ change to the <code>id</code> column or to another table.
 </ol>
 <hr />
 <h2 id="a-unique-value-object-gets-a-database-constraint">A unique value object gets a database constraint</h2>
-<p>When a value object has two or more fields that are not <code>@computed</code>, a field with
-<code>unique=True</code> that holds it gets a <code>UNIQUE</code> constraint over their columns on every
-SQL database. When every field is <code>@computed</code>, there is no constraint, and the
-repository check alone applies. A value object with one field that is not
-<code>@computed</code> gets a unique column. A
-<a href="../../change-state/database-models/">custom database model</a> that
-declares this one column without renaming it must set <code>unique=True</code> on it. With
-the constraint, two saves that run at the same time can no longer store the same
-value. The database refuses the second, and the save raises <code>TransactionError</code>. A
-duplicate that the repository finds first still raises <code>ValidationError</code>.</p>
-<p><code>domain.init()</code> raises <code>IncorrectUsageError</code>, on every database, when a field of
-the unique value object that is not <code>@computed</code>:</p>
-<ul>
-<li>accepts <code>None</code></li>
-<li>holds another value object, a dict, a list or a set</li>
-<li>is annotated <code>str</code> with no <code>max_length</code>, or with a class whose <code>serializer</code>
-  returns <code>str</code></li>
-</ul>
-<p><a href="../../../reference/fields/arguments/#unique"><code>unique</code></a> states the whole rule. To pass the
-check, change the value object:</p>
+<p>A field with <code>unique=True</code> that holds a value object now gets a
+<a href="../../../reference/fields/arguments/#unique"><code>UNIQUE</code> constraint</a> over the columns of the value
+object on every SQL database. Two saves that run at the same time can no longer store
+the same value. The database refuses the second, and the save raises
+<code>TransactionError</code>. A <a href="../../change-state/database-models/">custom database model</a> that
+declares the one column of a value object without renaming it must set <code>unique=True</code> on
+it. A value object whose fields are all <code>@computed</code> gets no constraint, and only the
+repository checks it.</p>
+<p>On SQL Server, only one row can hold <code>None</code> in an optional unique value object field.</p>
+<p><code>domain.init()</code> now raises <code>IncorrectUsageError</code> when a field of the unique value object
+breaks <a href="../../../reference/fields/arguments/#unique">the rule of <code>unique</code></a>. To pass the check,
+change the value object:</p>
 <ul>
 <li>Make each of these fields required, as in <code>number: str = field(max_length=15)</code>.</li>
 <li>Replace a field whose <code>serializer</code> returns <code>str</code> with a <code>str</code> field that has a
@@ -14235,16 +13988,10 @@ check, change the value object:</p>
   identify the value into a value object of their own, and set <code>unique=True</code> on
   that one.</li>
 </ul>
-<p>MySQL, MariaDB and SQL Server cannot index a column with no bounded length. On
-these databases, Protean raises <code>IncorrectUsageError</code> when it generates such a
-column for a field of the unique value object:</p>
-<ul>
-<li>a <code>bytes</code> field</li>
-<li>an Enum field with <code>str</code> values</li>
-</ul>
-<p>On MySQL and MariaDB, Protean also raises it when
+<p>On MySQL, MariaDB and SQL Server, Protean raises it too for a column that
+<a href="../../../reference/fields/arguments/#unique">cannot be a key</a>. On MySQL and MariaDB, it also raises when
 <a href="../../../reference/adapters/database/mysql/#string-columns-used-as-keys">the widths of the columns</a>
-add up to more than 3072 bytes. To fix either error, declare a bounded type that
+add up to more than the limit of a key. To fix either error, declare a bounded type that
 fits the key for the column in a custom database model, or move the field out of the
 unique value object.</p>
 <p>Then add the constraint to each existing table. A project with no <code>migrations/</code>
@@ -14306,16 +14053,11 @@ both functions:</p>
   still runs before each save.</p>
 </li>
 </ul>
-<p>SQL Server counts two empty values as equal in a unique constraint. An optional
-unique value object can be <code>None</code> in only one row there, the same as any optional
-unique field.</p>
 <hr />
 <h2 id="a-field-named-element_type-raises">A field named <code>element_type</code> raises</h2>
-<p><code>element_type</code> is a reserved field name. An aggregate, entity, value object,
-command, event, query, projection or process manager that declares a field with
-this name raises <code>IncorrectUsageError</code> when Python creates the class. So does a
-class that lists its element base and a mixin that declares the field, as in
-<code>class Book(LabelMixin, Aggregate)</code>. The message names the field and the class.</p>
+<p><code>element_type</code> is now a
+<a href="../../../reference/fields/defining-fields/">reserved field name</a>. A class that declares a field with
+this name, or takes one from a mixin, raises <code>IncorrectUsageError</code>.</p>
 <p>In 0.18, a class registered when its body declared the field in one of these
 forms:</p>
 <ul>
@@ -14391,28 +14133,12 @@ The message names <code>from_dict</code>:</p>
 <span class="n">Order</span><span class="p">(</span><span class="n">shipping_address</span><span class="o">=</span><span class="p">{</span><span class="s2">"city"</span><span class="p">:</span> <span class="s2">"Pune"</span><span class="p">})</span>
 <span class="c1"># ValidationError: {'shipping_address': ['Expected an Address object and got a dict. Build it with Address.from_dict(...).']}</span>
 </code></pre></div>
-<p>The refusal covers these fields on every element that declares them:</p>
-<ul>
-<li>A value object, such as <code>Address</code> or <code>Address | None</code></li>
-<li>A list, a set or a dict of value objects</li>
-<li>A child entity, such as <code>OrderItem | None</code>, and a list of child entities, such as
-  <code>list[OrderItem]</code></li>
-</ul>
-<p>These calls refuse a dict in the same way:</p>
-<ul>
-<li><code>append()</code>, <code>extend()</code> and <code>+=</code> on a <code>list[OrderItem]</code> field of an aggregate or an
-  entity</li>
-<li><code>append()</code>, <code>extend()</code> and <code>+=</code> on a <code>list[Address]</code> field of an aggregate, an
-  entity or a projection</li>
-<li><code>replace()</code> on a value object</li>
-</ul>
-<p>A list field of a value object, an event, a command or a query refuses every
-in-place change with
-<a href="#list-dict-and-set-values-of-value-objects-and-messages-refuse-in-place-changes"><code>IncorrectUsageError</code></a>.</p>
-<p>An in-place change to a list or a dict of value objects on a process manager runs
-no check, so a call such as <code>append()</code> accepts a dict. <code>+=</code> on the list raises the error, but the list keeps the added dict.</p>
-<p>A field that holds free-form JSON, such as <code>dict[str, Any]</code> or <code>list[Any]</code>, still
-takes a dict.</p>
+<p>The refusal covers
+<a href="../../../reference/domain-elements/object-model/#nested-dicts">each field that holds a value object or a child entity</a>,
+also inside a list, a set or a dict. That section lists the calls that refuse a dict.
+A <a href="../../../reference/fields/container-fields/#in-place-changes">process manager field</a> runs
+fewer checks. A field that holds free-form JSON, such as <code>dict[str, Any]</code> or
+<code>list[Any]</code>, still takes a dict.</p>
 <h3 id="who-passes-a-dict">Who is affected</h3>
 <ul>
 <li>Code that passes a request body to a constructor, as in <code>PlaceOrder(**payload)</code>,
@@ -14456,22 +14182,16 @@ refuses.</p>
 </li>
 </ol>
 <h3 id="stored-messages-build-in-rebuild-mode">Stored messages</h3>
-<p>Protean builds an event or a command from its stored message in
-<a href="../../../reference/domain-elements/object-model/#rebuild-mode">rebuild mode</a>. A <code>from_dict</code>
-that the class defines does not run on this load. A stored nested dict needs no
-change. A stored message raises <code>DeserializationError</code> when it has no value for
-one of these fields:</p>
-<ul>
-<li>A <code>timestamp()</code> field</li>
-<li>A required <code>auto()</code> field</li>
-<li>A field declared with <code>identifier=True</code></li>
-</ul>
+<p>Protean now builds an event or a command from its stored message in
+<a href="../../../reference/domain-elements/object-model/#rebuild-mode">rebuild mode</a>. A stored nested dict
+needs no change. A stored message raises <code>DeserializationError</code> when it has no value for a
+<a href="../../../reference/domain-elements/object-model/#rebuild-mode">field that rebuild mode requires</a>,
+such as a <code>timestamp()</code> field or an identifier.</p>
 <p>When you added such a field after the messages were stored, write an
 <a href="../../consume-state/event-upcasting/">upcaster</a> that adds the value.</p>
-<p>A process manager loads when a stored value object dict no longer builds, for
-example after the value object gained a required attribute. The field then holds
-the plain dict, and the next handled event stores that dict again. Assign a new
-value object to the field in a handler to replace the dict.</p>
+<p>A stored process manager can hold the
+<a href="../../../reference/domain-elements/element-bases/#process-manager">dict of a value object that no longer builds</a>.
+Assign a new value object to the field in a handler to replace the dict.</p>
 <hr />
 <h2 id="custom-becomes-fieldconverter-serializer"><code>Custom</code> becomes <code>field(converter=..., serializer=...)</code></h2>
 <p>Protean 0.19 removes <code>Custom</code>, so <code>from protean.fields import Custom</code> raises
@@ -14530,55 +14250,24 @@ arguments. Change each call by hand:</p>
 <p>The <a href="../../../reference/testing/conformance/#custom-field-conformance">conformance reference</a>
 lists the arguments and the errors.</p>
 <h3 id="finish-the-rewrite-by-hand">Finish the rewrite by hand</h3>
-<p>The class of each of these rewritten fields raises <code>IncorrectUsageError</code> until you
-change the field. A finding at the field names the change:</p>
-<ul>
-<li>a custom type with no <code>PlainValidator</code> or no <code>PlainSerializer</code></li>
-<li>a lambda as the serializer, written in the call or assigned to a module-level name</li>
-<li>an undecorated module-level function with no return annotation as the serializer,
-  unless it is an <code>async def</code> or a generator function</li>
-<li>a converter or a serializer on <code>int</code> or another type that needs neither, or on an
-  Enum or a value object of the project</li>
-</ul>
-<p>The command reports a missing return annotation for a serializer passed by name only
-under the conditions that the
-<a href="../../../reference/cli/upgrade/#custom-types"><code>protean upgrade</code> reference</a> lists. One
-condition is that a single module-level statement binds the name.</p>
-<p>The command cannot tell that a class is an Enum or a value object when the class or
-its base class comes from another package. The finding at the field then says so.
-Remove <code>converter=</code> and <code>serializer=</code> from a field over such a type.</p>
-<p>No finding reports a serializer that is decorated or comes from another module and has
-no return annotation. No finding reports a named serializer function whose return
-annotation Protean cannot store. The same holds for a bound, such as <code>min_value</code>, that
-does not fit the return type. No finding reports an Enum whose values are not all <code>str</code>
-or all <code>int</code> when a call such as <code>float("inf")</code> or a project function gives the values,
-or when a method of the Enum assigns <code>_value_</code>. The class raises in each case.</p>
+<p>Some rewritten fields need a change by hand, and their class raises <code>IncorrectUsageError</code>
+until you make it. A finding at the field names the change.
+<a href="../../../reference/cli/upgrade/#custom-types">Custom types</a> lists each finding, and the errors that no
+finding reports. The class raises those errors when it loads.</p>
+<p>The command cannot tell that a class is an Enum or a value object when the class or its
+base class comes from another package. Remove <code>converter=</code> and <code>serializer=</code> from a field
+over such a type.</p>
 <p><strong>The converter runs on fewer values.</strong> Protean calls it only with a value that is
 neither <code>None</code> nor an instance of the class. Protean 0.18 called the <code>PlainValidator</code>
 function with an instance too, and with <code>None</code> when the field was required. Move a
 check of an instance into <code>validators=[...]</code>.</p>
-<p>The command leaves these calls unchanged, and exits <code>1</code>:</p>
-<ul>
-<li>a call with an <code>AfterValidator</code>, a <code>BeforeValidator</code>, a <code>WrapValidator</code> or a
-  <code>WrapSerializer</code></li>
-<li>a unique or indexed field over a custom type with a serializer, unless the source
-  shows that the serializer returns a scalar type other than <code>str</code></li>
-<li><code>Custom(list)</code>, <code>Custom(set)</code> or <code>Custom(dict)</code>, which states no item type</li>
-<li><code>Custom(list[str])</code> or another type that is not the name of a class</li>
-<li><code>Custom</code> over an entity, an aggregate or a class that extends <code>TypedDict</code></li>
-<li><code>Custom</code> over a name from <code>typing</code> or <code>pydantic</code>, such as <code>HttpUrl</code></li>
-<li><code>Custom</code> over a plain <code>Enum</code> whose literal values are not all <code>str</code> or all <code>int</code>,
-  such as <code>0.5</code>, or <code>"a"</code> beside <code>1</code>, or with a value that calls a class such as
-  <code>datetime</code> or <code>Decimal</code>. An Enum declared as <code>class Rate(float, Enum)</code>
-  stays too. The command rewrites both when a method of the Enum assigns <code>_value_</code></li>
-<li>a <code>Custom</code> call outside a class field statement, such as in a function that returns
-  the field</li>
-</ul>
-<p>The <a href="../../../reference/cli/upgrade/#custom-fields-left-unchanged"><code>protean upgrade</code> reference</a>
-gives the full rules for the calls that stay unchanged.</p>
+<p>The command leaves some calls unchanged, and exits <code>1</code>. One example is <code>Custom(list)</code>,
+which states no item type.
+<a href="../../../reference/cli/upgrade/#custom-fields-left-unchanged">Custom fields left unchanged</a> lists each
+call and the form to write.</p>
 <hr />
 <h2 id="queries-and-indexes-take-domain-names">Queries and indexes take domain names</h2>
-<p>Every query, sort and index names the attributes of the domain. A stored name
+<p>Every query, sort and index now <a href="../../../reference/domain-elements/element-bases/#renamed-columns">names the attributes of the domain</a>. A stored name
 raises an error, on every adapter:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">shipments</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">destination_city</span><span class="o">=</span><span class="s2">"Pune"</span><span class="p">)</span>
@@ -14618,10 +14307,9 @@ raises an error, on every adapter:</p>
 </tbody>
 </table>
 <p><a href="#query-and-index-names">Query and index names</a> lists the names of a field that set
-<code>referenced_as</code>. A query still names every other plain field by its field name. When
-two fields of a parent reach one child class through separate links, a query names
-each link by its own name, such as <code>lead_id</code> and <code>backup_id</code>. <code>raw()</code> queries still
-name the stored columns.</p>
+<code>referenced_as</code>. A query still names every other plain field by its field name, and
+<a href="../../../reference/fields/association-fields/#link-name-in-a-query">each link of a child by its own name</a>.
+<code>raw()</code> queries still name the stored columns.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Before</span>
 <span class="n">shipments</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">destination_city__startswith</span><span class="o">=</span><span class="s2">"Pu"</span><span class="p">)</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="s2">"-destination_city"</span><span class="p">)</span>
@@ -14646,17 +14334,16 @@ name the stored columns.</p>
 <li><strong>A projection's <code>order_by</code> option</strong> raises <code>IncorrectUsageError</code> at
   <code>Domain.init()</code> for the same names.</li>
 <li><strong>An <code>F</code> inside a collection</strong>, as in <code>filter(retries__in=[F("cap")])</code>, raises
-  <code>IncorrectUsageError</code>, at any depth of a list, tuple, set or dictionary. Pass the <code>F</code> as the whole value of a lookup such as
-  <code>gt</code>.</li>
-<li><strong>An element with two attributes under one query name</strong> raises
-  <code>IncorrectUsageError</code> at <code>Domain.init()</code>. A field <code>ship__city</code> beside a value
+  <a href="../../../reference/api/queryset/#f"><code>IncorrectUsageError</code></a>. Pass the <code>F</code> as the whole value of a lookup
+  such as <code>gt</code>.</li>
+<li><strong>An element with two attributes under one query name</strong>
+  <a href="../../../reference/domain-elements/element-bases/#renamed-columns">raises <code>IncorrectUsageError</code></a> at <code>Domain.init()</code>. A field <code>ship__city</code> beside a value
   object <code>ship</code> with the attribute <code>city</code> is such a pair. Rename one of the
   fields.</li>
 <li><strong>A stored name that starts with <code>-</code></strong>, such as <code>reference = sa.Column("-ref")</code> in
-  a database model, raises <code>IncorrectUsageError</code>. A leading <code>-</code> in a sort key means
-  descending order.</li>
-<li><strong>A <code>Record</code> from <code>only()</code></strong> holds each value under its domain name, on every
-  adapter.</li>
+  a database model, <a href="../../../reference/domain-elements/element-bases/#renamed-columns">raises <code>IncorrectUsageError</code></a>.</li>
+<li><strong>A <a href="../../../reference/api/queryset/#record"><code>Record</code></a> from <code>only()</code></strong> holds each value under its domain
+  name, on every adapter.</li>
 <li><strong>Elasticsearch fields with another stored name</strong> get one correction.
   <code>delete_all()</code> on the field deletes the matching documents. In 0.18, it matched
   nothing.</li>
@@ -14664,9 +14351,7 @@ name the stored columns.</p>
 <h3 id="database-index-names">Database index names</h3>
 <p>An index on <code>destination__city</code> gets the default name the index on
 <code>destination_city</code> had, such as <code>ix_shipment_destination_city</code>, so the database
-needs no change. When another attribute has the default stored name
-<code>destination_city</code>, the index name keeps both underscores, as in
-<code>ix_shipment_destination__city</code>.</p>
+needs no change. <a href="../../../reference/domain-elements/indexes/#naming">Naming</a> states the one exception.</p>
 <p>This declaration changes the default name of the index:</p>
 <table>
 <thead>
@@ -14688,15 +14373,12 @@ needs no change. When another attribute has the default stored name
 </table>
 <p>To keep the existing index, pass its name, as in
 <code>Index("order_id", name="ix_shipment_order")</code>.</p>
-<p><code>protean upgrade --check</code> reads the literal keys of <code>filter</code>, <code>exclude</code>, <code>Q</code>, <code>find_by</code>,
-<code>order_by</code> and <code>only</code> calls. It reports a flattened name such as <code>destination_city</code> as
-<code>STORED_NAME_QUERY_KEY</code>. It gives the same code to the <code>referenced_as</code> name of a field,
-except on a <code>Reference</code>, <code>ValueObject</code>, <code>HasOne</code> or <code>HasMany</code> field. It reports the name of a <code>Reference</code>
-field as <code>ASSOCIATION_NAME_QUERY_KEY</code>. Run it before you rewrite the source, because it
-reads <code>referenced_as</code> names and <code>Reference</code> fields only from the old declarations. The
-command does not report
-<a href="../../../reference/cli/upgrade/#which-names-the-rules-read">a name that another element declares</a>,
-a name in another call such as <code>update_all()</code>, or a name in an <code>Index</code>. Search the
+<p><code>protean upgrade --check</code> reports a stored name in a query as <code>STORED_NAME_QUERY_KEY</code> and
+the name of a <code>Reference</code> field as <code>ASSOCIATION_NAME_QUERY_KEY</code>. Run it before you
+rewrite the source, because it reads <code>referenced_as</code> names and <code>Reference</code> fields only
+from the old declarations.
+<a href="../../../reference/cli/upgrade/#which-names-the-rules-read">Which names the rules read</a> lists the calls and the
+names that the command does not report. Search the
 queries and indexes in the code for each of these names, then run the tests:</p>
 <ul>
 <li>each value object field name followed by one underscore, such as
@@ -14706,46 +14388,29 @@ queries and indexes in the code for each of these names, then run the tests:</p>
 </ul>
 <hr />
 <h2 id="identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index">Identifier columns are NOT NULL, and indexes on optional fields gain a sort index</h2>
-<p>SQLite, MySQL, MariaDB and SQL Server sort NULL before every other value.
-Protean places empty fields last in ascending order, so it puts a key before
-each sort column that can hold NULL. A plain index does not hold that key, so
-the database sorted the rows itself and read no index. Two schema changes let
-an index serve these sorts.</p>
-<p>The SQL adapter now declares each identifier column NOT NULL. A sort on the
-identifier needs no key and reads the primary key. PostgreSQL, MySQL, MariaDB
-and SQL Server already stored a primary key as NOT NULL, so only SQLite
-tables change.</p>
-<p>On SQLite, MySQL 8.0.13 and later, MariaDB and SQL Server, each declared
-<code>Index</code> that covers an optional field gains a second index. Its name is the
-declared index's name with an <code>_nl</code> suffix, such as <code>ix_order_placed_at_nl</code>.
-Protean shortens a name that is longer than the database allows and ends it
-with a hash of the full name. MySQL and MariaDB allow 64 characters. The second
-index puts each optional column's key before the column. SQLite and MySQL hold
-the key in the index. MariaDB and SQL Server hold it in a generated column
-named <code>_nl_&lt;column&gt;</code>. Protean maps no field to the generated column, so entities
-and <code>to_dict()</code> leave it out. A raw <code>SELECT *</code> on the table returns it. The
-declared index stays, and filters keep reading it. PostgreSQL gets no second
-index. Protean leaves out a sort index that would pass the database's key
-limits: 3072 bytes or 16 key parts on MySQL and MariaDB, and 1700 bytes or 32
-key columns on SQL Server. A sort on that index's fields then sorts the
-matching rows. Protean builds no second index on MySQL before 8.0.13. The
-server sorts the matching rows itself. <code>protean schema render --indexes</code>
-renders the declared indexes only, with no sort index and no generated column.</p>
-<p>The outbox table follows the same rule. Its <code>ix_outbox_active</code>,
-<code>correlation_id</code> and <code>ix_outbox_hold_back</code> indexes cover optional fields, so
-the outbox gains three sort indexes, and on MariaDB and SQL Server the
-generated columns they read. Each outbox insert and status update writes them.</p>
+<p>A plain index cannot serve an ascending sort on an optional field on SQLite, MySQL,
+MariaDB and SQL Server, because Protean
+<a href="../../../reference/adapters/database/#sort-order-of-empty-fields">places empty fields last</a>. Two schema
+changes let an index serve these sorts.</p>
+<p>The SQL adapter now declares each
+<a href="../../../reference/fields/arguments/#identifier">identifier column NOT NULL</a>. PostgreSQL, MySQL, MariaDB and
+SQL Server already stored a primary key as NOT NULL, so only SQLite tables change.</p>
+<p>On SQLite, MySQL 8.0.13 and later, MariaDB and SQL Server, each declared <code>Index</code> that
+covers an optional field gains a second index, such as <code>ix_order_placed_at_nl</code>. On MariaDB
+and SQL Server, the table also gains a generated column for each such field.
+<a href="../../../reference/domain-elements/indexes/#sort-indexes">Sort indexes</a> states the names, the columns and the key limits.</p>
+<p>The outbox table gains three sort indexes by the same rule. Each outbox insert and status
+update writes them.</p>
 <div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sqlite"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sqlite:///app.db"</span>
 <span class="n">null_sort_indexes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
 </code></pre></div>
-<p>Set <code>null_sort_indexes = false</code> on a database to build only the declared
-indexes and no generated columns. Sorts return the same order either way. On a
-database that already has sort indexes, the next generated migration drops
-them, and on MariaDB and SQL Server it drops the generated columns too. On
-SQLite, a table that declares an <code>Index.from_sql</code> without a <code>name</code> keeps its
-sort indexes, and you drop them by hand.</p>
+<p>To build only the declared indexes, set <code>null_sort_indexes = false</code> on the database.
+Sorts return the same order either way. On a database that already has sort indexes, the
+next generated migration <a href="../../../reference/domain-elements/indexes/#sort-indexes">drops them</a>. A table
+that declares an <code>Index.from_sql</code> without a <code>name</code> keeps its sort indexes, and you drop
+them by hand.</p>
 <h3 id="who-is-affected_18">Who is affected</h3>
 <ul>
 <li><strong>New deployments</strong>: Nothing to do. Tables Protean creates on 0.19 get the
@@ -14760,27 +14425,22 @@ protean<span class="w"> </span>db<span class="w"> </span>upgrade
 column on MariaDB and SQL Server. The model has no sort index on a MySQL server
 before 8.0.13. On SQLite, schema autogenerate leaves the nullable identifier
 column of an existing table as it is, because changing it copies the whole
-table. Protean writes no NULL identifier, so only raw SQL can store one in that
-column. A table created on 0.19 refuses a NULL identifier.</p>
-<p>A migration carries the sort-index DDL of the MySQL server that generated it.
-The migration fails on MySQL before 8.0.13 when it contains a functional index.
-Schema autogenerate proposes adding sort indexes after an upgrade from MySQL
-before 8.0.13 to 8.0.13 or later. It proposes removing existing sort indexes
-when the server reports a version before 8.0.13. Set
-<code>null_sort_indexes = false</code> to keep one schema when environments run MySQL on
-both sides of 8.0.13.</p>
+table.</p>
+<p>A migration generated on MySQL 8.0.13 or later
+<a href="../../../reference/adapters/database/mysql/#configuration">can fail on an earlier server</a>. When your
+environments run MySQL on both sides of 8.0.13, set <code>null_sort_indexes = false</code> to keep
+one schema.</p>
 <hr />
 <h2 id="two-events-or-commands-with-one-class-name-raise-at-domaininit">Two events or commands with one class name raise at <code>domain.init()</code></h2>
-<p>An event or command's type string is <code>Domain.ClassName.vN</code>. It holds no module
-and no aggregate. Before 0.19, a domain could register two events or commands
+<p>An event or command's <a href="../../../reference/ir-specification/#message-type-string-__type__">type string</a>
+is <code>Domain.ClassName.vN</code>. Before 0.19, a domain could register two events or commands
 with one class name, such as a <code>Cancelled</code> event in an <code>orders</code> module and
 another in a <code>shipments</code> module. At one version, both classes got one type
 string, and a stored message of either class loaded as the class registered
 last. At different versions, their upcasters joined one chain.</p>
-<p><code>domain.init()</code> now raises <code>ConfigurationError</code> when two events or commands
-share a class name, at any versions. An event and a command with one name raise
-too. <code>protean check</code> reports the same error. The message names each class by
-its module and class name:</p>
+<p><code>domain.init()</code> now
+<a href="../../../reference/domain-elements/element-bases/#type-strings">raises <code>ConfigurationError</code></a> when two events or commands share a class name, at any
+versions. The message names each class by its module and class name:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Cancelled</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>  <span class="c1"># in orders/events.py</span>
     <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
@@ -14794,13 +14454,9 @@ its module and class name:</p>
 <span class="c1"># shipments.events.Cancelled). Rename one class, or keep the newest version and</span>
 <span class="c1"># add an upcaster from each older one.'}</span>
 </code></pre></div>
-<p>The check also counts the fact event of each aggregate with <code>fact_events=True</code>
-and the transition event of each process manager. Two aggregates named <code>Order</code>
-with fact events collide on <code>OrderFactEvent</code>, and the message names the two
-aggregates. Python can import one file under two module paths, such as
-<code>shop.orders.events</code> and <code>orders.events</code>, which gives two classes with one name.
-The message names that case, and the fix is to import the module under one
-path.</p>
+<p>The check also counts the <a href="../../../reference/domain-elements/element-bases/#type-strings">fact events and transition events</a> that the domain
+generates. When the message names one file under two module paths, such as
+<code>shop.orders.events</code> and <code>orders.events</code>, import the module under one path.</p>
 <p>Rename one class, such as <code>OrderCancelled</code>. A stored message keeps the type
 string it was written with, so the stored messages of both classes still carry
 <code>Shop.Cancelled.v1</code>. After the rename, the domain reads each <code>Shop.Cancelled.v1</code>
@@ -14838,35 +14494,25 @@ version, so every stored version loads as the newest class:</p>
         <span class="n">data</span><span class="p">[</span><span class="s2">"currency"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"USD"</span>
         <span class="k">return</span> <span class="n">data</span>
 </code></pre></div>
-<p><code>domain.init()</code> also raises <code>ConfigurationError</code> for an upcaster whose
-<code>event_type</code> is a class that the domain does not register but that shares its
-name with a registered event or command. Before 0.19, the upcaster joined the
-chain of the registered class. Pass the registered class as <code>event_type</code>.</p>
-<p>An upcaster raises <code>IncorrectUsageError</code> for a <code>from_version</code> or
-<code>to_version</code> of <code>True</code> or <code>False</code>. Before 0.19, it read <code>True</code> as version 1.
-Write the version as an integer.</p>
+<p><code>domain.init()</code> also <a href="../../../reference/domain-elements/element-bases/#upcaster">raises <code>ConfigurationError</code> for an upcaster</a> whose
+<code>event_type</code> is another class with the name of a registered event or command. Before
+0.19, the upcaster joined the chain of the registered class. Pass the registered class as
+<code>event_type</code>.</p>
+<p>An upcaster <a href="../../../reference/domain-elements/element-bases/#upcaster">raises <code>IncorrectUsageError</code></a> for a <code>from_version</code> or <code>to_version</code> of
+<code>True</code> or <code>False</code>. Before 0.19, it read <code>True</code> as version 1. Write the version as an
+integer.</p>
 <hr />
 <h2 id="a-uuid-identity-is-a-uuid-object">A <code>uuid</code> identity is a <code>UUID</code> object</h2>
 <p>Before 0.19, a domain with <code>identity_type = "uuid"</code> gave the added <code>id</code> the
 text of a UUID. An <code>auto()</code> field annotated <code>uuid.UUID</code> already held a
 <code>uuid.UUID</code> object.</p>
-<p>The added <code>id</code> now holds a <code>uuid.UUID</code> object. An <code>auto()</code> field annotated
-<code>str</code> still holds the text.
-<code>to_dict()</code> and event and command payloads still write the text, so the data
-Protean writes does not change.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">customer</span> <span class="o">=</span> <span class="n">Customer</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Jane Doe"</span><span class="p">)</span>
-
-<span class="n">customer</span><span class="o">.</span><span class="n">id</span>              <span class="c1"># UUID('9cf4ddc4-2919-4021-bd1a-c8083b5fdda7')</span>
-<span class="n">customer</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()[</span><span class="s2">"id"</span><span class="p">]</span> <span class="c1"># '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7'</span>
-</code></pre></div>
-<p>For a field that holds the object, the constructor and a repository's
-<code>get()</code> accept the object or its text. Text that is not a UUID raises
-<code>ValidationError</code>, which names the identifier field.</p>
+<p>The added <code>id</code> now holds a <a href="../../../reference/domain-elements/identity/#identity-types"><code>uuid.UUID</code> object</a>.
+<code>to_dict()</code> and event and command payloads still write the text, so the data Protean
+writes does not change. The constructor and a repository's <code>get()</code> now
+<a href="../../../reference/domain-elements/identity/#automatic-identity-field">raise <code>ValidationError</code> for text that is not a UUID</a>.</p>
 <p><code>_create_new()</code> now converts the identity as the constructor does. An
 identifier annotated <code>uuid.UUID</code> gets a <code>UUID</code>, where it got text before.</p>
-<p>The added <code>id</code> takes its form from the active domain's <code>identity_type</code>. On
-an <code>integer</code> domain, a <code>UUID</code> passed as <code>id</code> now raises <code>ValidationError</code>, as
+<p>On an <code>integer</code> domain, a <code>UUID</code> passed as <code>id</code> now raises <code>ValidationError</code>, as
 <a href="#an-integer-identity-is-an-int">An <code>integer</code> identity is an <code>int</code></a> describes.
 Before 0.19 it became text.</p>
 <h3 id="who-is-affected_19">Who is affected</h3>
@@ -14894,9 +14540,9 @@ Before 0.19 it became text.</p>
   store the identity in a UUID column and are unaffected. Before you
   upgrade, rewrite each such identity as lower-case UUID text, or set
   <code>identity_type = "string"</code>.</li>
-<li><strong>Code that builds or loads objects outside a domain context</strong>: The added
-  <code>id</code> keeps the type of the value it is given there, so text stays text. Build and load
-  objects inside <code>domain.domain_context()</code>.</li>
+<li><strong>Code that builds or loads objects outside a domain context</strong>: Text passed as the added
+  <code>id</code> <a href="../../../reference/domain-elements/identity/#automatic-identity-field">stays text there</a>. Build and
+  load objects inside <code>domain.domain_context()</code>.</li>
 </ul>
 <hr />
 <h2 id="an-integer-identity-is-an-int">An <code>integer</code> identity is an <code>int</code></h2>
@@ -14910,13 +14556,8 @@ for any other value that is not an <code>int</code>:</p>
 <span class="n">Customer</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"legacy-1"</span><span class="p">)</span>
 <span class="c1"># ValidationError: {'id': ["'legacy-1' is not a valid integer"]}</span>
 </code></pre></div>
-<p>The same rule covers the value an <code>identity_function</code> returns, the copy of the
-<code>id</code> in a fact event, and the identifier passed to a repository's <code>get()</code>. In a
-filter on the <code>id</code>, or on the link that Protean adds to a child, such as
-<code>order_id</code>, a lookup that compares values also converts digit text.
-<a href="../../../reference/domain-elements/identity/#automatic-identity-field">Automatic identity field</a>
-states what each identity type accepts and which lookups convert.</p>
-<p>Saving an object whose link holds digit text stores the <code>int</code>.</p>
+<p><a href="../../../reference/domain-elements/identity/#automatic-identity-field">Automatic identity field</a>
+states which other calls and lookups convert the text.</p>
 <p>An identifier you declare, such as <code>ref: str = field(identifier=True,
 max_length=50)</code>, is unchanged.</p>
 <h3 id="who-is-affected_20">Who is affected</h3>
@@ -15068,9 +14709,8 @@ text. Convert a table such as <code>customer</code> in this order:</p>
 <p>Before 0.19, a child entity that declared a <code>Reference</code> to any class got no link
 to its parent. In 0.19, Protean adds the parent object and the link to every child.
 In this example, <code>OrderItem</code> now has an <code>order</code> attribute and stores the link
-<code>order_id</code>. When an annotated field of <code>Order</code>, such as <code>items: list[OrderItem]</code>,
-holds the child, <code>OrderItem</code> cannot declare a field named <code>order</code> or <code>order_id</code>.
-<code>domain.init()</code> raises <code>IncorrectUsageError</code> for it.</p>
+<code>order_id</code>. A child that declares a field with one of these names now
+<a href="../../../reference/fields/association-fields/#link-to-the-parent">raises <code>IncorrectUsageError</code></a>.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Before</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
@@ -15089,11 +14729,9 @@ deploy. On a SQL database, <code>protean db migrate -m "..."</code> writes the m
 <code>1.0</code> and <code>0.0</code>, or <code>1</code> and <code>0</code>. A <code>list[float]</code> or <code>list[int]</code> field did the same
 for each element. A flag passed to a numeric field by mistake was saved as a
 number with no error.</p>
-<p>The fields now reject <code>True</code> and <code>False</code> with a <code>ValidationError</code> keyed on the
-field name. This holds at construction on aggregates, entities, value objects,
-commands and events, and on assignment to an aggregate or entity field. The fields accept every other value
-they accepted before, including a string that holds a number. <code>decimal.Decimal</code>
-and <code>bool</code> fields are unchanged.</p>
+<p>The fields now
+<a href="../../../reference/fields/simple-fields/#integer">reject <code>True</code> and <code>False</code> with a <code>ValidationError</code></a> keyed on
+the field name. <code>decimal.Decimal</code> and <code>bool</code> fields are unchanged.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">reading</span> <span class="o">=</span> <span class="n">Reading</span><span class="p">(</span><span class="n">count</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="c1"># ValidationError: {'count': ['Input should be a valid number, not a boolean']}</span>
@@ -15123,41 +14761,18 @@ load.</p>
 <p>A <code>datetime</code> field now holds every value as a UTC-aware <code>datetime</code>. The field
 reads a naive value as UTC and converts an aware value to UTC. A naive string,
 such as <code>"2026-01-01T09:00:00"</code> in a stored event payload, is read as UTC too.
-<code>date</code> fields are unchanged. Among the fields that an element class declares, or
-takes from a plain mixin's <code>field()</code>, the rule covers these, with or without
-<code>| None</code> on the field:</p>
-<ul>
-<li>a field annotated <code>datetime</code></li>
-<li>each element of a <code>list[datetime]</code> field</li>
-<li>each item of a <code>set[datetime]</code> field</li>
-<li>each value of a <code>dict[str, datetime]</code> field</li>
-<li>each item of a <code>list[datetime | None]</code> or <code>set[datetime | None]</code> field, and
-  each value of a <code>dict[str, datetime | None]</code> field, where <code>None</code> stays <code>None</code></li>
-</ul>
-<p>The rule skips a field that the element takes from a Pydantic model that is not a
-Protean element, and a field that a plain mixin annotates without <code>field()</code>. To
-apply the rule, declare the field on the element class.</p>
+<a href="../../../reference/fields/simple-fields/#datetime"><code>datetime</code></a> lists the fields and the collections that
+the rule covers, and the fields that it skips. <a href="../../../reference/fields/container-fields/#list"><code>list</code></a>
+covers a collection of <code>datetime | None</code>.</p>
 <p>A plain value over a field inherited from another Protean element, such as
 <code>at = datetime(2026, 1, 1)</code> on a plain mixin,
 <a href="#a-plain-value-over-an-inherited-field-keeps-the-fields-rules">replaces only the default</a>.</p>
-<p>The rule also covers the fact event class of an aggregate with
-<code>fact_events=True</code>. It covers the value objects that the class holds for child
-entity fields too.
-The copy of a declared field follows the rule of that field, so the copy of a field
-that skips the rule skips it too. One copy differs. When a
-Pydantic model types a field with a
-<a href="../../../reference/fields/defining-fields/#shared-field-types">shared field type</a>, such as
-<code>type Moment = datetime</code>, the field skips the rule and its copy follows it.</p>
-<p>The copy of a <a href="../../../reference/fields/defining-fields/#computed-fields"><code>@computed</code></a> field
-follows the rule of a field declared with the method's return type. The copy of a
-value object field applies this to the <code>@computed</code> methods of its value object.
-The aggregate, entity or value object keeps each <code>datetime</code> that the method
-returns as given. To read the same value from both, return a UTC-aware
-<code>datetime</code>.</p>
-<p>The save of an aggregate with <code>fact_events=True</code> now raises <code>ValidationError</code>
-when a <code>@computed</code> method returns a <code>datetime</code> outside the supported range in
-UTC. The save also raises it when a returned set has fewer items than the
-<code>min_length</code> of its type, after equal instants count as one.</p>
+<p>The rule also covers
+<a href="../../../reference/fields/simple-fields/#datetime">the fact event class</a> of an aggregate with
+<code>fact_events=True</code>.</p>
+<p>The save of such an aggregate now raises <code>ValidationError</code> for some values that a
+<a href="../../../reference/fields/defining-fields/#computed-fields"><code>@computed</code> method returns</a>, such as a
+<code>datetime</code> outside the supported range in UTC.</p>
 <p>A fact event stored before the upgrade can hold a naive <code>datetime</code>. A projector
 now reads that value as UTC when the copy follows the rule. In a projector that
 compares it with a naive value, compare with an aware value instead. The value
@@ -15166,15 +14781,10 @@ of a copy that skips the rule stays naive.</p>
 <span class="n">meeting</span> <span class="o">=</span> <span class="n">Meeting</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">9</span><span class="p">))</span>
 <span class="n">meeting</span><span class="o">.</span><span class="n">at</span>
 <span class="c1"># datetime.datetime(2026, 1, 1, 9, 0, tzinfo=datetime.timezone.utc)</span>
-
-<span class="n">meeting</span> <span class="o">=</span> <span class="n">Meeting</span><span class="p">(</span><span class="n">slots</span><span class="o">=</span><span class="p">[</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">11</span><span class="p">,</span> <span class="n">tzinfo</span><span class="o">=</span><span class="n">timezone</span><span class="p">(</span><span class="n">timedelta</span><span class="p">(</span><span class="n">hours</span><span class="o">=</span><span class="mi">2</span><span class="p">)))])</span>
-<span class="n">meeting</span><span class="o">.</span><span class="n">slots</span>
-<span class="c1"># [datetime.datetime(2026, 1, 1, 9, 0, tzinfo=datetime.timezone.utc)]</span>
 </code></pre></div>
-<p><code>update_all()</code> and <code>claim()</code> convert each <code>datetime</code> in the list, set and dict
-fields above to UTC before they store it. A filter on one of these fields
-converts each <code>datetime</code> in its value the same way. Each of them also parses text
-inside the collection, such as <code>["2026-01-01T09:00:00"]</code>, as the field does.</p>
+<p><code>update_all()</code>, <code>claim()</code> and a filter now
+<a href="../../../reference/fields/simple-fields/#datetime">convert each <code>datetime</code> in a list, set or dict field</a>
+the same way.</p>
 <p>SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON
 text. A row saved before the upgrade can hold a <code>datetime</code> there with no offset,
 or with an offset other than UTC. The row loads in UTC, but an <code>exact</code> or <code>in</code>
@@ -15224,15 +14834,12 @@ using <code>&lt;</code> or <code>&gt;</code>. Code that compares a field with a 
 </code></pre></div>
 <p>An <code>==</code> comparison between a naive and an aware value raises no error and
 returns <code>False</code>. Check each <code>==</code> against a <code>datetime</code> field too.</p>
-<p>A field declared with <code>default_factory=datetime.now</code> gets the host's local time,
-and the field reads it as UTC. The same holds for a 0.18 field with
-<code>default=datetime.now</code>. Declare
+<p>A field declared with <code>default_factory=datetime.now</code>, or a 0.18 field with
+<code>default=datetime.now</code>, now
+<a href="../../../reference/fields/simple-fields/#datetime">reads the host's local time as UTC</a>. Declare
 <code>at: datetime = field(default_factory=lambda: datetime.now(UTC))</code> instead.</p>
-<p>A field with <code>datetime</code> choices reads a naive choice as UTC. So
-<code>at: datetime = field(choices=[datetime(2026, 1, 1, 9)])</code> accepts 09:00 UTC, the
-same instant at another offset, and the naive value. Protean lists each choice as
-UTC-aware in the JSON schema (<code>"2026-01-01T09:00:00Z"</code>) and in the IR
-(<code>"2026-01-01T09:00:00+00:00"</code>). A committed <code>.protean/ir.json</code> goes stale when it
+<p>A field with <code>datetime</code> choices now reads a naive choice as UTC, and the JSON schema and
+the IR <a href="../../../reference/fields/simple-fields/#datetime">list each choice in UTC</a>. A committed <code>.protean/ir.json</code> goes stale when it
 lists a datetime choice that is naive or not in UTC, so regenerate it. A field with
 datetime <code>choices</code> now also accepts a string, such as
 <code>"2026-01-01T09:00:00+00:00"</code>, that parses to one of the choices. A timestamp, such
@@ -15263,7 +14870,7 @@ database treated the value differently:</p>
   offset.</li>
 </ul>
 <p>A <code>time</code> field that an element class declares, or takes from a plain mixin's
-<code>field()</code>, now holds only a time with no <code>tzinfo</code> or UTC offset:</p>
+<code>field()</code>, now <a href="../../../reference/fields/simple-fields/#time-and-timedelta">holds only a time with no <code>tzinfo</code> or UTC offset</a>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Shop</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">opens</span><span class="p">:</span> <span class="n">time</span>
@@ -15272,42 +14879,27 @@ database treated the value differently:</p>
 <span class="n">Shop</span><span class="p">(</span><span class="n">opens</span><span class="o">=</span><span class="n">time</span><span class="p">(</span><span class="mi">9</span><span class="p">,</span> <span class="n">tzinfo</span><span class="o">=</span><span class="n">UTC</span><span class="p">))</span>
 <span class="c1"># ValidationError: {'opens': ['A `time` field takes a time with no `tzinfo` or UTC offset. Pass a naive `time`, and keep the time zone in a field of its own']}</span>
 </code></pre></div>
-<p>The rule covers <code>time</code>, <code>list[time]</code>, <code>set[time]</code> and <code>dict[str, time]</code>, with or
-without <code>| None</code>, on every kind of element. A plain value over a
-field inherited from another Protean element, such as <code>opens = time(1)</code> on a plain
-mixin,
+<p>A plain value over a field inherited from another Protean element, such as
+<code>opens = time(1)</code> on a plain mixin,
 <a href="#a-plain-value-over-an-inherited-field-keeps-the-fields-rules">replaces only the default</a>.</p>
-<p>The rule skips a field that the element takes from a Pydantic model that is not a
-Protean element, and a field that a plain mixin annotates without <code>field()</code>. A
-query on such a field accepts the values that the field holds. To apply the rule,
-declare the field on the element class.</p>
+<p>A field <a href="../../../reference/fields/simple-fields/#time-and-timedelta">skips the rule</a> when
+the element takes it from a Pydantic model that is not a Protean element, or when a plain
+mixin annotates it without <code>field()</code>. To apply the rule, declare the field on the element
+class.</p>
 <p>These uses now raise too:</p>
 <ul>
-<li>Text with an offset, such as <code>"09:00:00Z"</code>, raises <code>ValidationError</code> when the
-  field or an <code>update_all()</code> takes it.</li>
-<li>A number, such as <code>3600</code>, raises <code>ValidationError</code> when the field or an
-  <code>update_all()</code> takes it. The field read it as seconds after midnight UTC.</li>
-<li>A <code>time</code> with a <code>tzinfo</code> in a repository query's filter or in an
-  <code>update_all()</code> raises <code>ValidationError</code>.</li>
-<li>When an element class or a plain mixin's <code>field()</code> declares a <code>time</code> field by
-  its annotation, a default or choice with a <code>tzinfo</code> raises
-  <code>IncorrectUsageError</code>. The error comes as Python creates the class, or at
-  <code>domain.init()</code> when the annotation holds a name that Python cannot resolve
-  while it creates the class. A default skips this check when the field has a
-  <code>before</code>, <code>wrap</code> or <code>plain</code> Pydantic validator. When you build an instance with
-  the default, an aware <code>time</code> that a <code>before</code> validator returns, or that a <code>wrap</code>
-  validator passes to its handler, raises <code>ValidationError</code>. A <code>plain</code> validator
-  replaces the check, so the field keeps the value that the validator returns.</li>
+<li><strong>Text with an offset, such as <code>"09:00:00Z"</code></strong>: <code>ValidationError</code>.</li>
+<li><strong>A number, such as <code>3600</code></strong>: <code>ValidationError</code>. The field read it as seconds after
+  midnight UTC.</li>
+<li><strong>A <code>time</code> with a <code>tzinfo</code> in a repository query's filter or in an <code>update_all()</code></strong>:
+  <code>ValidationError</code>.</li>
+<li><strong>A choice with a <code>tzinfo</code></strong>: <code>IncorrectUsageError</code>.</li>
+<li><strong>A default with a <code>tzinfo</code></strong>: <code>IncorrectUsageError</code>.
+  <a href="../../../reference/fields/simple-fields/#time-and-timedelta">Other rules</a> apply to the
+  value that a default function returns and to a field with a Pydantic validator.</li>
 </ul>
 <h3 id="keep-the-time-zone-in-its-own-field">Keep the time zone in its own field</h3>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">Shop</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">opens</span><span class="p">:</span> <span class="n">time</span>
-    <span class="n">time_zone</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">64</span><span class="p">)</span>
-
-
-<span class="n">Shop</span><span class="p">(</span><span class="n">opens</span><span class="o">=</span><span class="n">time</span><span class="p">(</span><span class="mi">9</span><span class="p">),</span> <span class="n">time_zone</span><span class="o">=</span><span class="s2">"Europe/Paris"</span><span class="p">)</span>
-</code></pre></div>
+<p><a href="../../../reference/fields/simple-fields/#time-and-timedelta">Store the time zone in a second field</a>, such as <code>time_zone: str</code>.</p>
 <p>Replace a number of seconds with a <code>time</code>, such as <code>time(1)</code> for <code>3600</code>.</p>
 <h3 id="convert-a-postgresql-column-that-holds-time-text">Convert a PostgreSQL column that holds <code>time</code> text</h3>
 <p>Protean 0.18 created a <code>VARCHAR</code> column for a <code>time</code> field on PostgreSQL. Protean
@@ -15341,34 +14933,14 @@ raises <code>ValidationError</code> and the aggregate fails to load. Write an
 <p>Before 0.19, a field declared by its annotation accepted an empty value.
 <code>body: str</code> and <code>nickname: str = "anon"</code> accepted <code>""</code>, <code>slots: list[str]</code>
 accepted <code>[]</code> and <code>[""]</code>, and <code>nick: str = ""</code> built.</p>
-<p>Protean now applies these rules to a field declared by its annotation:</p>
-<ul>
-<li>A <code>str</code> field with no <code>| None</code> refuses <code>""</code>, with or without a default.</li>
-<li>Each item of a <code>list[str]</code> or <code>set[str]</code> refuses <code>""</code>. The message names the
-  item by its index in a list, as in <code>item 1: ...</code>, and by its value in a set,
-  as in <code>item '': ...</code>.</li>
-<li>A <code>list</code>, <code>set</code> or <code>dict</code> field with no default refuses <code>[]</code>, <code>set()</code> or <code>{}</code>.</li>
-<li>A <code>str</code> field with no <code>| None</code> and the default <code>""</code> raises
-  <code>IncorrectUsageError</code> when Python creates the class.</li>
-<li>A <code>str</code> field with no <code>| None</code> and no <code>min_length</code> that declares
-  <code>max_length=0</code> or the choice <code>""</code> raises <code>IncorrectUsageError</code> when Python
-  creates the class. A <code>list</code>, <code>set</code> or <code>dict</code> field with no default and no
-  <code>min_length</code> that declares <code>max_length=0</code> raises the same error.</li>
-<li>The IR records <code>"min_length": 1</code> on a <code>str</code> field with no <code>| None</code>, and on a
-  <code>list</code>, <code>set</code> or <code>dict</code> field with no default.</li>
-<li>A fact event keeps the <code>min_length</code> of each field it copies.</li>
-<li>An annotation on a plain mixin follows the same rules when it has no value, a
-  plain default or a <code>field()</code>. A plain mixin is a base class that is neither a
-  Protean element nor a Pydantic model.
-  <a href="../../../reference/fields/defining-fields/">Defining fields</a> lists the mixin fields the
-  rules skip.</li>
-</ul>
-<p>A <code>str | None</code> field accepts <code>""</code>, and so does an item of a
-<code>list[str | None]</code>.</p>
-<p>An error that Pydantic reports on a list or set item now starts with the
-item's name. A field validator's error, such as the boolean check on a
-<code>list[int]</code>, sits on the whole field and names no item. This example shows an item
-error:</p>
+<p>Such a <code>str</code> field with no <code>| None</code>, each item of a <code>list[str]</code> or <code>set[str]</code>, and a
+collection field with no default now
+<a href="../../../reference/fields/defining-fields/#plain-type-style">refuse an empty value</a>. A <code>str</code> field
+with no <code>| None</code> and no <code>min_length</code> raises <code>IncorrectUsageError</code> when it declares the
+default <code>""</code>, <code>max_length=0</code> or the choice <code>""</code>. The IR and each fact event
+<a href="../../../reference/ir-specification/#field-attributes">record the <code>min_length</code></a> of these fields.</p>
+<p>An error on a list or set item now starts with
+<a href="../../../reference/fields/defining-fields/#plain-type-style">the item's name</a>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Calendar</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">slots</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
@@ -15441,16 +15013,15 @@ migration for each table, that replaces the empty value.</p>
 <h2 id="event-handler-and-projector-categories-get-the-domain-prefix">Event handler and projector categories get the domain prefix</h2>
 <p><strong>Behaviour change, event handlers that set <code>stream_category</code> or
 <code>source_stream</code>, and projectors that set <code>stream_categories</code>.</strong> Protean now
-prefixes each of these values with the domain name when the value has no <code>::</code>.
+<a href="../../../reference/domain-elements/element-bases/#event-handler">prefixes each of these values with the domain name</a>
+when the value has no <code>::</code>.
 In a domain named <code>ecommerce</code>, <code>stream_category="all_orders"</code> registers as
 <code>ecommerce::all_orders</code>, which is the category an aggregate with
-<code>stream_category="all_orders"</code> writes to. Two values stay as written: <code>$all</code>,
-and a value that already contains <code>::</code>, such as <code>billing::invoice</code>.</p>
-<p>An aggregate's category follows a different rule. Protean prefixes it even
-when it contains <code>::</code>, so an aggregate with <code>stream_category="billing::invoice"</code>
-in a domain named <code>ecommerce</code> writes to <code>ecommerce::billing::invoice</code>. To read
-that aggregate, a handler names <code>ecommerce::billing::invoice</code> or uses
-<code>part_of</code>.</p>
+<code>stream_category="all_orders"</code> writes to.</p>
+<p>Protean still prefixes an aggregate's category
+<a href="../../../reference/domain-elements/element-bases/#aggregate">even when it contains <code>::</code></a>. To read such an
+aggregate, a handler names the prefixed category, such as
+<code>ecommerce::billing::invoice</code>, or uses <code>part_of</code>.</p>
 <p>The handler and the projector now read the same streams on the memory store
 and on Message DB. Before, Message DB delivered nothing to a bare category, and
 the memory store delivered the events because its category match was looser.
@@ -15498,29 +15069,14 @@ keeps that name as given, with no prefix.</p>
 <p>A Unit of Work started under one domain's context joined an open Unit of Work of
 another domain. Both domains' repositories then shared one database session per
 provider name, and a row could land in the other domain's database.</p>
-<p><code>TransactionError</code> is now raised in these cases:</p>
-<ul>
-<li>A Unit of Work starts under one domain's context inside an open Unit of Work
-  of another domain.</li>
-<li>A repository of one domain reads or writes inside an open Unit of Work of
-  another domain. Event-sourced and projection repositories raise too.</li>
-<li><code>add()</code> runs with no Unit of Work open, on a repository of a domain other than
-  the active one. <code>add()</code> starts its Unit of Work in the active domain.</li>
-<li>An aggregate that is not event-sourced reads the stored children of a child
-  entity field inside an open Unit of Work of another domain. The aggregate
-  reads them when it is built or loaded, also when a DAO from <code>outside_uow()</code>
-  loads it. A list of child entities, such as <code>list[OrderItem]</code>, reads nothing when the
-  constructor receives its children. A single child entity, such as
-  <code>OrderItem | None</code>, reads nothing when the constructor receives its child or
-  <code>None</code>.</li>
-<li><code>rebuild_projection()</code> or <code>rebuild_all_projections()</code> of one domain runs inside
-  an open Unit of Work of another domain.</li>
-<li>A synchronous event handler of one domain sends a synchronous command under
-  another domain's context. In 0.18 the command's rows went to the right
-  database when the event handler had used no repository of its own domain. The
-  event handler runs after the commit, so the first domain's rows are already
-  stored when the error is raised.</li>
-</ul>
+<p>Protean now raises <code>TransactionError</code> when a Unit of Work, a repository or a projection
+rebuild of one domain works inside an open Unit of Work of another domain.
+<a href="../../../reference/exceptions/#transactionerror"><code>TransactionError</code></a> lists each case.</p>
+<p>One case also raises when the event handler uses no repository of its own domain: a
+synchronous event handler of one domain sends a synchronous command under another
+domain's context. In 0.18, the rows of that command went to the right database. The
+event handler runs after the commit, so the first domain's rows are already stored when
+Protean raises the error.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">with</span> <span class="n">sales</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
     <span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>
@@ -15544,39 +15100,33 @@ provider name, and a row could land in the other domain's database.</p>
 </code></pre></div>
 <p>The two Units of Work are separate transactions. When the second one fails, the
 first one stays committed.</p>
-<p>The Unit of Work of a command handler or an event handler starts in the active
-domain. Move the other domain's work out of the handler. Nested Units of Work of
-one domain still join the outermost one.</p>
-<p>A synchronous command is stored in its domain's event store before its handler's
-Unit of Work starts. When that Unit of Work raises <code>TransactionError</code>, the stored
-command stays there, and no handler runs it later. Send the command again outside
-the other domain's Unit of Work.</p>
+<p>Move the other domain's work out of a command handler or an event handler. Nested Units
+of Work of one domain still join the outermost one.</p>
+<p>When the handler of a synchronous command raises this <code>TransactionError</code>,
+<a href="../../../reference/exceptions/#transactionerror">no handler runs the stored command later</a>. Send the
+command again outside the other domain's Unit of Work.</p>
 <p>Rows and events written before the upgrade stay where they are. If your code ran
 one of these cases, look in each domain's database for rows of the other domain.
 Events of an event-sourced aggregate could go to the other domain's event store,
 so look there too.</p>
 <hr />
 <h2 id="a-load-checks-every-stored-value">A load checks every stored value</h2>
-<p>A database load and a projection cache read build each element in the
-<a href="../../../reference/domain-elements/object-model/#rebuild-mode">rebuild mode</a> of <code>from_dict</code>.
-The build generates no identity and fills no time field from the clock. It
-raises <code>ValidationError</code> for an identifier, a <code>timestamp()</code> field or a required
-<code>auto()</code> field that has no stored value. This load reads a row whose <code>placed_at</code>
-column is empty:</p>
+<p>A database load and a projection cache read now build each element in the
+<a href="../../../reference/domain-elements/object-model/#rebuild-mode">rebuild mode</a> of <code>from_dict</code>. An
+identifier, a <code>timestamp()</code> field or a required <code>auto()</code> field with no stored value now
+raises <code>ValidationError</code>. This load reads a row whose <code>placed_at</code> column is empty:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order_id</span><span class="p">)</span>
 <span class="c1"># ValidationError: {'placed_at': ['Input should be a valid datetime']}</span>
 </code></pre></div>
-<p>As in 0.18, a stored value that breaks a field check or a <code>post</code> invariant also
-raises <code>ValidationError</code> on a load. The 36-character limit on a UUID identifier
-does not apply to a load.</p>
-<p>The build turns each nested dict into its value object before the <code>before</code>
-validators of the outer field run. A <code>before</code> validator on a
-<code>list[LineTag]</code> field that renames a key of a stored dict therefore no longer
-sees the dict.</p>
+<p>The build now turns each nested dict into its value object
+<a href="../../../reference/domain-elements/object-model/#rebuild-mode">before the <code>before</code> validators of the outer field run</a>.
+A <code>before</code> validator on a <code>list[LineTag]</code> field that renames a key of a stored dict
+therefore no longer sees the dict.</p>
 <p>The event store builds an aggregate from its snapshot in the same way. It
-discards a snapshot that breaks a check or holds no value for a <code>timestamp()</code>
-field, and replays the aggregate from its events.</p>
+<a href="../../../reference/compatibility/#field-checks-validators-and-invariants">discards a snapshot that breaks a check</a>,
+and replays the aggregate from its events. It also discards a snapshot with no value for a
+<a href="../../../reference/fields/simple-fields/#timestamp"><code>timestamp()</code> field</a>.</p>
 <h3 id="correct-the-stored-data">Correct the stored data</h3>
 <ol>
 <li>Load every row of each aggregate and projection on a copy of the production
@@ -15592,8 +15142,9 @@ field, and replays the aggregate from its events.</p>
    existed raises on each read.</li>
 </ol>
 <h3 id="rebuild-an-object-from-to_dict">Rebuild an object from <code>to_dict()</code></h3>
-<p><code>type(obj)(**obj.to_dict())</code> raises <code>TypeError</code> when the class has an
-<code>init=False</code> field. Pass the dict to <code>from_dict</code> with <code>rebuild=True</code>:</p>
+<p><code>type(obj)(**obj.to_dict())</code>
+<a href="../../../reference/domain-elements/object-model/#refused-input">raises <code>TypeError</code></a> when the class has
+an <code>init=False</code> field. Pass the dict to <code>from_dict</code> with <code>rebuild=True</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Before</span>
 <span class="n">copy</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="o">**</span><span class="n">order</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
@@ -15601,29 +15152,24 @@ field, and replays the aggregate from its events.</p>
 <span class="c1"># After</span>
 <span class="n">copy</span> <span class="o">=</span> <span class="n">Order</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(),</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
-<p>See <a href="../../../reference/domain-elements/object-model/#rebuild-mode">rebuild mode</a> for the keys
-it takes.</p>
 <hr />
 <h2 id="an-event-sourced-rebuild-checks-the-state-after-the-last-event">An event-sourced rebuild checks the state after the last event</h2>
 <p>In 0.18, every field of an event-sourced aggregate started a rebuild with <code>None</code>.
-Now each field starts with one of these values:</p>
-<ul>
-<li><strong>Identifier:</strong> <code>None</code>, even when it has a constant default.</li>
-<li><strong>Field with a constant default:</strong> That default. A <code>ValueObjectList</code> field starts
-  with <code>None</code>, as in the constructor.</li>
-<li><strong>Field with <code>default_factory=list</code>, <code>set</code> or <code>dict</code>:</strong> An empty collection.</li>
-<li><strong>Any other field:</strong> <code>None</code>. Protean does not call its factory.</li>
-</ul>
-<p>After the last event, Protean runs every field check and every <code>post</code> invariant
-once, on the aggregate and its child entities. A field that refuses <code>None</code> and
-still holds <code>None</code> raises <code>ValidationError</code>:</p>
+Now a field with a constant default starts with that default, unless it is the identifier
+or a <code>timestamp()</code> field. A field with a <code>list</code>, <code>set</code> or <code>dict</code> factory starts with an
+empty collection.
+<a href="../../../reference/domain-elements/element-bases/#aggregate"><code>Aggregate</code></a> lists the starting value of
+each field. A <code>ValueObjectList</code> field starts with <code>None</code>.</p>
+<p>After the last event, Protean now
+<a href="../../../reference/domain-elements/element-bases/#aggregate">checks the aggregate</a> and its child
+entities once. A field that refuses <code>None</code> and still holds <code>None</code> raises
+<code>ValidationError</code>:</p>
 <div class="highlight"><pre><span></span><code>{'placed_on': ['holds `None` after the last event, and the field does not accept `None`. The creation event must carry it, and its `@apply` method must set it']}
 </code></pre></div>
-<p><code>raise_()</code> refuses the same field at the first event of a new aggregate, with
-"after the first event" in the message. It then runs every field check and every <code>post</code>
-invariant on the state that the event gives a blank aggregate. When a check fails,
-Protean saves no event. Protean sets a <code>timestamp()</code> field from the event's time, so no
-event needs to carry it.</p>
+<p><code>raise_()</code> now makes
+<a href="../../../reference/domain-elements/element-bases/#aggregate">the same checks at the first event</a> of a
+new aggregate, and the message says "after the first event". Protean sets a <code>timestamp()</code>
+field from the event's time, so no event needs to carry it.</p>
 <h3 id="who-is-affected_22">Who is affected</h3>
 <ul>
 <li><strong>Unset required field:</strong> The creation event or its <code>@apply</code> method leaves out a
@@ -15787,10 +15333,10 @@ register an <a href="../../consume-state/event-upcasting/#scenario-1-adding-a-ne
 that adds the field to the older version. When a stored event carries the value
 and the <code>@apply</code> method leaves it out, change only the <code>@apply</code> method.</p>
 <p><code>protean snapshot create --aggregate=Order</code> replays every stored order. It logs a
-warning for each stream that fails the check, with the identifier and the fields.</p>
+<a href="../../../reference/cli/data/snapshot/#all-instances-of-one-aggregate">warning for each stream that fails the check</a>.</p>
 <h3 id="rebuild-the-snapshots-written-by-018">Rebuild the snapshots written by 0.18</h3>
-<p>A snapshot now stores each link to another aggregate, such as <code>customer_id</code>. It
-leaves out a child entity's optional link to its parent. A snapshot written by 0.18
+<p>A snapshot now <a href="../../../reference/cli/data/snapshot/">stores each link to another aggregate</a>, such as
+<code>customer_id</code>. A snapshot written by 0.18
 holds no link that the 0.18 code declared as a <code>Reference</code>. A load from it gives
 <code>None</code> in an optional link, unless a later event sets it. Protean discards such a
 snapshot when the link is required, and replays the stream.</p>
@@ -15924,13 +15470,13 @@ rewrites the uses that it can resolve. Change each other use by hand:</p>
         <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">id</span>
 </code></pre></div>
-<p><code>from_value_object()</code> still builds an entity from a value object that has the
-entity's fields.</p>
+<p><a href="../../../reference/domain-elements/object-model/#from_value_object"><code>from_value_object()</code></a> still builds an
+entity from a value object.</p>
 <h3 id="differences-between-the-old-methods-and-the-list-calls">Differences between the old methods and the list calls</h3>
 <ul>
-<li><strong>Adding a child twice</strong>: <code>append</code> and <code>extend</code> raise <code>IncorrectUsageError</code> for
-  a child that the list holds, and for another object with its identity. Change
-  the held child in place, or remove it first.</li>
+<li><strong>Adding a child twice</strong>: <code>append</code> and <code>extend</code>
+  <a href="../../../reference/fields/association-fields/#list-operations">raise <code>IncorrectUsageError</code></a>. Change the held
+  child in place, or remove it first.</li>
 <li><strong>Removing a child the list does not hold</strong>: <code>remove</code> raises <code>ValueError</code>.
   <code>remove_&lt;field&gt;()</code> ignored such a child.</li>
 <li><strong>Finding a child</strong>: <code>next(...)</code> raises <code>StopIteration</code> when no child matches,
@@ -15948,15 +15494,15 @@ entity's fields.</p>
   such as <code>_filter_cache: dict = PrivateAttr(default_factory=dict)</code>.</li>
 <li><strong>An <code>@apply</code> method of an old event</strong>: Rewrite <code>self.add_items(...)</code> as
   <code>self.items.append(...)</code> also when <code>items</code> is in <code>reserved</code>. During replay,
-  <code>append</code>, <code>extend</code>, <code>+=</code>, <code>remove</code>, <code>pop</code>, <code>clear</code> and <code>del</code> on a reserved name
-  do nothing. Other list calls on it, such as <code>insert</code>, <code>sort</code> and <code>index</code>, raise
-  <code>AttributeError</code>, and so does <code>self.add_items</code>.</li>
+  <a href="../../../reference/compatibility/#evolution-aware-classification">a reserved name ignores the new call</a>
+  and raises <code>AttributeError</code> for <code>self.add_items</code>.</li>
 </ul>
 <hr />
 <h2 id="the-valueobject-field-is-removed">The <code>ValueObject</code> field is removed</h2>
 <p>Importing <code>ValueObject</code> from <code>protean.fields</code> raises <code>ImportError</code>. The name
-<code>ValueObject</code> in <code>protean</code> is the base class of a value object. Annotate a field
-with the value object class instead.</p>
+<code>ValueObject</code> in <code>protean</code> is the base class of a value object.
+<a href="../../../reference/fields/container-fields/#valueobject">Annotate a field with the value object class</a>
+instead.</p>
 <p><a href="../../../reference/cli/upgrade/#value-objects-children-and-references"><code>protean upgrade</code></a>
 rewrites the declarations in a class body:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>upgrade<span class="w"> </span>src/
@@ -15998,9 +15544,9 @@ rewrites the declarations in a class body:</p>
   field that uses the call.</li>
 <li><strong>The name <code>ValueObject</code> read without a call, as in <code>KIND = ValueObject</code></strong>: Use the
   value object class in its place. The command lists this line as left unchanged.
-  It leaves the line out of the report when the module does not import <code>ValueObject</code>
-  by name and has a star import from outside <code>protean.fields</code>, such as
-  <code>from protean import *</code>. Check those modules by hand.</li>
+  Check each module with a star import, such as <code>from protean import *</code>, by hand,
+  because the command can
+  <a href="../../../reference/cli/upgrade/#associations-and-references-left-unchanged">leave the line out of the report</a>.</li>
 <li><strong>An import that no code of the module uses</strong>: Delete it. The command can leave an
   import that another module reads or that <code>__all__</code> lists, and does not report it.</li>
 <li><strong>A class named by its module path, such as <code>ValueObject("shop.addresses.Address")</code></strong>:
@@ -16010,22 +15556,21 @@ rewrites the declarations in a class body:</p>
 <h3 id="differences-between-the-field-and-the-annotation">Differences between the field and the annotation</h3>
 <ul>
 <li><strong>Error text of a wrong value</strong>: A value of another type, or <code>None</code> for a
-  required field, gives <code>Input should be an instance of Address</code>. On an aggregate, an
+  required field, <a href="../../../reference/fields/container-fields/#annotation-form">gives <code>Input should be an instance of Address</code></a>. On an aggregate, an
   entity or a projection, 0.18 gave <code>Value is not a valid type for this field.</code> for
   a wrong type and <code>is required</code> for <code>None</code>. Leaving out a required field of an
   aggregate or an entity still gives <code>is required</code>. A projection
   <a href="#projections-require-their-required-value-objects">now gives it too</a>.</li>
-<li><strong>Several failing <code>validators</code></strong>: The error holds the message of the first one. In
-  0.18, it held the message of each validator that raised <code>ValidationError</code>.</li>
+<li><strong>Several failing <code>validators</code></strong>: The error holds
+  <a href="../../../reference/fields/arguments/#validators">the message of the first one</a>. In 0.18, it held the message of each validator that raised <code>ValidationError</code>.</li>
 <li><strong><code>renamed_from</code> on a value object field of an entity</strong>: The value object that Protean
   <a href="../../../reference/compatibility/#value-objects-built-from-an-entity">builds from the entity</a>
-  drops it. <code>protean ir diff</code> reports the rename as a breaking <code>field_removed</code> on a
-  fact event that holds the entity.</li>
-<li><strong><code>to_dict()</code> of an unset field</strong>: <code>to_dict()</code> of an aggregate or an entity
-  returns <code>None</code> under the name of an optional field with no value. In 0.18, it left
-  the name out.</li>
-<li><strong>A required value object that holds only <code>None</code></strong>: A saved <code>Address()</code> loads as that
-  <code>Address()</code>. In 0.18, it loaded as <code>None</code>, and the next save of an aggregate with
+  drops it.</li>
+<li><strong><code>to_dict()</code> of an unset field</strong>: The result now
+  <a href="../../../reference/fields/container-fields/#annotation-form">holds <code>None</code> under the field's name</a>.
+  In 0.18, <code>to_dict()</code> of an aggregate or an entity left the name out.</li>
+<li><strong>A required value object that holds only <code>None</code></strong>: A saved <code>Address()</code>
+  <a href="../../../reference/fields/container-fields/#annotation-form">loads as that <code>Address()</code></a>. In 0.18, it loaded as <code>None</code>, and the next save of an aggregate with
   <code>fact_events=True</code> stored a <code>null</code> for the field in the fact event. See
   <a href="#read-a-fact-event-with-a-null-value-object">Read a fact event with a <code>null</code> value object</a>.</li>
 <li><strong>A <code>default</code></strong>: It applies when the code leaves the argument out. See the
@@ -16082,8 +15627,9 @@ SQLite steps above write an empty list there. On another database, declare the f
 <code>depots: list[Address] | None = None</code>. The field then loads as <code>None</code>, as in 0.18.</p>
 <h3 id="reindex-a-valueobjectlist-field-on-elasticsearch">Reindex a <code>ValueObjectList</code> field on Elasticsearch</h3>
 <p>Protean 0.18 mapped <code>ValueObjectList(content_type=ValueObject(Address))</code> to the
-Elasticsearch type <code>nested</code>. A new index maps a <code>list[Address]</code> field dynamically, as an
-object. An index that 0.18 created keeps the <code>nested</code> type. It still loads and saves
+Elasticsearch type <code>nested</code>. A new index
+<a href="../../../reference/adapters/database/elasticsearch/#field-mapping">maps a <code>list[Address]</code> field dynamically</a>,
+as an object. An index that 0.18 created keeps the <code>nested</code> type. It still loads and saves
 records, and an <code>isnull</code> filter on the field treats every record as <code>None</code>, as in 0.18.</p>
 <p>To make <code>depots__isnull</code> find the right records,
 <a href="#reindex-an-elasticsearch-index">recreate the index and reindex</a>. Change your own
@@ -16280,12 +15826,10 @@ removed form rebuilt by hand:</p>
   fields in each constructor call and add their columns to the table.</li>
 <li><strong>An event handler, projector, process manager or subscriber declared inside another
   class or a function</strong>: Its qualified name gains the enclosing name, so <code>shop.H</code> becomes
-  <code>shop.Outer.H</code>. The qualified name is the Redis consumer group of each of these kinds. An
-  event handler, projector or process manager that reads from the event store keeps its
-  position in the stream <code>position-&lt;qualified name&gt;-&lt;category&gt;</code>. Under a new name, the
-  handler or subscriber starts again from the first message in the stream and repeats its
-  side effects. Set <code>__qualname__</code> to the old name before you start the 0.19 server. The
-  handler or subscriber then continues from the message where it stopped:</li>
+  <code>shop.Outer.H</code>. Under the new name, the handler or subscriber
+  <a href="../../../reference/server/subscription-types/#renamed-handler">starts again from the first message</a>
+  and repeats its side effects. Set <code>__qualname__</code> to the old name before you start the
+  0.19 server. The handler or subscriber then continues from the message where it stopped:</li>
 </ul>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Outer</span><span class="p">:</span>

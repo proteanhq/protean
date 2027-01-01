@@ -6407,8 +6407,9 @@ handlers differ:</p>
 <span class="n">unbind_event_context</span><span class="p">(</span><span class="s2">"plan"</span><span class="p">)</span>
 </code></pre></div>
 <p>Adds or removes business-specific fields on the <strong>current wide event</strong>.
-Uses <code>structlog.contextvars</code>, which is async-safe and thread-local. Each
-coroutine or thread sees its own bindings.</p>
+Uses <code>structlog.contextvars</code>, which uses Python's <code>contextvars</code>. Each thread
+has its own bindings, and a new asyncio task starts with a copy of the bindings of the code
+that creates it.</p>
 <p>The <code>access_log_handler</code> context manager snapshots outer bindings at
 handler entry, clears them for a clean handler scope, and restores them
 on exit. Before it emits the wide event, <code>access_log_handler</code> strips fields
@@ -6984,6 +6985,16 @@ set to DEBUG. The other events are visible when the root logger is at INFO.</p>
 <td></td>
 </tr>
 <tr>
+<td><code>engine.outbox_rows_without_processor</code></td>
+<td>WARNING</td>
+<td><code>provider</code>, <code>unpublished</code></td>
+</tr>
+<tr>
+<td><code>engine.outbox_leftover_probe_failed</code></td>
+<td>WARNING</td>
+<td><code>provider</code></td>
+</tr>
+<tr>
 <td><code>engine.error_handler_failed</code></td>
 <td>ERROR (exc)</td>
 <td></td>
@@ -6995,6 +7006,9 @@ set to DEBUG. The other events are visible when the root logger is at INFO.</p>
 </tr>
 </tbody>
 </table>
+<p><code>engine.outbox_rows_without_processor</code> names a provider that has unpublished outbox rows
+and no outbox processor. <code>engine.outbox_leftover_probe_failed</code> names a provider for which
+that check failed.</p>
 <hr />
 <h3 id="proteanserversubscription"><code>protean.server.subscription</code></h3>
 <p>Lifecycle and error events for the per-subscriber processing loop.</p>
@@ -7182,12 +7196,24 @@ failures use <code>logger.exception(...)</code> so stack traces are preserved.</
 <td>ERROR (exc)</td>
 <td><code>command_ids</code></td>
 </tr>
+<tr>
+<td><code>uow.after_commit_callback_failed</code></td>
+<td>ERROR (exc)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>uow.after_publish_callback_failed</code></td>
+<td>ERROR (exc)</td>
+<td></td>
+</tr>
 </tbody>
 </table>
 <p><code>uow.queued_commands_lost</code> names the asynchronous commands whose outbox rows
 could not be saved after the transaction committed. The server does not run
 these commands. Submit them again. The <code>protean.domain.command_processor</code>
 logger writes the same event when the Unit of Work belongs to another domain.</p>
+<p>Protean writes <code>uow.after_commit_callback_failed</code> or <code>uow.after_publish_callback_failed</code>
+when a callback that runs after the commit raises. The commit still returns normally.</p>
 <hr />
 <h3 id="proteanadaptersbrokerredis"><code>protean.adapters.broker.redis</code></h3>
 <p>Failures on the Redis broker adapter. Most events are emitted via
@@ -7431,6 +7457,9 @@ per-record cost.</p>
 </tr>
 </tbody>
 </table>
+<p>Protean overwrites a <code>correlation_id</code> or <code>causation_id</code> that a call passes through
+<code>extra=</code>. Outside a domain context it sets both to <code>""</code>. To supply your own values, set
+<code>g.correlation_id</code> and <code>g.causation_id</code>.</p>
 <p>See <a href="../../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a>
 for how IDs propagate across HTTP headers, OTel spans, events, and CLI
 commands.</p>

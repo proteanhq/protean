@@ -83,6 +83,8 @@ The column has the collation `protean_decimal`, a function that compares two tex
 
 SQLite computes arithmetic on the column, such as `total + 1` in a SQLAlchemy expression, as a float. A result with more than about 15 digits is rounded. A query that selects the result also rounds it to 10 decimal places, so `total + 0` on a stored `0.000000000001` returns `0E-10`. A result that `update_all()` writes to the column, or that a filter compares, does not have the 10-place limit.
 
+A raw SQL query returns the stored text. `total < 100` compares numbers. The result of a function, such as `coalesce(total, 0)`, is text without the collation. SQLite sorts text after every number, so `coalesce(total, 0) < 100` finds no row that has a total. To compare the result as a number, name the collation: `coalesce(total, '0') COLLATE protean_decimal < '100'`.
+
 SQLite calls a Python function for each comparison in a sort. An [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) on the field speeds up sorting, because the index already holds the rows in order.
 
 ### Other tools

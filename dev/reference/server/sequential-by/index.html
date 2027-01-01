@@ -4863,6 +4863,11 @@ the problem at startup instead of at runtime:</p>
 <li><strong>Broker capability</strong>: The target broker must advertise the
   <code>STREAM_PARTITIONING</code> capability. The inline broker is the accepted exception
   (it is a no-op there); any other broker without the capability is rejected.</li>
+<li><strong>Type of the option</strong>: On an event handler, a projector or a command handler,
+  <code>sequential_by</code> must be a non-empty string. <code>True</code>, <code>False</code> and <code>""</code> raise
+  <code>IncorrectUsageError</code>. On a process manager, <code>sequential_by</code> is a boolean. Protean reads
+  any other value by its truth value and emits a deprecation warning. Protean 0.20.0
+  removes that support.</li>
 </ul>
 <h2 id="key-values-that-are-rejected">Key values that are rejected</h2>
 <p>The partition key becomes the <code>{stream_category}:{key}</code> stream-name segment, so

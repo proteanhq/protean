@@ -5141,7 +5141,9 @@ hold it. Use one of these:</p>
 <p>Otherwise <code>Domain.init()</code> raises <code>ConfigurationError</code>, naming the
 aggregate, entity or projection and its provider. An element whose
 custom database model declares the identity column is not checked,
-because the model sets that column's type. The memory provider
+because the model sets that column's type. The integer column is <code>INTEGER</code>.
+It holds values up to 2147483647, except on SQLite, which stores larger
+values. The memory provider
 holds the 128-bit value. Elasticsearch stores it as a string, so it
 loads back as a string. The rule does not apply to either provider.</p>
 </div>
@@ -5242,6 +5244,10 @@ String/Text field across the domain instead.</p>
 that passes <code>sanitize=True</code> or <code>sanitize=False</code> always wins over the domain
 default, so a domain default of <code>true</code> still lets a single field opt out with
 <code>sanitize=False</code>.</p>
+<p>A field with no <code>sanitize=</code> reads the setting each time it validates a value, also when
+Protean loads the value from a database or replays an event. After a domain sets
+<code>sanitize = true</code>, Protean sanitizes stored text on its next load. Sanitizing can make
+text longer. A value that grows past the field's <code>max_length</code> fails to load.</p>
 <p>The value is checked when the domain loads its config. <code>sanitize</code> must be a
 boolean, or one of the strings <code>true</code>/<code>1</code>/<code>yes</code>/<code>on</code>/<code>false</code>/<code>0</code>/<code>no</code>/<code>off</code>, or
 the empty string, which reads as false. The string spellings are there because
@@ -5523,6 +5529,12 @@ fails with <code>ExpectedVersionError</code>.</p>
 </tr>
 </tbody>
 </table>
+<p>When <code>[server.version_retry]</code> is not a table, or holds a value that is not a number,
+Protean uses the defaults. It logs one warning for each distinct <code>[server]</code> table.</p>
+<p>Only the outermost handler reruns. A handler called inside an active Unit of Work runs
+once, whatever <code>[server.version_retry]</code>, <code>[server.transient_retry]</code> and its own <code>retries</code>
+say. Protean still checks its <a href="#transient-retry">transient retry</a> settings before it runs,
+and raises <code>ConfigurationError</code> for the same values as it does for an outermost handler.</p>
 <p>See <a href="../../guides/server/error-handling/#version-conflict-auto-retry">Version conflict
 auto-retry</a>.</p>
 <h4 id="transient-retry">Transient Retry</h4>
@@ -5579,6 +5591,10 @@ retry on for that handler, and <code>0</code> turns it off.</p>
 </tr>
 </tbody>
 </table>
+<p>When <code>[server.transient_retry]</code> is not a table, or holds a value that is not a number,
+Protean uses the defaults and logs a warning. When the retry is active for a handler,
+an exception path that Protean cannot import raises <code>ConfigurationError</code>. A handler called inside an active Unit of Work
+<a href="#version-retry">runs once</a>.</p>
 <p>See <a href="../../guides/server/error-handling/#transient-retry">Transient retry</a>.</p>
 <h4 id="dlq-maintenance">DLQ Maintenance</h4>
 <p>The <code>[server.dlq]</code> section configures a periodic maintenance task that
@@ -5765,6 +5781,9 @@ delivery. The outbox is automatically enabled when
 managed database provider has no outbox table. The check includes a provider
 that stores no aggregate. <a href="../cli/data/database/"><code>protean db setup</code></a> creates
 the table.</p>
+<p>The server runs outbox processors only for a managed provider that a concrete aggregate
+names in its <code>database</code> option. An aggregate with no <code>database</code> option counts for the
+<code>default</code> provider. An event-sourced aggregate counts too.</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span><span class="w">  </span><span class="c1"># Turns the outbox on</span>
 
@@ -5833,6 +5852,9 @@ the table.</p>
 </tr>
 </tbody>
 </table>
+<p>With <code>external_brokers</code> set, each outbox processor claims only the rows whose
+<code>target_broker</code> names its broker. With it empty, a processor claims the rows of every
+broker.</p>
 <p><code>[outbox.retry]</code> keys:</p>
 <table>
 <thead>

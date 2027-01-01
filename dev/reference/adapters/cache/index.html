@@ -4992,7 +4992,7 @@ reads and rebuilds of the renamed class do not see them. Clear the cache and
 rebuild the projection after a rename.</p>
 <p>The <code>key_pattern</code> on <code>_get_all</code>, <code>count</code>, and <code>remove_by_key_pattern</code> is a glob.
 <code>*</code> matches any run of characters, <code>?</code> matches one, <code>[...]</code> is a character
-class, and other characters are literal. Adapters agree on <code>*</code>, <code>?</code>, and
+class, and other characters are literal. A pattern matches case-sensitively. Adapters agree on <code>*</code>, <code>?</code>, and
 literal characters; bracket negation and escaping can differ, so pass the
 pattern <code>pattern_for</code> returns.</p>
 <h3 id="methods-that-need-a-capability">Methods that need a capability</h3>

@@ -53,6 +53,12 @@ To run the server in test mode, which may change some behaviors to make testing 
 protean server --test-mode
 ```
 
+In test mode the engine stops when it has no work left. Each subscription, broker subscription and outbox processor must run an empty tick after the last tick that found work. The engine waits at most 10 milliseconds between ticks.
+
+The engine stops after about 1 second when a loop keeps finding work or cannot report that it is idle. A partitioned stream subscription does not report that it is idle, so a run that has one takes the full second. The engine waits up to 5 seconds for a subscription whose `start()` is still running.
+
+With recovery on, a failed position of an event-store subscription counts as work while it waits for its retry.
+
 ### Verbose Logging
 
 To raise the log verbosity, pass the global `--log-level DEBUG` flag before the subcommand:

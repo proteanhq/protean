@@ -4810,6 +4810,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#lookups-on-list-set-and-dict-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lookups on list, set and dict fields
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sort-order-of-empty-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sort order of empty fields
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#operating-guidance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5364,6 +5386,8 @@ raises <code>ImportError</code>, and Protean skips that entry point. When SQLAlc
 installed and no PostgreSQL driver is, the <code>postgresql</code> provider registers,
 and <code>domain.init()</code> raises <code>ConfigurationError</code> that names the extra to
 install.</p>
+<p>Protean skips a plugin that fails to load. It logs an <code>ImportError</code> at DEBUG. For any other
+error it logs a WARNING that names the plugin.</p>
 <h3 id="third-party-providers">Third-Party Providers</h3>
 <p>External packages can register their own providers by adding an entry point in
 their <code>pyproject.toml</code>:</p>
@@ -5450,6 +5474,113 @@ adapter's equivalent, such as Elasticsearch's <code>exists</code> query). It is 
 because core framework machinery, including the outbox poll path, depends on
 it.</p>
 <p>Providers may register additional lookups beyond this required set.</p>
+<p>On a string field, <code>contains</code> matches a substring. A list, tuple or set value raises
+<code>IncorrectUsageError</code>. Protean does not make this check on a string field with <code>choices</code>,
+and the result of such a filter depends on the adapter.</p>
+<h2 id="lookups-on-list-set-and-dict-fields">Lookups on list, set and dict fields</h2>
+<p><code>contains</code>, <code>any</code> and <code>overlap</code> compare the items of a list or set field, such as
+<code>tags: list[str]</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Lookup</th>
+<th>Matches a field that holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tags__contains=["urgent", "paid"]</code></td>
+<td>Both items</td>
+</tr>
+<tr>
+<td><code>tags__any="urgent"</code></td>
+<td>The item</td>
+</tr>
+<tr>
+<td><code>tags__overlap=["urgent", "paid"]</code></td>
+<td>At least one of the items</td>
+</tr>
+</tbody>
+</table>
+<p>The memory, PostgreSQL and Elasticsearch adapters run these lookups. SQLite, MySQL,
+MariaDB and SQL Server store a list or set as JSON text, and the lookups raise
+<code>NotImplementedError</code> there.</p>
+<p>On Elasticsearch, a list or set of strings maps to <code>text</code> by default. On that mapping,
+<code>any</code> and <code>overlap</code> compare the given value with single lowercase words of each item.
+<code>tags__any="urgent"</code> matches <code>["not urgent"]</code>, and <code>tags__any="Urgent"</code> misses
+<code>["Urgent"]</code>. <code>contains</code> compares whole items. The
+<a href="elasticsearch/#field-mapping">Elasticsearch field mapping</a> lists the item types this
+applies to, and the custom model that makes <code>any</code> and <code>overlap</code> compare whole items.</p>
+<p>Some fields do not take these lookups:</p>
+<ul>
+<li><strong>A list with no item type, such as <code>list[Any]</code></strong>: They raise <code>NotImplementedError</code> on
+  every adapter.</li>
+<li><strong>A list or set whose <a href="../../fields/custom-fields/#collections">serializer</a> returns a
+  <code>dict</code> or a <code>list</code> for each item</strong>: They raise <code>NotImplementedError</code> on every adapter.</li>
+<li><strong>A list of value objects</strong>: On PostgreSQL, they raise a database error when they
+  compare a stored list. The column is an array of <code>JSON</code> items, and PostgreSQL has no
+  equality operator for <code>JSON</code>. On Elasticsearch, <code>any</code> and <code>overlap</code> find no row, and
+  <code>contains</code> raises <code>DatabaseError</code>. Compare the items in Python.</li>
+</ul>
+<p><code>contains</code> on a list or set field raises <code>IncorrectUsageError</code> for these values:</p>
+<ul>
+<li>a value that is not a list, a tuple or an <code>F</code> column reference, such as <code>"urgent"</code></li>
+<li>an empty list</li>
+<li>a list that holds a list, a tuple, a set or a dict</li>
+<li>a list that holds <code>None</code>. Filter missing values with <code>isnull</code>.</li>
+</ul>
+<p><code>exact</code> and <code>in</code> compare the whole collection. <code>exact</code> takes one collection, and <code>in</code>
+takes a list of collections:</p>
+<ul>
+<li><strong>List</strong>: The order of the items and repeated items count. <code>tags=["a", "b"]</code> does not
+  match <code>["b", "a"]</code>.</li>
+<li><strong>Set</strong>: Neither counts. The filter takes a set, a list or a tuple.</li>
+<li><strong>Empty collection</strong>: It matches an empty collection and never <code>None</code>.</li>
+<li><strong>Single item</strong>: <code>tags="a"</code> and <code>tags__in=["a", "b"]</code> raise <code>IncorrectUsageError</code>.</li>
+</ul>
+<p>On SQLite, MySQL, MariaDB and SQL Server, <code>exact</code> and <code>in</code> find no row for some values
+that Python calls equal:</p>
+<ul>
+<li>SQLite, MariaDB and SQL Server compare the JSON text. A dict does not match a stored
+  dict with the same keys in another order, in a dict field or inside a list. <code>[1, 2]</code>
+  does not match a stored <code>[1.0, 2.0]</code>.</li>
+<li>On all four, <code>Decimal("10.5")</code> does not match a stored <code>Decimal("10.50")</code>.</li>
+</ul>
+<p>Two databases refuse some of these filters with <code>NotImplementedError</code>:</p>
+<ul>
+<li>PostgreSQL refuses <code>in</code>, and <code>exact</code> with a value other than <code>None</code>, on a field it
+  stores as <code>JSON</code> or as an array of <code>JSON</code> items. Examples are a dict, a list of dicts,
+  a list of value objects and a list with no item type. A single item on a list field raises <code>IncorrectUsageError</code>.</li>
+<li>Elasticsearch refuses <a href="elasticsearch/#limitations">both lookups</a> on a list or set
+  field.</li>
+</ul>
+<h2 id="sort-order-of-empty-fields">Sort order of empty fields</h2>
+<p><code>order_by()</code> places a field that holds <code>None</code> by the direction of the sort:</p>
+<table>
+<thead>
+<tr>
+<th>Provider</th>
+<th>Ascending</th>
+<th>Descending</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Memory, PostgreSQL, SQLite, MySQL, MariaDB, SQL Server</td>
+<td>Last</td>
+<td>First</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>Last</td>
+<td>Last</td>
+</tr>
+</tbody>
+</table>
+<p>On SQLite, MySQL, MariaDB and SQL Server, Protean adds a key to each sort on an
+optional field, because these databases place NULL first in ascending order.
+<a href="../../domain-elements/indexes/#sort-indexes">Sort indexes</a> lets the database
+serve such a sort from an index.</p>
 <h2 id="operating-guidance">Operating guidance</h2>
 <ol>
 <li>
@@ -5499,11 +5630,19 @@ cannot support them:</p>
 </thead>
 <tbody>
 <tr>
-<td>Composite / <code>unique</code> / <code>desc</code></td>
+<td><code>unique</code></td>
 <td style="text-align: center;">✅</td>
 <td style="text-align: center;">✅</td>
 <td style="text-align: center;">✅</td>
-<td style="text-align: center;">advisory</td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td>Composite / <code>desc</code></td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">advisory, enforced when <code>unique</code></td>
 <td style="text-align: center;">—</td>
 </tr>
 <tr>
@@ -5525,7 +5664,11 @@ cannot support them:</p>
 </tbody>
 </table>
 <p>⚠️ = falls back to a full index with a logged warning. The memory provider
-validates declarations but does not enforce them.</p>
+enforces a unique index that has no <code>where</code>. A save that repeats the key raises
+<code>ValidationError</code>, and a key with a <code>None</code> part never repeats. It validates the
+other declarations and does not apply them. See
+<a href="../../domain-elements/indexes/#dialect-support">Dialect support</a> for MySQL and
+for the full rules.</p>
 <h2 id="read-the-tables-a-sql-provider-owns">Read the tables a SQL provider owns</h2>
 <p>Every SQL provider (PostgreSQL, SQLite, MSSQL, MySQL) has a <code>metadata</code>
 property. It returns the SQLAlchemy <code>MetaData</code> object that holds the table of
@@ -5562,6 +5705,8 @@ the tables in the database.</p>
 <li>the <code>messages</code> and <code>snapshots</code> tables of a
   <a href="../eventstore/sql/"><code>sql</code> event store</a> that shares this provider.</li>
 </ul>
+<p>The <code>id</code> of an <code>outbox</code> or <code>processed_message</code> row is a <code>str</code> that holds a generated UUID,
+on every <code>identity_type</code>. Its column is <code>VARCHAR(36)</code>.</p>
 <p>It holds no table for an event-sourced aggregate or its entities, a projection
 stored in a cache, an element declared with <code>abstract=True</code>, or an element
 assigned to another provider. A <code>sql</code> event store with its own

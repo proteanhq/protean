@@ -34,6 +34,8 @@ filterwarnings = [
 
 Now "will this upgrade break us?" is answered by running your test suite. A green suite on 1.N means 1.N+1 is a version-number change and nothing else.
 
+Set the filter in the pytest configuration. Python's `-W` option cannot select a Protean warning class. Python prints `Invalid -W option ignored: invalid module name: 'protean.exceptions'` and runs without the filter.
+
 The warnings reach you only for code your tests run. Since 0.19.0, `protean check` holds no rule for a framework deprecation, so it reports none of them.
 
 ______________________________________________________________________

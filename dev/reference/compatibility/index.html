@@ -5508,7 +5508,11 @@ method together is one act, so it reports once, as the removal.</p>
   entities those calls would have added are not rebuilt. Reading, comparing or
   reordering the list, as <code>len()</code>, iteration, indexing, <code>==</code> and <code>sort()</code> do,
   raises an <code>AttributeError</code> that names the field. <code>self.items is None</code> and
-  <code>isinstance(self.items, list)</code> return <code>False</code>. The safe rating
+  <code>isinstance(self.items, list)</code> return <code>False</code>. <code>pop</code> returns <code>None</code>. Replay
+  decides by the name alone, so it also drops a list call on a reserved name
+  that was a plain field. Outside replay, an assignment or a list call on a
+  reserved name raises, so an <code>@apply</code> handler that runs for a new event cannot
+  write a removed field. The safe rating
   assumes the retained handlers only write the removed name: a handler that reads the removed collection
   still breaks replay, and a handler that builds a child entity needs that
   entity class to stay in the domain. The checker rates only the aggregate's
@@ -5637,6 +5641,11 @@ name string can point to an event in another bounded context.</p>
 </tr>
 </tbody>
 </table>
+<p>The <code>protean-check-compat</code> pre-commit hook compares the live domain with the <code>ir.json</code>
+committed at <code>--base</code>, which defaults to <code>HEAD</code>. It does not read the staged <code>ir.json</code>.
+On a breaking change, the hook exits 1 under <code>"strict"</code>, and prints the change and exits
+0 under <code>"warn"</code>. Under both settings, it exits 1 when a domain does not load, or when the
+baseline cannot be loaded or compared. Under <code>"off"</code> it skips the comparison.</p>
 <h3 id="staleness"><code>[staleness]</code></h3>
 <table>
 <thead>
@@ -5656,6 +5665,16 @@ name string can point to an event in another bounded context.</p>
 </tr>
 </tbody>
 </table>
+<p>The <code>protean-check-staleness</code> pre-commit hook reads the same key, and exits 0 when it is
+<code>false</code>. The hook exits 1 in these cases:</p>
+<ul>
+<li><code>ir.json</code> is stale or missing.</li>
+<li><code>ir.json</code> has another schema version.</li>
+<li>The domain or the config file does not load.</li>
+<li>No <code>--domain</code> is given and the config file lists no domain.</li>
+</ul>
+<p>With <code>--fix</code>, the hook regenerates an <code>ir.json</code> that is stale, is missing or has another
+schema version, and stages it with git.</p>
 <h3 id="domains"><code>[domains]</code></h3>
 <p>Maps logical domain names to their module paths. When present, pre-commit hooks
 iterate over all configured domains automatically, no <code>--domain</code> argument

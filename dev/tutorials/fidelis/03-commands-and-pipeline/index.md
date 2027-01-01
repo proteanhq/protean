@@ -77,7 +77,7 @@ The handler is a thin coordinator. It does not contain business logic. The aggre
 
 current_domain
 
-`current_domain` is a thread-local reference to the active domain. Inside handlers, it gives you access to repositories and other domain services without passing the domain around explicitly.
+`current_domain` refers to the active domain of the current context. Inside handlers, it gives you access to repositories and other domain services without passing the domain around explicitly.
 
 ## Processing Commands
 

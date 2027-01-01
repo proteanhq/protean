@@ -4,7 +4,7 @@ Applies to: DDD · CQRS · Event Sourcing
 
 You declare a field with a type annotation. `field()` sets its rules and its default. [`auto()`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#auto) declares a value that Protean generates, and `auto(identifier=True)` makes that value the identifier. [`timestamp()`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#timestamp) declares a time that Protean records.
 
-The field name `element_type` is reserved, because Protean stores the element's kind in the class attribute of that name. A domain element that declares a field named `element_type` raises `IncorrectUsageError` when Python creates the class. So does `class Memo(LabelMixin, Aggregate)` when `LabelMixin` declares the field.
+The field name `element_type` is reserved, because Protean stores the element's kind in the class attribute of that name. An aggregate, entity, value object, command, event, query, projection or process manager that declares a field named `element_type` raises `IncorrectUsageError` when Python creates the class. So does `class Memo(LabelMixin, Aggregate)` when `LabelMixin` declares the field. The message names the field and the class.
 
 ## Annotations and `field()`
 
@@ -44,7 +44,7 @@ class Product(Aggregate):
     slug: str = field(unique=True, max_length=80)
 ```
 
-The rule covers fields declared with a `str` annotation, with or without `field()` or `auto()`, and a `str` field with `choices`. The rule skips abstract elements, commands and events. The identifier of a cache-backed projection needs no `max_length` unless it sets `unique=True` or an `Index` lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid` strategy needs no `max_length`. `Domain.init()` checks each field again, after every alias and setting is in place.
+The rule covers fields declared with a `str` annotation, with or without `field()` or `auto()`, and a `str` field with `choices`. The rule skips abstract elements, commands and events. The identifier of a cache-backed projection needs no `max_length` unless it sets `unique=True` or an `Index` lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid` strategy needs no `max_length`. A column in the `include` of an `Index` needs none either. `Domain.init()` checks each field again, after every alias and setting is in place.
 
 Protean stores a UUID it generates as text in a `VARCHAR(36)` column, so a value over 36 characters for that identifier raises `ValidationError`. On the `uuid` strategy, this applies to each identifier below when it has no `max_length`:
 
@@ -80,7 +80,7 @@ A field declared with a bare annotation or `field()` is required unless it has a
 - `name: str = field()` and `born_on: date` are required.
 - `nickname: str | None = None` is optional, and its value is `None` when the caller passes none.
 - `loyalty_points: int = 0` takes `0` when the caller passes none.
-- `notes: str | None = field()` is required, and it accepts `None` as its value. A SQL database stores a required field in a `NOT NULL` column, so saving `None` in `notes` fails there. Declare `notes: str | None = None` to store `None`. A value object field is the exception: `address: Address | None` gets nullable columns, so it stores `None`.
+- `notes: str | None = field()` is required, and it accepts `None` as its value. A SQL database stores a required field in a `NOT NULL` column, so saving `None` in `notes` fails there. Declare `notes: str | None = None` to store `None`. Three kinds of field store `None` there. A value object field such as `address: Address | None` gets nullable columns. On SQLite, PostgreSQL, MySQL and MariaDB, a list [kept in a JSON column](https://docs.proteanhq.com/dev/reference/fields/container-fields/#none-in-a-json-list), such as `tags: list[Any] | None = field()`, stores the JSON value `null`. So does a dict field such as `settings: dict[str, Any] | None = field()`. SQL Server binds SQL `NULL` for both, so saving `None` in a required list or dict fails there.
 
 A field declared by its annotation refuses an empty value:
 
@@ -433,19 +433,20 @@ class Order(Aggregate):
 
 An aggregate, entity, value object, projection, command, query or process manager can declare one. `fields()` lists the field with `computed` set to `True` and `required` set to `False`. `attributes()` lists it the same way. When the method returns a value object, `attributes()` lists one column for each field of the value object instead.
 
-| Operation                                    | Behaviour                                                                                                                            |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Read `order.total`                           | Runs the method. Protean keeps no copy of the result.                                                                                |
-| `Order(total=...)`                           | Raises `ValidationError` keyed on the field name.                                                                                    |
-| `price.replace(total=...)` on a value object | Raises `ValidationError` keyed on the field name.                                                                                    |
-| `order.total = ...`                          | Raises `InvalidOperationError`.                                                                                                      |
-| `to_dict()` and a message payload            | Include the value.                                                                                                                   |
-| `from_dict()`                                | Refuses the key. In [rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode), ignores it. |
-| Save                                         | Writes the value to a nullable column of the return type. A value object return type gets one column for each of its fields.         |
-| Load                                         | Ignores the stored value.                                                                                                            |
-| Query                                        | Filters and sorts on the stored value.                                                                                               |
-| Fact event                                   | Holds the value at the save, in a plain field of the return type.                                                                    |
-| Equality of value objects                    | Compares the other fields only.                                                                                                      |
+| Operation                                         | Behaviour                                                                                                                            |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Read `order.total`                                | Runs the method. Protean keeps no copy of the result.                                                                                |
+| `Order(total=...)`                                | Raises `ValidationError` keyed on the field name.                                                                                    |
+| `price.replace(total=...)` on a value object      | Raises `ValidationError` keyed on the field name.                                                                                    |
+| `order.total = ...`                               | Raises `InvalidOperationError`.                                                                                                      |
+| `to_dict()` and a message payload                 | Include the value.                                                                                                                   |
+| Pydantic's `model_dump()` and `model_dump_json()` | Leave out the value.                                                                                                                 |
+| `from_dict()`                                     | Refuses the key. In [rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode), ignores it. |
+| Save                                              | Writes the value to a nullable column of the return type. A value object return type gets one column for each of its fields.         |
+| Load                                              | Ignores the stored value.                                                                                                            |
+| Query                                             | Filters and sorts on the stored value.                                                                                               |
+| Fact event                                        | Holds the value at the save, in a plain field of the return type.                                                                    |
+| Equality of value objects                         | Compares the other fields only.                                                                                                      |
 
 These changes leave an old computed value in the database until the next save that writes the row. A query can match the old value until then, and a load still computes the new one:
 
@@ -459,6 +460,8 @@ The method takes `self` alone and has a return annotation, which is a [legal fie
 MySQL, MariaDB and SQL Server refuse a `Decimal` column with no `precision` and `scale`. On these databases, return a [shared type](#shared-field-types) that sets both: `type Amount = Annotated[Decimal, field(precision=19, scale=4)]`.
 
 A shared return type can carry rules, such as `choices`. Protean checks the returned value against them only when it builds a [fact event](https://docs.proteanhq.com/dev/guides/domain-definition/events/#fact-events). A save of an aggregate without fact events stores the value unchecked.
+
+A save of an aggregate with fact events raises `ValidationError` when the method returns a `datetime` outside the supported range in UTC. A returned set of `datetime` items is counted against the `min_length` of its type after equal instants count as one.
 
 Protean raises `IncorrectUsageError` when Python creates a class with one of these methods:
 

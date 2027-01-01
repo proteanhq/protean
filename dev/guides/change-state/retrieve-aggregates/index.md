@@ -577,7 +577,7 @@ Pass a list to sort by several fields:
 people = repository.query.order_by(["country", "-age"]).all().items
 ```
 
-[Sorting on an optional field](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/#sorting-on-an-optional-field) states where a record with an empty field goes.
+[Sort order of empty fields](https://docs.proteanhq.com/dev/reference/adapters/database/#sort-order-of-empty-fields) states where a record with an empty field goes.
 
 ## Page through results
 

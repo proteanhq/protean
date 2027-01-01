@@ -5983,6 +5983,45 @@ these cases:</p>
   reference as unresolved and lists no accepted kinds.</li>
 <li>A chain of entities loops back on itself. A chain must end at an aggregate.</li>
 </ul>
+<p><code>part_of</code> accepts these kinds:</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th><code>part_of</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ValueObject</code>, <code>ApplicationService</code>, <code>CommandHandler</code>, <code>EventHandler</code></td>
+<td>An aggregate</td>
+</tr>
+<tr>
+<td><code>Repository</code></td>
+<td>An aggregate that is not event-sourced</td>
+</tr>
+<tr>
+<td><code>EventSourcedRepository</code></td>
+<td>An event-sourced aggregate</td>
+</tr>
+<tr>
+<td><code>Command</code>, <code>Event</code></td>
+<td>An aggregate or a process manager</td>
+</tr>
+<tr>
+<td><code>Entity</code></td>
+<td>An aggregate or an entity</td>
+</tr>
+<tr>
+<td><code>DatabaseModel</code></td>
+<td>An aggregate, an entity or a projection</td>
+</tr>
+<tr>
+<td><code>Query</code>, <code>QueryHandler</code></td>
+<td>A projection</td>
+</tr>
+</tbody>
+</table>
 <p>mypy and pyright report an unknown class keyword, and a keyword value of the
 wrong type, on handlers, services, repositories, database models, subscribers
 and upcasters. On aggregates, entities, value objects, commands, events,
@@ -6034,6 +6073,17 @@ its child entities. It undoes the change itself and these changes:</p>
 <p>Protean also discards the events raised on the aggregate during the failed write.
 The events stay when a <code>post</code> invariant saved the aggregate in that write and the
 save was not rolled back before the write failed.</p>
+<p>Two other writes are undone the same way:</p>
+<ul>
+<li><strong>An <code>atomic_change</code> block</strong>: When a check at the end of the block fails, Protean undoes
+  the changes made in the block, those to child entities included. It discards the events
+  raised in the block.</li>
+<li><strong><code>raise_()</code> on an event-sourced aggregate</strong>: When an invariant fails after the <code>@apply</code>
+  handler, Protean undoes the handler's field changes and leaves the event out of
+  <code>_events</code>.</li>
+</ul>
+<p>Protean also undoes the changes when an invariant raises an error other than
+<code>ValidationError</code>.</p>
 <p>Protean does not restore a change that an invariant made in one of these ways:</p>
 <ul>
 <li>An invariant changed another aggregate.</li>
@@ -6052,6 +6102,9 @@ logic, enforce invariants, and own the transaction lifecycle.</p>
 <p>Options: <a class="autorefs autorefs-internal" href="../../api/aggregate/#protean.Aggregate"><code>Aggregate</code></a>.</p>
 <p>Boolean element options are bare predicates (<code>event_sourced</code>, <code>fact_events</code>,
 <code>abstract</code>). None of them takes an <code>is_</code> prefix.</p>
+<p>Protean adds the domain's name as a prefix to each aggregate's <code>stream_category</code>, also
+when the value contains <code>::</code>. In a domain named <code>ecommerce</code>, an aggregate with
+<code>stream_category="billing::invoice"</code> writes to <code>ecommerce::billing::invoice</code>.</p>
 <div class="admonition note">
 <p class="admonition-title">Removed: <code>is_event_sourced</code></p>
 <p>0.19.0 removed the <code>is_event_sourced</code> alias. Passing <code>is_event_sourced</code>
@@ -6070,6 +6123,47 @@ the aggregate. Outside one, these raise <code>IncorrectUsageError</code>:</p>
 method that sets a field and then raises an event raises at the assignment.
 <a href="../../fitness-functions/#es-state-changed-outside-apply"><code>ES_STATE_CHANGED_OUTSIDE_APPLY</code></a>
 lists the writes that <code>protean check</code> reports.</p>
+<p>A rebuild of an event-sourced aggregate starts each field with one of these values,
+and then applies the events:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Starting value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identifier</td>
+<td><code>None</code>, even with a constant default</td>
+</tr>
+<tr>
+<td>Field with a constant default</td>
+<td>That default</td>
+</tr>
+<tr>
+<td>Field with <code>default_factory=list</code>, <code>set</code> or <code>dict</code></td>
+<td>An empty collection</td>
+</tr>
+<tr>
+<td><a href="../../fields/simple-fields/#timestamp"><code>timestamp()</code></a> field</td>
+<td>No value, so reading it raises <code>IncorrectUsageError</code>. The first event sets it to the time of the event</td>
+</tr>
+<tr>
+<td>Any other field</td>
+<td><code>None</code>. Protean does not call its factory</td>
+</tr>
+</tbody>
+</table>
+<p>After the last event, Protean runs every field check and every <code>post</code> invariant once,
+on the aggregate and its child entities. A field that refuses <code>None</code> and still holds
+<code>None</code> raises <code>ValidationError</code> keyed by the field.</p>
+<p><code>raise_()</code> makes the same checks at the first event of a new aggregate, on the state
+that the event gives a blank aggregate. When a check fails, <code>raise_()</code> raises
+its error and Protean saves no event. In the <code>@apply</code> method of the first
+event, the identifier reads as <code>None</code> until the method assigns it. When the
+aggregate already holds other values, such as an identifier passed to its
+constructor, Protean runs that method twice, first on a blank aggregate.</p>
 <p>Guide: <a href="../../../guides/domain-definition/aggregates/">Aggregates</a> ·
 <a href="../../../guides/domain-definition/indexes/">Declaring Indexes</a></p>
 <h4 id="aggregate-errors">Errors</h4>
@@ -6104,6 +6198,14 @@ lists the writes that <code>protean check</code> reports.</p>
 <tr>
 <td><code>IncorrectUsageError</code></td>
 <td>An event-sourced aggregate raises or replays an event with no matching <code>@apply</code> handler.</td>
+</tr>
+<tr>
+<td><code>ValidationError</code></td>
+<td>The first event of an event-sourced aggregate leaves a field that refuses <code>None</code> unset, or its state breaks a field check or a <code>post</code> invariant. <code>raise_()</code> raises it.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td><code>reserved</code> holds a value that is not a string, an empty name, a name that starts with <code>_</code>, a name that is not a valid Python identifier, or the name of a declared field. See <a href="../../compatibility/#evolution-aware-classification">Evolution-aware classification</a>.</td>
 </tr>
 <tr>
 <td><code>IncorrectUsageError</code></td>
@@ -6166,7 +6268,10 @@ accessed through their parent aggregate and cannot exist independently.</p>
 </table>
 <h3 id="value-object"><code>ValueObject</code></h3>
 <p>An immutable object defined entirely by its attributes, with no identity.
-Two instances with the same attributes are equal.</p>
+Two instances of one class are equal when their field values are equal, so a value object
+that holds <code>Decimal("9.99")</code> equals one that holds <code>Decimal("9.9900")</code>. Equal instances
+have the same hash. Instances of different classes are not equal, and a subclass counts
+as a different class.</p>
 <p>Options: <a class="autorefs autorefs-internal" href="../../api/value-object/#protean.ValueObject"><code>ValueObject</code></a>.</p>
 <p>To embed a value object in another element, annotate a field with its class, as
 in <code>address: Address</code>.</p>
@@ -6252,7 +6357,19 @@ keyword <strong>or</strong> with a <code>__version__</code> class attribute (bot
 <p>Guide: <a href="../../../guides/domain-definition/events/">Events</a> ·
 Reference: <a href="../../compatibility/">Compatibility</a></p>
 <h4 id="type-strings">Type strings</h4>
-<p>One type string names one class in a domain. <code>register_external_event()</code> raises
+<p>One type string names one class in a domain.</p>
+<p><code>domain.init()</code> raises <code>ConfigurationError</code> when two events or commands share a class
+name, at any versions. An event and a command with one name raise too. <code>protean check</code>
+reports the same error. The check counts these classes:</p>
+<ul>
+<li>Each event and command the domain registers.</li>
+<li>The fact event of each aggregate with <code>fact_events=True</code>. Two aggregates named <code>Order</code>
+  share the name <code>OrderFactEvent</code>.</li>
+<li>The transition event of each process manager.</li>
+<li>Each copy of a class from one file that Python imports under two module paths, such as
+  <code>shop.orders.events</code> and <code>orders.events</code>.</li>
+</ul>
+<p><code>register_external_event()</code> raises
 <code>IncorrectUsageError</code> when its type string is one of these:</p>
 <ul>
 <li>the type string of another class the domain mapped</li>
@@ -6353,6 +6470,10 @@ routes every event on the handler's stream to a single catch-all method, under
 both synchronous and asynchronous processing. A handler class has at most one
 <code>$any</code> method, inherited methods included. A second one makes <code>domain.init()</code>
 raise <code>IncorrectUsageError</code>.</p>
+<p>A <code>stream_category</code> or <code>source_stream</code> with no <code>::</code> gets the domain's name as a prefix.
+In a domain named <code>ecommerce</code>, <code>stream_category="all_orders"</code> registers as
+<code>ecommerce::all_orders</code>. <code>$all</code> and a value that contains <code>::</code>, such as
+<code>billing::invoice</code>, stay as written.</p>
 <p>Options: <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;EventHandler&lt;/span&gt;" href="../../api/handlers/#protean.EventHandler"><code>EventHandler</code></a>.</p>
 <p>Guide: <a href="../../../guides/consume-state/event-handlers/">Event Handlers</a> ·
 <a href="../../server/sequential-by/">Sequential processing</a></p>
@@ -6396,7 +6517,9 @@ stable order.</p>
 <h3 id="projector"><code>Projector</code></h3>
 <p>Maintains projections by reacting to domain events. Uses
 <code>@handle(EventClass)</code> to process events. Unlike event handlers, projectors
-explicitly target a projection and can listen to multiple stream categories.</p>
+explicitly target a projection and can listen to multiple stream categories.
+Each value in <code>stream_categories</code> gets the domain's prefix by the rule of an
+<a href="#event-handler">event handler</a>.</p>
 <p>Options: <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Projector&lt;/span&gt;" href="../../api/read-models/#protean.Projector"><code>Projector</code></a>.</p>
 <p>Guide: <a href="../../../guides/consume-state/projectors/">Projectors</a> ·
 <a href="../../server/sequential-by/">Sequential processing</a></p>
@@ -6406,6 +6529,13 @@ maintaining its own state to orchestrate multi-step workflows. It has no added
 <code>id</code>, and takes no <code>auto_add_id_field</code>. Two instances are equal when they have the
 same class and the same correlation value. An instance with no correlation value
 equals only itself.</p>
+<p>A stored value object dict can stop building, such as after the value object gains
+a required attribute. The process manager still loads. The field holds the plain
+dict, and the next handled event stores that dict again. Assign a new value object
+to the field in a handler to replace the dict.</p>
+<p>Protean stores the state as JSON in each transition event. On a reload, a date, a datetime
+or a decimal gets its field's type back. A stored value that no longer validates stays as
+it was stored.</p>
 <p>Options: <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ProcessManager&lt;/span&gt;" href="../../api/event-processing/#protean.ProcessManager"><code>ProcessManager</code></a>.</p>
 <p>Guide: <a href="../../../guides/consume-state/process-managers/">Process Managers</a></p>
 <hr />
@@ -6453,11 +6583,19 @@ attribute. The form depends on the adapter:</p>
 </tr>
 </tbody>
 </table>
-<p>A query, a sort and an index keep the domain name. <code>stored_names()</code> returns the
-stored name of each attribute.</p>
+<p>A query, a sort and an index keep the domain name. A query raises <code>KeyError</code> for a
+stored name, an unknown name, a whole value object, a parent object or a child entity
+field. A <code>raw()</code> query names the stored columns. <code>stored_names()</code> returns the stored
+name of each attribute.</p>
+<p><code>Domain.init()</code> raises <code>IncorrectUsageError</code> for an element with two attributes under
+one query name, such as a field <code>ship__city</code> beside a value object field <code>ship</code> with the
+attribute <code>city</code>. A stored name that starts with <code>-</code> also raises <code>IncorrectUsageError</code>,
+because a leading <code>-</code> in a sort key means descending order.</p>
 <p>A renamed SQLAlchemy column takes its type, <code>nullable</code> and <code>unique</code> from the field
 when the declaration leaves them out. A trait that the column states wins.</p>
-<p>A rename with <code>database_type</code> unset raises <code>IncorrectUsageError</code>.</p>
+<p>A rename with <code>database_type</code> unset raises <code>IncorrectUsageError</code>. So does a model that
+stores two inner fields of one value object under one name, when the domain registers the
+model or at <code>Domain.init()</code>.</p>
 <h4 id="unknown-names">Unknown names</h4>
 <p>A name that is neither a field of the element nor a stored attribute raises
 <code>IncorrectUsageError</code>. The model raises at registration, except in three cases that
@@ -6477,6 +6615,10 @@ wait for the next <code>domain.init()</code> or <code>domain.check()</code>:</p>
 <p>Transforms a stored event from one schema version to the next, so handlers
 receive the current version. <code>event_type</code> names the event, and <code>from_version</code>
 and <code>to_version</code> name the two versions.</p>
+<p>Each version is an integer of at least 1. Any other value, <code>True</code> and <code>False</code> included,
+raises <code>IncorrectUsageError</code>. <code>domain.init()</code> raises <code>ConfigurationError</code> when
+<code>event_type</code> is a class the domain does not register and a registered event or command
+has the same class name.</p>
 <p>Options: <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Upcaster&lt;/span&gt;" href="../../api/event-processing/#protean.Upcaster"><code>Upcaster</code></a>.</p>
 <p>Guide: <a href="../../../guides/consume-state/event-upcasting/">Event Upcasting</a></p>
 

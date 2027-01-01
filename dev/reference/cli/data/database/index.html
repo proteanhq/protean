@@ -5190,8 +5190,10 @@ and outbox (if enabled). It skips a provider that sets <code>managed = false</co
 store's <code>messages</code> and <code>snapshots</code> tables.</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="o">=</span>my_domain
 </code></pre></div>
-<p>Run this before starting the server for the first time, or after modifying your
-domain model.</p>
+<p>Run this before starting the server for the first time. The command creates the tables
+that are missing and does not alter an existing table. After a change to the columns of
+an existing table, run <a href="#protean-db-migrate"><code>protean db migrate</code></a> and
+<a href="#protean-db-upgrade"><code>protean db upgrade</code></a>.</p>
 <p><strong>Options</strong></p>
 <table>
 <thead>

@@ -5090,6 +5090,9 @@ the DLQ stream, and <code>original_id</code> is the ID of the message that faile
 </tr>
 </tbody>
 </table>
+<p>On the Redis Streams broker, a call on a missing stream or with a malformed <code>dlq_id</code>
+returns an empty list, <code>None</code>, <code>False</code> or <code>0</code>. Any other Redis error reaches the caller,
+with one exception: on a <code>ResponseError</code>, <code>dlq_trim</code> logs a warning and returns <code>0</code>.</p>
 <h2 id="health-checks">Health Checks</h2>
 <p>Monitor broker health and connectivity. <code>health()</code> returns a dict with
 <code>status</code> (<code>"healthy"</code>, <code>"degraded"</code> or <code>"unhealthy"</code>), <code>connected</code>,
@@ -5146,6 +5149,8 @@ is called on first access and registers the broker class path with
 <code>protean.infra.brokers</code>, the <code>AdapterRegistry</code> for brokers. When
 the <code>redis</code> package is not installed, the Redis broker modules fail to import,
 and Protean skips those brokers without an error.</p>
+<p>Protean skips a plugin that fails to load. It logs an <code>ImportError</code> at DEBUG. For any other
+error it logs a WARNING that names the plugin.</p>
 <p>A broker added to Protean registers the same way.
 <a href="../../../guides/write-an-adapter/broker/">Write a Broker Adapter</a> shows the
 steps.</p>

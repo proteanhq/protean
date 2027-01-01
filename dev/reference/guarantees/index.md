@@ -50,9 +50,13 @@ A repository saves an aggregate through a Unit of Work. The aggregate root is th
 
 Within a Unit of Work, every repository on one provider shares a session, and a read sees the Unit of Work's own uncommitted writes. On the relational adapters this covers `filter`, `count`, `exists` and `get`, and uniqueness validation inside the Unit of Work. A rollback discards the Unit of Work's uncommitted writes. Across Units of Work, the relational adapters show only committed state.
 
+Within a Unit of Work, `get()` or a query for an aggregate already loaded or saved returns the same instance, with its unsaved changes. A QuerySet runs its query again when code reads it in a different transaction.
+
 ### No lost update
 
 Two concurrent updates to one aggregate cannot both succeed. On the relational adapters the version check and the write are one conditional `UPDATE`, which is atomic at READ COMMITTED. Protean opens every engine at READ COMMITTED ([ADR-0027](https://docs.proteanhq.com/dev/adr/0027-unit-of-work-is-a-real-transaction/index.md)), including MySQL and MariaDB, whose own default is REPEATABLE READ. Running below READ COMMITTED is unsupported. SQLite has no READ COMMITTED level: it serializes writers, and a contended write raises `SQLITE_BUSY`. On Memory, commit re-checks each aggregate's version against the live store under the provider lock, so aggregate-level concurrency tests can run against it.
+
+Each committed transaction that saves a state-based aggregate raises its `_version` by one, however many times the code adds the aggregate. Saving an aggregate that has no change and no new event leaves `_version` as it is. The same instance can be saved again without a reload. A rollback puts the version and the changed flags of the instance back. On a provider that keeps its writes, such as Elasticsearch, a rollback leaves them.
 
 ### No save inside an open change
 
@@ -73,7 +77,7 @@ For queue-style claiming, such as the outbox, every backend claims each row once
 - **Child entities**: Children are not versioned on their own. Editing, adding or removing a child advances the root's `_version`, so two concurrent saves that change different children of one aggregate conflict.
 - **Elasticsearch**: Has no transactions. Each write takes effect at once and is not rolled back, so other readers still see the writes of a rolled-back Unit of Work. A lost claim race surfaces as a version conflict, so Elasticsearch is not recommended as a claim store.
 - **Memory**: A single-process test and development store, with no cross-process coordination.
-- **Nested Units of Work**: A Unit of Work started inside another of the same domain joins the outer transaction. There are no savepoints, so a nested rollback rolls back the whole transaction. This holds on every adapter.
+- **Nested Units of Work**: A Unit of Work started inside another of the same domain joins the outer transaction. There are no savepoints, so a nested rollback rolls back the whole transaction. This holds on every adapter. When a nested Unit of Work fails and the code catches the error, the outermost commit rolls back and raises the same exception object.
 - **Ordering**: Without sort keys, SQLAlchemy appends `ORDER BY <pk> ASC` and Memory keeps insertion order. Neither is part of the contract. Pass `order_by`. A projection query with no `order_by()` call sorts by the `order_by` option of the projection.
 
 How this holds
@@ -101,6 +105,8 @@ The event store is the source of truth for event-sourced aggregates. Reads follo
 - **Append is per message**: A Unit of Work that raises several events makes one OCC-checked append per event. They are not one atomic batch. A `sql` store that shares the `default` database is the exception: it checks and inserts the events at commit, in the Unit of Work's transaction, so they commit or roll back together.
 - **MessageDB global gaps**: A rolled-back append uses up its `global_position`, so positions across categories can have gaps. Within one category there are none, because MessageDB holds a per-category advisory lock until commit.
 - **Memory append survives a rollback**: The memory store writes each append at once, outside the Unit of Work, as MessageDB does. A Unit of Work that rolls back leaves its appended events in the store.
+- **Failure after the append**: The memory store, MessageDB and a `sql` store with its own `database_uri` commit each append on their own connection. When a before-commit hook, the outbox save or the database commit then fails for an event-sourced aggregate's events, the commit does not raise. Protean logs `uow.commit_failed`, rolls back the database sessions and finishes the commit. The [outbox sweep](https://docs.proteanhq.com/dev/reference/cli/data/outbox/#automatic-startup-sweep) rebuilds the lost outbox rows.
+- **No other database write beside the events**: On such a store, a commit of an event-sourced aggregate's events raises `IncorrectUsageError` when another database write ran in the same Unit of Work. Protean raises it before it appends the events.
 
 Interim: not yet a stable contract
 
@@ -115,17 +121,21 @@ A domain event or command is handled either synchronously, inline at commit, or 
 |                    | Synchronous                                                                                                                          | Asynchronous                                                      |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
 | **When it runs**   | Inline, after the commit                                                                                                             | Background engine, after the event is durable                     |
-| **Delivery**       | At-most-once, no retry                                                                                                               | At-least-once                                                     |
+| **Delivery**       | At-most-once                                                                                                                         | At-least-once                                                     |
 | **Ordering**       | Breadth-first chain order ([ADR-0053](https://docs.proteanhq.com/dev/adr/0053-run-each-sync-event-handler-under-its-event/index.md)) | Per category by `global_position`; `$all` by `global_position`    |
 | **Consistency**    | Read models updated before `domain.process()` returns                                                                                | Eventual                                                          |
-| **Retry**          | None                                                                                                                                 | Up to `max_retries` on a recovery pass                            |
+| **Retry**          | In place, on a version conflict or a configured transient error                                                                      | Up to `max_retries` on a recovery pass                            |
 | **Terminal state** | The error reaches the caller                                                                                                         | `Exhausted`: position dropped, listed by `protean eventstore dlq` |
 
 See [EventStoreSubscription Options](https://docs.proteanhq.com/dev/reference/server/configuration/#eventstoresubscription-options) for the default of each setting named below.
 
 ### Synchronous handlers
 
-A synchronous handler runs once, after the aggregate write has committed. Its failure does not roll back that write. The error reaches the caller as `TransactionError`, or as `ExpectedVersionError` for a version conflict.
+A synchronous handler runs after the aggregate write has committed. Its failure does not roll back that write. The caller gets a [`TransactionError`](https://docs.proteanhq.com/dev/reference/exceptions/#transactionerror) for a failure of any type, `ExpectedVersionError` included. Its `__cause__` is the handler's exception.
+
+The other handler classes of the event still run. When several handlers fail, the `__cause__` is an `ExceptionGroup` that holds their exceptions.
+
+A command handler does not rerun when a synchronous handler fails, because neither [retry policy](https://docs.proteanhq.com/dev/reference/configuration/#version-retry) matches a `TransactionError` by default. Protean reruns a method of an event handler or a projector in place when that method's own save raises `ExpectedVersionError`. It also reruns the method on a [transient error](https://docs.proteanhq.com/dev/reference/configuration/#transient-retry) when that retry is enabled. The caller sees the error only after the last rerun fails. A process manager's method does not rerun.
 
 ### Asynchronous delivery
 
@@ -154,9 +164,9 @@ You can opt in at three places:
 
 - **Projectors**: `class X(Projector, idempotent=True)` on a relational provider records `(message_id, handler)` in the same transaction as the read-model write, so a redelivered message does not run the handler method again ([ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md)). On the in-memory provider the check covers every recorded message, but no unique index backs it, so it gives no protection against concurrent delivery. Markers older than the [retention window](https://docs.proteanhq.com/dev/reference/configuration/#consume_idempotency) are pruned when an operator runs [`protean idempotency cleanup`](https://docs.proteanhq.com/dev/reference/cli/data/idempotency/index.md), and a redelivery after that is applied again.
 - **Subscribers**: `class X(Subscriber, idempotent=True)` records `(message_id, handler)` in the database named by its `database` option, in the same unit of work as the subscriber's writes. The message id is the payload's `metadata.headers.id`, and a payload without it, or with one over 255 characters, fails. On a relational provider a unique index also stops concurrent duplicates. On the in-memory provider it covers redelivery one after another only. A command the subscriber issues through `domain.process` is not rolled back on an event store that writes outside the unit of work, such as Message DB, so a redelivery after a raise issues it again. The same `protean idempotency cleanup` run prunes its markers ([ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md)).
-- **Commands**: A command with an `idempotency_key` is deduplicated against the idempotency store, and only when that store is active. Accepted and successful entries expire after `ttl`, and failed ones after `error_ttl`. See [`idempotency`](https://docs.proteanhq.com/dev/reference/configuration/#idempotency) for both keys.
+- **Commands**: A command with an `idempotency_key` is deduplicated against the idempotency store, and only when that store is active. Accepted and successful entries expire after `ttl`, and failed ones after `error_ttl`. See [`idempotency`](https://docs.proteanhq.com/dev/reference/configuration/#idempotency) for both keys. For a command handled synchronously, Protean records the key after the outer transaction commits. For an asynchronous command that the engine handles, it records the key once the command is stored for the engine. Inside an active Unit of Work, that is after the commit in two cases: the engine reads the command from the broker, or the event store writes the command with that commit. When JSON cannot encode the handler's result, Protean logs the failure and does not record the key, so a repeat of the command runs it again.
 
-An idempotent projector or subscriber stores each broker message it publishes on its marker, in the same transaction, and sends the message after the commit. A second write then clears the stored messages. A redelivery that finds stored messages sends them and skips the handler. Each stored message is sent at least once while Protean still redelivers the message that triggered it. A message is sent again when the process stops between the send and the clear, when the clear fails, or when a later send of the same commit fails. The stored messages stay unsent once the redeliveries end or the marker is gone:
+An idempotent projector or subscriber stores each broker message it publishes on its marker, in the same transaction, and sends the message after the commit. A second write then clears the stored messages. A redelivery that finds stored messages sends them and skips the handler. The marker holds each message as JSON text, so a message sent again carries a string in place of a `datetime` or a `UUID`. Each stored message is sent at least once while Protean still redelivers the message that triggered it. A message is sent again when the process stops between the send and the clear, when the clear fails, or when a later send of the same commit fails. The stored messages stay unsent once the redeliveries end or the marker is gone:
 
 - **Retries run out**: After `max_retries` attempts, a broker subscription or an unpartitioned stream subscription moves the message to the dead-letter queue, or discards it when the dead-letter queue is off. A partitioned stream subscription halts the partition and leaves the message pending for an operator. An event-store subscription with recovery on records the message as exhausted and stops retrying it.
 - **Recovery is off**: An event-store subscription with `enable_recovery=False` moves past the failed message.
@@ -191,9 +201,24 @@ When a Unit of Work commits, it writes one outbox row for the internal broker fo
 
 ### Outbox ordering
 
-Rows are claimed by priority first, so a later message with a higher priority can overtake an earlier one. Within a priority, rows are claimed by `created_at` (when the Unit of Work built the row, just before the commit) and then by the event's position in its commit. One aggregate's events are therefore published in commit order.
+Rows are claimed by priority first, so a later message with a higher priority can overtake an earlier one. Within a priority, rows are claimed by `created_at` (when the Unit of Work built the row, just before the commit) and then by `sequence_number`, the event's position in its commit. One aggregate's events are therefore published in commit order. `id` breaks a tie between rows that match on the other three.
 
-The outbox can still publish events out of that order in four cases: a retried row, a second worker, host clocks that disagree or step back, and the `DATETIME` rounding (about 3 ms) of a SQL Server outbox table created before 0.19 and [not converted](https://docs.proteanhq.com/dev/guides/migration/v0-19/#sql-server-stores-datetime-as-datetime2). End-to-end FIFO through the outbox is therefore not promised.
+The Unit of Work sets `sequence_number`:
+
+- The first event of a commit gets 0, and each later event gets the next number. Each database provider has its own count.
+- The Unit of Work numbers the events of one aggregate, in the order raised, before the events of the next.
+- All rows written for one event, the internal row and one row per external broker, have the same number.
+- The startup sweep numbers the rows it rebuilds in event store order.
+
+Rows of different aggregates are claimed in the order the rows were built. That order can differ from the order their commits finished.
+
+The outbox can still publish one aggregate's events out of commit order in these cases:
+
+- **A retried row or a second worker**: A category partitioned with `sequential_by` is the exception.
+- **Host clocks**: The clock of the host that wrote the row sets `created_at`. When two hosts' clocks disagree, or a clock steps back, a later commit can get an earlier `created_at`.
+- **`DATETIME` rounding**: A SQL Server outbox table created before 0.19 and [not converted](https://docs.proteanhq.com/dev/guides/migration/v0-19/#sql-server-stores-datetime-as-datetime2) rounds `created_at` to about 3 ms. Two commits in the same step share a `created_at`, and each numbers its events from 0, so their rows can interleave.
+
+End-to-end FIFO through the outbox is therefore not promised.
 
 A category partitioned with [`sequential_by`](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-outbox-keeps-a-key-in-order) keeps a key's rows in write order for each target broker and priority lane. That is commit order for one aggregate instance, but not always across several instances that share a key. A later row is claimed only when every earlier row of its key is published, discarded, or claimed in the same call. An earlier row that is in flight or failed holds the key. An abandoned row halts the key until an operator retries or discards the row (`protean outbox retry` or `protean outbox discard`).
 

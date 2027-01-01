@@ -133,7 +133,7 @@ supervisor = Supervisor("my_package.domain", num_workers=4, log_level="DEBUG")
 
 Then call `supervisor.run()`.
 
-The `debug` argument is deprecated and is removed in 0.20.0. Pass `log_level="DEBUG"` instead. `Reloader` takes the same arguments and has the same deprecation.
+The `debug` argument is deprecated and is removed in 0.20.0. Pass `log_level="DEBUG"` instead. When a call passes both, `log_level` applies. `Reloader` takes the same arguments and has the same deprecation.
 
 ## Production Deployment
 

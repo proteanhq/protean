@@ -4726,13 +4726,23 @@ it has no <code>max_length</code>:</p>
 <p>When the caller passes such an identifier a value over 36 characters, the
 constructor and <code>_create_new()</code> raise <code>ValidationError</code>. Declare a <code>max_length</code>
 to accept longer values. The settings of the domain that holds the class decide
-the limit. The limit also covers a cache-backed projection, which has no column.</p>
+the limit. The limit also covers a cache-backed projection, which has no column, and an
+element whose custom database model declares a wider column. An integer counts by
+the characters of its text, a minus sign included. <code>model_json_schema()</code> on the
+class lists no <code>maxLength</code> for the limit.</p>
+<p>A projector runs the check when it builds a projection. When a stored event gives
+the projection a longer identifier, a rebuild logs the error, counts the event as
+skipped and continues.</p>
 <p>The limit does not apply to these values:</p>
 <ul>
 <li>a value that Protean loads from a database, a cache or a snapshot</li>
 <li>a value that an <code>@apply</code> handler gives to its own aggregate or to a child of
   that aggregate</li>
 </ul>
+<p>On a SQL provider, the column of a link, such as a child's <code>order_id</code>, takes the
+type of the identifier it points to. On MySQL and MariaDB, the link to a string
+identifier also takes its length. On the other databases, the link to a string
+identifier has no length.</p>
 <h3 id="automatic-identity-field">Automatic identity field</h3>
 <p>When no field sets <code>identifier=True</code>, Protean adds a field named <code>id</code>. The
 constructor converts a value the caller passes for it, by the <code>identity_type</code> of
@@ -4759,6 +4769,9 @@ the active domain:</p>
 </tr>
 </tbody>
 </table>
+<p>An <code>auto()</code> identifier annotated <code>uuid.UUID</code> takes the same values. A repository's
+<code>get()</code> converts its argument as the constructor does. The <code>ValidationError</code> names the
+identifier field.</p>
 <p>Digit text holds the digits 0 to 9, with an optional minus sign in front. <code>"42"</code>
 becomes <code>42</code>, and <code>"007"</code> becomes <code>7</code>. Text with a space, a plus sign or an
 underscore raises <code>ValidationError</code>.</p>
@@ -4790,6 +4803,7 @@ or on the link to that <code>id</code> that a child entity holds:</p>
 </table>
 <p>Every other lookup passes the text to the provider unchanged. A SQL provider
 raises an error for <code>any</code> and <code>overlap</code> on these fields.</p>
+<p>Saving an object whose link holds digit text stores the <code>int</code>.</p>
 <p>Under <code>uuid</code>, compare the identity with a <code>uuid.UUID</code>, or compare <code>str(obj.id)</code>
 with text. Under <code>integer</code>, compare it with an <code>int</code>.</p>
 <p>Build and load objects inside <code>domain.domain_context()</code>. Outside a domain
@@ -4821,6 +4835,9 @@ context, the added <code>id</code> keeps the type of the value it is given.</p>
 </tr>
 </tbody>
 </table>
+<p><code>_create_new()</code> calls the <code>default_factory</code> of the identifier. Of the other
+factories, it calls <code>list</code>, <code>set</code> and <code>dict</code> alone. A field with any other factory, such as
+<code>default_factory=lambda: []</code>, stays <code>None</code>.</p>
 <h2 id="errors">Errors</h2>
 <table>
 <thead>

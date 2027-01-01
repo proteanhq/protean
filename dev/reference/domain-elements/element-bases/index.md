@@ -145,6 +145,18 @@ A class whose `part_of` names the wrong kind of element, such as an entity with 
 - A string in `part_of` names the wrong kind of element. The error reports the reference as unresolved and lists no accepted kinds.
 - A chain of entities loops back on itself. A chain must end at an aggregate.
 
+`part_of` accepts these kinds:
+
+| Element                                                               | `part_of`                               |
+| --------------------------------------------------------------------- | --------------------------------------- |
+| `ValueObject`, `ApplicationService`, `CommandHandler`, `EventHandler` | An aggregate                            |
+| `Repository`                                                          | An aggregate that is not event-sourced  |
+| `EventSourcedRepository`                                              | An event-sourced aggregate              |
+| `Command`, `Event`                                                    | An aggregate or a process manager       |
+| `Entity`                                                              | An aggregate or an entity               |
+| `DatabaseModel`                                                       | An aggregate, an entity or a projection |
+| `Query`, `QueryHandler`                                               | A projection                            |
+
 mypy and pyright report an unknown class keyword, and a keyword value of the wrong type, on handlers, services, repositories, database models, subscribers and upcasters. On aggregates, entities, value objects, commands, events, queries, projections and process managers, only mypy with the Protean plugin reports them. These bases declare a typed `__init_subclass__` for type checkers. The metaclass of these bases takes any keyword in its `__new__`, and pyright reads that signature first. mypy checks class keywords only on a class whose metaclass is `type` or `ABCMeta`. The [type-checking reference](https://docs.proteanhq.com/dev/reference/type-checking/#class-keywords) lists what each checker reports. Protean checks every keyword when the class statement runs.
 
 ______________________________________________________________________
@@ -181,6 +193,13 @@ When an assignment or a list call fails a check, Protean restores the aggregate 
 
 Protean also discards the events raised on the aggregate during the failed write. The events stay when a `post` invariant saved the aggregate in that write and the save was not rolled back before the write failed.
 
+Two other writes are undone the same way:
+
+- **An `atomic_change` block**: When a check at the end of the block fails, Protean undoes the changes made in the block, those to child entities included. It discards the events raised in the block.
+- **`raise_()` on an event-sourced aggregate**: When an invariant fails after the `@apply` handler, Protean undoes the handler's field changes and leaves the event out of `_events`.
+
+Protean also undoes the changes when an invariant raises an error other than `ValidationError`.
+
 Protean does not restore a change that an invariant made in one of these ways:
 
 - An invariant changed another aggregate.
@@ -200,6 +219,8 @@ Options: Aggregate.
 
 Boolean element options are bare predicates (`event_sourced`, `fact_events`, `abstract`). None of them takes an `is_` prefix.
 
+Protean adds the domain's name as a prefix to each aggregate's `stream_category`, also when the value contains `::`. In a domain named `ecommerce`, an aggregate with `stream_category="billing::invoice"` writes to `ecommerce::billing::invoice`.
+
 Removed: `is_event_sourced`
 
 0.19.0 removed the `is_event_sourced` alias. Passing `is_event_sourced` raises `ConfigurationError`, so use `event_sourced`. See [Migrating to 0.19](https://docs.proteanhq.com/dev/guides/migration/v0-19/#apis-deprecated-for-removal-in-0190-are-removed).
@@ -213,6 +234,20 @@ An event-sourced aggregate and its entities change only in an `@apply` method of
 
 This check runs before the identifier, `frozen` and `transitions` checks. A method that sets a field and then raises an event raises at the assignment. [`ES_STATE_CHANGED_OUTSIDE_APPLY`](https://docs.proteanhq.com/dev/reference/fitness-functions/#es-state-changed-outside-apply) lists the writes that `protean check` reports.
 
+A rebuild of an event-sourced aggregate starts each field with one of these values, and then applies the events:
+
+| Field                                                                                           | Starting value                                                                                         |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Identifier                                                                                      | `None`, even with a constant default                                                                   |
+| Field with a constant default                                                                   | That default                                                                                           |
+| Field with `default_factory=list`, `set` or `dict`                                              | An empty collection                                                                                    |
+| [`timestamp()`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#timestamp) field | No value, so reading it raises `IncorrectUsageError`. The first event sets it to the time of the event |
+| Any other field                                                                                 | `None`. Protean does not call its factory                                                              |
+
+After the last event, Protean runs every field check and every `post` invariant once, on the aggregate and its child entities. A field that refuses `None` and still holds `None` raises `ValidationError` keyed by the field.
+
+`raise_()` makes the same checks at the first event of a new aggregate, on the state that the event gives a blank aggregate. When a check fails, `raise_()` raises its error and Protean saves no event. In the `@apply` method of the first event, the identifier reads as `None` until the method assigns it. When the aggregate already holds other values, such as an identifier passed to its constructor, Protean runs that method twice, first on a blank aggregate.
+
 Guide: [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md) · [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md)
 
 #### Errors
@@ -225,6 +260,8 @@ Guide: [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggr
 | `ConfigurationError`  | The aggregate raises an event whose `part_of` names another aggregate.                                                                                                                                                                                                                                                                                                                                                                |
 | `IncorrectUsageError` | A field names another aggregate. Store the identity of that aggregate in a field instead.                                                                                                                                                                                                                                                                                                                                             |
 | `IncorrectUsageError` | An event-sourced aggregate raises or replays an event with no matching `@apply` handler.                                                                                                                                                                                                                                                                                                                                              |
+| `ValidationError`     | The first event of an event-sourced aggregate leaves a field that refuses `None` unset, or its state breaks a field check or a `post` invariant. `raise_()` raises it.                                                                                                                                                                                                                                                                |
+| `IncorrectUsageError` | `reserved` holds a value that is not a string, an empty name, a name that starts with `_`, a name that is not a valid Python identifier, or the name of a declared field. See [Evolution-aware classification](https://docs.proteanhq.com/dev/reference/compatibility/#evolution-aware-classification).                                                                                                                               |
 | `IncorrectUsageError` | An event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier.                                                                                                                                                                                                                                                                                                                      |
 | `IncorrectUsageError` | An event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. `domain.init()` raises it.                                                                                                                                                                                                                                                                                                                    |
 | `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a field that can hold a dict, a list or a set, or names one as a key in `Index(..., unique=True)`. `domain.init()` raises it. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique).                                                                                                                                              |
@@ -251,7 +288,7 @@ Guide: [Entities](https://docs.proteanhq.com/dev/guides/domain-definition/entiti
 
 ### `ValueObject`
 
-An immutable object defined entirely by its attributes, with no identity. Two instances with the same attributes are equal.
+An immutable object defined entirely by its attributes, with no identity. Two instances of one class are equal when their field values are equal, so a value object that holds `Decimal("9.99")` equals one that holds `Decimal("9.9900")`. Equal instances have the same hash. Instances of different classes are not equal, and a subclass counts as a different class.
 
 Options: ValueObject.
 
@@ -323,7 +360,16 @@ Guide: [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/i
 
 #### Type strings
 
-One type string names one class in a domain. `register_external_event()` raises `IncorrectUsageError` when its type string is one of these:
+One type string names one class in a domain.
+
+`domain.init()` raises `ConfigurationError` when two events or commands share a class name, at any versions. An event and a command with one name raise too. `protean check` reports the same error. The check counts these classes:
+
+- Each event and command the domain registers.
+- The fact event of each aggregate with `fact_events=True`. Two aggregates named `Order` share the name `OrderFactEvent`.
+- The transition event of each process manager.
+- Each copy of a class from one file that Python imports under two module paths, such as `shop.orders.events` and `orders.events`.
+
+`register_external_event()` raises `IncorrectUsageError` when its type string is one of these:
 
 - the type string of another class the domain mapped
 - any version of the type string of an event or command the domain holds
@@ -380,6 +426,8 @@ Guide: [Command Handlers](https://docs.proteanhq.com/dev/guides/change-state/com
 
 Reacts to domain events and orchestrates side effects. Uses `@handle(EventClass)` to route events to handler methods. `@handle("$any")` routes every event on the handler's stream to a single catch-all method, under both synchronous and asynchronous processing. A handler class has at most one `$any` method, inherited methods included. A second one makes `domain.init()` raise `IncorrectUsageError`.
 
+A `stream_category` or `source_stream` with no `::` gets the domain's name as a prefix. In a domain named `ecommerce`, `stream_category="all_orders"` registers as `ecommerce::all_orders`. `$all` and a value that contains `::`, such as `billing::invoice`, stay as written.
+
 Options: EventHandler.
 
 Guide: [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md) · [Sequential processing](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md)
@@ -420,7 +468,7 @@ Guide: [Projections](https://docs.proteanhq.com/dev/guides/consume-state/project
 
 ### `Projector`
 
-Maintains projections by reacting to domain events. Uses `@handle(EventClass)` to process events. Unlike event handlers, projectors explicitly target a projection and can listen to multiple stream categories.
+Maintains projections by reacting to domain events. Uses `@handle(EventClass)` to process events. Unlike event handlers, projectors explicitly target a projection and can listen to multiple stream categories. Each value in `stream_categories` gets the domain's prefix by the rule of an [event handler](#event-handler).
 
 Options: Projector.
 
@@ -429,6 +477,10 @@ Guide: [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projecto
 ### `ProcessManager`
 
 A long-running coordinator that reacts to events across multiple aggregates, maintaining its own state to orchestrate multi-step workflows. It has no added `id`, and takes no `auto_add_id_field`. Two instances are equal when they have the same class and the same correlation value. An instance with no correlation value equals only itself.
+
+A stored value object dict can stop building, such as after the value object gains a required attribute. The process manager still loads. The field holds the plain dict, and the next handled event stores that dict again. Assign a new value object to the field in a handler to replace the dict.
+
+Protean stores the state as JSON in each transition event. On a reload, a date, a datetime or a decimal gets its field's type back. A stored value that no longer validates stays as it was stored.
 
 Options: ProcessManager.
 
@@ -479,11 +531,13 @@ A model with `database_type` set renames the stored column or document field of 
 | SQLAlchemy (PostgreSQL, SQLite, SQL Server, MySQL) | `name = sa.Column("full_name")` or `name = orm.mapped_column("full_name")` |
 | Memory, Elasticsearch                              | `name = "full_name"`                                                       |
 
-A query, a sort and an index keep the domain name. `stored_names()` returns the stored name of each attribute.
+A query, a sort and an index keep the domain name. A query raises `KeyError` for a stored name, an unknown name, a whole value object, a parent object or a child entity field. A `raw()` query names the stored columns. `stored_names()` returns the stored name of each attribute.
+
+`Domain.init()` raises `IncorrectUsageError` for an element with two attributes under one query name, such as a field `ship__city` beside a value object field `ship` with the attribute `city`. A stored name that starts with `-` also raises `IncorrectUsageError`, because a leading `-` in a sort key means descending order.
 
 A renamed SQLAlchemy column takes its type, `nullable` and `unique` from the field when the declaration leaves them out. A trait that the column states wins.
 
-A rename with `database_type` unset raises `IncorrectUsageError`.
+A rename with `database_type` unset raises `IncorrectUsageError`. So does a model that stores two inner fields of one value object under one name, when the domain registers the model or at `Domain.init()`.
 
 #### Unknown names
 
@@ -502,6 +556,8 @@ ______________________________________________________________________
 ### `Upcaster`
 
 Transforms a stored event from one schema version to the next, so handlers receive the current version. `event_type` names the event, and `from_version` and `to_version` name the two versions.
+
+Each version is an integer of at least 1. Any other value, `True` and `False` included, raises `IncorrectUsageError`. `domain.init()` raises `ConfigurationError` when `event_type` is a class the domain does not register and a registered event or command has the same class name.
 
 Options: Upcaster.
 

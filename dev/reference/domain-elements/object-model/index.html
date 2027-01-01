@@ -5245,7 +5245,9 @@ The nested dicts are:</p>
 <p>In the example, <code>from_dict</code> builds <code>shipping_address</code> as an <code>Address</code> and each item as
 a <code>LineItem</code>. <code>from_dict</code> passes an object that is already built through
 unchanged.</p>
-<p>The constructor and an assignment refuse a dict in each of these fields. They
+<p>The constructor, an assignment and <code>replace()</code> on a value object refuse a dict in
+each of these fields. So do <code>append()</code>, <code>extend()</code> and <code>+=</code> on a list of value
+objects or child entities of an aggregate, an entity or a projection. They
 raise <code>ValidationError</code> keyed by the field, and the message names <code>from_dict</code>:</p>
 <div class="highlight"><pre><span></span><code>ValidationError:<span class="w"> </span><span class="o">{</span>
 <span class="w">    </span><span class="s1">'shipping_address'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Expected an Address object and got a dict. Build it with Address.from_dict(...).'</span><span class="o">]</span>
@@ -5337,6 +5339,9 @@ from a database in this mode. It also builds each projection that it reads from
 a cache, and each aggregate that it loads from a snapshot, in this mode.
 A load calls no <code>from_dict</code> that a class defines for itself. A load from a database
 also takes the version of an aggregate from the stored record.</p>
+<p>Protean also builds each event and command that it reads from a stored message in
+this mode. A stored message that the build refuses raises
+<a href="../../exceptions/#deserializationerror"><code>DeserializationError</code></a>.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">data</span> <span class="o">=</span> <span class="n">order</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
 <span class="n">copy</span> <span class="o">=</span> <span class="n">Order</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -5348,11 +5353,11 @@ included. It ignores the value of a
 <a href="../../fields/defining-fields/#computed-fields"><code>@computed</code> field</a>, which the
 method computes on each read. A string field with <a href="../../fields/arguments/#sanitize"><code>sanitize=True</code></a>
 sanitizes the stored text too. Rebuild mode also builds each nested dict in
-rebuild mode. The <code>post</code> invariants run as in create mode. No <code>pre</code> invariant
+rebuild mode, before the <code>before</code> validators of the outer field run. The <code>post</code> invariants run as in create mode. No <code>pre</code> invariant
 runs. The field checks run, with these exceptions:</p>
 <ul>
 <li><strong>Length of a UUID identifier:</strong> The
-  <a href="../../../guides/migration/v0-19/#an-identifier-stored-as-uuid-text-holds-36-characters">36-character limit</a>
+  <a href="../identity/#identity-types">36-character limit</a>
   on an identifier with no <code>max_length</code> does not apply.</li>
 <li><strong>Time field that no event has set:</strong> Rebuild mode accepts a stored <code>None</code> in a
   <code>timestamp()</code> field of an event-sourced aggregate or its entity. It also accepts

@@ -4958,7 +4958,7 @@ INFO, so worker DEBUG records are dropped. Set up logging before you call
 </code></pre></div>
 <p>Then call <code>supervisor.run()</code>.</p>
 <p>The <code>debug</code> argument is deprecated and is removed in 0.20.0. Pass
-<code>log_level="DEBUG"</code> instead. <code>Reloader</code> takes the same arguments and has the
+<code>log_level="DEBUG"</code> instead. When a call passes both, <code>log_level</code> applies. <code>Reloader</code> takes the same arguments and has the
 same deprecation.</p>
 <h2 id="production-deployment">Production Deployment</h2>
 <p>See <a href="../../../guides/server/production-deployment/">Production Deployment</a> for the

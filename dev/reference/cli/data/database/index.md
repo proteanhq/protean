@@ -25,7 +25,7 @@ Creates all database artifacts (tables, indexes, constraints) for every managed 
 protean db setup --domain=my_domain
 ```
 
-Run this before starting the server for the first time, or after modifying your domain model.
+Run this before starting the server for the first time. The command creates the tables that are missing and does not alter an existing table. After a change to the columns of an existing table, run [`protean db migrate`](#protean-db-migrate) and [`protean db upgrade`](#protean-db-upgrade).
 
 **Options**
 

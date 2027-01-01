@@ -1383,10 +1383,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#validation" class="md-nav__link">
+  <a href="#sort-indexes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Validation
+        Sort indexes
       
     </span>
   </a>
@@ -1394,10 +1394,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#sorting-on-an-optional-field" class="md-nav__link">
+  <a href="#validation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Sorting on an optional field
+        Validation
       
     </span>
   </a>
@@ -4570,10 +4570,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#validation" class="md-nav__link">
+  <a href="#sort-indexes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Validation
+        Sort indexes
       
     </span>
   </a>
@@ -4581,10 +4581,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#sorting-on-an-optional-field" class="md-nav__link">
+  <a href="#validation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Sorting on an optional field
+        Validation
       
     </span>
   </a>
@@ -4982,6 +4982,68 @@ unsupported opt-in.</p>
 <p>See the per-adapter pages under
 <a href="../../adapters/database/">Databases</a> for specifics.</p>
 <hr />
+<h2 id="sort-indexes">Sort indexes</h2>
+<p>SQLite, MySQL, MariaDB and SQL Server sort NULL before other values, and Protean
+<a href="../../adapters/database/#sort-order-of-empty-fields">places empty fields last</a>
+in ascending order. To do so, it sorts an optional column by an extra key first.
+A declared index does not hold that key, so the database cannot serve the sort
+from it.</p>
+<p>For each declared <code>Index</code> that covers an optional field, Protean builds a second
+index that does hold the key. The declared index stays, and filters read it.
+A field with a default counts as optional here, because its column accepts an
+empty value.</p>
+<table>
+<thead>
+<tr>
+<th>Database</th>
+<th>Sort index</th>
+<th>Where the key is stored</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQLite, MySQL 8.0.13 and later</td>
+<td>Yes</td>
+<td>In the index</td>
+</tr>
+<tr>
+<td>MariaDB, SQL Server</td>
+<td>Yes</td>
+<td>In a generated column named <code>_nl_&lt;column&gt;</code></td>
+</tr>
+<tr>
+<td>MySQL before 8.0.13, PostgreSQL</td>
+<td>No</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Name</strong>: The sort index takes the declared index's name with an <code>_nl</code> suffix,
+  such as <code>ix_order_placed_at_nl</code>. Protean shortens a name that is longer than
+  the database allows and ends it with a hash of the full name. MySQL and
+  MariaDB allow 64 characters.</li>
+<li><strong>Columns</strong>: The key of each optional column comes before the column, so an
+  optional column takes two key parts.</li>
+<li><strong>Uniqueness</strong>: The sort index is not unique. The declared index enforces
+  <code>unique=True</code>.</li>
+<li><strong>Generated columns</strong>: Protean maps no field to them, so entities and
+  <code>to_dict()</code> leave them out. A raw <code>SELECT *</code> returns them.</li>
+<li><strong>Key limits</strong>: Protean builds no sort index that would pass 16 key parts or
+  3072 bytes on MySQL and MariaDB, or 32 key columns or 1700 bytes on SQL
+  Server.</li>
+<li><strong>Outbox</strong>: The outbox table follows the same rule for its <code>ix_outbox_active</code>,
+  <code>correlation_id</code> and <code>ix_outbox_hold_back</code> indexes.</li>
+</ul>
+<p>With no sort index, a sort returns the same order, and the database sorts the
+matching rows itself.</p>
+<p>Set <code>null_sort_indexes = false</code> in the
+<a href="../../configuration/#databases">database's configuration</a> to build the
+declared indexes only, with no generated columns. On a database that already has
+sort indexes, the next generated migration drops them and their generated
+columns. A table that declares an <code>Index.from_sql</code> without a <code>name</code>
+keeps its sort indexes, and you drop them by hand.</p>
+<hr />
 <h2 id="validation">Validation</h2>
 <p>Registering an aggregate, entity or projection raises <code>IncorrectUsageError</code>
 on a <code>RawIndex</code> in its <code>indexes</code>. <code>Domain.init()</code> checks the portable
@@ -5021,66 +5083,6 @@ declarations after reference resolution, and raises <code>IncorrectUsageError</c
 Validation rejects a name outside the rendered set (a typo like <code>postgres</code>, or
 a dialect with no renderer) at registration, because every call site would
 otherwise drop it silently.</p>
-<hr />
-<h2 id="sorting-on-an-optional-field">Sorting on an optional field</h2>
-<p>An empty field (<code>None</code>) sorts after every value in ascending order, and before every
-value in descending order. The memory adapter and every SQL database sort it this way.
-Elasticsearch puts empty fields last in both directions.</p>
-<p>SQLite, MySQL, MariaDB and SQL Server sort an empty field first by default. On these
-databases, Protean adds a key to each sort on an optional field. A plain index does not
-hold that key, so Protean builds a second index for each declared <code>Index</code> that covers an
-optional field. A field with a default counts as optional here, because its column
-accepts an empty value. The second index holds the key, and the database can serve the
-sort from it. Its name is the first index's name with an <code>_nl</code> suffix. Protean shortens
-a name that is too long for the database and ends it with a hash.</p>
-<p>Each optional field takes two key parts in the second index: the added key and the
-column. Protean builds no second index when its key would pass a limit of the database:</p>
-<table>
-<thead>
-<tr>
-<th>Database</th>
-<th>Second index</th>
-<th>Most key parts</th>
-<th>Most key bytes</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>SQLite</td>
-<td>Yes</td>
-<td>No limit applied</td>
-<td>No limit applied</td>
-</tr>
-<tr>
-<td>MySQL 8.0.13 and later, MariaDB</td>
-<td>Yes</td>
-<td>16</td>
-<td>3072</td>
-</tr>
-<tr>
-<td>MySQL before 8.0.13</td>
-<td>No</td>
-<td></td>
-<td></td>
-</tr>
-<tr>
-<td>SQL Server</td>
-<td>Yes</td>
-<td>32</td>
-<td>1700</td>
-</tr>
-<tr>
-<td>PostgreSQL</td>
-<td>No, because it already sorts empty fields this way</td>
-<td></td>
-<td></td>
-</tr>
-</tbody>
-</table>
-<p>Set <code>null_sort_indexes = false</code> on the database's
-<a href="../../configuration/#databases"><code>[databases.&lt;name&gt;]</code> block</a> to build only the
-declared index. A sort returns the same order without the second index, and the database
-then sorts the matching rows itself.</p>
 <hr />
 <h2 id="generating-ddl-artifacts">Generating DDL artifacts</h2>
 <p><code>protean schema render --indexes</code> renders declared indexes to per-dialect

@@ -5236,6 +5236,8 @@ through a binary float and never lose precision.</p>
 <li><strong><code>max_value</code></strong>: The maximum numeric value of the field.</li>
 <li><strong><code>min_value</code></strong>: The minimum numeric value of the field.</li>
 </ul>
+<p>Protean checks <code>precision</code> and <code>scale</code> again when it loads a stored event. An event
+that holds more digits than its field allows raises <code>DeserializationError</code>.</p>
 <p>Each bound must be a finite number. The field raises <code>ValidationError</code> when you
 declare it with a NaN or infinite bound, or an <code>int</code> bound with more digits
 than Python writes as text (4300 by default).</p>
@@ -5283,8 +5285,8 @@ ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1"
 mixin, holds every value as a UTC-aware <code>datetime</code>. It reads a naive value,
 or a naive string, as UTC and converts an aware value to UTC. It converts its
 <code>choices</code> the same way when it is declared. Each item of a <code>list[datetime]</code> or
-<code>set[datetime]</code> field and each value of a <code>dict[str, datetime]</code> field, declared in one of these two places,
-follow the same rule.</p>
+<code>set[datetime]</code> field and each value of a <code>dict[str, datetime]</code> field, declared in one of
+these two places, follow the same rule. A <code>date</code> field does not follow the rule.</p>
 <p>A field that the element takes from a Pydantic model that is not a Protean element
 skips the rule and keeps each <code>datetime</code> as given. So does a field that a plain
 mixin annotates without <code>field()</code>. To apply the rule, declare the field on the
@@ -5292,15 +5294,30 @@ element class.</p>
 <p>A plain value over a field inherited from another Protean element, such as
 <code>at = datetime(2026, 1, 1)</code>, replaces only the default. The field keeps the rule.
 The value can come from the class body or from a plain mixin.</p>
-<p>A fact event class copies the fields of an aggregate. The copy of a declared
-field follows the rule of that field. One copy differs. When a Pydantic model types a field with a
+<p>A fact event class copies the fields of an aggregate, and it holds a value object for each
+child entity. The copy of a declared field follows the rule of that field. One copy differs. When a Pydantic model types a field with a
 <a href="../defining-fields/#shared-field-types">shared field type</a>, the field skips the
 rule and its copy follows it. The copy of a
 <a href="../defining-fields/#computed-fields"><code>@computed</code></a> field follows the rule of a
-field declared with the method's return type.</p>
+field declared with the method's return type. The copy of a value object field applies
+this to the <code>@computed</code> methods of its value object. The aggregate, entity or value
+object keeps each <code>datetime</code> that the method returns as given. To read the same value from
+both, return a UTC-aware <code>datetime</code>.</p>
+<p><code>update_all()</code> and <code>claim()</code> convert each <code>datetime</code> in a list, set or dict field that
+follows the rule to UTC before they store it. A filter on the field converts each
+<code>datetime</code> in its value the same way. Both parse text inside the collection, such as
+<code>["2026-01-01T09:00:00"]</code>, as the field does. <code>update_all()</code> stores text that does not
+parse in a <code>list[datetime]</code> field as given on the memory and SQLite adapters. The field
+itself refuses that text.</p>
 <p>Compare a field that follows the rule with an aware value, such as
 <code>datetime.now(UTC)</code>: Python raises <code>TypeError</code> when <code>&lt;</code> compares a naive
-<code>datetime</code> with an aware one.</p>
+<code>datetime</code> with an aware one. <code>==</code> between the two raises no error and returns <code>False</code>.</p>
+<p><code>default_factory=datetime.now</code> returns the host's local time, and the field reads it as
+UTC. Declare <code>default_factory=lambda: datetime.now(UTC)</code> instead.</p>
+<p>The <a href="../../ir-specification/#field-attributes">IR</a> and the JSON Schema that
+<a href="../../cli/schema/"><code>protean schema</code></a> generates list each datetime choice in UTC, as
+<code>"2026-01-01T09:00:00+00:00"</code>. Pydantic's <code>model_json_schema()</code> writes the same choice as
+<code>"2026-01-01T09:00:00Z"</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -5515,14 +5532,15 @@ fall in the years 1 to 9999. A save of a longer duration raises
 plain mixin, holds a time with no <code>tzinfo</code> or UTC offset. The field raises
 <code>ValidationError</code> for an aware <code>time</code>, for text with an offset, such as
 <code>"09:00:00Z"</code>, and for a number. The rule covers each <code>time</code> in a list, a set or
-a dict.</p>
+a dict, on every kind of element.</p>
 <p>A plain value over a field inherited from another Protean element, such as
 <code>opens = time(1)</code>, replaces only the default. The field keeps these checks. The
 value can come from the class body or from a plain mixin.</p>
 <p>A choice with a <code>tzinfo</code> raises <code>IncorrectUsageError</code>. So does a default with a
 <code>tzinfo</code>, except in the cases below. The error comes as Python creates the class, or at
 <code>domain.init()</code> when the annotation holds a name that Python cannot resolve while it
-creates the class.</p>
+creates the class. In that case, the field refuses the values above from
+<code>domain.init()</code>.</p>
 <p>In these cases, an aware default raises <code>ValidationError</code> when you build an
 instance with it:</p>
 <ul>
@@ -6012,7 +6030,8 @@ and the field has no constraint or validator, such a field encodes the text as
 UTF-8. It holds <code>b"AP9oaQ=="</code> for the text <code>"AP9oaQ=="</code>. To apply the rule,
 declare the field on the element class with <code>field()</code>.</p>
 <h3 id="column-type-of-a-bytes-field">Column type of a <code>bytes</code> field</h3>
-<p>A SQL database stores a <code>bytes</code> field in a binary column:</p>
+<p>A SQL database stores a <code>bytes</code> field in a binary column. A <code>bytes</code> field with <code>choices</code>
+and a <code>bytes</code> field of an embedded value object get the same column:</p>
 <table>
 <thead>
 <tr>
@@ -6042,7 +6061,8 @@ declare the field on the element class with <code>field()</code>.</p>
 <p>A <code>list</code>, <code>set</code> or <code>dict</code> stores its <code>bytes</code> items as base64 text.</p>
 <p>MySQL, MariaDB and SQL Server cannot index the whole binary column. Protean
 raises <code>IncorrectUsageError</code> for a <code>bytes</code> field with <code>unique=True</code> when it
-builds the model for one of these databases. The check skips a field when a
+builds the model for one of these databases. The error names the field and the class.
+The check skips a field when a
 <a href="../../../guides/change-state/database-models/">custom database model</a> declares
 the type of its column. Declare a sized type, such as <code>VARBINARY(64)</code>. An <code>Index</code>
 over a <code>bytes</code> field raises the same error, unless the model declares a sized

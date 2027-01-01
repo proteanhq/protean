@@ -4,6 +4,8 @@ The central registry object. Create one per bounded context to register all doma
 
 See [Compose a Domain](https://docs.proteanhq.com/dev/guides/compose-a-domain/index.md) for a practical guide.
 
+`current_domain`, `current_uow` and `g` use Python's `contextvars`. Each OS thread starts with no domain context. A new asyncio task copies the context of the code that creates it, so a task created inside a Unit of Work sees the same `current_uow`. The context holds across an `await`.
+
 The registry for a domain's elements and the access point to its adapters.
 
 Create one `Domain` in your main module or in your package's `__init__.py`::

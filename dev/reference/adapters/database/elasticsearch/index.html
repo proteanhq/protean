@@ -5064,7 +5064,9 @@ set, it is prepended to every index name:</p>
 <p>The prefix also applies to a <code>schema_name</code> set on a database model. A model
 with <code>schema_name="customer_index"</code> under the prefix <code>prod</code> reads and writes
 the index <code>prod_customer_index</code>. An <code>ElasticsearchModel</code> that declares an inner
-<code>Index</code> class with a <code>name</code> keeps that name as given, with no prefix.</p>
+<code>Index</code> class with a <code>name</code> keeps that name as given, with no prefix. An
+<code>ElasticsearchModel</code> with no inner <code>Index</code> takes its index name from its
+<code>schema_name</code>, or from the aggregate's schema name when the model sets none.</p>
 <p>Using <code>NAMESPACE_PREFIX = "${PROTEAN_ENV}"</code> lets you share a single
 Elasticsearch cluster across environments by giving each environment a distinct
 prefix.</p>
@@ -5159,7 +5161,7 @@ aggregate. Each Protean field type is mapped to an appropriate
 <tr>
 <td><code>Decimal</code></td>
 <td><code>keyword</code></td>
-<td>Holds the exact value as text, with no trailing zeros after the point and no exponent, such as <code>1.1</code> for <code>1.10</code>. A range filter or a sort raises <code>IncorrectUsageError</code> unless a custom model maps the field to a numeric type</td>
+<td>Holds the exact value as text, with no trailing zeros after the point and no exponent, such as <code>1.1</code> for <code>1.10</code> and <code>0</code> for <code>-0</code>. An <code>int</code> or a <code>float</code> value becomes the same text. A range filter or a sort raises <code>IncorrectUsageError</code> unless a custom model maps the field to a numeric type</td>
 </tr>
 <tr>
 <td><code>bool</code></td>
@@ -5225,7 +5227,7 @@ words:</p>
 <li><code>gt</code>, <code>gte</code>, <code>lt</code> and <code>lte</code> compare the given value with single words. On the
   item <code>"2026-03-03"</code>, <code>gt="2026-02-01"</code> does not match and <code>lt="2026-02-01"</code>
   does.</li>
-<li><code>order_by</code> raises <code>DatabaseError</code>.</li>
+<li><code>order_by</code> raises <code>DatabaseError</code>, also on an index that holds no document.</li>
 </ul>
 <p>To compare whole items in these lookups and in <code>order_by</code>, map the field to
 <code>Keyword()</code> in a <a href="#custom-elasticsearch-model">custom model</a>. A save then raises
