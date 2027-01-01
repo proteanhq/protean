@@ -254,12 +254,15 @@ message names the fix.
 also ship in a patch release. Its upgrade step then goes in the migration guide
 for that minor, under the patch version, as Section 6 states.*
 
-This exception has been applied to two changes. For multi-worker event-store
+Several changes have used this exception. For multi-worker event-store
 double-processing (#1089), the server now refuses to start, with an
 `--allow-event-store-multiworker` opt-out for the rare legitimate case.
 `@handle` on a Query Handler method (#1104) now raises `IncorrectUsageError` at
 `domain.init()` naming `@read`, with no opt-out, since a stateless read must
 never run in a UnitOfWork.
+[ADR-0055](0055-filter-an-aggregate-by-its-childs-fields.md) applies the
+exception to writes through a child entity's repository. Reads through
+that repository skip the deprecation period under Section 6.
 
 
 ### Exception: Security Fixes

@@ -171,3 +171,4 @@ See `TEMPLATE.md` in the `adr/` directory for the ADR template.
 | [0052](0052-track-in-place-changes-to-list-and-dict-fields.md) | Track in-place changes to list, dict and set fields | Accepted |
 | [0053](0053-run-each-sync-event-handler-under-its-event.md) | Run each synchronous handler with its event as the current message | Accepted |
 | [0054](0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates.md) | Refuse a field change outside `@apply` on an event-sourced aggregate | Accepted |
+| [0055](0055-filter-an-aggregate-by-its-childs-fields.md) | Filter an aggregate by its child's fields | Accepted |
