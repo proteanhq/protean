@@ -135,6 +135,16 @@ _PYDANTIC_BASE_FQNS: frozenset[str] = frozenset(
 # The metaclasses whose classes mypy's own ``check_init_subclass`` checks.
 _INIT_SUBCLASS_CHECKED_METACLASSES = ("builtins.type", "abc.ABCMeta")
 
+# The functions and the class whose ``identifier=True`` declares an identifier.
+_FIELD_DECLARATIONS = frozenset(
+    {
+        "protean.fields.spec.FieldSpec",
+        "protean.fields.spec.auto",
+        "protean.fields.spec.field",
+        "protean.fields.spec.timestamp",
+    }
+)
+
 _IDENTITY_CLASSES = {
     IdentityType.STRING: "builtins.str",
     IdentityType.INTEGER: "builtins.int",
@@ -570,6 +580,7 @@ def _body_declares(ctx: ClassDefContext, name: str) -> bool:
 
 def _body_identifier(ctx: ClassDefContext) -> str | None:
     """Return the field that the class body declares with the literal ``identifier=True``."""
+    assert isinstance(ctx.api, SemanticAnalyzer)
     return next(
         (
             stmt.lvalues[0].name
@@ -577,6 +588,7 @@ def _body_identifier(ctx: ClassDefContext) -> str | None:
             if isinstance(stmt.lvalues[0], NameExpr)
             and isinstance(stmt.rvalue, CallExpr)
             and _get_keyword_bool(_keywords(stmt.rvalue), "identifier")
+            and ctx.api.get_fullname_for_hook(stmt.rvalue) in _FIELD_DECLARATIONS
         ),
         None,
     )

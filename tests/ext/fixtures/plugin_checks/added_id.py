@@ -1,7 +1,10 @@
 """Fixture: the classes that get no added ``id``, and those that inherit one."""
 
-from protean import Aggregate, Command, Entity, Projection
-from protean.fields import auto, field
+import datetime
+
+from protean import Aggregate, Command, Entity, Projection, fields
+from protean.fields import auto, field, timestamp
+from protean.fields import field as option
 
 
 class Order(Aggregate):
@@ -37,6 +40,28 @@ class Numbered(Aggregate):
     id: int
 
 
+def make_label(*, identifier: bool) -> str:
+    return "main" if identifier else ""
+
+
+# ``identifier`` is an argument of the helper here, so the class has an added ``id``.
+class Shelf(Aggregate):
+    label: str = make_label(identifier=True)
+
+
+# Each way to write a field function marks the identifier.
+class Parcel(Aggregate):
+    code: str = fields.field(identifier=True)
+
+
+class Crate(Aggregate):
+    code: str = option(identifier=True)
+
+
+class Reading(Aggregate):
+    taken_at: datetime.datetime = timestamp(on="create", identifier=True)
+
+
 class PlaceOrder(Command):
     name: str
 
@@ -55,6 +80,10 @@ Customer(name="a", id="x")  # E: call-arg
 PlaceOrder(name="a", id="x")  # E: call-arg
 Invoice(id=1, name="a")
 reveal_type(Invoice(id=1, name="a").id)  # R: int
+reveal_type(Shelf().id)  # R: str  # N: attr-defined
+Parcel(code="a").id  # E: attr-defined
+Crate(code="a").id  # E: attr-defined
+Reading().id  # E: attr-defined
 Numbered()  # E: call-arg
 reveal_type(Numbered(id=1).id)  # R: int
 

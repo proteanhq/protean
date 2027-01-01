@@ -480,8 +480,8 @@ Protean's own repository ships this configuration in its
 
 - **Undetected identifiers:** The plugin reads only a literal `True` or `False` for
   `identifier`, `abstract` and `auto_add_id_field`. It does not read the fields of a
-  mixin. A class whose identifier is marked `identifier=IS_KEY`, or declared in a
-  mixin, still gets the added `id` in mypy.
+  mixin. A class whose identifier is marked `identifier=IS_KEY`, returned by a helper
+  function, or declared in a mixin, still gets the added `id` in mypy.
 
 - **Child links outside the project folder:** The plugin finds a parent in another
   module only when both files are below the folder of mypy's config file, or when the
