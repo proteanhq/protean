@@ -16,7 +16,7 @@ Bases: `BaseMessageType`
 
 Base class for commands, immutable messages that ask an aggregate to change its state.
 
-Name a command with an imperative verb (`PlaceOrder`, `RegisterUser`). A command handler processes it. Declare fields with type annotations and optional `Field` constraints. A command carries tracing metadata: correlation ID, causation ID and origin stream.
+Name a command with an imperative verb (`PlaceOrder`, `RegisterUser`). A command handler processes it. Declare fields with type annotations and optional `field()` rules. A command carries tracing metadata: correlation ID, causation ID and origin stream.
 
 **Meta Options**
 
@@ -91,7 +91,7 @@ Base class for domain events, the immutable facts of state changes in the domain
 
 Name events in the past tense (`OrderPlaced`, `CustomerRegistered`). An event carries metadata for tracing: correlation ID, causation ID and stream position.
 
-Fields are declared with Python type annotations and optional `Field` constraints. See the events guide.
+Fields are declared with Python type annotations and optional `field()` rules. See the events guide.
 
 **Meta Options**
 
@@ -175,7 +175,7 @@ Bases: `Element`, `ReadOnlyFields`, `OptionsMixin`, `Generic[TResult]`
 
 Base class for queries, immutable objects that carry a request to read a projection.
 
-Name a query with a descriptive verb, such as `GetOrdersByCustomer`. A query handler processes it. Setting a field after construction raises `IncorrectUsageError`. A query accepts only basic field types and value objects. A `Reference` or association field raises `IncorrectUsageError` when the class is defined.
+Name a query with a descriptive verb, such as `GetOrdersByCustomer`. A query handler processes it. Setting a field after construction raises `IncorrectUsageError`. A query accepts only basic field types and value objects. A field that holds an entity or an aggregate raises `IncorrectUsageError` when the class is defined.
 
 A query may declare the type its handler returns by subscripting the base: `class GetOrderSummary(Query[OrderSummary])`. `domain.dispatch` then returns `OrderSummary` to a type checker. A bare `Query` subclass dispatches to `Any`.
 

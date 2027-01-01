@@ -3848,12 +3848,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -11025,13 +11019,13 @@ domain names, such as <code>status</code> or <code>ship__city</code>.</p>
     <div class="doc doc-contents ">
 
         <p>Return the stored name of each attribute the model stores, keyed by domain name.</p>
-<p>A field is keyed by its name, a <code>Reference</code> link by
+<p>A field is keyed by its name, a link to a parent by
 <code>&lt;field&gt;_&lt;linked attribute&gt;</code>, such as <code>order_id</code>, and a value object's
 attribute by <code>&lt;field&gt;__&lt;attribute&gt;</code>. A link keeps that key when <code>via</code> on
 the parent's field names it otherwise. The link of a parent's annotated
 field with no <code>via</code> is keyed <code>&lt;parent&gt;_id</code>, whatever the parent's
-identifier is called. A <code>Reference</code> that holds more than one link keys
-each by the link's own name. A <code>via</code> link that Protean adds to the child
+identifier is called. When a child holds more than one link to a
+parent, each is keyed by its own name. A <code>via</code> link that Protean adds to the child
 is keyed by its own name when the child has another field, or stores
 another attribute, under the default name. A <code>via</code> link that the child
 declares as a field is keyed by that field's name. <code>_version</code> has no
@@ -11061,13 +11055,13 @@ entry.</p>
 <span class="k">def</span><span class="w"> </span><span class="nf">stored_names</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the stored name of each attribute the model stores, keyed by domain name.</span>
 
-<span class="sd">    A field is keyed by its name, a `Reference` link by</span>
+<span class="sd">    A field is keyed by its name, a link to a parent by</span>
 <span class="sd">    `&lt;field&gt;_&lt;linked attribute&gt;`, such as `order_id`, and a value object's</span>
 <span class="sd">    attribute by `&lt;field&gt;__&lt;attribute&gt;`. A link keeps that key when `via` on</span>
 <span class="sd">    the parent's field names it otherwise. The link of a parent's annotated</span>
 <span class="sd">    field with no `via` is keyed `&lt;parent&gt;_id`, whatever the parent's</span>
-<span class="sd">    identifier is called. A `Reference` that holds more than one link keys</span>
-<span class="sd">    each by the link's own name. A `via` link that Protean adds to the child</span>
+<span class="sd">    identifier is called. When a child holds more than one link to a</span>
+<span class="sd">    parent, each is keyed by its own name. A `via` link that Protean adds to the child</span>
 <span class="sd">    is keyed by its own name when the child has another field, or stores</span>
 <span class="sd">    another attribute, under the default name. A `via` link that the child</span>
 <span class="sd">    declares as a field is keyed by that field's name. `_version` has no</span>
@@ -15015,8 +15009,7 @@ field's value is taken.</p>
     <div class="doc doc-contents ">
 
         <p>Stamp lifecycle timestamp fields, then run aggregate enrichers.</p>
-<p>The stamp sets <code>auto_now</code>, <code>auto_now_add</code> and
-<code>timestamp(on="save")</code> fields.</p>
+<p>The stamp sets the <code>timestamp(on="save")</code> fields.</p>
 <p>Enrichers run only on aggregates the user registered. They never run on
 the framework's internal aggregates, such as outbox rows.</p>
 <p>The <code>@invariant.pre</code> checks do not run on these writes. On an
@@ -15055,12 +15048,10 @@ other store is touched) calls it directly and then saves with
 <span class="normal">1068</span>
 <span class="normal">1069</span>
 <span class="normal">1070</span>
-<span class="normal">1071</span>
-<span class="normal">1072</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">apply_pre_persist_hooks</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1071</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">apply_pre_persist_hooks</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Stamp lifecycle timestamp fields, then run aggregate enrichers.</span>
 
-<span class="sd">    The stamp sets ``auto_now``, ``auto_now_add`` and</span>
-<span class="sd">    ``timestamp(on="save")`` fields.</span>
+<span class="sd">    The stamp sets the ``timestamp(on="save")`` fields.</span>
 
 <span class="sd">    Enrichers run only on aggregates the user registered. They never run on</span>
 <span class="sd">    the framework's internal aggregates, such as outbox rows.</span>
@@ -15131,9 +15122,8 @@ other store is touched) calls it directly and then saves with
             </td>
             <td class="doc-param-details">
               <div class="doc-md-description">
-                <p><code>False</code> skips the pre-persist hooks, which stamp
-<code>auto_now</code>, <code>auto_now_add</code> and <code>timestamp(on="save")</code>
-fields and run aggregate enrichers. A bulk migration passes
+                <p><code>False</code> skips the pre-persist hooks, which set
+the <code>timestamp(on="save")</code> fields and run aggregate enrichers. A bulk migration passes
 <code>False</code> to keep audit fields unchanged. The
 optimistic-concurrency version check still applies.</p>
               </div>
@@ -15195,8 +15185,8 @@ optimistic-concurrency version check still applies.</p>
               <div class="doc-md-description">
                 <p>The entity's aggregate is inside an open
 <code>atomic_change</code> block. Also raised inside a <code>pre</code> invariant that a
-write to the aggregate runs, and inside a <code>post</code> invariant that a
-<code>HasOne</code> assignment or a change to a child list runs.
+write to the aggregate runs, and inside a <code>post</code> invariant that assigning
+one child or changing a child list runs.
 Nothing is written and no hook runs.</p>
               </div>
             </td>
@@ -15220,7 +15210,8 @@ validation.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/dao.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1074</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1073</span>
+<span class="normal">1074</span>
 <span class="normal">1075</span>
 <span class="normal">1076</span>
 <span class="normal">1077</span>
@@ -15241,16 +15232,13 @@ validation.</p>
 <span class="normal">1092</span>
 <span class="normal">1093</span>
 <span class="normal">1094</span>
-<span class="normal">1095</span>
-<span class="normal">1096</span>
-<span class="normal">1097</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">1095</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Write a fully formed entity: insert it when never saved, else update it.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        entity_obj: The entity to persist.</span>
-<span class="sd">        apply_hooks: ``False`` skips the pre-persist hooks, which stamp</span>
-<span class="sd">            ``auto_now``, ``auto_now_add`` and ``timestamp(on="save")``</span>
-<span class="sd">            fields and run aggregate enrichers. A bulk migration passes</span>
+<span class="sd">        apply_hooks: ``False`` skips the pre-persist hooks, which set</span>
+<span class="sd">            the ``timestamp(on="save")`` fields and run aggregate enrichers. A bulk migration passes</span>
 <span class="sd">            ``False`` to keep audit fields unchanged. The</span>
 <span class="sd">            optimistic-concurrency version check still applies.</span>
 
@@ -15260,8 +15248,8 @@ validation.</p>
 <span class="sd">    Raises:</span>
 <span class="sd">        IncorrectUsageError: The entity's aggregate is inside an open</span>
 <span class="sd">            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a</span>
-<span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that a</span>
-<span class="sd">            ``HasOne`` assignment or a change to a child list runs.</span>
+<span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that assigning</span>
+<span class="sd">            one child or changing a child list runs.</span>
 <span class="sd">            Nothing is written and no hook runs.</span>
 <span class="sd">        ValidationError: A field value or a uniqueness constraint fails</span>
 <span class="sd">            validation.</span>
@@ -15298,8 +15286,8 @@ gets <code>None</code>. The write runs inside the adapter's <code>claim_lock()</
 key field declared <code>unique=True</code> fails its own check before the
 write. The method then returns <code>None</code> on that <code>ValidationError</code> when
 another row holds the key. The pre-persist hooks run before the adapter
-checks the key. On <code>None</code>, the entity keeps its <code>auto_now</code> stamps
-and its enrichers' changes. The method restores only the aggregate's
+checks the key. On <code>None</code>, the entity keeps its
+<code>timestamp(on="save")</code> values and its enrichers' changes. The method restores only the aggregate's
 version.</p>
 <p>Inside a Unit of Work the memory adapter only stages the row. Another
 session can commit a row with the same key first, after this method has
@@ -15421,8 +15409,8 @@ store with no such index, such as Elasticsearch, keeps both rows.</p>
               <div class="doc-md-description">
                 <p>The entity's aggregate is inside an open
 <code>atomic_change</code> block. Also raised inside a <code>pre</code> invariant that a
-write to the aggregate runs, and inside a <code>post</code> invariant that a
-<code>HasOne</code> assignment or a change to a child list runs.
+write to the aggregate runs, and inside a <code>post</code> invariant that assigning
+one child or changing a child list runs.
 Nothing is written, even when another row holds the unique key.</p>
               </div>
             </td>
@@ -15461,7 +15449,9 @@ this method flushes the session first.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/dao.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1099</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1097</span>
+<span class="normal">1098</span>
+<span class="normal">1099</span>
 <span class="normal">1100</span>
 <span class="normal">1101</span>
 <span class="normal">1102</span>
@@ -15517,9 +15507,7 @@ this method flushes the session first.</p>
 <span class="normal">1152</span>
 <span class="normal">1153</span>
 <span class="normal">1154</span>
-<span class="normal">1155</span>
-<span class="normal">1156</span>
-<span class="normal">1157</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_if_absent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">1155</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_if_absent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Save ``entity_obj`` unless another row already holds its unique key.</span>
 
 <span class="sd">    The unique key is the values of the fields of each ``Index`` declared</span>
@@ -15534,8 +15522,8 @@ this method flushes the session first.</p>
 <span class="sd">    key field declared ``unique=True`` fails its own check before the</span>
 <span class="sd">    write. The method then returns ``None`` on that ``ValidationError`` when</span>
 <span class="sd">    another row holds the key. The pre-persist hooks run before the adapter</span>
-<span class="sd">    checks the key. On ``None``, the entity keeps its ``auto_now`` stamps</span>
-<span class="sd">    and its enrichers' changes. The method restores only the aggregate's</span>
+<span class="sd">    checks the key. On ``None``, the entity keeps its</span>
+<span class="sd">    ``timestamp(on="save")`` values and its enrichers' changes. The method restores only the aggregate's</span>
 <span class="sd">    version.</span>
 
 <span class="sd">    Inside a Unit of Work the memory adapter only stages the row. Another</span>
@@ -15567,8 +15555,8 @@ this method flushes the session first.</p>
 <span class="sd">    Raises:</span>
 <span class="sd">        IncorrectUsageError: The entity's aggregate is inside an open</span>
 <span class="sd">            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a</span>
-<span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that a</span>
-<span class="sd">            ``HasOne`` assignment or a change to a child list runs.</span>
+<span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that assigning</span>
+<span class="sd">            one child or changing a child list runs.</span>
 <span class="sd">            Nothing is written, even when another row holds the unique key.</span>
 <span class="sd">        ValidationError: ``save`` rejected the entity, and no other row</span>
 <span class="sd">            holds the unique key.</span>
@@ -15603,8 +15591,8 @@ this method flushes the session first.</p>
     Load the aggregate, invoke a behaviour method that applies the
     change, and persist it with <code>repository.add()</code> instead.</p>
 <p>Applies the values, checks uniqueness, then persists the entity the
-way :meth:<code>save</code> does. An aggregate update advances its version, stamps
-<code>auto_now</code> fields, and runs pre-persist enrichers.</p>
+way :meth:<code>save</code> does. An aggregate update advances its version, sets
+the <code>timestamp(on="save")</code> fields, and runs pre-persist enrichers.</p>
 <p>Takes the values as a dictionary or as keyword arguments::</p>
 <pre><code>&gt;&gt;&gt; dao.update(user, {'age': 10})
 &gt;&gt;&gt; dao.update(user, age=10)
@@ -15746,8 +15734,8 @@ version check still applies. See :meth:<code>save</code>.</p>
               <div class="doc-md-description">
                 <p>The entity's aggregate is inside an open
 <code>atomic_change</code> block. Also raised inside a <code>pre</code> invariant that a
-write to the aggregate runs, and inside a <code>post</code> invariant that a
-<code>HasOne</code> assignment or a change to a child list runs.
+write to the aggregate runs, and inside a <code>post</code> invariant that assigning
+one child or changing a child list runs.
 Nothing is applied or written.</p>
               </div>
             </td>
@@ -15808,7 +15796,9 @@ validation.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/dao.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1184</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1182</span>
+<span class="normal">1183</span>
+<span class="normal">1184</span>
 <span class="normal">1185</span>
 <span class="normal">1186</span>
 <span class="normal">1187</span>
@@ -15858,9 +15848,7 @@ validation.</p>
 <span class="normal">1231</span>
 <span class="normal">1232</span>
 <span class="normal">1233</span>
-<span class="normal">1234</span>
-<span class="normal">1235</span>
-<span class="normal">1236</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@deprecated_from_registry</span><span class="p">(</span><span class="s2">"dao_update"</span><span class="p">)</span>
+<span class="normal">1234</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@deprecated_from_registry</span><span class="p">(</span><span class="s2">"dao_update"</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
@@ -15876,8 +15864,8 @@ validation.</p>
 <span class="sd">        change, and persist it with ``repository.add()`` instead.</span>
 
 <span class="sd">    Applies the values, checks uniqueness, then persists the entity the</span>
-<span class="sd">    way :meth:`save` does. An aggregate update advances its version, stamps</span>
-<span class="sd">    ``auto_now`` fields, and runs pre-persist enrichers.</span>
+<span class="sd">    way :meth:`save` does. An aggregate update advances its version, sets</span>
+<span class="sd">    the ``timestamp(on="save")`` fields, and runs pre-persist enrichers.</span>
 
 <span class="sd">    Takes the values as a dictionary or as keyword arguments::</span>
 
@@ -15902,8 +15890,8 @@ validation.</p>
 <span class="sd">    Raises:</span>
 <span class="sd">        IncorrectUsageError: The entity's aggregate is inside an open</span>
 <span class="sd">            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a</span>
-<span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that a</span>
-<span class="sd">            ``HasOne`` assignment or a change to a child list runs.</span>
+<span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that assigning</span>
+<span class="sd">            one child or changing a child list runs.</span>
 <span class="sd">            Nothing is applied or written.</span>
 <span class="sd">        ObjectNotFoundError: ``entity_obj`` was never persisted.</span>
 <span class="sd">        TransactionError: The Unit of Work started in another domain than</span>
@@ -15985,16 +15973,16 @@ validation.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/dao.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1255</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1253</span>
+<span class="normal">1254</span>
+<span class="normal">1255</span>
 <span class="normal">1256</span>
 <span class="normal">1257</span>
 <span class="normal">1258</span>
 <span class="normal">1259</span>
 <span class="normal">1260</span>
 <span class="normal">1261</span>
-<span class="normal">1262</span>
-<span class="normal">1263</span>
-<span class="normal">1264</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">1262</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Delete ``entity_obj``'s row unless it is destroyed, then mark it destroyed.</span>
 
 <span class="sd">    Returns:</span>

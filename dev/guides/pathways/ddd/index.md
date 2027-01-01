@@ -48,7 +48,7 @@ Work through these guides in order to build a complete understanding of the DDD 
 | 3    | [Entities](https://docs.proteanhq.com/dev/guides/domain-definition/entities/index.md)           | Add child objects with identity                        |
 | 4    | [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) | Model immutable descriptive concepts                   |
 | 5    | [Fields](https://docs.proteanhq.com/dev/reference/fields/index.md)                              | Understand the field system and data types             |
-| 6    | [Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md) | Connect entities with HasOne, HasMany, Reference       |
+| 6    | [Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md) | Hold child entities and link to other aggregates       |
 
 ### Add business rules and behavior
 

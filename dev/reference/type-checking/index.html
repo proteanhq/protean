@@ -3848,12 +3848,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -4396,17 +4390,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#field-type-resolution" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Field Type Resolution
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#declaring-fields-for-mypy-strict" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4570,11 +4553,8 @@ two. A <code>field()</code> call that passes <code>transitions</code> gets no ch
 <p>When a field has a <code>converter</code>, pyright takes the type of its constructor keyword
 from the converter's parameter. mypy takes it from the annotation.</p>
 <p>Protean also ships an optional <strong>mypy plugin</strong> for what a class body does not
-state. It handles three patterns:</p>
+state. It handles two patterns:</p>
 <ol>
-<li><strong>Field factories</strong>: <code>String()</code>, <code>Integer()</code>, and peers return
-   <code>FieldSpec</code> at the class level but resolve to <code>str</code>, <code>int</code>, etc. at
-   runtime. The plugin maps each factory to its Python type.</li>
 <li><strong>Element bases</strong>: a class that subclasses <code>Aggregate</code>, <code>Entity</code> or
    another element base gets members at runtime that its class statement does
    not declare. The plugin adds them during type analysis, so mypy sees the
@@ -4591,94 +4571,9 @@ state. It handles three patterns:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[tool.mypy]</span>
 <span class="n">plugins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"protean.ext.mypy_plugin"</span><span class="p">]</span>
 </code></pre></div>
-<p>Field type resolution and the element members are both enabled by this
-single entry. There are no further flags.</p>
+<p>This entry enables both patterns. There are no further flags.</p>
 <p>Debug mode: set <code>PROTEAN_MYPY_DEBUG=1</code> to print plugin diagnostic
 traces to stderr while mypy runs.</p>
-<h2 id="field-type-resolution">Field Type Resolution</h2>
-<p>Field factories resolve to their Python types:</p>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Resolved Type</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>String()</code></td>
-<td><code>str &#124; None</code></td>
-</tr>
-<tr>
-<td><code>String(required=True)</code></td>
-<td><code>str</code></td>
-</tr>
-<tr>
-<td><code>String(default="hello")</code></td>
-<td><code>str</code></td>
-</tr>
-<tr>
-<td><code>Integer()</code></td>
-<td><code>int &#124; None</code></td>
-</tr>
-<tr>
-<td><code>Float()</code></td>
-<td><code>float &#124; None</code></td>
-</tr>
-<tr>
-<td><code>Boolean()</code></td>
-<td><code>bool &#124; None</code></td>
-</tr>
-<tr>
-<td><code>Date()</code></td>
-<td><code>datetime.date &#124; None</code></td>
-</tr>
-<tr>
-<td><code>DateTime()</code></td>
-<td><code>datetime.datetime &#124; None</code></td>
-</tr>
-<tr>
-<td><code>List()</code></td>
-<td><code>list</code></td>
-</tr>
-<tr>
-<td><code>Dict()</code></td>
-<td><code>dict</code></td>
-</tr>
-<tr>
-<td><code>Identifier(identifier=True)</code></td>
-<td><code>str</code></td>
-</tr>
-<tr>
-<td><code>Auto(identifier=True)</code></td>
-<td><code>str</code></td>
-</tr>
-<tr>
-<td><code>Reference(Order)</code></td>
-<td><code>Order &#124; None</code></td>
-</tr>
-<tr>
-<td><code>Reference(Order, required=True)</code></td>
-<td><code>Order</code></td>
-</tr>
-<tr>
-<td><code>HasOne(Shipment)</code></td>
-<td><code>Shipment &#124; None</code></td>
-</tr>
-<tr>
-<td><code>HasMany(LineItem)</code></td>
-<td><code>list[LineItem]</code></td>
-</tr>
-</tbody>
-</table>
-<p>Fields are <code>Optional</code> (union with <code>None</code>) unless they are <code>required=True</code>,
-have a <code>default</code> other than <code>None</code>, or are <code>identifier=True</code>. Container fields (<code>List</code>, <code>Dict</code>)
-always have an implicit default and are never <code>Optional</code>. A <code>default</code> does not
-make <code>Reference</code> non-optional: a reference left out at construction reads as
-<code>None</code>. <code>HasOne</code> is always
-<code>Optional</code>, because an association cannot be required at runtime. A target
-named by string, such as <code>Reference("Order")</code>, resolves to <code>Any</code>, so the
-annotation on the field states the type.</p>
 <h2 id="declaring-fields-for-mypy-strict">Declaring fields for <code>mypy --strict</code></h2>
 <p>The annotation gives every field its type. mypy checks the default against the
 annotation and reports a mismatch as an error, with or without the plugin:</p>

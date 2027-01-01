@@ -3956,12 +3956,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -4775,7 +4769,7 @@ rule. A fact event that another domain owns keeps the value it is given.</p>
 or its digit text. Any other value except <code>None</code> raises <code>ValidationError</code> under
 both types.</p>
 <p>Under <code>integer</code>, these lookups convert digit text to an <code>int</code> in a filter on <code>id</code>,
-or on the link that a <code>Reference</code> adds for that <code>id</code>:</p>
+or on the link to that <code>id</code> that a child entity holds:</p>
 <table>
 <thead>
 <tr>
@@ -4870,7 +4864,7 @@ context, the added <code>id</code> keeps the type of the value it is given.</p>
 </tr>
 <tr>
 <td><code>ConfigurationError</code></td>
-<td><code>Domain(...)</code> gets an <code>identity_function</code>, but the domain's <code>identity_strategy</code> is not <code>"function"</code>, and no field declared in the 0.18 form uses the function. Raised by <code>Domain.init()</code>.</td>
+<td><code>Domain(...)</code> gets an <code>identity_function</code>, but the domain's <code>identity_strategy</code> is not <code>"function"</code>. Raised by <code>Domain.init()</code>.</td>
 </tr>
 <tr>
 <td><code>ConfigurationError</code></td>

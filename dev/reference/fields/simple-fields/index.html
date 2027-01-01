@@ -4183,12 +4183,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -5527,13 +5521,12 @@ a dict.</p>
 value can come from the class body or from a plain mixin.</p>
 <p>A choice with a <code>tzinfo</code> raises <code>IncorrectUsageError</code>. So does a default with a
 <code>tzinfo</code>, except in the cases below. The error comes as Python creates the class, or at
-<code>domain.init()</code> when the annotation or the <code>content_type</code> of a <code>List</code> holds a name
-that Python cannot resolve while it creates the class.</p>
+<code>domain.init()</code> when the annotation holds a name that Python cannot resolve while it
+creates the class.</p>
 <p>In these cases, an aware default raises <code>ValidationError</code> when you build an
 instance with it:</p>
 <ul>
-<li>The default is the <code>default</code> in a <code>List(...)</code> call, or the value that a default
-  function returns.</li>
+<li>A default function returns the value.</li>
 <li>The field has a <code>before</code> Pydantic validator that returns the aware <code>time</code>, or a
   <code>wrap</code> validator that passes it to its handler.</li>
 </ul>
@@ -5663,8 +5656,8 @@ no <code>None</code> value.</p>
 <p>Protean generates a value when the caller omits it. Pydantic validates generated
 and caller-supplied values against the annotation. A <code>str</code> field therefore
 refuses an integer, while a <code>uuid.UUID</code> field parses UUID text into a <code>UUID</code>.</p>
-<p><code>auto()</code> accepts the options of <code>field()</code>, apart from <code>default</code> and
-<code>default_factory</code>. Use <code>field(default_factory=...)</code> for a custom default.
+<p><code>auto()</code> takes the options of <code>field()</code>, apart from <code>default</code> and
+<code>default_factory</code>, and each option must fit the annotated type. Use <code>field(default_factory=...)</code> for a custom default.
 <code>auto()</code> takes no per-field identity settings.</p>
 <p>An off-identifier <code>auto()</code> field adds no uniqueness. Pass <code>unique=True</code> when the
 surrogate key must be unique, with a <code>max_length</code> when the field is a <code>str</code>.

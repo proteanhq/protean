@@ -74,7 +74,7 @@ stored_names() -> dict[str, str]
 
 Return the stored name of each attribute the model stores, keyed by domain name.
 
-A field is keyed by its name, and a value object's attribute by `<field>__<attribute>`. A `Reference` that holds one link keys it by `<field>_<linked attribute>`, such as `order_id`, even when `via` on the parent's field names it otherwise. The link of a parent's annotated field with no `via` is keyed `<parent>_id`, whatever the parent's identifier is called. A `Reference` that holds more than one link keys each by the link's own name. A `via` link that Protean adds to the child is keyed by its own name when the child has another field, or stores another attribute, under the default name. A `via` link that the child declares as a field is keyed by that field's name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the attribute name. The method opens no connection.
+A field is keyed by its name, and a value object's attribute by `<field>__<attribute>`. A link to a parent, held alone, is keyed by `<field>_<linked attribute>`, such as `order_id`, even when `via` on the parent's field names it otherwise. The link of a parent's annotated field with no `via` is keyed `<parent>_id`, whatever the parent's identifier is called. When a child holds more than one link to a parent, each is keyed by its own name. A `via` link that Protean adds to the child is keyed by its own name when the child has another field, or stores another attribute, under the default name. A `via` link that the child declares as a field is keyed by that field's name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the attribute name. The method opens no connection.
 
 | RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                             |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -89,12 +89,12 @@ def stored_names(cls) -> dict[str, str]:
     """Return the stored name of each attribute the model stores, keyed by domain name.
 
     A field is keyed by its name, and a value object's attribute by
-    ``<field>__<attribute>``. A ``Reference`` that holds one link keys it by
+    ``<field>__<attribute>``. A link to a parent, held alone, is keyed by
     ``<field>_<linked attribute>``, such as ``order_id``, even when
     ``via`` on the parent's field names it otherwise. The link of a parent's
     annotated field with no ``via`` is keyed ``<parent>_id``, whatever the
-    parent's identifier is called. A ``Reference`` that holds more than one
-    link keys each by the link's own name. A ``via`` link that Protean adds
+    parent's identifier is called. When a child holds more than one
+    link to a parent, each is keyed by its own name. A ``via`` link that Protean adds
     to the child is keyed by its own name when the child has another field,
     or stores another attribute, under the default name. A ``via`` link that
     the child declares as a field is keyed by that field's name.

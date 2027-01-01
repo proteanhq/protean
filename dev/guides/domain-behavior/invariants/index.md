@@ -104,8 +104,6 @@ In [2]: Order(
 ValidationError: {'_entity': ['Total should be sum of item prices']}
 ```
 
-To change a link to another aggregate, assign the `Reference` field. An assignment to its identifier field, such as `invoice.customer_id`, runs no invariant.
-
 Always write `.post` or `.pre`. Plain `@invariant` is not valid.
 
 Raise only `ValidationError`. Protean collects the messages of every failed invariant into one `ValidationError`. Any other exception goes to the caller at once, and the remaining invariants do not run.

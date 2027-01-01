@@ -3939,12 +3939,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -4619,9 +4613,9 @@ for design rationale.</p>
 the same attribute values are equal. Value objects are always embedded in
 aggregates or entities and cannot exist on their own. Setting an attribute
 after construction raises <code>IncorrectUsageError</code>.</p>
-<p>Fields are declared with Python type annotations and optional <code>Field</code>
-constraints. A value object cannot hold an <code>identifier</code> or <code>unique</code>
-field, or an association (<code>HasOne</code>, <code>HasMany</code>).</p>
+<p>Fields are declared with Python type annotations and optional <code>field()</code>
+rules. A value object cannot hold an <code>identifier</code> or <code>unique</code>
+field, or a child entity.</p>
 <p>Methods decorated with <code>@invariant.post</code> hold validation rules, checked
 after construction.</p>
 <p><strong>Meta Options</strong></p>

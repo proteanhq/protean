@@ -3956,12 +3956,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -4705,8 +4699,7 @@ configuration parameters.</p>
 <p>A custom function to generate identities for domain objects. Required when
 <code>identity_strategy</code> is set to <code>"function"</code> in configuration.</p>
 <p><code>Domain.init()</code> raises <code>ConfigurationError</code> when an <code>identity_function</code> is
-passed, the domain's <code>identity_strategy</code> is not <code>"function"</code>, and no field
-declared in the 0.18 form uses the function.</p>
+passed and the domain's <code>identity_strategy</code> is not <code>"function"</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">generate_id</span><span class="p">():</span>
     <span class="k">return</span> <span class="s2">"custom-id-"</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">9999</span><span class="p">))</span>
 

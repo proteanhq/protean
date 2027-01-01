@@ -48,6 +48,9 @@ Docstrings use Google style. The API reference renders them with `docstring_styl
 **Examples**: A docstring may include an example.
 
 ```
+from decimal import Decimal
+
+
 def withdraw(self, amount: Decimal) -> None:
     """Take money out of the account and raise `FundsWithdrawn`.
 

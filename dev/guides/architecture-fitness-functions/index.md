@@ -44,7 +44,6 @@ ______________________________________________________________________
 
 | Code                                                                                                                           | Level   | Flags                                                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`CROSS_AGGREGATE_REFERENCE`](https://docs.proteanhq.com/dev/reference/fitness-functions/#cross-aggregate-reference)           | warning | A `Reference` to another aggregate's root (violates Vernon's Rule 3).                                                                                                                                  |
 | [`ES_AGGREGATE_NO_EVENTS`](https://docs.proteanhq.com/dev/reference/fitness-functions/#es-aggregate-no-events)                 | warning | Event-sourced aggregate with no events registered.                                                                                                                                                     |
 | [`ES_STATE_CHANGED_OUTSIDE_APPLY`](https://docs.proteanhq.com/dev/reference/fitness-functions/#es-state-changed-outside-apply) | error   | Method of an event-sourced aggregate, or of an entity inside one, that changes a field outside an `@apply` method. Protean raises `IncorrectUsageError` if the method runs outside an `@apply` method. |
 | [`POST_INIT_NEVER_CALLED`](https://docs.proteanhq.com/dev/reference/fitness-functions/#post-init-never-called)                 | warning | Aggregate, entity, value object, command, event, query, projection or process manager that defines or inherits `__post_init__`, which Protean never calls.                                             |
@@ -93,7 +92,7 @@ ______________________________________________________________________
 | Code                                                                                                                                     | Level   | Flags                                                                                                                                                                 |
 | ---------------------------------------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](https://docs.proteanhq.com/dev/reference/fitness-functions/#es-append-mixed-with-database-write) | error   | One Unit of Work appends an event-sourced aggregate and writes to a database. The Unit of Work refuses the commit when the event store commits on its own connection. |
-| [`UNBOUNDED_INDEXED_STRING`](https://docs.proteanhq.com/dev/reference/fitness-functions/#unbounded-indexed-string)                       | warning | An index over an unbounded string or `bytes` field.                                                                                                                   |
+| [`UNBOUNDED_INDEXED_STRING`](https://docs.proteanhq.com/dev/reference/fitness-functions/#unbounded-indexed-string)                       | warning | An index over a string or `bytes` field that has no `max_length`.                                                                                                     |
 | [`UPCASTER_GAP`](https://docs.proteanhq.com/dev/reference/fitness-functions/#upcaster-gap)                                               | warning | Stored event version with no upcaster path.                                                                                                                           |
 | [`DEPRECATED_ELEMENT`](https://docs.proteanhq.com/dev/reference/fitness-functions/#deprecated-element)                                   | info    | Element scheduled for removal.                                                                                                                                        |
 | [`DEPRECATED_FIELD`](https://docs.proteanhq.com/dev/reference/fitness-functions/#deprecated-field)                                       | info    | Field scheduled for removal.                                                                                                                                          |
@@ -110,7 +109,6 @@ Silence specific codes for a single element with the `suppress_checks` class key
 
 ```
 from protean import Aggregate, Domain, Index
-from protean.fields import Text
 
 domain = Domain(name="Notes")
 
@@ -120,7 +118,7 @@ class Note(
     indexes=[Index("body")],
     suppress_checks=["UNBOUNDED_INDEXED_STRING"],
 ):
-    body = Text()
+    body: bytes
 ```
 
 `suppress_checks` accepts a list of rule codes (a bare string is treated as a single code). Every element base except `Upcaster` takes it as a class keyword.

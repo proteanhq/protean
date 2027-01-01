@@ -3967,12 +3967,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -4677,7 +4671,7 @@ A query is a read intent that a query handler answers from a projection.</p>
         <p>Base class for commands, immutable messages that ask an aggregate to change its state.</p>
 <p>Name a command with an imperative verb (<code>PlaceOrder</code>, <code>RegisterUser</code>).
 A command handler processes it. Declare fields with type annotations and
-optional <code>Field</code> constraints. A command carries tracing metadata:
+optional <code>field()</code> rules. A command carries tracing metadata:
 correlation ID, causation ID and origin stream.</p>
 <p><strong>Meta Options</strong></p>
 <table>
@@ -4928,8 +4922,8 @@ PlaceOrder(**(template | {"amount": 100}))
 <p>Name events in the past tense (<code>OrderPlaced</code>, <code>CustomerRegistered</code>).
 An event carries metadata for tracing: correlation ID, causation ID and
 stream position.</p>
-<p>Fields are declared with Python type annotations and optional <code>Field</code>
-constraints. See the events guide.</p>
+<p>Fields are declared with Python type annotations and optional <code>field()</code>
+rules. See the events guide.</p>
 <p><strong>Meta Options</strong></p>
 <table>
 <thead>
@@ -5200,8 +5194,8 @@ OrderPlaced(**(template | {"amount": 100}))
 <p>Name a query with a descriptive verb, such as <code>GetOrdersByCustomer</code>. A
 query handler processes it. Setting a field after construction raises
 <code>IncorrectUsageError</code>. A query accepts only basic field types and
-value objects. A <code>Reference</code> or association field raises
-<code>IncorrectUsageError</code> when the class is defined.</p>
+value objects. A field that holds an entity or an aggregate
+raises <code>IncorrectUsageError</code> when the class is defined.</p>
 <p>A query may declare the type its handler returns by subscripting the base:
 <code>class GetOrderSummary(Query[OrderSummary])</code>. <code>domain.dispatch</code> then
 returns <code>OrderSummary</code> to a type checker. A bare <code>Query</code> subclass

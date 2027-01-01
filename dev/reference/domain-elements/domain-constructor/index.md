@@ -99,7 +99,7 @@ See [Configuration](https://docs.proteanhq.com/dev/reference/configuration/index
 
 A custom function to generate identities for domain objects. Required when `identity_strategy` is set to `"function"` in configuration.
 
-`Domain.init()` raises `ConfigurationError` when an `identity_function` is passed, the domain's `identity_strategy` is not `"function"`, and no field declared in the 0.18 form uses the function.
+`Domain.init()` raises `ConfigurationError` when an `identity_function` is passed and the domain's `identity_strategy` is not `"function"`.
 
 ```
 def generate_id():

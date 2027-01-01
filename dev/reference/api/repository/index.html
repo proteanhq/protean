@@ -3983,12 +3983,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -5112,8 +5106,8 @@ before <code>add()</code> returns.</p>
               <div class="doc-md-description">
                 <p>The aggregate is inside an open <code>atomic_change</code>
 block. Also raised inside a <code>pre</code> invariant that a write to the
-aggregate runs, and inside a <code>post</code> invariant that a <code>HasOne</code>
-assignment or a change to a child list runs. No row is written.</p>
+aggregate runs, and inside a <code>post</code> invariant that assigning
+one child or changing a child list runs. No row is written.</p>
               </div>
             </td>
           </tr>
@@ -5125,11 +5119,9 @@ assignment or a change to a child list runs. No row is written.</p>
             </td>
             <td class="doc-raises-details">
               <div class="doc-md-description">
-                <p>A new object in a <code>HasOne</code> field has the identity of
+                <p>A new object in a single child field has the identity of
 the stored child, and an invariant fails without the stored
-entities that the save deletes. Also raised when another <code>HasOne</code>
-field of the same entity still holds that stored child. No row is
-written.</p>
+entities that the save deletes. No row is written.</p>
               </div>
             </td>
           </tr>
@@ -5192,9 +5184,7 @@ context is. No row is written.</p>
 <span class="normal">261</span>
 <span class="normal">262</span>
 <span class="normal">263</span>
-<span class="normal">264</span>
-<span class="normal">265</span>
-<span class="normal">266</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">item</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">264</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">item</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Persist a new or changed aggregate or projection, with its child entities.</span>
 
 <span class="sd">    Inside an active Unit of Work, the changes are written in its</span>
@@ -5207,13 +5197,11 @@ context is. No row is written.</p>
 <span class="sd">    Raises:</span>
 <span class="sd">        IncorrectUsageError: The aggregate is inside an open ``atomic_change``</span>
 <span class="sd">            block. Also raised inside a ``pre`` invariant that a write to the</span>
-<span class="sd">            aggregate runs, and inside a ``post`` invariant that a ``HasOne``</span>
-<span class="sd">            assignment or a change to a child list runs. No row is written.</span>
-<span class="sd">        ValidationError: A new object in a ``HasOne`` field has the identity of</span>
+<span class="sd">            aggregate runs, and inside a ``post`` invariant that assigning</span>
+<span class="sd">            one child or changing a child list runs. No row is written.</span>
+<span class="sd">        ValidationError: A new object in a single child field has the identity of</span>
 <span class="sd">            the stored child, and an invariant fails without the stored</span>
-<span class="sd">            entities that the save deletes. Also raised when another ``HasOne``</span>
-<span class="sd">            field of the same entity still holds that stored child. No row is</span>
-<span class="sd">            written.</span>
+<span class="sd">            entities that the save deletes. No row is written.</span>
 <span class="sd">        TransactionError: The active Unit of Work started in another</span>
 <span class="sd">            domain, or no Unit of Work is active and another domain's</span>
 <span class="sd">            context is. No row is written.</span>
@@ -5301,7 +5289,9 @@ nor digit text. <code>None</code> does not raise it.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/repository.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">418</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">416</span>
+<span class="normal">417</span>
+<span class="normal">418</span>
 <span class="normal">419</span>
 <span class="normal">420</span>
 <span class="normal">421</span>
@@ -5331,9 +5321,7 @@ nor digit text. <code>None</code> does not raise it.</p>
 <span class="normal">445</span>
 <span class="normal">446</span>
 <span class="normal">447</span>
-<span class="normal">448</span>
-<span class="normal">449</span>
-<span class="normal">450</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">448</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Load the aggregate with ``identifier``, together with its child entities.</span>
 
 <span class="sd">    ``identifier`` may be the text form of a ``UUID`` identity, or of an</span>
@@ -5395,7 +5383,9 @@ Use <code>get()</code> when a missing identifier is a failure.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/repository.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">452</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">450</span>
+<span class="normal">451</span>
+<span class="normal">452</span>
 <span class="normal">453</span>
 <span class="normal">454</span>
 <span class="normal">455</span>
@@ -5423,9 +5413,7 @@ Use <code>get()</code> when a missing identifier is a failure.</p>
 <span class="normal">477</span>
 <span class="normal">478</span>
 <span class="normal">479</span>
-<span class="normal">480</span>
-<span class="normal">481</span>
-<span class="normal">482</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_or_none</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">480</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_or_none</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Load an aggregate as ``get()`` does, and return None when none matches.</span>
 
 <span class="sd">    It never raises ``ObjectNotFoundError``. Every other error, such as</span>

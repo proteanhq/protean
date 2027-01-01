@@ -1174,7 +1174,7 @@ stored_names() -> dict[str, str]
 
 Return the stored name of each attribute the model stores, keyed by domain name.
 
-A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `via` on the parent's field names it otherwise. The link of a parent's annotated field with no `via` is keyed `<parent>_id`, whatever the parent's identifier is called. A `Reference` that holds more than one link keys each by the link's own name. A `via` link that Protean adds to the child is keyed by its own name when the child has another field, or stores another attribute, under the default name. A `via` link that the child declares as a field is keyed by that field's name. `_version` has no entry.
+A field is keyed by its name, a link to a parent by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `via` on the parent's field names it otherwise. The link of a parent's annotated field with no `via` is keyed `<parent>_id`, whatever the parent's identifier is called. When a child holds more than one link to a parent, each is keyed by its own name. A `via` link that Protean adds to the child is keyed by its own name when the child has another field, or stores another attribute, under the default name. A `via` link that the child declares as a field is keyed by that field's name. `_version` has no entry.
 
 Source code in `src/protean/port/database.py`
 
@@ -1184,13 +1184,13 @@ Source code in `src/protean/port/database.py`
 def stored_names(cls) -> dict[str, str]:
     """Return the stored name of each attribute the model stores, keyed by domain name.
 
-    A field is keyed by its name, a `Reference` link by
+    A field is keyed by its name, a link to a parent by
     `<field>_<linked attribute>`, such as `order_id`, and a value object's
     attribute by `<field>__<attribute>`. A link keeps that key when `via` on
     the parent's field names it otherwise. The link of a parent's annotated
     field with no `via` is keyed `<parent>_id`, whatever the parent's
-    identifier is called. A `Reference` that holds more than one link keys
-    each by the link's own name. A `via` link that Protean adds to the child
+    identifier is called. When a child holds more than one link to a
+    parent, each is keyed by its own name. A `via` link that Protean adds to the child
     is keyed by its own name when the child has another field, or stores
     another attribute, under the default name. A `via` link that the child
     declares as a field is keyed by that field's name. `_version` has no
@@ -2536,7 +2536,7 @@ apply_pre_persist_hooks(entity_obj: Any) -> None
 
 Stamp lifecycle timestamp fields, then run aggregate enrichers.
 
-The stamp sets `auto_now`, `auto_now_add` and `timestamp(on="save")` fields.
+The stamp sets the `timestamp(on="save")` fields.
 
 Enrichers run only on aggregates the user registered. They never run on the framework's internal aggregates, such as outbox rows.
 
@@ -2550,8 +2550,7 @@ Source code in `src/protean/infra/dao.py`
 def apply_pre_persist_hooks(self, entity_obj: Any) -> None:
     """Stamp lifecycle timestamp fields, then run aggregate enrichers.
 
-    The stamp sets ``auto_now``, ``auto_now_add`` and
-    ``timestamp(on="save")`` fields.
+    The stamp sets the ``timestamp(on="save")`` fields.
 
     Enrichers run only on aggregates the user registered. They never run on
     the framework's internal aggregates, such as outbox rows.
@@ -2580,19 +2579,19 @@ save(entity_obj: Any, *, apply_hooks: bool = True) -> Any
 
 Write a fully formed entity: insert it when never saved, else update it.
 
-| PARAMETER     | DESCRIPTION                                                                                                                                                                                                                                                                                   |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entity_obj`  | The entity to persist. **TYPE:** `Any`                                                                                                                                                                                                                                                        |
-| `apply_hooks` | False skips the pre-persist hooks, which stamp auto_now, auto_now_add and timestamp(on="save") fields and run aggregate enrichers. A bulk migration passes False to keep audit fields unchanged. The optimistic-concurrency version check still applies. **TYPE:** `bool` **DEFAULT:** `True` |
+| PARAMETER     | DESCRIPTION                                                                                                                                                                                                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entity_obj`  | The entity to persist. **TYPE:** `Any`                                                                                                                                                                                                                               |
+| `apply_hooks` | False skips the pre-persist hooks, which set the timestamp(on="save") fields and run aggregate enrichers. A bulk migration passes False to keep audit fields unchanged. The optimistic-concurrency version check still applies. **TYPE:** `bool` **DEFAULT:** `True` |
 
 | RETURNS | DESCRIPTION       |
 | ------- | ----------------- |
 | `Any`   | The saved entity. |
 
-| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                      |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError` | The entity's aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that a HasOne assignment or a change to a child list runs. Nothing is written and no hook runs. |
-| `ValidationError`     | A field value or a uniqueness constraint fails validation.                                                                                                                                                                                                       |
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | The entity's aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that assigning one child or changing a child list runs. Nothing is written and no hook runs. |
+| `ValidationError`     | A field value or a uniqueness constraint fails validation.                                                                                                                                                                                                    |
 
 Source code in `src/protean/infra/dao.py`
 
@@ -2602,9 +2601,8 @@ def save(self, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
 
     Args:
         entity_obj: The entity to persist.
-        apply_hooks: ``False`` skips the pre-persist hooks, which stamp
-            ``auto_now``, ``auto_now_add`` and ``timestamp(on="save")``
-            fields and run aggregate enrichers. A bulk migration passes
+        apply_hooks: ``False`` skips the pre-persist hooks, which set
+            the ``timestamp(on="save")`` fields and run aggregate enrichers. A bulk migration passes
             ``False`` to keep audit fields unchanged. The
             optimistic-concurrency version check still applies.
 
@@ -2614,8 +2612,8 @@ def save(self, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
     Raises:
         IncorrectUsageError: The entity's aggregate is inside an open
             ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
-            write to the aggregate runs, and inside a ``post`` invariant that a
-            ``HasOne`` assignment or a change to a child list runs.
+            write to the aggregate runs, and inside a ``post`` invariant that assigning
+            one child or changing a child list runs.
             Nothing is written and no hook runs.
         ValidationError: A field value or a uniqueness constraint fails
             validation.
@@ -2633,7 +2631,7 @@ Save `entity_obj` unless another row already holds its unique key.
 
 The unique key is the values of the fields of each `Index` declared with `unique=True` and no `where` predicate. This method does not check an index with a `None` among those values, and leaves such a row to the database's own rule for NULLs. When the entity declares no such index, this is :meth:`save`.
 
-When the provider declares `INSERT_IF_ABSENT`, the adapter checks the key and writes the row in one step. A writer that loses a race then also gets `None`. The write runs inside the adapter's `claim_lock()`. A key field declared `unique=True` fails its own check before the write. The method then returns `None` on that `ValidationError` when another row holds the key. The pre-persist hooks run before the adapter checks the key. On `None`, the entity keeps its `auto_now` stamps and its enrichers' changes. The method restores only the aggregate's version.
+When the provider declares `INSERT_IF_ABSENT`, the adapter checks the key and writes the row in one step. A writer that loses a race then also gets `None`. The write runs inside the adapter's `claim_lock()`. A key field declared `unique=True` fails its own check before the write. The method then returns `None` on that `ValidationError` when another row holds the key. The pre-persist hooks run before the adapter checks the key. On `None`, the entity keeps its `timestamp(on="save")` values and its enrichers' changes. The method restores only the aggregate's version.
 
 Inside a Unit of Work the memory adapter only stages the row. Another session can commit a row with the same key first, after this method has returned the entity. When the entity is an aggregate that holds events, the session's next flush then raises `ExpectedVersionError`. That flush is the commit's own, or an earlier one, such as the one a repository runs to save an aggregate's child entities. The Unit of Work rolls back and appends none of its events. A `@handle` method re-runs on that error under the `server.version_retry` setting, and this method then returns `None`. Otherwise the commit drops this row and records it in the session's `dropped_rows`. The commit drops the row and keeps the events when a write on the same thread commits the key after the Unit of Work's flush.
 
@@ -2649,11 +2647,11 @@ Otherwise this method checks for the key, then saves. Two writers that check at 
 | `Any`   | The saved entity, or None when another row holds the unique key. |
 | `Any`   | Nothing is written in that case.                                 |
 
-| RAISES                 | DESCRIPTION                                                                                                                                                                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError`  | The entity's aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that a HasOne assignment or a change to a child list runs. Nothing is written, even when another row holds the unique key. |
-| `ValidationError`      | save rejected the entity, and no other row holds the unique key.                                                                                                                                                                                                                            |
-| `ExpectedVersionError` | The stored version of a saved aggregate differs from the version it was loaded at. On a SQL provider, also when an earlier write in the session is stale, because this method flushes the session first.                                                                                    |
+| RAISES                 | DESCRIPTION                                                                                                                                                                                                                                                                              |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError`  | The entity's aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that assigning one child or changing a child list runs. Nothing is written, even when another row holds the unique key. |
+| `ValidationError`      | save rejected the entity, and no other row holds the unique key.                                                                                                                                                                                                                         |
+| `ExpectedVersionError` | The stored version of a saved aggregate differs from the version it was loaded at. On a SQL provider, also when an earlier write in the session is stale, because this method flushes the session first.                                                                                 |
 
 Source code in `src/protean/infra/dao.py`
 
@@ -2673,8 +2671,8 @@ def save_if_absent(self, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
     key field declared ``unique=True`` fails its own check before the
     write. The method then returns ``None`` on that ``ValidationError`` when
     another row holds the key. The pre-persist hooks run before the adapter
-    checks the key. On ``None``, the entity keeps its ``auto_now`` stamps
-    and its enrichers' changes. The method restores only the aggregate's
+    checks the key. On ``None``, the entity keeps its
+    ``timestamp(on="save")`` values and its enrichers' changes. The method restores only the aggregate's
     version.
 
     Inside a Unit of Work the memory adapter only stages the row. Another
@@ -2706,8 +2704,8 @@ def save_if_absent(self, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
     Raises:
         IncorrectUsageError: The entity's aggregate is inside an open
             ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
-            write to the aggregate runs, and inside a ``post`` invariant that a
-            ``HasOne`` assignment or a change to a child list runs.
+            write to the aggregate runs, and inside a ``post`` invariant that assigning
+            one child or changing a child list runs.
             Nothing is written, even when another row holds the unique key.
         ValidationError: ``save`` rejected the entity, and no other row
             holds the unique key.
@@ -2729,7 +2727,7 @@ Apply a field patch to an existing entity and persist it.
 
 .. deprecated:: 0.18.0 The patch-and-persist path is deprecated and is removed in v0.20.0. Load the aggregate, invoke a behaviour method that applies the change, and persist it with `repository.add()` instead.
 
-Applies the values, checks uniqueness, then persists the entity the way :meth:`save` does. An aggregate update advances its version, stamps `auto_now` fields, and runs pre-persist enrichers.
+Applies the values, checks uniqueness, then persists the entity the way :meth:`save` does. An aggregate update advances its version, sets the `timestamp(on="save")` fields, and runs pre-persist enrichers.
 
 Takes the values as a dictionary or as keyword arguments::
 
@@ -2751,13 +2749,13 @@ Takes the values as a dictionary or as keyword arguments::
 | -------- | ------------------- |
 | `Entity` | The updated entity. |
 
-| RAISES                 | DESCRIPTION                                                                                                                                                                                                                                                |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError`  | The entity's aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that a HasOne assignment or a change to a child list runs. Nothing is applied or written. |
-| `ObjectNotFoundError`  | entity_obj was never persisted.                                                                                                                                                                                                                            |
-| `TransactionError`     | The Unit of Work started in another domain than this DAO's. Nothing is applied or written.                                                                                                                                                                 |
-| `ValidationError`      | A field value or a uniqueness constraint fails validation.                                                                                                                                                                                                 |
-| `ExpectedVersionError` | The stored aggregate has a newer version.                                                                                                                                                                                                                  |
+| RAISES                 | DESCRIPTION                                                                                                                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError`  | The entity's aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that assigning one child or changing a child list runs. Nothing is applied or written. |
+| `ObjectNotFoundError`  | entity_obj was never persisted.                                                                                                                                                                                                                         |
+| `TransactionError`     | The Unit of Work started in another domain than this DAO's. Nothing is applied or written.                                                                                                                                                              |
+| `ValidationError`      | A field value or a uniqueness constraint fails validation.                                                                                                                                                                                              |
+| `ExpectedVersionError` | The stored aggregate has a newer version.                                                                                                                                                                                                               |
 
 Source code in `src/protean/infra/dao.py`
 
@@ -2778,8 +2776,8 @@ def update(
         change, and persist it with ``repository.add()`` instead.
 
     Applies the values, checks uniqueness, then persists the entity the
-    way :meth:`save` does. An aggregate update advances its version, stamps
-    ``auto_now`` fields, and runs pre-persist enrichers.
+    way :meth:`save` does. An aggregate update advances its version, sets
+    the ``timestamp(on="save")`` fields, and runs pre-persist enrichers.
 
     Takes the values as a dictionary or as keyword arguments::
 
@@ -2804,8 +2802,8 @@ def update(
     Raises:
         IncorrectUsageError: The entity's aggregate is inside an open
             ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
-            write to the aggregate runs, and inside a ``post`` invariant that a
-            ``HasOne`` assignment or a change to a child list runs.
+            write to the aggregate runs, and inside a ``post`` invariant that assigning
+            one child or changing a child list runs.
             Nothing is applied or written.
         ObjectNotFoundError: ``entity_obj`` was never persisted.
         TransactionError: The Unit of Work started in another domain than

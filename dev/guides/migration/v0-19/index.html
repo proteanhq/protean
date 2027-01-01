@@ -6374,6 +6374,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-type-named-field-functions-are-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The type-named field functions are removed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8975,6 +8986,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-type-named-field-functions-are-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The type-named field functions are removed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9166,6 +9188,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#generated-child-methods-and-valueobjectfromentity-are-removed">Generated child methods and <code>ValueObjectFromEntity</code> are removed</a></li>
 <li><a href="#the-valueobject-field-is-removed">The <code>ValueObject</code> field is removed</a></li>
 <li><a href="#replace-a-unique-list-or-set-field-in-an-existing-table">Replace a unique list or set field in an existing table</a></li>
+<li><a href="#the-type-named-field-functions-are-removed">The type-named field functions are removed</a></li>
 </ul>
 </li>
 <li><strong>Check the change tables.</strong> Each row under <a href="#changes">Changes</a> names what
@@ -9428,9 +9451,9 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Run <a href="#stored-names-table-names-and-sql-indexes-move-to-a-database-model"><code>protean upgrade</code></a>, which moves each <code>Index.from_sql(...)</code> entry to the <code>indexes</code> of the element's database model. Keep portable <code>Index(...)</code> entries on the element.</td>
 </tr>
 <tr>
-<td><strong id="a-child-removed-from-one-of-two-fields-stays-in-the-other">A child removed from one of two fields stays in the other</strong></td>
-<td>When a loaded aggregate holds one child in two <code>HasMany(...)</code> or <code>HasOne(...)</code> fields through different links, a removal from one field <a href="../../../reference/fields/association-fields/#customizing-foreign-keys-with-via">leaves the child in the other field</a>. In 0.18, <code>remove_&lt;field&gt;</code>, an assigned <code>[]</code> and an assigned <code>None</code> deleted the child from storage, or the save raised <code>ObjectNotFoundError</code>. A <code>pop()</code> on the list saved nothing. When the child declares the link as a field that is frozen or takes no <code>None</code>, the link keeps its value and the child loads in both fields again.</td>
-<td>To delete the child, remove it from each field that holds it.</td>
+<td><strong id="a-child-removed-from-one-of-two-fields-stays-in-the-other">A child links to one field of its parent</strong></td>
+<td>Loading an aggregate raises <code>ValidationError</code> when both links of a stored child hold its identifier, because <a href="../../../reference/fields/association-fields/#customizing-foreign-keys-with-via">one field of a parent holds a child</a>. In 0.18, two <code>HasMany(...)</code> or <code>HasOne(...)</code> fields could hold one child.</td>
+<td>In each such row, set the link of one field to <code>NULL</code>, as described for <a href="#a-child-with-via-stores-one-link-to-its-parent">a child with <code>via</code></a>.</td>
 </tr>
 <tr>
 <td><strong id="a-loaded-child-links-to-the-loaded-parent-object">A loaded child links to the loaded parent object</strong></td>
@@ -9444,8 +9467,8 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-child-with-via-stores-one-link-to-its-parent">A child with <code>via</code> stores one link to its parent</strong></td>
-<td>A child that declares the <code>via</code> field of a <code>HasMany</code> or <code>HasOne</code>, such as <code>writer_uuid</code>, no longer gets the default link, such as <code>writer_id</code>, unless another field of the same parent links through that name. A query that names the dropped field raises <code>KeyError</code>, <code>post.writer_id</code> raises <code>AttributeError</code>, <code>Post(writer_id=...)</code> raises <code>ValidationError</code>, and an <code>Index</code> or a rename that names it raises <code>IncorrectUsageError</code>. When an annotated field sets <code>via</code>, a SQLAlchemy model that declares <code>writer_id = sa.Column(sa.String)</code> raises <code>IncorrectUsageError</code> too, unless the child has another field or attribute named <code>writer_id</code>. When no other field of the parent holds the child, a parent assigned to <code>post.writer</code> or passed to <code>Post(writer=...)</code> writes <code>writer_uuid</code>. See <a href="../../../reference/fields/association-fields/#customizing-foreign-keys-with-via">Customizing Foreign Keys with <code>via</code></a> for a parent with two such fields and for assigning <code>None</code>.</td>
-<td>Read and filter on the <code>via</code> field. When an annotated field sets <code>via</code>, and the child has no other link and no field or attribute named <code>writer_id</code>, a query keeps <a href="../../../reference/fields/association-fields/#link-name-in-a-query">the default name</a>. Remove the old field from indexes and database models. To set the column type of the link, declare the <code>via</code> field on the database model. On a SQL database, drop the old column from the child's table, as in <code>ALTER TABLE post DROP COLUMN writer_id</code>. Keep the column when another field of the same parent links through it. In that case, a stored row can hold the identifier in both columns and load in both fields. Decide for each such row which field holds the child, because a child added through the <code>via</code> field and a child moved out of it look the same. Set the default column to <code>NULL</code> when the <code>via</code> field holds the child. Set the <code>via</code> column to <code>NULL</code> when the other field holds it. A <code>via</code> field that takes no <code>None</code> refuses that value on load, so change its type to accept <code>None</code> first.</td>
+<td>A child held through a <code>via</code> link, such as <code>writer_uuid</code>, no longer gets the default link, such as <code>writer_id</code>, unless another field of the same parent links through that name. A query that names the dropped field raises <code>KeyError</code>, <code>post.writer_id</code> raises <code>AttributeError</code>, <code>Post(writer_id=...)</code> raises <code>ValidationError</code>, and an <code>Index</code> or a rename that names it raises <code>IncorrectUsageError</code>. A SQLAlchemy model that declares <code>writer_id = sa.Column(sa.String)</code> raises <code>IncorrectUsageError</code> too, unless the child has another field or attribute named <code>writer_id</code>. When no other field of the parent holds the child, a parent assigned to <code>post.writer</code> or passed to <code>Post(writer=...)</code> writes <code>writer_uuid</code>. See <a href="../../../reference/fields/association-fields/#customizing-foreign-keys-with-via">Customizing Foreign Keys with <code>via</code></a> for a parent with two such fields and for assigning <code>None</code>.</td>
+<td>Read and filter on the <code>via</code> field. When the child has no other link and no field or attribute named <code>writer_id</code>, a query keeps <a href="../../../reference/fields/association-fields/#link-name-in-a-query">the default name</a>. Remove the old field from indexes and database models. To set the column type of the link, declare the <code>via</code> field on the database model. On a SQL database, drop the old column from the child's table, as in <code>ALTER TABLE post DROP COLUMN writer_id</code>. Keep the column when another field of the same parent links through it. In that case, a stored row can hold the identifier in both columns, and loading its parent raises <code>ValidationError</code>. Decide for each such row which field holds the child, because a child added through the <code>via</code> field and a child moved out of it look the same. Set the default column to <code>NULL</code> when the <code>via</code> field holds the child. Set the <code>via</code> column to <code>NULL</code> when the other field holds it.</td>
 </tr>
 <tr>
 <td><strong id="adding-or-removing-a-hasmany-child-advances-the-version">Adding or removing a child of a list field advances the version</strong></td>
@@ -9632,7 +9655,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="the-ir-schema-is-now-v050-and-a-fields-kind-follows-what-it-holds">The IR schema is now v0.5.0, and a field's kind follows what it holds</strong></td>
 <td><code>protean ir check</code> reports a version mismatch and exits 3, and the <code>protean-check-staleness</code> hook fails. Field entries change <code>kind</code> and <code>type</code> by the <a href="#ir-field-entries-before-and-after">kind and type table</a>. A field that accepts <code>None</code> carries <code>"nullable": true</code>. <code>invariants.pre</code> and <code>invariants.post</code> hold <code>{"name", "hash"}</code> entries in place of method names. A field annotated with an <code>Enum</code> carries <code>choices</code> and <code>enum_type</code>. A <code>has_many</code> field carries its declared <code>min_length</code> and <code>max_length</code>. A generated UUID text identifier that declares no <code>max_length</code> carries <code>max_length</code> 36. A value object held by a list or set on a command, an event or a value object joins a cluster. Against an older baseline, <code>protean ir diff</code> can report a breaking <code>field_type_changed</code>, <code>field_check_tightened</code> or <code>element_removed</code> for unchanged code. Under <code>strictness = "strict"</code>, it exits 1 and the <code>protean-check-compat</code> hook fails. <code>protean check</code> can report new <code>UNBOUNDED_INDEXED_STRING</code> warnings for an indexed <code>bytes</code> field or an indexed field annotated with an <code>Enum</code> of <code>str</code> values, each with no <code>max_length</code>. Generated schemas change for integer identifiers, generated UUID text identifiers, and <code>uuid.UUID</code>, <code>bytes</code>, set and typed <code>dict</code> fields. On a domain whose <code>identity_type</code> is <code>integer</code>, 0.18 wrote the added <code>id</code> as a string, and the JSON Schema rejected the payload.</td>
-<td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>). Update each tool that reads <code>kind</code> or <code>type</code> from the IR by the <a href="#ir-field-entries-before-and-after">kind and type table</a>. Update each tool that reads invariant names to read <code>name</code> from each entry. Review each break that <code>protean ir diff</code> reports against the <a href="#ir-field-entries-before-and-after">kind and type table</a> and <a href="../../../reference/compatibility/#comparing-with-an-older-ir">Comparing with an older IR</a>. Give each newly flagged indexed field a <code>max_length</code>, and take a flagged <code>bytes</code> field out of the index (<a href="../../../reference/fitness-functions/#unbounded-indexed-string"><code>UNBOUNDED_INDEXED_STRING</code></a>). Register the new generated schemas with every registry and consumer that holds the old ones, including the schema of each element with an integer identifier. For Avro or Protobuf with an integer identifier, use an identity function that returns integers of at most 64 bits (<a href="../../../reference/cli/schema/#scalar-types">Scalar types</a>).</td>
+<td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>). Update each tool that reads <code>kind</code> or <code>type</code> from the IR by the <a href="#ir-field-entries-before-and-after">kind and type table</a>. Update each tool that reads invariant names to read <code>name</code> from each entry. Review each break that <code>protean ir diff</code> reports against the <a href="#ir-field-entries-before-and-after">kind and type table</a> and <a href="../../../reference/compatibility/#comparing-with-an-older-ir">Comparing with an older IR</a>. Take each newly flagged field out of the index, or declare a sized column for it in a <a href="../../change-state/database-models/">custom database model</a> (<a href="../../../reference/fitness-functions/#unbounded-indexed-string"><code>UNBOUNDED_INDEXED_STRING</code></a>). Register the new generated schemas with every registry and consumer that holds the old ones, including the schema of each element with an integer identifier. For Avro or Protobuf with an integer identifier, use an identity function that returns integers of at most 64 bits (<a href="../../../reference/cli/schema/#scalar-types">Scalar types</a>).</td>
 </tr>
 <tr>
 <td><strong id="generated-schemas-accept-none-for-a-required-field-that-accepts-it">Generated schemas accept <code>None</code> for a required field that accepts it</strong></td>
@@ -9798,7 +9821,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="protean-check-reports-a-value-object-that-does-not-match-its-entity"><code>protean check</code> reports a value object that does not match its entity</strong></td>
-<td><code>protean check</code> reports the warning <code>VALUE_OBJECT_ENTITY_MISMATCH</code> for each entity field that a value object passed to <code>from_value_object()</code> lacks or declares with a different type or limit. It skips the link to the parent and each <code>auto()</code>, <code>timestamp()</code> and <code>@computed</code> field of the entity. It also skips a <code>Date</code> or <code>DateTime</code> field with <code>auto_now</code> or <code>auto_now_add</code>. The run exits <code>1</code> at the default <code>[lint].level</code>, and <code>protean ir check</code> reports the IR as stale.</td>
+<td><code>protean check</code> reports the warning <code>VALUE_OBJECT_ENTITY_MISMATCH</code> for each entity field that a value object passed to <code>from_value_object()</code> lacks or declares with a different type or limit. It skips the link to the parent and each <code>auto()</code>, <code>timestamp()</code> and <code>@computed</code> field of the entity. The run exits <code>1</code> at the default <code>[lint].level</code>, and <code>protean ir check</code> reports the IR as stale.</td>
 <td>Declare the field on the value object with the entity's type and limits, or suppress the finding. See <a href="../../../reference/fitness-functions/#value-object-entity-mismatch">Fitness functions</a>. Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>).</td>
 </tr>
 <tr>
@@ -9861,6 +9884,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>A model file that declares a field as <code>text</code> or <code>identifier</code> makes <code>protean new --from-model</code> fail with an error that names the replacement. In <code>protean.scaffold</code>, <code>emit_model</code> raises <code>ModelEmitError</code> on an IR field of kind <code>text</code> or <code>identifier</code>, and <code>generate_slice_plan</code> raises <code>SliceGeneratorError</code> on a field of type <code>Text</code> or <code>Identifier</code>.</td>
 <td>Write <code>string</code> in place of <code>text</code> and <code>identifier</code>. Write <code>string(key)</code> for the key field of a projection (<a href="../../../reference/cli/project/new/#building-from-a-model">Building from a model</a>).</td>
 </tr>
+<tr>
+<td><strong id="protean-check-no-longer-reports-cross_aggregate_reference"><code>protean check</code> no longer reports <code>CROSS_AGGREGATE_REFERENCE</code></strong></td>
+<td><code>protean check</code> reports no finding with this code, because a field annotation that names another aggregate raises <code>IncorrectUsageError</code>. A suppression that names the code has no effect.</td>
+<td>Delete the code from <code>suppress_checks</code> and <code>[lint.suppressions]</code>. Hold the other aggregate's identifier in the field, such as <code>customer_id: str</code>.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="domain-model">Domain model</h3>
@@ -9890,7 +9918,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-cache-refuses-a-projection-whose-identifier-is-none">A cache refuses a projection whose identifier is <code>None</code></strong></td>
-<td><code>Cache.add()</code> and <code>Cache.remove()</code> raise <code>IncorrectUsageError</code> for a projection whose identifier is <code>None</code>, such as one declared <code>Auto(identifier=True, default=None)</code>. In 0.18, every such projection of one class shared one cache entry.</td>
+<td><code>Cache.add()</code> and <code>Cache.remove()</code> raise <code>IncorrectUsageError</code> for a projection whose identifier is <code>None</code>. In 0.18, a projection declared <code>Auto(identifier=True, default=None)</code> could hold <code>None</code>, and every such projection of one class shared one cache entry.</td>
 <td>Pass the identifier when you create the projection. Or declare the identifier as <code>pid: str = auto(identifier=True)</code>, so that Protean generates it. See <a href="../../../reference/domain-elements/element-bases/#projection"><code>Projection</code></a>.</td>
 </tr>
 <tr>
@@ -9920,7 +9948,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="an-unused-identity_function-raises-at-domaininit">An unused <code>identity_function</code> raises at <code>domain.init()</code></strong></td>
-<td>A domain with an <code>identity_function</code> and the default <code>identity_strategy</code>, <code>uuid</code>, makes <code>domain.init()</code> raise <code>ConfigurationError</code>, unless a field declared in the 0.18 form uses the function. <code>protean check</code> reports the same error.</td>
+<td>A domain with an <code>identity_function</code> and the default <code>identity_strategy</code>, <code>uuid</code>, makes <code>domain.init()</code> raise <code>ConfigurationError</code>. <code>protean check</code> reports the same error.</td>
 <td>Remove <code>identity_function</code> from <code>Domain(...)</code> to keep UUIDs. To use the function, set <code>identity_strategy = "function"</code> in <code>domain.toml</code>. On the <code>string</code> identity type, then declare <code>id: str = field(identifier=True, max_length=N, default_factory=...)</code> on each element that relies on the added <code>id</code>, as in <a href="#a-key-str-field-needs-a-max_length">A key <code>str</code> field needs a <code>max_length</code></a>. The <a href="../../../reference/domain-elements/domain-constructor/#identity_function"><code>identity_function</code> reference</a> names the elements that raise.</td>
 </tr>
 <tr>
@@ -9930,8 +9958,8 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-string-reference-that-names-two-registered-elements-raises-the-ambiguous-code">A string reference that names two registered elements raises the ambiguous code</strong></td>
-<td>A string reference such as <code>part_of="Order"</code> that matches two registered elements of one kind, such as two aggregates, makes <code>domain.init()</code> raise <code>ConfigurationError</code> with code <code>CONFIG_AMBIGUOUS_ELEMENT_NAME</code>. An entity's <code>part_of</code> and a <code>HasMany</code>, <code>HasOne</code> or <code>Reference</code> field raise it also when one element is an aggregate and the other is an entity. <code>protean check</code> reports the same error.</td>
-<td>Name the class by its fully qualified name, as in <code>part_of="shop.billing.Order"</code>, or rename one class. Check <code>exc.code</code> where code matched the <code>Unresolved references</code> text. See <a href="../../../reference/init-diagnostics/#config-ambiguous-element-name"><code>CONFIG_AMBIGUOUS_ELEMENT_NAME</code></a>.</td>
+<td>A string reference such as <code>part_of="Order"</code> that matches two registered elements of one kind, such as two aggregates, makes <code>domain.init()</code> raise <code>ConfigurationError</code> with code <code>CONFIG_AMBIGUOUS_ELEMENT_NAME</code>. An entity's <code>part_of</code> and a child entity field raise it also when one element is an aggregate and the other is an entity. <code>protean check</code> reports the same error.</td>
+<td>In a class keyword, name the class by its fully qualified name, as in <code>part_of="shop.billing.Order"</code>. In a field annotation, import the class and name it without quotes. You can also rename one class. Check <code>exc.code</code> where code matched the <code>Unresolved references</code> text. See <a href="../../../reference/init-diagnostics/#config-ambiguous-element-name"><code>CONFIG_AMBIGUOUS_ELEMENT_NAME</code></a>.</td>
 </tr>
 <tr>
 <td><strong id="an-annotation-that-names-an-undefined-class-raises-at-domaininit">An annotation that names an undefined class raises at <code>domain.init()</code></strong></td>
@@ -9980,8 +10008,8 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-new-hasone-object-with-the-stored-identity-replaces-the-stored-child">A new object with the stored identity replaces the stored child in a single child field</strong></td>
-<td>Assigning a new object such as <code>Note(id=order.note.id, text="n2")</code> to a single child field, directly or after <code>None</code>, stores the new object's values and deletes the entities enclosed in the stored child. The save raises <code>ValidationError</code> when an invariant fails without them. It also raises <code>ValidationError</code>, and writes nothing, while another <code>HasOne(...)</code> field of the same parent holds the stored child. In 0.18, a direct assignment dropped the new values of the plain fields without an error, and one after <code>None</code> raised <code>ValidationError</code> on save.</td>
-<td>To keep the enclosed entities, change the fields of the stored child in place, as in <code>order.note.text = "n2"</code>. You can also assign the new object first, and then call <code>clear()</code> on its child list and <code>extend()</code> with those entities, or assign them to its single child fields. <code>append</code> with no <code>clear()</code> before it raises <code>IncorrectUsageError</code> for one of their identities. When another <code>HasOne(...)</code> field holds the stored child, assign the new object to that field too, or set that field to <code>None</code>. See <a href="../../../reference/fields/association-fields/#removed-and-replaced-children">Removed and replaced children</a>.</td>
+<td>Assigning a new object such as <code>Note(id=order.note.id, text="n2")</code> to a single child field, directly or after <code>None</code>, stores the new object's values and deletes the entities enclosed in the stored child. The save raises <code>ValidationError</code> when an invariant fails without them. The assignment raises <code>ValidationError</code> while another single child field of the same parent holds the stored child. In 0.18, a direct assignment dropped the new values of the plain fields without an error, and one after <code>None</code> raised <code>ValidationError</code> on save.</td>
+<td>To keep the enclosed entities, change the fields of the stored child in place, as in <code>order.note.text = "n2"</code>. You can also assign the new object first, and then call <code>clear()</code> on its child list and <code>extend()</code> with those entities, or assign them to its single child fields. <code>append</code> with no <code>clear()</code> before it raises <code>IncorrectUsageError</code> for one of their identities. When another single child field holds the stored child, set that field to <code>None</code> before you assign the new object. See <a href="../../../reference/fields/association-fields/#removed-and-replaced-children">Removed and replaced children</a>.</td>
 </tr>
 <tr>
 <td><strong id="a-new-hasmany-object-with-a-removed-childs-identity-replaces-the-stored-child">A new object with a removed child's identity replaces the stored child in a child list</strong></td>
@@ -10020,7 +10048,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="mypy-with-the-plugin-reports-id-beside-a-declared-identifier">mypy with the plugin reports <code>id=</code> beside a declared identifier</strong></td>
-<td>With <code>protean.ext.mypy_plugin</code> enabled, the <code>.id</code> of an aggregate or entity whose own class body declares its identifier, such as <code>pid: str = auto(identifier=True)</code>, has the type <code>Any</code>. In 0.18 it had the type <code>str</code>. mypy also reports <code>id=</code> as <code>[call-arg]</code>. In 0.18 it did not report that argument on a class with an element decorator.</td>
+<td>With <code>protean.ext.mypy_plugin</code> enabled, the <code>.id</code> of an aggregate or entity whose own class body declares an identifier with a name other than <code>id</code>, such as <code>pid: str = auto(identifier=True)</code>, has the type <code>Any</code>. In 0.18 it had the type <code>str</code>. mypy also reports <code>id=</code> as <code>[call-arg]</code>. In 0.18 it did not report that argument on a class with an element decorator.</td>
 <td>Remove the <code>id=</code> argument, which raises <code>ValidationError</code> at runtime. Read the declared identifier, such as <code>order.pid</code>, in place of <code>order.id</code>. The <a href="../../../reference/type-checking/#known-limitations">type-checking reference</a> lists the identifiers the plugin does not detect.</td>
 </tr>
 <tr>
@@ -10292,7 +10320,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-field-default-of-the-wrong-type-raises">A field default of the wrong type raises</strong></td>
-<td>A default that the field rejects raises <code>IncorrectUsageError</code> when Protean creates the class. Protean does not check the default of a field function, such as <code>Integer(default="zz")</code>. A <code>default_factory</code> that returns such a value raises <code>ValidationError</code> keyed on the field name when the object is created. A <code>str</code> field with <code>sanitize=True</code> stores its default sanitized.</td>
+<td>A default that the field rejects raises <code>IncorrectUsageError</code> when Protean creates the class. A <code>default_factory</code> that returns such a value raises <code>ValidationError</code> keyed on the field name when the object is created. A <code>str</code> field with <code>sanitize=True</code> stores its default sanitized.</td>
 <td>Give each default the field's type, as in <code>code: str = "5"</code>, <code>day: date = field(default_factory=date.today)</code> and <code>ref: str = field(default_factory=lambda: str(uuid4()))</code>. Declare a field with a <code>None</code> default as <code>note: str &#124; None = None</code>. See <a href="../../../reference/fields/arguments/#default"><code>default</code></a>.</td>
 </tr>
 <tr>
@@ -10327,7 +10355,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="field-defaults-are-checked-when-the-class-is-created">Field defaults are checked when the class is created</strong></td>
-<td>A <code>list</code>, <code>dict</code> or <code>set</code> default, a function or class as the default, or a default the field rejects raises <code>IncorrectUsageError</code> when Protean creates the class. The default of a field function, such as <code>List(default=[])</code>, is not checked. Some raise <a href="../../../concepts/internals/field-system/#timing-of-the-default-checks">later</a> when the annotation holds an unresolved name. <code>field(default_factory=f)</code> raises it when <code>f</code> has a parameter with no default.</td>
+<td>A <code>list</code>, <code>dict</code> or <code>set</code> default, a function or class as the default, or a default the field rejects raises <code>IncorrectUsageError</code> when Protean creates the class. Some raise <a href="../../../concepts/internals/field-system/#timing-of-the-default-checks">later</a> when the annotation holds an unresolved name. <code>field(default_factory=f)</code> raises it when <code>f</code> has a parameter with no default.</td>
 <td>Use <code>field(default_factory=...)</code> for a mutable or computed default, and give a default the field accepts, such as <code>note: str &#124; None = None</code>. See <a href="../../../reference/fields/arguments/#default"><code>default</code> and <code>default_factory</code></a>.</td>
 </tr>
 <tr>
@@ -10361,9 +10389,19 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Make each field that <a href="../../../reference/fields/arguments/#unique">the rule</a> names required, and give each <code>str</code> one a <code>max_length</code>. Or move the fields that identify the value into a value object of their own. For an existing table, follow the steps in that section.</td>
 </tr>
 <tr>
+<td><strong id="a-field-takes-no-identity-settings-of-its-own">A field takes no identity settings of its own</strong></td>
+<td><code>Auto</code> took <code>identity_strategy</code>, <code>identity_function</code> and <code>identity_type</code>. <code>auto()</code> raises <code>TypeError</code> for each of them, and generates its value from the domain's identity settings.</td>
+<td>Set the strategy, the function and the type <a href="../../../reference/configuration/#identity_strategy">on the domain</a>. For one field that needs another generator, declare the type in the annotation and pass the function as <code>field(default_factory=...)</code>.</td>
+</tr>
+<tr>
 <td><strong id="a-list-or-set-field-cannot-be-unique">A list or set field cannot be unique</strong></td>
 <td><code>domain.init()</code> raises <code>IncorrectUsageError</code>, on every database, for <code>unique=True</code> on a list or set field, and for an <code>Index</code> with <code>unique=True</code> over one or over a nested value object that holds one. In 0.18, <code>domain.init()</code> accepted each of them.</td>
 <td>When a list has a fixed number of parts, such as a start and an end, hold them in a <a href="../../../reference/fields/arguments/#unique">value object with required fields</a>, and declare the value object field on the aggregate, entity or projection itself with <code>unique=True</code>. To refuse a repeated member, store one record per member with a composite unique index, such as <code>Index("team_id", "user_id", unique=True)</code>. When neither fits, remove <code>unique=True</code>. For an existing table, see <a href="#replace-a-unique-list-or-set-field-in-an-existing-table">Replace a unique list or set field in an existing table</a>.</td>
+</tr>
+<tr>
+<td><strong id="fields-are-declared-by-annotation-only">Fields are declared by annotation only</strong></td>
+<td>Importing <code>String</code>, <code>Text</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>, <code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>List</code>, <code>Dict</code>, <code>Status</code>, <code>Auto</code>, <code>Identifier</code>, <code>HasMany</code>, <code>HasOne</code>, <code>Reference</code>, <code>Field</code> or <code>FieldBase</code> from <code>protean.fields</code> raises <code>ImportError</code>.</td>
+<td>Run <code>protean upgrade &lt;path&gt;</code>, then change by hand each form it lists. See <a href="#the-type-named-field-functions-are-removed">The type-named field functions are removed</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -11016,16 +11054,13 @@ name.</p>
 </ol>
 <hr />
 <h2 id="referenced_as-is-removed"><code>referenced_as</code> is removed</h2>
-<p>No field takes <code>referenced_as</code>. <code>field()</code>, <code>auto()</code>, <code>timestamp()</code>, each field
-function such as <code>String(...)</code>, and each association raise <code>TypeError</code> for the
-keyword. A stored name goes on the element's
+<p>No field takes <code>referenced_as</code>. <code>field()</code>, <code>auto()</code> and <code>timestamp()</code> raise
+<code>TypeError</code> for the keyword. A stored name goes on the element's
 <a href="../../change-state/database-models/#renaming-a-stored-column">database model</a>.</p>
 <p><code>HasMany</code>, <code>HasOne</code> and a <code>ValueObject(...)</code> field took no stored name from the
 keyword in 0.18. Deleting it there changes no stored name.
 <a href="#stored-names-of-value-objects-and-links">Value objects and links</a> shows how to rename
-an attribute of a value object and the link of a <code>Reference</code>.</p>
-<p><code>Field</code> takes its options as keywords only, and so do your own subclasses of <code>Field</code>.
-Pass each positional option by name.</p>
+an attribute of a value object and a link.</p>
 <div class="admonition warning">
 <p class="admonition-title">Deleting the keyword alone changes the stored name</p>
 <p>In the example below, Protean then reads and writes the column <code>name</code>, and the
@@ -11068,9 +11103,9 @@ models. Run it, then <a href="#check-the-result">check the result</a>.</p>
   an attribute that set <code>referenced_as</code>, and two fields of one value object shared its
   column. Each field now has its own column. To name that column, rename it on the
   model of each element, as in <code>home_city = sa.Column("town")</code>.</li>
-<li><strong>A <code>Reference</code></strong> stores its link as the field name followed by the target's
-  identifier. To keep a stored name, rename the link, as in
-  <code>order_id = sa.Column("parent_ref")</code>.</li>
+<li><strong>A <code>Reference</code> to another aggregate</strong> becomes a plain field when you run
+  <code>protean upgrade</code>. The field takes the stored name of the link, such as
+  <code>parent_ref</code>, so the column keeps its name.</li>
 <li><strong>A link to an identifier that set <code>referenced_as</code></strong> took the stored name of the
   identifier. With <code>code = String(identifier=True, referenced_as="ref")</code> on
   <code>Basket</code>, the link <code>basket_ref</code> becomes <code>basket_code</code>. To keep the column, rename
@@ -11096,12 +11131,7 @@ name that a query or an index used in 0.18:</p>
 <td><code>reference</code></td>
 </tr>
 <tr>
-<td>A <code>Reference</code> field <code>order</code> with <code>referenced_as="parent_ref"</code>, when the identifier of <code>Order</code> is <code>id</code> and you keep the <code>Reference</code></td>
-<td><code>order</code> or <code>parent_ref</code></td>
-<td><code>order_id</code></td>
-</tr>
-<tr>
-<td>The same field, when <code>protean upgrade</code> replaces the <code>Reference</code> with a plain field <code>parent_ref</code></td>
+<td>A <code>Reference</code> field <code>order</code> with <code>referenced_as="parent_ref"</code>, which <code>protean upgrade</code> replaces with a plain field <code>parent_ref</code></td>
 <td><code>order</code> or <code>parent_ref</code></td>
 <td><code>parent_ref</code></td>
 </tr>
@@ -11114,9 +11144,8 @@ name that a query or an index used in 0.18:</p>
 </table>
 <p>A <a href="#queries-and-indexes-take-domain-names"><code>Record</code> from <code>only()</code></a> holds the value under the
 field name. In 0.18, the field came back under its stored name, such as <code>ref</code>.</p>
-<p>These declarations change the default name of the index. The second row applies when
-you keep the <code>Reference</code>. After <code>protean upgrade</code> replaces it with the plain field
-<code>parent_ref</code>, <code>Index("parent_ref")</code> and its default name stay the same.</p>
+<p>These declarations change the default name of the index. <code>Index("parent_ref")</code> and its
+default name stay the same, because the plain field is named <code>parent_ref</code>.</p>
 <table>
 <thead>
 <tr>
@@ -11132,12 +11161,6 @@ you keep the <code>Reference</code>. After <code>protean upgrade</code> replaces
 <td><code>Index("reference")</code></td>
 <td><code>ix_shipment_ref</code></td>
 <td><code>ix_shipment_reference</code></td>
-</tr>
-<tr>
-<td><code>Index("parent_ref")</code></td>
-<td><code>Index("order_id")</code></td>
-<td><code>ix_shipment_parent_ref</code></td>
-<td><code>ix_shipment_order_id</code></td>
 </tr>
 <tr>
 <td><code>Index("town")</code></td>
@@ -12112,10 +12135,6 @@ as text, so rows sorted and compared as text.</p>
 <td>A <code>uuid.UUID</code></td>
 <td>UUID</td>
 </tr>
-<tr>
-<td>An <code>Auto</code> field that sets <code>identity_type</code></td>
-<td>the column of that <code>identity_type</code></td>
-</tr>
 </tbody>
 </table>
 <p>A UUID column is <code>CHAR(32)</code> on SQLite and MySQL, <code>UUID</code> on PostgreSQL and
@@ -12151,10 +12170,6 @@ domain's <code>identity_type</code>, keep the column type the <code>identity_typ
 <p>A column that links to an entity, such as a child's <code>&lt;parent&gt;_id</code> column, takes
 the type of the identifier it points to. Outside MySQL and MariaDB, a string link
 column carries no length.</p>
-<p>On an <code>integer</code> domain, <code>Domain.init()</code> used to refuse an <code>Auto</code> field that sets
-<code>identity_type="string"</code> or <code>"uuid"</code>. With <code>"uuid"</code>, that field now gets a UUID
-column. With <code>"string"</code>, it gets the <code>VARCHAR</code> length that the table above gives
-an <code>auto()</code> identifier on a <code>string</code> domain.</p>
 <h3 id="who-is-affected_6">Who is affected</h3>
 <p>New tables need nothing. An existing table needs a conversion when its
 identifier column or a link column changes type. The domain's <code>identity_type</code>
@@ -12253,10 +12268,8 @@ numbers:</p>
 </ol>
 <hr />
 <h2 id="autoincrementtrue-is-removed"><code>Auto(increment=True)</code> is removed</h2>
-<p>No database assigns a field's value. An <code>Auto()</code> declaration from 0.18 raises
-<code>IncorrectUsageError</code> when it holds <code>increment</code>, <code>increment=False</code> included, and
-the error names the replacement. <code>Auto(True)</code> raises <code>TypeError</code>. The new
-<code>auto()</code> takes no <code>increment</code>.</p>
+<p>No database assigns a field's value. Importing <code>Auto</code> from <code>protean.fields</code> raises
+<code>ImportError</code>. <code>auto()</code> raises <code>TypeError</code> for <code>increment</code>.</p>
 <h3 id="change-the-declaration">Change the declaration</h3>
 <p><code>protean upgrade --check</code> lists a field declared with <code>Auto(increment=True)</code> under
 <code>INCREMENT_REMOVED</code>. The command leaves the declaration unchanged, so change it
@@ -12789,7 +12802,7 @@ before you write the migration:</p>
 </ul>
 <hr />
 <h2 id="a-free-form-list-is-a-json-column-on-postgresql">A free-form list is a <code>JSON</code> column on PostgreSQL</h2>
-<p>A free-form list is a list field that declares no item type: <code>List()</code>, <code>list[Any]</code> or
+<p>A free-form list is a list field that declares no item type: <code>list[Any]</code> or
 <code>list[dict[str, Any]]</code>, with or without <code>| None</code>. The
 PostgreSQL adapter used to store it in a <code>VARCHAR[]</code> or <code>TEXT[]</code> column. The
 column turned every item into text, so <code>[1, 2]</code> read back as <code>['1', '2']</code> and
@@ -12910,8 +12923,7 @@ it stores:</p>
 </table>
 <p>An item type gets <code>choices</code> from a
 <a href="../../../reference/fields/defining-fields/#shared-field-types">shared field type</a>, as in
-<code>list[Size]</code> with <code>type Size = Annotated[int, field(choices=[2, 10])]</code>, or from the
-<code>content_type</code> of a <code>List</code>, as in <code>List(content_type=Integer(choices=[2, 10]))</code>.</p>
+<code>list[Size]</code> with <code>type Size = Annotated[int, field(choices=[2, 10])]</code>.</p>
 <p>A UUID column is <code>CHAR(32)</code> on SQLite, MySQL and MariaDB, <code>UUID</code> on PostgreSQL
 and <code>UNIQUEIDENTIFIER</code> on SQL Server. A <code>list[uuid.UUID]</code> field keeps its
 <code>VARCHAR[]</code> column on PostgreSQL.</p>
@@ -14895,8 +14907,8 @@ for any other value that is not an <code>int</code>:</p>
 </code></pre></div>
 <p>The same rule covers the value an <code>identity_function</code> returns, the copy of the
 <code>id</code> in a fact event, and the identifier passed to a repository's <code>get()</code>. In a
-filter on the <code>id</code>, or on the link that a <code>Reference</code> adds for it, such as
-<code>customer_id</code>, a lookup that compares values also converts digit text.
+filter on the <code>id</code>, or on the link that Protean adds to a child, such as
+<code>order_id</code>, a lookup that compares values also converts digit text.
 <a href="../../../reference/domain-elements/identity/#automatic-identity-field">Automatic identity field</a>
 states what each identity type accepts and which lookups convert.</p>
 <p>Saving an object whose link holds digit text stores the <code>int</code>.</p>
@@ -15111,13 +15123,11 @@ takes from a plain mixin's <code>field()</code>, the rule covers these, with or 
 <code>| None</code> on the field:</p>
 <ul>
 <li>a field annotated <code>datetime</code></li>
-<li>each element of a <code>list[datetime]</code> or <code>List(content_type=DateTime())</code> field</li>
+<li>each element of a <code>list[datetime]</code> field</li>
 <li>each item of a <code>set[datetime]</code> field</li>
 <li>each value of a <code>dict[str, datetime]</code> field</li>
 <li>each item of a <code>list[datetime | None]</code> or <code>set[datetime | None]</code> field, and
   each value of a <code>dict[str, datetime | None]</code> field, where <code>None</code> stays <code>None</code></li>
-<li>each <code>datetime</code> in a <code>List()</code> field whose <code>content_type</code> is one of the list,
-  set or dict types above, such as <code>List(content_type=set[datetime])</code></li>
 </ul>
 <p>The rule skips a field that the element takes from a Pydantic model that is not a
 Protean element, and a field that a plain mixin annotates without <code>field()</code>. To
@@ -15283,13 +15293,6 @@ declare the field on the element class.</p>
   the default, an aware <code>time</code> that a <code>before</code> validator returns, or that a <code>wrap</code>
   validator passes to its handler, raises <code>ValidationError</code>. A <code>plain</code> validator
   replaces the check, so the field keeps the value that the validator returns.</li>
-<li>A <code>List</code> whose <code>content_type</code> names <code>time</code> in a string, such as
-  <code>List(content_type="time")</code>, or in a <code>type</code> statement that Python cannot
-  evaluate while it creates the class, refuses these values after
-  <code>domain.init()</code>. A plain value that breaks the rule
-  and replaces the default of an inherited field of this kind raises
-  <code>IncorrectUsageError</code> at <code>domain.init()</code>. The exception for a field with a
-  Pydantic validator, in the item above, applies to this value too.</li>
 </ul>
 <h3 id="keep-the-time-zone-in-its-own-field">Keep the time zone in its own field</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -16413,6 +16416,144 @@ so that each <code>id</code> is stored in the form the repository looks up:</p>
 </ul>
 </li>
 </ol>
+<hr />
+<h2 id="the-type-named-field-functions-are-removed">The type-named field functions are removed</h2>
+<p><code>protean.fields</code> no longer exports the functions that name a type, the association
+fields, <code>Field</code> or <code>FieldBase</code>. Importing one raises <code>ImportError</code>. The modules
+<code>protean.fields.simple</code> and <code>protean.fields.containers</code> are gone too. Import <code>auto</code>
+from <code>protean.fields</code>.</p>
+<p>Declare each field with a type annotation. <code>field()</code> states its rules.
+<a href="../../../reference/cli/upgrade/#field-declarations"><code>protean upgrade</code></a> rewrites the
+declarations in a class body:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>upgrade<span class="w"> </span>src/
+</code></pre></div>
+<p>The command rewrites every form in this table apart from <code>Field</code> and <code>FieldBase</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name = String(max_length=50, required=True)</code></td>
+<td><code>name: str = field(max_length=50)</code></td>
+</tr>
+<tr>
+<td><code>note = Text()</code></td>
+<td><code>note: str &#124; None = None</code></td>
+</tr>
+<tr>
+<td><code>quantity = Integer()</code></td>
+<td><code>quantity: int &#124; None = None</code></td>
+</tr>
+<tr>
+<td><code>weight = Float()</code></td>
+<td><code>weight: float &#124; None = None</code></td>
+</tr>
+<tr>
+<td><code>price = Decimal(precision=10, scale=2)</code></td>
+<td><code>price: decimal.Decimal &#124; None = field(precision=10, scale=2, default=None)</code></td>
+</tr>
+<tr>
+<td><code>paid = Boolean(default=False)</code></td>
+<td><code>paid: bool = False</code></td>
+</tr>
+<tr>
+<td><code>due = Date()</code></td>
+<td><code>due: datetime.date &#124; None = None</code></td>
+</tr>
+<tr>
+<td><code>placed_at = DateTime()</code></td>
+<td><code>placed_at: datetime.datetime &#124; None = None</code></td>
+</tr>
+<tr>
+<td><code>created_at = DateTime(auto_now_add=True)</code></td>
+<td><code>created_at: datetime.datetime = timestamp(on="create")</code></td>
+</tr>
+<tr>
+<td><code>updated_at = DateTime(auto_now=True)</code></td>
+<td><code>updated_at: datetime.datetime = timestamp(on="save")</code></td>
+</tr>
+<tr>
+<td><code>tags = List(content_type=String)</code></td>
+<td><code>tags: list[str] = field(default_factory=list)</code></td>
+</tr>
+<tr>
+<td><code>entries = List(pickled=True)</code></td>
+<td><code>entries: list[Any] = field(default_factory=list)</code></td>
+</tr>
+<tr>
+<td><code>details = Dict()</code></td>
+<td><code>details: dict[str, Any] &#124; list[Any] = field(default_factory=dict)</code></td>
+</tr>
+<tr>
+<td><code>status = Status(OrderStatus, default=OrderStatus.DRAFT)</code></td>
+<td><code>status: OrderStatus = OrderStatus.DRAFT</code></td>
+</tr>
+<tr>
+<td><code>line_id = Auto(identifier=True)</code></td>
+<td><code>line_id: str = auto(identifier=True)</code></td>
+</tr>
+<tr>
+<td><code>external_id = Identifier()</code></td>
+<td><code>external_id: str &#124; None = None</code></td>
+</tr>
+<tr>
+<td><code>lines = HasMany("OrderLine")</code></td>
+<td><code>lines: list["OrderLine"] = field(default_factory=list)</code></td>
+</tr>
+<tr>
+<td><code>invoice = HasOne("Invoice")</code></td>
+<td><code>invoice: "Invoice &#124; None" = None</code></td>
+</tr>
+<tr>
+<td><code>order = Reference(Order)</code> on a child of <code>Order</code></td>
+<td>Deleted. <code>Order.lines</code> adds the link and the parent object to the child.</td>
+</tr>
+<tr>
+<td><code>customer = Reference(Customer)</code></td>
+<td><code>customer_id: str &#124; None = None</code></td>
+</tr>
+<tr>
+<td><code>class Money(Field)</code></td>
+<td><a href="../../../reference/fields/custom-fields/#converter-and-serializer"><code>field(converter=..., serializer=...)</code></a> on an annotation of the value's own type</td>
+</tr>
+<tr>
+<td><code>isinstance(value, FieldBase)</code></td>
+<td><a href="../../domain-definition/fields/"><code>declared_fields()</code></a> from <code>protean.utils.reflection</code>, which returns the fields of an element</td>
+</tr>
+</tbody>
+</table>
+<p><code>field()</code> takes no <code>auto_now</code> or <code>auto_now_add</code> argument. Passing one raises <code>TypeError</code>.</p>
+<p>The IR drops both keys, and the v0.5.0 schema does not declare them. The entry of a
+<code>timestamp()</code> field carries <code>timestamp</code>, with the value <code>"create"</code> or <code>"save"</code>. Update
+each tool that reads <code>auto_now</code> or <code>auto_now_add</code> from the IR.</p>
+<p>Change these uses by hand:</p>
+<ul>
+<li><strong><code>Date(auto_now_add=True)</code> and <code>Date(auto_now=True)</code></strong>: The command writes
+  <code>timestamp()</code>, which fits only a <code>datetime.datetime</code> annotation and raises
+  <code>IncorrectUsageError</code> on a <code>datetime.date</code>. For <code>auto_now_add</code>, declare the field with
+  <code>field(default_factory=...)</code>. For <code>auto_now</code>, set the date in the method that
+  changes the aggregate.</li>
+<li><strong><code>DateTime(auto_now=True)</code> on a command, an event or a value object</strong>: The command
+  writes <code>timestamp(on="save")</code>, which raises <code>IncorrectUsageError</code> there, because the
+  object is never saved again. Write <code>timestamp(on="create")</code>.</li>
+<li><strong>A subclass of <code>Field</code>, and each use of <code>FieldBase</code></strong>: Write the form in the table.
+  The command lists the import as <code>OLD_FIELD_IMPORT</code>, from <code>protean.fields</code> or from
+  <code>protean.fields.base</code>. For a module that the file imports at its top level, it
+  lists each use through the module, such as <code>fields.Field</code>.</li>
+<li><strong>Any other use of a removed name, such as <code>isinstance(value, HasMany)</code></strong>: Remove the
+  use and the import. The command lists the import. For a module that the file imports
+  at its top level, it lists each use through the module, such as <code>fields.HasMany</code>.
+  Search for the uses that
+  <a href="../../../reference/cli/upgrade/#limits-of-old_field_import">the command does not list</a>,
+  such as a use through a module that a function imports.</li>
+<li><strong>A field function outside a class body, such as <code>KEY = String(max_length=36)</code></strong>:
+  Declare a <a href="../../../reference/fields/defining-fields/#shared-field-types">shared field type</a> and annotate
+  each field with it. The command lists the call as left unchanged.</li>
+</ul>
 <hr />
 <h2 id="for-adapter-authors">For adapter authors</h2>
 <p>These changes affect a custom database provider, DAO, event store, broker or cache, and the adapter conformance tests.</p>

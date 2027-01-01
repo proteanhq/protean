@@ -3978,12 +3978,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -4695,7 +4689,7 @@ domain events. Together, projections and projectors form the read side of CQRS.<
         <p>Base class for projections, read-optimized views that projectors update from events.</p>
 <p>Projections are mutable. Two projections are equal when their
 identifiers are equal. They accept basic field types and value
-objects. <code>Reference</code>, <code>HasOne</code> and <code>HasMany</code> fields are not allowed.
+objects. A field that holds an entity or an aggregate is not allowed.
 A projection has exactly one identifier. It declares at most one field
 marked <code>identifier=True</code>, and a projection that declares none gets an
 added <code>id</code> field. A field named <code>id</code> is always the identifier.
@@ -5016,7 +5010,7 @@ has no value.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Raise <code>IncorrectUsageError</code> for a <code>Reference</code>, <code>HasOne</code> or <code>HasMany</code> field.</p>
+        <p>Raise <code>IncorrectUsageError</code> for a <code>_Reference</code>, <code>_HasOne</code> or <code>_HasMany</code> field.</p>
 
 
             <details class="mkdocstrings-source">
@@ -5029,7 +5023,7 @@ has no value.</p>
 <span class="normal">253</span>
 <span class="normal">254</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">__validate_for_basic_field_types</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Raise ``IncorrectUsageError`` for a ``Reference``, ``HasOne`` or ``HasMany`` field."""</span>
+<span class="w">    </span><span class="sd">"""Raise ``IncorrectUsageError`` for a ``_Reference``, ``_HasOne`` or ``_HasMany`` field."""</span>
     <span class="k">for</span> <span class="n">field_name</span><span class="p">,</span> <span class="n">field_obj</span> <span class="ow">in</span> <span class="nb">vars</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="n">refuse_association_field</span><span class="p">(</span>
             <span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">DomainObjects</span><span class="o">.</span><span class="n">PROJECTION</span><span class="p">,</span> <span class="n">field_name</span><span class="p">,</span> <span class="n">field_obj</span>

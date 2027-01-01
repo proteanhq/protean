@@ -4614,12 +4614,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -6664,16 +6658,8 @@ type, such as <code>list[float]</code>, is a <code>standard</code> field of type
 <td>Present only for an explicit <code>sanitize=True</code> (declared intent); absent for an unset field, even one sanitized via a domain default</td>
 </tr>
 <tr>
-<td><code>auto_now</code></td>
-<td><code>true</code> on a <code>Date</code> or <code>DateTime</code> field that is set to the current time on every save (added in v0.3.0)</td>
-</tr>
-<tr>
-<td><code>auto_now_add</code></td>
-<td><code>true</code> on a <code>Date</code> or <code>DateTime</code> field that is set to the current time on the save that creates the record (added in v0.3.0)</td>
-</tr>
-<tr>
 <td><code>timestamp</code></td>
-<td><code>"create"</code> or <code>"save"</code> on a field declared with <code>timestamp(on=...)</code>. Such a field carries no <code>auto_now</code> or <code>auto_now_add</code> key (added in v0.5.0)</td>
+<td><code>"create"</code> or <code>"save"</code> on a field declared with <code>timestamp(on=...)</code> (added in v0.5.0)</td>
 </tr>
 <tr>
 <td><code>enum_type</code></td>

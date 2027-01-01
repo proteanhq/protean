@@ -339,11 +339,11 @@ A `time` field that you declare on an element class, or with `field()` on a plai
 
 A plain value over a field inherited from another Protean element, such as `opens = time(1)`, replaces only the default. The field keeps these checks. The value can come from the class body or from a plain mixin.
 
-A choice with a `tzinfo` raises `IncorrectUsageError`. So does a default with a `tzinfo`, except in the cases below. The error comes as Python creates the class, or at `domain.init()` when the annotation or the `content_type` of a `List` holds a name that Python cannot resolve while it creates the class.
+A choice with a `tzinfo` raises `IncorrectUsageError`. So does a default with a `tzinfo`, except in the cases below. The error comes as Python creates the class, or at `domain.init()` when the annotation holds a name that Python cannot resolve while it creates the class.
 
 In these cases, an aware default raises `ValidationError` when you build an instance with it:
 
-- The default is the `default` in a `List(...)` call, or the value that a default function returns.
+- A default function returns the value.
 - The field has a `before` Pydantic validator that returns the aware `time`, or a `wrap` validator that passes it to its handler.
 
 A `plain` Pydantic validator replaces the check of the value. The field then keeps the value that the validator returns, including an aware `time`.
@@ -444,7 +444,7 @@ class Customer(Aggregate):
 
 Protean generates a value when the caller omits it. Pydantic validates generated and caller-supplied values against the annotation. A `str` field therefore refuses an integer, while a `uuid.UUID` field parses UUID text into a `UUID`.
 
-`auto()` accepts the options of `field()`, apart from `default` and `default_factory`. Use `field(default_factory=...)` for a custom default. `auto()` takes no per-field identity settings.
+`auto()` takes the options of `field()`, apart from `default` and `default_factory`, and each option must fit the annotated type. Use `field(default_factory=...)` for a custom default. `auto()` takes no per-field identity settings.
 
 An off-identifier `auto()` field adds no uniqueness. Pass `unique=True` when the surrogate key must be unique, with a `max_length` when the field is a `str`. Value objects reject `auto()` because they have no identity of their own.
 

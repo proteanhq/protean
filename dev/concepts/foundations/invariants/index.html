@@ -3298,10 +3298,15 @@ holds. A rule on the aggregate therefore holds however deep the change is.</p>
 <h3 id="writes-that-run-no-invariant">Writes that run no invariant</h3>
 <p>Two kinds of write run neither <code>pre</code> nor <code>post</code> invariants:</p>
 <ul>
-<li>An assignment to the identifier field that Protean adds for a <code>Reference</code>, such as
-  <code>invoice.customer_id = "c-1"</code>. An assignment to the <code>Reference</code> itself, such as
-  <code>invoice.customer = customer</code>, runs them.</li>
-<li>A <code>del</code> of a field, such as <code>del invoice.customer</code>.</li>
+<li>An assignment to the link that Protean adds to a child entity, such as
+  <code>line.order_id = "o-1"</code>. This applies when the child names its parent by class
+  (<code>part_of=Order</code>), and the first field of the parent that holds the child uses a
+  link named <code>&lt;parent&gt;_&lt;identifier&gt;</code>. That name is <code>order_id</code> for an identifier
+  named <code>id</code>, by default or with <code>via="order_id"</code>, and <code>order_code</code> for an
+  identifier named <code>code</code> with <code>via="order_code"</code>. An assignment to any other link
+  of a child in an aggregate runs them, and so does an assignment to the parent
+  object, such as <code>line.order = order</code>.</li>
+<li>A <code>del</code> of a field, such as <code>del invoice.note</code>.</li>
 </ul>
 <p>Such a write can break a rule without an error. The next change that runs the
 invariants then raises the error.</p>

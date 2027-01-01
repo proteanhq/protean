@@ -3961,12 +3961,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -4789,26 +4783,25 @@ the full set of config keys.</p>
 check report under <code>data</code>, and the diagnostics list at the top level.</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.1.0"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"fail"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pass"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"domain"</span><span class="p">:</span><span class="w"> </span><span class="s2">"my_app"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"warn"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"info"</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">"errors"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-<span class="w">    </span><span class="nt">"counts"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"errors"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"warnings"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"infos"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="nt">"counts"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"errors"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"warnings"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"infos"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">}</span>
 <span class="w">  </span><span class="p">},</span>
 <span class="w">  </span><span class="nt">"diagnostics"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">    </span><span class="p">{</span>
 <span class="w">      </span><span class="nt">"category"</span><span class="p">:</span><span class="w"> </span><span class="s2">"aggregate_design"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"CROSS_AGGREGATE_REFERENCE"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"AGGREGATE_TOO_LARGE"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"element"</span><span class="p">:</span><span class="w"> </span><span class="s2">"my_app.ordering.Order"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"field"</span><span class="p">:</span><span class="w"> </span><span class="s2">"customer"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"level"</span><span class="p">:</span><span class="w"> </span><span class="s2">"warning"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Order.customer references another aggregate root"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"level"</span><span class="p">:</span><span class="w"> </span><span class="s2">"info"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Aggregate `Order` has 7 entities (limit: 5)"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"rule"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">        </span><span class="nt">"rationale"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Aggregates coordinate other aggregates by identity, not by object reference..."</span><span class="p">,</span>
-<span class="w">        </span><span class="nt">"fix"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Hold the other aggregate by its identifier instead of a Reference..."</span>
+<span class="w">        </span><span class="nt">"rationale"</span><span class="p">:</span><span class="w"> </span><span class="s2">"A large aggregate is a consistency boundary and contention hotspot..."</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"fix"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Split the aggregate into smaller aggregates, or raise `[lint] aggregate_size_limit`..."</span>
 <span class="w">      </span><span class="p">},</span>
-<span class="w">      </span><span class="nt">"suggestion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Hold the other aggregate by its identifier instead of a Reference..."</span>
+<span class="w">      </span><span class="nt">"suggestion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Split the aggregate into smaller aggregates, or raise `[lint] aggregate_size_limit`..."</span>
 <span class="w">    </span><span class="p">}</span>
 <span class="w">  </span><span class="p">]</span>
 <span class="p">}</span>
@@ -4897,7 +4890,7 @@ check report under <code>data</code>, and the diagnostics list at the top level.
 <tr>
 <td><code>code</code></td>
 <td>str</td>
-<td>The rule code (e.g. <code>CROSS_AGGREGATE_REFERENCE</code>). See the <a href="../../fitness-functions/">catalog</a>.</td>
+<td>The rule code (e.g. <code>AGGREGATE_TOO_LARGE</code>). See the <a href="../../fitness-functions/">catalog</a>.</td>
 </tr>
 <tr>
 <td><code>element</code></td>

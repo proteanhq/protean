@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://docs.proteanhq.com/dev/reference/api/fields/spec/">
       
       
-        <link rel="prev" href="../association/">
+        <link rel="prev" href="../">
       
       
         <link rel="next" href="../../ports/">
@@ -26,7 +26,7 @@
       <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.3">
     
     
-  <title>FieldSpec - Protean</title>
+  <title>auto() and FieldSpec - Protean</title>
 
     
       <link rel="stylesheet" href="../../../../assets/stylesheets/main.57a0d79d.min.css">
@@ -67,11 +67,11 @@
     
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Protean">
-    <meta property="og:title" content="FieldSpec - Protean">
+    <meta property="og:title" content="auto() and FieldSpec - Protean">
     <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
     <meta property="og:url" content="https://docs.proteanhq.com/dev/reference/api/fields/spec/">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="FieldSpec - Protean">
+    <meta name="twitter:title" content="auto() and FieldSpec - Protean">
     <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
   
 
@@ -94,7 +94,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#fieldspec" class="md-skip">
+        <a href="#auto-and-fieldspec" class="md-skip">
           Skip to content
         </a>
       
@@ -195,7 +195,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              FieldSpec
+              auto() and FieldSpec
             
           </span>
         </div>
@@ -3850,12 +3850,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -3916,90 +3910,6 @@
                 
   
   
-  
-  
-    <li class="md-nav__item">
-      <a href="../simple/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Simple fields
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../containers/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Container fields
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../association/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Association fields
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
     
   
   
@@ -4019,7 +3929,7 @@
   <span class="md-ellipsis">
     
   
-    FieldSpec
+    auto() and FieldSpec
   
 
     
@@ -4037,7 +3947,7 @@
   <span class="md-ellipsis">
     
   
-    FieldSpec
+    auto() and FieldSpec
   
 
     
@@ -4061,6 +3971,39 @@
       On this page
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#auto" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        auto()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.fields.spec.auto" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;auto
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fieldspec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        FieldSpec
+      
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#protean.fields.spec.FieldSpec" class="md-nav__link">
@@ -4607,6 +4550,39 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#auto" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        auto()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.fields.spec.auto" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;auto
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fieldspec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        FieldSpec
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#protean.fields.spec.FieldSpec" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4737,10 +4713,70 @@
   
 
 
-<h1 id="fieldspec">FieldSpec</h1>
-<p>The internal field declaration object that all field factories (<code>String()</code>,
-<code>Integer()</code>, etc.) return. A <code>FieldSpec</code> holds the field type, constraints, and
-configuration until the element class is finalized.</p>
+<h1 id="auto-and-fieldspec"><code>auto()</code> and FieldSpec</h1>
+<h2 id="auto"><code>auto()</code></h2>
+<p>See the <a href="../../../fields/simple-fields/#auto"><code>auto()</code> reference</a> for examples.</p>
+
+
+<div class="doc doc-object doc-function">
+
+
+
+<a id="protean.fields.spec.auto"></a>
+    <div class="doc doc-contents first">
+
+        <p>Declare a field whose value comes from the domain's identity settings.</p>
+<p>The annotation states the field's type. <code>auto</code> takes the options of
+<code>field()</code>, and each option must fit that type. <code>default</code> and
+<code>default_factory</code> raise <code>TypeError</code>.</p>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/fields/spec.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1953</span>
+<span class="normal">1954</span>
+<span class="normal">1955</span>
+<span class="normal">1956</span>
+<span class="normal">1957</span>
+<span class="normal">1958</span>
+<span class="normal">1959</span>
+<span class="normal">1960</span>
+<span class="normal">1961</span>
+<span class="normal">1962</span>
+<span class="normal">1963</span>
+<span class="normal">1964</span>
+<span class="normal">1965</span>
+<span class="normal">1966</span>
+<span class="normal">1967</span>
+<span class="normal">1968</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">auto</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Declare a field whose value comes from the domain's identity settings.</span>
+
+<span class="sd">    The annotation states the field's type. ``auto`` takes the options of</span>
+<span class="sd">    ``field()``, and each option must fit that type. ``default`` and</span>
+<span class="sd">    ``default_factory`` raise ``TypeError``.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="s2">"default"</span> <span class="ow">in</span> <span class="n">kwargs</span> <span class="ow">or</span> <span class="s2">"default_factory"</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+            <span class="s2">"auto() generates its value and takes neither `default` nor "</span>
+            <span class="s2">"`default_factory`. Use `field(default_factory=...)` for a custom "</span>
+            <span class="s2">"default."</span>
+        <span class="p">)</span>
+    <span class="n">declaration</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+    <span class="n">declaration</span><span class="o">.</span><span class="n">_auto</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="k">return</span> <span class="n">declaration</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div><h2 id="fieldspec">FieldSpec</h2>
+<div class="admonition warning">
+<p class="admonition-title">Internal</p>
+<p><code>FieldSpec</code> is the internal field declaration object, and it can change in any
+release. Declare a field with an annotation and <code>field()</code>. See
+<a href="../../../stable-surface/">Stable Surface</a>.</p>
+</div>
+<p>A <code>FieldSpec</code> holds the constraints and configuration of a field until Protean
+creates the element class.</p>
 
 
 <div class="doc doc-object doc-class">
@@ -4753,8 +4789,8 @@ configuration until the element class is finalized.</p>
 
 
         <p>Carry a field's declared type and options until its class is built.</p>
-<p>A <code>FieldSpec</code> records a declaration such as <code>String(max_length=50)</code>. During
-class creation, <code>resolve_fieldspecs</code> turns it into a Pydantic
+<p>A <code>FieldSpec</code> records a type and its options, such as
+<code>FieldSpec(str, max_length=50)</code>. During class creation, <code>resolve_fieldspecs</code> turns it into a Pydantic
 <code>Annotated[type, Field(...)]</code> annotation and drops it from the class. A
 <code>FieldSpec</code> is not a descriptor.</p>
 <p>Declaring <code>required=True</code> together with a default emits a warning: the field
@@ -5123,7 +5159,7 @@ It needs a <code>precision</code>.</p>
             </td>
             <td class="doc-param-details">
               <div class="doc-md-description">
-                <p>The item type of a <code>List</code>.</p>
+                <p>The item type of a list field.</p>
               </div>
               <p>
                   <span class="doc-param-annotation">
@@ -5143,8 +5179,11 @@ It needs a <code>precision</code>.</p>
             </td>
             <td class="doc-param-details">
               <div class="doc-md-description">
-                <p>For a string or text field, as on
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;String&lt;/span&gt;" href="../simple/#protean.fields.simple.String"><code>String</code></a>.</p>
+                <p>For a string or text field: <code>True</code> cleans HTML out of the
+value with <code>bleach</code> before storing it. Without <code>bleach</code>
+installed, the value stays raw. <code>False</code> stores the raw input.
+<code>None</code> follows the domain's <code>[field_defaults] sanitize</code> setting,
+which is off by default.</p>
               </div>
               <p>
                   <span class="doc-param-annotation">
@@ -5154,48 +5193,6 @@ It needs a <code>precision</code>.</p>
                   <span class="doc-param-default">
                     <b>DEFAULT:</b>
                       <code>None</code>
-                  </span>
-              </p>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                <code>auto_now_add</code>
-            </td>
-            <td class="doc-param-details">
-              <div class="doc-md-description">
-                <p>For a date or datetime field: set the value to the current
-time on the first save.</p>
-              </div>
-              <p>
-                  <span class="doc-param-annotation">
-                    <b>TYPE:</b>
-                      <code><span title="bool">bool</span></code>
-                  </span>
-                  <span class="doc-param-default">
-                    <b>DEFAULT:</b>
-                      <code>False</code>
-                  </span>
-              </p>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                <code>auto_now</code>
-            </td>
-            <td class="doc-param-details">
-              <div class="doc-md-description">
-                <p>For a date or datetime field: set the value to the current time
-on every save.</p>
-              </div>
-              <p>
-                  <span class="doc-param-annotation">
-                    <b>TYPE:</b>
-                      <code><span title="bool">bool</span></code>
-                  </span>
-                  <span class="doc-param-default">
-                    <b>DEFAULT:</b>
-                      <code>False</code>
                   </span>
               </p>
             </td>
@@ -5444,10 +5441,7 @@ field declared with <code>field(converter=..., serializer=...)</code>.</p>
             </td>
             <td class="doc-raises-details">
               <div class="doc-md-description">
-                <p><code>auto_now</code> or <code>auto_now_add</code> is set on a field that is
-not a date or datetime, both are set, <code>auto_now</code> is set with
-<code>frozen</code>, or the field is also required.
-<code>min_value</code>, <code>max_value</code>, <code>greater_than</code> or <code>less_than</code> is
+                <p><code>min_value</code>, <code>max_value</code>, <code>greater_than</code> or <code>less_than</code> is
 NaN or infinite, a
 <code>decimal.Decimal</code> or numeric string too large for a float where
 the IR writes it as one, or an integer with more digits than Python
@@ -5492,7 +5486,16 @@ or <code>default_factory</code> is not callable.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/fields/spec.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">288</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">279</span>
+<span class="normal">280</span>
+<span class="normal">281</span>
+<span class="normal">282</span>
+<span class="normal">283</span>
+<span class="normal">284</span>
+<span class="normal">285</span>
+<span class="normal">286</span>
+<span class="normal">287</span>
+<span class="normal">288</span>
 <span class="normal">289</span>
 <span class="normal">290</span>
 <span class="normal">291</span>
@@ -5597,21 +5600,7 @@ or <code>default_factory</code> is not callable.</p>
 <span class="normal">390</span>
 <span class="normal">391</span>
 <span class="normal">392</span>
-<span class="normal">393</span>
-<span class="normal">394</span>
-<span class="normal">395</span>
-<span class="normal">396</span>
-<span class="normal">397</span>
-<span class="normal">398</span>
-<span class="normal">399</span>
-<span class="normal">400</span>
-<span class="normal">401</span>
-<span class="normal">402</span>
-<span class="normal">403</span>
-<span class="normal">404</span>
-<span class="normal">405</span>
-<span class="normal">406</span>
-<span class="normal">407</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+<span class="normal">393</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">python_type</span><span class="p">:</span> <span class="nb">type</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
@@ -5631,8 +5620,6 @@ or <code>default_factory</code> is not callable.</p>
     <span class="n">scale</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">content_type</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">sanitize</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">auto_now_add</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-    <span class="n">auto_now</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">validators</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
     <span class="n">error_messages</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">transitions</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Any</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -5679,8 +5666,6 @@ or <code>default_factory</code> is not callable.</p>
     <span class="bp">self</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="n">scale</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">content_type</span> <span class="o">=</span> <span class="n">content_type</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">sanitize</span> <span class="o">=</span> <span class="n">sanitize</span>
-    <span class="bp">self</span><span class="o">.</span><span class="n">auto_now_add</span> <span class="o">=</span> <span class="n">auto_now_add</span>
-    <span class="bp">self</span><span class="o">.</span><span class="n">auto_now</span> <span class="o">=</span> <span class="n">auto_now</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">validators</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">validators</span><span class="p">)</span>
     <span class="c1"># A copy, so a change to the caller's dict skips no class-creation check.</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">error_messages</span> <span class="o">=</span> <span class="p">(</span>
@@ -5728,7 +5713,6 @@ or <code>default_factory</code> is not callable.</p>
             <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
         <span class="p">)</span>
 
-    <span class="n">_check_auto_now</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
     <span class="n">_check_new_rules</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
     <span class="n">_check_bounds</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -5764,14 +5748,28 @@ or <code>default_factory</code> is not callable.</p>
 <p><code>choices</code> become a <code>Literal</code> of their values. A spec built from an
 annotation is Optional when the annotation has <code>| None</code>. For any other
 spec, a field that is not required, has no default and is not an
-identifier becomes Optional. A field declared with a field function such as
-<code>Integer(default=None)</code> is Optional when its default is <code>None</code>, so
+identifier becomes Optional. A field declared with <code>FieldSpec</code>, such as
+<code>FieldSpec(int, default=None)</code>, is Optional when its default is <code>None</code>, so
 the validated default passes.</p>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/spec.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">409</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">395</span>
+<span class="normal">396</span>
+<span class="normal">397</span>
+<span class="normal">398</span>
+<span class="normal">399</span>
+<span class="normal">400</span>
+<span class="normal">401</span>
+<span class="normal">402</span>
+<span class="normal">403</span>
+<span class="normal">404</span>
+<span class="normal">405</span>
+<span class="normal">406</span>
+<span class="normal">407</span>
+<span class="normal">408</span>
+<span class="normal">409</span>
 <span class="normal">410</span>
 <span class="normal">411</span>
 <span class="normal">412</span>
@@ -5787,28 +5785,14 @@ the validated default passes.</p>
 <span class="normal">422</span>
 <span class="normal">423</span>
 <span class="normal">424</span>
-<span class="normal">425</span>
-<span class="normal">426</span>
-<span class="normal">427</span>
-<span class="normal">428</span>
-<span class="normal">429</span>
-<span class="normal">430</span>
-<span class="normal">431</span>
-<span class="normal">432</span>
-<span class="normal">433</span>
-<span class="normal">434</span>
-<span class="normal">435</span>
-<span class="normal">436</span>
-<span class="normal">437</span>
-<span class="normal">438</span>
-<span class="normal">439</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">425</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the type annotation Pydantic validates the field against.</span>
 
 <span class="sd">    ``choices`` become a ``Literal`` of their values. A spec built from an</span>
 <span class="sd">    annotation is Optional when the annotation has ``| None``. For any other</span>
 <span class="sd">    spec, a field that is not required, has no default and is not an</span>
-<span class="sd">    identifier becomes Optional. A field declared with a field function such as</span>
-<span class="sd">    ``Integer(default=None)`` is Optional when its default is ``None``, so</span>
+<span class="sd">    identifier becomes Optional. A field declared with ``FieldSpec``, such as</span>
+<span class="sd">    ``FieldSpec(int, default=None)``, is Optional when its default is ``None``, so</span>
 <span class="sd">    the validated default passes.</span>
 <span class="sd">    """</span>
     <span class="n">resolved</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">_with_item_floor</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
@@ -5856,24 +5840,24 @@ the validated default passes.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/spec.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">441</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">427</span>
+<span class="normal">428</span>
+<span class="normal">429</span>
+<span class="normal">430</span>
+<span class="normal">431</span>
+<span class="normal">432</span>
+<span class="normal">433</span>
+<span class="normal">434</span>
+<span class="normal">435</span>
+<span class="normal">436</span>
+<span class="normal">437</span>
+<span class="normal">438</span>
+<span class="normal">439</span>
+<span class="normal">440</span>
+<span class="normal">441</span>
 <span class="normal">442</span>
 <span class="normal">443</span>
-<span class="normal">444</span>
-<span class="normal">445</span>
-<span class="normal">446</span>
-<span class="normal">447</span>
-<span class="normal">448</span>
-<span class="normal">449</span>
-<span class="normal">450</span>
-<span class="normal">451</span>
-<span class="normal">452</span>
-<span class="normal">453</span>
-<span class="normal">454</span>
-<span class="normal">455</span>
-<span class="normal">456</span>
-<span class="normal">457</span>
-<span class="normal">458</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_field_kwargs</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="normal">444</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_field_kwargs</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the keyword arguments for ``pydantic.Field(...)``."""</span>
     <span class="n">kwargs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">json_extra</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
@@ -5923,19 +5907,19 @@ explicit <code>sanitize=False</code> gets no sanitizing validator.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/spec.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">460</span>
-<span class="normal">461</span>
-<span class="normal">462</span>
-<span class="normal">463</span>
-<span class="normal">464</span>
-<span class="normal">465</span>
-<span class="normal">466</span>
-<span class="normal">467</span>
-<span class="normal">468</span>
-<span class="normal">469</span>
-<span class="normal">470</span>
-<span class="normal">471</span>
-<span class="normal">472</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_annotated</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">446</span>
+<span class="normal">447</span>
+<span class="normal">448</span>
+<span class="normal">449</span>
+<span class="normal">450</span>
+<span class="normal">451</span>
+<span class="normal">452</span>
+<span class="normal">453</span>
+<span class="normal">454</span>
+<span class="normal">455</span>
+<span class="normal">456</span>
+<span class="normal">457</span>
+<span class="normal">458</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_annotated</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the field as ``Annotated[type, Field(...)]``.</span>
 
 <span class="sd">    The field's ``validators`` run in an ``AfterValidator``. An explicit</span>
@@ -5998,7 +5982,7 @@ explicit <code>sanitize=False</code> gets no sanitizing validator.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../association/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Association fields">
+          <a href="../" class="md-footer__link md-footer__link--prev" aria-label="Previous: Fields">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -6008,7 +5992,7 @@ explicit <code>sanitize=False</code> gets no sanitizing validator.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Association fields
+                Fields
               </div>
             </div>
           </a>

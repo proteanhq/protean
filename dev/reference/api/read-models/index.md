@@ -16,7 +16,7 @@ Bases: `Element`, `BaseModel`, `OptionsMixin`
 
 Base class for projections, read-optimized views that projectors update from events.
 
-Projections are mutable. Two projections are equal when their identifiers are equal. They accept basic field types and value objects. `Reference`, `HasOne` and `HasMany` fields are not allowed. A projection has exactly one identifier. It declares at most one field marked `identifier=True`, and a projection that declares none gets an added `id` field. A field named `id` is always the identifier. Each attribute of a value object field can be queried on its own. See the Projections guide for storage and querying.
+Projections are mutable. Two projections are equal when their identifiers are equal. They accept basic field types and value objects. A field that holds an entity or an aggregate is not allowed. A projection has exactly one identifier. It declares at most one field marked `identifier=True`, and a projection that declares none gets an added `id` field. A field named `id` is always the identifier. Each attribute of a value object field can be queried on its own. See the Projections guide for storage and querying.
 
 **Meta Options**
 
@@ -114,14 +114,14 @@ Return the projection's lifecycle state.
 __validate_for_basic_field_types() -> None
 ```
 
-Raise `IncorrectUsageError` for a `Reference`, `HasOne` or `HasMany` field.
+Raise `IncorrectUsageError` for a `_Reference`, `_HasOne` or `_HasMany` field.
 
 Source code in `src/protean/core/projection.py`
 
 ```
 @classmethod
 def __validate_for_basic_field_types(cls) -> None:
-    """Raise ``IncorrectUsageError`` for a ``Reference``, ``HasOne`` or ``HasMany`` field."""
+    """Raise ``IncorrectUsageError`` for a ``_Reference``, ``_HasOne`` or ``_HasMany`` field."""
     for field_name, field_obj in vars(cls).items():
         refuse_association_field(
             cls.__name__, DomainObjects.PROJECTION, field_name, field_obj

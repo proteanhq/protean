@@ -4183,12 +4183,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -5648,10 +5642,8 @@ carries error codes and dict messages. A <code>ValueError</code> gives its strin
 message under the field name, on a value object field too.</p>
 <p>Protean runs the validators of a field in the order of the list. On a simple field
 such as <code>str</code> or <code>int</code>, and on a value object field, the first failure stops the run.
-A field built with <code>Reference(...)</code> and a child entity field run every validator and
-report each failure.
-The child entity field is one declared by annotation, such as <code>items: list[OrderItem]</code>.
-A field declared with <code>HasOne(...)</code> or <code>HasMany(...)</code> runs no validator.</p>
+A child entity field runs every validator and reports each failure. An example of
+such a field is <code>items: list[OrderItem]</code>.</p>
 <p><code>protean.fields.validators</code> holds ready-made validators: <code>MinLengthValidator</code>,
 <code>MaxLengthValidator</code>, <code>MinValueValidator</code>, <code>MaxValueValidator</code>,
 <code>RegexValidator</code> and <code>PatternValidator</code>.</p>
@@ -5659,11 +5651,10 @@ A field declared with <code>HasOne(...)</code> or <code>HasMany(...)</code> runs
 <p><code>e.messages</code> on the raised <code>ValidationError</code> is a plain <code>dict</code> that maps a key
 to a list of message strings, on every field that runs validators. A validator
 that raises a string or a list of strings puts them under the field name.</p>
-<p>On a simple field, a value object field and a <code>Reference</code> field, a validator that
-raises a dict has each of its keys joined to the field name with a dot. A dict
-nested inside it, or inside a list, is joined the same way. An empty dict or list
-goes under the field name as its string form, so the field still fails. For a field
-named <code>address</code>:</p>
+<p>On a simple field and on a value object field, a validator that raises a dict has each
+of its keys joined to the field name with a dot. A dict nested inside it, or inside a
+list, is joined the same way. An empty dict or list goes under the field name as its
+string form, so the field still fails. For a field named <code>address</code>:</p>
 <table>
 <thead>
 <tr>
@@ -5693,7 +5684,7 @@ named <code>address</code>:</p>
 <p>A code the validator passes, as in <code>ValidationError("has x", code="PRT-X")</code>,
 appears in <code>e.codes</code>. Each code appears once, however many validators raise
 it.</p>
-<p>A child entity field declared by annotation, single or a list, drops the dict keys and
+<p>A child entity field, single or a list, drops the dict keys and
 the codes. <code>e.codes</code> is empty when one of its validators fails. For a field declared as
 <code>items: list[OrderItem]</code>:</p>
 <table>

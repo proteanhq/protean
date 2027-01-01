@@ -5365,11 +5365,6 @@ its full entry (rationale, fix, and configuration) in the
 </thead>
 <tbody>
 <tr>
-<td><a href="../../reference/fitness-functions/#cross-aggregate-reference"><code>CROSS_AGGREGATE_REFERENCE</code></a></td>
-<td>warning</td>
-<td>A <code>Reference</code> to another aggregate's root (violates Vernon's Rule 3).</td>
-</tr>
-<tr>
 <td><a href="../../reference/fitness-functions/#es-aggregate-no-events"><code>ES_AGGREGATE_NO_EVENTS</code></a></td>
 <td>warning</td>
 <td>Event-sourced aggregate with no events registered.</td>
@@ -5560,7 +5555,7 @@ its full entry (rationale, fix, and configuration) in the
 <tr>
 <td><a href="../../reference/fitness-functions/#unbounded-indexed-string"><code>UNBOUNDED_INDEXED_STRING</code></a></td>
 <td>warning</td>
-<td>An index over an unbounded string or <code>bytes</code> field.</td>
+<td>An index over a string or <code>bytes</code> field that has no <code>max_length</code>.</td>
 </tr>
 <tr>
 <td><a href="../../reference/fitness-functions/#upcaster-gap"><code>UPCASTER_GAP</code></a></td>
@@ -5588,7 +5583,6 @@ layers, applied in this order.</p>
 keyword. This is the right tool when a violation is a deliberate,
 documented exception for that element:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Index</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Text</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Notes"</span><span class="p">)</span>
 
@@ -5598,7 +5592,7 @@ documented exception for that element:</p>
     <span class="n">indexes</span><span class="o">=</span><span class="p">[</span><span class="n">Index</span><span class="p">(</span><span class="s2">"body"</span><span class="p">)],</span>
     <span class="n">suppress_checks</span><span class="o">=</span><span class="p">[</span><span class="s2">"UNBOUNDED_INDEXED_STRING"</span><span class="p">],</span>
 <span class="p">):</span>
-    <span class="n">body</span> <span class="o">=</span> <span class="n">Text</span><span class="p">()</span>
+    <span class="n">body</span><span class="p">:</span> <span class="nb">bytes</span>
 </code></pre></div>
 <p><code>suppress_checks</code> accepts a list of rule codes (a bare string is treated as a
 single code). Every element base except <code>Upcaster</code> takes it as a class

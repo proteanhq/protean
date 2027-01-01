@@ -15,7 +15,7 @@ Base class for value objects, immutable domain elements without identity.
 
 A value object is defined by its attribute values. Two value objects with the same attribute values are equal. Value objects are always embedded in aggregates or entities and cannot exist on their own. Setting an attribute after construction raises `IncorrectUsageError`.
 
-Fields are declared with Python type annotations and optional `Field` constraints. A value object cannot hold an `identifier` or `unique` field, or an association (`HasOne`, `HasMany`).
+Fields are declared with Python type annotations and optional `field()` rules. A value object cannot hold an `identifier` or `unique` field, or a child entity.
 
 Methods decorated with `@invariant.post` hold validation rules, checked after construction.
 

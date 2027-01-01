@@ -3972,12 +3972,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -5209,8 +5203,8 @@ one did. The transaction is rolled back first.</p>
                 <p>An aggregate saved in this transaction is
 inside an open <code>atomic_change</code> block. Also raised inside a
 <code>pre</code> invariant that a write to that aggregate runs, and
-inside a <code>post</code> invariant that a <code>HasOne</code> assignment or
-a change to a child list runs. Also raised when
+inside a <code>post</code> invariant that assigning
+one child or changing a child list runs. Also raised when
 an event-sourced aggregate's events would be appended to a store
 that commits on its own connection while another database write
 ran in this transaction, or beside a state-based aggregate's
@@ -5317,8 +5311,8 @@ aggregates is appended, and the UnitOfWork stays in progress.</p>
 <span class="sd">        IncorrectUsageError: An aggregate saved in this transaction is</span>
 <span class="sd">            inside an open ``atomic_change`` block. Also raised inside a</span>
 <span class="sd">            ``pre`` invariant that a write to that aggregate runs, and</span>
-<span class="sd">            inside a ``post`` invariant that a ``HasOne`` assignment or</span>
-<span class="sd">            a change to a child list runs. Also raised when</span>
+<span class="sd">            inside a ``post`` invariant that assigning</span>
+<span class="sd">            one child or changing a child list runs. Also raised when</span>
 <span class="sd">            an event-sourced aggregate's events would be appended to a store</span>
 <span class="sd">            that commits on its own connection while another database write</span>
 <span class="sd">            ran in this transaction, or beside a state-based aggregate's</span>

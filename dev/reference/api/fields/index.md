@@ -4,34 +4,10 @@ Field types for declaring attributes on domain elements (aggregates, entities, v
 
 See the hand-written [Fields Reference](https://docs.proteanhq.com/dev/reference/fields/index.md) for usage examples, definition styles, and field arguments table.
 
-- **Simple Fields**
+- **`auto()` and FieldSpec**
 
   ______________________________________________________________________
 
-  Scalar field factories: String, Integer, Float, Boolean, Date, DateTime, and more.
+  The function that declares a generated value, and the internal field declaration object.
 
-  [Simple Fields](https://docs.proteanhq.com/dev/reference/api/fields/simple/index.md)
-
-- **Container Fields**
-
-  ______________________________________________________________________
-
-  List and Dict fields for collection-typed attributes.
-
-  [Container Fields](https://docs.proteanhq.com/dev/reference/api/fields/containers/index.md)
-
-- **Association Fields**
-
-  ______________________________________________________________________
-
-  HasOne, HasMany, and Reference for relationships between domain elements.
-
-  [Association Fields](https://docs.proteanhq.com/dev/reference/api/fields/association/index.md)
-
-- **FieldSpec**
-
-  ______________________________________________________________________
-
-  The internal field declaration object that every field factory returns.
-
-  [FieldSpec](https://docs.proteanhq.com/dev/reference/api/fields/spec/index.md)
+  [`auto()` and FieldSpec](https://docs.proteanhq.com/dev/reference/api/fields/spec/index.md)

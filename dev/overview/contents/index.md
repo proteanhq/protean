@@ -310,7 +310,7 @@ Auto-generated documentation from source code docstrings.
 - [DatabaseModel](https://docs.proteanhq.com/dev/reference/api/database-model/index.md): Database model base class.
 - [Read Models](https://docs.proteanhq.com/dev/reference/api/read-models/index.md): Projection and Projector.
 - [Event Processing](https://docs.proteanhq.com/dev/reference/api/event-processing/index.md): Subscriber, ProcessManager and Upcaster.
-- [Fields](https://docs.proteanhq.com/dev/reference/api/fields/index.md): All field types and FieldSpec.
+- [Fields](https://docs.proteanhq.com/dev/reference/api/fields/index.md): `auto()` and FieldSpec.
 - [Ports](https://docs.proteanhq.com/dev/reference/api/ports/index.md): Adapter interface contracts.
 - [Exceptions API](https://docs.proteanhq.com/dev/reference/api/exceptions/index.md): `ValidationError` and its messages.
 - [Testing DSL](https://docs.proteanhq.com/dev/reference/api/testing/index.md): Fluent test helpers for event-sourced aggregates, and `DomainFixture`.
@@ -367,7 +367,7 @@ Architectural theory and the building blocks of domain-driven systems.
 
 - [Behavioral Analysis](https://docs.proteanhq.com/dev/concepts/protean-check/behavioral-analysis/index.md): How `protean check` reads method bodies through read-only layers over the parsed source.
 - [`ADAPTER_CALL_IN_DOMAIN`](https://docs.proteanhq.com/dev/reference/check-rules/adapter-call-from-domain/index.md): A domain element method that calls a concrete adapter under `protean.adapters`.
-- [`UNBOUNDED_INDEXED_STRING`](https://docs.proteanhq.com/dev/reference/check-rules/unbounded-indexed-string/index.md): An aggregate field that is both indexed and an unbounded string or `bytes` field.
+- [`UNBOUNDED_INDEXED_STRING`](https://docs.proteanhq.com/dev/reference/check-rules/unbounded-indexed-string/index.md): An indexed string or `bytes` field whose column has no length.
 - [`UNINDEXED_FILTER_PATH`](https://docs.proteanhq.com/dev/reference/check-rules/unindexed-filter-path/index.md): An aggregate field that a repository query filters on and no declared index covers.
 - [`ENUM_COMPARED_WITH_RAW_VALUE`](https://docs.proteanhq.com/dev/reference/check-rules/enum-compared-with-raw-value/index.md): A method that compares an Enum field with a raw value, such as a text or an `int`.
 - [`VALUE_OBJECT_ENTITY_MISMATCH`](https://docs.proteanhq.com/dev/reference/check-rules/value-object-entity-mismatch/index.md): A value object that lacks a field of the entity it is converted to, or declares a different type or limit for one.

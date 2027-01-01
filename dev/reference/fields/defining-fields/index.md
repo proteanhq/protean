@@ -335,7 +335,7 @@ The element that declares the field decides what an entity class or an aggregate
 
 The check finds the class inside a union, a type argument such as `list[Item]`, an `Annotated[...]` and a type alias. It also reads the value of a `type` statement, such as `type Buyers = list["Customer"]`, with the name quoted or not. A [quoted name](https://docs.proteanhq.com/dev/reference/fields/container-fields/#annotation-form) in a field's own type raises once it resolves, when the class statement runs or at `domain.init()`.
 
-The class statement also checks the annotation beside a field function, such as `String()`, and the value of a `type` statement in that annotation. It finds a class declared before the element. A quoted name passes there in these places:
+The class statement also checks the annotation beside a `FieldSpec(...)`, and the value of a `type` statement in that annotation. It finds a class declared before the element. A quoted name passes there in these places:
 
 - beside another name that does not resolve, in the same annotation or `type` statement value,
 - inside a `NewType`,

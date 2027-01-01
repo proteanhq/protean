@@ -3970,12 +3970,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -4733,8 +4727,6 @@ disappears.</p>
 <li><strong><code>REQUIRED_LOOKUPS</code></strong> in <code>protean.port.dao</code>, the set of lookups every
   database adapter registers. It is a module constant, so <code>__all__</code> and the
   export index leave it out.</li>
-<li><strong><code>Field</code></strong> as the base class for custom field types.</li>
-<li><strong><code>FieldBase</code></strong>, the common ancestor of the field hierarchy.</li>
 <li><strong><code>ResolvedField</code></strong>, the field-reflection API adapter authors read.</li>
 <li><strong>Observatory HTTP and JSON endpoints</strong>: Useful for tooling, but the
   dashboard's payloads are shaped for the dashboard.</li>
@@ -4754,7 +4746,7 @@ disappears.</p>
   <code>fetch_element_cls_from_registry</code>, and the observability accessors. These
   exist for the framework's own wiring.</li>
 <li><strong>Direct <code>FieldSpec</code> instantiation</strong>: <code>FieldSpec</code> is the declaration carrier
-  the field factories build for you.</li>
+  <code>field()</code> builds for you.</li>
 <li><strong><code>ValueObjectList</code></strong>, an internal helper for lists of plain values.</li>
 </ul>
 <hr />
@@ -5019,104 +5011,14 @@ or <code>protean.integrations.*</code>; see their own reference pages for those.
 <td>Stable</td>
 </tr>
 <tr>
-<td><code>Auto</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>Boolean</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>Date</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>DateTime</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>Decimal</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>Dict</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>Field</code></td>
-<td><code>protean.fields</code></td>
-<td>Provisional</td>
-</tr>
-<tr>
-<td><code>FieldBase</code></td>
-<td><code>protean.fields</code></td>
-<td>Provisional</td>
-</tr>
-<tr>
 <td><code>FieldSpec</code></td>
 <td><code>protean.fields</code></td>
 <td>Internal</td>
 </tr>
 <tr>
-<td><code>Float</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>HasMany</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>HasOne</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>Identifier</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>Integer</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>List</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>Reference</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
 <td><code>ResolvedField</code></td>
 <td><code>protean.fields</code></td>
 <td>Provisional</td>
-</tr>
-<tr>
-<td><code>Status</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>String</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
-</tr>
-<tr>
-<td><code>Text</code></td>
-<td><code>protean.fields</code></td>
-<td>Stable</td>
 </tr>
 <tr>
 <td><code>ValueObjectList</code></td>

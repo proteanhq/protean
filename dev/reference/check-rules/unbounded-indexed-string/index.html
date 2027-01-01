@@ -3846,12 +3846,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -4656,20 +4650,16 @@
 </tbody>
 </table>
 <h2 id="what-it-flags">What it flags</h2>
-<p>An aggregate field that is <strong>both</strong> included in a declared index <strong>and</strong> an
-unbounded string or <code>bytes</code> field. <code>protean check</code> reports one finding per
-flagged field per index occurrence.</p>
+<p>A string or bytes field of an aggregate that is <strong>both</strong> included in a declared index
+<strong>and</strong> has no <code>max_length</code>. <code>protean check</code> reports one finding per flagged field per
+index occurrence.</p>
 <p>The rule flags a field whose IR type is <code>String</code> or <code>Bytes</code> and that carries no
-<code>max_length</code>. It skips every field of kind <code>auto</code>, such as <code>reference = Auto()</code>.
+<code>max_length</code>. It skips every field that <code>auto()</code> declares.
 Each declaration in this list gives a field that the rule flags:</p>
 <ul>
 <li>a field annotated with an enum that has string values</li>
-<li><code>Text()</code></li>
-<li><code>Identifier()</code> with no <code>max_length</code>, unless it is the identifier and
-  Protean generates its value as UUID text, which the IR records with
-  <code>max_length: 36</code></li>
-<li><code>Status</code> over an enum with string values</li>
-<li><code>String(max_length=None)</code></li>
+<li><code>FieldSpec(str)</code> with no <code>max_length</code>, including <code>FieldSpec(str, identifier=True)</code>,
+  which the SQLAlchemy adapter stores in a column of length 255</li>
 <li><code>payload: bytes</code>, which the SQLAlchemy adapter stores in a binary column with
   no length</li>
 <li><code>field(converter=..., serializer=...)</code> when the serializer returns <code>bytes</code></li>
@@ -4679,9 +4669,8 @@ key field annotated <code>str</code> with no <code>max_length</code>, such as <c
 <code>name: str | None</code>. <code>protean check</code> reports that error and skips the IR rules,
 so this rule never flags such a field. An <code>auto()</code> identifier annotated <code>str</code> on the <code>uuid</code>
 strategy raises nothing. This rule skips it, because its kind is <code>auto</code>.</p>
-<p><code>String()</code> defaults to <code>max_length=255</code>, so the rule never flags it. The rule
-never flags a field of any other type, such as <code>Integer</code>, <code>Date</code>, or a <code>Status</code>
-over an enum with integer values.</p>
+<p>The rule never flags a field of any other type, such as <code>int</code>, <code>datetime.date</code>,
+<code>uuid.UUID</code>, or an enum that has integer values.</p>
 <h2 id="scope-and-limits">Scope and limits</h2>
 <p>The rule reads each aggregate root's own scalar fields and the indexes declared
 on it. It deliberately does <strong>not</strong> cover:</p>
@@ -4691,18 +4680,18 @@ on it. It deliberately does <strong>not</strong> cover:</p>
 <li><strong>Value-object attributes</strong>: An index over a value object's attribute (for
   example <code>Index("address__street")</code>) is not flagged.</li>
 <li><strong>Field-level <code>unique=True</code></strong>: An implicit unique index created by
-  <code>String(max_length=None, unique=True)</code> without a declared <code>Index</code> is not
+  <code>token: bytes = field(unique=True)</code> without a declared <code>Index</code> is not
   flagged; only fields named in a declared <code>Index</code> are read.</li>
 <li><strong>Child entities and projections</strong>: Only the aggregate root is walked.</li>
 </ul>
 <h2 id="why-it-matters">Why it matters</h2>
-<p>An index over a genuinely unbounded string is not portable across the engines
+<p>An index over a column with no length is not portable across the engines
 Protean supports:</p>
 <table>
 <thead>
 <tr>
 <th>Engine</th>
-<th>Behaviour on an unbounded indexed string</th>
+<th>Behaviour on an index over a column with no length</th>
 </tr>
 </thead>
 <tbody>
@@ -4725,15 +4714,14 @@ this reason: most engines cannot create an index on an unbounded string. This
 rule detects the same mismatch mechanically, at build time, for every
 aggregate.</p>
 <h2 id="example">Example</h2>
-<p>Flagged. An unbounded <code>Text</code> field is indexed:</p>
+<p>Flagged. A <code>bytes</code> field is indexed:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Index</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Text</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"app"</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Note</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">indexes</span><span class="o">=</span><span class="p">[</span><span class="n">Index</span><span class="p">(</span><span class="s2">"body"</span><span class="p">)]):</span>
-    <span class="n">body</span> <span class="o">=</span> <span class="n">Text</span><span class="p">()</span>  <span class="c1"># unbounded; indexed -&gt; UNBOUNDED_INDEXED_STRING</span>
+    <span class="n">body</span><span class="p">:</span> <span class="nb">bytes</span>  <span class="c1"># no length; indexed -&gt; UNBOUNDED_INDEXED_STRING</span>
 </code></pre></div>
 <p>Compliant. A <code>str</code> field with a <code>max_length</code> is indexed, and the unbounded field is left
 out of every index:</p>
@@ -4743,15 +4731,15 @@ out of every index:</p>
     <span class="n">body</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># unbounded but not indexed -&gt; no finding</span>
 </code></pre></div>
 <h2 id="how-to-fix">How to fix</h2>
-<ul>
-<li>Give the field a bounded length (<code>field(max_length=N)</code>) sized to its domain,
-  or</li>
-<li>remove it from the index if it does not need to be indexed.</li>
-</ul>
-<p>A <code>bytes</code> field takes no <code>max_length</code>, so remove it from the index. To keep the
-index, declare a sized column for the field in a
-<a href="../../../guides/change-state/database-models/">custom database model</a>, then
-suppress the rule. Declare <code>VARBINARY(n)</code> for a <code>payload: bytes</code> field.</p>
+<p>Remove the field from the index if no query needs it there.</p>
+<p>To keep the index on a <code>FieldSpec(str)</code> field, set its <code>max_length</code>. For any other
+field:</p>
+<ol>
+<li>Declare a sized column for the field in a
+   <a href="../../../guides/change-state/database-models/">custom database model</a>, such as
+   <code>VARCHAR(n)</code> for an enum field or <code>VARBINARY(n)</code> for a <code>payload: bytes</code> field.</li>
+<li>Suppress the rule on the aggregate.</li>
+</ol>
 <h2 id="suppressing">Suppressing</h2>
 <p>Suppress the rule for a single aggregate with <code>suppress_checks</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Note</span><span class="p">(</span>
@@ -4759,7 +4747,7 @@ suppress the rule. Declare <code>VARBINARY(n)</code> for a <code>payload: bytes<
     <span class="n">indexes</span><span class="o">=</span><span class="p">[</span><span class="n">Index</span><span class="p">(</span><span class="s2">"body"</span><span class="p">)],</span>
     <span class="n">suppress_checks</span><span class="o">=</span><span class="p">[</span><span class="s2">"UNBOUNDED_INDEXED_STRING"</span><span class="p">],</span>
 <span class="p">):</span>
-    <span class="n">body</span> <span class="o">=</span> <span class="n">Text</span><span class="p">()</span>
+    <span class="n">body</span><span class="p">:</span> <span class="nb">bytes</span>
 </code></pre></div>
 
 

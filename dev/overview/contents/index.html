@@ -2484,7 +2484,7 @@ in detail.</p>
 <li><a href="../../reference/api/database-model/">DatabaseModel</a>: Database model base class.</li>
 <li><a href="../../reference/api/read-models/">Read Models</a>: Projection and Projector.</li>
 <li><a href="../../reference/api/event-processing/">Event Processing</a>: Subscriber, ProcessManager and Upcaster.</li>
-<li><a href="../../reference/api/fields/">Fields</a>: All field types and FieldSpec.</li>
+<li><a href="../../reference/api/fields/">Fields</a>: <code>auto()</code> and FieldSpec.</li>
 <li><a href="../../reference/api/ports/">Ports</a>: Adapter interface contracts.</li>
 <li><a href="../../reference/api/exceptions/">Exceptions API</a>: <code>ValidationError</code> and its messages.</li>
 <li><a href="../../reference/api/testing/">Testing DSL</a>: Fluent test helpers for event-sourced aggregates, and <code>DomainFixture</code>.</li>
@@ -2539,7 +2539,7 @@ in detail.</p>
 <ul>
 <li><a href="../../concepts/protean-check/behavioral-analysis/">Behavioral Analysis</a>: How <code>protean check</code> reads method bodies through read-only layers over the parsed source.</li>
 <li><a href="../../reference/check-rules/adapter-call-from-domain/"><code>ADAPTER_CALL_IN_DOMAIN</code></a>: A domain element method that calls a concrete adapter under <code>protean.adapters</code>.</li>
-<li><a href="../../reference/check-rules/unbounded-indexed-string/"><code>UNBOUNDED_INDEXED_STRING</code></a>: An aggregate field that is both indexed and an unbounded string or <code>bytes</code> field.</li>
+<li><a href="../../reference/check-rules/unbounded-indexed-string/"><code>UNBOUNDED_INDEXED_STRING</code></a>: An indexed string or <code>bytes</code> field whose column has no length.</li>
 <li><a href="../../reference/check-rules/unindexed-filter-path/"><code>UNINDEXED_FILTER_PATH</code></a>: An aggregate field that a repository query filters on and no declared index covers.</li>
 <li><a href="../../reference/check-rules/enum-compared-with-raw-value/"><code>ENUM_COMPARED_WITH_RAW_VALUE</code></a>: A method that compares an Enum field with a raw value, such as a text or an <code>int</code>.</li>
 <li><a href="../../reference/check-rules/value-object-entity-mismatch/"><code>VALUE_OBJECT_ENTITY_MISMATCH</code></a>: A value object that lacks a field of the entity it is converted to, or declares a different type or limit for one.</li>

@@ -1936,6 +1936,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Field declarations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#limits-of-old_field_import" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits of OLD_FIELD_IMPORT
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2332,6 +2349,17 @@
   
     <nav class="md-nav" aria-label="Opportunities: what you hand-roll that the framework now ships">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-domain-that-does-not-load" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A domain that does not load
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#the-pinned-version" class="md-nav__link">
@@ -4361,12 +4389,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -4928,6 +4950,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Field declarations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#limits-of-old_field_import" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits of OLD_FIELD_IMPORT
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5326,6 +5365,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-domain-that-does-not-load" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A domain that does not load
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-pinned-version" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5617,6 +5667,23 @@ these changes to blank lines, comments and statements around a rewrite:</p>
 It recognizes an alias and a call through the imported <code>protean.fields</code> module.
 A same-named class of your application does not match, and neither does a name
 that the class body binds again.</p>
+<p>After it rewrites a field, the command removes each old import at the top level of the
+module that only the rewritten fields used, such as <code>from protean.fields import String</code> or
+<code>import protean.fields.simple as s</code>. It lists these uses as <code>OLD_FIELD_IMPORT</code> and
+leaves them unchanged:</p>
+<ul>
+<li>an import of a removed name, or of <code>protean.fields.simple</code> or
+  <code>protean.fields.containers</code>, that stays in the file</li>
+<li>a removed name read through a module that the file imports at its top level, such as
+  <code>fields.HasMany</code></li>
+<li>a removed name read through a star import, when every star import in the file is from
+  <code>protean.fields</code> or from its <code>association</code>, <code>base</code>, <code>basic</code>, <code>containers</code>, <code>embedded</code>
+  or <code>simple</code> module</li>
+</ul>
+<p>An import gets no finding of its own when each of its uses is in a form that the command
+lists as left unchanged.
+<a href="#limits-of-old_field_import">Limits of <code>OLD_FIELD_IMPORT</code></a> lists the uses that the
+command misses.</p>
 <p>The call must assign one name directly in a class body. The pass accepts an
 assignment, an annotated assignment, or a call used as the annotation:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
@@ -5794,6 +5861,31 @@ add others.</p>
   <code>timestamp()</code>.
 - The class, a function around it or the module rebinds a builtin name that the
   new statement needs, such as <code>str</code> or <code>list</code>.</p>
+<h3 id="limits-of-old_field_import">Limits of <code>OLD_FIELD_IMPORT</code></h3>
+<p>The command gives no finding for these uses. Search for them yourself:</p>
+<ul>
+<li>a use through a module that a function imports, such as <code>fields.HasMany</code> after
+  <code>from protean import fields</code> in the function body</li>
+<li>a removed name in <code>__all__</code> that the file takes from a star import, as in
+  <code>__all__ = ["HasMany"]</code> after <code>from protean.fields import *</code></li>
+<li>a removed module read through its package, such as <code>fields.containers</code> after
+  <code>from protean import fields</code></li>
+<li>an import of a field name from another module of your project, such as
+  <code>from shop.types import Integer</code>, when <code>shop/types.py</code> imported <code>Integer</code> from
+  <code>protean.fields</code>. When the command rewrites the fields of <code>shop/types.py</code>, it removes
+  that import, and the other module then raises <code>ImportError</code>.</li>
+</ul>
+<p>The command reports these uses, which need no change, and exits <code>1</code>:</p>
+<ul>
+<li>a string in a <code>Literal</code> that has the text of a removed name, such as
+  <code>Literal["Text", "Date"]</code>, in a file with <code>from protean.fields import *</code> and no star
+  import from another package</li>
+<li>an attribute of a comprehension variable that has the name of an imported module, as in
+  <code>[fields.Text for fields in rows]</code> after <code>from protean import fields</code></li>
+</ul>
+<p>When a file imports a removed module twice, as in <code>import protean.fields.simple</code> and
+<code>import protean.fields.simple as s</code>, the command can remove one import and still list it.
+Run <code>protean upgrade --check</code> again to see the imports that are left.</p>
 <h2 id="identifiers-and-time-roles">Identifiers and time roles</h2>
 <p>The field pass rewrites <code>Auto</code> and <code>Identifier</code> by the element kind of the
 class. It reads the kind from a decorator, a call such as
@@ -7706,7 +7798,9 @@ parse, the command prints those lines and a note on stderr, and exits <code>1</c
 old form, or a file Python cannot read or parse, can be the reason the domain
 fails to load. When the tree holds an old form, the note says whether the command
 rewrites it, leaves it to you, or does each for some of the forms. When the tree holds
-none, the note says that Python must be able to read and parse each listed file.</p>
+none, the note says that Python must be able to read and parse each listed file.
+With <code>--opportunities</code>, the command then runs the
+<a href="#a-domain-that-does-not-load">opportunity checks</a> on the files under <code>&lt;path&gt;</code>.</p>
 <table>
 <thead>
 <tr>
@@ -7742,6 +7836,10 @@ none, the note says that Python must be able to read and parse each listed file.
 <tr>
 <td><code>OLD_FIELD_FUNCTION</code></td>
 <td>Field declared with a legacy field function</td>
+</tr>
+<tr>
+<td><code>OLD_FIELD_IMPORT</code></td>
+<td>Removed field name still imported or used</td>
 </tr>
 <tr>
 <td><code>OLD_COMPUTED_FIELD</code></td>
@@ -8081,6 +8179,17 @@ as <code>order_status</code>, and needs at least two queue-vocabulary choices be
 fires. Detector findings are advisory
 (<code>info</code>) and do not change the exit code. The one exception is <code>CHECK_FAILED</code>:
 if a detector cannot complete, that is a <code>warning</code>, and any warning exits <code>1</code>.</p>
+<h3 id="a-domain-that-does-not-load">A domain that does not load</h3>
+<p>An old form can keep the domain from loading. The detectors then read the <code>.py</code> files
+under <code>&lt;path&gt;</code>, and each site has the path of its file, such as
+<code>src/my_app/orders.py:12</code>. The report comes after the old forms. The <code>sanitize</code>
+default comes from a config file, and a <code>config=</code> argument on <code>Domain(...)</code> has no
+effect on the report.</p>
+<p>The command searches for the config file from the folder of the module that <code>--domain</code>
+names, and from the folder itself when <code>--domain</code> names a package. When the package
+imports the domain from another folder, such as <code>shop/core/</code>, pass the module that
+defines the domain, as in <code>--domain shop.core.domain</code>. The report then uses
+<code>shop/core/domain.toml</code>.</p>
 <h3 id="the-pinned-version">The pinned version</h3>
 <p>Each detector declares the release its capability arrived in. A finding is
 reported only when that release is at or below the <em>pinned</em> version, i.e. you
@@ -8125,7 +8234,7 @@ release tag: <code>0.16</code>, <code>0.16.3</code>, <code>0.16.0rc1</code>, <co
 <td><code>SANITIZE_DEFAULT_CHANGED</code></td>
 <td>info</td>
 <td>Sanitize default flip (0.18.0)</td>
-<td>A <code>String</code>/<code>Text</code> field that leaves <code>sanitize</code> unset, either by not passing it or by passing <code>None</code>, and therefore relied on the pre-0.18 default of <code>sanitize=True</code>. Every site is listed by <code>module:line</code> so the finding works as a migration checklist. Not flagged: a field that declares <code>sanitize</code> by keyword or positionally (<code>Text(True)</code>), a field with a real <code>choices=</code> value (never sanitized), a container content spec (<code>List(String(...))</code>, never sanitized), a <code>String</code>/<code>Text</code> that is not Protean's, and a field whose arguments hide behind a splat (<code>String(**opts)</code>). The whole finding is suppressed when the domain sets <code>[field_defaults] sanitize = true</code>, which opts every unset field back into the old behaviour. See <a href="../../../guides/migration/v0-18/#string-and-text-no-longer-sanitize-by-default">the migration guide</a>.</td>
+<td>A <code>String</code>/<code>Text</code> field that leaves <code>sanitize</code> unset, either by not passing it or by passing <code>None</code>, and therefore relied on the pre-0.18 default of <code>sanitize=True</code>. Every site is listed by <code>module:line</code> so the finding works as a migration checklist. Not flagged: a field that declares <code>sanitize</code> by keyword or positionally (<code>Text(True)</code>), a field with a real <code>choices=</code> value (never sanitized), a container content spec (<code>List(String(...))</code>, never sanitized), a <code>String</code>/<code>Text</code> that is not Protean's, and a field whose arguments hide behind a splat (<code>String(**opts)</code>). The whole finding is suppressed when the domain sets <code>[field_defaults] sanitize = true</code>, which opts every unset field back into the old behaviour. A rewritten field gives no finding, so run the detector before <code>protean upgrade</code> rewrites the fields. See <a href="../../../guides/migration/v0-18/#string-and-text-no-longer-sanitize-by-default">the migration guide</a>.</td>
 </tr>
 <tr>
 <td><code>CHECK_FAILED</code></td>

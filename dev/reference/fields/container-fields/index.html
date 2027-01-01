@@ -4023,12 +4023,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -4812,12 +4806,9 @@ The database stores one column per field of the value object, such as
 <span class="n">order</span><span class="o">.</span><span class="n">shipping_address</span>  <span class="c1"># Address(city="Pune")</span>
 </code></pre></div>
 <p>By default, each column name joins the aggregate's field name and the value object's
-field name with an underscore. When the value object sets a stored name in a field
-function such as <code>String()</code>, the column takes that name alone.
-<a href="../../cli/upgrade/#database-models"><code>protean upgrade</code></a> moves the name to a database
-model. Only the first level becomes columns, so a nested value object is stored whole
-in one column. For an <code>address</code> field that holds an <code>Address</code> with a nested
-<code>GeoLocation</code>, the default columns are:</p>
+field name with an underscore. Only the first level becomes columns, so a nested
+value object is stored whole in one column. For an <code>address</code> field that holds an
+<code>Address</code> with a nested <code>GeoLocation</code>, the default columns are:</p>
 <table>
 <thead>
 <tr>

@@ -1,10 +1,45 @@
-# FieldSpec
+# `auto()` and FieldSpec
 
-The internal field declaration object that all field factories (`String()`, `Integer()`, etc.) return. A `FieldSpec` holds the field type, constraints, and configuration until the element class is finalized.
+## `auto()`
+
+See the [`auto()` reference](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#auto) for examples.
+
+Declare a field whose value comes from the domain's identity settings.
+
+The annotation states the field's type. `auto` takes the options of `field()`, and each option must fit that type. `default` and `default_factory` raise `TypeError`.
+
+Source code in `src/protean/fields/spec.py`
+
+```
+def auto(**kwargs: Any) -> Any:
+    """Declare a field whose value comes from the domain's identity settings.
+
+    The annotation states the field's type. ``auto`` takes the options of
+    ``field()``, and each option must fit that type. ``default`` and
+    ``default_factory`` raise ``TypeError``.
+    """
+    if "default" in kwargs or "default_factory" in kwargs:
+        raise TypeError(
+            "auto() generates its value and takes neither `default` nor "
+            "`default_factory`. Use `field(default_factory=...)` for a custom "
+            "default."
+        )
+    declaration = field(**kwargs)
+    declaration._auto = True
+    return declaration
+```
+
+## FieldSpec
+
+Internal
+
+`FieldSpec` is the internal field declaration object, and it can change in any release. Declare a field with an annotation and `field()`. See [Stable Surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md).
+
+A `FieldSpec` holds the constraints and configuration of a field until Protean creates the element class.
 
 Carry a field's declared type and options until its class is built.
 
-A `FieldSpec` records a declaration such as `String(max_length=50)`. During class creation, `resolve_fieldspecs` turns it into a Pydantic `Annotated[type, Field(...)]` annotation and drops it from the class. A `FieldSpec` is not a descriptor.
+A `FieldSpec` records a type and its options, such as `FieldSpec(str, max_length=50)`. During class creation, `resolve_fieldspecs` turns it into a Pydantic `Annotated[type, Field(...)]` annotation and drops it from the class. A `FieldSpec` is not a descriptor.
 
 Declaring `required=True` together with a default emits a warning: the field keeps the default, so it is not required.
 
@@ -27,10 +62,8 @@ Declaring `required=True` together with a default emits a warning: the field kee
 | `less_than`       | A value the field's value must be less than. The bound itself fails. **TYPE:** \`float                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `precision`       | The total number of digits of a Decimal. It needs a scale. **TYPE:** \`int                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `scale`           | The number of digits after the decimal point of a Decimal. It needs a precision. **TYPE:** \`int                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `content_type`    | The item type of a List. **TYPE:** `Any` **DEFAULT:** `None`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `sanitize`        | For a string or text field, as on String. **TYPE:** \`bool                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `auto_now_add`    | For a date or datetime field: set the value to the current time on the first save. **TYPE:** `bool` **DEFAULT:** `False`                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `auto_now`        | For a date or datetime field: set the value to the current time on every save. **TYPE:** `bool` **DEFAULT:** `False`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `content_type`    | The item type of a list field. **TYPE:** `Any` **DEFAULT:** `None`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `sanitize`        | For a string or text field: True cleans HTML out of the value with bleach before storing it. Without bleach installed, the value stays raw. False stores the raw input. None follows the domain's [field_defaults] sanitize setting, which is off by default. **TYPE:** \`bool                                                                                                                                                                                                                                                                                                                |
 | `validators`      | Callables that check the value. A validator fails by raising ValidationError. **TYPE:** `Iterable[Callable[..., Any]]` **DEFAULT:** `()`                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `error_messages`  | Texts that replace the default message of a check, keyed by the name of the argument that declares the check, such as max_length or unique. required covers a missing value, None and an empty value the field refuses. type covers any other failure on the value, except a validators failure. A text may name its own key in braces, as in "At most {max_length}", and {{ and }} write a literal brace. Texts under required, type, unique and frozen take no placeholder. The class that holds the field refuses a key for a check the field does not declare. **TYPE:** \`dict[str, str] |
 | `transitions`     | For a status field: a map from each state to the states it may change to. An empty map makes every state terminal. **TYPE:** \`Mapping\[Any, Iterable[Any]\]                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -42,11 +75,11 @@ Declaring `required=True` together with a default emits a warning: the field kee
 | `time_role`       | "create" or "save" for a field declared with timestamp(on=...), and None for any other field. Protean fills a time-role field from the domain clock when the constructor gets no value for it, and refreshes a "save" field before each save. **TYPE:** \`TimeRole                                                                                                                                                                                                                                                                                                                            |
 | `conversion`      | The converter, the serializer and the stored type of a field declared with field(converter=..., serializer=...). **TYPE:** \`Conversion                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
-| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                  |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValidationError`     | auto_now or auto_now_add is set on a field that is not a date or datetime, both are set, auto_now is set with frozen, or the field is also required. min_value, max_value, greater_than or less_than is NaN or infinite, a decimal.Decimal or numeric string too large for a float where the IR writes it as one, or an integer with more digits than Python writes as text. |
-| `IncorrectUsageError` | Both default and default_factory are passed, or default_factory is not callable.                                                                                                                                                                                                                                                                                             |
-| `TypeError`           | A removed or unknown keyword is passed.                                                                                                                                                                                                                                                                                                                                      |
+| RAISES                | DESCRIPTION                                                                                                                                                                                                             |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValidationError`     | min_value, max_value, greater_than or less_than is NaN or infinite, a decimal.Decimal or numeric string too large for a float where the IR writes it as one, or an integer with more digits than Python writes as text. |
+| `IncorrectUsageError` | Both default and default_factory are passed, or default_factory is not callable.                                                                                                                                        |
+| `TypeError`           | A removed or unknown keyword is passed.                                                                                                                                                                                 |
 
 Source code in `src/protean/fields/spec.py`
 
@@ -71,8 +104,6 @@ def __init__(
     scale: int | None = None,
     content_type: Any = None,
     sanitize: bool | None = None,
-    auto_now_add: bool = False,
-    auto_now: bool = False,
     validators: Iterable[Callable[..., Any]] = (),
     error_messages: dict[str, str] | None = None,
     transitions: Mapping[Any, Iterable[Any]] | None = None,
@@ -119,8 +150,6 @@ def __init__(
     self.scale = scale
     self.content_type = content_type
     self.sanitize = sanitize
-    self.auto_now_add = auto_now_add
-    self.auto_now = auto_now
     self.validators = list(validators)
     # A copy, so a change to the caller's dict skips no class-creation check.
     self.error_messages = (
@@ -168,7 +197,6 @@ def __init__(
             stacklevel=3,
         )
 
-    _check_auto_now(self)
     _check_new_rules(self)
     _check_bounds(self)
 ```
@@ -181,7 +209,7 @@ resolve_type() -> Any
 
 Return the type annotation Pydantic validates the field against.
 
-`choices` become a `Literal` of their values. A spec built from an annotation is Optional when the annotation has `| None`. For any other spec, a field that is not required, has no default and is not an identifier becomes Optional. A field declared with a field function such as `Integer(default=None)` is Optional when its default is `None`, so the validated default passes.
+`choices` become a `Literal` of their values. A spec built from an annotation is Optional when the annotation has `| None`. For any other spec, a field that is not required, has no default and is not an identifier becomes Optional. A field declared with `FieldSpec`, such as `FieldSpec(int, default=None)`, is Optional when its default is `None`, so the validated default passes.
 
 Source code in `src/protean/fields/spec.py`
 
@@ -192,8 +220,8 @@ def resolve_type(self) -> Any:
     ``choices`` become a ``Literal`` of their values. A spec built from an
     annotation is Optional when the annotation has ``| None``. For any other
     spec, a field that is not required, has no default and is not an
-    identifier becomes Optional. A field declared with a field function such as
-    ``Integer(default=None)`` is Optional when its default is ``None``, so
+    identifier becomes Optional. A field declared with ``FieldSpec``, such as
+    ``FieldSpec(int, default=None)``, is Optional when its default is ``None``, so
     the validated default passes.
     """
     resolved: Any = _with_item_floor(self)

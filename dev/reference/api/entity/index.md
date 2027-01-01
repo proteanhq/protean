@@ -10,7 +10,7 @@ Base class for entities, domain objects with a unique identity inside an aggrega
 
 Entities are mutable. Two entities are equal when they have the same identifier, whatever their other attribute values. Assigning a field validates the new value. Once an aggregate holds the entity, the assignment also runs the entity's pre and post invariants.
 
-Fields are declared with Python type annotations and optional `Field` constraints. An `id` identity field is added unless one is declared with `identifier=True`.
+Fields are declared with Python type annotations and optional `field()` rules. An `id` identity field is added unless one is declared with `identifier=True`.
 
 The `state_` property reports whether the entity is new, persisted, changed or destroyed. Events an entity raises are recorded on its aggregate root. See the entities guide.
 
@@ -66,7 +66,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
     # here and reported with a message that names the value object field.
     flattened = _pop_flattened_value_object_keys(entity_cls, kwargs)
 
-    # Pydantic's ``__init__`` rejects ``Reference`` link fields
+    # Pydantic's ``__init__`` rejects ``_Reference`` link fields
     # (``order_id``) under ``extra="forbid"``. ``_write_shadow_values`` sets them.
     # ``_split_init_values`` takes them out of ``kwargs`` before Pydantic
     # init, with the association values.
@@ -162,7 +162,7 @@ from_dict(data: dict[str, Any], *, rebuild: bool = False) -> Self
 
 Build an instance from `data` through the constructor.
 
-Every field check and default fill runs as in the constructor. The `post` invariants of an aggregate or a value object run too. An entity's invariants wait until an aggregate holds the entity. Each dict on a value object, `HasOne` or `HasMany` field, or in a list, set or dict of value objects, becomes an object of the class the field names. A `from_dict` that the nested class overrides runs in create mode only. `data` and the dicts inside it stay unchanged.
+Every field check and default fill runs as in the constructor. The `post` invariants of an aggregate or a value object run too. An entity's invariants wait until an aggregate holds the entity. Each dict on a value object, `_HasOne` or `_HasMany` field, or in a list, set or dict of value objects, becomes an object of the class the field names. A `from_dict` that the nested class overrides runs in create mode only. `data` and the dicts inside it stay unchanged.
 
 Rebuild mode also takes `init=False` fields and the `_version` of an aggregate. It calls no `auto` generator and fills no time field, so it raises when the identifier, a time field or an `auto()` field is absent. It skips the length limit of a generated UUID identifier. An absent time field of an event-sourced aggregate or its entity stays unset, because an event sets it. Any other absent field takes its default or the value of its factory, and a required field with neither raises.
 
@@ -175,10 +175,10 @@ Rebuild mode also takes `init=False` fields and the `_version` of an aggregate. 
 | ------- | ----------------- |
 | `Self`  | The new instance. |
 
-| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TypeError`       | data is not a dict.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `ValidationError` | A value fails a check. Create mode also refuses a key that starts with an underscore or names an init=False or @computed field. Rebuild mode refuses every underscore key but the \_version of an aggregate and the link name of a Reference, and an absent value that it does not generate. One error holds every failed key, field check and nested value object invariant of the whole tree. After a refused underscore or init=False key, a stored \_version of the wrong type, an absent value that rebuild mode does not generate or a failed nested build, the error also names each HasOne or HasMany value of the wrong type among the values passed to the constructor. A class with its own __init__ does not get these type errors. When the constructor call on the incomplete values raises an exception other than ValidationError, such as a RuntimeError from a validator, the error leaves out the field checks of the outer class and keeps the rest. The invariants of an aggregate and its entities run only when all of those pass. The min_length, max_length and validators rules of the aggregate's child entity fields run with them, and the error holds both failures. Create mode reports an omitted required child entity field with failed field checks too. |
+| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TypeError`       | data is not a dict.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `ValidationError` | A value fails a check. Create mode also refuses a key that starts with an underscore or names an init=False or @computed field. Rebuild mode refuses every underscore key but the \_version of an aggregate and the link name to a parent, and an absent value that it does not generate. One error holds every failed key, field check and nested value object invariant of the whole tree. After a refused underscore or init=False key, a stored \_version of the wrong type, an absent value that rebuild mode does not generate or a failed nested build, the error also names each child value of the wrong type among the values passed to the constructor. A class with its own __init__ does not get these type errors. When the constructor call on the incomplete values raises an exception other than ValidationError, such as a RuntimeError from a validator, the error leaves out the field checks of the outer class and keeps the rest. The invariants of an aggregate and its entities run only when all of those pass. The min_length, max_length and validators rules of the aggregate's child entity fields run with them, and the error holds both failures. Create mode reports an omitted required child entity field with failed field checks too. |
 
 Source code in `src/protean/core/entity.py`
 
@@ -190,7 +190,7 @@ def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
     Every field check and default fill runs as in the constructor. The
     ``post`` invariants of an aggregate or a value object run too. An
     entity's invariants wait until an aggregate holds the entity. Each dict
-    on a value object, ``HasOne`` or ``HasMany`` field, or in a list, set or
+    on a value object, ``_HasOne`` or ``_HasMany`` field, or in a list, set or
     dict of value objects, becomes an object of the class the field names. A
     ``from_dict`` that the nested class overrides runs in create mode only.
     ``data`` and the dicts inside it stay unchanged.
@@ -216,13 +216,13 @@ def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
         ValidationError: A value fails a check. Create mode also refuses a
             key that starts with an underscore or names an ``init=False``
             or ``@computed`` field. Rebuild mode refuses every underscore key but the
-            ``_version`` of an aggregate and the link name of a
-            ``Reference``, and an absent value that it does not generate. One error holds every failed key, field check and
+            ``_version`` of an aggregate and the link name to a
+            parent, and an absent value that it does not generate. One error holds every failed key, field check and
             nested value object invariant of the whole tree. After a refused
             underscore or ``init=False`` key, a stored ``_version`` of the
             wrong type, an absent value that rebuild mode does not generate
-            or a failed nested build, the error also names each ``HasOne``
-            or ``HasMany`` value of the wrong type among the values passed to
+            or a failed nested build, the error also names each
+            child value of the wrong type among the values passed to
             the constructor. A class with its own ``__init__`` does not get
             these type errors. When the constructor call on the incomplete
             values raises an exception other than ``ValidationError``, such as
@@ -338,7 +338,7 @@ to_dict() -> dict[str, Any]
 
 Return the entity's data as a dictionary.
 
-The dictionary leaves out `Reference` fields, which hold navigation.
+The dictionary leaves out `_Reference` fields, which hold navigation.
 
 Source code in `src/protean/core/entity.py`
 
@@ -346,12 +346,12 @@ Source code in `src/protean/core/entity.py`
 def to_dict(self) -> dict[str, Any]:
     """Return the entity's data as a dictionary.
 
-    The dictionary leaves out ``Reference`` fields, which hold navigation.
+    The dictionary leaves out ``_Reference`` fields, which hold navigation.
     """
     result: dict[str, Any] = {}
     time_roles = set(time_role_fields(type(self)))
     for fname, field_obj in getattr(self, _FIELDS, {}).items():
-        if isinstance(field_obj, Reference):
+        if isinstance(field_obj, _Reference):
             continue
 
         # A time role of an event-sourced aggregate holds ``None`` before

@@ -4028,12 +4028,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -5388,9 +5382,9 @@ class does:</p>
 such as <code>type Buyers = list["Customer"]</code>, with the name quoted or not. A
 <a href="../container-fields/#annotation-form">quoted name</a> in a field's own type raises once
 it resolves, when the class statement runs or at <code>domain.init()</code>.</p>
-<p>The class statement also checks the annotation beside a field function, such as
-<code>String()</code>, and the value of a <code>type</code> statement in that annotation. It finds a class
-declared before the element. A quoted name passes there in these places:</p>
+<p>The class statement also checks the annotation beside a <code>FieldSpec(...)</code>, and the
+value of a <code>type</code> statement in that annotation. It finds a class declared before the
+element. A quoted name passes there in these places:</p>
 <ul>
 <li>beside another name that does not resolve, in the same annotation or <code>type</code>
   statement value,</li>

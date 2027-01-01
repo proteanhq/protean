@@ -3961,12 +3961,6 @@
       
         
       
-        
-      
-        
-      
-        
-      
     
     
     
@@ -4836,12 +4830,12 @@ the <code>part_of</code> element otherwise.</p>
 
         <p>Return the stored name of each attribute the model stores, keyed by domain name.</p>
 <p>A field is keyed by its name, and a value object's attribute by
-<code>&lt;field&gt;__&lt;attribute&gt;</code>. A <code>Reference</code> that holds one link keys it by
+<code>&lt;field&gt;__&lt;attribute&gt;</code>. A link to a parent, held alone, is keyed by
 <code>&lt;field&gt;_&lt;linked attribute&gt;</code>, such as <code>order_id</code>, even when
 <code>via</code> on the parent's field names it otherwise. The link of a parent's
 annotated field with no <code>via</code> is keyed <code>&lt;parent&gt;_id</code>, whatever the
-parent's identifier is called. A <code>Reference</code> that holds more than one
-link keys each by the link's own name. A <code>via</code> link that Protean adds
+parent's identifier is called. When a child holds more than one
+link to a parent, each is keyed by its own name. A <code>via</code> link that Protean adds
 to the child is keyed by its own name when the child has another field,
 or stores another attribute, under the default name. A <code>via</code> link that
 the child declares as a field is keyed by that field's name.
@@ -4948,12 +4942,12 @@ registered adapter provides that <code>database_type</code>.</p>
 <span class="w">    </span><span class="sd">"""Return the stored name of each attribute the model stores, keyed by domain name.</span>
 
 <span class="sd">    A field is keyed by its name, and a value object's attribute by</span>
-<span class="sd">    ``&lt;field&gt;__&lt;attribute&gt;``. A ``Reference`` that holds one link keys it by</span>
+<span class="sd">    ``&lt;field&gt;__&lt;attribute&gt;``. A link to a parent, held alone, is keyed by</span>
 <span class="sd">    ``&lt;field&gt;_&lt;linked attribute&gt;``, such as ``order_id``, even when</span>
 <span class="sd">    ``via`` on the parent's field names it otherwise. The link of a parent's</span>
 <span class="sd">    annotated field with no ``via`` is keyed ``&lt;parent&gt;_id``, whatever the</span>
-<span class="sd">    parent's identifier is called. A ``Reference`` that holds more than one</span>
-<span class="sd">    link keys each by the link's own name. A ``via`` link that Protean adds</span>
+<span class="sd">    parent's identifier is called. When a child holds more than one</span>
+<span class="sd">    link to a parent, each is keyed by its own name. A ``via`` link that Protean adds</span>
 <span class="sd">    to the child is keyed by its own name when the child has another field,</span>
 <span class="sd">    or stores another attribute, under the default name. A ``via`` link that</span>
 <span class="sd">    the child declares as a field is keyed by that field's name.</span>

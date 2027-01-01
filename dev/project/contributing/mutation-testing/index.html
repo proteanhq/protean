@@ -3367,7 +3367,7 @@ module at a time. A global percentage is not the target.</p>
 make<span class="w"> </span>mutation<span class="w"> </span><span class="nv">TARGET</span><span class="o">=</span>entity<span class="w">         </span><span class="c1"># a different module</span>
 <span class="nv">MUT_FILTER</span><span class="o">=</span><span class="s2">"_run_invariants|_validate_status_transition"</span><span class="w"> </span>make<span class="w"> </span>mutation<span class="w"> </span><span class="nv">TARGET</span><span class="o">=</span>entity
 </code></pre></div>
-<p>Targets currently defined include <code>outbox</code>, <code>entity</code>, <code>status-field</code>,
+<p>Targets currently defined include <code>outbox</code>, <code>entity</code>,
 <code>event-sourcing</code>, <code>repositories-dao</code>, <code>upcaster</code>, <code>unit-of-work</code> (the transaction
 boundary), <code>sync-dispatch</code> (breadth-first synchronous event dispatch, ADR-0053),
 <code>checkpoint</code> (the <code>$all</code> gap-safe checkpoint path in the event-store

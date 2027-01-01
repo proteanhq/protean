@@ -5085,8 +5085,6 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 ...
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'_entity'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Total should be sum of item prices'</span><span class="o">]}</span>
 </span></code></pre></div>
-<p>To change a link to another aggregate, assign the <code>Reference</code> field. An assignment to
-its identifier field, such as <code>invoice.customer_id</code>, runs no invariant.</p>
 <p>Always write <code>.post</code> or <code>.pre</code>. Plain <code>@invariant</code> is not valid.</p>
 <p>Raise only <code>ValidationError</code>. Protean collects the messages of every failed
 invariant into one <code>ValidationError</code>. Any other exception goes to the caller at
