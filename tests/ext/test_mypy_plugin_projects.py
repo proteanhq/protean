@@ -4,6 +4,7 @@ Each test copies fixtures into ``tmp_path``, because the plugin reads the domain
 config file and looks for child entities from the folder of mypy's config file.
 """
 
+import gc
 import os
 import re
 import shutil
@@ -63,6 +64,9 @@ class Project:
         stdout, stderr, status = mypy_api.run(
             ["--cache-dir", cache_dir, "--no-error-summary", *arguments]
         )
+        # mypy moves each build to the oldest generation, which Python seldom
+        # collects, so the builds of earlier runs would fill the memory.
+        gc.collect()
         assert status in (0, 1), stdout + stderr
         assert stderr == ""
         return _readable(stdout, self.root)

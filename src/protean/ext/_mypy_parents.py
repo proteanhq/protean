@@ -334,7 +334,7 @@ def _statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
 
 
 def _add_class(parsed: _Module, node: ast.ClassDef) -> None:
-    # An ``if`` can hold two versions of a class. Both count.
+    # Each branch of an ``if`` can hold a version of the class. Every version counts.
     declared = parsed.classes.setdefault(node.name, _Class())
     declared.bases += filter(None, map(_dotted_name, node.bases))
     for stmt in _statements(node.body):

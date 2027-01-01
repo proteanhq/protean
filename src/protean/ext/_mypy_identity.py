@@ -41,8 +41,8 @@ class DomainIdentity:
 def read_domain_identity(root: Path) -> DomainIdentity:
     """Read the identity type from the config files of *root* and the folders below it.
 
-    The file of *root* is the one ``Domain`` reads from there, so it can sit in one
-    of the two folders above.
+    The file of *root* is the one ``Domain`` reads from there, so it can sit in a
+    folder above *root*.
     """
     sources: dict[str, str] = {}
     error = None

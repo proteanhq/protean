@@ -197,7 +197,10 @@ inherits no `id`.
 ### `auto()` fields
 
 The plugin reports an `auto()` field whose annotation does not match the domain's
-identity type. `domain.init()` raises `ConfigurationError` for the same field.
+identity type. At runtime, an annotation that accepts `None`, such as
+`ref: str | None = auto()`, raises `IncorrectUsageError` when Python creates the class.
+For a type in the table that does not match, `domain.init()` raises
+`ConfigurationError`.
 
 | `identity_type` | Accepted annotations |
 | --- | --- |
@@ -463,8 +466,9 @@ Protean's own repository ships this configuration in its
 
 - **Lists of a shared type:** The plugin does not compare the items of a list. A field
   annotated `list[CustomerId]` takes `[order.order_id]` with no error. mypy infers
-  `list[OrderId]` for `[order.order_id]`, and reports it where a `list[str]` is expected.
-  Annotate the variable, such as `ids: list[str] = [order.order_id]`.
+  `list[OrderId]` for the variable in `ids = [order.order_id]`, and reports `ids` where a
+  `list[str]` is expected. Annotate the variable, as in
+  `ids: list[str] = [order.order_id]`.
 
 - **Comparison of two shared types:** With `strict_equality`, mypy reports
   `order.order_id == customer.customer_id`, because the two types never overlap.
