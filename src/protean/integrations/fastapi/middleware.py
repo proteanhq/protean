@@ -173,8 +173,9 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
         self._log_response_headers_override = log_response_headers
 
         # A request that resolves to no domain takes its ``[logging.http]`` config
-        # and its slow threshold from this domain. The map is sorted, so this is
-        # the domain with the longest prefix. A resolver-only setup has none.
+        # from this domain. It also takes its slow threshold from this domain when
+        # no outer domain context is active. The map is sorted, so this is the
+        # domain with the longest prefix. A resolver-only setup has none.
         self._default_domain: Domain | None = next(
             iter(self._route_domain_map.values()), None
         )

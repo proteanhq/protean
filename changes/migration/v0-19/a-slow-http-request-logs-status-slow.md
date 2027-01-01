@@ -3,7 +3,8 @@ table: server
 ---
 **A slow HTTP request logs `status = "slow"`**
 
-The `access.http_completed` event of a request that runs longer than `slow_handler_threshold_ms` (500 ms by default) carries `status = "slow"` in place of the `status` your app bound with `bind_event_context()`.
+A request is slow when it takes longer than `slow_handler_threshold_ms` (500 ms by default) to start a response with a status below 500.
+Its `access.http_completed` event carries `status = "slow"` in place of a `status` your app bound.
 With `[logging.sampling]` on, `always_keep_slow` keeps the event.
 The error rule no longer matches a `status = "failed"` that your app bound on such a request.
 

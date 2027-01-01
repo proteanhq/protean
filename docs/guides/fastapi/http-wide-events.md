@@ -191,14 +191,14 @@ can keep an HTTP wide event whatever the `default_rate`:
   `status = "slow"`. Protean sets that value when a request takes longer than
   [`slow_handler_threshold_ms`](../../reference/logging.md#logging-config-section)
   to start a response with a status below 500.
-- **Critical-stream rule**: it matches only when your app binds a `message_type`
-  with `bind_event_context()`. Protean sets no `message_type` on an HTTP wide
-  event.
+- **Critical-stream rule**: it matches only when your app binds a `message_type`.
+  Bind it with `bind_event_context()` in the endpoint, or with `add_context()` in
+  an outer middleware. Protean sets no `message_type` on an HTTP wide event.
 
 `default_rate` samples the rest.
 
-On a slow request, `"slow"` replaces a `status` that your app bound with
-`bind_event_context()`. On every other request, the event keeps your value.
+On a slow request, `"slow"` replaces a `status` that your app bound. On every
+other request, the event keeps your value.
 The error rule also matches a `status` of `"failed"` that your app binds. On a slow
 request `"slow"` replaces that value too, so the error rule does not match it.
 
@@ -209,7 +209,7 @@ A common production shape:
 enabled = true
 default_rate = 0.01          # keep 1% of happy-path requests
 always_keep_errors = true    # all 5xx and unhandled exceptions
-always_keep_slow = true      # requests and handlers over the threshold
+always_keep_slow = true      # every event with status="slow"
 critical_streams = ["*.Payment*", "*.Auth*"]  # domain message types
 ```
 
