@@ -400,6 +400,42 @@ def test_a_pathway_class_in_an_attribute_list_is_reported(attributes, name):
     assert pathway_classes(fault.fixed) == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<span class='{}'>X</span>",
+        "<span class={}>X</span>",
+        '<span title="x" class="{} wide">X</span>',
+        '      class="pathway-tag {}">X</span>',
+        'Text {{ #id class="{}" }}',
+        "Text {{ #id .wide .{} .tall }}",
+    ],
+)
+def test_a_pathway_class_is_reported_in_each_form_of_attribute(text):
+    [fault] = pathway_classes(text.format("pathway-es"))
+
+    assert fault.fixed == text.format("pathway-tag-es")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The pathway-es class is old.",
+        'The "pathway-es" class is old.',
+        "The 'pathway-es' class is old.",
+        "The .pathway-es class is old, and {x} is not.",
+        "Write `pathway-es` or `{ .pathway-es }`.",
+        'Write `<span class="pathway-es">` here.',
+        '<span title="the pathway-es class">X</span>',
+        '<span data-class="pathway-es">X</span>',
+        'Text { title="the .pathway-es class" }',
+        '<span class="pathway-es-old my-pathway-es">X</span>',
+    ],
+)
+def test_a_pathway_name_that_is_no_class_is_left_alone(text):
+    assert pathway_classes(text) == []
+
+
 # --- Heading levels -----------------------------------------------------------
 
 

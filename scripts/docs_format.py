@@ -384,22 +384,35 @@ def quoted_notes(text: str) -> list[Fault]:
 
 # --- Pathway tags ------------------------------------------------------------
 
-# The class stands in a `class` attribute, or after the dot of an attribute list.
-_PATHWAY_CLASS = re.compile(
-    r"(?:(?<=[\"'\s])|(?<=[\s{:]\.))pathway-(?=(?:cqrs|es|ddd)[\"'\s}])"
+# The places on a line that can name a class. The scan takes a code span and every
+# other attribute whole, so a class name quoted inside one is left alone.
+_CLASS_PLACE = re.compile(
+    r"""
+      (?<!`)(?P<ticks>`+)(?!`).+?(?<!`)(?P=ticks)(?!`)
+    | (?P<attribute>[\w:-]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>}]+)
+    | (?<=[\s{:]\.)[\w-]+(?=(?:\s[^{}]*)?\})     # `.name` in an attribute list
+    """,
+    re.VERBOSE,
 )
+_PATHWAY_CLASS = re.compile(r"(?<![^\s\"'=])pathway-(?=(?:cqrs|es|ddd)(?![^\s\"']))")
+
+
+def _tag_pathway_classes(place: re.Match[str]) -> str:
+    if place["ticks"] or (place["attribute"] or "class").lower() != "class":
+        return place[0]
+    return _PATHWAY_CLASS.sub("pathway-tag-", place[0])
 
 
 def pathway_classes(text: str) -> list[Fault]:
-    """Report each line with the class `pathway-cqrs`, `pathway-es` or `pathway-ddd`."""
+    """Report each line with the class `pathway-cqrs`, `pathway-es` or `pathway-ddd`.
+
+    The class counts in a `class` attribute or an attribute list. The same word in
+    prose or in a code span is not reported.
+    """
     return [
-        Fault(
-            line.number,
-            "the pathway class needs the prefix `pathway-tag-`",
-            _PATHWAY_CLASS.sub("pathway-tag-", line.text),
-        )
+        Fault(line.number, "the pathway class needs the prefix `pathway-tag-`", fixed)
         for line in _text_lines(text)
-        if _PATHWAY_CLASS.search(line.text)
+        if (fixed := _CLASS_PLACE.sub(_tag_pathway_classes, line.text)) != line.text
     ]
 
 
