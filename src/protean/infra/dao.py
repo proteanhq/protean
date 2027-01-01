@@ -58,13 +58,15 @@ def _uses_adapter_operation(dao: DAO, flag: DatabaseCapabilities) -> bool:
 
 
 def _check_flag_ports(provider: Database, adapter: DAOPort) -> None:
-    """Raise unless ``adapter`` subclasses the port of each flag ``provider`` declares.
+    """Raise unless ``adapter`` has the port members that ``provider``'s flags need.
 
     An adapter may implement a port whose flag its provider does not declare.
 
     Raises:
         ConfigurationError: The provider declares a flag in ``_FLAG_PORTS``, and
-            the adapter's class does not subclass that flag's port.
+            the adapter's class does not subclass that flag's port. Or the
+            provider declares ``NATIVE_CLAIM`` with transactions, and the class
+            does not override ``claim_savepoint``.
     """
     capabilities = provider.capabilities
     for flag, port in _FLAG_PORTS.items():
@@ -75,6 +77,25 @@ def _check_flag_ports(provider: Database, adapter: DAOPort) -> None:
                 f"class `{type(adapter).__name__}` does not subclass "
                 f"`{port.__name__}`"
             )
+    _check_claim_savepoint(provider, adapter)
+
+
+def _check_claim_savepoint(provider: Database, adapter: DAOPort) -> None:
+    capabilities = provider.capabilities
+    with_transactions = capabilities & (
+        DatabaseCapabilities.TRANSACTIONS | DatabaseCapabilities.SIMULATED_TRANSACTIONS
+    )
+    if DatabaseCapabilities.NATIVE_CLAIM not in capabilities or not with_transactions:
+        return
+    adapter_cls = cast(type[NativeClaimPort], type(adapter))
+    # Without a savepoint, a rollback leaves a claimed aggregate at the claimed
+    # version, while its row goes back to the earlier one.
+    if adapter_cls.claim_savepoint is NativeClaimPort.claim_savepoint:
+        raise ConfigurationError(
+            f"Provider `{provider.name}` declares `NATIVE_CLAIM` with "
+            f"transactions, but DAO class `{adapter_cls.__name__}` does not "
+            f"override `claim_savepoint()`"
+        )
 
 
 def _order_keys(order_by: str | Sequence[str] | None) -> tuple[str, ...]:
@@ -621,7 +642,9 @@ class DAO:
     Raises:
         ConfigurationError: ``provider`` declares a flag in
             ``DatabaseCapabilities`` whose port ``adapter``'s class does not
-            subclass.
+            subclass. Or ``provider`` declares ``NATIVE_CLAIM`` with
+            ``TRANSACTIONS`` or ``SIMULATED_TRANSACTIONS``, and the class does
+            not override ``NativeClaimPort.claim_savepoint``.
     """
 
     def __init__(self, domain: Domain, provider: Database, adapter: DAOPort) -> None:
@@ -883,12 +906,21 @@ class DAO:
         Inside a Unit of Work, a claim returns the instance the Unit of Work
         holds for an aggregate, and the Unit of Work tracks an aggregate the
         claim loads first. A held aggregate's row is not claimed when its stored
-        ``_version`` differs from the held one. A claim on a DAO from
-        :meth:`outside_uow` returns new instances and skips that check, and so
-        does a custom adapter's native claim that has no ``_claim_savepoint``. The
-        PostgreSQL claim binds parameters for each aggregate of the class that
-        the Unit of Work holds, and PostgreSQL refuses a statement with more
-        than 65,535 parameters.
+        ``_version`` differs from the held one. Two kinds of claim differ: a
+        claim on a DAO from :meth:`outside_uow`, and a native claim with no
+        savepoint. A claim on a DAO from :meth:`outside_uow` returns new
+        instances and skips the version check.
+
+        A provider that declares ``NATIVE_CLAIM`` with ``TRANSACTIONS`` or
+        ``SIMULATED_TRANSACTIONS`` must supply ``claim_savepoint()`` on its DAO
+        class. On a provider with neither transaction flag, a native claim with
+        no savepoint returns the adapter's entities as they are. Inside a Unit
+        of Work, that claim can take a held aggregate's row at any version, and
+        the Unit of Work does not track the returned entities.
+
+        The PostgreSQL claim binds parameters for each aggregate of the class
+        that the Unit of Work holds, and PostgreSQL refuses a statement with
+        more than 65,535 parameters.
 
         Every implementation keeps these promises:
 
@@ -956,7 +988,7 @@ class DAO:
                     )
 
                 savepoint = (
-                    None if self.is_standalone else adapter._claim_savepoint(session)
+                    None if self.is_standalone else adapter.claim_savepoint(session)
                 )
                 if savepoint is None:
                     return run_claim(stored_criteria)

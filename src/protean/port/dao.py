@@ -323,8 +323,13 @@ class NativeClaimPort(Protocol):
     A DAO class subclasses this port when it implements :meth:`claim`.
     :meth:`protean.infra.dao.DAO.claim` calls it when the provider declares
     ``DatabaseCapabilities.NATIVE_CLAIM``, and calls the portable claim
-    otherwise. A DAO class that also overrides ``_claim_savepoint`` lets a
-    claim inside a Unit of Work return the aggregates the Unit of Work holds.
+    otherwise.
+
+    A provider with transactions declares ``TRANSACTIONS`` or
+    ``SIMULATED_TRANSACTIONS``. To declare ``NATIVE_CLAIM`` as well, its DAO
+    class must override :meth:`claim_savepoint`. The ``DAO`` service raises
+    ``ConfigurationError`` for a class that does not. With a savepoint, a
+    claim inside a Unit of Work returns the aggregates the Unit of Work holds.
     """
 
     @abstractmethod
@@ -346,20 +351,27 @@ class NativeClaimPort(Protocol):
                 is unchanged, also when a caller inside a Unit of Work catches
                 the error and commits. Outside a Unit of Work, the ``DAO``
                 service rolls back the session to undo the claim. Inside one,
-                it rolls back the savepoint from ``_claim_savepoint``. When
-                that method returns ``None``, this method undoes the claim
-                itself.
+                it rolls back the savepoint from :meth:`claim_savepoint`. On a
+                provider that declares neither ``TRANSACTIONS`` nor
+                ``SIMULATED_TRANSACTIONS``, a rollback may undo nothing. This
+                method then undoes its own writes before it raises, inside and
+                outside a Unit of Work.
         """
 
-    def _claim_savepoint(
+    def claim_savepoint(
         self, session: SessionProtocol
     ) -> AbstractContextManager[object] | None:
         """Return a savepoint for a claim inside a Unit of Work.
 
         The savepoint opens when the block starts. It rolls back when the
-        block raises. ``None``, the default, means the adapter offers no
-        savepoint. The service then returns the entities from :meth:`claim`
-        as they are.
+        block raises.
+
+        A provider that declares ``TRANSACTIONS`` or
+        ``SIMULATED_TRANSACTIONS`` must override this method to declare
+        ``NATIVE_CLAIM``, and the override must return a savepoint and never
+        ``None``. On any other provider, ``None``, the default, means the
+        adapter offers no savepoint. The service then returns the entities
+        from :meth:`claim` as they are.
         """
         return None
 

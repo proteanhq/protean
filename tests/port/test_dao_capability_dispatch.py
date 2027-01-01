@@ -1,5 +1,5 @@
 import threading
-from contextlib import nullcontext, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from types import SimpleNamespace
 
 import pytest
@@ -213,6 +213,121 @@ class TestMissingPortRaises:
         [(claim_session, *arguments)] = dao._adapter.claims
         assert claim_session is session
         assert arguments == [Q(status="ready"), {"status": "claimed"}, 2, (), None]
+
+
+class SavepointDAO(NativeOnlyDAO):
+    """A native-claim DAO that supplies a savepoint."""
+
+    def claim_savepoint(self, session):
+        return nullcontext()
+
+
+class InheritedSavepointDAO(SavepointDAO):
+    """A DAO that inherits its parent's savepoint."""
+
+
+class RecordingSavepointDAO(NativeOnlyDAO):
+    """A native-claim DAO that records when its savepoint opens and closes."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.steps: list[tuple] = []
+
+    @contextmanager
+    def claim_savepoint(self, session):
+        self.steps.append(("open", session))
+        yield
+        self.steps.append(("close", session))
+
+    def claim(self, session, *args, **kwargs):
+        self.steps.append(("claim", session))
+        return super().claim(session, *args, **kwargs)
+
+
+class NoSavepointSADAO(SADAO):
+    """The SQL DAO, put back to the port's default savepoint."""
+
+    claim_savepoint = NativeClaimPort.claim_savepoint
+
+
+@pytest.mark.parametrize(
+    "transactions",
+    [
+        DatabaseCapabilities.TRANSACTIONS,
+        DatabaseCapabilities.SIMULATED_TRANSACTIONS,
+        DatabaseCapabilities.TRANSACTIONS | DatabaseCapabilities.SIMULATED_TRANSACTIONS,
+    ],
+)
+class TestNativeClaimWithTransactionsNeedsASavepoint:
+    @pytest.mark.parametrize("adapter_cls", [NativeOnlyDAO, NoSavepointSADAO])
+    def test_a_dao_class_with_the_default_method_is_refused(
+        self, test_domain, transactions, adapter_cls
+    ):
+        provider = _stub_provider(DatabaseCapabilities.NATIVE_CLAIM | transactions)
+        # The check reads only the class, so the adapter needs no database.
+        adapter = object.__new__(adapter_cls)
+
+        with pytest.raises(ConfigurationError) as exc:
+            DAO(test_domain, provider, adapter)
+
+        assert str(exc.value) == (
+            "Provider `stub` declares `NATIVE_CLAIM` with transactions, but DAO "
+            f"class `{adapter_cls.__name__}` does not override `claim_savepoint()`"
+        )
+
+    @pytest.mark.parametrize("adapter_cls", [SavepointDAO, InheritedSavepointDAO])
+    def test_a_dao_class_with_a_savepoint_builds(
+        self, test_domain, transactions, adapter_cls
+    ):
+        dao = _service(
+            test_domain, adapter_cls, DatabaseCapabilities.NATIVE_CLAIM | transactions
+        )
+
+        assert isinstance(dao._adapter, adapter_cls)
+
+    def test_a_claim_in_a_unit_of_work_runs_inside_the_savepoint(
+        self, test_domain, transactions
+    ):
+        dao = _service(
+            test_domain,
+            RecordingSavepointDAO,
+            DatabaseCapabilities.NATIVE_CLAIM | transactions,
+        )
+        dao.provider.name = "default"
+
+        with UnitOfWork() as uow:
+            session = uow.get_session("default")
+            dao.claim(Q(status="ready"), {"status": "claimed"}, limit=2)
+
+        assert dao._adapter.steps == [
+            ("open", session),
+            ("claim", session),
+            ("close", session),
+        ]
+
+    @pytest.mark.parametrize("adapter_cls", [BareDAO, NativeOnlyDAO])
+    def test_transactions_without_native_claim_need_no_savepoint(
+        self, test_domain, transactions, adapter_cls
+    ):
+        dao = _service(test_domain, adapter_cls, transactions)
+
+        assert isinstance(dao._adapter, adapter_cls)
+
+    def test_a_missing_port_is_reported_before_a_missing_savepoint(
+        self, test_domain, transactions
+    ):
+        with pytest.raises(ConfigurationError) as exc:
+            _service(
+                test_domain, BareDAO, DatabaseCapabilities.NATIVE_CLAIM | transactions
+            )
+
+        assert "does not subclass `NativeClaimPort`" in str(exc.value)
+
+
+def test_native_claim_without_transactions_needs_no_savepoint(test_domain):
+    dao = _service(test_domain, NativeOnlyDAO, DatabaseCapabilities.NATIVE_CLAIM)
+
+    assert isinstance(dao._adapter, NativeOnlyDAO)
 
 
 class TestPortableClaimOrder:

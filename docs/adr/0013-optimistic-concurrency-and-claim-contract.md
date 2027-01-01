@@ -304,7 +304,7 @@ removed.
   which reads the ids and then deletes by id.
 - A DAO class marks each operation it implements by subclassing the matching
   port. When a provider declares a flag and its DAO class lacks the port, the
-  claim or delete raises `ConfigurationError`.
+  `DAO` service raises `ConfigurationError` when it is built.
 - The memory adapter's lock moves into a DAO method that the portable claim
   and delete run under. Its default locks nothing, and the memory adapter
   returns its provider's reentrant lock, so the in-process guarantee above
@@ -396,12 +396,26 @@ Work holds.
   row. The Unit of Work then tracks it, so a later load returns the same
   instance.
 - A claim outside a Unit of Work stays one statement and tracks nothing.
-- A custom adapter's native claim takes part when its DAO supplies a savepoint
-  for the claim. Without one, the claim returns new instances and does not
-  compare the versions of held aggregates.
+- A provider with transactions that declares `NATIVE_CLAIM` must supply a
+  savepoint for the claim, through `claim_savepoint()` on its DAO class. A
+  provider with transactions declares `TRANSACTIONS` or
+  `SIMULATED_TRANSACTIONS`, because a rollback undoes its writes. The `DAO`
+  service raises `ConfigurationError` when it is built for a DAO class that
+  does not override the method.
+- A database with transactions and no savepoints cannot declare `NATIVE_CLAIM`.
+  Its claims run the portable claim, inside a Unit of Work and outside one.
+- A provider with neither transaction flag can declare `NATIVE_CLAIM` without a
+  savepoint. Its claim inside a Unit of Work returns new instances and does not
+  compare the versions of held aggregates. This case is an exception to the
+  rule in ADR-0046 that a Unit of Work holds one instance of each aggregate.
 
-**Alternative considered:**
+**Alternatives considered:**
 
 - **The portable claim inside a Unit of Work:** rejected. A refused native
   claim claims no row. The portable claim keeps the rows it claimed before the
-  refusal.
+  refusal. For a custom adapter with no savepoint, the author would also get no
+  sign that the savepoint is missing.
+- **Recording only the version from before the claim, for an adapter with no
+  savepoint:** rejected. A rollback would restore the version, but the claim
+  would still return a second instance of a held aggregate. ADR-0046 forbids
+  that.

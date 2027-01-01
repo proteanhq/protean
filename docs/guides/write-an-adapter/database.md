@@ -153,7 +153,7 @@ subclasses the sub-protocol, or its DAO class does, as this table shows:
 | `RAW_QUERIES` | `RawQueryDatabasePort` | Provider | `raw(query, data=None)` |
 | `RAW_QUERIES` | `RawQueryDAOPort` | DAO | `raw(session, query, data=None)` |
 | `SCHEMA_MIGRATIONS` | `SchemaMigrationDatabasePort` | Provider | `metadata`, `schema_migrator(directory)` |
-| `NATIVE_CLAIM` | `NativeClaimPort` | DAO | `claim` |
+| `NATIVE_CLAIM` | `NativeClaimPort` | DAO | `claim`. A provider that declares `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` must also supply `claim_savepoint`. |
 | `FILTERED_CLAIM_CANDIDATES` | `ClaimCandidatesPort` | DAO | `claim_candidates` |
 | `BOUNDED_DELETE` | `BoundedDeletePort` | DAO | `delete_top` |
 | `INSERT_IF_ABSENT` | `InsertIfAbsentPort` | DAO | `insert_if_absent`, `update_if_absent` |
@@ -162,7 +162,13 @@ subclasses the sub-protocol, or its DAO class does, as this table shows:
 `RAW_QUERIES` or `SCHEMA_MIGRATIONS` and does not subclass the provider's
 sub-protocol. The `DAO` service raises `ConfigurationError` when it is built
 for an entity whose DAO class does not subclass the DAO sub-protocol of a
-declared flag. For `NATIVE_CLAIM`, `FILTERED_CLAIM_CANDIDATES`,
+declared flag. It raises the same error when a provider declares
+`NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`, and the DAO
+class does not override `claim_savepoint`. The override returns a context
+manager that opens a savepoint and rolls it back when the block raises. A
+database with transactions and no savepoints leaves `NATIVE_CLAIM` undeclared.
+
+For `NATIVE_CLAIM`, `FILTERED_CLAIM_CANDIDATES`,
 `BOUNDED_DELETE` and `INSERT_IF_ABSENT`, the `DAO` service calls the DAO's
 member only when the provider declares the flag. Without the flag, the
 service runs a portable claim, delete or check-then-write on any database.

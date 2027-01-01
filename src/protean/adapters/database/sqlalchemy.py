@@ -4336,7 +4336,7 @@ class SADAO(
 
         The caller undoes the statement when an entity refuses its row. The
         ``DAO`` service rolls back the session of a standalone claim, and the
-        savepoint from ``_claim_savepoint`` inside a Unit of Work.
+        savepoint from ``claim_savepoint`` inside a Unit of Work.
         """
         table, id_col, inner = self._bounded_id_select(criteria, limit, order_by)
         inner = inner.with_for_update(skip_locked=True, of=table)
@@ -4414,7 +4414,7 @@ class SADAO(
 
     @override
     @contextlib.contextmanager
-    def _claim_savepoint(self, session: SessionProtocol) -> Iterator[None]:
+    def claim_savepoint(self, session: SessionProtocol) -> Iterator[None]:
         conn = typing.cast(Session, session)
         self._prepare_savepoint(conn)
         with conn.begin_nested():
