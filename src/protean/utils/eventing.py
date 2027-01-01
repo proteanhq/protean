@@ -1483,7 +1483,14 @@ class Message(Element, BaseModel, OptionsMixin):
         | ``specversion`` | Literal ``"1.0"`` |
         | ``id`` | ``metadata.headers.id`` |
         | ``type`` | ``metadata.headers.type`` |
-        | ``source`` | ``source_uri`` config of the active domain. When it is not set, or no domain context is active, ``urn:protean:<domain>`` with the normalized domain name, such as ``my_app`` for ``My App`` |
+        | ``source`` | The active domain, or the stream category |
+
+        While a domain context is active, ``source`` is the domain's
+        ``source_uri`` setting. When the setting is empty, ``source`` is
+        ``urn:protean:<domain>`` with the normalized domain name, such as
+        ``my_app`` for ``My App``. Without an active context, ``<domain>`` is
+        the text before ``::`` in the message's stream category, or
+        ``unknown`` when there is no such text.
 
         **Optional attributes** (included when available):
 

@@ -125,8 +125,9 @@ that the payload fits the current class.
 
 ## Fix an error at startup {#validation-at-startup}
 
-`domain.init()` raises `ConfigurationError` when the upcasters of an event do not form one
-chain that ends at its `__version__`:
+`domain.init()` raises `ConfigurationError` when it cannot match an upcaster to a
+registered event, or when the upcasters of an event do not form one chain that ends at its
+`__version__`:
 
 - **"Duplicate upcaster"**: Two upcasters start at the same version. Delete one.
 - **"does not converge"**: The versions form a cycle, or end at two versions. Add the
@@ -136,9 +137,12 @@ chain that ends at its `__version__`:
 - **"no event is registered with type string"**: The last `to_version` and the event's
   `__version__` differ, or the name in `event_type` matches no event. Change one of the
   versions, or correct the name.
+- **"is another class"**: `event_type` is a class that the domain has not registered, and a
+  registered event or command has the same name. Point `event_type` at the registered
+  event.
 
 The [`Upcaster` errors](../../reference/domain-elements/element-bases.md#upcaster-errors)
-list every error.
+also cover a wrong option and a failed read.
 
 ## Fix a version gap {#version-gaps-protean-check}
 

@@ -97,8 +97,10 @@ Convert an event to a CloudEvent and back, and compare the two messages:
 --8<-- "guides/consume-state/cloudevents/001/domain.py:round-trip"
 ```
 
-When you call `to_cloudevent()` on a message you received, Protean sets `source` again,
-from your own domain, and leaves out `subject`. The original values are in the `ce_source` and `ce_subject` keys of `message.metadata.extensions`.
+When you call `to_cloudevent()` on a message you received, Protean sets `source` again and
+leaves out `subject`. [`source_uri`](../../reference/configuration/index.md#source_uri)
+lists the values that `source` can take. The original values are in the `ce_source` and
+`ce_subject` keys of `message.metadata.extensions`.
 
 ---
 

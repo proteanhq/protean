@@ -133,8 +133,10 @@ Use `handle_error` to log the failure or to notify someone.
 happens to the message afterwards.
 
 With `message_processing = "sync"`, Protean does not call `handle_error`. Catch the
-exception around `publish()`. When you publish inside a Unit of Work, catch the
-`TransactionError` around the whole `with UnitOfWork()` block.
+exception around `publish()`. When you publish inside a Unit of Work, catch it around the
+whole `with UnitOfWork()` block.
+[Processing modes](../../concepts/building-blocks/subscribers.md#processing-modes) states
+which exceptions leave the block.
 
 ## Read the message id {#accessing-message-context}
 

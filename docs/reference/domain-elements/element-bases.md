@@ -709,7 +709,8 @@ Options: [`Upcaster`][protean.Upcaster].
 | `IncorrectUsageError` | An upcaster has no `event_type`, `from_version` or `to_version`. |
 | `IncorrectUsageError` | `event_type` is a class that is no event. |
 | `IncorrectUsageError` | A version is no positive integer, or both versions are the same. |
-| `ConfigurationError` | `event_type` is a name that matches no event. |
+| `ConfigurationError` | `event_type` is a name or a class, and no registered event or command has that name. |
+| `ConfigurationError` | `event_type` is a class that the domain has not registered, and a registered event or command has the same name. |
 | `ConfigurationError` | Two upcasters have the same `event_type` and `from_version`. |
 | `ConfigurationError` | The versions form a cycle, such as `1→2` and `2→1`. |
 | `ConfigurationError` | The upcasters of one event end at two versions, such as `1→2` and `3→4`. |
