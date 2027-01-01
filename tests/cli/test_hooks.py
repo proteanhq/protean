@@ -1282,6 +1282,104 @@ class TestCheckCompatHookMultiDomain:
                     assert exc_info.value.code == 0
 
 
+_DUE = {"since": "2.0", "removal": "2.3"}
+
+
+def _add_deprecated(ir: dict, kind: str) -> dict:
+    """Return a copy of *ir* that also holds one deprecated field or event."""
+    baseline = json.loads(json.dumps(ir))
+    assert len(baseline["clusters"]) > 0
+    cluster = next(iter(baseline["clusters"].values()))
+    if kind == "field":
+        cluster["aggregate"]["fields"]["legacy"] = {
+            "kind": "standard",
+            "type": "String",
+            "deprecated": _DUE,
+        }
+        return baseline
+    cluster["events"]["app.Legacy"] = {
+        "__type__": "Test.Legacy.v1",
+        "element_type": "EVENT",
+        "fields": {},
+        "fqn": "app.Legacy",
+        "deprecated": _DUE,
+    }
+    if kind == "published event":
+        baseline["contracts"]["events"].append(
+            {"fqn": "app.Legacy", "type": "Test.Legacy.v1", "deprecated": _DUE}
+        )
+    return baseline
+
+
+@pytest.mark.no_test_domain
+class TestCheckCompatHookCurrentVersion:
+    @pytest.fixture(autouse=True)
+    def _setup(self):
+        original_path = sys.path[:]
+        cwd = Path.cwd()
+        change_working_directory_to("test7")
+        yield
+        sys.path[:] = original_path
+        os.chdir(cwd)
+
+    @staticmethod
+    def _exit_code(*options: str) -> int | str | None:
+        with patch("sys.argv", ["protean-check-compat", *options]):
+            with pytest.raises(SystemExit) as exc_info:
+                check_compat_hook()
+        return exc_info.value.code
+
+    @pytest.mark.parametrize("kind", ["field", "event", "published event"])
+    @pytest.mark.parametrize(
+        ("options", "exit_code"),
+        [
+            (("--current-version", "2.3"), 0),
+            (("--current-version", "2.2"), 1),
+            (("--current-version", ""), 1),
+            ((), 1),
+        ],
+    )
+    def test_a_deprecated_removal_is_rated_by_the_version(
+        self, live_ir, capsys, kind, options, exit_code
+    ):
+        baseline = _add_deprecated(live_ir, kind)
+        with patch("protean.ir.git.load_ir_from_commit", return_value=baseline):
+            assert self._exit_code("-d", "publishing7.py", *options) == exit_code
+        err = capsys.readouterr().err
+        names_option = exit_code == 1 and "2.2" not in options
+        assert ("--current-version" in err) == names_option
+
+    @pytest.mark.parametrize(("version", "exit_code"), [("2.3", 0), ("2.2", 1)])
+    def test_the_version_applies_to_every_configured_domain(
+        self, live_ir, tmp_path, capsys, version, exit_code
+    ):
+        _write_config(
+            tmp_path,
+            '[domains]\nfirst = "first.domain"\nsecond = "second.domain"\n',
+        )
+        baseline = _add_deprecated(live_ir, "field")
+        with (
+            patch("protean.ir.git.load_ir_from_commit", return_value=baseline),
+            patch("protean.cli.hooks._load_live_ir", return_value=live_ir),
+        ):
+            code = self._exit_code("--dir", str(tmp_path), "--current-version", version)
+        assert code == exit_code
+        err = capsys.readouterr().err
+        for module in ("first.domain", "second.domain"):
+            assert (f"detected for {module}" in err) == (exit_code == 1)
+
+    def test_warn_prints_the_removal_and_passes(self, live_ir, tmp_path, capsys):
+        _write_config(tmp_path, '[compatibility]\nstrictness = "warn"\n')
+        baseline = _add_deprecated(live_ir, "field")
+        with patch("protean.ir.git.load_ir_from_commit", return_value=baseline):
+            code = self._exit_code(
+                *("-d", "publishing7.py", "--dir", str(tmp_path)),
+                *("--current-version", "2.2"),
+            )
+        assert code == 0
+        assert "Field 'legacy' removed" in capsys.readouterr().err
+
+
 @pytest.mark.no_test_domain
 class TestCheckCompatSingle:
     @pytest.fixture(autouse=True)

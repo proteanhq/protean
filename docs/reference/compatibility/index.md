@@ -42,7 +42,8 @@ Protean classifies changes to persisted domain elements using these rules:
 | Add an invariant | **Breaking** (`invariant_added`) |
 | Change an invariant's source | **Breaking** (`invariant_changed`) |
 | Remove an invariant | Safe (`invariant_removed`) |
-| Remove an element | **Breaking** |
+| Remove an element | **Breaking**, unless the next row applies |
+| Remove an element deprecated past its removal version | Safe (expected removal). An entity, value object, command, event or database model removed with its aggregate or projection needs its own `deprecated`. |
 | Add a new element | Safe |
 | Move a value object to another cluster, or between a cluster and the IR's [`value_objects`](../ir-specification.md#unplaced-value-objects) section | **Breaking** (`element_removed`, beside a safe `element_added`) |
 | Visibility public to internal | **Breaking** |
@@ -86,7 +87,8 @@ the `Item` entity.
 
 The built value object drops `renamed_from` and `deprecated` from each entity field. A
 field renamed on the entity with `renamed_from` is a removed field and an added field
-there, and the removal is breaking.
+there, and the removal is breaking. A deprecated field removed from the entity is a
+breaking `field_removed` there at every version.
 
 When a fact event field gets another value object class, and at least one of the two
 classes is such an unregistered value object, the report compares the fields of the
@@ -555,7 +557,7 @@ names the key under `contracts` that holds each entry:
 | `contract_field_check_tightened` | `breaking_changes` | A field check gets stricter, or a validator is added or changed, and the field's type stays the same. Each changed length, bound, `pattern`, `choices`, `unique` or validator gives its own entry. `field` holds the new name of a renamed field. `left` and `right` each hold the option, such as `{"max_length": 100}` or `{"identifier": true}`, or the validator's IR entry, and `null` when that side has none. | `fqn`, `field`, `left`, `right`, `message` |
 | `contract_required_field_added` | `breaking_changes` | A required field without a default is added | `fqn`, `field`, `message` |
 | `contract_field_removed` | `breaking_changes` | A field is removed, no rename claims it, and the next row does not apply | `fqn`, `field`, `classification`, `message`, and `deprecated` when the field was deprecated |
-| `contract_field_removed` | `expected_removals` | A deprecated field is removed at or after its removal version, and the caller passed `current_version` to `diff_ir()`. This is not a break. `protean ir diff` and the `protean-check-compat` hook do not pass `current_version`, so there the removal is a `premature_removal` in `breaking_changes`. | `fqn`, `field`, `classification` (always `expected_removal`), `deprecated`, `message` |
+| `contract_field_removed` | `expected_removals` | A deprecated field is removed at or after its removal version. This is not a break. The version comes from `--current-version` on `protean ir diff` and the `protean-check-compat` hook, or from the `current_version` argument of `diff_ir()`. Without a version, the removal is a `premature_removal` in `breaking_changes`. | `fqn`, `field`, `classification` (always `expected_removal`), `deprecated`, `message` |
 | `contract_field_renamed` | `renamed_fields` | A field is renamed with `renamed_from`, and the rename gives neither `contract_field_type_changed` nor `contract_field_made_non_nullable`. This is not a break. A rename that also makes a field check stricter gives this entry and a `contract_field_check_tightened`. | `fqn`, `field`, `renamed_to`, `message` |
 
 `protean ir diff` prints the report's breaking changes and
@@ -620,22 +622,41 @@ The checker understands three evolution mechanisms:
   replay raises when no event sets a required field. The checker still reports
   the [replay hazards](#replay-hazards-on-an-event-sourced-aggregate) above on
   their own. Reusing a reserved name for a live field raises at registration.
-- **Deprecation grace**: A field marked `deprecated` and removed at or past its
-  `removal` version is an *expected removal* (safe), not a breaking one. This
-  applies to every persisted element, including internal and event-sourced
+- **Deprecation grace**: An element or field marked `deprecated` and removed at or
+  past its `removal` version is an *expected removal* (safe), not a breaking one.
+  This applies to every persisted element, including internal and event-sourced
   events (not only published event contracts). On an event at the same
   `__version__`, an expected removal can still move the Protobuf numbers of the
   fields that sort after it, and the checker reports that as a breaking
-  `field_number_changed`. The checker compares the
-  `removal` version against the release version. The `protean ir diff` CLI does
-  not yet supply a release version, so this downgrade applies when the diff is
-  run with an explicit current version. Write the `removal` version as a
-  string, such as `"0.20"`, because a number loses its trailing zeros.
-  `deprecated=` refuses a number when the element or field is declared. The
-  diff checks every `deprecated` block in both IR files before comparing them.
-  When a hand-written file holds a malformed block, such as a version written
-  as a number, the diff raises `ConfigurationError` naming the element or
-  field. `protean ir diff` then prints the error on stderr and exits 2.
+  `field_number_changed`.
+
+    The checker compares the `removal` version with the version you are releasing.
+    Pass that version with `--current-version` on
+    [`protean ir diff`](../cli/ir.md#protean-ir-diff) or the `protean-check-compat`
+    hook. Without it, the removal of a deprecated element or field is breaking, and the message
+    names the option. A removal with no `removal` version is breaking at every
+    version. A missing version segment counts as zero, so `2.3` equals `2.3.0`. A
+    number and a text segment cannot be compared, so `v2.3` and `2.3rc1` do not
+    reach the removal version `2.3`.
+
+    When the removal of an aggregate or a projection is expected, the checker rates
+    each entity, value object, command, event and database model removed with it by
+    that element's own `deprecated`. One with no `deprecated` is a breaking
+    `element_removed` under its own name, and `exclude` must list it by that name. A
+    value object that stays in the domain and moves to another cluster or to
+    `value_objects` is a breaking `element_removed` too. The generated fact event of
+    the aggregate gets no entry. When the removal of the aggregate or projection is
+    breaking, the report holds that one entry.
+
+    A generated fact event copies the aggregate's fields. Removing a deprecated
+    field from the aggregate gives the copy the same rating.
+
+    Write the `removal` version as a string, such as `"0.20"`, because a number
+    loses its trailing zeros. `deprecated=` refuses a number when the element or
+    field is declared. The diff checks every `deprecated` block in both IR files
+    before comparing them. When a hand-written file holds a malformed block, such as
+    a version written as a number, the diff raises `ConfigurationError` naming the
+    element or field. `protean ir diff` then prints the error on stderr and exits 2.
 - **Upcaster mitigation**: When an event's `__version__` bumps and a registered
   [upcaster](../../patterns/event-versioning-and-evolution.md) chain covers the
   old→new version path, the schema-transformation changes that make up that
@@ -671,9 +692,10 @@ When deprecating a domain element or field:
    [Published event contracts](#published-event-contracts).
 3. **Remove** in a later release, once the declared removal version has
    arrived and has been announced.
-
-The `protean ir diff` command distinguishes expected removals (deprecated
-elements past their removal version) from unexpected removals.
+4. **Pass the version you are releasing** to the compatibility checks with
+   `--current-version`, as
+   [Remove a deprecated element or field](../../guides/compatibility-checking.md#remove-a-deprecated-element-or-field)
+   shows. The checks then rate the removal as expected.
 
 Events additionally accept a `superseded_by` option naming the replacement (an
 Event class or a name string):
@@ -724,6 +746,11 @@ committed at `--base`, which defaults to `HEAD`. It does not read the staged `ir
 On a breaking change, the hook exits 1 under `"strict"`, and prints the change and exits
 0 under `"warn"`. Under both settings, it exits 1 when a domain does not load, or when the
 baseline cannot be loaded or compared. Under `"off"` it skips the comparison.
+
+The hook takes the version you are releasing from `--current-version`, and uses it for
+every domain in the `[domains]` table. The removal of a deprecated element or field passes
+when that version has reached its `removal` version. Without the option, the removal is
+breaking.
 
 ### `[staleness]`
 

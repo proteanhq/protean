@@ -293,6 +293,15 @@ def _build_compat_parser() -> argparse.ArgumentParser:
         default=".protean",
         help="Path to the .protean/ directory (default: .protean)",
     )
+    parser.add_argument(
+        "--current-version",
+        default=None,
+        help=(
+            "The version you are releasing (e.g. 2.3). Removing a deprecated "
+            "element or field passes once this version reaches its 'removal' "
+            "version. Without it, that removal is breaking."
+        ),
+    )
     return parser
 
 
@@ -302,6 +311,7 @@ def _check_compat_single(
     *,
     base: str,
     config: Any,
+    current_version: str | None = None,
 ) -> bool:
     """Return whether the IR changes of ``domain_module`` let the commit pass.
 
@@ -323,8 +333,10 @@ def _check_compat_single(
     current_ir = _load_live_ir(domain_module)
 
     try:
-        result = diff_ir(baseline_ir, current_ir)
-        report = classify_changes(result, baseline_ir, current_ir)
+        result = diff_ir(baseline_ir, current_ir, current_version=current_version)
+        report = classify_changes(
+            result, baseline_ir, current_ir, current_version=current_version
+        )
     except ConfigurationError as exc:
         print(
             f"Error comparing IR for {domain_module}: {exc} "
@@ -379,7 +391,9 @@ def check_compat_hook() -> None:
     one domain. Without it, it checks every domain in the ``[domains]`` table of
     ``.protean/config.toml``. ``compatibility.strictness`` in ``config.toml``
     sets the outcome: ``"off"`` skips the check, ``"warn"`` prints breaking
-    changes without blocking, and ``"strict"`` blocks on them.
+    changes without blocking, and ``"strict"`` blocks on them. In every domain,
+    removing a deprecated element or field is breaking until ``--current-version``
+    reaches its ``removal`` version.
 
     Raises:
         SystemExit: Always. Code 0 when there are no breaking changes, or when
@@ -408,7 +422,11 @@ def check_compat_hook() -> None:
     all_ok = True
     for domain_module, protean_dir in domains:
         ok = _check_compat_single(
-            domain_module, protean_dir, base=args.base, config=config
+            domain_module,
+            protean_dir,
+            base=args.base,
+            config=config,
+            current_version=args.current_version or None,
         )
         if not ok:
             all_ok = False

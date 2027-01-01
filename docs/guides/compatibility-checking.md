@@ -166,7 +166,8 @@ the failure, the diagnostic omits the field and you follow the prose fix.
 ### `protean-check-compat`
 
 Blocks the commit if breaking IR changes are detected against the baseline
-in `HEAD`.
+in `HEAD`. To let it pass the removal of a deprecated element, see
+[Remove a deprecated element or field](#remove-a-deprecated-element-or-field).
 
 ### Multi-domain support
 
@@ -218,6 +219,52 @@ If safe changes should pass, allow exit code 3.
 
 To turn Protean deprecation warnings into test failures, add the filter in
 [Enforce it in CI](../reference/versioning-policy.md#enforce-it-in-ci).
+
+---
+
+## Remove a deprecated element or field
+
+An element or field declared with
+`deprecated={"since": "2.0", "removal": "2.3"}` may be removed in release 2.3.
+The checks report the removal as breaking until you tell them which version you
+are releasing. To remove it:
+
+1. Delete the element or field. When you delete an aggregate or a projection,
+   check that each entity, value object, command, event and database model you
+   delete with it has its own `deprecated`.
+2. Add `--current-version` to the hook's `entry` in `.pre-commit-config.yaml`:
+
+    ```yaml
+    - id: protean-check-compat
+      name: Check IR compatibility
+      entry: uv run protean-check-compat --domain=myapp.domain --current-version=2.3
+      language: system
+      pass_filenames: false
+      always_run: true
+    ```
+
+    When the project has a `[domains]` table, the version applies to every domain.
+
+3. Add the same option to the CI step. A safe removal exits 3, so the step has to
+   accept that code:
+
+    ```yaml
+    - name: Check IR compatibility
+      run: |
+        protean ir diff --domain myapp.domain --base origin/main \
+          --current-version 2.3 || [ $? -eq 3 ]
+    ```
+
+4. Update the version in both places when you start work on the next release.
+
+To check the removal on the command line first:
+
+```bash
+protean ir diff --domain myapp.domain --base HEAD --current-version 2.3
+```
+
+The reference describes
+[how the two versions are compared](../reference/compatibility/index.md#evolution-aware-classification).
 
 ---
 
@@ -276,6 +323,9 @@ protean ir diff --domain myapp.domain --base HEAD
 
 # Compare two explicit files
 protean ir diff --left baseline.json --right current.json
+
+# Rate the removal of deprecated elements and fields for release 2.3
+protean ir diff --domain myapp.domain --base HEAD --current-version 2.3
 ```
 
 The CLI reference lists the [exit codes](../reference/cli/ir.md#protean-ir-diff),

@@ -31,6 +31,7 @@ from protean.ir.builder import IRBuilder
 from protean.ir.diff import (
     _check_deprecations,
     _classify_removal,
+    breaking_change_messages,
     classify_changes,
     diff_ir,
 )
@@ -791,6 +792,23 @@ class TestClassifyRemoval:
         )
         assert result == "premature_removal"
 
+    @pytest.mark.parametrize(
+        ("removal", "current_version", "expected"),
+        [
+            ("2.3.0", "2.3", "expected_removal"),
+            ("2.3", "2.3.0", "expected_removal"),
+            ("2.3", "2.2.9", "premature_removal"),
+            ("2.3.1", "2.3", "premature_removal"),
+            ("2.3", "v2.3", "premature_removal"),
+            ("2.3", "2.3rc1", "premature_removal"),
+        ],
+    )
+    def test_a_missing_segment_counts_as_zero(
+        self, removal: str, current_version: str, expected: str
+    ) -> None:
+        deprecated = {"since": "2.0", "removal": removal}
+        assert _classify_removal(deprecated, current_version) == expected
+
 
 def _element(element_type: str, fqn: str, **extra: object) -> dict:
     return {"element_type": element_type, "fqn": fqn, "fields": {}, **extra}
@@ -1155,6 +1173,81 @@ class TestDiffIRDeprecation:
         breaking = result["contracts"].get("breaking_changes", [])
         assert len(breaking) == 1
         assert breaking[0]["type"] == "contract_type_changed"
+
+
+_DUE = {"since": "2.0", "removal": "2.3"}
+_FACTS = " (deprecated since v2.0, scheduled for removal in v2.3)"
+_HINT = (
+    ". Pass the version you are releasing with --current-version to check it "
+    "against the removal version"
+)
+
+
+def _removal_pair(kind: str, deprecated: dict | None) -> tuple[dict, dict, str]:
+    """Return an IR, the same IR after one removal, and how its message starts."""
+    marked = {"deprecated": deprecated} if deprecated else {}
+    event = {"fqn": "app.OrderPlaced", "type": "App.OrderPlaced.v1", "fields": {}}
+    legacy = {"legacy": {"kind": "standard", "type": "String", **marked}}
+    order = _element("AGGREGATE", "app.Order")
+
+    def ir(**sections: object) -> dict:
+        return {"clusters": {}, "contracts": {"events": []}, **sections}
+
+    if kind == "published event":
+        return (
+            ir(contracts={"events": [{**event, **marked}]}),
+            ir(),
+            "Published event 'App.OrderPlaced.v1' was removed",
+        )
+    if kind == "published event field":
+        return (
+            ir(contracts={"events": [{**event, "fields": legacy}]}),
+            ir(contracts={"events": [event]}),
+            "Field 'legacy' removed from published event 'App.OrderPlaced.v1'",
+        )
+    if kind == "element":
+        return (
+            ir(clusters={"app.Order": {"aggregate": {**order, **marked}}}),
+            ir(),
+            "AGGREGATE 'app.Order' was removed",
+        )
+    assert kind == "field"
+    return (
+        ir(clusters={"app.Order": {"aggregate": {**order, "fields": legacy}}}),
+        ir(clusters={"app.Order": {"aggregate": order}}),
+        "Field 'legacy' removed from AGGREGATE 'app.Order'",
+    )
+
+
+class TestBreakingRemovalMessage:
+    @pytest.mark.parametrize(
+        "kind", ["published event", "published event field", "element", "field"]
+    )
+    @pytest.mark.parametrize(
+        ("deprecated", "current_version", "note"),
+        [
+            pytest.param(_DUE, None, _FACTS + _HINT, id="no_current_version"),
+            pytest.param(_DUE, "2.2", _FACTS, id="before_removal"),
+            pytest.param(
+                {"since": "2.0"},
+                None,
+                " (deprecated since v2.0, no removal version set)",
+                id="no_removal_version",
+            ),
+            pytest.param(None, None, "", id="not_deprecated"),
+        ],
+    )
+    def test_names_the_option_only_when_it_can_change_the_rating(
+        self,
+        kind: str,
+        deprecated: dict | None,
+        current_version: str | None,
+        note: str,
+    ) -> None:
+        left, right, subject = _removal_pair(kind, deprecated)
+        diff = diff_ir(left, right, current_version=current_version)
+        report = classify_changes(diff, left, right, current_version=current_version)
+        assert breaking_change_messages(diff, report) == [subject + note]
 
 
 class TestParseVersionTuple:

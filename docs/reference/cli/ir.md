@@ -118,6 +118,9 @@ protean ir diff --domain my_app.domain --base HEAD
 
 # Compare two explicit files
 protean ir diff --left baseline.json --right current.json
+
+# Rate the removal of deprecated elements and fields for release 2.3
+protean ir diff --domain my_app.domain --base HEAD --current-version 2.3
 ```
 
 **Model diff (`--format=event-model`).** The default `text` and `json` formats
@@ -176,6 +179,7 @@ message shows on each field that does not set a message for the same key.
 | `--base`, `-b` | Git commit/branch/tag for baseline | |
 | `--dir` | Path to `.protean/` directory | `.protean` |
 | `--format`, `-f` | Output format: `text`, `json`, or `event-model` | `text` |
+| `--current-version` | The version you are releasing, such as `2.3`. The removal of a deprecated element or field is safe when this version has reached its `removal` version. Without the option, that removal is breaking. See [Deprecation grace](../compatibility/index.md#evolution-aware-classification). | |
 
 **Exit codes (CI-friendly)**
 
