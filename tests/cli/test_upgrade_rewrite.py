@@ -1286,6 +1286,191 @@ class TestUnsafeRewrites:
         assert "class Order(Aggregate, stream_category=CATEGORY):" in text
         assert "shop_domain.register(Order)" in text
 
+    @pytest.mark.parametrize(
+        ("name", "code"),
+        [
+            ("class_body_binds", "OLD_KIND_CALL"),
+            ("class_body_rebinds", "OLD_KIND_CALL"),
+            ("class_body_binds_in_block", "OLD_KIND_CALL"),
+            ("class_body_binds_in_loop", "OLD_KIND_CALL"),
+            ("class_body_binds_in_while", "OLD_KIND_CALL"),
+            ("class_body_binds_in_outer_loop", "OLD_KIND_CALL"),
+            ("class_body_binds_in_option", "OLD_KIND_CALL"),
+            ("class_body_binds_in_other_option", "OLD_KIND_CALL"),
+            ("class_body_binds_after_in_function", "OLD_KIND_CALL"),
+            ("class_body_annotates_in_function", "OLD_KIND_CALL"),
+            ("class_body_binds_for_register", "OLD_REGISTER_OPTIONS"),
+        ],
+    )
+    def test_option_bound_by_the_class_body_around_the_call_is_left(
+        self, tmp_path, name, code
+    ):
+        path = self._module(tmp_path, name)
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        line = next(
+            number
+            for number, text in enumerate(before.decode().splitlines(), 1)
+            if "stream_category=" in text
+        )
+        entry = next(x for x in _lines(result) if f"{path.name}:{line}: " in x)
+        assert (
+            f"{code} Left unchanged: the options name `stream`, which the class "
+            in (entry)
+        )
+        assert "statement of Order cannot read with this value." in entry
+        assert (
+            "The class body around the call can read another value for `stream`."
+            in entry
+        )
+        assert "Bind each name before" not in entry
+        assert path.read_bytes() == before
+
+    def test_option_that_reads_a_name_every_class_body_has_is_left(self, tmp_path):
+        path = self._module(tmp_path, "class_body_implicit_names")
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        for name, cls in (
+            ("__qualname__", "Order"),
+            ("__module__", "Payment"),
+            ("__firstlineno__", "Refund"),
+            ("__doc__", "Invoice"),
+            ("stream", "Cart"),
+        ):
+            assert (
+                f"the options name `{name}`, which the class statement of {cls} cannot"
+            ) in result.stdout
+        assert path.read_bytes() == before
+
+    def test_option_that_reads_a_name_only_some_class_bodies_have_is_left(
+        self, tmp_path
+    ):
+        path = self._module(tmp_path, "class_body_conditional_names")
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        for name, cls in (("__type_params__", "Order"), ("__annotations__", "Payment")):
+            assert (
+                f"the options name `{name}`, which the class statement of {cls} cannot"
+            ) in result.stdout
+        assert path.read_bytes() == before
+
+    def test_option_that_reads_the_annotations_of_the_module_moves(self, tmp_path):
+        path = self._module(tmp_path, "class_body_without_annotations")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert (
+            'class Order(Aggregate, stream_category=__annotations__["field"]):' in text
+        )
+        assert "domain.aggregate(" not in text
+
+    def test_option_whose_lambda_or_comprehension_skips_the_class_body_moves(
+        self, tmp_path
+    ):
+        path = self._module(tmp_path, "class_body_nested_scope_names")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        for cls, option in (
+            ("Order", 'max(["module"], key=lambda stream: stream)'),
+            ("Payment", 'max(["m"], key=lambda _: stream)'),
+            ("Refund", '"".join(stream for stream in "module")'),
+            ("Invoice", '"".join(stream for _ in "m")'),
+        ):
+            assert f"class {cls}(Aggregate, stream_category={option}):" in text
+        assert "domain.aggregate(" not in text
+
+    def test_option_moves_when_a_lambda_binds_the_name_for_itself(self, tmp_path):
+        path = self._module(tmp_path, "class_body_lambda_binds_in_other_option")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "stream_category=stream" in text
+        assert "domain.aggregate(" not in text
+
+    def test_option_whose_lambda_or_comprehension_reads_the_class_body_is_left(
+        self, tmp_path
+    ):
+        path = self._module(tmp_path, "class_body_read_around_nested_scope")
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        for name, cls in (
+            ("stream", "Order"),
+            ("stream", "Payment"),
+            ("Kind", "Refund"),
+        ):
+            assert (
+                f"the options name `{name}`, which the class statement of {cls} cannot"
+            ) in result.stdout
+        assert path.read_bytes() == before
+
+    def test_option_that_reads_the_module_docstring_moves(self, tmp_path):
+        path = self._module(tmp_path, "class_body_without_docstring")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate, stream_category=__doc__):" in text
+        assert "domain.aggregate(" not in text
+
+    def test_option_moves_when_the_class_body_binds_later_on_the_line(self, tmp_path):
+        path = self._module(tmp_path, "class_body_binds_after")
+        text = path.read_text()
+        assert text.count(")\n    stream =") == 1
+        path.write_text(text.replace(")\n    stream =", "); stream ="))
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate, stream_category=stream):" in text
+        assert "domain.aggregate(" not in text
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "class_body_reads_module",
+            "class_body_binds_after",
+            "class_body_outer_binds",
+            "class_body_around_method",
+            "class_body_in_loop",
+            "class_body_separate_loop",
+            "class_body_binds_after_in_block",
+            "class_body_annotates",
+            "class_body_assigns_call",
+        ],
+    )
+    def test_option_that_reads_the_module_value_in_a_class_body_moves(
+        self, tmp_path, name
+    ):
+        path = self._module(tmp_path, name)
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate, stream_category=stream):" in text
+        assert "domain.aggregate(" not in text
+
     def test_option_bound_by_a_parameter_moves(self, tmp_path):
         path = self._module(tmp_path, "parameter")
 

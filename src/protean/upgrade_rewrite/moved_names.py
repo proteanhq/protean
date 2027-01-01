@@ -17,14 +17,13 @@ from protean.upgrade_rewrite.field_names import (
 from protean.upgrade_rewrite.field_types import TypeNames, class_binds
 from protean.upgrade_rewrite.field_values import Binding
 from protean.upgrade_rewrite.imports import ImportChanges
-from protean.upgrade_rewrite.scope import FUNCTIONS, dotted, last_name
+from protean.upgrade_rewrite.scope import FUNCTIONS, dotted, last_name, outer_names
 from protean.upgrade_rewrite.source import Edit, SourceFile
 
 # The name that stands for ``field`` in a statement before the move. No source binds it.
 FIELD = "_protean_written_field"
 # The modules whose types ``TypeNames`` writes through an import of the module.
 _STANDARD = {"datetime", "decimal", "uuid"}
-_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
 
 class LeftUnchanged(Exception):
@@ -412,7 +411,7 @@ def _names(source: SourceFile) -> list[ast.expr]:
     Each one is the longest dotted path that starts with the name.
     """
     found = []
-    for node in _outer_names(source.tree, frozenset()):
+    for node, _ in outer_names(source.tree):
         path: ast.expr = node
         parent = source.parents.get(path)
         while isinstance(parent, ast.Attribute):
@@ -420,60 +419,6 @@ def _names(source: SourceFile) -> list[ast.expr]:
             parent = source.parents.get(path)
         found.append(path)
     return found
-
-
-def _outer_names(node: ast.AST, bound: frozenset[str]) -> Iterator[ast.Name]:
-    """Yield each name read under ``node`` that no lambda or comprehension around it binds.
-
-    ``bound`` holds the names that the scopes around ``node`` bind.
-    """
-    if isinstance(node, ast.Name):
-        if isinstance(node.ctx, ast.Load) and node.id not in bound:
-            yield node
-        return
-    outside: list[ast.AST] = []
-    inside = list(ast.iter_child_nodes(node))
-    own: set[str] = set()
-    if isinstance(node, ast.Lambda):
-        # The defaults of a lambda run in the scope around it.
-        outside, inside = [node.args], [node.body]
-        own = {a.arg for a in ast.iter_child_nodes(node.args) if isinstance(a, ast.arg)}
-        own |= _stored(each.target for each in _walruses(node.body))
-    elif isinstance(node, _COMPREHENSIONS):
-        # The first iterable of a comprehension runs in the scope around it.
-        first = node.generators[0].iter
-        outside = [first]
-        inside = [
-            child
-            for part in (node, *node.generators)
-            for child in ast.iter_child_nodes(part)
-            if child is not first and not isinstance(child, ast.comprehension)
-        ]
-        own = _stored(each.target for each in node.generators)
-    for child in outside:
-        yield from _outer_names(child, bound)
-    for child in inside:
-        yield from _outer_names(child, bound | own)
-
-
-def _walruses(node: ast.AST) -> Iterator[ast.NamedExpr]:
-    """Yield each ``:=`` under ``node`` that binds its name in the scope of ``node``."""
-    if isinstance(node, ast.NamedExpr):
-        yield node
-    # Only the defaults of a nested lambda run in this scope.
-    inside = [node.args] if isinstance(node, ast.Lambda) else ast.iter_child_nodes(node)
-    for child in inside:
-        yield from _walruses(child)
-
-
-def _stored(targets: Iterable[ast.expr]) -> set[str]:
-    """Return the names that ``targets`` bind."""
-    return {
-        node.id
-        for target in targets
-        for node in ast.walk(target)
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
-    }
 
 
 def _quoted_types(tree: ast.Module) -> list[ast.Constant]:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import re
 import weakref
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -27,15 +27,10 @@ if TYPE_CHECKING:
 type Function = ast.FunctionDef | ast.AsyncFunctionDef
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
 # The nodes whose bodies bind names in a scope of their own.
-_SCOPES = (
-    *FUNCTIONS,
-    ast.ClassDef,
-    ast.ListComp,
-    ast.SetComp,
-    ast.DictComp,
-    ast.GeneratorExp,
-)
+_SCOPES = (*FUNCTIONS, ast.ClassDef, *_COMPREHENSIONS)
 
 # The words of a dotted or snake-case name, so that ``test_domain`` holds ``domain``
 # and ``subdomain`` does not.
@@ -503,12 +498,13 @@ class Scope:
             if statement is not at
         )
 
-    def late_names(self, expr: ast.expr, cls: ast.ClassDef, at: ast.AST) -> list[str]:
+    def late_names(self, expr: ast.expr, cls: ast.ClassDef, at: ast.stmt) -> list[str]:
         """Return the names in ``expr`` at ``at`` that the class statement ``cls`` cannot read.
 
         A name fails when a function that holds ``at`` and not ``cls`` binds it,
-        when the scope of ``cls`` binds it only from ``cls`` on, or when that
-        scope binds it again between ``cls`` and ``at``.
+        when the scope of ``cls`` binds it only from ``cls`` on, or when that scope
+        binds it again between ``cls`` and ``at``. ``class_body_names`` returns the
+        names that fail because of a class body around ``at``.
         """
         class_functions = self.enclosing_functions(cls)
         home = class_functions[0] if class_functions else self.source.tree
@@ -518,17 +514,51 @@ class Scope:
             if class_functions
             else at_functions
         )
-        names = [
-            node.id
-            for node in ast.walk(expr)
-            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
-        ]
         return [
             name
-            for name in names
+            for name in (node.id for node, _ in outer_names(expr))
             if any(name in self._bound_in(f) for f in inner)
-            or self._rebound(name, home, cls.lineno, at.lineno)  # type: ignore[attr-defined]
+            or self._rebound(name, home, cls.lineno, at.lineno)
         ]
+
+    def class_body_names(self, expr: ast.expr, at: ast.stmt) -> list[str]:
+        """Return the names in ``expr`` at ``at`` that can have another value in the class body directly around ``at``.
+
+        The list is empty when no class body holds ``at`` directly.
+        """
+        body = self._scope_around(at)
+        if not isinstance(body, ast.ClassDef):
+            return []
+        type_params = {p.name for p in body.type_params}  # type: ignore[attr-defined]
+        return [
+            node.id
+            for node, nested in outer_names(expr)
+            if node.id in type_params
+            or (not nested and self._read_in_body(node.id, body, at))
+        ]
+
+    def _read_in_body(self, name: str, body: ast.ClassDef, at: ast.stmt) -> bool:
+        """Return whether ``name`` at ``at`` can mean something else than it does around ``body``."""
+        if name in _names_at_start(body):
+            return True
+        binders = [s for s, names in class_bindings(body) if name in names]
+        # Python looks up a name that a class body binds anywhere in that body and
+        # then in the module, and skips each function around the class.
+        if binders and self.home(name, at) is not self.source.tree:
+            return True
+        around = set(self._parents(at))
+        # A later pass of a loop reads what an earlier pass binds below ``at``.
+        loops = [
+            statement
+            for statement, _ in class_bindings(body)
+            if statement in around and isinstance(statement, (ast.For, ast.While))
+        ]
+        end = _end(loops[0]) if loops else _start(at)
+        return any(
+            _start(statement) < end
+            for statement in binders
+            if not (isinstance(statement, ast.AnnAssign) and statement.value is None)
+        ) or name in _bound_around(at)
 
     def _rebound(self, name: str, home: ast.AST, start: int, end: int) -> bool:
         """Return whether ``home`` binds ``name`` only from line ``start`` on, or again before ``end``."""
@@ -599,6 +629,80 @@ def _bound_names(node: ast.AST) -> set[str]:
     if isinstance(node, ast.MatchMapping):
         return {node.rest} if node.rest else set()
     return set()
+
+
+def outer_names(
+    node: ast.AST, bound: frozenset[str] = frozenset(), *, nested: bool = False
+) -> Iterator[tuple[ast.Name, bool]]:
+    """Yield each name read under ``node`` that no lambda or comprehension around it binds.
+
+    The flag with each name is true when a lambda or comprehension reads it in its
+    own scope, where Python skips the names of a class body around ``node``.
+    ``bound`` holds the names that the lambdas and comprehensions around ``node``
+    bind, and ``nested`` is true when there is one.
+    """
+    if isinstance(node, ast.Name):
+        if isinstance(node.ctx, ast.Load) and node.id not in bound:
+            yield node, nested
+        return
+    outside: list[ast.AST] = []
+    inside = list(ast.iter_child_nodes(node))
+    own: set[str] = set()
+    if isinstance(node, ast.Lambda):
+        # The defaults of a lambda run in the scope around it.
+        outside, inside = [node.args], [node.body]
+        own = {a.arg for a in ast.iter_child_nodes(node.args) if isinstance(a, ast.arg)}
+        own |= _stored(each.target for each in _walruses(node.body))
+    elif isinstance(node, _COMPREHENSIONS):
+        # The first iterable of a comprehension runs in the scope around it.
+        first = node.generators[0].iter
+        outside = [first]
+        inside = [
+            child
+            for part in (node, *node.generators)
+            for child in ast.iter_child_nodes(part)
+            if child is not first and not isinstance(child, ast.comprehension)
+        ]
+        own = _stored(each.target for each in node.generators)
+    for child in outside:
+        yield from outer_names(child, bound, nested=nested)
+    nested = nested or isinstance(node, (ast.Lambda, *_COMPREHENSIONS))
+    for child in inside:
+        yield from outer_names(child, bound | own, nested=nested)
+
+
+def _walruses(node: ast.AST) -> Iterator[ast.NamedExpr]:
+    """Yield each ``:=`` under ``node`` that binds its name in the scope of ``node``."""
+    if isinstance(node, ast.NamedExpr):
+        yield node
+    # Only the defaults of a nested lambda run in this scope.
+    inside = [node.args] if isinstance(node, ast.Lambda) else ast.iter_child_nodes(node)
+    for child in inside:
+        yield from _walruses(child)
+
+
+def _stored(targets: Iterable[ast.expr]) -> set[str]:
+    """Return the names that ``targets`` bind."""
+    return {
+        node.id
+        for target in targets
+        for node in ast.walk(target)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    }
+
+
+def _names_at_start(cls: ast.ClassDef) -> set[str]:
+    """Return the names that the body of ``cls`` can read before its first statement binds one."""
+    names = {"__module__", "__qualname__", "__firstlineno__"}
+    if ast.get_docstring(cls, clean=False) is not None:
+        names.add("__doc__")
+    if cls.type_params:
+        names.add("__type_params__")
+    # Python 3.14 binds ``__annotations__`` here only under ``from __future__ import
+    # annotations``. Python 3.12 and 3.13 bind it in every annotated class body.
+    if any(isinstance(s, ast.AnnAssign) for s, _ in class_bindings(cls)):
+        names.add("__annotations__")
+    return names
 
 
 def _binds_inside(statement: ast.AST, name: str) -> bool:

@@ -430,9 +430,9 @@ class _Rewriter:
             # The class statement can raise the error outside the block.
             self._leave(form, left_in_raises(form.class_name))
             return False
-        late = self._late_options(form)
+        late = self._late_reason(form)
         if late:
-            self._leave(form, left_late(form.class_name, late))
+            self._leave(form, late)
             return False
         placement = self.placer.place(form)
         if isinstance(placement, str):
@@ -458,15 +458,18 @@ class _Rewriter:
         by_class = collect(self.scope).by_class
         return {cls: [form.node for form in forms] for cls, forms in by_class.items()}
 
-    def _late_options(self, form: Form) -> list[str]:
-        """Return the names in the options of a call that the class statement cannot read."""
-        if form.is_decorator or form.class_node is None:
-            return []
-        return [
-            name
-            for keyword in form.options
-            for name in self.scope.late_names(keyword.value, form.class_node, form.node)
-        ]
+    def _late_reason(self, form: Form) -> str | None:
+        """Return why the class statement cannot read the options of a call, or ``None`` when it can."""
+        cls, at = form.class_node, form.node
+        if form.is_decorator or cls is None:
+            return None
+        assert isinstance(at, ast.stmt)
+        values = [keyword.value for keyword in form.options]
+        in_body = [n for v in values for n in self.scope.class_body_names(v, at)]
+        late = [n for v in values for n in self.scope.late_names(v, cls, at)]
+        if not in_body and not late:
+            return None
+        return left_late(form.class_name, late, in_body)
 
     @staticmethod
     def _conflicts(class_node: ast.ClassDef, form: Form) -> bool:
