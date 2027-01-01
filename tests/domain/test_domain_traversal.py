@@ -189,6 +189,37 @@ class TestUnreadableFolder:
         assert exc.value.filename == str(shop)
         assert "Correct the permissions" in str(exc.value)
 
+    @pytest.mark.parametrize("mode", [0o000, 0o444, 0o111], ids=oct)
+    @pytest.mark.parametrize("call", ["init", "check"])
+    def test_a_root_path_that_names_a_file_raises_for_its_unreadable_folder(
+        self, shop, call, mode
+    ):
+        (shop / "shop.py").touch()
+        domain = Domain(root_path=str(shop / "shop.py"), name="Shop")
+        shop.chmod(mode)
+
+        with pytest.raises(PermissionError) as exc:
+            getattr(domain, call)()
+
+        assert exc.value.filename == str(shop)
+        assert "Correct the permissions" in str(exc.value)
+        domain.close()
+
+    @pytest.mark.parametrize("mode", [0o000, 0o444], ids=oct)
+    @pytest.mark.parametrize("call", ["init", "check"])
+    def test_a_folder_above_the_domain_folder_that_cannot_be_searched_raises(
+        self, shop, call, mode
+    ):
+        domain = Domain(root_path=str(shop / "orders"), name="Orders")
+        shop.chmod(mode)
+
+        with pytest.raises(PermissionError) as exc:
+            getattr(domain, call)()
+
+        assert exc.value.filename == str(shop)
+        assert "Correct the permissions" in str(exc.value)
+        domain.close()
+
     def test_init_without_traverse_reads_no_folder(self, shop, domain):
         (shop / "orders").chmod(0o000)
 

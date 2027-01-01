@@ -724,8 +724,10 @@ class Domain:
                 later entity of the same name replaced.
             PermissionError: When ``traverse`` is on and the process cannot list
                 or search the domain's folder, or a subfolder that the traversal
-                enters. The error names that folder. Also when a file that marks
-                a subfolder as skipped, such as ``domain.toml``, is a link whose
+                does not skip. The error names the folder whose permissions to
+                correct, which can be a folder above the domain's folder. Also
+                when a subfolder that nothing else marks as skipped holds a
+                marker file, such as ``domain.toml``, that is a link whose
                 target the process cannot reach. The error names the link.
         """
         self._init(traverse)
@@ -884,6 +886,8 @@ class Domain:
                 a folder or reach a link, as in
                 [`init`][protean.domain.Domain.init].
         """
+        if traverse:
+            folders.check_reachable(Path(self.root_path))
         if traverse and not self._root_dir().is_dir():
             # ``Domain(__name__)`` passes a module name as ``root_path``, which
             # names no directory, so ``_traverse`` would fail on ``os.listdir``.
@@ -975,7 +979,9 @@ class Domain:
 
     def _root_dir(self) -> Path:
         root_path = Path(self.root_path)
-        return root_path.parent if root_path.is_file() else root_path
+        # Before Python 3.14, ``Path.is_file()`` raises in a folder that cannot
+        # be searched.
+        return root_path.parent if os.path.isfile(root_path) else root_path
 
     def _traverse(self) -> None:
         root_dir = self._root_dir()

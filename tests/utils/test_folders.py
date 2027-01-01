@@ -157,6 +157,24 @@ class TestDirectoriesIn:
         assert folders.directories_in(shop) == [str(shop), str(shop / "orders")]
 
 
+class TestCheckReachable:
+    def test_a_link_into_an_unreadable_folder_names_that_folder(
+        self, shop, lock, tmp_path
+    ):
+        outside = lock(tmp_path / "outside", 0o000)
+        (shop / "linked").symlink_to(outside / "data", target_is_directory=True)
+
+        with pytest.raises(PermissionError) as exc:
+            folders.check_reachable(shop / "linked")
+
+        assert exc.value.filename == str(outside.resolve())
+
+    def test_a_reachable_or_missing_path_raises_nothing(self, shop):
+        folders.check_reachable(shop)
+        folders.check_reachable(shop / "missing")
+        folders.check_reachable(shop / "missing" / "deeper")
+
+
 class TestFolderRules:
     @pytest.mark.parametrize("mode", [0o000, 0o444], ids=oct)
     def test_files_in_a_folder_that_cannot_be_searched_do_not_count(

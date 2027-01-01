@@ -116,6 +116,31 @@ def holds_config(path: Path) -> bool:
     return any(os.path.isfile(path / name) for name in CONFIG_FILES)
 
 
+def check_reachable(path: Path) -> None:
+    """Raise when missing search permission on a folder hides root path *path*.
+
+    A path that does not exist raises nothing.
+
+    Raises:
+        PermissionError: The error names the folder that the process cannot
+            search.
+    """
+    try:
+        os.stat(path)
+    except PermissionError as exc:
+        # The outermost folder that fails hides every path below it.
+        for folder in reversed(Path(os.path.realpath(path)).parents):
+            try:
+                os.stat(os.path.join(folder, "."))
+            except PermissionError:
+                raise PermissionError(
+                    exc.errno, _HIDDEN_ROOT_MESSAGE, str(folder)
+                ) from exc
+        raise
+    except (OSError, ValueError):
+        return
+
+
 def directories_in(root: Path) -> list[str]:
     """Return *root* and every folder below it that lies in its folder.
 
@@ -124,9 +149,9 @@ def directories_in(root: Path) -> list[str]:
     Raises:
         PermissionError: When the process cannot list or search *root* or a
             folder below it that lies in its folder. The error names that
-            folder. Also when a marker or config file in a folder below *root*
-            is a link whose target the process cannot reach. The error names
-            that link.
+            folder. Also when the walk would enter a folder below *root*, and a
+            marker or config file in it is a link whose target the process
+            cannot reach. The error names that link.
     """
     _check_readable(root, _ROOT_MESSAGE)
     return _walk(root)
@@ -150,6 +175,11 @@ def _walk(folder: Path) -> list[str]:
 _ROOT_MESSAGE = (
     "Permission denied. Protean cannot list or search the domain folder. "
     "Correct the permissions. Unreadable folder"
+)
+_HIDDEN_ROOT_MESSAGE = (
+    "Permission denied. Protean cannot reach the root path of the domain, because "
+    "it cannot search a folder on that path. Correct the permissions. Unreadable "
+    "folder"
 )
 _SUBFOLDER_MESSAGE = (
     "Permission denied. Protean cannot list or search a subfolder of the domain "
