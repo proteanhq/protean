@@ -100,8 +100,12 @@ class TestThresholdDefaultIs500ms:
 
         assert _get_slow_handler_threshold() == 500
 
-    @pytest.mark.parametrize("threshold", ["abc", "", None])
-    def test_a_value_that_is_not_a_number_gives_500(self, test_domain, threshold):
+    @pytest.mark.parametrize(
+        "threshold", ["abc", "", None, pytest.param(10**400, id="too-large")]
+    )
+    def test_a_value_that_does_not_convert_to_a_float_gives_500(
+        self, test_domain, threshold
+    ):
         test_domain.config["logging"]["slow_handler_threshold_ms"] = threshold
 
         assert _get_slow_handler_threshold() == 500

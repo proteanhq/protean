@@ -858,6 +858,10 @@ def _http_app(domain: Domain) -> FastAPI:
     def missing():
         raise HTTPException(status_code=404)
 
+    @app.get("/error")
+    def error():
+        raise HTTPException(status_code=500)
+
     @app.get("/unavailable")
     def unavailable():
         raise HTTPException(status_code=503)
@@ -1020,7 +1024,8 @@ class TestHttpWideEventSampling:
         assert _http_lines(captured.out + captured.err, "access.http_completed") == []
 
     @pytest.mark.parametrize(
-        ("path", "http_status"), [("/boom", 500), ("/unavailable", 503)]
+        ("path", "http_status"),
+        [("/boom", 500), ("/error", 500), ("/unavailable", 503)],
     )
     def test_slow_failed_request_kept_by_the_error_rule(
         self, capsys, path, http_status

@@ -4,7 +4,8 @@ table: server
 **A slow HTTP request logs `status = "slow"`**
 
 The `access.http_completed` event of a request that runs longer than `slow_handler_threshold_ms` (500 ms by default) carries `status = "slow"` in place of the `status` your app bound with `bind_event_context()`.
-With `[logging.sampling]` and `always_keep_slow` on, Protean logs every such event, where 0.18 sampled it at `default_rate`.
+With `[logging.sampling]` on, `always_keep_slow` keeps the event.
+The error rule no longer matches a `status = "failed"` that your app bound on such a request.
 
 ---fix---
 

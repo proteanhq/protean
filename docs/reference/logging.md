@@ -23,7 +23,7 @@ page.
 | `log_file_prefix` | str | `"protean"` | Prefix for log file names. Produces `<prefix>.log` and `<prefix>_error.log`. |
 | `max_bytes` | int | `10485760` (10 MB) | Max size per rotating log file before rotation. |
 | `backup_count` | int | `5` | Number of rotated files to retain. |
-| `slow_handler_threshold_ms` | float | `500` | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. An HTTP request that runs longer and returns a status below 500 gets the same tag on its [wide event](#accesshttp_completed), with no `protean.perf` WARNING. Set to `0` to disable the tag for handlers and HTTP requests. A value that is not a number counts as `500`. |
+| `slow_handler_threshold_ms` | float | `500` | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. An HTTP request with a longer `http_duration_ms` and a status below 500 gets the same tag on its [wide event](#accesshttp_completed), with no `protean.perf` WARNING. Set to `0` to disable the tag for handlers and HTTP requests. A value that is not a number, or is too large for a float, counts as `500`. |
 | `slow_query_threshold_ms` | float | `100` | Duration in ms above which a SQLAlchemy query emits a `protean.adapters.database.sqlalchemy.slow_query` WARNING. |
 | `slow_query_truncate_chars` | int | `500` | Max SQL statement length in the slow-query log event. Trailing characters are replaced with `...`. `0` disables truncation. |
 | `redact` | list[str] | see [Redaction](#redaction) | Additional keys (case-insensitive) to mask with `[REDACTED]`. Unioned with the built-in defaults, never replaces them. `redact = []` masks the defaults alone. |
@@ -39,9 +39,9 @@ page.
 The three slow-handler and slow-query keys come from the domain of the active
 domain context. When no domain context is active, a query handler that
 `domain.dispatch()` runs uses the keys of the domain it is called on. The wide
-event of an HTTP request that matches no domain uses the threshold of the first
-domain in the middleware's `route_domain_map`. Any other code there uses the
-defaults.
+event of an HTTP request that matches no domain uses the slow-handler threshold
+of the domain with the longest prefix in the middleware's `route_domain_map`. Any
+other code there uses the defaults.
 
 ### `[logging.sampling]`
 
@@ -558,8 +558,8 @@ Emitted on responses with status `< 500`.
 | `http_method` | `str` | HTTP method (`GET`, `POST`, …). |
 | `http_path` | `str` | Requested URL path, query string excluded. |
 | `http_status` | `int` | Response status code. |
-| `http_duration_ms` | `float` | Time from request entry to response, rounded to 2 decimals. |
-| `status` | `str` | `"slow"` when `http_duration_ms > slow_handler_threshold_ms`, in place of a `status` your app bound. On any other request, Protean sets no `status`. |
+| `http_duration_ms` | `float` | Time from request entry to the start of the response, rounded to 2 decimals. The time spent streaming a body is not included. |
+| `status` | `str` | `"slow"` when `http_duration_ms > slow_handler_threshold_ms` and the threshold is above `0`, in place of a `status` your app bound. On any other request, Protean sets no `status`. |
 | `route_name` | `str` | FastAPI route name, `""` when no route matched. |
 | `route_pattern` | `str` | FastAPI route pattern (e.g. `"/orders/{id}"`). |
 | `request_id` | `str` | Value of the incoming `X-Request-ID` header or an auto-generated hex (max 200 chars). |

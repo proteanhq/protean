@@ -746,11 +746,11 @@ def get_logging_config_value[T](key: str, default: T) -> T:
 def _get_slow_handler_threshold() -> float:
     """Return ``slow_handler_threshold_ms`` from the domain config, or 0 to disable.
 
-    A value that is not a number gives 500.
+    A value that is not a number, or is too large for a float, gives 500.
     """
     try:
         return float(get_logging_config_value("slow_handler_threshold_ms", 500))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 500.0
 
 

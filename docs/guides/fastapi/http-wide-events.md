@@ -188,9 +188,9 @@ can keep an HTTP wide event whatever the `default_rate`:
 - **Error rule**: with `always_keep_errors` on, it keeps every 5xx and unhandled
   exception.
 - **Slow rule**: with `always_keep_slow` on, it keeps every event with
-  `status = "slow"`. Protean sets that value when a request runs longer than
+  `status = "slow"`. Protean sets that value when a request takes longer than
   [`slow_handler_threshold_ms`](../../reference/logging.md#logging-config-section)
-  and returns a status below 500.
+  to start a response with a status below 500.
 - **Critical-stream rule**: it matches only when your app binds a `message_type`
   with `bind_event_context()`. Protean sets no `message_type` on an HTTP wide
   event.
@@ -199,6 +199,8 @@ can keep an HTTP wide event whatever the `default_rate`:
 
 On a slow request, `"slow"` replaces a `status` that your app bound with
 `bind_event_context()`. On every other request, the event keeps your value.
+The error rule also matches a `status` of `"failed"` that your app binds. On a slow
+request `"slow"` replaces that value too, so the error rule does not match it.
 
 A common production shape:
 
@@ -212,8 +214,8 @@ critical_streams = ["*.Payment*", "*.Auth*"]  # domain message types
 ```
 
 Combined with `[logging.http].exclude_paths` for liveness probes, this config
-typically cuts HTTP wide event volume by 95 %+ and still keeps every error and
-every slow request.
+typically cuts HTTP wide event volume by 95 %+. On the paths you do not exclude,
+it still keeps every error and every slow request.
 
 ---
 

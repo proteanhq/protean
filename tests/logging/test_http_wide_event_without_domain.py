@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from protean import Domain
 from protean.integrations.fastapi import DomainContextMiddleware
+from protean.utils.logging import get_logging_config_value
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -40,7 +41,7 @@ def _domain(threshold: float) -> Domain:
 
 @pytest.fixture
 def one_second_requests(monkeypatch):
-    """Make each request take one second, past the built-in 500 ms threshold."""
+    """Make each request take a second or more, past the built-in 500 ms threshold."""
 
     class _Clock:
         seconds = itertools.count()
@@ -66,7 +67,7 @@ def test_unmapped_request_has_no_status_when_the_default_domain_sets_zero(
         caplog, route_domain_map={"/orders": _domain(0)}
     )
 
-    assert record.http_duration_ms == 1000
+    assert record.http_duration_ms > 500
     assert not hasattr(record, "status")
 
 
@@ -75,5 +76,36 @@ def test_resolver_without_a_domain_uses_the_built_in_threshold(
 ):
     record = _record_of_unmapped_request(caplog, resolver=lambda path: None)
 
-    assert record.http_duration_ms == 1000
+    assert record.http_duration_ms > 500
     assert record.status == "slow"
+
+
+@pytest.mark.parametrize(
+    ("short_prefix_ms", "long_prefix_ms", "slow"),
+    [(3_600_000, 0.000001, True), (0.000001, 3_600_000, False)],
+)
+def test_unmapped_request_uses_the_threshold_of_the_longest_prefix(
+    caplog, short_prefix_ms, long_prefix_ms, slow
+):
+    record = _record_of_unmapped_request(
+        caplog,
+        route_domain_map={
+            "/orders": _domain(short_prefix_ms),
+            "/customers": _domain(long_prefix_ms),
+        },
+    )
+
+    assert hasattr(record, "status") is slow
+
+
+def test_unmapped_endpoint_does_not_read_the_default_domains_config():
+    app = FastAPI()
+    app.add_middleware(
+        DomainContextMiddleware, route_domain_map={"/orders": _domain(7)}
+    )
+
+    @app.get("/unmapped")
+    def unmapped():
+        return {"threshold": get_logging_config_value("slow_handler_threshold_ms", 500)}
+
+    assert TestClient(app).get("/unmapped").json() == {"threshold": 500}

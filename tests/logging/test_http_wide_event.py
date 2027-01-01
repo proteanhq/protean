@@ -765,6 +765,11 @@ def _status_app(**middleware_options) -> FastAPI:
         bind_event_context(status="pending")
         raise HTTPException(status_code=503)
 
+    @app.get("/orders/bound-raises")
+    def bound_raises():
+        bind_event_context(status="pending")
+        raise RuntimeError("boom")
+
     return app
 
 
@@ -791,6 +796,7 @@ class TestSlowRequestStatus:
             (ALWAYS_SLOW_MS, "/orders/bound", "slow"),
             (NEVER_SLOW_MS, "/orders/bound", "pending"),
             (ALWAYS_SLOW_MS, "/orders/bound-unavailable", "pending"),
+            (ALWAYS_SLOW_MS, "/orders/bound-raises", "pending"),
         ],
     )
     def test_slow_replaces_a_bound_status_only_on_a_slow_request_below_500(
@@ -800,6 +806,16 @@ class TestSlowRequestStatus:
         app = _status_app(route_domain_map={"/orders": test_domain})
 
         assert _get_record(app, path, caplog).status == expected
+
+    def test_threshold_too_large_for_a_float_still_logs_the_event(
+        self, test_domain, caplog
+    ):
+        test_domain.config["logging"]["slow_handler_threshold_ms"] = 10**400
+        app = _status_app(route_domain_map={"/orders": test_domain})
+
+        record = _get_record(app, "/orders/plain", caplog)
+
+        assert record.getMessage() == "access.http_completed"
 
     def test_slow_request_logs_nothing_on_the_perf_logger(self, test_domain, caplog):
         test_domain.config["logging"]["slow_handler_threshold_ms"] = ALWAYS_SLOW_MS

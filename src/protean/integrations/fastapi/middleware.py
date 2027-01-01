@@ -101,9 +101,9 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
     ``protean.access`` events of handlers that run in the request's domain context
     carry the same request ID.
 
-    A request that runs longer than ``[logging].slow_handler_threshold_ms`` and
-    returns below 500 gets ``status="slow"`` on its wide event. That value replaces
-    a ``status`` the application bound.
+    A request that takes longer than ``[logging].slow_handler_threshold_ms`` to
+    start a response below 500 gets ``status="slow"`` on its wide event. That value
+    replaces a ``status`` the application bound.
 
     Args:
         app: The ASGI application, which Starlette passes in.
@@ -172,10 +172,9 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
         self._log_request_headers_override = log_request_headers
         self._log_response_headers_override = log_response_headers
 
-        # The first mapped domain supplies the ``[logging.http]`` config when a
-        # request resolves to no domain, as with an unmapped path or a
-        # resolver-only setup. The first domain stays the same across requests.
-        # Most FastAPI apps use one domain.
+        # A request that resolves to no domain takes its ``[logging.http]`` config
+        # and its slow threshold from this domain. The map is sorted, so this is
+        # the domain with the longest prefix. A resolver-only setup has none.
         self._default_domain: Domain | None = next(
             iter(self._route_domain_map.values()), None
         )
@@ -239,7 +238,10 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
     def _logging_config_scope(
         self, request_domain: Domain | None
     ) -> AbstractContextManager[None]:
-        """Make a request with no domain read ``[logging]`` from the default domain."""
+        """Make a request with no domain read ``[logging]`` from the default domain.
+
+        An active outer domain context takes precedence over the default domain.
+        """
         if request_domain is None and self._default_domain is not None:
             return _use_logging_config_of(self._default_domain)
         return nullcontext()
