@@ -39,12 +39,20 @@ class Cover(Entity, part_of=Line):
 
 class Crate(Aggregate, fact_events=True):
     needs_mark: bool = False
+    needs_note: bool = False
     boxes: list["Box"] = field(default_factory=list)
 
     @invariant.post
     def each_box_must_have_a_mark(self):
         if self.needs_mark and not all(box.marks for box in self.boxes):
             raise ValidationError({"boxes": ["needs a mark"]})
+
+    @invariant.post
+    def each_mark_must_have_a_note(self):
+        if self.needs_note and not all(
+            mark.notes for box in self.boxes for mark in box.marks
+        ):
+            raise ValidationError({"boxes": ["needs a note"]})
 
 
 class Box(Entity, part_of=Crate):
@@ -54,6 +62,11 @@ class Box(Entity, part_of=Crate):
 
 class Mark(Entity, part_of=Box):
     name: str = "m"
+    notes: list["Note"] = field(default_factory=list)
+
+
+class Note(Entity, part_of=Mark):
+    name: str = "n"
 
 
 @pytest.fixture(autouse=True)
@@ -66,6 +79,7 @@ def register_elements(test_domain):
     test_domain.register(Crate)
     test_domain.register(Box)
     test_domain.register(Mark)
+    test_domain.register(Note)
     test_domain.init(traverse=False)
 
 
@@ -827,23 +841,92 @@ class TestReplacementInAListIsCheckedAndReportedAsStored:
         assert _marks_by_box(repo.get(crate.id)) == {"b2": ["m2"]}
         assert _stored_names(Mark) == ["m2"]
 
-    def test_other_boxes_keep_their_marks(self):
-        kept = Box(text="kept", marks=[Mark(name="k")])
-        repo, crate = self._crate(kept, needs_mark=True)
-        [removed] = [box for box in crate.boxes if box.text == "b1"]
-        expected = {"kept": ["k"], "new": ["n"]}
+    def test_an_edit_to_a_loaded_entity_is_discarded(self):
+        repo, crate = self._crate()
+        box = self._replace_box(crate)
+        [mark] = box.marks
+        mark.name = "edited"
+        mark.notes.append(Note(name="added"))
 
-        crate.boxes.remove(removed)
-        crate.boxes.append(Box(text="new", marks=[Mark(name="n")]))
+        with UnitOfWork():
+            repo.add(crate)
+            self._assert_saved_without_marks(repo, crate)
+
+        assert _stored_names(Note) == []
+
+    def test_an_edit_to_a_loaded_entity_given_to_the_replacement_is_stored(self):
+        repo, crate = self._crate()
+        box = self._replace_box(crate)
+        [mark] = box.marks
+        mark.name = "edited"
+        box.marks.clear()
+        box.marks.extend([mark])
+
+        repo.add(crate)
+
+        assert _marks_by_box(crate) == {"b2": ["edited"]}
+        assert _marks_by_box(repo.get(crate.id)) == {"b2": ["edited"]}
+        assert _stored_names(Mark) == ["edited"]
+
+    def test_an_edit_to_a_loaded_single_child_given_to_the_replacement_is_stored(self):
+        order = Order(lines=[Line(name="a", cover=Cover(name="c1"))])
+        _add(order)
+        order = _load(order)
+        line = _line(order, "a")
+        order.lines.remove(line)
+        replacement = Line(id=line.id, name="a2")
+        order.lines.append(replacement)
+        cover = replacement.cover
+        cover.name = "edited"
+        replacement.cover = cover
+
+        _add(order)
+
+        assert _line(_load(order), "a2").cover.name == "edited"
+        assert _stored_names(Cover) == ["edited"]
+
+    def test_a_new_entity_given_to_the_replacement_drops_its_loaded_entities(self):
+        repo = current_domain.repository_for(Crate)
+        mark = Mark(name="m1", notes=[Note(name="n1")])
+        crate = Crate(boxes=[Box(text="b1", marks=[mark])])
+        repo.add(crate)
+        crate = repo.get(crate.id)
+        new_mark = Mark(id=mark.id, name="m2")
+        self._replace_box(crate, marks=[new_mark])
+        assert [note.name for note in new_mark.notes] == ["n1"]
+
         with UnitOfWork():
             repo.add(crate)
             [event] = crate._events
-            assert {
-                box.text: [mark.name for mark in box.marks] for box in event.boxes
-            } == expected
+            [box] = event.boxes
+            assert [(mark.name, mark.notes) for mark in box.marks] == [("m2", [])]
 
-        assert _marks_by_box(crate) == expected
-        assert _marks_by_box(repo.get(crate.id)) == expected
+        assert new_mark.notes == []
+        assert _marks_by_box(repo.get(crate.id)) == {"b2": ["m2"]}
+        assert _stored_names(Note) == []
+
+    def test_identity_removed_from_another_box_is_not_checked(self):
+        repo = current_domain.repository_for(Crate)
+        boxes = [Box(marks=[Mark(notes=[Note(name="n1")])]) for _ in range(2)]
+        crate = Crate(needs_note=True, boxes=boxes)
+        repo.add(crate)
+        crate = repo.get(crate.id)
+        # The save reaches the boxes in this order, so the old row is deleted first.
+        source, target = crate.boxes
+
+        [moved] = source.marks
+        source.marks.remove(moved)
+        # The target box has a removal of its own, for another identity.
+        target.marks.remove(target.marks[0])
+        new_mark = Mark(id=moved.id, name="m3")
+        target.marks.append(new_mark)
+        repo.add(crate)
+
+        assert [note.name for note in new_mark.notes] == ["n1"]
+        assert (_stored_names(Mark), _stored_names(Note)) == (["m3"], [])
+        with pytest.raises(ValidationError) as error:
+            repo.get(crate.id)
+        assert error.value.messages == {"boxes": ["needs a note"]}
 
     def test_a_replacement_in_a_list_of_a_stored_child_drops_the_loaded_entities(self):
         line = Line(name="a", parts=[Part(name="x", stamps=[Stamp(name="s")])])
