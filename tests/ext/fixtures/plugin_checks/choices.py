@@ -9,6 +9,8 @@ SIZES = ["S", "M", "L"]
 SIZE_M = "M"
 
 type Size = Annotated[str, field(choices=["S", "M", "L"])]
+type SizeCode = str
+type ColourCode = str
 
 
 class Shirt(Aggregate):
@@ -58,6 +60,12 @@ class NoValues(Aggregate):
 
 class Jacket(Aggregate):
     size: Size
+
+
+class Label(Aggregate):
+    size: SizeCode = field(choices=["S", "M"])
+    named: SizeCode = field(choices=SIZES)
+    colour: ColourCode
 
 
 # The constructor argument follows the other arguments of ``field()``.
@@ -123,6 +131,14 @@ def keep_the_annotation_of_other_lists(ratio: Ratio, no_values: NoValues) -> Non
 def list_in_a_shared_type(jacket: Jacket) -> None:
     Jacket(size="XL")
     jacket.size = "XL"
+
+
+def choices_replace_a_shared_type(label: Label) -> None:
+    reveal_type(label.size)  # R: Literal['S'] | Literal['M']
+    label.size = "XL"  # P: assignment
+    label.colour = label.size
+    Label(size="S", named="S", colour=label.size)
+    label.colour = label.named  # P: assignment
 
 
 def keep_any_and_a_union(untyped: Untyped, two_types: TwoTypes) -> None:

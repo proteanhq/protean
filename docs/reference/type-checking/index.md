@@ -219,9 +219,13 @@ shop.py:6: error: "auto()" field "number" is annotated "int", and the domain's i
 
 A shared type is a `type` statement that names one class, such as
 `type CustomerId = str` or `type Email = Annotated[str, field(max_length=254)]`.
-Without the plugin, mypy treats each one as its base type. With the plugin,
-mypy reports a value of one shared type that a constructor call or a field
-assignment gives to a field of another:
+Without the plugin, mypy treats each one as its base type. With the plugin, a field
+annotated with a shared type has that shared type. The exception is a field whose own
+[`choices` list](#choices-lists) gives it a `Literal` type, because the `Literal` type
+replaces the shared type.
+
+mypy reports a value read from a field of one shared type when a constructor call or a
+field assignment gives the value to a field of another:
 
 ```python
 # fragment
@@ -246,8 +250,8 @@ def reassign(order: Order, customer: Customer) -> None:
     Order(customer_id=order.order_id)     # error: OrderId is not CustomerId
 ```
 
-A constructor call, a field assignment and a field's default accept a plain value of the
-base type. mypy reports a plain value given to a variable, a return value or a function
+For a field that has a shared type, a constructor call, a field assignment and the
+field's default accept a plain value of the base type. mypy reports a plain value given to a variable, a return value or a function
 argument that is annotated with a shared type.
 
 ```python
@@ -259,8 +263,8 @@ cancel("o-1")             # error: str is not OrderId
 cancel(order.order_id)
 ```
 
-A variable with no annotation takes the shared type of the field that it is read from.
-Annotate the variable with the base type to give it a plain value later:
+A variable with no annotation takes the type of the field that it is read from. For a
+field that has a shared type, the variable takes the shared type. Annotate the variable with the base type to give it a plain value later:
 
 ```python
 # fragment
@@ -289,9 +293,14 @@ The plugin leaves these `type` statements as mypy reads them:
 
 ### `choices` lists
 
-A `choices` list gives a field a `Literal` type when the list is written in the `field()`
-call assigned to that field. mypy then reports another value in a constructor call or an
-assignment:
+A `choices` list gives a field a `Literal` type when each of these is true:
+
+- The list is written in the `field()` call assigned to that field.
+- The list has at least one item, and each item is a `str`, `int` or `bool` literal.
+- The annotation is the type of the items, a shared type of it, or either one with
+  `| None`.
+
+mypy then reports another value in a constructor call or an assignment:
 
 ```python
 # fragment
@@ -304,12 +313,17 @@ Shirt(size="XL")          # error: "XL" is not one of the choices
 ```
 
 mypy also reports a variable of type `str`. Annotate the variable with
-`Literal["S", "M", "L"]`. An optional field also accepts `None`. Each item must be a `str`, `int` or
-`bool` literal. With any other item, or with a list held in a name such as
-`choices=SIZES`, the field keeps the type of its annotation. A field annotated with a
-union of two types, such as `int | str`, keeps it too. So does a field whose annotation
-is another type than its items, such as `float` with `choices=[1, 2]`. An
-[Enum](../fields/simple-fields.md) gives the report in every checker.
+`Literal["S", "M", "L"]`. An optional field also accepts `None`.
+
+In these cases the field keeps the type of its annotation, and mypy accepts any value of
+that type:
+
+- a list held in a name, such as `choices=SIZES`
+- an item held in a name, such as `choices=["S", SIZE_M]`
+- a union of two types, such as `int | str`
+- an annotation of another type than the items, such as `float` with `choices=[1, 2]`
+
+An [Enum](../fields/simple-fields.md) gives the report in every checker.
 
 A `choices` list inside a [shared type](#shared-types) gives no `Literal` type. mypy
 accepts a value outside the list, and Protean raises `ValidationError` at run time:

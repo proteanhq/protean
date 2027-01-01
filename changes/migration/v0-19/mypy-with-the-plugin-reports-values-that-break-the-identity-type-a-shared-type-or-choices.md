@@ -6,11 +6,13 @@ table: domain-model
 With `protean.ext.mypy_plugin` enabled, mypy gives the `id` that Protean adds the type of the domain's `identity_type`.
 In 0.18 the type was always `str`.
 mypy also reports an `auto()` field whose annotation does not match the `identity_type`.
-It reports a value of one shared type, such as `OrderId` from `type OrderId = str`, given to a field of another.
+A field annotated with a shared type, such as `OrderId` from `type OrderId = str`, has that shared type unless its `choices` list gives it a `Literal` type.
+mypy reports a value read from a field of one shared type and given to a field of another.
 It reports a plain `str` given to a variable, a return value or a function argument that is annotated with a shared type.
-A variable with no annotation takes the shared type of the field it is read from, so mypy also reports a plain value given to it later.
-When a field's own `field()` call holds a `choices` list, mypy reports a value outside the list and a `str` variable given to the field.
-It does not report them for a `choices` list inside a shared type.
+A variable with no annotation takes the type of the field it is read from. When that is a shared type, mypy also reports a plain value given to the variable later.
+A `choices` list written in a field's own `field()` call gives the field a `Literal` type when every item is a `str`, `int` or `bool` literal of the annotated type.
+For a field with a `Literal` type, mypy reports a value outside the list and a `str` variable given to the field.
+The field keeps its annotated type when the list is held in a name or is inside a shared type.
 
 ---fix---
 
