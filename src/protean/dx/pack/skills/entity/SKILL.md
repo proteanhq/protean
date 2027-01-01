@@ -299,7 +299,7 @@ class LineItem(Entity, part_of="Order"):
 - **Every field**: `validators`
 - **Every field that holds no child entity and is not the identifier**: `default`. A default value that is a list, a set or a dict needs `default_factory`
 - **Every field that holds no child entity**: `default_factory`
-- **Every field that holds no child entity and no dict**: `unique`
+- **Every field that holds no child entity, dict, list or set**: `unique`
 - **One optional child entity**: `default=None`
 - **A list of child entities**: `default_factory=list`, which makes the list optional
 - **A field that holds one value, such as a `str`, an `int`, an Enum member or a value object**: `choices`. A `list`, `set`, `dict` or child entity field does not take it

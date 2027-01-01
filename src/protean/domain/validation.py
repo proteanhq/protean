@@ -12,7 +12,7 @@ from protean.core.database_model import stored_name_pairs
 from protean.core.index import (
     refuse_unbounded_key_strings,
     refuse_unindexable_unique_value_objects,
-    refuse_unique_dicts,
+    refuse_unique_collections,
     refuse_unique_indexes_under_event_sourcing,
     validate_indexes,
 )
@@ -325,7 +325,7 @@ class DomainValidator:
         self._validate_access_log_config()
         self._validate_indexes()
         self._validate_event_sourced_unique_indexes()
-        self._validate_unique_dicts()
+        self._validate_unique_collections()
         self._validate_unique_value_objects()
         self._validate_projection_order_by()
         self._validate_stored_column_names()
@@ -365,7 +365,7 @@ class DomainValidator:
             self._validate_access_log_config,
             self._validate_indexes,
             self._validate_event_sourced_unique_indexes,
-            self._validate_unique_dicts,
+            self._validate_unique_collections,
             self._validate_unique_value_objects,
             self._validate_projection_order_by,
             self._validate_stored_column_names,
@@ -809,14 +809,14 @@ class DomainValidator:
             if aggregate_cls is not None and aggregate_cls.meta_.is_event_sourced:
                 refuse_unique_indexes_under_event_sourcing(record.cls, aggregate_cls)
 
-    def _validate_unique_dicts(self) -> None:
-        """Refuse uniqueness over a dict field on each concrete stored element.
+    def _validate_unique_collections(self) -> None:
+        """Refuse uniqueness over a dict, list or set field on each concrete stored element.
 
         On an event-sourced aggregate and its entities, the event-sourcing
         checks report a unique index and a unique field that is no identifier.
         """
         for _, element_cls in self._concrete_stored_elements():
-            refuse_unique_dicts(
+            refuse_unique_collections(
                 element_cls, event_sourced=_in_event_sourced_cluster(element_cls)
             )
 

@@ -2083,19 +2083,29 @@ class TestConvertASharedTypeColumn:
         return text[start : text.index("\n\n", start)]
 
 
-class TestReplaceAUniqueDict:
-    HEADING = "\n## Replace a unique dict field in an existing table\n"
+class ReplaceSection:
+    """The steps of a section that replaces a unique field in an existing table."""
+
+    HEADING: str
 
     def _section(self) -> str:
         section = _page().split(self.HEADING)[1]
         return section[: section.index("\n---\n")]
 
+    def _blocks(self) -> list[str]:
+        """Return the Python blocks of the steps, in page order."""
+        return [
+            textwrap.dedent(block)
+            for block in re.findall(
+                r"^    ```python\n(.*?)^    ```$",
+                self._section(),
+                re.DOTALL | re.MULTILINE,
+            )
+        ]
+
     def _upgrade_function(self, *, required: bool) -> str:
         """Return the ``upgrade()`` of the steps for a required or optional value object."""
-        (block,) = re.findall(
-            r"^    ```python\n(.*?)^    ```$", self._section(), re.DOTALL | re.MULTILINE
-        )
-        code = textwrap.dedent(block)
+        (code,) = [block for block in self._blocks() if "def upgrade()" in block]
         if required:
             return code
         code, count = re.subn(
@@ -2103,6 +2113,24 @@ class TestReplaceAUniqueDict:
         )
         assert count == 2
         return code
+
+    def _migrate_command(self, message: str) -> list[str]:
+        command = f'protean db migrate -m "{message}"'
+        assert command in self._section()
+        return shlex.split(command)[2:]
+
+    def _write_upgrade(self, project, *, required: bool) -> None:
+        """Replace ``upgrade()`` in the generated revision with that of the steps."""
+        (revision,) = project.versions()
+        head, rest = revision.read_text().split("def upgrade() -> None:\n")
+        downgrade = rest[rest.index("def downgrade()") :]
+        revision.write_text(
+            f"{head}{self._upgrade_function(required=required)}\n\n{downgrade}"
+        )
+
+
+class TestReplaceAUniqueDict(ReplaceSection):
+    HEADING = "\n## Replace a unique dict field in an existing table\n"
 
     def _project(self, tmp_path, monkeypatch, model: str, *, not_null: bool = False):
         url = f"sqlite:///{tmp_path / 'shop.db'}"
@@ -2123,11 +2151,6 @@ class TestReplaceAUniqueDict:
         )
         project.run_ok("init")
         return project
-
-    def _migrate_command(self, message: str) -> list[str]:
-        command = f'protean db migrate -m "{message}"'
-        assert command in self._section()
-        return shlex.split(command)[2:]
 
     @staticmethod
     def _stored(project) -> dict[str, Any]:
@@ -2151,12 +2174,7 @@ class TestReplaceAUniqueDict:
         )
         project = self._project(tmp_path, monkeypatch, model, not_null=required)
         project.run_ok(*self._migrate_command("replace the unique dict"))
-        (revision,) = (tmp_path / "migrations" / "versions").glob("*.py")
-        head, rest = revision.read_text().split("def upgrade() -> None:\n")
-        downgrade = rest[rest.index("def downgrade()") :]
-        revision.write_text(
-            f"{head}{self._upgrade_function(required=required)}\n\n{downgrade}"
-        )
+        self._write_upgrade(project, required=required)
         project.run_ok("upgrade")
 
         # `check` exits with an error when a column or its nullability differs.
@@ -2205,6 +2223,285 @@ class TestReplaceAUniqueDict:
                 with pytest.raises(TransactionError, match="shop_opens_key"):
                     repository.add(Shop(opens={"tue": 10, "mon": 9}))
             domain.close()
+
+
+class TestReplaceAUniqueListOrSet(ReplaceSection):
+    HEADING = "\n## Replace a unique list or set field in an existing table\n"
+
+    def _project(self, tmp_path, monkeypatch, model: str, *, not_null: bool = False):
+        url = f"sqlite:///{tmp_path / 'rota.db'}"
+        project = make_project(
+            tmp_path,
+            monkeypatch,
+            {"default": {"provider": "sqlite", "database_uri": url}},
+        )
+        project.copy_model(MIGRATION_MODELS / model)
+        rows = ["('1', '[9, 12]', 0)"]
+        if not not_null:
+            rows.append("('2', NULL, 0)")
+        execute(
+            url,
+            "CREATE TABLE shift (id VARCHAR(36) NOT NULL PRIMARY KEY, "
+            f"hours JSON{' NOT NULL' if not_null else ''} UNIQUE, _version INTEGER)",
+            f"INSERT INTO shift VALUES {', '.join(rows)}",
+        )
+        project.run_ok("init")
+        return project
+
+    @staticmethod
+    def _stored(project) -> dict[str, Any]:
+        with project.domain() as domain:
+            shift_cls = domain.registry.aggregates["domain.Shift"].cls
+            shifts = domain.repository_for(shift_cls).query.all().items
+            stored = {shift.id: shift.to_dict()["hours"] for shift in shifts}
+        project.forget_modules()
+        return stored
+
+    @pytest.mark.sqlite
+    @pytest.mark.parametrize("required", [True, False])
+    def test_the_steps_keep_the_stored_values(self, tmp_path, monkeypatch, required):
+        model = (
+            "shift_with_unique_span.py"
+            if required
+            else "shift_with_optional_unique_span.py"
+        )
+        project = self._project(tmp_path, monkeypatch, model, not_null=required)
+        project.run_ok(*self._migrate_command("replace the unique list"))
+        self._write_upgrade(project, required=required)
+        project.run_ok("upgrade")
+
+        # `check` exits with an error when a column or its nullability differs.
+        project.run_ok("check")
+        assert unique_constraints(f"sqlite:///{tmp_path / 'rota.db'}", "shift") == {
+            "shift_hours_low_hours_high_key": ["hours_low", "hours_high"]
+        }
+        expected = {"1": {"low": 9, "high": 12}}
+        if not required:
+            expected["2"] = None
+        assert self._stored(project) == expected
+
+    @pytest.mark.sqlite
+    def test_removing_unique_keeps_the_list_values(self, tmp_path, monkeypatch):
+        project = self._project(tmp_path, monkeypatch, "shift_with_hours_list.py")
+        project.run_ok(*self._migrate_command("drop the unique constraint"))
+        project.run_ok("upgrade")
+
+        project.run_ok("check")
+        assert unique_constraints(f"sqlite:///{tmp_path / 'rota.db'}", "shift") == {}
+        assert self._stored(project) == {"1": [9, 12], "2": None}
+
+    def _array_column(self, column: str) -> str:
+        """Return the column that the page writes for ``column`` on PostgreSQL."""
+        (array,) = re.findall(
+            rf'`(sa\.column\("{column}", sa\.ARRAY\(.+?\)\))`', self._section()
+        )
+        return array
+
+    @pytest.mark.sqlite
+    def test_the_steps_keep_the_other_operations_of_the_revision(
+        self, tmp_path, monkeypatch
+    ):
+        url = f"sqlite:///{tmp_path / 'rota.db'}"
+        project = make_project(
+            tmp_path,
+            monkeypatch,
+            {"default": {"provider": "sqlite", "database_uri": url}},
+        )
+        project.copy_model(MIGRATION_MODELS / "shift_with_unique_span.py")
+        execute(
+            url,
+            "CREATE TABLE shift (id VARCHAR(255) NOT NULL PRIMARY KEY, "
+            "hours JSON NOT NULL UNIQUE, _version INTEGER)",
+            "INSERT INTO shift VALUES ('1', '[9, 12]', 0)",
+        )
+        project.run_ok("init")
+        project.run_ok(*self._migrate_command("replace the unique list"))
+        (revision,) = project.versions()
+        generated = revision.read_text(encoding="utf-8")
+        upgrade = generated[: generated.index("def downgrade()")]
+        (id_change,) = re.findall(
+            r"^ +batch_op\.alter_column\(['\"]id['\"],\n.*?\)$",
+            upgrade,
+            re.DOTALL | re.MULTILINE,
+        )
+        self._write_upgrade(project, required=True)
+        head, downgrade = revision.read_text(encoding="utf-8").split("def downgrade()")
+        revision.write_text(
+            f"{head.rstrip()}\n\n"
+            "    with op.batch_alter_table('shift', naming_convention=naming) as batch_op:\n"
+            f"{id_change}\n\n\ndef downgrade(){downgrade}",
+            encoding="utf-8",
+        )
+        project.run_ok("upgrade")
+
+        project.run_ok("check")
+        assert self._stored(project) == {"1": {"low": 9, "high": 12}}
+
+    @pytest.mark.postgresql
+    def test_the_steps_copy_a_postgresql_array(self, tmp_path, monkeypatch):
+        with fresh_database(POSTGRES_URI) as url:
+            project = make_project(
+                tmp_path,
+                monkeypatch,
+                {"default": {"provider": "postgresql", "database_uri": url}},
+            )
+            project.copy_model(MIGRATION_MODELS / "shift_with_unique_span.py")
+            execute(
+                url,
+                "CREATE TABLE shift (id VARCHAR(36) NOT NULL PRIMARY KEY, "
+                "hours INTEGER[] NOT NULL UNIQUE, _version INTEGER)",
+                "INSERT INTO shift VALUES ('1', '{9,12}', 0)",
+            )
+            project.run_ok("init")
+            project.run_ok(*self._migrate_command("replace the unique list"))
+            self._write_upgrade(project, required=True)
+            (revision,) = project.versions()
+            self._replace_once(
+                revision, 'sa.column("hours", sa.JSON)', self._array_column("hours")
+            )
+            project.run_ok("upgrade")
+
+            project.run_ok("check")
+            assert unique_constraints(url, "shift") == {
+                "shift_hours_low_hours_high_key": ["hours_low", "hours_high"]
+            }
+            assert self._stored(project) == {"1": {"low": 9, "high": 12}}
+
+    @staticmethod
+    def _replace_once(revision: pathlib.Path, old: str, new: str) -> None:
+        code = revision.read_text(encoding="utf-8")
+        assert code.count(old) == 1
+        revision.write_text(code.replace(old, new), encoding="utf-8")
+
+    def _copy_members(self, project) -> None:
+        """Insert the page's copy before the revision first changes the ``team`` table."""
+        (copy,) = [block for block in self._blocks() if "membership" in block]
+        (revision,) = project.versions()
+        code = revision.read_text(encoding="utf-8")
+        before = re.search(
+            r"^    (?:with )?op\.\w+\(.*['\"]team['\"]", code, re.MULTILINE
+        )
+        assert before is not None
+        created = re.search(r"create_table\(\s*['\"]membership['\"]", code)
+        assert created is not None
+        assert created.start() < before.start()
+        revision.write_text(
+            f"{code[: before.start()]}{textwrap.indent(copy, '    ')}\n"
+            f"{code[before.start() :]}",
+            encoding="utf-8",
+        )
+
+    @staticmethod
+    def _memberships(project) -> list[tuple[str, str, int]]:
+        with project.domain() as domain:
+            membership_cls = domain.registry.aggregates["domain.Membership"].cls
+            repo = domain.repository_for(membership_cls)
+            records = repo.query.all().items
+            assert len({record.id for record in records}) == len(records)
+            assert [repo.get(record.id) for record in records] == records
+            stored = sorted(
+                (record.team_id, record.user_id, record._version) for record in records
+            )
+        project.forget_modules()
+        return stored
+
+    @pytest.mark.sqlite
+    def test_the_steps_copy_each_distinct_member(self, tmp_path, monkeypatch):
+        url = f"sqlite:///{tmp_path / 'clubs.db'}"
+        project = make_project(
+            tmp_path,
+            monkeypatch,
+            {"default": {"provider": "sqlite", "database_uri": url}},
+        )
+        project.copy_model(MIGRATION_MODELS / "team_with_memberships.py")
+        execute(
+            url,
+            "CREATE TABLE team (id VARCHAR(36) NOT NULL PRIMARY KEY, "
+            "name VARCHAR(50) NOT NULL, members JSON UNIQUE, _version INTEGER)",
+            "INSERT INTO team VALUES "
+            """('1', 'Red', '["ana", "ben", "ana"]', 0), """
+            """('2', 'Blue', '["ana"]', 0), ('3', 'Green', NULL, 0)""",
+        )
+        project.run_ok("init")
+        project.run_ok(*self._migrate_command("one record per member"))
+        self._copy_members(project)
+        project.run_ok("upgrade")
+
+        project.run_ok("check")
+        assert self._memberships(project) == [
+            ("1", "ana", 0),
+            ("1", "ben", 0),
+            ("2", "ana", 0),
+        ]
+
+    @pytest.mark.sqlite
+    def test_the_steps_copy_each_member_on_a_uuid_domain(self, tmp_path, monkeypatch):
+        url = f"sqlite:///{tmp_path / 'clubs.db'}"
+        project = make_project(
+            tmp_path,
+            monkeypatch,
+            {"default": {"provider": "sqlite", "database_uri": url}},
+            identity_type="uuid",
+        )
+        project.copy_model(MIGRATION_MODELS / "team_with_memberships.py")
+        team_id = uuid4()
+        execute(
+            url,
+            "CREATE TABLE team (id CHAR(32) NOT NULL PRIMARY KEY, "
+            "name VARCHAR(50) NOT NULL, members JSON UNIQUE, _version INTEGER)",
+            f"""INSERT INTO team VALUES ('{team_id.hex}', 'Red', '["ana", "ben"]', 0)""",
+        )
+        project.run_ok("init")
+        project.run_ok(*self._migrate_command("one record per member"))
+        self._copy_members(project)
+        (revision,) = project.versions()
+        code = revision.read_text(encoding="utf-8")
+        changes = re.findall(
+            r"[Ww]rite\s+`([^`]+)`\s+in\s+place\s+of\s+`((?:sa\.column\(\"id\"|id=|team_id=)[^`]*)`",
+            self._section(),
+        )
+        assert len(changes) == 3
+        for new, old in changes:
+            code, count = re.subn(rf"(?<!\w){re.escape(old)}", new, code)
+            assert count == (2 if old.startswith("sa.column") else 1)
+        revision.write_text(code, encoding="utf-8")
+        project.run_ok("upgrade")
+
+        project.run_ok("check")
+        assert self._memberships(project) == [
+            (str(team_id), "ana", 0),
+            (str(team_id), "ben", 0),
+        ]
+
+    @pytest.mark.postgresql
+    def test_the_steps_copy_the_members_of_a_postgresql_array(
+        self, tmp_path, monkeypatch
+    ):
+        with fresh_database(POSTGRES_URI) as url:
+            project = make_project(
+                tmp_path,
+                monkeypatch,
+                {"default": {"provider": "postgresql", "database_uri": url}},
+            )
+            project.copy_model(MIGRATION_MODELS / "team_with_memberships.py")
+            execute(
+                url,
+                "CREATE TABLE team (id VARCHAR(36) NOT NULL PRIMARY KEY, "
+                "name VARCHAR(50) NOT NULL, members VARCHAR[] UNIQUE, _version INTEGER)",
+                "INSERT INTO team VALUES "
+                "('1', 'Red', '{ana,ben,ana}', 0), ('2', 'Green', NULL, 0)",
+            )
+            project.run_ok("init")
+            project.run_ok(*self._migrate_command("one record per member"))
+            self._copy_members(project)
+            (revision,) = project.versions()
+            self._replace_once(
+                revision, 'sa.column("members", sa.JSON)', self._array_column("members")
+            )
+            project.run_ok("upgrade")
+
+            project.run_ok("check")
+            assert self._memberships(project) == [("1", "ana", 0), ("1", "ben", 0)]
 
 
 class TestPageShape:
@@ -2300,7 +2597,7 @@ class TestRewriteOfDatetimeText:
         )
 
         class Meeting(Aggregate):
-            slots: list[datetime] | None = field(default=None, unique=True)
+            slots: list[datetime] | None = None
 
         domain.register(Meeting)
 
@@ -2348,28 +2645,6 @@ class TestRewriteOfDatetimeText:
 
         [found] = dao.query.filter(slots=[self.NINE]).all().items
         assert found.id == old
-
-    def test_a_unique_field_takes_a_duplicate_until_the_rewrite(self, meetings, capsys):
-        domain, meeting_cls = meetings
-        repository = domain.repository_for(meeting_cls)
-        old = self._add_with_text(domain, meeting_cls, [self.NINE], self.OLD_TEXT)
-        new = meeting_cls(slots=[self.NINE])
-        repository.add(new)
-        self._add_with_text(domain, meeting_cls, [datetime(2025, 1, 1)], "null")
-
-        self._run(domain, meeting_cls, "ids = defaultdict")
-
-        assert old in (printed := capsys.readouterr().out)
-        assert new.id in printed
-
-        with pytest.raises(TransactionError):
-            self._run(domain, meeting_cls, "meeting.slots = list")
-
-        domain.repository_for(meeting_cls)._dao.delete(new)
-        self._run(domain, meeting_cls, "meeting.slots = list")
-
-        with pytest.raises(ValidationError, match="slots"):
-            repository.add(meeting_cls(slots=[self.NINE]))
 
 
 class TestAUniqueValueObjectConstraint:

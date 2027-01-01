@@ -214,8 +214,31 @@ class TestARefusedIndex:
 
         assert (
             "names `ship__place`, which stores the value object field `Ship.place`, "
-            "a value object that holds the dict field `Geo.tags`."
+            "a value object that holds the dict field `Geo.tags`. The column that "
+            "Protean creates for a dict cannot enforce uniqueness by the dict's value "
+            "on any SQL database."
         ) in refusal(test_domain)
+
+    @pytest.mark.parametrize("items", ["value objects", "dicts"])
+    def test_a_list_of_dicts_inside_a_nested_value_object(self, test_domain, items):
+        class Leaf(ValueObject):
+            tags: dict[str, int] | None = None
+
+        class Geo(ValueObject):
+            leaves: list[Leaf] if items == "value objects" else list[dict[str, Any]]
+
+        class Ship(ValueObject):
+            place: Geo
+
+        class Shop(Aggregate, indexes=[Index("ship__place", unique=True)]):
+            ship: Ship
+
+        for element in (Leaf, Geo, Ship, Shop):
+            test_domain.register(element)
+
+        assert "a value object that holds the list field `Geo.leaves`." in refusal(
+            test_domain
+        )
 
     def test_the_second_unique_index_names_the_dict(self, test_domain):
         register_aggregate(
@@ -305,41 +328,12 @@ class TestAnAcceptedDict:
 
 
 class TestAFieldOutsideTheRule:
-    @pytest.mark.parametrize(
-        "declared",
-        [
-            (list[str] | None, field(default=None, unique=True)),
-            (Dict(identifier=True),),
-        ],
-        ids=["unique list", "dict identifier"],
-    )
-    def test_init_accepts_it(self, test_domain, declared):
-        Shop = register_aggregate(test_domain, *declared)
+    def test_a_dict_identifier(self, test_domain):
+        Shop = register_aggregate(test_domain, Dict(identifier=True))
 
         test_domain.init(traverse=False)
 
         assert test_domain.repository_for(Shop) is not None
-
-    def test_a_unique_index_on_a_nested_value_object_with_a_list_of_dicts(
-        self, test_domain
-    ):
-        class Leaf(ValueObject):
-            tags: dict[str, int] | None = None
-
-        class Geo(ValueObject):
-            leaves: list[Leaf]
-            rows: list[dict[str, Any]]
-
-        class Ship(ValueObject):
-            place: Geo
-
-        class Shop(Aggregate, indexes=[Index("ship__place", unique=True)]):
-            ship: Ship
-
-        for element in (Leaf, Geo, Ship, Shop):
-            test_domain.register(element)
-
-        assert test_domain.check(traverse=False)["errors"] == []
 
     @pytest.mark.parametrize("unique", [True, False])
     def test_an_index_on_a_nested_value_object(self, test_domain, unique):
@@ -457,7 +451,10 @@ class TestAnEventSourcedElement:
 
         test_domain.register(Shop)
 
-        assert "declares the dict field `opens`" in refusal(test_domain)
+        assert refusal(test_domain) == (
+            "Aggregate `Shop` declares the dict field `opens` with `unique=True`. "
+            "An identifier is unique without it, so remove `unique=True`."
+        )
 
 
 @pytest.mark.parametrize(

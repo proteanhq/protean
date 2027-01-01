@@ -127,6 +127,21 @@ def test_unique_seat_rejects_a_second_ticket_for_the_same_row_and_number():
     assert list(exc.value.messages) == ["seat"]
 
 
+def test_a_membership_rejects_a_second_record_for_the_same_team_and_user():
+    example = load_example("guides/domain-definition/fields/options/016/domain.py")
+    Membership = example.Membership
+
+    with example.domain.domain_context():
+        repo = example.domain.repository_for(Membership)
+        repo.add(Membership(team_id="red", user_id="ana"))
+        repo.add(Membership(team_id="red", user_id="ben"))
+        repo.add(Membership(team_id="blue", user_id="ana"))
+        with pytest.raises(ValidationError):
+            repo.add(Membership(team_id="red", user_id="ana"))
+
+        assert repo.query.all().total == 3
+
+
 def test_choices_accept_a_listed_status_and_reject_another():
     example = load_example("guides/domain-definition/fields/options/007/domain.py")
 

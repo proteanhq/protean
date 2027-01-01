@@ -164,12 +164,12 @@ class WideUnique(Aggregate):
     handle: str | None = field(max_length=1000, unique=True, default=None)
 
 
-class UniqueLabels(Aggregate):
-    labels: list[Any] = field(unique=True, default_factory=list)
+class KeyedByLabels(Aggregate):
+    labels: List(identifier=True)
 
 
-class PickledKey(Aggregate):
-    measures = ValueObjectList(content_type=str, pickled=True, unique=True)
+class PickledKey(Aggregate, auto_add_id_field=False):
+    measures = ValueObjectList(content_type=str, pickled=True, identifier=True)
 
 
 INDEXED_JOB_INDEXES = [
@@ -405,7 +405,7 @@ CASES = [
             KeyedByString,
             UnboundedUnique,
             WideUnique,
-            UniqueLabels,
+            KeyedByLabels,
             PickledKey,
         ],
         {},

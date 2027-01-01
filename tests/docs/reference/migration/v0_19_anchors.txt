@@ -57,6 +57,7 @@ a-handler-with-no-method-for-a-command-or-query-raises-incorrectusageerror
 a-handlers-dlq-overrides-take-effect
 a-hasmany-field-records-changes-to-its-list
 a-key-str-field-needs-a-max_length
+a-list-or-set-field-cannot-be-unique
 a-load-checks-every-stored-value
 a-loaded-child-links-to-the-loaded-parent-object
 a-loaded-hasone-child-is-unchanged
@@ -220,6 +221,7 @@ convert-the-id-columns
 convert-the-id-columns-under-schema-migrations
 convert-the-outbox
 convert-time-and-timedelta-columns-on-postgresql
+copy-the-list-into-a-value-object
 correct-the-stored-data
 correct-the-stored-ids
 custom-becomes-fieldconverter-serializer
@@ -379,6 +381,7 @@ reindex-an-elasticsearch-index
 remove-the-offset-from-event-text
 rename-the-element_type-field
 replace-a-unique-dict-field-in-an-existing-table
+replace-a-unique-list-or-set-field-in-an-existing-table
 replace-an-id-longer-than-36-characters
 replace-computed_field-with-computed
 required_lookups-moved-to-proteanportdao-and-validate_lookups-is-gone

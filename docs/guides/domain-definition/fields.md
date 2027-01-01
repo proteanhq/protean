@@ -197,10 +197,12 @@ its identifier. See [`unique`](../../reference/fields/arguments.md#unique) for
 the reason.
 
 A concrete aggregate, entity or projection cannot declare `unique=True` on a
-field that can hold a dict. Hold the keys that must be unique in a value object,
-as [`unique`](../../reference/fields/arguments.md#unique) shows. Every field of
-that value object that is not `@computed` must refuse `None` and hold one plain
-value.
+field that can hold a dict, a list or a set. For a dict, hold the keys that must be
+unique in a value object. Do the same for a list with a fixed number of parts. Every
+field of that value object that is not `@computed` must refuse `None` and hold one
+plain value. To refuse a repeated member of a list or a set, store one record per
+member with a composite unique index. [`unique`](../../reference/fields/arguments.md#unique)
+shows both.
 
 For multi-field uniqueness, conditional (partial) uniqueness, or non-unique
 indexes that speed up queries, declare an
@@ -394,7 +396,7 @@ link that Protean adds, such as `post_id` on `Comment`.
 | `ValidationError` | A custom `validators` callable raises it. The message from the validator is preserved. |
 | `ValidationError` | A `unique` field collides with an existing record at persistence time. |
 | `IncorrectUsageError` | A field declared inside a value object is marked `unique=True` or `identifier=True`, value objects have no concept of identity. |
-| `IncorrectUsageError` | A concrete aggregate, entity or projection declares `unique=True` on a field that can hold a dict. Raised at `domain.init()`. See [`unique`](../../reference/fields/arguments.md#unique). |
+| `IncorrectUsageError` | A concrete aggregate, entity or projection declares `unique=True` on a field that can hold a dict, a list or a set. Raised at `domain.init()`. See [`unique`](../../reference/fields/arguments.md#unique). |
 | `IncorrectUsageError` | A concrete aggregate, entity or projection declares `unique=True` on a value object field, and a field of the value object that is not `@computed` accepts `None`, holds another value object, a dict, a list or a set, or is annotated `str` with no `max_length` or with a class whose `serializer` returns `str`. Raised at `domain.init()`. See [`unique`](../../reference/fields/arguments.md#unique). |
 | `IncorrectUsageError` | A `field()` call has no type annotation, or an annotation that takes no `field()`, such as an aggregate class. The message names the field. See [Defining Fields](../../reference/fields/defining-fields.md#plain-type-style). |
 | `ConfigurationError` | `domain.init()` finds a field annotation that names a class it cannot find, such as `"Addres"`. The message names the element, the field and the class name. |
