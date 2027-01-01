@@ -18,9 +18,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from mypy import api as mypy_api
 
 from tests.ext.test_typed_dispatch import _parse_pyright_report
+from tests.support.mypy_process import run_mypy
 
 FIXTURE = Path(__file__).parent / "fixtures" / "repository_keywords.py"
 TIMESTAMP_FIXTURE = Path(__file__).parent / "fixtures" / "timestamp_keywords.py"
@@ -45,7 +45,7 @@ def test_the_fixture_marks_two_bad_lines_and_nine_unchecked_lines():
 
 
 def _mypy_error_lines(fixture: Path) -> tuple[set[int], str]:
-    stdout, _, _ = mypy_api.run(
+    stdout, _, _ = run_mypy(
         [
             "--config-file",
             str(MYPY_CONFIG),

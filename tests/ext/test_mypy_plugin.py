@@ -8,15 +8,15 @@ from functools import lru_cache
 from pathlib import Path
 
 import pytest
-from mypy import api as mypy_api
 
 from tests.ext.test_typed_dispatch import _parse_pyright_report
+from tests.support.mypy_process import run_mypy
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 _TEST_CONFIG = Path(__file__).parent / "mypy_plugin_test_config.ini"
 _REPO_ROOT = Path(__file__).parents[2]
 
-# An explicit --config-file stops mypy_api from reading the project's
+# An explicit --config-file stops mypy from reading the project's
 # [tool.mypy]. These tests check reveal_type output and errors on
 # minimal fixtures, so these runs leave out the project's `strict = true` and
 # `warn_unused_ignores`.
@@ -39,7 +39,7 @@ _FIELD_FIXTURE_FILES = [
 def _run_mypy_on(fixture_files: list[str]) -> dict[str, tuple[list[str], list[str]]]:
     """Return the mypy notes and errors for each fixture, keyed by file name."""
     filepaths = [str(FIXTURES_DIR / f) for f in fixture_files]
-    result = mypy_api.run([*_MYPY_FLAGS, *filepaths])
+    result = run_mypy([*_MYPY_FLAGS, *filepaths])
     stdout = result[0].strip()
     lines = stdout.splitlines() if stdout else []
 
@@ -111,7 +111,7 @@ class TestFieldFunction:
         """
         config = Path(__file__).parent / "mypy_no_plugin_test_config.ini"
         fixture = FIXTURES_DIR / "field_specifier.py"
-        stdout, _stderr, _status = mypy_api.run(
+        stdout, _stderr, _status = run_mypy(
             ["--config-file", str(config), *_MYPY_FLAGS[2:], str(fixture)]
         )
         errors = [line for line in stdout.splitlines() if ": error:" in line]
@@ -263,7 +263,7 @@ class TestClassKeywordsThroughOtherBases:
         errors = _errors_on(fixture, "class OrderRepository(")
 
         line = _line_of(fixture, "class OrderRepository(")
-        stdout, _stderr, _status = mypy_api.run(
+        stdout, _stderr, _status = run_mypy(
             [
                 "--config-file",
                 str(_NO_PLUGIN_CONFIG),
@@ -306,7 +306,7 @@ class TestClassKeywordsValid:
         assert "class NoBases:" in text
 
         # A mypy crash prints a traceback to stderr and exits with status 2.
-        stdout, stderr, status = mypy_api.run([*_MYPY_FLAGS, str(fixture)])
+        stdout, stderr, status = run_mypy([*_MYPY_FLAGS, str(fixture)])
         assert (stdout, stderr, status) == ("", "", 0)
 
 
@@ -437,7 +437,7 @@ _Report = tuple[list[tuple[int, str]], list[tuple[int, str]]]
 @lru_cache(maxsize=2)
 def _check_reports(config: str) -> dict[str, _Report]:
     """Return what one strict mypy run reports on each fixture of the optional checks."""
-    stdout, stderr, status = mypy_api.run(
+    stdout, stderr, status = run_mypy(
         [
             "--config-file",
             str(Path(__file__).parent / config),
@@ -693,7 +693,7 @@ class TestInitFalseFieldsInImportCycle:
                 text.format(import_line=import_line, callee=callee)
             )
         order = ["b.py", "a.py"] if b_first else ["a.py", "b.py"]
-        stdout, _stderr, _status = mypy_api.run(
+        stdout, _stderr, _status = run_mypy(
             [*_MYPY_FLAGS, *(str(package / name) for name in order)]
         )
         assert stdout.strip().endswith(

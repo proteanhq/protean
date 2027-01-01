@@ -16,7 +16,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from mypy import api as mypy_api
+
+from tests.support.mypy_process import run_mypy
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 _MYPY_PLUGIN_CONFIG = Path(__file__).parent / "typed_dispatch_mypy_config.ini"
@@ -32,7 +33,7 @@ _EXPECTED_REVEALS = {
 
 def _run_mypy(config: Path, fixture: str) -> tuple[list[str], list[str]]:
     """Return the revealed types and errors of one strict mypy run on ``fixture``."""
-    result = mypy_api.run(
+    result = run_mypy(
         [
             "--config-file",
             str(config),
