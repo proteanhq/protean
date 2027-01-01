@@ -129,17 +129,37 @@ def check_reachable(path: Path) -> None:
     try:
         os.stat(path)
     except PermissionError as exc:
-        # The outermost folder that fails hides every path below it.
-        for folder in reversed(Path(os.path.realpath(path)).parents):
-            try:
-                os.stat(os.path.join(folder, "."))
-            except PermissionError:
-                raise PermissionError(
-                    exc.errno, _HIDDEN_ROOT_MESSAGE, str(folder)
-                ) from exc
-        raise
+        folder = _unsearchable_folder_on(path)
+        if folder is None:
+            raise
+        raise PermissionError(exc.errno, _HIDDEN_ROOT_MESSAGE, str(folder)) from exc
     except (OSError, ValueError):
         return
+
+
+def _unsearchable_folder_on(path: Path) -> Path | None:
+    """Return the first folder the lookup of *path* cannot search, links resolved."""
+    path = path.absolute()
+    folder = Path(path.anchor)
+    names = list(reversed(path.parts[1:]))
+    while names:
+        try:
+            os.stat(os.path.join(folder, "."))
+        except PermissionError:
+            return folder
+        name = names.pop()
+        # ``os.path.realpath()`` would drop a folder followed by ``..``, and the
+        # lookup needs search permission on that folder too.
+        if name == "..":
+            folder = folder.parent
+        elif os.path.islink(folder / name):
+            target = Path(os.readlink(folder / name))
+            if target.is_absolute():
+                folder = Path(target.anchor)
+            names.extend(reversed(target.relative_to(target.anchor).parts))
+        else:
+            folder = folder / name
+    return None
 
 
 def directories_in(root: Path) -> list[str]:

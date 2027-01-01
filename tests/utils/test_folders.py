@@ -180,6 +180,56 @@ class TestCheckReachable:
 
         assert exc.value.filename == str(locked.resolve())
 
+    @pytest.mark.parametrize("mode", [0o000, 0o444], ids=oct)
+    def test_a_locked_folder_followed_by_two_dots_is_named(self, shop, lock, mode):
+        locked = lock(shop / "locked", mode)
+
+        with pytest.raises(PermissionError) as exc:
+            folders.check_reachable(locked / ".." / "orders")
+
+        assert exc.value.filename == str(locked.resolve())
+        assert "Correct the permissions" in str(exc.value)
+
+    @pytest.mark.parametrize("absolute", [True, False])
+    def test_a_link_whose_target_leaves_a_locked_folder_names_that_folder(
+        self, shop, lock, absolute
+    ):
+        locked = lock(shop / "locked", 0o000)
+        start = locked if absolute else Path("locked")
+        (shop / "linked").symlink_to(start / ".." / "orders", target_is_directory=True)
+
+        with pytest.raises(PermissionError) as exc:
+            folders.check_reachable(shop / "linked")
+
+        assert exc.value.filename == str(locked.resolve())
+
+    def test_a_relative_path_names_the_locked_folder(self, shop, lock, monkeypatch):
+        locked = lock(shop / "locked", 0o000)
+        monkeypatch.chdir(shop)
+
+        with pytest.raises(PermissionError) as exc:
+            folders.check_reachable(Path("locked/../orders"))
+
+        assert exc.value.filename == str(locked.resolve())
+
+    def test_a_permission_error_with_no_unsearchable_folder_is_raised_as_is(
+        self, shop, monkeypatch
+    ):
+        stat = os.stat
+        denied = PermissionError(13, "Permission denied", str(shop))
+
+        def deny(path, *args, **kwargs):
+            if path == shop:
+                raise denied
+            return stat(path, *args, **kwargs)
+
+        monkeypatch.setattr(os, "stat", deny)
+
+        with pytest.raises(PermissionError) as exc:
+            folders.check_reachable(shop)
+
+        assert exc.value is denied
+
     def test_a_reachable_or_missing_path_raises_nothing(self, shop):
         folders.check_reachable(shop)
         folders.check_reachable(shop / "missing")

@@ -220,6 +220,20 @@ class TestUnreadableFolder:
         assert "Correct the permissions" in str(exc.value)
         domain.close()
 
+    @pytest.mark.parametrize("call", ["init", "check"])
+    def test_a_root_path_that_leaves_a_locked_folder_raises(self, shop, call):
+        locked = shop / "locked"
+        locked.mkdir()
+        domain = Domain(root_path=str(locked / ".." / "orders"), name="Orders")
+        locked.chmod(0o000)
+
+        with pytest.raises(PermissionError) as exc:
+            getattr(domain, call)()
+
+        assert exc.value.filename == str(locked)
+        assert "Correct the permissions" in str(exc.value)
+        domain.close()
+
     def test_init_without_traverse_reads_no_folder(self, shop, domain):
         (shop / "orders").chmod(0o000)
 
