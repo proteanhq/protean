@@ -1814,7 +1814,8 @@ class IRBuilder:
                 for arg in typing.get_args(python_type)
             )
         if isinstance(python_type, type) and issubclass(python_type, Enum):
-            return None in IRBuilder._enum_values(python_type)
+            # A member's value can be unhashable, which ``_enum_values`` refuses.
+            return any(m.value is None for m in python_type.__members__.values())
         return origin is typing.Literal and None in typing.get_args(python_type)
 
     @staticmethod

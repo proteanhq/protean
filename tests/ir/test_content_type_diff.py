@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Callable
 from enum import Enum
 from types import SimpleNamespace
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import pytest
 from pydantic import BaseModel, Field
@@ -60,6 +60,22 @@ class Level(Enum):
 
 class PlainGrade(Enum):
     GOLD = "a"
+
+
+class OnlyNone(Enum):
+    UNSET = None
+
+
+class Payload(Enum):
+    BASIC = {"size": 1}
+
+
+class OptionalPayload(Enum):
+    BASIC = {"size": 1}
+    UNSET = None
+
+
+type NoneAlias = Literal[None]  # noqa: PYI061 - the form under test
 
 
 def _build(published: bool = True, **fields: FieldFactory) -> dict[str, Any]:
@@ -632,6 +648,46 @@ class TestUnionValueTypes:
         assert _breaks(refused, listed) == []
         assert _contract_breaks(refused, listed) == []
         assert [b[0] for b in _breaks(listed, refused)] == ["field_made_non_nullable"]
+
+    @pytest.mark.parametrize(
+        "only_none",
+        [
+            Literal[None],  # noqa: PYI061 - the form under test
+            Annotated[Literal[None], "note"],  # noqa: PYI061 - the form under test
+            NoneAlias,
+            OnlyNone,
+        ],
+        ids=["literal", "annotated", "alias", "enum"],
+    )
+    @pytest.mark.parametrize("none_first", [True, False])
+    def test_a_union_member_that_holds_only_none_is_no_value_type(
+        self, only_none, none_first
+    ):
+        item = only_none | int if none_first else int | only_none
+        listed = _build_union(tiers=list[item], level=item)
+        joined = _build_union(tiers=list[int | None], level=int | None)
+
+        for entry in _tiers_entries(listed):
+            assert entry["content_type"] == "Integer"
+        for entry in _tiers_entries(listed, "level"):
+            assert entry["type"] == "Integer"
+        assert _tiers_entries(listed) == _tiers_entries(joined)
+        assert _tiers_entries(listed, "level") == _tiers_entries(joined, "level")
+        assert _breaks(listed, joined) == []
+        assert _contract_breaks(listed, joined) == []
+
+    @pytest.mark.parametrize(
+        ("enum_cls", "accepts_none"), [(Payload, False), (OptionalPayload, True)]
+    )
+    def test_a_union_with_an_enum_of_dict_values_builds(self, enum_cls, accepts_none):
+        ir = _build_union(tiers=list[str | enum_cls], level=str | enum_cls)
+
+        for entry in _tiers_entries(ir):
+            assert entry["content_type"] == "String"
+            assert entry.get("content_nullable", False) is accepts_none
+        for entry in _tiers_entries(ir, "level"):
+            assert entry["type"] == "String"
+            assert entry.get("nullable", False) is accepts_none
 
     def test_a_falsy_literal_value_is_a_value_type(self):
         ir = _build_union(tiers=list[Literal[0, "a"]])

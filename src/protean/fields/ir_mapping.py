@@ -43,6 +43,7 @@ def unwrap_type(python_type: type | None) -> type | None:
         ``Email`` from ``type Email = Annotated[str, ...]`` -> ``str``
         ``float | None`` -> ``float``
         ``str | int | UUID`` -> ``str`` (first non-None arg)
+        ``Literal[None] | int`` -> ``int`` (first arg with a value other than None)
         ``list[str]`` -> ``list[str]`` (unchanged)
         ``Literal['A','B'] | None`` -> ``str`` (first Literal arg type)
         ``Literal[1, 0.5]`` -> ``float`` (the widest of mixed numbers)
@@ -65,7 +66,7 @@ def unwrap_type(python_type: type | None) -> type | None:
         # Python folds ``None | None`` to ``NoneType``, so a union always has
         # a member that is not None.
         args = [a for a in typing.get_args(python_type) if a is not type(None)]
-        return unwrap_type(args[0])
+        return unwrap_type(next((a for a in args if _member_types(a)), args[0]))
 
     if origin is typing.Literal:
         return literal_type(typing.get_args(python_type))
@@ -164,7 +165,7 @@ def _member_types(python_type: Any) -> list[Any]:
     if isinstance(python_type, type) and issubclass(python_type, Enum):
         values = [m.value for m in python_type.__members__.values()]
         value_types = {type(value) for value in values if value is not None}
-        if len(value_types) > 1:
+        if values and len(value_types) != 1:
             return list(value_types)
     return [python_type]
 
