@@ -379,14 +379,29 @@ def _is_false(value: ast.expr) -> bool:
     return isinstance(value, ast.Constant) and value.value is False
 
 
-def left_late(name: str, late: list[str]) -> str:
-    """Return why the command leaves a call whose options name what the class statement cannot read."""
-    names = ", ".join(f"`{n}`" for n in dict.fromkeys(late))
-    return (
-        f"Left unchanged: the options name {names}, which the class statement of "
-        f"{name} cannot read with this value. Bind each name before {name} and "
-        f"move the options to its class statement."
+def left_late(name: str, late: list[str], in_body: list[str]) -> str:
+    """Return why the command leaves a call whose options name what the class statement cannot read.
+
+    ``in_body`` holds the names that the class body around the call binds.
+    """
+    reason = (
+        f"Left unchanged: the options name {_quoted([*in_body, *late])}, which the "
+        f"class statement of {name} cannot read with this value."
     )
+    if in_body:
+        return (
+            f"{reason} The class body around the call binds {_quoted(in_body)}. Move "
+            f"the options to the class statement of {name}, and replace each of these "
+            "names with the value it has at the call."
+        )
+    return (
+        f"{reason} Bind each name before {name} and move the options to its class "
+        "statement."
+    )
+
+
+def _quoted(names: list[str]) -> str:
+    return ", ".join(f"`{n}`" for n in dict.fromkeys(names))
 
 
 def left_abstract(name: str) -> str:

@@ -507,9 +507,9 @@ class Scope:
         """Return the names in ``expr`` at ``at`` that the class statement ``cls`` cannot read.
 
         A name fails when a function that holds ``at`` and not ``cls`` binds it,
-        when the class body that directly holds ``at`` can bind it before ``at``
-        runs, when the scope of ``cls`` binds it only from ``cls`` on, or when that
-        scope binds it again between ``cls`` and ``at``.
+        when the scope of ``cls`` binds it only from ``cls`` on, or when that scope
+        binds it again between ``cls`` and ``at``. ``class_body_names`` returns the
+        names that fail because of a class body around ``at``.
         """
         class_functions = self.enclosing_functions(cls)
         home = class_functions[0] if class_functions else self.source.tree
@@ -519,37 +519,45 @@ class Scope:
             if class_functions
             else at_functions
         )
-        names = [
-            node.id
-            for node in ast.walk(expr)
-            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
-        ]
         return [
             name
-            for name in names
+            for name in _loaded_names(expr)
             if any(name in self._bound_in(f) for f in inner)
-            or self._bound_in_class_body(name, at)
             or self._rebound(name, home, cls.lineno, at.lineno)
         ]
 
-    def _bound_in_class_body(self, name: str, at: ast.stmt) -> bool:
-        """Return whether the class body that directly holds ``at`` can bind ``name`` before ``at`` runs."""
+    def class_body_names(self, expr: ast.expr, at: ast.stmt) -> list[str]:
+        """Return the names in ``expr`` at ``at`` that the class body directly around ``at`` gives a meaning of its own.
+
+        The list is empty when no class body holds ``at`` directly.
+        """
         body = self._scope_around(at)
         if not isinstance(body, ast.ClassDef):
-            return False
-        bindings = class_bindings(body)
+            return []
+        return [n for n in _loaded_names(expr) if self._read_in_body(n, body, at)]
+
+    def _read_in_body(self, name: str, body: ast.ClassDef, at: ast.stmt) -> bool:
+        """Return whether ``name`` at ``at`` can mean something else than it does around ``body``."""
+        if name in _names_at_start(body):
+            return True
+        binders = [s for s, names in class_bindings(body) if name in names]
+        # Python looks up a name that a class body binds anywhere in that body and
+        # then in the module, and skips each function around the class.
+        if binders and self.home(name, at) is not self.source.tree:
+            return True
         around = set(self._parents(at))
         # A later pass of a loop reads what an earlier pass binds below ``at``.
         loops = [
             statement
-            for statement, _ in bindings
-            if statement in around
-            and isinstance(statement, (ast.For, ast.AsyncFor, ast.While))
+            for statement, _ in class_bindings(body)
+            if statement in around and isinstance(statement, (ast.For, ast.While))
         ]
-        end = _end(loops[0] if loops else at)
+        end = _end(loops[0]) if loops else _start(at)
         return any(
-            name in names and _start(statement) < end for statement, names in bindings
-        )
+            _start(statement) < end
+            for statement in binders
+            if not (isinstance(statement, ast.AnnAssign) and statement.value is None)
+        ) or _binds_inside(at, name)
 
     def _rebound(self, name: str, home: ast.AST, start: int, end: int) -> bool:
         """Return whether ``home`` binds ``name`` only from line ``start`` on, or again before ``end``."""
@@ -620,6 +628,22 @@ def _bound_names(node: ast.AST) -> set[str]:
     if isinstance(node, ast.MatchMapping):
         return {node.rest} if node.rest else set()
     return set()
+
+
+def _loaded_names(expr: ast.expr) -> list[str]:
+    return [
+        node.id
+        for node in ast.walk(expr)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+    ]
+
+
+def _names_at_start(cls: ast.ClassDef) -> set[str]:
+    """Return the names that the body of ``cls`` can read before its first statement binds one."""
+    names = {"__module__", "__qualname__", "__firstlineno__"}
+    if ast.get_docstring(cls, clean=False) is not None:
+        names.add("__doc__")
+    return names | {p.name for p in cls.type_params}  # type: ignore[attr-defined]
 
 
 def _binds_inside(statement: ast.AST, name: str) -> bool:
