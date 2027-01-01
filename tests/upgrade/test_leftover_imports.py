@@ -81,6 +81,25 @@ def test_an_import_of_a_deleted_module_that_is_still_read_is_listed(tmp_path):
     ]
 
 
+def test_only_the_alias_that_stays_is_listed(tmp_path):
+    path = _module(
+        tmp_path,
+        "import protean.fields.simple as s\nimport protean.fields.simple as t\n\n\n"
+        "class Order:\n    name = s.String(max_length=5, required=True)\n\n\n"
+        "KIND = t.String\n",
+    )
+
+    result = _run(path)
+
+    assert result.exit_code == 1
+    assert "import protean.fields.simple as s\n" not in path.read_text()
+    assert "import protean.fields.simple as t\n" in path.read_text()
+    assert _import_lines(result) == [
+        "2: OLD_FIELD_IMPORT Left unchanged: this import raises `ImportError`, because Protean 0.19 removes the module `protean.fields.simple`. Change each use by hand, then remove the import.",
+        "9: OLD_FIELD_IMPORT Left unchanged: `String` is removed from `protean.fields`. Change this use by hand.",
+    ]
+
+
 def test_a_name_used_outside_a_field_declaration_is_listed(tmp_path):
     path = _module(
         tmp_path,

@@ -68,7 +68,7 @@ class _Leftovers:
                     place,
                     f"Left unchanged: `{name}` is removed from `{_FIELDS}`. Change this use by hand.",
                 )
-        kept = {key for _, key, _ in _imports(self.tree)}
+        kept = {(key, local) for _, key, local in _imports(self.tree)}
         stale: dict[ast.stmt, list[tuple[_Key, bool]]] = {}
         for statement, key, local in _imports(self.source.tree):
             uses = [
@@ -76,7 +76,7 @@ class _Leftovers:
                 for place, node in reads
                 if isinstance(node, ast.Name) and node.id == local
             ]
-            if key in kept and not (uses and all(map(self._is_listed, uses))):
+            if (key, local) in kept and not (uses and all(map(self._is_listed, uses))):
                 stale.setdefault(statement, []).append((key, bool(uses)))
         for statement, names in stale.items():
             self._report(statement, _import_reason(names))
