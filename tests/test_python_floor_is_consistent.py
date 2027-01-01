@@ -26,7 +26,7 @@ def _lowest(versions: list[str]) -> tuple[int, int]:
 
 def _ci_versions() -> list[str]:
     text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    return re.findall(r'"python-version":"(3\.\d+)"', text)
+    return re.findall(r'\{python-version: "(3\.\d+)"', text)
 
 
 def _nightly_versions() -> list[str]:
