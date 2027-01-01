@@ -256,7 +256,9 @@ def test_a_bash_or_sh_fence_is_reported(fence, fixed):
     assert (fault.line, fault.fixed) == (1, fixed)
 
 
-@pytest.mark.parametrize("tag", ["shell", "console", "shell-session", "text"])
+@pytest.mark.parametrize(
+    "tag", ["shell", "console", "shell-session", "text", "{ .bash }", ".sh"]
+)
 def test_another_fence_tag_is_accepted(tag):
     assert shell_tags(f"```{tag}\n```bash\n```\n") == []
 
@@ -574,6 +576,19 @@ def test_prose_uses_count_only_words_inside_a_sentence():
 
     uses = prose_uses(text)
     assert (uses["Page"], uses["page"], uses["Unit"]) == (2, 1, 0)
+
+
+@pytest.mark.parametrize(
+    ("text", "count"),
+    [
+        ("- **The Page** is", 0),
+        ("**The Page** is", 1),
+        ("- **Note.** Page one", 1),
+        ("- **Note**: Page one", 0),
+    ],
+)
+def test_prose_uses_around_bold_text(text, count):
+    assert prose_uses(text)["Page"] == count
 
 
 def test_words_adds_the_missing_rows_and_keeps_the_others(tmp_path, monkeypatch):

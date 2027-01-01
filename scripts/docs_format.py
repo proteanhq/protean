@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Put the docs pages in one format, and report the lines that differ from it.
 
-The format covers fence tags, admonition markers and bodies, pathway tag
-classes, heading levels, and sentence case in headings and nav labels.
+The format covers fence tags, admonition markers and bodies, notes written as
+block quotes, pathway tag classes, heading levels, and sentence case in headings
+and nav labels.
 
     uv run python scripts/docs_format.py check
     uv run python scripts/docs_format.py apply
@@ -10,8 +11,8 @@ classes, heading levels, and sentence case in headings and nav labels.
     uv run python scripts/docs_format.py compare-text origin/main
     uv run python scripts/docs_format.py compare-ids <before> <after>
 
-`check` lists each fault on the pages in `PAGES` and on their nav labels. It does not
-report a word marked `keep` that a heading writes in lowercase. `apply` fixes the
+`check` lists each fault on the pages in `PAGES` and on their nav labels. It reports
+a lowercase word marked `keep` only when the word follows a colon. `apply` fixes the
 faults a script can fix and lists the rest. `words` adds a row to
 `scripts/heading_words.csv` for each heading word that sentence case could lower and
 that has no mark.
@@ -21,8 +22,9 @@ differ between two built sites. Each command exits 1 when it reports something,
 except `words`.
 
 A mark in `heading_words.csv` is `keep` or `lower`. To change how headings write a
-word, edit its mark and run `apply`. `apply` never restores a capital, so a person
-restores each one after a change from `lower` to `keep`.
+word, edit its mark and run `apply`. `apply` gives a capital only to a word after
+a colon, so a person restores the other capitals after a change from `lower` to
+`keep`.
 """
 
 from __future__ import annotations
@@ -280,7 +282,11 @@ _SHELL_TAG = re.compile(r"^([\s>]*(?:`{3,}|~{3,})\s*)(bash|sh)(?![\w-])")
 
 
 def shell_tags(text: str) -> list[Fault]:
-    """Report each fence tagged `bash` or `sh`. The fix tags it `shell`."""
+    """Report each fence whose tag is the bare word `bash` or `sh`.
+
+    The fix tags it `shell`. A class such as `{ .bash }` or `.sh` is not reported.
+    `untagged_fences` reports a fence on the line of a list marker.
+    """
     return [
         Fault(
             line.number,
@@ -350,7 +356,7 @@ _QUOTED_NOTE = re.compile(r"^\s*> ?\*\*Note:?\*\*")
 
 
 def quoted_notes(text: str) -> list[Fault]:
-    """Report each block quote that stands in for a note admonition."""
+    """Report each quoted line that opens with a bold `**Note**` or `**Note:**`."""
     return [
         Fault(line.number, "write the note as a `!!! note` admonition")
         for line in _text_lines(text)
@@ -478,9 +484,11 @@ def _is_label(title: str, column: int) -> bool:
 def sentence_case(title: str, marks: Mapping[str, str]) -> tuple[str, list[str]]:
     """Return `title` in sentence case, and its capitalised words with no mark.
 
-    `marks` maps a word to `keep` or `lower`. A word with no mark stays as it is.
-    A code span or a number at the start of the title counts as its first word. An
-    "A" before a colon or at the end of the title is a label and keeps its capital.
+    `marks` maps a word to `keep` or `lower`. An all-lowercase word right after a
+    colon takes a capital whatever its mark, unless it is in `LOWERCASE_NAMES`. Any
+    other word with no mark stays as it is. A code span or a number at the start of
+    the title counts as its first word. An "A" before a colon or an attribute list,
+    or at the end of the title, is a label and keeps its capital.
     """
     letters = list(title)
     unmarked = []
@@ -512,7 +520,7 @@ def _case_faults(
 
 
 def heading_case(text: str, marks: Mapping[str, str]) -> list[Fault]:
-    """Report each heading of a page that is not in sentence case."""
+    """Report each heading that `sentence_case` changes, and each word with no mark."""
     return [
         fault
         for line, _, title in headings(text)
@@ -553,7 +561,9 @@ def nav_case(
     *,
     sections: bool = False,
 ) -> list[Fault]:
-    """Report each nav label of `pages` that is not in sentence case.
+    """Report each nav label of `pages` that `sentence_case` changes.
+
+    A capitalised word with no mark is a fault too.
 
     With `sections`, report the label of every section too.
     """
@@ -650,8 +660,10 @@ def _paragraphs(text: str) -> Iterator[str]:
 def prose_uses(text: str) -> Counter[str]:
     """Count each word that a paragraph of `text` writes inside a sentence.
 
-    A placeholder stands for each code span, link and tag. Table cells, bold
-    lead-ins and the first word of a sentence are left out.
+    A placeholder stands for each code span, link and tag. Table cells, the bold
+    lead-in of a list item and the first word of a sentence are left out. As an
+    exception, the first word after such a lead-in is counted when only a space
+    separates the two.
     """
     phrases = re.compile("|".join(map(re.escape, KEEP_PHRASES)))
     uses: Counter[str] = Counter()
