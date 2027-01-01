@@ -135,9 +135,13 @@ class TestUnreadableSubfolder:
     def shop(self, tmp_path):
         root = tmp_path / "unreadable_shop"
         (root / "orders").mkdir(parents=True)
-        (root / "orders" / "models.py").write_text(
-            "from protean import Aggregate\n\n\n"
-            "class Order(Aggregate):\n    name: str\n"
+        shutil.copyfile(
+            Path(__file__).parent.parent
+            / "support"
+            / "folder_trees"
+            / "skips"
+            / "plain_aggregate.py",
+            root / "orders" / "models.py",
         )
         yield root
         for path in root.iterdir():
@@ -167,7 +171,7 @@ class TestUnreadableSubfolder:
         domain.init()
 
         assert list(domain.registry.aggregates) == [
-            "unreadable_shop.orders.models.Order"
+            "unreadable_shop.orders.models.Stray"
         ]
 
     def test_check_raises_for_an_unreadable_subfolder(self, shop, domain):
@@ -186,7 +190,7 @@ class TestUnreadableSubfolder:
         domain.init()
 
         assert list(domain.registry.aggregates) == [
-            "unreadable_shop.orders.models.Order"
+            "unreadable_shop.orders.models.Stray"
         ]
 
 
