@@ -41,8 +41,9 @@ from protean.server.subscription.event_store_subscription import (
 from protean.utils import fqn
 from protean.utils.dlq import collect_failed_streams, failed_positions_stream
 from protean.utils.eventing import EventStoreMeta, Message, MessageType, Metadata
+from protean.utils.idempotency import IdempotencyStore
 from protean.utils.mixins import handle
-from tests.shared import FrozenClock
+from tests.shared import DictRedis, FrozenClock
 
 runner = CliRunner()
 
@@ -475,6 +476,22 @@ class TestReplay:
         assert "side effects apply again" in output
         assert "deduplicated" not in output
         assert "Aborted" in result.output
+
+    def test_resolved_replay_records_the_idempotency_key_as_success(self, test_domain):
+        store = IdempotencyStore()
+        store._redis = DictRedis()
+        test_domain._idempotency_store = store
+        position = _exhaust_command_position(test_domain, idempotency_key="idem-123")
+        store.record_accepted("idem-123", 41)
+
+        result = _invoke(
+            ["eventstore", "dlq", "replay", str(position), "--domain", "x.py", "--yes"],
+            domain=test_domain,
+        )
+
+        assert result.exit_code == 0, result.output
+        assert ToggleCommandHandler.calls == 1
+        assert store.check("idem-123") == {"status": "success", "result": 41}
 
     def test_replay_names_double_apply_for_command_without_idempotency_key(
         self, test_domain

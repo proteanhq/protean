@@ -294,7 +294,8 @@ class TestSubscriptionLevelDedup:
         message = test_domain.event_store.read("test::account:command")[-1]
         subscription = _subscription(test_domain, max_retries=1)
 
-        # Fail the first run and its one retry, which exhausts the position
+        # Fail the first run and its one retry. The second recovery pass finds no
+        # retry left and exhausts the position.
         fail_next_call = True
         await subscription.process_batch([message])
         fail_next_call = True

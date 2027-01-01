@@ -23,7 +23,7 @@ from protean.utils.dlq import failed_positions_stream, recovery_checkpoint_strea
 from protean.utils.eventing import Message, MessageType, Metadata
 
 from . import BaseSubscription
-from .command_idempotency import is_command, is_handled, record_handled
+from .command_idempotency import is_handled, record_handled
 
 if TYPE_CHECKING:
     from protean.infra.event_store import EventStore
@@ -1241,8 +1241,9 @@ class EventStoreSubscription(BaseSubscription):
         already running picks it up when it next starts.
 
         The read cursor does not move. The handler's side effects run again. A
-        command's idempotency key is not checked before the run. It is recorded as
-        ``success`` when the outcome is ``RESOLVED``.
+        command's idempotency key is not checked before the run. When this
+        subscription runs command handlers and the outcome is ``RESOLVED``, the key is
+        recorded as ``success``.
 
         A command whose deadline has passed is not dispatched and nothing is written,
         so the position stays ``Exhausted`` for the operator to purge. The deadline is
@@ -1271,9 +1272,9 @@ class EventStoreSubscription(BaseSubscription):
         )
 
         if is_successful:
-            # Several handlers consume one event. A key recorded for this handler
-            # would make the others skip the event.
-            if is_command(event):
+            # An event handler on ``$all`` also receives commands. A key recorded for
+            # its run would make the command's own subscription skip the command.
+            if _runs_command_handlers(self.handler):
                 record_handled(self.engine.domain.idempotency_store, event)
             await self._write_recovery_status(
                 position,
@@ -1447,6 +1448,11 @@ async def _skip_handled_message(
         return _HandledSkip.IDEMPOTENT
 
     return _HandledSkip.NOT_SKIPPED
+
+
+def _runs_command_handlers(handler: type[EventHandler | CommandHandler]) -> bool:
+    # The engine passes a ``CommandDispatcher`` instance in place of a handler class.
+    return hasattr(handler, "resolve_handler") or issubclass(handler, CommandHandler)
 
 
 async def _handle_and_advance(

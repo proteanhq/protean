@@ -2,6 +2,7 @@
 
 import contextlib
 import functools
+import json
 import os
 import shutil
 import stat
@@ -307,3 +308,29 @@ def get_value_from_key_or_attr(obj, name, default=None):
     if isinstance(obj, dict):
         return obj.get(name, default)
     return getattr(obj, name, default)
+
+
+class DictRedis:
+    """Hold in a dict the keys ``IdempotencyStore`` reads and writes."""
+
+    def __init__(self) -> None:
+        self.data: dict[str, str] = {}
+
+    def get(self, key):
+        return self.data.get(key)
+
+    def setex(self, key, ttl, value):
+        self.data[key] = value
+
+    def eval(self, _script, _numkeys, key, entry, ttl, success_entry, success):
+        # Python copy of IdempotencyStore._SET_KEEPING_SUCCESS.
+        current = self.data.get(key)
+        if current and json.loads(current)["status"] == success:
+            entry = success_entry
+        self.setex(key, ttl, entry)
+
+    def transaction(self, func, *_keys):
+        func(self)
+
+    def multi(self):
+        pass

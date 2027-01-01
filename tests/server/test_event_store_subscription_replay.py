@@ -1,6 +1,5 @@
 import asyncio
 import contextvars
-import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -20,7 +19,7 @@ from protean.utils.dlq import collect_failed_streams
 from protean.utils.eventing import EventStoreMeta, Message, MessageType, Metadata
 from protean.utils.idempotency import IdempotencyStore
 from protean.utils.mixins import handle
-from tests.shared import FrozenClock
+from tests.shared import DictRedis, FrozenClock
 
 MAX_RETRIES = 2
 
@@ -74,6 +73,16 @@ class ToggleCommandHandler(CommandHandler, part_of=Order):
         type(self).calls += 1
         if type(self).should_fail:
             raise RuntimeError("boom")
+
+
+class AuditHandler(EventHandler, stream_category="$all"):
+    """Receives every message, commands included, and counts every call."""
+
+    calls = 0
+
+    @handle("$any")
+    def audit(self, message):
+        type(self).calls += 1
 
 
 @pytest.fixture(autouse=True)
@@ -596,32 +605,6 @@ class TestReplayExpiredCommand:
         assert _latest_status(sub, 1) == FailedPositionStatus.EXHAUSTED.value
 
 
-class DictRedis:
-    """Hold in a dict the keys ``IdempotencyStore`` reads and writes."""
-
-    def __init__(self) -> None:
-        self.data: dict[str, str] = {}
-
-    def get(self, key):
-        return self.data.get(key)
-
-    def setex(self, key, ttl, value):
-        self.data[key] = value
-
-    def eval(self, _script, _numkeys, key, entry, ttl, success_entry, success):
-        # Python copy of IdempotencyStore._SET_KEEPING_SUCCESS.
-        current = self.data.get(key)
-        if current and json.loads(current)["status"] == success:
-            entry = success_entry
-        self.setex(key, ttl, entry)
-
-    def transaction(self, func, *_keys):
-        func(self)
-
-    def multi(self):
-        pass
-
-
 class ExpiringClock:
     """Return ``first`` from the first ``now()`` call and ``later`` from the rest."""
 
@@ -768,3 +751,47 @@ class TestReplayIdempotencyKey:
         assert processed == 1
         assert ToggleCommandHandler.calls == 1
         assert restarted.current_position == 1
+
+    def test_replay_of_a_command_through_an_event_handler_leaves_the_key_accepted(
+        self, test_domain, store
+    ):
+        test_domain.register(AuditHandler)
+        AuditHandler.calls = 0
+        command_sub = _command_subscription(test_domain)
+        message = _exhausted_command(test_domain, command_sub, idempotency_key=KEY)
+        store.record_accepted(KEY, ACCEPTED_RESULT)
+        audit_sub = EventStoreSubscription(
+            Engine(domain=test_domain, test_mode=False), "$all", AuditHandler
+        )
+
+        outcome = _replay(audit_sub, message)
+
+        assert outcome is ReplayOutcome.RESOLVED
+        assert AuditHandler.calls == 1
+        assert store.check(KEY) == {"status": "accepted", "result": ACCEPTED_RESULT}
+
+        # The command's own subscription still runs the command.
+        try:
+            asyncio.run(command_sub.process_batch([message]))
+        finally:
+            command_sub.engine.loop.close()
+        assert ToggleCommandHandler.calls == 1
+
+    def test_key_is_success_when_the_resolved_write_fails(
+        self, test_domain, store, monkeypatch
+    ):
+        sub = _command_subscription(test_domain)
+        message = _exhausted_command(test_domain, sub, idempotency_key=KEY)
+        store.record_accepted(KEY, ACCEPTED_RESULT)
+
+        async def fail_to_write(*_args, **_kwargs):
+            raise ConnectionError("event store unavailable")
+
+        monkeypatch.setattr(sub, "_write_recovery_status", fail_to_write)
+
+        with pytest.raises(ConnectionError, match="event store unavailable"):
+            _replay(sub, message)
+
+        assert ToggleCommandHandler.calls == 1
+        assert store.check(KEY) == {"status": "success", "result": ACCEPTED_RESULT}
+        assert _latest_status(sub, 1) == FailedPositionStatus.EXHAUSTED.value
