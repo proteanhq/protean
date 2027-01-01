@@ -242,9 +242,10 @@ Compare a field that follows the rule with an aware value, such as
 `default_factory=datetime.now` returns the host's local time, and the field reads it as
 UTC. Declare `default_factory=lambda: datetime.now(UTC)` instead.
 
-The JSON schema and the [IR](../ir-specification.md#field-attributes) list each datetime
-choice in UTC. The JSON schema writes `"2026-01-01T09:00:00Z"`, and the IR writes
-`"2026-01-01T09:00:00+00:00"`.
+The [IR](../ir-specification.md#field-attributes) and the JSON Schema that
+[`protean schema`](../cli/schema.md) generates list each datetime choice in UTC, as
+`"2026-01-01T09:00:00+00:00"`. Pydantic's `model_json_schema()` writes the same choice as
+`"2026-01-01T09:00:00Z"`.
 
 ```python hl_lines="11"
 --8<-- "guides/domain-definition/fields/simple-fields/006/domain.py:full"

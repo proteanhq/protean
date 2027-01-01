@@ -108,8 +108,11 @@ def test_a_save_refuses_a_subclass_that_adds_fields(domain):
         domain.repository_for(Customer).add(customer)
 
 
-def test_init_refuses_a_value_object_column_that_another_field_has(test_domain):
-    class Branch(Aggregate):
+@pytest.mark.parametrize("event_sourced", [False, True])
+def test_init_refuses_a_value_object_column_that_another_field_has(
+    test_domain, event_sourced
+):
+    class Branch(Aggregate, event_sourced=event_sourced):
         address: Address | None = None
         address_city: str | None = None
 

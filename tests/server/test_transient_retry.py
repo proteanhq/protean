@@ -1004,3 +1004,25 @@ class TestNestedHandlerTransientRetry:
 
         assert runs.nested == {"outer": 1, "inner": 1}
         mock_sleep.assert_not_called()
+
+    def test_a_nested_handlers_invalid_retry_settings_raise(self, test_domain):
+        class MisconfiguredHandlers(
+            CommandHandler,
+            part_of=Account,
+            retries=1,
+            retry_exceptions=["no_such_module.NoSuchError"],
+        ):
+            @handle(WriteAccount)
+            def write(self, command: WriteAccount) -> None:
+                runs.nested["inner"] += 1
+
+        test_domain.register(Account)
+        test_domain.register(WriteAccount)
+        test_domain.register(MisconfiguredHandlers)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ConfigurationError):
+            with UnitOfWork():
+                test_domain.process(WriteAccount(account_id="a1"), asynchronous=False)
+
+        assert runs.nested["inner"] == 0

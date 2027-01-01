@@ -17,7 +17,7 @@ one item. SQLite, MySQL, MariaDB and SQL Server ran a substring match on the
 list's JSON text, so `tags__contains="a"` also matched `["cat"]`.
 
 On every adapter, `contains` on a list or set field now raises `IncorrectUsageError` for a
-[value that is not a list of single items](../../reference/adapters/database/index.md#lookups-on-list-set-and-dict-fields),
+[single item](../../reference/adapters/database/index.md#lookups-on-list-set-and-dict-fields),
 such as `tags__contains="a"`. It also raises for an empty list and for a list that holds
 `None`, which only the memory adapter matched.
 
@@ -25,7 +25,7 @@ On SQLite, MySQL, MariaDB and SQL Server, `contains`, `any` and `overlap` on a l
 field now [raise `NotImplementedError`](../../reference/adapters/database/index.md#lookups-on-list-set-and-dict-fields).
 On SQLite, `any` and `overlap` raised `AttributeError` before.
 
-A list, tuple or set value for `contains` on a string field now raises
+A list, tuple or set value for `contains` on a string field with no `choices` now raises
 [`IncorrectUsageError`](../../reference/adapters/database/index.md#required-lookups).
 
 On Elasticsearch, a list or set field of `str`, `uuid.UUID`, `str`-valued Enum or `str`
@@ -38,8 +38,8 @@ stored. Protean 0.18 mapped a set field to `keyword`.
 
 - **A filter that passes one item to `contains` on a list or set field**: The
   filter raises `IncorrectUsageError`.
-- **A filter that passes a list to `contains` on a string field**: The filter
-  raises `IncorrectUsageError`.
+- **A filter that passes a list to `contains` on a string field with no `choices`**:
+  The filter raises `IncorrectUsageError`.
 - **A filter with `contains`, `any` or `overlap` on a list or set field on
   SQLite, MySQL, MariaDB or SQL Server**: The filter raises
   `NotImplementedError`.

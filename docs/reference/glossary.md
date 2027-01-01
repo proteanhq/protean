@@ -610,6 +610,6 @@ The practice of testing domain logic in isolation from infrastructure, using pla
 
 ### Test Mode
 
-A setting of the Protean engine for automated tests. In test mode, the engine processes the waiting messages and stops when it has no work left. It retries a failing handler by the same rules as in a normal run.
+A setting of the Protean engine for automated tests. In test mode, the engine processes the waiting messages and stops when it has no work left or reaches its [time limit](cli/runtime/server.md#test-mode). It retries a failing handler by the same rules as in a normal run.
 
 [Learn more →](../guides/testing/index.md) | **See also**: [Engine](#engine), [Domain Model Testing](#domain-model-testing)

@@ -707,7 +707,8 @@ The `protean-check-staleness` pre-commit hook reads the same key, and exits 0 wh
 - The domain or the config file does not load.
 - No `--domain` is given and the config file lists no domain.
 
-With `--fix`, the hook regenerates a stale or missing `ir.json` and stages it with git.
+With `--fix`, the hook regenerates an `ir.json` that is stale, is missing or has another
+schema version, and stages it with git.
 
 ### `[domains]`
 

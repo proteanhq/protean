@@ -6,8 +6,9 @@ checklist: migrate-data
 ## An event-sourced rebuild checks the state after the last event
 
 In 0.18, every field of an event-sourced aggregate started a rebuild with `None`.
-Now a field with a constant default starts with that default, and a field with a `list`,
-`set` or `dict` factory starts with an empty collection.
+Now a field with a constant default starts with that default, unless it is the identifier
+or a `timestamp()` field. A field with a `list`, `set` or `dict` factory starts with an
+empty collection.
 [`Aggregate`](../../reference/domain-elements/element-bases.md#aggregate) lists the starting value of
 each field. A `ValueObjectList` field starts with `None`.
 

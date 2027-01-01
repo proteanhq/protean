@@ -148,9 +148,17 @@ calls fail on it:
 | `any`, `overlap`, `contains` | [`NotImplementedError` on every adapter](./memory.md#list-lookups) |
 | The field in the `fields` of an `Index` | `setup_database()` fails |
 
-Declare the item type, as in `list[str]`, to get an `ARRAY` column. The column takes
-`exact`, `in`, `gt`, `gte`, `lt`, `lte`, `order_by`, `any`, `overlap`, `contains` and an
-`Index`.
+Declare the item type, as in `list[str]`, to get an `ARRAY` column. A `list[str]` column
+takes `exact`, `in`, `gt`, `gte`, `lt`, `lte`, `order_by`, `any`, `overlap`, `contains` and
+an `Index`.
+
+Two kinds of list with an item type hold `JSON`, which has no such operators:
+
+- **A list of value objects**: The column is an `ARRAY` of `JSON` items. `exact` with a
+  collection and `in` raise `NotImplementedError`. `gt`, `gte`, `lt`, `lte`, `order_by`,
+  `any`, `overlap` and `contains` raise a database error.
+- **A list whose serializer returns a dict or a list for each item**, such as
+  `list[dict[str, int]]`: The column is `JSON`.
 
 ## Claims in a Unit of Work {#claims-in-a-unit-of-work}
 

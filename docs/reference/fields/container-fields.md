@@ -72,20 +72,19 @@ To store a value object field under another column name, name `address_street` i
 
 `Domain.init()` raises `IncorrectUsageError` when a column of the value object has the
 same name as the column of another declared field, of an internal field such as
-`_version`, or of another value object field. Rename one of the fields.
+`_version`, or of another value object field. Rename one of the fields. An event-sourced
+aggregate stores the value object in its events, and `Domain.init()` makes this check on
+it too.
 
 A filter, a sort and `only()` name an inner field by its path, as in
 `filter(shipping_address__city="Pune")`. They raise `KeyError` for the field name
 `shipping_address`.
 
-These two rules cover an element that stores the value object in columns. An
-event-sourced aggregate stores it in its events.
+On an element that stores the value object in columns, an `Address | None` field loads as
+`None` when every one of its columns is empty. So a saved `Address()` with every field
+`None` loads as `None`. An `Address` field loads as `Address()`.
 
-An `Address | None` field loads as `None` when every one of its columns is empty. So a
-saved `Address()` with every field `None` loads as `None`. An `Address` field loads as
-`Address()`.
-
-A save raises `IncorrectUsageError` when the field holds an instance of a subclass that
+On such an element, a save raises `IncorrectUsageError` when the field holds an instance of a subclass that
 adds fields to `Address`, because the added fields have no column. Assign an `Address`, or
 annotate the field with the subclass.
 
@@ -211,8 +210,8 @@ ValidationError: {'roles': ['item 0: Input should be a valid string', 'item 1: I
 ### `None` in a list or dict kept as JSON {#none-in-a-json-list}
 
 SQLite, MySQL and MariaDB keep a list field in a JSON column. PostgreSQL does so for a
-list with no item type, such as `list[Any] | None`, and for a list of value objects. The
-default of the field decides what `None` stores:
+list with no item type, such as `list[Any] | None`, and for a list whose serializer returns
+a dict or a list for each item. The default of the field decides what `None` stores:
 
 | Declaration | Stored for `None` | `isnull=True` |
 |---|---|---|

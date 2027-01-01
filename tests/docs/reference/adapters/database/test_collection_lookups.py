@@ -40,6 +40,7 @@ def titles(repo, **criteria):
         ({"tags": ["paid", "paid", "urgent"]}, set()),
         ({"watchers": ["ravi", "asha", "asha"]}, {"Refund"}),
         ({"tags__contains": ["paid", "urgent"]}, {"Refund", "Return"}),
+        ({"tags__contains": ("paid", "urgent")}, {"Refund", "Return"}),
         ({"tags__any": "paid"}, {"Refund", "Return"}),
         ({"tags__overlap": ["paid", "late"]}, {"Refund", "Return"}),
     ],

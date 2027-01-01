@@ -460,8 +460,9 @@ When `[server.version_retry]` is not a table, or holds a value that is not a num
 Protean uses the defaults. It logs one warning for each distinct `[server]` table.
 
 Only the outermost handler reruns. A handler called inside an active Unit of Work runs
-once. It uses neither `[server.version_retry]` nor `[server.transient_retry]`, and
-Protean ignores its own `retries` and `retry_exceptions`.
+once, whatever `[server.version_retry]`, `[server.transient_retry]` and its own `retries`
+say. Protean still checks its [transient retry](#transient-retry) settings before it runs,
+and raises `ConfigurationError` for the same values as it does for an outermost handler.
 
 See [Version conflict
 auto-retry](../../guides/server/error-handling.md#version-conflict-auto-retry).

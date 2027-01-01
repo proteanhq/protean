@@ -161,8 +161,8 @@ Work of a second domain raises it in these cases:
   loaded, also when a DAO from `outside_uow()` loads it. A `list[OrderItem]` field
   reads nothing when the constructor receives its children. An `OrderItem | None`
   field reads nothing when the constructor receives its child or `None`.
-- `rebuild_projection()` or `rebuild_all_projections()` of one domain runs inside an
-  open Unit of Work of another domain.
+- `rebuild_projection()` of one domain runs inside an open Unit of Work of another
+  domain. So does `rebuild_all_projections()` of a domain that has a projection.
 - A synchronous event handler of one domain sends a synchronous command under
   another domain's context.
 

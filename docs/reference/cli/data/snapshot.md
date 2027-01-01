@@ -63,7 +63,9 @@ protean snapshot create --domain=my_domain --aggregate=User
 Discovers all instances of the specified aggregate and creates a snapshot
 for each. The command skips each pruned stream and each aggregate that fails its
 checks. It keeps the existing snapshot, logs a warning and leaves the aggregate out
-of the count. The warning for a failed check names the identifier and the fields.
+of the count. The warning for a failed check gives the identifier and the error
+message. For an error other than `ValidationError`, such as `TypeError`, it adds the error
+type and a traceback.
 
 ### All event-sourced aggregates
 

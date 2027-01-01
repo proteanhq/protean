@@ -30,9 +30,10 @@ A plain value over a field inherited from another Protean element, such as
 `opens = time(1)` on a plain mixin,
 [replaces only the default](#a-plain-value-over-an-inherited-field-keeps-the-fields-rules).
 
-A field that the element takes from a Pydantic model, or that a plain mixin annotates
-without `field()`, [skips the rule](../../reference/fields/simple-fields.md#time-and-timedelta). To apply the rule, declare the field on the
-element class.
+A field [skips the rule](../../reference/fields/simple-fields.md#time-and-timedelta) when
+the element takes it from a Pydantic model that is not a Protean element, or when a plain
+mixin annotates it without `field()`. To apply the rule, declare the field on the element
+class.
 
 These uses now raise too:
 
@@ -41,8 +42,11 @@ These uses now raise too:
   midnight UTC.
 - **A `time` with a `tzinfo` in a repository query's filter or in an `update_all()`**:
   `ValidationError`.
-- **A default or a choice with a `tzinfo`**: `IncorrectUsageError`.
-  [Other rules](../../reference/fields/simple-fields.md#time-and-timedelta) apply to a default on a field with a Pydantic validator.
+- **A choice with a `tzinfo`**: `IncorrectUsageError`.
+- **A default with a `tzinfo`**: `IncorrectUsageError`.
+  [Other rules](../../reference/fields/simple-fields.md#time-and-timedelta) apply to the
+  `default` in a `List(...)` call, to the value that a default function returns, and to a
+  field with a Pydantic validator.
 
 ### Keep the time zone in its own field
 

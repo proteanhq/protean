@@ -333,8 +333,10 @@ You can opt in at three places:
   successful entries expire after `ttl`, and failed ones after `error_ttl`. See
   [`idempotency`](configuration/index.md#idempotency) for both keys. For a
   command handled synchronously, Protean records the key after the outer transaction
-  commits. For an asynchronous command, it records the key at once when the event
-  store already has the position of the command. When JSON cannot encode
+  commits. For an asynchronous command that the engine handles, it records the key
+  once the command is stored for the engine. Inside an active Unit of Work, that is after
+  the commit in two cases: the engine reads the command from the broker, or the event
+  store writes the command with that commit. When JSON cannot encode
   the handler's result, Protean logs the failure and does not record the key,
   so a repeat of the command runs it again.
 

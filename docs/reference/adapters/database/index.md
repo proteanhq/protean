@@ -350,7 +350,8 @@ it.
 Providers may register additional lookups beyond this required set.
 
 On a string field, `contains` matches a substring. A list, tuple or set value raises
-`IncorrectUsageError`.
+`IncorrectUsageError`. Protean does not make this check on a string field with `choices`,
+and the result of such a filter depends on the adapter.
 
 ## Lookups on list, set and dict fields
 
@@ -367,7 +368,8 @@ The memory, PostgreSQL and Elasticsearch adapters run these lookups. SQLite, MyS
 MariaDB and SQL Server store a list or set as JSON text, and the lookups raise
 `NotImplementedError` there. On a list with no item type, such as `list[Any]`, they raise
 `NotImplementedError` on every adapter. On PostgreSQL, they raise a database error on a
-list of value objects, because its column is `JSON`.
+list of value objects. Its column is an array of `JSON` items, and PostgreSQL has no
+equality operator for `JSON`.
 
 `contains` on a list or set field raises `IncorrectUsageError` for these values:
 
@@ -396,8 +398,8 @@ that Python calls equal:
 Two databases refuse some of these filters with `NotImplementedError`:
 
 - PostgreSQL refuses `in`, and `exact` with a value other than `None`, on a field it
-  stores as `JSON`. Examples are a dict, a list of dicts, a list of value objects and a
-  list with no item type. A single item on a list field raises `IncorrectUsageError`.
+  stores as `JSON` or as an array of `JSON` items. Examples are a dict, a list of dicts,
+  a list of value objects and a list with no item type. A single item on a list field raises `IncorrectUsageError`.
 - Elasticsearch refuses [both lookups](elasticsearch.md#limitations) on a list or set
   field.
 
