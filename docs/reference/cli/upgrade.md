@@ -1760,7 +1760,9 @@ it was:
   domain's folder and outside a `with pytest.raises(...)` block.
 - A call whose options name a value that the class statement cannot read, such
   as a name the module binds after the class, or a name local to the function
-  that holds the call.
+  that holds the call. A name that the class body directly around the call binds above
+  the call is another example. When a loop in that class body holds the call, a binding
+  below the call in the same loop counts too.
 - A decorator or call that passes `internal`, `auto_generated` or `framework`, such as
   `test_domain.register(Order, internal=True)`. A class statement has no keyword for
   them. Drop an argument that is `False`. In 0.19, `register()` raises `TypeError` for

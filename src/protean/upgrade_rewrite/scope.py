@@ -503,11 +503,12 @@ class Scope:
             if statement is not at
         )
 
-    def late_names(self, expr: ast.expr, cls: ast.ClassDef, at: ast.AST) -> list[str]:
+    def late_names(self, expr: ast.expr, cls: ast.ClassDef, at: ast.stmt) -> list[str]:
         """Return the names in ``expr`` at ``at`` that the class statement ``cls`` cannot read.
 
         A name fails when a function that holds ``at`` and not ``cls`` binds it,
-        when the scope of ``cls`` binds it only from ``cls`` on, or when that
+        when the class body that directly holds ``at`` can bind it before ``at``
+        runs, when the scope of ``cls`` binds it only from ``cls`` on, or when that
         scope binds it again between ``cls`` and ``at``.
         """
         class_functions = self.enclosing_functions(cls)
@@ -527,8 +528,28 @@ class Scope:
             name
             for name in names
             if any(name in self._bound_in(f) for f in inner)
-            or self._rebound(name, home, cls.lineno, at.lineno)  # type: ignore[attr-defined]
+            or self._bound_in_class_body(name, at)
+            or self._rebound(name, home, cls.lineno, at.lineno)
         ]
+
+    def _bound_in_class_body(self, name: str, at: ast.stmt) -> bool:
+        """Return whether the class body that directly holds ``at`` can bind ``name`` before ``at`` runs."""
+        body = self._scope_around(at)
+        if not isinstance(body, ast.ClassDef):
+            return False
+        bindings = class_bindings(body)
+        around = set(self._parents(at))
+        # A later pass of a loop reads what an earlier pass binds below ``at``.
+        loops = [
+            statement
+            for statement, _ in bindings
+            if statement in around
+            and isinstance(statement, (ast.For, ast.AsyncFor, ast.While))
+        ]
+        end = _end(loops[0] if loops else at)
+        return any(
+            name in names and _start(statement) < end for statement, names in bindings
+        )
 
     def _rebound(self, name: str, home: ast.AST, start: int, end: int) -> bool:
         """Return whether ``home`` binds ``name`` only from line ``start`` on, or again before ``end``."""

@@ -1286,6 +1286,54 @@ class TestUnsafeRewrites:
         assert "class Order(Aggregate, stream_category=CATEGORY):" in text
         assert "shop_domain.register(Order)" in text
 
+    @pytest.mark.parametrize(
+        ("name", "code"),
+        [
+            ("class_body_binds", "OLD_KIND_CALL"),
+            ("class_body_rebinds", "OLD_KIND_CALL"),
+            ("class_body_binds_in_block", "OLD_KIND_CALL"),
+            ("class_body_binds_in_loop", "OLD_KIND_CALL"),
+            ("class_body_binds_for_register", "OLD_REGISTER_OPTIONS"),
+        ],
+    )
+    def test_option_bound_by_the_class_body_around_the_call_is_left(
+        self, tmp_path, name, code
+    ):
+        path = self._module(tmp_path, name)
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert code in result.stdout
+        assert (
+            "the options name `stream`, which the class statement of Order cannot "
+            "read with this value"
+        ) in " ".join(result.stdout.split())
+        assert path.read_bytes() == before
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "class_body_reads_module",
+            "class_body_binds_after",
+            "class_body_outer_binds",
+            "class_body_around_method",
+            "class_body_in_loop",
+        ],
+    )
+    def test_option_that_reads_the_module_value_in_a_class_body_moves(
+        self, tmp_path, name
+    ):
+        path = self._module(tmp_path, name)
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate, stream_category=stream):" in text
+        assert "domain.aggregate(" not in text
+
     def test_option_bound_by_a_parameter_moves(self, tmp_path):
         path = self._module(tmp_path, "parameter")
 

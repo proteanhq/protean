@@ -462,6 +462,7 @@ class _Rewriter:
         """Return the names in the options of a call that the class statement cannot read."""
         if form.is_decorator or form.class_node is None:
             return []
+        assert isinstance(form.node, ast.stmt)
         return [
             name
             for keyword in form.options
