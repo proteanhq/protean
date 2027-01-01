@@ -3810,8 +3810,8 @@ Pydantic element kinds carries it, and the base class that aggregates and entiti
 share carries its own. pyright reads the one on the metaclass for every kind. mypy
 reads the one on the base class for aggregates and entities, and the one on the
 metaclass for the other kinds.</p>
-<p>Protean also ships an optional mypy plugin. It adds the members that a class
-body does not state. See
+<p>Protean also ships an optional mypy plugin. It adds checks for what the
+annotations do not show, such as the <code>id</code> that Protean adds. See
 <a href="../../../reference/type-checking/">Type checking</a>.</p>
 <hr />
 <h2 id="association-fields-are-not-data-fields">Child entity fields are not data fields</h2>

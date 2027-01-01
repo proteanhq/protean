@@ -198,7 +198,7 @@ A string that names a class declared later in the module does not evaluate when 
 
 A checker reads an annotated field, such as `name: str = field(max_length=50)`, with no plugin or setting. `dataclass_transform` tells a checker to build the constructor from the class's annotations and `field()` calls. The metaclass of the Pydantic element kinds carries it, and the base class that aggregates and entities share carries its own. pyright reads the one on the metaclass for every kind. mypy reads the one on the base class for aggregates and entities, and the one on the metaclass for the other kinds.
 
-Protean also ships an optional mypy plugin. It adds the members that a class body does not state. See [Type checking](https://docs.proteanhq.com/dev/reference/type-checking/index.md).
+Protean also ships an optional mypy plugin. It adds checks for what the annotations do not show, such as the `id` that Protean adds. See [Type checking](https://docs.proteanhq.com/dev/reference/type-checking/index.md).
 
 ______________________________________________________________________
 

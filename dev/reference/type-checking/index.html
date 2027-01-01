@@ -4379,10 +4379,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#enabling-the-plugin" class="md-nav__link">
+  <a href="#constructor-keywords" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Enabling the plugin
+        Constructor keywords
       
     </span>
   </a>
@@ -4401,13 +4401,96 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#element-members" class="md-nav__link">
+  <a href="#mypy-plugin" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Element Members
+        Mypy plugin
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Mypy plugin">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#identity-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identity type
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#added-id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#auto-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        auto() fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shared-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choices-lists" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        choices lists
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#child-links" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Child links
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -4448,7 +4531,7 @@
   <a href="#known-limitations" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Known Limitations
+        Known limitations
       
     </span>
   </a>
@@ -4525,13 +4608,12 @@
 
 
 <h1 id="type-checking">Type Checking</h1>
-<p>With no plugin, pyright and mypy read the annotations and the <code>field()</code> calls in
-the body of an element class and of its parent elements. Neither checker reads
-the fields that a mixin declares. Both checkers report a constructor call that:</p>
+<p>Type checking a Protean domain needs no plugin. pyright and mypy read the
+annotations and the <code>field()</code> calls in the body of an element class and of its
+parent elements. Neither checker reads the fields that a mixin declares. Both
+checkers report a constructor call that:</p>
 <ul>
-<li>leaves out a public name annotated with no value, such as <code>note: str</code></li>
-<li>leaves out an annotated <code>field()</code> call that passes none of <code>default</code>,
-  <code>default_factory</code> and <code>init=False</code></li>
+<li>leaves out a <a href="#constructor-keywords">required keyword</a></li>
 <li>passes a value of the wrong type</li>
 <li>passes an argument by position</li>
 <li>passes a field declared with <code>field(init=False)</code></li>
@@ -4552,28 +4634,26 @@ two. A <code>field()</code> call that passes <code>transitions</code> gets no ch
 <code>default_factory</code> or <code>choices</code>.</p>
 <p>When a field has a <code>converter</code>, pyright takes the type of its constructor keyword
 from the converter's parameter. mypy takes it from the annotation.</p>
-<p>Protean also ships an optional <strong>mypy plugin</strong> for what a class body does not
-state. It handles two patterns:</p>
-<ol>
-<li><strong>Element bases</strong>: a class that subclasses <code>Aggregate</code>, <code>Entity</code> or
-   another element base gets members at runtime that its class statement does
-   not declare. The plugin adds them during type analysis, so mypy sees the
-   added <code>id</code> and a keyword <code>__init__</code>.</li>
-<li><strong>Class keywords</strong>: the plugin makes mypy check the keywords in the class
-   statement of an aggregate, entity, value object, command, event, query,
-   projection or process manager. See <a href="#class-keywords">Class keywords</a>.</li>
-</ol>
-<p>For the background on why this is needed, see
-<a href="../../concepts/internals/field-system/">Field System Internals</a>.</p>
-<h2 id="enabling-the-plugin">Enabling the plugin</h2>
-<p>Add the plugin to <code>[tool.mypy]</code> in <code>pyproject.toml</code> (or an equivalent
-<code>mypy.ini</code> / <code>setup.cfg</code>):</p>
-<div class="highlight"><pre><span></span><code><span class="k">[tool.mypy]</span>
-<span class="n">plugins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"protean.ext.mypy_plugin"</span><span class="p">]</span>
-</code></pre></div>
-<p>This entry enables both patterns. There are no further flags.</p>
-<p>Debug mode: set <code>PROTEAN_MYPY_DEBUG=1</code> to print plugin diagnostic
-traces to stderr while mypy runs.</p>
+<p>Protean also ships an optional <a href="#mypy-plugin">mypy plugin</a>. It adds checks for
+what the annotations do not show, such as the <code>id</code> that Protean adds.</p>
+<h2 id="constructor-keywords">Constructor keywords</h2>
+<p>Each public name that the class body annotates is a keyword of the constructor,
+with the type of its annotation. A name annotated with <code>ClassVar</code> is not a keyword. The
+constructor requires two kinds of field:</p>
+<ul>
+<li>a name annotated with no value, such as <code>note: str</code></li>
+<li>an annotated <code>field()</code> call that passes none of <code>default</code>, <code>default_factory</code>
+  and <code>init=False</code></li>
+</ul>
+<p>Every other keyword is optional. A field declared with <code>auto()</code> is optional too.</p>
+<p>A subclass keeps the required keywords of its parent. To change one, redeclare
+the field with an annotation, such as <code>name: str = "unnamed"</code>. The keyword stays
+required after <code>name = "unnamed"</code>. With two parents that have the field, the first
+one decides.</p>
+<p>The constructor leaves out a field declared with <code>field(init=False)</code>. A
+subclass that redeclares a parent's field with <code>init=False</code> leaves it out too.
+A checker reads <code>init</code> only as a literal <code>True</code> or <code>False</code>.</p>
+<p>A class that defines its own <code>__init__</code> keeps it.</p>
 <h2 id="declaring-fields-for-mypy-strict">Declaring fields for <code>mypy --strict</code></h2>
 <p>The annotation gives every field its type. mypy checks the default against the
 annotation and reports a mismatch as an error, with or without the plugin:</p>
@@ -4602,52 +4682,297 @@ annotation and reports a mismatch as an error, with or without the plugin:</p>
 </code></pre></div>
 <p><a href="../../adr/0050-annotation-states-the-type-field-states-the-rules/">ADR-0050</a>
 explains why the annotation states the type.</p>
-<h2 id="element-members">Element Members</h2>
-<p>An element class subclasses its base in the class statement, so mypy sees the
-base's methods and properties, such as <code>raise_()</code>, <code>to_dict()</code> and <code>state_</code>,
-without the plugin. The plugin adds these members:</p>
+<h2 id="mypy-plugin">Mypy plugin</h2>
+<p>The plugin adds five checks, and the <a href="#class-keywords">class keyword</a> check of the
+Pydantic kinds:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What mypy knows with the plugin</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#added-id">Added <code>id</code></a></td>
+<td>The type of the <code>id</code> that Protean adds</td>
+</tr>
+<tr>
+<td><a href="#auto-fields"><code>auto()</code> fields</a></td>
+<td>The annotations that the domain's identity type accepts</td>
+</tr>
+<tr>
+<td><a href="#shared-types">Shared types</a></td>
+<td>The <code>type</code> statement that a value comes from</td>
+</tr>
+<tr>
+<td><a href="#choices-lists"><code>choices</code> lists</a></td>
+<td>The values that the field accepts</td>
+</tr>
+<tr>
+<td><a href="#child-links">Child links</a></td>
+<td>The parent's identifier and the parent object on a child entity</td>
+</tr>
+</tbody>
+</table>
+<h3 id="setup">Setup</h3>
+<p>Add the plugin to <code>[tool.mypy]</code> in <code>pyproject.toml</code>, or to <code>mypy.ini</code> or
+<code>setup.cfg</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[tool.mypy]</span>
+<span class="n">plugins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"protean.ext.mypy_plugin"</span><span class="p">]</span>
+</code></pre></div>
+<h3 id="identity-type">Identity type</h3>
+<p>The first two checks and the child link use the domain's
+<a href="../configuration/#identity_type"><code>identity_type</code></a>. The plugin reads the
+setting from the files that <code>Domain</code> reads: <code>.domain.toml</code>, <code>domain.toml</code>, and a
+<code>pyproject.toml</code> with a <code>[tool.protean]</code> section. It looks in two places:</p>
 <ul>
-<li><code>.id</code>: the identifier, typed <code>str</code>. The plugin adds it to an aggregate, an
-  entity or a projection that declares no identifier field. It also adds <code>.id</code>
-  when it does not detect the declared identifier, as
-  <a href="#known-limitations">Known Limitations</a> describes. The
-  <a href="#class-keywords">class keyword</a> <code>abstract=True</code> turns it off on all three
-  kinds. <code>auto_add_id_field=False</code> turns it off on an aggregate or an entity.
-  When the plugin detects an identifier with another name, such as <code>pid</code>, mypy
-  gives <code>.id</code> the type <code>Any</code> and reports no error on <code>order.id</code>. That read
-  raises <code>AttributeError</code> at runtime. The
-  <a href="../domain-elements/identity/#identity-types">identity types table</a>
-  shows the value it holds at runtime.</li>
-<li>a keyword <code>__init__</code></li>
+<li>the folder of mypy's config file and up to two folders above it, where the first
+  file found counts. A <code>pyproject.toml</code> with no <code>[tool.protean]</code> section also ends this
+  search</li>
+<li>every folder below mypy's config file, except a folder whose name starts with a dot
+  and a virtual environment</li>
 </ul>
-<p>Aggregates, entities, value objects, commands, events, projections and queries
-get a keyword <code>__init__</code> built from their Protean field declarations and their
-plain annotations. A plain annotation such
-as <code>note: str</code> or <code>note: str = "draft"</code> is a pydantic field at runtime, and it is
-accepted as a keyword of its annotated type.</p>
-<p>In the <code>__init__</code> that the plugin builds, two kinds of field
-are required keywords:</p>
+<p>A file that sets no <code>identity_type</code> counts as <code>string</code>. The type is also <code>string</code> when
+the plugin finds no file.</p>
+<p>When the files set different identity types, the plugin gives the added <code>id</code> the type
+<code>Any</code> and skips the check of <code>auto()</code> fields. This happens in a repository with two
+domains that set different identity types.</p>
+<p>Protean can refuse a file, for example when it names an environment variable
+that is not set. The type is then <code>Any</code> as well. In a file below mypy's own folder, an
+unset variable in a top-level setting that Protean does not know, such as <code>database_uri</code>,
+has the same effect.</p>
+<p>mypy reports one error when both of these hold:</p>
 <ul>
-<li>a public name annotated with a Python type and given no value, such as
-  <code>note: str</code></li>
-<li>an annotated <code>field()</code> call that passes none of <code>default</code>, <code>default_factory</code>
-  and <code>init=False</code></li>
+<li>the refused file is the one that the plugin reads for mypy's own folder</li>
+<li>a class that mypy checks gets the added <code>id</code> or has an <code>auto()</code> field</li>
 </ul>
-<p>Every other keyword is optional, including the added <code>id</code>.</p>
-<p>A subclass keeps the required keywords of its parent. To change one, redeclare
-the field with an annotation, such as <code>name: str = "unnamed"</code>. The keyword stays
-required after <code>name = "unnamed"</code>. With two parents that have the field, the first
-one decides.</p>
-<p>The <code>__init__</code> leaves out a field
-declared with <code>field(init=False)</code>, so mypy reports a call that passes it. A
-class that redeclares a parent's field with <code>init=False</code> leaves it out too,
-and so do its subclasses. With two parents, the first parent that declares
-the field decides. <code>init</code> counts only as a literal <code>True</code> or <code>False</code>. A class that defines its own
-<code>__init__</code> keeps it, because that <code>__init__</code> is the one that runs. A class that
-extends such a class keeps that <code>__init__</code> for the same reason.</p>
-<p>A mixin listed as a base stays in the class, as at runtime. A class that
-extends another element class, such as an aggregate that extends an abstract
-aggregate, keeps its parent, and its <code>__init__</code> takes the parent's fields.</p>
+<div class="highlight"><pre><span></span><code>shop.py:5: error: Cannot read the domain's identity_type from domain.toml: Environment variable UNSET_VAR is not set  [misc]
+</code></pre></div>
+<p>mypy checks the affected modules again after a config file changes. The mypy
+daemon reads the files once, so run <code>dmypy restart</code> after a change.</p>
+<h3 id="added-id">Added <code>id</code></h3>
+<p>Protean adds an <code>id</code> field to an aggregate, an entity or a projection that declares
+no identifier. With the plugin, mypy knows the field and accepts it as an optional
+keyword:</p>
+<table>
+<thead>
+<tr>
+<th><code>identity_type</code></th>
+<th>Type of <code>id</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>string</code></td>
+<td><code>str</code></td>
+</tr>
+<tr>
+<td><code>integer</code></td>
+<td><code>int</code></td>
+</tr>
+<tr>
+<td><code>uuid</code></td>
+<td><code>uuid.UUID</code></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+
+
+<span class="n">Order</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Books"</span><span class="p">)</span><span class="o">.</span><span class="n">id</span>           <span class="c1"># str on a `string` domain</span>
+<span class="n">Order</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Books"</span><span class="p">,</span> <span class="nb">id</span><span class="o">=</span><span class="s2">"o-1"</span><span class="p">)</span>
+<span class="n">Order</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Books"</span><span class="p">,</span> <span class="nb">id</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>        <span class="c1"># error: id takes a str</span>
+</code></pre></div>
+<p>Without the plugin, mypy and pyright report <code>order.id</code> and the keyword <code>id</code>.</p>
+<p>mypy reports a read of <code>id</code> on a class whose identifier has another name:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="n">Customer</span><span class="p">()</span><span class="o">.</span><span class="n">id</span>                    <span class="c1"># error: "Customer" has no attribute "id"</span>
+</code></pre></div>
+<p>The <a href="#class-keywords">class keywords</a> <code>abstract=True</code> and
+<code>auto_add_id_field=False</code> turn the added <code>id</code> off. A subclass of an abstract class can
+then declare its own, such as <code>id: int = field(identifier=True)</code>. A read of <code>id</code> on a
+class with either keyword has the type <code>Any</code> when the class has no identifier and
+inherits no <code>id</code>.</p>
+<h3 id="auto-fields"><code>auto()</code> fields</h3>
+<p>The plugin reports an <code>auto()</code> field whose annotation does not match the domain's
+identity type. At runtime, an annotation that accepts <code>None</code>, such as
+<code>ref: str | None = auto()</code>, raises <code>IncorrectUsageError</code> when Python creates the class.
+For a type in the table that does not match, <code>domain.init()</code> raises
+<code>ConfigurationError</code>.</p>
+<table>
+<thead>
+<tr>
+<th><code>identity_type</code></th>
+<th>Accepted annotations</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>string</code></td>
+<td><code>str</code></td>
+</tr>
+<tr>
+<td><code>integer</code></td>
+<td><code>int</code></td>
+</tr>
+<tr>
+<td><code>uuid</code></td>
+<td><code>uuid.UUID</code>, <code>str</code></td>
+</tr>
+</tbody>
+</table>
+<p>An abstract class can declare an <code>auto()</code> field with any annotation in the table. The
+plugin reports the mismatch on the first concrete subclass.</p>
+<p>A <a href="#shared-types">shared type</a> counts as the type it names. On a <code>string</code> domain,
+<code>number: int = auto()</code> gives this error:</p>
+<div class="highlight"><pre><span></span><code>shop.py:6: error: "auto()" field "number" is annotated "int", and the domain's identity_type is "string". Annotate it "str"  [assignment]
+</code></pre></div>
+<h3 id="shared-types">Shared types</h3>
+<p>A shared type is a <code>type</code> statement that names one class, such as
+<code>type CustomerId = str</code> or <code>type Email = Annotated[str, field(max_length=254)]</code>.
+Without the plugin, mypy treats each one as its base type. With the plugin, a field
+annotated with a shared type has that shared type. The exception is a field whose own
+<a href="#choices-lists"><code>choices</code> list</a> gives it a <code>Literal</code> type, because the <code>Literal</code> type
+replaces the shared type.</p>
+<p>mypy reports a value read from a field of one shared type when a constructor call or a
+field assignment gives the value to a field of another:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nb">type</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+<span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">reassign</span><span class="p">(</span><span class="n">order</span><span class="p">:</span> <span class="n">Order</span><span class="p">,</span> <span class="n">customer</span><span class="p">:</span> <span class="n">Customer</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">customer_id</span> <span class="o">=</span> <span class="n">customer</span><span class="o">.</span><span class="n">customer_id</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">customer_id</span> <span class="o">=</span> <span class="s2">"c-1"</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">customer_id</span> <span class="o">=</span> <span class="n">order</span><span class="o">.</span><span class="n">order_id</span>    <span class="c1"># error: OrderId is not CustomerId</span>
+    <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"c-1"</span><span class="p">)</span>
+    <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>     <span class="c1"># error: OrderId is not CustomerId</span>
+</code></pre></div>
+<p>For a field that has a shared type, a constructor call, a field assignment and the
+field's default accept a plain value of the base type. mypy reports a plain value given to a variable, a return value or a function
+argument that is annotated with a shared type.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">cancel</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
+
+
+<span class="n">cancel</span><span class="p">(</span><span class="s2">"o-1"</span><span class="p">)</span>             <span class="c1"># error: str is not OrderId</span>
+<span class="n">cancel</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>
+</code></pre></div>
+<p>A variable with no annotation takes the type of the field that it is read from. For a
+field that has a shared type, the variable takes the shared type. Annotate the variable with the base type to give it a plain value later:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nb">type</span> <span class="n">Quantity</span> <span class="o">=</span> <span class="nb">int</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Line</span><span class="p">(</span><span class="n">Entity</span><span class="p">):</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="n">Quantity</span> <span class="o">=</span> <span class="mi">0</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">count</span><span class="p">(</span><span class="n">line</span><span class="p">:</span> <span class="n">Line</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">quantity</span>
+    <span class="n">total</span> <span class="o">+=</span> <span class="mi">1</span>            <span class="c1"># error: int is not Quantity</span>
+    <span class="n">units</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">quantity</span>
+    <span class="n">units</span> <span class="o">+=</span> <span class="mi">1</span>
+</code></pre></div>
+<p>The plugin leaves these <code>type</code> statements as mypy reads them:</p>
+<ul>
+<li>a union, a <code>dict</code>, a tuple, a callable or a generic type</li>
+<li>a statement that names an enum, a protocol, a <code>TypedDict</code> class, a <code>NamedTuple</code> class,
+  <code>object</code> or <code>bool</code></li>
+<li>a statement that names another shared type, such as <code>type BuyerId = CustomerId</code>, which
+  mypy reads as <code>CustomerId</code></li>
+<li>a statement inside a class or a function</li>
+<li>a statement in an installed library</li>
+</ul>
+<h3 id="choices-lists"><code>choices</code> lists</h3>
+<p>A <code>choices</code> list gives a field a <code>Literal</code> type when each of these is true:</p>
+<ul>
+<li>The list is written in the <code>field()</code> call assigned to that field.</li>
+<li>The list has at least one item, and each item is a <code>str</code>, <code>int</code> or <code>bool</code> literal.</li>
+<li>The annotation is the type of the items, a shared type of it, or either one with
+  <code>| None</code>.</li>
+</ul>
+<p>mypy then reports another value in a constructor call or an assignment:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Shirt</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">size</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="s2">"S"</span><span class="p">,</span> <span class="s2">"M"</span><span class="p">,</span> <span class="s2">"L"</span><span class="p">])</span>
+
+
+<span class="n">Shirt</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="s2">"M"</span><span class="p">)</span>
+<span class="n">Shirt</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="s2">"XL"</span><span class="p">)</span>          <span class="c1"># error: "XL" is not one of the choices</span>
+</code></pre></div>
+<p>mypy also reports a variable of type <code>str</code>. Annotate the variable with
+<code>Literal["S", "M", "L"]</code>. An optional field also accepts <code>None</code>.</p>
+<p>In these cases the field keeps the type of its annotation, and mypy accepts any value of
+that type:</p>
+<ul>
+<li>a list held in a name, such as <code>choices=SIZES</code></li>
+<li>an item held in a name, such as <code>choices=["S", SIZE_M]</code></li>
+<li>a union of two types, such as <code>int | str</code></li>
+<li>an annotation of another type than the items, such as <code>float</code> with <code>choices=[1, 2]</code></li>
+</ul>
+<p>An <a href="../fields/simple-fields/">Enum</a> gives the report in every checker.</p>
+<p>A <code>choices</code> list inside a <a href="#shared-types">shared type</a> gives no <code>Literal</code> type. mypy
+accepts a value outside the list, and Protean raises <code>ValidationError</code> at run time:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nb">type</span> <span class="n">Size</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">field</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="s2">"S"</span><span class="p">,</span> <span class="s2">"M"</span><span class="p">,</span> <span class="s2">"L"</span><span class="p">])]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Jacket</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">size</span><span class="p">:</span> <span class="n">Size</span>
+
+
+<span class="n">Jacket</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="s2">"XL"</span><span class="p">)</span>         <span class="c1"># no mypy error, ValidationError at run time</span>
+</code></pre></div>
+<h3 id="child-links">Child links</h3>
+<p>A child entity holds its parent's identifier and its parent. With the plugin, mypy
+knows both attributes:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">):</span>
+    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">show</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="n">OrderItem</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">item</span><span class="o">.</span><span class="n">order_id</span>         <span class="c1"># OrderId</span>
+    <span class="n">item</span><span class="o">.</span><span class="n">order</span>            <span class="c1"># Order</span>
+
+
+<span class="n">OrderItem</span><span class="p">(</span><span class="n">sku</span><span class="o">=</span><span class="s2">"A1"</span><span class="p">,</span> <span class="n">order_id</span><span class="o">=</span><span class="s2">"o-1"</span><span class="p">)</span>    <span class="c1"># error: unexpected keyword</span>
+</code></pre></div>
+<p>The link is named <code>&lt;parent&gt;_id</code>, or has the name that
+<a href="../fields/association-fields/"><code>via</code></a> gives. Its type is the annotation of the
+parent's identifier. When the parent has the added <code>id</code>, the link has the domain's
+identity type. <code>domain.init()</code> refuses a child that declares the link's name itself.</p>
+<p>When <code>via</code> is held in a name, annotate the name with <code>Final</code>, such as
+<code>VIA: Final = "order_ref"</code>. With any other name, mypy knows only the parent object.</p>
+<p>mypy and pyright report a constructor call that passes either attribute. Protean accepts
+both keywords at runtime.</p>
+<p>The parent and the child can be in two modules. The plugin finds the parent's module by
+reading the <code>.py</code> files below the folder of mypy's config file. A run that names only the
+child's file also checks the parent's module.</p>
+<p>The mypy daemon finds the parents when it starts. Run <code>dmypy restart</code> after you add a
+parent in another module.</p>
 <h2 id="class-keywords">Class keywords</h2>
 <p>Each element base declares its class keywords in a typed <code>__init_subclass__</code>.
 A checker can then check the keywords in a class statement such as
@@ -4697,13 +5022,6 @@ defines its own <code>__init_subclass__(**kwargs)</code>, mypy accepts every key
 it does without the plugin.</p>
 <p>The plugin leaves keywords passed as <code>**opts</code> unchecked, because mypy's parser
 drops them.</p>
-<p>An aggregate or entity gets no <code>id</code> attribute and no <code>id</code> keyword in its
-<code>__init__</code> when its class statement holds the literal <code>abstract=True</code> or the
-literal <code>auto_add_id_field=False</code>, as at runtime. A subclass of an abstract
-class can then declare its own identifier, such as
-<code>id: int = field(identifier=True)</code>. On <code>class Note(Aggregate,
-auto_add_id_field=False)</code>, mypy reports <code>Note(id="x")</code> as an unexpected
-keyword.</p>
 <h2 id="typed-framework-entry-points">Typed framework entry points</h2>
 <ul>
 <li><code>domain.view_for(Projection)</code> returns <code>ReadView[Projection]</code>, so <code>.get()</code>
@@ -4736,47 +5054,44 @@ cannot read the plugin. The settings combination:</p>
 </code></pre></div>
 <p>Protean's own repository ships this configuration in its
 <code>.vscode/settings.json</code> for reference.</p>
-<h2 id="known-limitations">Known Limitations</h2>
+<h2 id="known-limitations">Known limitations</h2>
 <ul>
 <li>
-<p><strong>Process manager <code>__init__</code></strong>: The plugin does not build the keyword
-  <code>__init__</code> of a process manager. mypy builds one from the Pydantic base, with
-  or without the plugin. That <code>__init__</code> types each keyword from the field's
-  annotation.</p>
+<p><strong>Calls that hide their arguments:</strong> The plugin checks no shared type in
+  <code>Order(**data)</code> or in a <code>cls(...)</code> call inside a class method.</p>
 </li>
 <li>
-<p><strong>The added <code>id</code> without the plugin</strong>: When an aggregate, entity or projection
-  declares no identifier, mypy without the plugin and pyright report <code>id=</code> in a
-  constructor call as an unknown keyword.</p>
+<p><strong>Lists of a shared type:</strong> The plugin does not compare the items of a list. A field
+  annotated <code>list[CustomerId]</code> takes <code>[order.order_id]</code> with no error. mypy infers
+  <code>list[OrderId]</code> for the variable in <code>ids = [order.order_id]</code>, and reports <code>ids</code> where a
+  <code>list[str]</code> is expected. Annotate the variable, as in
+  <code>ids: list[str] = [order.order_id]</code>.</p>
 </li>
 <li>
-<p><strong><code>abstract</code> and <code>auto_add_id_field</code> as a name</strong>: The plugin reads only the
-  literal <code>abstract=True</code> or <code>auto_add_id_field=False</code> in the class statement.
-  A name or an expression in its place still adds the <code>id</code>.</p>
+<p><strong>Comparison of two shared types:</strong> With <code>strict_equality</code>, mypy reports
+  <code>order.order_id == customer.customer_id</code>, because the two types never overlap.</p>
 </li>
 <li>
-<p><strong>Reserved names</strong>: mypy and pyright do not know the names in an aggregate's
+<p><strong>Reserved names:</strong> mypy and pyright do not know the names in an aggregate's
   <code>reserved</code> option. A retained <code>@apply</code> method that uses one, such as
   <code>self.items.append(...)</code>, needs <code># type: ignore[attr-defined]</code> on that line
   for mypy.</p>
 </li>
 <li>
-<p><strong>Autocomplete for added members</strong>: The plugin adds <code>id</code> for mypy only. IDE
-  engines that do not run the plugin, such as Pylance, may not show it in
-  suggestions.</p>
+<p><strong>Undetected identifiers:</strong> The plugin reads only a literal <code>True</code> or <code>False</code> for
+  <code>identifier</code>, <code>abstract</code> and <code>auto_add_id_field</code>. It does not read the fields of a
+  mixin. A class whose identifier is marked <code>identifier=IS_KEY</code>, returned by a helper
+  function, or declared in a mixin, still gets the added <code>id</code> in mypy.</p>
 </li>
 <li>
-<p><strong>Identifiers the plugin does not detect</strong>: The plugin reads only the
-  top-level statements of the class's own body. It detects only a field call
-  with the literal <code>identifier=True</code>. When the plugin misses an identifier,
-  mypy accepts <code>id</code> on the element. At runtime, the element has no <code>id</code> unless
-  that is the identifier's name. The plugin misses these identifiers:</p>
-<ul>
-<li>an identifier inherited from a parent element</li>
-<li>an identifier declared inside an <code>if</code> statement in the class body</li>
-<li>an identifier marked with a name or an expression that is true at
-  runtime, such as <code>identifier=IS_KEY</code></li>
-</ul>
+<p><strong>Child links outside the project folder:</strong> The plugin finds a parent in another
+  module only when both files are below the folder of mypy's config file, or when the
+  child's module imports the parent's. When the two files are in separate source folders,
+  list both folders in <code>mypy_path</code>.</p>
+</li>
+<li>
+<p><strong>Editor suggestions:</strong> An IDE engine that does not run the plugin, such as Pylance,
+  does not suggest the added <code>id</code>, the link or the parent object.</p>
 </li>
 </ul>
 
