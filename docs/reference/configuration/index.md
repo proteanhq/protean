@@ -594,6 +594,10 @@ the table.
 | `tick_interval` | float | `0.01` | Seconds between ticks. |
 | `max_tick_interval` | float \| None | `None` | Longest wait of an idle processor, in seconds. Each empty tick doubles the wait up to this value. When it is unset, not above `tick_interval`, or when `tick_interval` is `0`, the wait stays at `tick_interval`. See [Reduce idle polling](../../guides/server/outbox.md#reduce-idle-polling). |
 
+With `external_brokers` set, each outbox processor claims only the rows whose
+`target_broker` names its broker. With it empty, a processor claims the rows of every
+broker.
+
 `[outbox.retry]` keys:
 
 | Key | Type | Default | Description |

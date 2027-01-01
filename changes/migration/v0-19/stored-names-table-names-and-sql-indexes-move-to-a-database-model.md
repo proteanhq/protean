@@ -5,14 +5,15 @@ order: 10
 ## Stored names, table names and SQL indexes move to a database model
 
 `protean upgrade <path>` moves `schema_name`, `Index.from_sql(...)` and the
-`referenced_as` of a field function from each element to its database models. The command removes
-each option after it writes the replacement, so the tables and columns keep their
+`referenced_as` of a field function from each element to its
+[database models](../../reference/cli/upgrade.md#database-models). The tables and columns keep their
 names. The examples use PostgreSQL.
 
-The command drops `referenced_as` from a value object when no aggregate, entity or
-projection under the project root holds it in a field of its own. The project root is the
-nearest folder at or above `<path>` that holds `pyproject.toml`. When no folder holds
-one, pass the folder that holds every module of the project.
+The command drops the `referenced_as` of a value object that no aggregate, entity or
+projection holds in a field of its own. It looks for the holders under the
+[project root](../../reference/cli/upgrade.md#where-each-class-gets-its-domain). When no
+`pyproject.toml` exists at or above `<path>`, pass the folder that holds every module of
+the project.
 
 [`referenced_as` is removed](#referenced_as-is-removed) shows the new form of a stored
 name.

@@ -257,6 +257,21 @@ f"position-{subscriber_name}-{stream_category}"
 }
 ```
 
+#### Renamed handlers {#renamed-handler}
+
+The position stream and the Redis consumer group take their names from the fully
+qualified name of the event handler, projector, process manager or subscriber. A handler
+that you rename or move into another class starts again from the first message in the
+stream and repeats its side effects. To keep the position, set
+`__qualname__` in the class body to the old name:
+
+```python
+# fragment
+class Outer:
+    class OrderEventHandler(EventHandler, part_of=Order):
+        __qualname__ = "OrderEventHandler"
+```
+
 #### Origin Stream Filtering
 
 Filter messages by their origin stream. Use this filter when your handler

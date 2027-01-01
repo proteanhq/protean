@@ -324,7 +324,9 @@ You can opt in at three places:
 An idempotent projector or subscriber stores each broker message it publishes
 on its marker, in the same transaction, and sends the message after the
 commit. A second write then clears the stored messages. A redelivery that finds
-stored messages sends them and skips the handler. Each stored message is sent
+stored messages sends them and skips the handler. The marker holds each message as
+JSON text, so a message sent again carries a string in place of a `datetime` or a
+`UUID`. Each stored message is sent
 at least once while Protean still redelivers the message that triggered it. A
 message is sent again when the process stops between the send and the clear,
 when the clear fails, or when a later send of the same commit fails. The stored

@@ -35,6 +35,9 @@ Out[2]:
 
 The field holds one nested value and takes an instance. A dict raises
 `ValidationError` that names [`from_dict`](../domain-elements/object-model.md#from_dict).
+Any other value that is not an instance, and `None` for a field that does not accept it,
+raises `ValidationError` with `Input should be an instance of Address`. `to_dict()` of an
+aggregate or an entity gives `None` for an optional field with no value.
 The database stores one column per field of the value object, such as
 `shipping_address_city`. Pass and read the value object as a whole:
 

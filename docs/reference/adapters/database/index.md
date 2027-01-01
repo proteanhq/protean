@@ -476,6 +476,9 @@ The property holds:
 - the `messages` and `snapshots` tables of a
   [`sql` event store](../eventstore/sql.md) that shares this provider.
 
+The `id` of an `outbox` or `processed_message` row is a `str` that holds a generated UUID,
+on every `identity_type`. Its column is `VARCHAR(36)`.
+
 It holds no table for an event-sourced aggregate or its entities, a projection
 stored in a cache, an element declared with `abstract=True`, or an element
 assigned to another provider. A `sql` event store with its own

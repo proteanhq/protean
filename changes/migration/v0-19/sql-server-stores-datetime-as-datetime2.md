@@ -5,23 +5,18 @@ checklist: migrate-data
 ---
 ## SQL Server stores a `datetime` as `DATETIME2` {#sql-server-stores-datetime-as-datetime2}
 
-On SQL Server, a `datetime` field used to map to a `DATETIME` column, which
-rounds to increments of about 3 milliseconds. Protean writes
-microsecond-precision timestamps, so two values written less than 3 ms apart
-could read back equal, and a value read back could differ from the one written.
-
-A `datetime` field now maps to `DATETIME2`, which keeps 100-nanosecond steps.
-`date` fields still map to `DATE`. Other databases are unchanged.
+On SQL Server, a `datetime` field used to map to a `DATETIME` column, which rounds to
+about 3 milliseconds. It now
+[maps to `DATETIME2`](../../reference/adapters/database/mssql.md#date-and-time-columns). Other
+databases are unchanged.
 
 - **New deployments**: Nothing to do. Tables Protean creates on 0.19 get
   `DATETIME2` columns.
 - **Existing deployments**: Protean does not change an existing table, so its
   columns stay `DATETIME` and keep rounding. Convert them.
 
-The column that matters most is the outbox's `created_at`. The outbox processor
-claims rows in `created_at` order. So when SQL Server rounds `created_at`, the
-processor can publish the events of two commits interleaved
-(see [When can the claim order differ from commit order?](#when-can-the-claim-order-differ-from-commit-order)).
+Convert the outbox's `created_at`, because a rounded value can
+[change the order in which events are published](#when-can-the-claim-order-differ-from-commit-order).
 
 ### Convert a column
 
@@ -65,7 +60,6 @@ second, and `DATETIME2` shows them in full, so `.123` reads back as `.123333`.
 Code that compares against a timestamp it read before the conversion no longer
 finds a match.
 
-The `processed_message` table records the messages each handler has handled.
-Its `processed_at` column also stays `DATETIME`. Convert it the same way, with
+The `processed_at` column of the `processed_message` table also stays `DATETIME`. Convert it the same way, with
 `ALTER TABLE processed_message ALTER COLUMN processed_at DATETIME2 NULL`. Until
 then, the cutoff for removing old records can be off by up to 3 ms.

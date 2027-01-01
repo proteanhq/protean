@@ -460,7 +460,20 @@ Reference: [Compatibility](../compatibility/index.md)
 
 #### Type strings { #type-strings }
 
-One type string names one class in a domain. `register_external_event()` raises
+One type string names one class in a domain.
+
+`domain.init()` raises `ConfigurationError` when two events or commands share a class
+name, at any versions. An event and a command with one name raise too. `protean check`
+reports the same error. The check counts these classes:
+
+- Each event and command the domain registers.
+- The fact event of each aggregate with `fact_events=True`. Two aggregates named `Order`
+  share the name `OrderFactEvent`.
+- The transition event of each process manager.
+- Each copy of a class from one file that Python imports under two module paths, such as
+  `shop.orders.events` and `orders.events`.
+
+`register_external_event()` raises
 `IncorrectUsageError` when its type string is one of these:
 
 - the type string of another class the domain mapped
@@ -718,6 +731,11 @@ Guide: [Database Models](../../guides/change-state/database-models.md)
 Transforms a stored event from one schema version to the next, so handlers
 receive the current version. `event_type` names the event, and `from_version`
 and `to_version` name the two versions.
+
+Each version is an integer of at least 1. Any other value, `True` and `False` included,
+raises `IncorrectUsageError`. `domain.init()` raises `ConfigurationError` when
+`event_type` is a class the domain does not register and a registered event or command
+has the same class name.
 
 Options: [`Upcaster`][protean.Upcaster].
 

@@ -436,7 +436,7 @@ A `time` field that you declare on an element class, or with `field()` on a
 plain mixin, holds a time with no `tzinfo` or UTC offset. The field raises
 `ValidationError` for an aware `time`, for text with an offset, such as
 `"09:00:00Z"`, and for a number. The rule covers each `time` in a list, a set or
-a dict.
+a dict, on every kind of element.
 
 A plain value over a field inherited from another Protean element, such as
 `opens = time(1)`, replaces only the default. The field keeps these checks. The
@@ -445,7 +445,8 @@ value can come from the class body or from a plain mixin.
 A choice with a `tzinfo` raises `IncorrectUsageError`. So does a default with a
 `tzinfo`, except in the cases below. The error comes as Python creates the class, or at
 `domain.init()` when the annotation holds a name that Python cannot resolve while it
-creates the class.
+creates the class. In that case, the field refuses the values above from
+`domain.init()`.
 
 In these cases, an aware default raises `ValidationError` when you build an
 instance with it:

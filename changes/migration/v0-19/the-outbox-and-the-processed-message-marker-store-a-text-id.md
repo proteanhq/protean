@@ -5,21 +5,19 @@ checklist: migrate-data
 ---
 ## The outbox and the processed-message marker store a text `id`
 
-`Outbox` and `ProcessedMessage` now declare their own `id`: a `str` that holds
-a generated UUID, on every `identity_type`. Its column is `VARCHAR(36)`. Before,
-the column followed the domain's `identity_type`, and the `identity_strategy`
-generated the value.
+The `id` of `Outbox` and `ProcessedMessage` is now
+[a `str` in a `VARCHAR(36)` column](../../reference/adapters/database/index.md#read-the-tables-a-sql-provider-owns)
+on every `identity_type`. Before, the column followed the domain's `identity_type`, and
+the `identity_strategy` generated the value.
 
 `Outbox.target_broker` no longer replaces a NULL with the default broker name.
 Loading a row with a NULL `target_broker` raises `ValidationError`. The effect on
-the server depends on `outbox.external_brokers`:
+the server depends on [`outbox.external_brokers`](../../reference/configuration/index.md#outbox):
 
-- **Not set:** The outbox processor claims rows for every broker. One row with a
-  NULL `target_broker` stops the whole batch, and the server publishes none of
-  its rows.
-- **Set:** Each processor claims only the rows that name its broker. The server
-  never publishes a row with a NULL `target_broker`, and the other rows still
-  publish.
+- **Not set:** One row with a NULL `target_broker` stops the whole batch, and the
+  server publishes none of its rows.
+- **Set:** The server never publishes a row with a NULL `target_broker`, and the
+  other rows still publish.
 
 Loading a row with an `id` longer than 36 characters also raises
 `ValidationError`. Such a row stops its whole batch under both settings.
@@ -72,11 +70,10 @@ set, write that name in place of `default`:
 UPDATE outbox SET target_broker = 'default' WHERE target_broker IS NULL;
 ```
 
-Run it before you start 0.19. At startup, the server reads the recent events of
-the event-sourced aggregates on the `default` database. It adds an outbox row for
-each event that has no row for the `[outbox] broker` name. A row with a NULL
-`target_broker` does not count, so the server adds a second row and publishes the
-event again. The `UPDATE` then fails on the unique index over `message_id` and
+Run it before you start 0.19. The
+[sweep at startup](../../reference/cli/data/outbox.md#automatic-startup-sweep) does not count a row
+with a NULL `target_broker`, so the server adds a second row and publishes the event
+again. The `UPDATE` then fails on the unique index over `message_id` and
 `target_broker`.
 
 To repair the table, stop the server, delete one row of each pair, and run the

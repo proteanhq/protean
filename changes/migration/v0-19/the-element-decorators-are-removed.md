@@ -116,12 +116,10 @@ removed form rebuilt by hand:
   fields in each constructor call and add their columns to the table.
 - **An event handler, projector, process manager or subscriber declared inside another
   class or a function**: Its qualified name gains the enclosing name, so `shop.H` becomes
-  `shop.Outer.H`. The qualified name is the Redis consumer group of each of these kinds. An
-  event handler, projector or process manager that reads from the event store keeps its
-  position in the stream `position-<qualified name>-<category>`. Under a new name, the
-  handler or subscriber starts again from the first message in the stream and repeats its
-  side effects. Set `__qualname__` to the old name before you start the 0.19 server. The
-  handler or subscriber then continues from the message where it stopped:
+  `shop.Outer.H`. Under the new name, the handler or subscriber
+  [starts again from the first message](../../reference/server/subscription-types.md#renamed-handler)
+  and repeats its side effects. Set `__qualname__` to the old name before you start the
+  0.19 server. The handler or subscriber then continues from the message where it stopped:
 
 ```python
 # fragment
