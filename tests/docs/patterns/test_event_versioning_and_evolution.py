@@ -334,7 +334,7 @@ def test_the_naming_table_offers_no_namespaced_class_name():
         / "patterns"
         / "event-versioning-and-evolution.md"
     ).read_text()
-    start = page.index("## Naming Conventions for Versioned Events")
+    start = page.index("## Naming conventions for versioned events")
     section = page[start : page.index("\n---\n", start)]
 
     rows = [line for line in section.splitlines() if line.startswith("| ")]

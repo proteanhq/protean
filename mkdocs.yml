@@ -352,7 +352,7 @@ nav:
         - "14. Subscribers": tutorials/bookshelf/14-subscribers.md
         - "15. Fact Events": tutorials/bookshelf/15-fact-events.md
       - "Part IV: System Mastery":
-        - "16. Process Managers": tutorials/bookshelf/16-process-managers.md
+        - "16. Process managers": tutorials/bookshelf/16-process-managers.md
         - "17. Advanced Query Patterns": tutorials/bookshelf/17-query-patterns.md
         - "18. The Full Picture": tutorials/bookshelf/18-full-picture.md
     - Fidelis:
@@ -573,7 +573,7 @@ nav:
       - "Long-Running Processes": patterns/coordinating-long-running-processes.md
       - "Message Tracing": patterns/message-tracing.md
       - "Message Enrichment": patterns/message-enrichment.md
-      - "Multi-Tenancy": patterns/multi-tenancy.md
+      - "Multi-tenancy": patterns/multi-tenancy.md
       - "CloudEvents Interoperability": patterns/cloudevents-interoperability.md
     - Architecture & Quality:
       - patterns/organize-by-domain-concept.md

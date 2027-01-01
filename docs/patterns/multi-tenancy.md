@@ -1,10 +1,10 @@
-# Multi-Tenancy in Event-Driven Systems
+# Multi-tenancy in event-driven systems
 
-<span class="pathway-tag pathway-cqrs">CQRS</span>
-<span class="pathway-tag pathway-es">Event Sourcing</span>
-<span class="pathway-tag pathway-ddd">DDD</span>
+<span class="pathway-tag pathway-tag-cqrs">CQRS</span>
+<span class="pathway-tag pathway-tag-es">Event Sourcing</span>
+<span class="pathway-tag pathway-tag-ddd">DDD</span>
 
-## The Problem
+## The problem
 
 Multi-tenant SaaS applications serve many customers from a single deployment.
 Every request, every command, every event, and every query must be scoped to a
@@ -19,7 +19,7 @@ every query, done. But event-driven architectures introduce a new challenge:
 
 Consider the flow:
 
-```
+```text
 1. HTTP request arrives with tenant_id="acme"
 2. Command handler creates an Order, raises OrderPlaced
 3. UoW commits, event written to event store
@@ -57,7 +57,7 @@ document](#beyond-row-level-schema-per-tenant) as future directions.
 
 ---
 
-## The Pattern
+## The pattern
 
 Row-level multi-tenancy in Protean uses four existing primitives wired
 together:
@@ -71,7 +71,7 @@ together:
 4. **Aggregates** carry `tenant_id` as a regular domain field for query
    filtering and data integrity.
 
-```
+```text
 Request Phase                        Async Processing Phase
 ┌──────────────┐                     ┌──────────────────────┐
 │ Middleware    │                     │ Server Engine        │
@@ -102,7 +102,7 @@ event or a command. None of these handlers has to extract it manually.
 
 ---
 
-## Applying the Pattern
+## Applying the pattern
 
 [Isolate Tenants by Row](../guides/domain-behavior/multi-tenancy.md) gives the steps:
 
@@ -125,9 +125,9 @@ event or a command. None of these handlers has to extract it manually.
 
 ---
 
-## Anti-Patterns
+## Anti-patterns
 
-### Putting Tenant ID in Every Event Payload
+### Putting tenant ID in every event payload
 
 ```python
 # fragment
@@ -144,7 +144,7 @@ The event's schema mixes business facts with infrastructure plumbing.
 **Fix:** Use enrichers. Tenant ID belongs in `metadata.extensions`, not in the
 event payload.
 
-### Forgetting Tenant Filters on Queries
+### Forgetting tenant filters on queries
 
 ```python
 # fragment
@@ -162,7 +162,7 @@ multi-tenant system, every query must include the tenant scope.
 order = repo.find_by(order_id=order_id, tenant_id=g.tenant_id)
 ```
 
-### Accessing g.tenant_id Inside Aggregate Methods
+### Accessing g.tenant_id inside aggregate methods
 
 ```python
 # fragment
@@ -183,7 +183,7 @@ calling aggregate methods. The aggregate trusts that it was loaded correctly.
 
 ---
 
-## Beyond Row-Level: Schema-Per-Tenant
+## Beyond row-level: Schema-per-tenant
 
 !!! note "Future Direction"
     Schema-per-tenant requires adapter-level features that are not yet built in
@@ -196,7 +196,7 @@ but each tenant's tables live in a separate schema. This provides stronger
 isolation than row-level. A misconfigured query cannot accidentally read
 another tenant's data because the schemas are physically separate.
 
-### How It Works
+### How it works
 
 PostgreSQL schemas are namespaces within a database. By setting
 `search_path` on a connection, all queries automatically target the correct
@@ -207,7 +207,7 @@ SET search_path TO tenant_acme, public;
 -- Now "SELECT * FROM orders" reads from tenant_acme.orders
 ```
 
-### What Protean Provides Today
+### What Protean provides today
 
 The SQLAlchemy provider already supports a `schema` parameter in configuration:
 
@@ -221,7 +221,7 @@ schema = "public"  # Currently static
 This sets the `MetaData(schema=...)` on the SQLAlchemy engine. But the schema
 is fixed at provider initialization time. It cannot change per request.
 
-### What Would Need to Change
+### What would need to change
 
 To support schema-per-tenant, Protean would need:
 
@@ -235,7 +235,7 @@ To support schema-per-tenant, Protean would need:
 3. **Schema lifecycle management**: Creating schemas for new tenants,
    running migrations per schema, and cleaning up deprovisioned tenants.
 
-### Conceptual Configuration
+### Conceptual configuration
 
 ```toml
 [databases.default]
@@ -247,7 +247,7 @@ strategy = "schema"
 schema_prefix = "tenant_"  # tenant_acme, tenant_globex, etc.
 ```
 
-### When to Choose Schema-Per-Tenant
+### When to choose schema-per-tenant
 
 - Regulated industries that require demonstrable data isolation
 - Moderate tenant count (tens to low hundreds)
@@ -256,7 +256,7 @@ schema_prefix = "tenant_"  # tenant_acme, tenant_globex, etc.
 
 ---
 
-## Beyond Row-Level: Database-Per-Tenant
+## Beyond row-level: Database-per-tenant
 
 !!! note "Future Direction"
     Database-per-tenant requires adapter-level features that are not yet built
@@ -268,17 +268,17 @@ In database-per-tenant isolation, each tenant gets their own database instance
 (or at least their own logical database). This provides the strongest isolation
 -- separate connections, separate credentials, separate backup schedules.
 
-### How It Works
+### How it works
 
 Each tenant maps to a different connection URI. The application must route
 requests to the correct database based on the tenant:
 
-```
+```text
 tenant "acme"   → postgresql://db-acme.internal/acme_db
 tenant "globex" → postgresql://db-globex.internal/globex_db
 ```
 
-### What Would Need to Change
+### What would need to change
 
 Database-per-tenant has the same fundamental gap as schema-per-tenant: Protean's
 providers are created once at `domain.init()` with a fixed connection URI. To
@@ -294,7 +294,7 @@ support this strategy, Protean would need:
 3. **A tenant database resolver**: A callable that maps `g.tenant_id` to a
    connection URI. This is always application-specific.
 
-### Conceptual Configuration
+### Conceptual configuration
 
 ```toml
 [databases.default]
@@ -308,7 +308,7 @@ pool_size_per_tenant = 2
 max_tenants_cached = 100
 ```
 
-### When to Choose Database-Per-Tenant
+### When to choose database-per-tenant
 
 - Compliance requirements mandate physical data separation
 - Tenants have wildly different scale (dedicated resources per tenant)
@@ -317,7 +317,7 @@ max_tenants_cached = 100
 
 ---
 
-## Choosing a Strategy
+## Choosing a strategy
 
 | Dimension | Row-Level | Schema-Per-Tenant | Database-Per-Tenant |
 |---|---|---|---|
