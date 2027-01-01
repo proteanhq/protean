@@ -12,6 +12,9 @@ domain once, at startup, see
 
 ## Compose in a FastAPI app
 
+FastAPI is the recommended framework, because Protean provides its middleware and
+exception handlers.
+
 Call `domain.init()` when the module loads, and add `DomainContextMiddleware` to the
 app. This example defines the domain in the same file. In a larger app, import it
 from its own module:
@@ -20,9 +23,9 @@ from its own module:
 --8<-- "guides/compose-a-domain/when-to-compose/001/domain.py:full"
 ```
 
-The middleware pushes a domain context for each request and pops it when the request
-ends, even if the request fails. The exception handlers turn exceptions such as
-`ValidationError` and `ObjectNotFoundError` into HTTP responses.
+The middleware pushes a domain context for each request. It pops the context when the
+app returns the response, or when the request fails. The exception handlers turn
+exceptions such as `ValidationError` and `ObjectNotFoundError` into HTTP responses.
 
 See [FastAPI Integration](../fastapi/index.md) for the full guide.
 
@@ -56,5 +59,7 @@ Pass the module that holds your domain to `protean server`:
 $ protean server --domain my_app.domain
 ```
 
-The server initializes the domain and pushes a context, so your module needs neither
-call. See [Run the Server](../server/index.md) for the other ways to name the domain.
+The server initializes the domain and pushes a context for each message, so your module
+needs neither call. It pops the context when the handler finishes or fails.
+
+See [Run the Server](../server/index.md) for the other ways to name the domain.

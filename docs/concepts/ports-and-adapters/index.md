@@ -292,7 +292,7 @@ describes the suites and the command's options.
 
 ## Choice of adapter
 
-Four questions decide which adapter fits a port:
+These questions decide which adapter fits a port:
 
 - **Restart:** must the data still be there after the process exits? An in-memory
   adapter keeps its data in the process and loses it at exit.
@@ -300,9 +300,8 @@ Four questions decide which adapter fits a port:
   `protean server` are two processes, and each has its own copy of an in-memory
   adapter.
 - **Transactions:** must several writes succeed or fail together?
-- **Operations:** can you run and maintain another service?
-
-Each port puts a different question first.
+- **Operations:** can you run and maintain another service? If you cannot, pick an
+  adapter that keeps its data in memory, in a file or in a database you already run.
 
 **Database:** transactions come first. An aggregate and its entities are saved
 together, so they need a database that commits all the rows or none. A projection
@@ -329,19 +328,25 @@ both need the same cache.
 
 These combinations answer the questions for common deployments:
 
-- **Local development:** the in-memory adapter on every port. Set `event_processing`
-  and `command_processing` to `"sync"`, so that handlers run in the process that holds
-  the data.
-- **Single production server:** PostgreSQL for the database, Redis Streams for the
+- **Local development:** the in-memory adapter on every port. Set `event_processing`,
+  `command_processing` and `message_processing` to `"sync"`, so that handlers and
+  subscribers run in the process that holds the data.
+- **Single server:** PostgreSQL for the database, Redis Streams for the
   broker, and the SQL event store in the same PostgreSQL database. Keep projections in
   PostgreSQL. With the memory cache, each process has its own cache entries, so move
   to the Redis cache before you cache a projection that two processes use.
 - **Event-sourced aggregates:** PostgreSQL for projections and for the aggregates that
   store their current state, Message DB in a separate PostgreSQL database, Redis
-  Streams to carry events to other systems, and the Redis cache.
+  Streams, and the Redis cache.
 - **Search-heavy reads:** PostgreSQL for aggregates, Elasticsearch for the projections
   you search, the SQL event store in the same PostgreSQL database, Redis Streams, and
   the Redis cache.
+
+In the combinations with Redis Streams, the broker carries the messages that your code
+publishes to it. It carries domain events only after you
+[enable the outbox](../../guides/server/outbox.md#enable-the-outbox). To send events to
+other systems, also
+[dispatch them to an external broker](../../guides/server/external-event-dispatch.md).
 
 [Choosing Adapters](../../guides/compose-a-domain/choosing-adapters.md) gives the
 configuration for each pick. [Adapters](../../reference/adapters/index.md) lists every
@@ -383,15 +388,20 @@ task:
    adapters.
 3. It pushes a domain context for each request or task.
 
-The first two steps run once because `init()` creates the adapters anew on each call.
-A second call connects to each database again. An in-memory adapter starts empty after
-it, so the data saved before the call is gone.
+The first two steps run once because each call to `init()` creates the database, event
+store and cache adapters anew. A second call connects to each database again. An
+in-memory database, event store or cache starts empty after it, so the data saved before
+the call is gone. `init()` keeps a broker whose configuration is unchanged.
 
 The third step repeats because a domain context belongs to one request or task. While
 the context is active, `current_domain` returns the domain, and `g` holds data that
 lasts as long as the context. The context opens no transaction. The
 [Unit of Work](../foundations/changing-state.md#a-unit-of-work-commits-the-changes-together)
 does that.
+
+Prefer the integration for your web framework, such as the FastAPI middleware or Flask's
+request hooks, over pushing the context by hand in each view. The integration pops the
+context even when a request fails.
 
 [When to Compose](../../guides/compose-a-domain/when-to-compose.md) shows these steps in
 FastAPI, Flask, a script and the Protean server.
