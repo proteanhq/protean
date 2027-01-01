@@ -98,6 +98,9 @@ shows how to make a handler safe to run again.
 Set the values on the domain context, raise an event, and read its extensions:
 
 ```python
+--8<-- "guides/domain-behavior/message-enrichment/001/domain.py:user"
+
+
 --8<-- "guides/domain-behavior/message-enrichment/001/domain.py:test"
 ```
 

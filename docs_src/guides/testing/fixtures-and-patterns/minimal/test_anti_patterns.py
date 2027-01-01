@@ -27,7 +27,7 @@ def test_activation():
 
 # --8<-- [start:shared_state]
 # BAD: Module-level state without cleanup
-users_created = []
+users_created: list[User] = []
 
 
 def test_one():
@@ -53,7 +53,8 @@ def reset_state():
 # BAD: Testing that a required field is required
 def test_string_required():
     with pytest.raises(ValidationError):
-        User()  # name is required -- Protean already guarantees this
+        # name is required -- Protean already guarantees this
+        User()  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]
 
 
 # BAD: Testing value object immutability

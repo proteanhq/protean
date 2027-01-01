@@ -3,6 +3,7 @@ from protean.fields import auto, field
 
 domain = Domain()
 
+# --8<-- [start:user]
 type UserId = str
 
 
@@ -17,6 +18,9 @@ class User(Aggregate):
 
     def register(self):
         self.raise_(UserRegistered(user_id=self.user_id, email=self.email))
+
+
+# --8<-- [end:user]
 
 
 class RegisterUser(Command, part_of=User):

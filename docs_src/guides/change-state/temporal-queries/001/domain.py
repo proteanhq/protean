@@ -91,7 +91,7 @@ with domain.domain_context():
 from protean.exceptions import IncorrectUsageError
 
 with domain.domain_context():
-    repo = domain.repository_for(Order)
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
     order_v5 = repo.get("order-123", at_version=5)
 
     try:

@@ -104,7 +104,7 @@ def test_the_documented_message_matches_the_one_the_engine_sends(documented_mess
     }
     documented_order = documented_message["data"]["order_id"]
     for name in ("id", "type", "stream"):
-        expected = documented["headers"][name].replace(documented_order, order.id)
+        expected = documented["headers"][name].replace(documented_order, order.order_id)
         assert actual["headers"][name] == expected
     for name in ("kind", "stream_category", "version", "sequence_id"):
         assert actual["domain"][name] == documented["domain"][name]
@@ -176,7 +176,9 @@ def test_the_subscriber_creates_a_shipment_from_the_external_message():
         consumer.fulfillment.brokers["default"].publish(STREAM, envelope)
         shipments = _shipments(consumer)
 
-    assert [(s.order_id, s.tracking_number) for s in shipments] == [(order.id, "TRK-1")]
+    assert [(s.order_id, s.tracking_number) for s in shipments] == [
+        (order.order_id, "TRK-1")
+    ]
 
 
 @pytest.mark.parametrize(
