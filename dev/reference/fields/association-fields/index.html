@@ -5502,12 +5502,18 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 <td>The save deletes the stored child and its enclosed entities, and stores the new object with the entities you gave it. While another single child field of the same parent holds the stored child, <a href="../../../concepts/building-blocks/aggregates/#replaced-single-children">the assignment raises <code>ValidationError</code></a>.</td>
 </tr>
 <tr>
-<td>A new object with the identity of a removed child goes into the same list field</td>
+<td>A new object with the identity of a removed child goes into the same list field of the same parent object</td>
 <td>The same.</td>
 </tr>
 </tbody>
 </table>
-<p>Until the save, a child entity field that you leave out of the new object shows the entities of the stored child. The save deletes them. For a new object in a single child field, the save checks the invariants without them and raises <code>ValidationError</code> when one fails. For a new object in a list field of a stored parent, the save does not make this check. When an invariant fails without them, the save succeeds and the next <code>get()</code> raises <code>ValidationError</code>.</p>
+<p>Until the save, a child entity field that you leave out of the new object shows the entities of the stored child. The save deletes them.</p>
+<p>For a new object in one of the last two rows of the table, and for each new entity enclosed in it, the save discards your edits to these entities. Before it writes a row, it checks the invariants without them, and raises <code>ValidationError</code> when one fails. To keep the entities and your edits, call <code>clear()</code> on the child list of the new object and then <code>extend()</code> with the entities, or assign them to its single child fields.</p>
+<p>The save does not make this check when a list field of a stored object gets a new object with the identity of a child removed from another place. The result depends on that place:</p>
+<ul>
+<li><strong>Another field of the same parent object:</strong> The save raises <code>ValidationError</code>, because the stored child still has its row.</li>
+<li><strong>Another parent object:</strong> The save raises the same error when it reaches the new parent first. When it reaches the old parent first, it deletes the stored child and its enclosed entities, and then stores the new object. If an invariant fails without these entities, the next <code>get()</code> raises <code>ValidationError</code>.</li>
+</ul>
 <p>The <a href="../../../concepts/building-blocks/aggregates/#aggregates-save-their-entities-with-them">aggregates page</a> covers copies, and the <a href="../../../guides/domain-definition/relationships/#entities-saved-under-another-parent">relationships guide</a> covers children saved under another parent.</p>
 <h3 id="child-entities-in-a-fact-event">Child entities in a fact event</h3>
 <p>The repository raises the fact event of a state-stored aggregate after it saves the child entities, so the event holds the stored timestamps of each child. Event enrichers run on the fact event at that point. The save does not store a change that an enricher makes to a child entity.</p>

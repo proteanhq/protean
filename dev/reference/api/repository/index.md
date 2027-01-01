@@ -174,11 +174,11 @@ Inside an active Unit of Work, the changes are written in its transaction and co
 | ------- | ------------------- |
 | `Any`   | The item passed in. |
 
-| RAISES                | DESCRIPTION                                                                                                                                                                                                                        |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError` | The aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that assigning one child or changing a child list runs. No row is written. |
-| `ValidationError`     | A new object in a single child field has the identity of the stored child, and an invariant fails without the stored entities that the save deletes. No row is written.                                                            |
-| `TransactionError`    | The active Unit of Work started in another domain, or no Unit of Work is active and another domain's context is. No row is written.                                                                                                |
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | The aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that assigning one child or changing a child list runs. No row is written.                                                                                                |
+| `ValidationError`     | A new object in a single child field has the identity of the stored child, or one in a child list has the identity of a child removed from that list of the same entity, and an invariant fails without the stored entities that the save deletes. The same check covers each new entity under such an object. No row is written. |
+| `TransactionError`    | The active Unit of Work started in another domain, or no Unit of Work is active and another domain's context is. No row is written.                                                                                                                                                                                               |
 
 Source code in `src/protean/core/repository.py`
 
@@ -199,8 +199,10 @@ def add(self, item: Any) -> Any:
             aggregate runs, and inside a ``post`` invariant that assigning
             one child or changing a child list runs. No row is written.
         ValidationError: A new object in a single child field has the identity of
-            the stored child, and an invariant fails without the stored
-            entities that the save deletes. No row is written.
+            the stored child, or one in a child list has the identity of a child
+            removed from that list of the same entity, and an invariant fails
+            without the stored entities that the save deletes. The same check
+            covers each new entity under such an object. No row is written.
         TransactionError: The active Unit of Work started in another
             domain, or no Unit of Work is active and another domain's
             context is. No row is written.
