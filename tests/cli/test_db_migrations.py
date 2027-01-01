@@ -113,6 +113,43 @@ def start_at_head(project: MigrationsProject, model: Path | str) -> None:
     project.run_ok("upgrade")
 
 
+# The ``product`` table of ``PRODUCT_WITH_PRICE``, as source for a migration.
+PRODUCT_TABLE_WITH_PRICE = (
+    "sa.Table('product', sa.MetaData(), "
+    "sa.Column('name', sa.String(length=50)), "
+    "sa.Column('price', sa.Integer()), "
+    "sa.Column('id', sa.String(length=36), nullable=False), "
+    "sa.Column('_version', sa.Integer()), "
+    "sa.PrimaryKeyConstraint('id'), sa.UniqueConstraint('id'))"
+)
+
+PRODUCT_TABLE_WITH_UNIQUE_SKU = PRODUCT_TABLE_WITH_PRICE.replace(
+    "sa.Column('price', sa.Integer())", "sa.Column('sku', sa.String(length=20))"
+).replace(
+    "sa.UniqueConstraint('id'))",
+    "sa.UniqueConstraint('id'), sa.UniqueConstraint('sku'))",
+)
+
+
+def revision_id(migration: Path) -> str:
+    match = re.search(
+        r"^revision: str = '(\w+)'", migration.read_text(encoding="utf-8"), re.MULTILINE
+    )
+    assert match is not None
+    return match.group(1)
+
+
+def pass_copy_from(migration: Path, table: str) -> None:
+    """Add ``copy_from=<table>`` to the batch block in ``upgrade()`` only."""
+    source = migration.read_text(encoding="utf-8")
+    upgrade, separator, downgrade = source.partition("def downgrade()")
+    call = "op.batch_alter_table('product', schema=None"
+    assert separator
+    assert upgrade.count(call) == 1
+    upgrade = upgrade.replace(call, f"{call}, copy_from={table}")
+    migration.write_text(upgrade + separator + downgrade, encoding="utf-8")
+
+
 class TestMigrateAndUpgrade:
     def test_a_new_field_becomes_a_column_and_the_rows_stay(self, project, database):
         migrate_add_field_and_upgrade(project)
@@ -410,6 +447,108 @@ class TestDowngrade:
         assert "CREATE TABLE product" in result.output
         assert "Upgraded" not in result.output
         assert "product" not in table_names(sqlite_url(database))
+
+
+class TestUpgradeSqlWithATableCopy:
+    """On SQLite, a batch block that copies the table needs ``copy_from`` offline."""
+
+    def test_copy_from_lets_the_command_print_the_copy(self, project):
+        start_at_head(project, PRODUCT_WITH_PRICE)
+        pending = f"{revision_id(project.versions()[0])}:head"
+        project.copy_model(MODELS / "product_with_longer_name.py")
+        project.run_ok("migrate", "-m", "longer name")
+        latest = next(v for v in project.versions() if "longer_name" in v.name)
+        assert "batch_alter_table" in latest.read_text(encoding="utf-8")
+
+        refused = project.run("upgrade", pending, "--sql")
+
+        assert refused.exit_code == 1
+        assert "copy_from" in refused.stdout
+        assert "_alembic_tmp_product" not in refused.stdout
+
+        pass_copy_from(latest, PRODUCT_TABLE_WITH_PRICE)
+        printed = project.run_ok("upgrade", pending, "--sql")
+
+        assert "CREATE TABLE _alembic_tmp_product" in printed.stdout
+        assert "ALTER TABLE _alembic_tmp_product RENAME TO product" in printed.stdout
+
+        first = pending.removesuffix(":head")
+        downgrade = project.run("downgrade", f"head:{first}", "--sql")
+
+        assert downgrade.exit_code == 1
+        assert "copy_from" in downgrade.stdout
+
+    def test_a_new_unique_constraint_needs_copy_from(self, project):
+        start_at_head(project, PRODUCT_WITH_SKU)
+        pending = f"{revision_id(project.versions()[0])}:head"
+        project.write(PRODUCT_WITH_UNIQUE_SKU)
+        project.run_ok("migrate", "-m", "unique sku")
+
+        result = project.run("upgrade", pending, "--sql")
+
+        assert result.exit_code == 1
+        assert "copy_from" in result.stdout
+
+    def test_a_removed_unique_constraint_needs_its_name_in_copy_from(self, project):
+        start_at_head(project, PRODUCT_WITH_UNIQUE_SKU)
+        pending = f"{revision_id(project.versions()[0])}:head"
+        project.write(PRODUCT_WITH_SKU)
+        project.run_ok("migrate", "-m", "plain sku")
+        latest = next(v for v in project.versions() if "plain_sku" in v.name)
+        generated = latest.read_text(encoding="utf-8")
+        assert "batch_op.drop_constraint('product_sku_key'" in generated
+
+        refused = project.run("upgrade", pending, "--sql")
+
+        assert refused.exit_code == 1
+        assert "copy_from" in refused.stdout
+
+        pass_copy_from(latest, PRODUCT_TABLE_WITH_UNIQUE_SKU)
+        unnamed = project.run("upgrade", pending, "--sql")
+
+        assert unnamed.exit_code == 1
+        assert "No such constraint: 'product_sku_key'" in str(unnamed.exception)
+
+        latest.write_text(generated, encoding="utf-8")
+        named = "sa.UniqueConstraint('sku', name='product_sku_key')"
+        pass_copy_from(
+            latest,
+            PRODUCT_TABLE_WITH_UNIQUE_SKU.replace("sa.UniqueConstraint('sku')", named),
+        )
+        printed = project.run_ok("upgrade", pending, "--sql")
+
+        assert "CREATE TABLE _alembic_tmp_product" in printed.stdout
+        assert "UNIQUE (sku)" not in printed.stdout
+
+    def test_a_new_nullable_column_needs_no_copy_from(self, project):
+        start_at_head(project, PRODUCT)
+        pending = f"{revision_id(project.versions()[0])}:head"
+        project.write(PRODUCT_WITH_PRICE)
+        project.run_ok("migrate", "-m", "add price")
+        latest = next(v for v in project.versions() if "add_price" in v.name)
+        assert "batch_alter_table" in latest.read_text(encoding="utf-8")
+
+        result = project.run_ok("upgrade", pending, "--sql")
+
+        assert "ALTER TABLE product ADD COLUMN price" in result.stdout
+
+    def test_a_connected_upgrade_drops_a_column_missing_from_copy_from(
+        self, project, database
+    ):
+        start_at_head(project, PRODUCT_WITH_PRICE)
+        project.add_products("Lamp")
+        project.write(PRODUCT_WITH_PRICE.replace("max_length=50", "max_length=100"))
+        project.run_ok("migrate", "-m", "longer name")
+        latest = next(v for v in project.versions() if "longer_name" in v.name)
+        price = "sa.Column('price', sa.Integer()), "
+        assert price in PRODUCT_TABLE_WITH_PRICE
+        pass_copy_from(latest, PRODUCT_TABLE_WITH_PRICE.replace(price, ""))
+
+        result = project.run_ok("upgrade")
+
+        assert "price" not in result.output
+        assert columns(sqlite_url(database), "product") == {"id", "name", "_version"}
+        assert row_count(sqlite_url(database), "product") == 1
 
 
 class TestTheCommandsCheckTheProvider:

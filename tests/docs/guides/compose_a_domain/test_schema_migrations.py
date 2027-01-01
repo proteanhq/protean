@@ -8,6 +8,7 @@ from pathlib import Path
 
 import click
 import pytest
+import sqlalchemy
 from typer.testing import CliRunner
 
 from protean.cli import app
@@ -208,6 +209,94 @@ def test_sql_range_prints_only_the_pending_migration(tmp_path, monkeypatch):
     unranged = project.run("upgrade", "--sql")
     assert unranged.exit_code == 0, unranged.output
     assert "CREATE TABLE product" in unranged.stdout
+
+
+LONGER_NAME = (NEW_FIELD_MODELS / "longer_name.py").read_text(encoding="utf-8")
+
+
+def product_definition(url: str) -> dict[str, object]:
+    """Return the columns, primary key and unique constraints of ``product``."""
+    engine = sqlalchemy.create_engine(url)
+    try:
+        inspector = sqlalchemy.inspect(engine)
+        return {
+            "columns": {
+                column["name"]: (str(column["type"]), column["nullable"])
+                for column in inspector.get_columns("product")
+            },
+            "primary key": inspector.get_pk_constraint("product"),
+            "unique": inspector.get_unique_constraints("product"),
+        }
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.sqlite
+def test_copy_from_example_prints_and_applies_the_table_copy(tmp_path, monkeypatch):
+    example = load_example("guides/compose-a-domain/schema-migrations/002/migration.py")
+    project = make_project(tmp_path, monkeypatch, {"default": sqlite_db("shop.db")})
+    project.write(PRODUCT_WITH_PRICE)
+    project.run_ok("init")
+    project.run_ok("migrate", "-m", "initial")
+    project.run_ok("upgrade")
+    project.add_products("Lamp")
+    url = f"sqlite:///{tmp_path / 'shop.db'}"
+    before = product_definition(url)
+    current = first_revision(project)
+    source = Path(example.__file__).read_text(encoding="utf-8")
+    assert source.count(example.down_revision) == 1
+    (tmp_path / "migrations/versions/widen_product_name.py").write_text(
+        source.replace(example.down_revision, current), encoding="utf-8"
+    )
+    project.write(LONGER_NAME)
+
+    printed = project.run_ok("upgrade", f"{current}:head", "--sql").stdout
+
+    copied = re.search(
+        r"CREATE TABLE _alembic_tmp_product \((.*?)\);", printed, re.DOTALL
+    )
+    assert copied is not None, printed
+    assert "name VARCHAR(100)" in copied.group(1)
+    assert "price INTEGER" in copied.group(1)
+    assert "ALTER TABLE _alembic_tmp_product RENAME TO product" in printed
+    assert product_definition(url) == before
+
+    project.run_ok("upgrade")
+    project.run_ok("check")
+    after = product_definition(url)
+    assert after["columns"] == before["columns"] | {"name": ("VARCHAR(100)", True)}
+    assert after["primary key"] == before["primary key"]
+    assert after["unique"] == before["unique"]
+    assert before["unique"]
+    assert row_count(url, "product") == 1
+
+
+@pytest.mark.sqlite
+def test_sql_without_copy_from_ends_with_the_quoted_error(tmp_path, monkeypatch):
+    quoted = re.search(
+        r"exits 1 with an error that starts `([^`]+)`", " ".join(TEXT.split())
+    )
+    assert quoted is not None
+    project = make_project(tmp_path, monkeypatch, {"default": sqlite_db("shop.db")})
+    project.write(PRODUCT_WITH_PRICE)
+    project.run_ok("init")
+    project.run_ok("migrate", "-m", "initial")
+    project.run_ok("upgrade")
+    url = f"sqlite:///{tmp_path / 'shop.db'}"
+    before = product_definition(url)
+    project.write(LONGER_NAME)
+    project.run_ok("migrate", "-m", "longer name")
+
+    # Without a range, the SQL of the first migration comes before the error.
+    result = project.run("upgrade", "--sql")
+
+    assert result.exit_code == 1
+    printed, error, message = result.stdout.partition(f"Error: {quoted.group(1)}")
+    assert error, result.stdout
+    assert "CREATE TABLE product" in printed
+    assert "copy_from" in message
+    assert len(message.strip().splitlines()) == 1
+    assert product_definition(url) == before
 
 
 @pytest.mark.sqlite

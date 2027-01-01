@@ -281,6 +281,10 @@ With `--sql`, the command prints the SQL and does not connect to the database,
 so it works while the database is unreachable. A range such as `base:head`
 names where the SQL starts and ends.
 
+On SQLite, a migration that alters or drops a column, or adds or drops a unique
+constraint, needs `copy_from=` in its batch block to print its SQL. See
+[Print the SQL and run it by hand](../../../guides/compose-a-domain/schema-migrations.md#print-the-sql-and-run-it-by-hand).
+
 **Options**
 
 | Option | Description | Default |
