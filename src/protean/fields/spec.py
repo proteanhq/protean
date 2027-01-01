@@ -2477,7 +2477,8 @@ def empty_value_fix(model: Any, error: Any) -> str:
     if spec is not None and len(loc) > 1:
         spec = spec._item_spec
     # Pydantic reports the framework's floor of 1 and a declared one alike. A
-    # plain mixin's field has no spec, and its floor can replace a declared 0.
+    # field that a plain mixin declares with no ``field()`` has no spec, and its
+    # floor can replace a declared 0.
     if error["ctx"]["min_length"] != 1 or (spec is not None and spec.min_length == 1):
         return ""
     if len(loc) > 1:

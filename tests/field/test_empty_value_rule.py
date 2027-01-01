@@ -87,6 +87,23 @@ class TestAStrWithNoNoneRefusesTheEmptyString:
             "title": ["String should have at least 1 character"],
         }
 
+    def test_a_custom_text_and_choices_replace_the_message_that_names_the_fix(
+        self, test_domain
+    ):
+        class Shirt(Aggregate):
+            label: str = field(error_messages={"required": "Give a label"})
+            size: str = field(choices=["S", "M"])
+            tags: list[str] = field(error_messages={"required": "Give a tag"})
+
+        test_domain.register(Shirt)
+        test_domain.init(traverse=False)
+
+        assert _messages(Shirt, label="", size="", tags=[""]) == {
+            "label": ["Give a label"],
+            "size": ["Input should be 'S' or 'M'"],
+            "tags": ["item 0: Give a tag"],
+        }
+
     def test_caption_with_min_length_zero_holds_the_empty_string(self, test_domain):
         class Photo(Aggregate):
             caption: str = field(min_length=0)
