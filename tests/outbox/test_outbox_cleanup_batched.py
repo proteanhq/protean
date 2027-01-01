@@ -166,3 +166,13 @@ class TestBatchedCleanup:
             "msg-discarded-24-0",
             "msg-discarded-24-1",
         }
+
+
+class TestFindLimit:
+    def test_none_still_applies_the_default_query_limit(
+        self, outbox_repo, make_messages
+    ):
+        make_messages(150, status=OutboxStatus.ABANDONED.value)
+
+        assert len(outbox_repo.find_abandoned(limit=None)) == 100
+        assert len(outbox_repo.find_abandoned(limit=150)) == 150

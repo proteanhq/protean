@@ -845,7 +845,8 @@ class OutboxRepository(Repository):
     ) -> list[Outbox]:
         """Return the rows of *query*, capped at *limit*.
 
-        A *limit* of ``0`` returns no rows. ``None`` or a negative value sets no cap.
+        A *limit* of ``0`` returns no rows. ``None`` or a negative value still returns
+        at most the default query limit.
         """
         if limit is not None and limit == 0:
             return []
@@ -991,7 +992,8 @@ class OutboxRepository(Repository):
         """Return ``FAILED`` rows, most recently processed first.
 
         Args:
-            limit: The most rows to return. ``None`` returns every row.
+            limit: The most rows to return. ``None`` still returns at most the
+                default query limit.
         """
         query = self._dao.query.filter(status=OutboxStatus.FAILED.value)
         query = query.order_by("-last_processed_at")
@@ -1002,7 +1004,8 @@ class OutboxRepository(Repository):
         """Return ``ABANDONED`` rows, most recently processed first.
 
         Args:
-            limit: The most rows to return. ``None`` returns every row.
+            limit: The most rows to return. ``None`` still returns at most the
+                default query limit.
         """
         query = self._dao.query.filter(status=OutboxStatus.ABANDONED.value)
         query = query.order_by("-last_processed_at")
@@ -1137,7 +1140,8 @@ class OutboxRepository(Repository):
         """Return ``PUBLISHED`` rows, most recently published first.
 
         Args:
-            limit: The most rows to return. ``None`` returns every row.
+            limit: The most rows to return. ``None`` still returns at most the
+                default query limit.
         """
         query = self._dao.query.filter(status=OutboxStatus.PUBLISHED.value)
         query = query.order_by("-published_at")
@@ -1148,7 +1152,8 @@ class OutboxRepository(Repository):
         """Return ``PROCESSING`` rows, most recently processed first.
 
         Args:
-            limit: The most rows to return. ``None`` returns every row.
+            limit: The most rows to return. ``None`` still returns at most the
+                default query limit.
         """
         query = self._dao.query.filter(status=OutboxStatus.PROCESSING.value)
         query = query.order_by("-last_processed_at")
@@ -1162,7 +1167,8 @@ class OutboxRepository(Repository):
 
         Args:
             stream_name: Name of the stream to filter by
-            limit: The most rows to return. ``None`` returns every row.
+            limit: The most rows to return. ``None`` still returns at most the
+                default query limit.
         """
         query = self._dao.query.filter(stream_name=stream_name)
         query = query.order_by("-created_at")
@@ -1216,7 +1222,8 @@ class OutboxRepository(Repository):
 
         Args:
             message_type: Type of the message (event/command name)
-            limit: The most rows to return. ``None`` returns every row.
+            limit: The most rows to return. ``None`` still returns at most the
+                default query limit.
         """
         query = self._dao.query.filter(type=message_type)
         query = query.order_by("-created_at")
@@ -1230,7 +1237,8 @@ class OutboxRepository(Repository):
 
         Args:
             min_priority: The lowest priority to include.
-            limit: The most rows to return. ``None`` returns every row.
+            limit: The most rows to return. ``None`` still returns at most the
+                default query limit.
         """
         query = self._dao.query.filter(priority__gte=min_priority)
         query = query.order_by("-priority")
@@ -1244,7 +1252,8 @@ class OutboxRepository(Repository):
 
         Args:
             correlation_id: The tracing id that links the rows.
-            limit: The most rows to return. ``None`` returns every row.
+            limit: The most rows to return. ``None`` still returns at most the
+                default query limit.
         """
         query = self._dao.query.filter(correlation_id=correlation_id)
         query = query.order_by("-created_at")
@@ -1258,7 +1267,8 @@ class OutboxRepository(Repository):
 
         Args:
             causation_id: Causation ID (parent message's headers.id) to filter by
-            limit: The most rows to return. ``None`` returns every row.
+            limit: The most rows to return. ``None`` still returns at most the
+                default query limit.
         """
         query = self._dao.query.filter(causation_id=causation_id)
         query = query.order_by("-created_at")
@@ -1290,7 +1300,8 @@ class OutboxRepository(Repository):
 
         Args:
             hours: The age limit in hours, measured from ``created_at``.
-            limit: The most rows to return. ``None`` returns every row.
+            limit: The most rows to return. ``None`` still returns at most the
+                default query limit.
         """
         threshold_time = self._dao.domain.clock.now() - timedelta(hours=hours)
 
@@ -1303,7 +1314,8 @@ class OutboxRepository(Repository):
         """Return ``FAILED`` rows due for retry, highest priority first.
 
         Args:
-            limit: The most rows to return. ``None`` returns every row.
+            limit: The most rows to return. ``None`` still returns at most the
+                default query limit.
         """
         current_time = self._dao.domain.clock.now()
 

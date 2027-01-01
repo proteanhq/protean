@@ -57,7 +57,8 @@ class StreamSubscription(BaseSubscription):
         messages_per_tick: Messages to process per tick. Default 10.
         blocking_timeout_ms: Timeout in milliseconds for blocking reads.
             Default 5000.
-        max_retries: Retries before a message moves to the DLQ. Default 3.
+        max_retries: Attempts in total before a message moves to the DLQ, the first
+            included. Default 3.
         retry_delay_seconds: Delay between retries in seconds. Default 1.
         enable_dlq: Whether to use a dead letter queue. Default True.
         circuit_breaker_threshold: Consecutive handler failures that trip

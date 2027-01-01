@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 # The ``_moved_options`` entry of the aggregate, entity and projection. The
 # check formats ``{name}`` with the element's class name.
 SCHEMA_NAME_MOVED: Mapping[str, str] = {
-    "schema_name": "`class <Model>(DatabaseModel, part_of={name})`"
+    "schema_name": '`class <Model>(DatabaseModel, part_of={name}, schema_name="...")`'
 }
 
 

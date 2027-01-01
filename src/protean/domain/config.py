@@ -107,7 +107,8 @@ def _default_config() -> dict[str, Any]:
             "cleanup": {
                 "published_retention_hours": 168,
                 "abandoned_retention_hours": 720,
-                "cleanup_interval_ticks": 86400,  # 1 day (24 hours)
+                # Processor ticks between cleanup runs, capped at 10000.
+                "cleanup_interval_ticks": 86400,
                 "batch_size": 5000,  # Rows each bounded cleanup batch deletes.
             },
         },
@@ -145,13 +146,15 @@ def _default_config() -> dict[str, Any]:
             },
             "stream_subscription": {
                 "blocking_timeout_ms": 100,
-                "max_retries": 3,  # Retries before the dead letter queue.
+                # Attempts in total before the dead letter queue, the first included.
+                "max_retries": 3,
                 "retry_delay_seconds": 1,
                 "enable_dlq": True,
             },
             # Subscribers read these messages from external brokers.
             "broker_subscription": {
-                "max_retries": 3,  # Retries before the dead letter queue.
+                # Attempts in total before the dead letter queue, the first included.
+                "max_retries": 3,
                 "retry_delay_seconds": 1,
                 "enable_dlq": True,
             },
@@ -200,9 +203,9 @@ def _default_config() -> dict[str, Any]:
             # position_update_interval and origin_stream. A custom profile that
             # reuses a built-in name raises ConfigurationError. A custom profile
             # name is valid wherever a built-in name is: a per-handler `profile`, a
-            # handler's Meta subscription_profile, or default_subscription_profile.
-            # The server-level settings above override the fields of the profile
-            # that default_subscription_profile names.
+            # handler's subscription_profile class keyword, or
+            # default_subscription_profile. The server-level settings above override
+            # the fields of the profile that default_subscription_profile names.
             "profiles": {},
             # Periodic trimming of dead letter queue streams, with depth alerts.
             "dlq": {

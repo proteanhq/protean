@@ -86,6 +86,15 @@ class ProductionProfileHandler(
     pass
 
 
+class EventStoreTypeWithProductionProfileHandler(
+    EventHandler,
+    part_of=Order,
+    subscription_profile="production",
+    subscription_type="event_store",
+):
+    pass
+
+
 class FastProfileHandler(
     EventHandler, part_of=Order, subscription_profile=SubscriptionProfile.FAST
 ):
@@ -389,6 +398,35 @@ class TestConfigResolverPriorityOrder:
 
         # Handler Meta has highest priority
         assert config.messages_per_tick == 3
+
+    def test_handler_type_overrides_handler_profile(self, test_domain):
+        handler = EventStoreTypeWithProductionProfileHandler
+        test_domain.register(handler)
+
+        config = ConfigResolver(test_domain).resolve(handler)
+
+        production = PROFILE_DEFAULTS[SubscriptionProfile.PRODUCTION]
+        assert production["subscription_type"] == SubscriptionType.STREAM
+        assert config.subscription_type == SubscriptionType.EVENT_STORE
+        # The profile still sets the fields the handler leaves unset.
+        assert config.messages_per_tick == production["messages_per_tick"]
+        assert config.blocking_timeout_ms == production["blocking_timeout_ms"]
+
+    def test_server_default_overrides_server_default_profile(self, test_domain):
+        server = test_domain.config["server"]
+        server["default_subscription_profile"] = "batch"
+        server["messages_per_tick"] = 7
+        server["stream_subscription"].pop("blocking_timeout_ms", None)
+        test_domain.register(MinimalHandler)
+
+        config = ConfigResolver(test_domain).resolve(MinimalHandler)
+
+        batch = PROFILE_DEFAULTS[SubscriptionProfile.BATCH]
+        assert batch["messages_per_tick"] != 7
+        assert config.messages_per_tick == 7
+        # The profile sets a field the server defaults leave unset.
+        assert batch["blocking_timeout_ms"] != DEFAULT_CONFIG["blocking_timeout_ms"]
+        assert config.blocking_timeout_ms == batch["blocking_timeout_ms"]
 
 
 class TestConfigResolverProfileExpansion:

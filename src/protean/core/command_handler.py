@@ -44,12 +44,13 @@ class CommandHandler(Element, HandlerMixin, OptionsMixin):
 
     Configuration Priority (highest to lowest):
 
-        1. Handler Meta subscription_config
-        2. Handler Meta subscription_profile
-        3. Handler Meta subscription_type
+        1. Handler class keyword ``subscription_config``
+        2. Handler class keyword ``subscription_type``
+        3. Handler class keyword ``subscription_profile``
         4. Server-level handler-specific config
         5. Server-level defaults
-        6. Profile defaults
+        6. The profile that ``server.default_subscription_profile`` names, used only
+           when no higher level names a profile
         7. Hardcoded defaults
 
     Example::
