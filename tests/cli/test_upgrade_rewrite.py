@@ -1323,11 +1323,180 @@ class TestUnsafeRewrites:
         )
         assert "statement of Order cannot read with this value." in entry
         assert (
-            "The class body around the call can read another value for `stream`."
+            "The call and the class statement can read different values for `stream`."
             in entry
         )
         assert "Bind each name before" not in entry
         assert path.read_bytes() == before
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "type_param_of_outer_class",
+            "type_param_of_outer_class_in_lambda",
+            "type_param_of_class_around_method",
+            "type_param_of_function",
+            "type_param_of_function_around_class_body",
+            "type_param_of_class_statement",
+            "type_param_tuple_of_function",
+            "type_param_spec_of_function",
+            "type_param_of_inner_function",
+            "type_param_around_both_bound_in_class_body",
+        ],
+    )
+    def test_option_that_reads_a_type_parameter_on_one_side_only_is_left(
+        self, tmp_path, name
+    ):
+        path = self._module(tmp_path, name)
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        line = next(
+            number
+            for number, text in enumerate(before.decode().splitlines(), 1)
+            if "stream_category=" in text
+        )
+        entry = next(x for x in _lines(result) if f"{path.name}:{line}: " in x)
+        assert (
+            "OLD_KIND_CALL Left unchanged: the options name `T`, which the class "
+            "statement of Order cannot read with this value."
+        ) in entry
+        assert (
+            "The call and the class statement can read different values for `T`. Move "
+        ) in entry
+        assert path.read_bytes() == before
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "global_in_class_body",
+            "global_in_function",
+            "global_in_function_around_class_body",
+            "global_bound_in_class_body",
+            "global_bound_in_outer_class_body",
+            "nonlocal_bound_in_class_body",
+            "nonlocal_bound_in_outer_class_body",
+            "global_bound_around_both",
+            "global_bound_between",
+            "nonlocal_bound_between",
+            "global_bound_by_function_between",
+        ],
+    )
+    def test_option_whose_value_a_declaration_changes_is_left(self, tmp_path, name):
+        path = self._module(tmp_path, name)
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert (
+            "OLD_KIND_CALL Left unchanged: the options name `stream`, which the class "
+            "statement of Order cannot read with this value. The call and the class "
+            "statement can read different values for `stream`."
+        ) in result.stdout
+        assert path.read_bytes() == before
+
+    @pytest.mark.parametrize(
+        "name", ["parameter_of_function", "parameter_hides_type_param"]
+    )
+    def test_option_that_reads_a_parameter_around_the_call_says_to_bind_the_name(
+        self, tmp_path, name
+    ):
+        path = self._module(tmp_path, name)
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert (
+            "the options name `T`, which the class statement of Order cannot read with "
+            "this value. Bind each name before Order"
+        ) in result.stdout
+        assert path.read_bytes() == before
+
+    @pytest.mark.parametrize("name", ["global_in_class_body", "global_in_function"])
+    @pytest.mark.parametrize(
+        ("old", "new"),
+        [
+            ('    stream = "function"\n', ""),
+            ("global stream", "nonlocal stream"),
+        ],
+    )
+    def test_option_moves_when_both_places_read_the_same_value(
+        self, tmp_path, name, old, new
+    ):
+        path = self._module(tmp_path, name)
+        text = path.read_text()
+        assert text.count(old) == 1
+        path.write_text(text.replace(old, new))
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate, stream_category=stream):" in text
+        assert "domain.aggregate(" not in text
+
+    def test_decorator_option_with_the_name_of_a_type_parameter_is_left(self, tmp_path):
+        path = self._module(tmp_path, "type_param_of_decorated_class")
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert (
+            "the options name `T`, which the class statement of Order cannot read with "
+            "this value. The decorator and the class statement can read different values "
+            "for `T`."
+        ) in result.stdout
+        assert "with the value it has at the decorator." in result.stdout
+        assert path.read_bytes() == before
+
+    def test_decorator_option_that_reads_no_type_parameter_moves(self, tmp_path):
+        path = self._module(tmp_path, "type_param_of_decorated_class")
+        text = path.read_text()
+        assert text.count("str(T)") == 1
+        path.write_text(text.replace("str(T)", "max(T for T in ['m'])"))
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert (
+            "class Order[T](Aggregate, stream_category=max(T for T in ['m'])):" in text
+        )
+        assert "@domain.aggregate" not in text
+
+    def test_option_whose_lambda_skips_the_global_of_the_class_body_moves(
+        self, tmp_path
+    ):
+        path = self._module(tmp_path, "global_in_class_body")
+        text = path.read_text()
+        old, new = "category=stream)", 'category=max(["m"], key=lambda _: stream))'
+        assert text.count(old) == 1
+        path.write_text(text.replace(old, new))
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        assert "domain.aggregate(" not in path.read_text()
+
+    @pytest.mark.parametrize(
+        "name", ["type_param_around_both", "type_param_hidden_by_parameter"]
+    )
+    def test_option_that_reads_the_same_value_as_the_class_statement_moves(
+        self, tmp_path, name
+    ):
+        path = self._module(tmp_path, name)
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate, stream_category=str(T)):" in text
+        assert ".aggregate(" not in text
 
     def test_option_that_reads_a_name_every_class_body_has_is_left(self, tmp_path):
         path = self._module(tmp_path, "class_body_implicit_names")
