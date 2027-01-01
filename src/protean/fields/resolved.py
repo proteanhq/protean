@@ -811,7 +811,10 @@ def pydantic_errors_and_codes(
     default message, after the item prefix.
     """
     # ``spec`` imports this module through ``legal_types``.
-    from protean.fields.spec import custom_error_text  # noqa: PLC0415
+    from protean.fields.spec import (  # noqa: PLC0415
+        custom_error_text,
+        empty_value_fix,
+    )
 
     errors: dict[str, list[str]] = {}
     codes: list[str] = []
@@ -836,7 +839,7 @@ def pydantic_errors_and_codes(
             )
             codes.extend(cause.codes)
             continue
-        msg = _message_text(error, model, field)
+        msg = _message_text(error, model, field) + empty_value_fix(model, error)
         errors.setdefault(field, []).append(_item_prefix(error, model) + msg)
     return errors, codes
 

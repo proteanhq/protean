@@ -1,6 +1,6 @@
 # --8<-- [start:flagged]
-import protean
-from protean import Aggregate, Domain
+import protean.adapters.broker.inline
+from protean import Aggregate, Domain, current_domain
 from protean.fields import field
 
 domain = Domain(name="app")
@@ -11,7 +11,9 @@ class Order(Aggregate):
 
     def provision(self):
         # calls protean.adapters.* -> ADAPTER_CALL_IN_DOMAIN
-        return protean.adapters.broker.inline.InlineBroker("default", None, {})  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+        return protean.adapters.broker.inline.InlineBroker(
+            "default", current_domain, {}
+        )
 
 
 # --8<-- [end:flagged]

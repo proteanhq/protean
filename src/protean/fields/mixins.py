@@ -20,6 +20,8 @@ def refuse_referenced_as(options: Mapping[str, Any]) -> None:
         )
 
 
+_ON_THE_DATABASE_MODEL = "Declare the column on a `DatabaseModel` class."
+
 #: The fix for a keyword that ``field()`` does not take and another form replaces.
 _KEYWORD_FIXES = {
     "max_digits": "Use `precision`.",
@@ -29,6 +31,8 @@ _KEYWORD_FIXES = {
     "identity_function": "Use `field(identifier=True, default_factory=...)`.",
     "increment": "Use `field(default_factory=..., unique=True)`.",
     "references": "Annotate the field with the other aggregate's shared identifier type.",
+    "column_type": _ON_THE_DATABASE_MODEL,
+    "column_name": _ON_THE_DATABASE_MODEL,
 }
 
 

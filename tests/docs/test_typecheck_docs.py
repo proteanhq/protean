@@ -5,12 +5,14 @@ checker's code.
 """
 
 import configparser
+import json
 import re
 import shutil
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -19,6 +21,7 @@ from scripts import typecheck_docs
 from scripts.typecheck_docs import (
     CheckError,
     Workspace,
+    check_comments,
     check_coverage,
     parse_pyright_report,
     render,
@@ -106,6 +109,15 @@ class TestRun:
         assert f"{checker}: {len(expected)} errors" in wrong.stdout
         assert wrong.returncode == 1
 
+    @pytest.mark.parametrize("checker", ["mypy", "pyright"])
+    def test_an_error_of_one_checker_fails_the_run(self, checker):
+        result = _run(TREES / f"{checker}_only" / "docs_src", TREES / "empty")
+        other = "pyright" if checker == "mypy" else "mypy"
+
+        assert f"{checker}: 1 errors" in result.stdout
+        assert f"{other}: 0 errors" in result.stdout
+        assert result.returncode == 1
+
     def test_a_released_migration_example_is_skipped(self, wrong):
         assert list(WRONG.glob("docs_src/reference/migration/v0-15/old/*.py"))
         assert "v0-15" not in wrong.stdout
@@ -184,8 +196,97 @@ class TestSplit:
         )
 
 
+def _main(docs_src: Path, docs: Path) -> int:
+    return typecheck_docs.main(["--docs-src", str(docs_src), "--docs", str(docs)])
+
+
+class TestComments:
+    @pytest.mark.parametrize(
+        "comment",
+        [
+            "# type: ignore",
+            "#type:ignore",
+            "# type: ignore[]",
+            "# pyright: ignore",
+            "# type: ignore[arg-type]  # pyright: ignore",
+            "# mypy: ignore-errors",
+            "# pyright: basic",
+            "# pyright: reportArgumentType=false",
+        ],
+    )
+    def test_a_comment_that_names_no_error_raises(self, comment):
+        with pytest.raises(CheckError, match=r"^page\.md:7: name the error"):
+            check_comments(Path("page.md"), [(6, "total = 1"), (7, comment)])
+
+    @pytest.mark.parametrize(
+        "comment",
+        [
+            "# type: ignore[arg-type]",
+            "# pyright: ignore[reportArgumentType]",
+            "# type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]",
+        ],
+    )
+    def test_a_comment_with_a_code_passes(self, comment):
+        check_comments(Path("page.md"), [(1, comment)])
+
+    def test_the_script_refuses_one_in_a_file_and_in_a_page(self, capsys):
+        tree = TREES / "broad_comments"
+
+        assert _main(tree / "docs_src", TREES / "empty") == 2
+        assert f"{tree / 'docs_src' / 'order.py'}:8: " in capsys.readouterr().err
+        assert _main(CLEAN / "docs_src", tree / "docs") == 2
+        assert f"{tree / 'docs' / 'page.md'}:4: " in capsys.readouterr().err
+
+
 class TestNoReport:
     """A checker that did not read every file never counts as a pass."""
+
+    @pytest.mark.parametrize("missing", ["docs_src", "docs"])
+    def test_a_folder_that_does_not_exist_exits_2(self, tmp_path, capsys, missing):
+        folders = {"docs_src": CLEAN / "docs_src", "docs": CLEAN / "docs"}
+        folders[missing] = tmp_path / "none"
+
+        assert _main(**folders) == 2
+        assert f"{tmp_path / 'none'} is not a folder" in capsys.readouterr().err
+
+    def test_two_pages_with_one_module_name_exit_2(self, capsys):
+        folder = TREES / "collision"
+
+        assert _main(CLEAN / "docs_src", folder) == 2
+        error = capsys.readouterr().err
+        assert str(folder / "a-b" / "page.md") in error
+        assert str(folder / "a_b" / "page.md") in error
+
+    def test_two_packages_with_one_name_exit_2(self, capsys):
+        assert _main(TREES / "two_packages", TREES / "empty") == 2
+        assert "a/shop and b/shop" in capsys.readouterr().err
+
+    def test_a_block_that_the_split_drops_exits_2(self, capsys, monkeypatch):
+        split = typecheck_docs.split_page
+        monkeypatch.setattr(
+            typecheck_docs, "split_page", lambda *args: split(*args)[:-1]
+        )
+
+        assert _main(CLEAN / "docs_src", CLEAN / "docs") == 2
+        assert "the block is in 0 modules" in capsys.readouterr().err
+
+    @pytest.mark.parametrize(
+        "returncode, count, message",
+        [
+            (0, "no issues found in 1 source file", "mypy read 1 of "),
+            (1, "checked 99 source files", "mypy failed with no error line"),
+        ],
+    )
+    def test_a_mypy_report_that_cannot_be_right_raises(
+        self, tmp_path, monkeypatch, returncode, count, message
+    ):
+        workspace = Workspace(tmp_path, CLEAN / "docs_src", CLEAN / "docs")
+        finished = subprocess.CompletedProcess([], returncode, f"{count}\n", "")
+        fake = SimpleNamespace(run=lambda *args, **kwargs: finished)
+        monkeypatch.setattr(typecheck_docs, "subprocess", fake)
+
+        with pytest.raises(CheckError, match=f"^{message}"):
+            typecheck_docs.run_mypy(workspace, tmp_path)
 
     def test_a_block_that_does_not_parse_exits_2_and_names_its_line(self, capsys):
         folder = TREES / "unparseable"
@@ -235,6 +336,23 @@ class TestNoReport:
         assert parse_pyright_report("Installing {node}\n") is None
 
 
+def test_a_page_on_the_allowlist_is_in_no_module(tmp_path, monkeypatch):
+    monkeypatch.setattr(typecheck_docs, "ALLOWLIST", frozenset({"page.md"}))
+
+    workspace = Workspace(tmp_path, CLEAN / "docs_src", TREES / "unparseable")
+
+    assert workspace.page_modules() == []
+    assert workspace.copied_sources()
+
+
+def test_the_page_runners_import_folder_is_under_the_docs_src_folder(tmp_path):
+    workspace = Workspace(tmp_path, CLEAN / "docs_src", TREES / "empty")
+
+    assert workspace.import_folders() == [
+        CLEAN / "docs_src" / "guides" / "getting-started" / "tutorial"
+    ]
+
+
 def test_the_docs_check_loads_no_plugin_and_the_project_config_loads_it():
     docs_config = configparser.ConfigParser()
     docs_config.read(typecheck_docs.MYPY_CONFIG)
@@ -242,6 +360,11 @@ def test_the_docs_check_loads_no_plugin_and_the_project_config_loads_it():
 
     assert docs_config.has_section("mypy")
     assert not docs_config.has_option("mypy", "plugins")
+    assert docs_config["mypy"]["python_version"] == "3.12"
+    assert docs_config.getboolean("mypy", "warn_unreachable")
+    pyright_config = json.loads(typecheck_docs.PYRIGHT_CONFIG.read_text())
+    assert pyright_config["pythonVersion"] == "3.12"
+    assert pyright_config["typeCheckingMode"] == "standard"
     assert project["tool"]["mypy"]["plugins"] == ["protean.ext.mypy_plugin"]
 
 
@@ -252,9 +375,24 @@ def test_ci_runs_the_check_on_every_pull_request():
 
     assert "if" not in job
     assert "needs" not in job
+    assert all("continue-on-error" not in part for part in [job, *job["steps"]])
     assert job["steps"][-1]["run"] == "uv run python scripts/typecheck_docs.py"
     assert all("if" not in step for step in job["steps"])
     assert [s.get("run") for s in job["steps"][:-1]] == [
         s.get("run") for s in jobs["mypy"]["steps"][:-1]
     ]
     assert "typecheck-docs" in jobs["report-main-failure"]["needs"]
+
+
+def test_the_type_checking_page_opens_with_a_setup_that_needs_no_plugin():
+    page = (REPO_ROOT / "docs/reference/type-checking/index.md").read_text()
+    opening, _, _ = page.partition("\n## ")
+    setups = [
+        tomllib.loads(block)["tool"]
+        for block in re.findall(r"```toml\n(.*?)```", opening, re.DOTALL)
+    ]
+
+    assert [list(setup) for setup in setups] == [["mypy"], ["pyright"]]
+    assert "plugins" not in setups[0]["mypy"]
+    assert "needs no plugin" in opening
+    assert "is an optional aid" in opening

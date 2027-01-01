@@ -3,16 +3,18 @@
 
     uv run python scripts/typecheck_docs.py
 
-The script checks the files in ``docs_src`` and the Python blocks of each page
-in ``docs``. It prints each error with its file and line, and exits 1 when a
-checker reports one.
+The script checks the files in ``docs_src`` and the Python blocks of the pages
+in ``docs`` that the page runner (``tests/support/snippets.py``) runs. It prints
+each error with its file and line. It exits 1 when a checker reports an error,
+and 2 when it cannot check every example.
 
 A page becomes one or more modules. A new module starts at each block that
 builds a ``Domain``, and at each block that declares a class, a function or a
 ``type`` statement whose name the current module already holds. A module starts
-with the names the page runner (``tests/support/snippets.py``) gives a page,
-and imports the other names it uses from the page's other modules. A
-``# fragment`` block and a page on the page runner's allowlist are skipped.
+with the names the page runner gives a page, and imports the other names it uses
+from the page's other modules. A ``# fragment`` block, a page on the page
+runner's allowlist, the decision records and the generated API pages are
+skipped.
 
 An error in a page is reported at its page line. An error on a line that an
 include brought in is reported at the line of its ``--8<--`` line. An error in a
@@ -21,7 +23,9 @@ says so. ``hooks/migration_guide.py`` prints that page.
 
 A line that shows an error on purpose carries the comment of each checker that
 reports it: ``# type: ignore[<code>]`` for mypy, then
-``# pyright: ignore[<rule>]``. A comment that no error needs is an error.
+``# pyright: ignore[<rule>]``. A comment that no error needs is an error. The
+script refuses an ignore comment with no code and a comment that sets a checker
+for the whole file, because each can hide an error in other code.
 
 The examples of the released migration guides are skipped, because they keep
 the code of their release.
@@ -118,6 +122,24 @@ class BlockNames(NamedTuple):
     declared: set[str]
     """The names of the block's classes, functions and ``type`` statements."""
     used: set[str]
+
+
+# ``# type: ignore`` or ``# pyright: ignore`` with no code, and a comment such as
+# ``# mypy: ignore-errors`` or ``# pyright: basic`` that covers the whole file.
+_BROAD_COMMENT = re.compile(
+    r"#\s*(?:mypy:|(?:type|pyright):\s*ignore(?!\[[\w-])|pyright:(?!\s*ignore))"
+)
+
+
+def check_comments(path: Path, lines: Iterable[tuple[int, str]]) -> None:
+    """Raise when a line of ``path`` holds a checker comment that names no error."""
+    for number, line in lines:
+        if _BROAD_COMMENT.search(line):
+            raise CheckError(
+                f"{path}:{number}: name the error the comment ignores, as in "
+                f"`# type: ignore[arg-type]` or "
+                f"`# pyright: ignore[reportArgumentType]`"
+            )
 
 
 def module_stem(path: str) -> str:
@@ -284,7 +306,10 @@ class Workspace:
         self.pages = folder / "pages"
         self.copies.mkdir()
         self.pages.mkdir()
-        self.packages = package_dirs(docs_src)
+        try:
+            self.packages = package_dirs(docs_src)
+        except ValueError as exc:
+            raise CheckError(str(exc)) from exc
         self.sources = [
             path
             for path in sorted(docs_src.rglob("*.py"))
@@ -300,6 +325,8 @@ class Workspace:
 
     def _copy_sources(self) -> None:
         for source in self.sources:
+            text = source.read_text(encoding="utf-8")
+            check_comments(source, enumerate(text.splitlines(), start=1))
             package = self._package_of(source)
             if package is None:
                 relative = source.relative_to(self.docs_src).with_suffix("")
@@ -338,6 +365,8 @@ class Workspace:
             check_coverage(page, blocks, modules)
             for module in modules:
                 text, page_lines = render(module, modules)
+                lines = zip(page_lines, text.splitlines(), strict=True)
+                check_comments(page, lines)
                 path = self.pages / f"{self._claim(module.name, page)}.py"
                 path.write_text(text, encoding="utf-8")
                 self._page_lines[path] = (page, page_lines)
@@ -507,6 +536,9 @@ def report(checker: str, findings: Iterable[Finding]) -> int:
 
 def check(docs_src: Path, docs: Path) -> int:
     """Run both checkers and return the number of errors."""
+    for folder in (docs_src, docs):
+        if not folder.is_dir():
+            raise CheckError(f"{folder} is not a folder")
     # pyright resolves symbolic links, as in ``/tmp`` on macOS.
     with tempfile.TemporaryDirectory(prefix="typecheck-docs-") as scratch:
         folder = Path(scratch).resolve()
@@ -522,7 +554,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(check(args.docs_src, args.docs) > 0)
-    except (CheckError, ValueError) as exc:
+    except CheckError as exc:
         print(f"typecheck_docs: {exc}", file=sys.stderr)
         return 2
 

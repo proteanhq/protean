@@ -18,7 +18,9 @@ typeCheckingMode = "standard"
 ```
 
 The [mypy plugin](#mypy-plugin) is an optional aid. It adds checks for what the
-annotations do not show, such as the `id` that Protean adds.
+annotations do not show, such as the `id` that Protean adds. With no plugin,
+both checkers report a read of that `id`. Declare an identifier, such as
+`order_id: str = auto(identifier=True)`, and both checkers know it.
 
 Both checkers read the annotations and the `field()` calls in the body of an
 element class and of its parent elements. Neither checker reads the fields that a
@@ -461,9 +463,10 @@ drops them.
 
 ## VS Code
 
-When you run mypy through the VS Code **Mypy Type Checker** extension
+When you use the mypy plugin through the VS Code **Mypy Type Checker** extension
 (`ms-python.mypy-type-checker`), turn off Pylance's strict checker, because it
-cannot read the plugin. The settings combination:
+cannot read the plugin. With no plugin, Pylance reads Protean classes as pyright
+does, and you can leave it on. The settings for the plugin:
 
 ```json
 {

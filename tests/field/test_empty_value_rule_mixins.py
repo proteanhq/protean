@@ -11,9 +11,12 @@ from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import FieldSpec, field
 from protean.ir.builder import IRBuilder
 from tests.field.empty_value_future_note import FutureItem, FutureLine
+from tests.support.empty_value_texts import ITEM_FIX, VALUE_FIX
 
-_TOO_SHORT = "String should have at least 1 character"
-_NO_ITEMS = "List should have at least 1 item after validation, not 0"
+_TEXT_TOO_SHORT = "String should have at least 1 character"
+_TOO_SHORT = f"{_TEXT_TOO_SHORT}{VALUE_FIX}"
+_ITEM_TOO_SHORT = f"{_TEXT_TOO_SHORT}{ITEM_FIX}"
+_NO_ITEMS = f"List should have at least 1 item after validation, not 0{VALUE_FIX}"
 
 T = TypeVar("T")
 
@@ -138,7 +141,9 @@ class TestAMixinBeforeABaseElementThatHasTheField:
         assert Note(body="").body == ""
         assert Memo(body="a").body == "a"
         assert _messages(Memo, body="") == {
-            "body": ["Value should have at least 1 item after validation, not 0"]
+            "body": [
+                f"Value should have at least 1 item after validation, not 0{VALUE_FIX}"
+            ]
         }
         assert _messages(Memo, body="b") == {"body": ["Input should be '' or 'a'"]}
 
@@ -191,7 +196,9 @@ class TestAMixinBeforeABaseElementThatHasTheField:
         memo_cls = register(Memo)
 
         assert _messages(memo_cls, tags=[]) == {"tags": [_NO_ITEMS]}
-        assert _messages(memo_cls, tags=[""]) == {"tags": [f"item 0: {_TOO_SHORT}"]}
+        assert _messages(memo_cls, tags=[""]) == {
+            "tags": [f"item 0: {_ITEM_TOO_SHORT}"]
+        }
         assert memo_cls(tags=["a"]).tags == ["a"]
 
     def test_a_list_spec_of_the_base_keeps_its_default_and_refuses_an_empty_item(
@@ -206,7 +213,9 @@ class TestAMixinBeforeABaseElementThatHasTheField:
         memo_cls = register(Memo)
 
         assert memo_cls().tags == []
-        assert _messages(memo_cls, tags=[""]) == {"tags": [f"item 0: {_TOO_SHORT}"]}
+        assert _messages(memo_cls, tags=[""]) == {
+            "tags": [f"item 0: {_ITEM_TOO_SHORT}"]
+        }
 
     def test_a_list_of_another_item_type_refuses_the_empty_list(self, register):
         class Note(Aggregate):
@@ -491,7 +500,7 @@ class TestAMixinDefaultThatIsNotAPlainValidValue:
 
         assert str(exc.value) == (
             "Field `slots` has the default `('',)`, which the field rejects: "
-            f"{_TOO_SHORT}. Pass a value the field accepts."
+            f"{_TEXT_TOO_SHORT}. Pass a value the field accepts."
         )
 
     @pytest.mark.parametrize("default", [None, 5, ["a"]], ids=["none", "int", "list"])
@@ -576,7 +585,7 @@ class TestMixinAnnotations:
             pass
 
         assert _messages(register(Slotted), slots=[""]) == {
-            "slots": [f"item 0: {_TOO_SHORT}"]
+            "slots": [f"item 0: {_ITEM_TOO_SHORT}"]
         }
 
     def test_a_list_declared_with_ellipsis_refuses_the_empty_list(self, register):

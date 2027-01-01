@@ -41,6 +41,7 @@ MESSAGE = (
     "Text with a negative day count and a time has two readings. Write the "
     "value as an ISO 8601 duration, such as `-PT23H`"
 )
+from tests.support.empty_value_texts import VALUE_FIX
 
 LATE = timedelta(days=-1, hours=1)
 HOUR = timedelta(hours=1)
@@ -347,7 +348,9 @@ class TestAPlainMixin:
             MixedShift(offset=LATE, breaks=[])
 
         assert exc.value.messages == {
-            "breaks": ["List should have at least 1 item after validation, not 0"]
+            "breaks": [
+                f"List should have at least 1 item after validation, not 0{VALUE_FIX}"
+            ]
         }
 
     def test_a_private_name_stays_a_plain_attribute(self):
@@ -783,7 +786,9 @@ class TestDeclarations:
             Roster(breaks=[])
 
         assert exc.value.messages == {
-            "breaks": ["List should have at least 1 item after validation, not 0"]
+            "breaks": [
+                f"List should have at least 1 item after validation, not 0{VALUE_FIX}"
+            ]
         }
 
     def test_a_list_keeps_its_max_length(self):

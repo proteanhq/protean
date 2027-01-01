@@ -43,6 +43,7 @@ print(domain, later)
 
 ```python
 later = 1
+LIMIT = 2
 
 
 class Store:

@@ -19,10 +19,13 @@ from protean import (
     DatabaseModel,
     Entity,
     Event,
+    ProcessManager,
     Projection,
     Query,
     ValueObject,
     apply,
+    handle,
+    invariant,
 )
 from protean.core.index import Index
 from protean.exceptions import (
@@ -34,6 +37,7 @@ from protean.exceptions import (
 )
 from protean.fields import auto, computed, field, timestamp
 from protean.scaffold import ModelParseError, parse_model
+from tests.shared import provider_adapter
 from tests.support.upgrade_roles import upgrade
 
 ADR = (
@@ -194,7 +198,7 @@ def a_dict_key_that_is_not_text(domain):
         counts: dict[int, str]
 
 
-@refusal(87, "`list[list[int]]`", IncorrectUsageError, "value object")
+@refusal(87, "`list[list[int]]`", IncorrectUsageError, "Declare a value object")
 def a_collection_inside_a_collection(domain):
     class Grid(Aggregate):
         rows: list[list[int]]
@@ -318,7 +322,7 @@ def a_required_field_left_out(domain):
     139,
     'refuses `""`, with a default or without one',
     ValidationError,
-    "at least 1 character",
+    "set `min_length=0` on the field",
 )
 def an_empty_text_without_a_default(domain):
     _init(domain, Note)
@@ -329,7 +333,7 @@ def an_empty_text_without_a_default(domain):
     139,
     'refuses `""`, with a default or without one',
     ValidationError,
-    "at least 1 character",
+    "set `min_length=0` on the field",
 )
 def an_empty_text_with_a_default(domain):
     _init(domain, Note)
@@ -351,7 +355,7 @@ def a_default_of_empty_text(domain):
     142,
     '`list[str]` or a `set[str]` refuses `""`',
     ValidationError,
-    "at least 1 character",
+    "set `min_length=0` in a shared type",
 )
 def an_empty_text_in_a_list(domain):
     class Post(Aggregate):
@@ -365,7 +369,7 @@ def an_empty_text_in_a_list(domain):
     142,
     '`list[str]` or a `set[str]` refuses `""`',
     ValidationError,
-    "at least 1 character",
+    "set `min_length=0` in a shared type",
 )
 def an_empty_text_in_a_set(domain):
     class Post(Aggregate):
@@ -376,7 +380,10 @@ def an_empty_text_in_a_set(domain):
 
 
 @refusal(
-    144, "with no default refuses an empty value", ValidationError, "at least 1 item"
+    144,
+    "with no default refuses an empty value",
+    ValidationError,
+    "set `min_length=0` on the field",
 )
 def an_empty_required_list(domain):
     class Post(Aggregate):
@@ -387,7 +394,10 @@ def an_empty_required_list(domain):
 
 
 @refusal(
-    144, "with no default refuses an empty value", ValidationError, "at least 1 item"
+    144,
+    "with no default refuses an empty value",
+    ValidationError,
+    "set `min_length=0` on the field",
 )
 def an_empty_required_set(domain):
     class Post(Aggregate):
@@ -398,7 +408,10 @@ def an_empty_required_set(domain):
 
 
 @refusal(
-    144, "with no default refuses an empty value", ValidationError, "at least 1 item"
+    144,
+    "with no default refuses an empty value",
+    ValidationError,
+    "set `min_length=0` on the field",
 )
 def an_empty_required_dict(domain):
     class Post(Aggregate):
@@ -408,7 +421,12 @@ def an_empty_required_dict(domain):
     Post(counts={})
 
 
-@refusal(148, "A `str` that is indexed", IncorrectUsageError, "max_length")
+@refusal(
+    148,
+    "A `str` that is indexed",
+    IncorrectUsageError,
+    "Declare the field with `field(max_length=...)`",
+)
 def an_indexed_text_without_a_length(domain):
     class Member(Aggregate, indexes=[Index("email")]):
         email: str
@@ -416,7 +434,12 @@ def an_indexed_text_without_a_length(domain):
     _init(domain, Member)
 
 
-@refusal(148, "indexed, unique or a", IncorrectUsageError, "max_length")
+@refusal(
+    148,
+    "indexed, unique or a",
+    IncorrectUsageError,
+    "Add `max_length` to the declaration",
+)
 def a_unique_text_without_a_length(domain):
     class Member(Aggregate):
         email: str = field(unique=True)
@@ -424,7 +447,12 @@ def a_unique_text_without_a_length(domain):
     _init(domain, Member)
 
 
-@refusal(150, "the identifier of an aggregate", IncorrectUsageError, "max_length")
+@refusal(
+    150,
+    "the identifier of an aggregate",
+    IncorrectUsageError,
+    "Add `max_length` to the declaration",
+)
 def an_aggregate_identifier_without_a_length(domain):
     class Book(Aggregate):
         isbn: str = field(identifier=True)
@@ -432,7 +460,12 @@ def an_aggregate_identifier_without_a_length(domain):
     _init(domain, Book)
 
 
-@refusal(150, "an aggregate, an entity", IncorrectUsageError, "max_length")
+@refusal(
+    150,
+    "an aggregate, an entity",
+    IncorrectUsageError,
+    "Add `max_length` to the declaration",
+)
 def an_entity_identifier_without_a_length(domain):
     class Page(Entity, part_of=Order):
         code: str = field(identifier=True)
@@ -440,7 +473,12 @@ def an_entity_identifier_without_a_length(domain):
     _init(domain, Order, Page, OrderItem, Shipment, Address)
 
 
-@refusal(151, "database-backed projection", IncorrectUsageError, "max_length")
+@refusal(
+    151,
+    "database-backed projection",
+    IncorrectUsageError,
+    "Add `max_length` to the declaration",
+)
 def a_projection_identifier_without_a_length(domain):
     class BookView(Projection):
         isbn: str = field(identifier=True)
@@ -519,7 +557,12 @@ def a_factory_value_of_another_type(domain):
     Cart()
 
 
-@refusal(183, "keeps a field out of the constructor", TypeError, "method of the class")
+@refusal(
+    183,
+    "keeps a field out of the constructor",
+    TypeError,
+    "assign it in a method of the class",
+)
 def a_passed_field_with_init_false(domain):
     class Cart(Aggregate):
         stage: Stage = field(default=Stage.DRAFT, init=False)
@@ -667,6 +710,68 @@ def an_error_message_for_a_missing_check(domain):
         code: str = field(error_messages={"max_length": "Too long"})
 
 
+@refusal(247, "must match the whole value", ValidationError, "'[A-Z]{3}'")
+def text_that_matches_only_in_part(domain):
+    class Cart(Aggregate):
+        code: str = field(pattern="[A-Z]{3}")
+
+    _init(domain, Cart)
+    Cart(code="ABCD")
+
+
+@refusal(248, "on a list or a set", ValidationError, "at most 1 item")
+def a_list_over_its_max_length(domain):
+    class Cart(Aggregate):
+        tags: list[str] = field(max_length=1)
+
+    _init(domain, Cart)
+    Cart(tags=["a", "b"])
+
+
+@refusal(248, "on a list or a set", ValidationError, "at least 2 items")
+def a_set_under_its_min_length(domain):
+    class Cart(Aggregate):
+        tags: set[str] = field(min_length=2)
+
+    _init(domain, Cart)
+    Cart(tags={"a"})
+
+
+@refusal(249, "limit the number of keys", ValidationError, "at most 1 item")
+def a_dict_over_its_max_length(domain):
+    class Cart(Aggregate):
+        counts: dict[str, int] = field(max_length=1)
+
+    _init(domain, Cart)
+    Cart(counts={"a": 1, "b": 2})
+
+
+@refusal(263, "raise `ValueError`", ValidationError, "an email holds an @")
+def a_value_a_validator_refuses(domain):
+    class Cart(Aggregate):
+        email: str = field(validators=[has_at_sign])
+
+    _init(domain, Cart)
+    Cart(email="ann")
+
+
+def _storage_hint(keyword: str, domain: Any) -> None:
+    field(**{keyword: "TEXT"})
+
+
+CASES += [
+    Case(
+        keyword.replace("_", "-"),
+        271,
+        "Storage hints are not `field()` arguments",
+        partial(_storage_hint, keyword),
+        TypeError,
+        "Declare the column on a `DatabaseModel` class",
+    )
+    for keyword in ("column_type", "column_name")
+]
+
+
 # Decision 5
 
 
@@ -752,7 +857,7 @@ def annotated_in_a_plain_alias(domain):
 type Email = Annotated[str, field(max_length=254, validators=[has_at_sign])]
 
 
-@refusal(299, "in both raises", IncorrectUsageError, "in one place")
+@refusal(299, "in both raises", IncorrectUsageError, "Set `max_length` in one place")
 def one_option_in_the_shared_type_and_the_field(domain):
     class Staff(Aggregate):
         work_email: Email = field(max_length=100)
@@ -804,13 +909,20 @@ def auto_with_an_identity_type(domain):
     auto(identifier=True, identity_type="integer")
 
 
-@refusal(341, "An `auto` field with no annotation", IncorrectUsageError, "code: ")
+@refusal(
+    341,
+    "An `auto` field with no annotation",
+    IncorrectUsageError,
+    "`code: str = auto()`",
+)
 def auto_with_no_annotation(domain):
     class Cart(Aggregate):
         code = auto(identifier=True)
 
 
-@refusal(341, "or with `| None`", IncorrectUsageError, "`code: str")
+@refusal(
+    341, "or with `| None`", IncorrectUsageError, "Declare it as `code: str = auto()`"
+)
 def auto_that_accepts_none(domain):
     class Cart(Aggregate):
         code: str | None = auto()
@@ -820,7 +932,7 @@ def auto_that_accepts_none(domain):
     347,
     "raises at class creation on a value object",
     IncorrectUsageError,
-    "default_factory",
+    "Use `field(default_factory=...)`",
 )
 def auto_on_a_value_object(domain):
     class Money(ValueObject):
@@ -839,7 +951,10 @@ def an_identifier_of_another_type(domain):
 
 
 @refusal(
-    357, "raises a `ConfigurationError` that names the", ConfigurationError, "`str`"
+    357,
+    "raises a `ConfigurationError` that names the",
+    ConfigurationError,
+    "Use `str` for this field",
 )
 def an_auto_annotation_the_domain_does_not_make(domain):
     class Cart(Aggregate):
@@ -850,7 +965,10 @@ def an_auto_annotation_the_domain_does_not_make(domain):
 
 
 @refusal(
-    361, "a constant `default` on an identifier", IncorrectUsageError, "default_factory"
+    361,
+    "a constant `default` on an identifier",
+    IncorrectUsageError,
+    "as `default_factory`",
 )
 def a_constant_default_on_an_identifier(domain):
     class Book(Aggregate):
@@ -861,20 +979,20 @@ def a_constant_default_on_an_identifier(domain):
     362,
     "with no identifier role on an aggregate",
     IncorrectUsageError,
-    "identifier=True",
+    "Mark `id` with `identifier=True`",
 )
 def an_id_with_no_role_on_an_aggregate(domain):
     class Book(Aggregate):
         id: str
 
 
-@refusal(362, "an entity or a", IncorrectUsageError, "identifier=True")
+@refusal(362, "an entity or a", IncorrectUsageError, "Mark `id` with `identifier=True`")
 def an_id_with_no_role_on_an_entity(domain):
     class Page(Entity, part_of="Book"):
         id: str
 
 
-@refusal(363, "projection", IncorrectUsageError, "identifier=True")
+@refusal(363, "projection", IncorrectUsageError, "Mark `id` with `identifier=True`")
 def an_id_with_no_role_on_a_projection(domain):
     class BookView(Projection):
         isbn: str = field(identifier=True, max_length=13)
@@ -894,12 +1012,12 @@ def the_removed_increment(domain):
 # Decision 7
 
 
-@refusal(387, "`default` and", TypeError, "domain clock")
+@refusal(387, "`default` and", TypeError, "Remove `default`")
 def timestamp_with_a_default(domain):
     timestamp(on="create", default=None)
 
 
-@refusal(387, "`default_factory`, which raise", TypeError, "domain clock")
+@refusal(387, "`default_factory`, which raise", TypeError, "Remove `default_factory`")
 def timestamp_with_a_factory(domain):
     timestamp(on="create", default_factory=datetime.datetime.now)
 
@@ -937,7 +1055,12 @@ def a_create_time_on_a_date(domain):
         placed_on: datetime.date = timestamp(on="create")
 
 
-@refusal(394, "it names a `datetime` field", IncorrectUsageError, "`datetime.datetime`")
+@refusal(
+    394,
+    "it names a `datetime` field",
+    IncorrectUsageError,
+    "Declare a `datetime` field",
+)
 def a_save_time_on_a_date(domain):
     class Cart(Aggregate):
         saved_on: datetime.date = timestamp(on="save")
@@ -970,20 +1093,33 @@ class Account(Aggregate, event_sourced=True):
 NOW = datetime.datetime.now(datetime.UTC)
 
 
-@refusal(407, "A time value passed to the constructor", TypeError, "`@apply`")
+@refusal(
+    407,
+    "A time value passed to the constructor",
+    TypeError,
+    "Assign it inside an `@apply` method",
+)
 def a_time_passed_to_an_event_sourced_constructor(domain):
     _init(domain, Account, AccountOpened)
     Account(owner="Ann", opened_at=NOW)
 
 
-@refusal(408, "assigned outside an `@apply` method", IncorrectUsageError, "`@apply`")
+@refusal(
+    408,
+    "assigned outside an `@apply` method",
+    IncorrectUsageError,
+    "change the field in the event's `@apply` method",
+)
 def a_time_assigned_outside_apply(domain):
     _init(domain, Account, AccountOpened)
     Account(owner="Ann").opened_at = NOW
 
 
 @refusal(
-    409, "a time field holds no value, and reading", IncorrectUsageError, "`@apply`"
+    409,
+    "a time field holds no value, and reading",
+    IncorrectUsageError,
+    "An `@apply` method sets the time fields",
 )
 def a_time_read_before_the_first_event(domain):
     _init(domain, Account, AccountOpened)
@@ -1028,7 +1164,10 @@ def a_child_list_that_accepts_none(domain):
 
 
 @refusal(
-    444, "An aggregate named in an annotation raises", IncorrectUsageError, "identifier"
+    444,
+    "An aggregate named in an annotation raises",
+    IncorrectUsageError,
+    "Declare a field that holds the identifier of `Customer`",
 )
 def an_aggregate_in_an_annotation(domain):
     class Cart(Aggregate):
@@ -1047,7 +1186,7 @@ CASES += [
         quote,
         partial(_holds, base, element),
         IncorrectUsageError,
-        "value object",
+        "Declare a value object with the fields `Record.value` needs",
     )
     for held, element in [("an-entity", OrderItem), ("an-aggregate", Customer)]
     for name, base, line, quote in [
@@ -1073,7 +1212,12 @@ def a_quoted_name_of_no_registered_class(domain):
     _init(domain, Cart)
 
 
-@refusal(456, "raises at class creation, naming `via`", IncorrectUsageError, "`via")
+@refusal(
+    456,
+    "raises at class creation, naming `via`",
+    IncorrectUsageError,
+    "name another link with `via`",
+)
 def a_child_field_with_the_name_of_the_link(domain):
     class Line(Entity, part_of="Cart"):
         cart_id: str
@@ -1084,7 +1228,7 @@ def a_child_field_with_the_name_of_the_link(domain):
     _init(domain, Cart, Line)
 
 
-@refusal(470, "`insert`", NotSupportedError, "`append`")
+@refusal(470, "`insert`", NotSupportedError, "Add the child with `append`")
 def insert_into_a_child_list(domain):
     _order(domain).items.insert(0, OrderItem(sku="A-1"))
 
@@ -1099,14 +1243,39 @@ def reverse_a_child_list(domain):
     _order(domain).items.reverse()
 
 
-@refusal(470, "`items[i] = x`", NotSupportedError, "`append`")
+@refusal(470, "`items[i] = x`", NotSupportedError, "Add the child with `append`")
 def set_an_item_of_a_child_list(domain):
     order = _order(domain)
     order.items.append(OrderItem(sku="A-1"))
     order.items[0] = OrderItem(sku="A-2")
 
 
-@refusal(478, "child's identity raises", IncorrectUsageError, "in place")
+class Parcel(Entity, part_of="Van"):
+    weight: int
+
+
+class Van(Aggregate):
+    parcels: list[Parcel] = field(default_factory=list)
+
+    @invariant.post
+    def the_van_holds_one_parcel(self) -> None:
+        if len(self.parcels) > 1:
+            raise ValidationError({"parcels": ["Send the other parcels in a new van"]})
+
+
+@refusal(475, "undoes itself when one fails", ValidationError, "in a new van")
+def a_child_that_breaks_an_invariant(domain):
+    _init(domain, Van, Parcel)
+    van = Van(parcels=[Parcel(weight=1)])
+    try:
+        van.parcels.append(Parcel(weight=2))
+    finally:
+        assert [parcel.weight for parcel in van.parcels] == [1]
+
+
+@refusal(
+    478, "child's identity raises", IncorrectUsageError, "Change that child in place"
+)
 def a_new_child_with_the_identity_of_a_stored_one(domain):
     order = _order(domain)
     order.items.append(OrderItem(id="1", sku="A-1"))
@@ -1220,6 +1389,109 @@ CASES += [
 ]
 
 
+def _holder_of_an_address(base: type, options: dict[str, Any], domain: Any) -> type:
+    class Holder(base, **options):
+        code: str = field(identifier=True, max_length=8)
+        address: Address
+
+    _init(domain, Order, OrderItem, Shipment, Address, Holder)
+    return Holder
+
+
+class Parked(ValueObject):
+    address: Address
+
+
+class AddressSeen(Event, part_of="Order"):
+    code: str = field(identifier=True)
+
+
+class Delivery(ProcessManager, stream_categories=["test::order"]):
+    address: Address | None = None
+
+    @handle(AddressSeen, start=True, correlate="code")
+    def on_seen(self, event: AddressSeen) -> None:
+        pass
+
+
+def _construct_holder(base: type, options: dict[str, Any], domain: Any) -> None:
+    holder = _holder_of_an_address(base, options, domain)
+    holder(code="a", address={"city": "Pune"})
+
+
+def _assign_to_holder(base: type, options: dict[str, Any], domain: Any) -> None:
+    holder = _holder_of_an_address(base, options, domain)
+    built = holder(code="a", address=Address(street="1 Main St", city="Pune"))
+    built.address = {"city": "Pune"}
+
+
+# A value object, a command, an event and a query take no assignment.
+CASES += [
+    Case(
+        f"a-dict-in-{name}-{where}",
+        485,
+        "on every element kind",
+        partial(trigger, base, options),
+        ValidationError,
+        "Address.from_dict",
+    )
+    for where, trigger, kinds in [
+        (
+            "at-construction",
+            _construct_holder,
+            [
+                ("an-entity", Entity, {"part_of": "Order"}),
+                ("a-command", Command, {"part_of": "Order"}),
+                ("an-event", Event, {"part_of": "Order"}),
+                ("a-projection", Projection, {}),
+            ],
+        ),
+        (
+            "on-assignment",
+            _assign_to_holder,
+            [
+                ("an-entity", Entity, {"part_of": "Order"}),
+                ("a-projection", Projection, {}),
+            ],
+        ),
+    ]
+    for name, base, options in kinds
+]
+
+
+@refusal(485, "on every element kind", ValidationError, "Address.from_dict")
+def a_dict_in_a_value_object(domain):
+    _init(domain, Address, Parked)
+    Parked(address={"city": "Pune"})
+
+
+@refusal(485, "on every element kind", ValidationError, "Address.from_dict")
+def a_dict_in_a_query(domain):
+    class AddressView(Projection):
+        code: str = field(identifier=True, max_length=8)
+
+    class FindAddress(Query, part_of=AddressView):
+        address: Address
+
+    _init(domain, Address, AddressView, FindAddress)
+    FindAddress(address={"city": "Pune"})
+
+
+def _delivery(domain: Any, **values: Any) -> Delivery:
+    _init(domain, Order, OrderItem, Shipment, Address, AddressSeen, Delivery)
+    return Delivery(**values)
+
+
+@refusal(485, "on every element kind", ValidationError, "Address.from_dict")
+def a_dict_in_a_process_manager(domain):
+    _delivery(domain, address={"city": "Pune"})
+
+
+@refusal(485, "on every element kind", ValidationError, "Address.from_dict")
+def a_dict_assigned_in_a_process_manager(domain):
+    _delivery(domain).address = {"city": "Pune"}
+
+
 # Decision 9
 
 
@@ -1316,7 +1588,105 @@ def a_computed_key_in_create_mode(domain):
     Total.from_dict({"price": 1, "total": 2})
 
 
-@refusal(598, "still holds `None` after the events raises", ValidationError, "`@apply`")
+class Ticket(Aggregate):
+    code: str = field(identifier=True, max_length=4)
+    seats: int = field(max_value=9)
+
+    @invariant.post
+    def the_seats_are_even(self) -> None:
+        if self.seats % 2:
+            raise ValidationError({"seats": ["Book an even number of seats"]})
+
+
+@refusal(589, "run every field check", ValidationError, "less than or equal to 9")
+def from_dict_with_a_value_a_field_refuses(domain):
+    _init(domain, Ticket)
+    Ticket.from_dict({"code": "A", "seats": 10}, rebuild=True)
+
+
+@refusal(589, "every `post` invariant", ValidationError, "Book an even number")
+def from_dict_with_a_value_an_invariant_refuses(domain):
+    _init(domain, Ticket)
+    Ticket.from_dict({"code": "A", "seats": 3}, rebuild=True)
+
+
+def _load_ticket(seats: int, domain: Any) -> None:
+    """Load a ticket whose stored row holds ``seats``."""
+    _init(domain, Ticket)
+    repository = domain.repository_for(Ticket)
+    repository.add(Ticket(code="A", seats=2))
+    dao = repository._dao
+    provider = provider_adapter(domain)
+    session = provider.new_session()
+    row = session._db["data"][dao.schema_name]["A"]
+    session.write(dao.schema_name, "A", {**row, "seats": seats})
+    provider.commit(session)
+    repository.get("A")
+
+
+CASES += [
+    Case(
+        f"a-load-of-a-value-{check}-refuses",
+        588,
+        "A load by the repository",
+        partial(_load_ticket, seats),
+        ValidationError,
+        fix,
+    )
+    for check, seats, fix in [
+        ("a-field", 10, "less than or equal to 9"),
+        ("an-invariant", 3, "Book an even number"),
+    ]
+]
+
+
+class SeatsSold(Event, part_of="Hall"):
+    hall_id: str = field(identifier=True)
+    seats: int
+
+
+class Hall(Aggregate, event_sourced=True):
+    hall_id: str = auto(identifier=True)
+    seats: int = field(default=0, max_value=9)
+
+    @apply
+    def sold(self, event: SeatsSold):
+        self.hall_id = event.hall_id
+        self.seats = event.seats
+
+    @invariant.post
+    def the_seats_are_even(self) -> None:
+        if self.seats % 2:
+            raise ValidationError({"seats": ["Sell an even number of seats"]})
+
+
+def _rebuild_hall(seats: int, domain: Any) -> None:
+    _init(domain, Hall, SeatsSold)
+    Hall.from_events([SeatsSold(hall_id="1", seats=seats)])
+
+
+CASES += [
+    Case(
+        f"a-rebuild-with-a-value-{check}-refuses",
+        588,
+        "an event-sourced rebuild",
+        partial(_rebuild_hall, seats),
+        ValidationError,
+        fix,
+    )
+    for check, seats, fix in [
+        ("a-field", 10, "less than or equal to 9"),
+        ("an-invariant", 3, "Sell an even number"),
+    ]
+]
+
+
+@refusal(
+    598,
+    "still holds `None` after the events raises",
+    ValidationError,
+    "its `@apply` method must set it",
+)
 def a_rebuilt_field_that_still_holds_none(domain):
     _init(domain, Account, AccountOpened)
     Account.from_events([AccountOpened(account_id="1")])
@@ -1350,7 +1720,7 @@ def a_computed_value_of_another_type(domain):
             return (1, 2)
 
 
-@refusal(627, "A method with no", IncorrectUsageError, "-> int")
+@refusal(627, "A method with no", IncorrectUsageError, "Annotate the type it returns")
 def a_computed_method_with_no_return_annotation(domain):
     class Cart(Aggregate):
         @computed
@@ -1368,7 +1738,10 @@ def computed_stacked_on_a_property(domain):
 
 
 @refusal(
-    630, "raises at class creation on an event", IncorrectUsageError, "`@property`"
+    630,
+    "raises at class creation on an event",
+    IncorrectUsageError,
+    "Declare `total` with `@property`",
 )
 def a_computed_value_on_an_event(domain):
     class OrderPlaced(Event):
@@ -1438,7 +1811,10 @@ def choices_with_a_converter(domain):
 
 
 @refusal(
-    663, "No Pydantic name is legal on a domain field", IncorrectUsageError, "`field("
+    663,
+    "No Pydantic name is legal on a domain field",
+    IncorrectUsageError,
+    "state its rules in `field(...)`",
 )
 def a_pydantic_field_call(domain):
     class Cart(Aggregate):

@@ -16,6 +16,7 @@ from protean import (
 from protean.domain.context import has_domain_context
 from protean.exceptions import ValidationError
 from tests.docs.support import load_example
+from tests.support.empty_value_texts import VALUE_FIX
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -257,7 +258,7 @@ class TestAggregateValidationErrors:
 
         assert capsys.readouterr().out.strip() == str(
             {
-                "customer_id": ["String should have at least 1 character"],
+                "customer_id": [f"String should have at least 1 character{VALUE_FIX}"],
                 "total": ["Input should be greater than or equal to 0"],
             }
         )

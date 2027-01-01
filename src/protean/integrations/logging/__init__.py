@@ -1,7 +1,7 @@
 """Logging filters and structlog processors that add context IDs and mask secrets."""
 
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, MutableMapping
 from contextvars import ContextVar
 from typing import Any, override
 
@@ -174,8 +174,8 @@ class OTelTraceContextFilter(logging.Filter):
 
 
 def protean_correlation_processor(
-    logger: Any, method: str, event_dict: dict[str, Any]
-) -> dict[str, Any]:
+    logger: Any, method: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
     """Add the correlation and causation IDs of the domain context to the event dict.
 
     The IDs come from the ``g.message_in_context`` metadata. When no message is in
@@ -201,8 +201,8 @@ def protean_correlation_processor(
 
 
 def protean_otel_processor(
-    logger: Any, method: str, event_dict: dict[str, Any]
-) -> dict[str, Any]:
+    logger: Any, method: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
     """Add the current OpenTelemetry span's trace context to the structlog event.
 
     The keys are ``trace_id`` (32 hex characters), ``span_id`` (16 hex
@@ -377,7 +377,7 @@ class ProteanRedactionFilter(logging.Filter):
 
 def make_redaction_processor(
     redact: Iterable[str] | None = None,
-) -> Callable[[Any, str, dict[str, Any]], dict[str, Any]]:
+) -> Callable[[Any, str, MutableMapping[str, Any]], MutableMapping[str, Any]]:
     """Build a structlog processor that masks sensitive fields in the event dict.
 
     The processor replaces the value of an event dict key with
@@ -404,8 +404,8 @@ def make_redaction_processor(
     keys = _build_key_set(redact)
 
     def _processor(
-        logger: Any, method: str, event_dict: dict[str, Any]
-    ) -> dict[str, Any]:
+        logger: Any, method: str, event_dict: MutableMapping[str, Any]
+    ) -> MutableMapping[str, Any]:
         for k in list(event_dict.keys()):
             if not isinstance(k, str):
                 continue
@@ -421,8 +421,8 @@ def make_redaction_processor(
 
 
 def protean_redaction_processor(
-    logger: Any, method: str, event_dict: dict[str, Any]
-) -> dict[str, Any]:
+    logger: Any, method: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
     """Mask the :data:`DEFAULT_REDACT_KEYS` in a structlog event dict.
 
     The processor matches ``make_redaction_processor()`` called with no arguments,

@@ -16,12 +16,13 @@ class Email(ValueObject):
 
 
 # --8<-- [start:hash]
-prices = {
-    Balance(currency="USD", amount=D("9.99")): "budget",  # pyright: ignore[reportUnhashable]
-    Balance(currency="USD", amount=D("99.99")): "premium",  # pyright: ignore[reportUnhashable]
-}
+prices: dict[Balance, str] = {}
+prices[Balance(currency="USD", amount=D("9.99"))] = "budget"
+prices[Balance(currency="USD", amount=D("99.99"))] = "premium"
 
-unique_emails = {Email(address="a@b.com"), Email(address="c@d.com")}  # pyright: ignore[reportUnhashable]
+unique_emails: set[Email] = set()
+unique_emails.add(Email(address="a@b.com"))
+unique_emails.add(Email(address="c@d.com"))
 # --8<-- [end:hash]
 
 domain.init()

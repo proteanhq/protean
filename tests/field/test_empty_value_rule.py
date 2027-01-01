@@ -19,6 +19,7 @@ from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import FieldSpec, auto, field
 from protean.ir.builder import IRBuilder
 from protean.utils.mixins import handle
+from tests.support.empty_value_texts import ITEM_FIX, VALUE_FIX
 
 
 def _messages(cls, **values) -> dict:
@@ -36,7 +37,7 @@ class TestAStrWithNoNoneRefusesTheEmptyString:
         test_domain.init(traverse=False)
 
         assert _messages(Note, body="") == {
-            "body": ["String should have at least 1 character"]
+            "body": [f"String should have at least 1 character{VALUE_FIX}"]
         }
 
     def test_nickname_with_a_default_built_with_empty_nickname_raises(
@@ -50,7 +51,7 @@ class TestAStrWithNoNoneRefusesTheEmptyString:
 
         assert Member().nickname == "anon"
         assert _messages(Member, nickname="") == {
-            "nickname": ["String should have at least 1 character"]
+            "nickname": [f"String should have at least 1 character{VALUE_FIX}"]
         }
 
     def test_nickname_that_sanitizes_to_empty_raises(self, test_domain):
@@ -62,8 +63,27 @@ class TestAStrWithNoNoneRefusesTheEmptyString:
 
         # A comment-only input sanitizes to the empty string. bleach keeps
         # ``<b></b>`` as an allowed tag, so that input is not empty after sanitizing.
-        assert list(_messages(Member, nickname="<!--nothing-->")) == ["nickname"]
+        assert _messages(Member, nickname="<!--nothing-->") == {
+            "nickname": [
+                f"String has 0 characters after sanitization, below min_length of 1{VALUE_FIX}"
+            ]
+        }
         assert Member(nickname="<!--x-->Ann").nickname == "Ann"
+
+    def test_a_declared_min_length_and_an_identifier_name_no_way_to_be_empty(
+        self, test_domain
+    ):
+        class Book(Aggregate):
+            isbn: str = field(identifier=True, max_length=13)
+            title: str = field(min_length=1)
+
+        test_domain.register(Book)
+        test_domain.init(traverse=False)
+
+        assert _messages(Book, isbn="", title="") == {
+            "isbn": ["String should have at least 1 character"],
+            "title": ["String should have at least 1 character"],
+        }
 
     def test_caption_with_min_length_zero_holds_the_empty_string(self, test_domain):
         class Photo(Aggregate):
@@ -119,7 +139,7 @@ class TestAStrWithNoNoneRefusesTheEmptyString:
             note.body = ""
 
         assert exc.value.messages == {
-            "body": ["String should have at least 1 character"]
+            "body": [f"String should have at least 1 character{VALUE_FIX}"]
         }
         assert note.body == "text"
 
@@ -137,7 +157,7 @@ class TestAStrWithNoNoneRefusesTheEmptyString:
             member.nickname = ""
 
         assert exc.value.messages == {
-            "nickname": ["String should have at least 1 character"]
+            "nickname": [f"String should have at least 1 character{VALUE_FIX}"]
         }
         assert member.nickname == "anon"
 
@@ -235,7 +255,7 @@ class TestEachItemOfAListOrSetOfStrRefusesTheEmptyString:
         test_domain.init(traverse=False)
 
         assert _messages(Calendar, slots=["a", ""]) == {
-            "slots": ["item 1: String should have at least 1 character"]
+            "slots": [f"item 1: String should have at least 1 character{ITEM_FIX}"]
         }
 
     def test_tags_with_a_default_factory_built_with_an_empty_item_raises(
@@ -248,7 +268,7 @@ class TestEachItemOfAListOrSetOfStrRefusesTheEmptyString:
         test_domain.init(traverse=False)
 
         assert _messages(Post, tags={""}) == {
-            "tags": ["item '': String should have at least 1 character"]
+            "tags": [f"item '': String should have at least 1 character{ITEM_FIX}"]
         }
 
     def test_tags_built_with_an_empty_item_names_the_item_by_value(self, test_domain):
@@ -259,7 +279,7 @@ class TestEachItemOfAListOrSetOfStrRefusesTheEmptyString:
         test_domain.init(traverse=False)
 
         assert _messages(Post, tags={"a", "b", ""}) == {
-            "tags": ["item '': String should have at least 1 character"]
+            "tags": [f"item '': String should have at least 1 character{ITEM_FIX}"]
         }
 
     def test_a_quoted_item_type_refuses_an_empty_item(self, test_domain):
@@ -272,9 +292,9 @@ class TestEachItemOfAListOrSetOfStrRefusesTheEmptyString:
         test_domain.init(traverse=False)
 
         assert _messages(Board, pinned=[""], slots=[""], tags={""}) == {
-            "pinned": ["item 0: String should have at least 1 character"],
-            "slots": ["item 0: String should have at least 1 character"],
-            "tags": ["item '': String should have at least 1 character"],
+            "pinned": [f"item 0: String should have at least 1 character{ITEM_FIX}"],
+            "slots": [f"item 0: String should have at least 1 character{ITEM_FIX}"],
+            "tags": [f"item '': String should have at least 1 character{ITEM_FIX}"],
         }
 
     def test_a_list_of_str_or_none_accepts_none_and_empty_items(self, test_domain):
@@ -618,7 +638,7 @@ class TestTheRuleHoldsOnEveryElementKind:
     @pytest.mark.parametrize("cls, extra", _KINDS, ids=_kind_id)
     def test_an_empty_slot_item_names_item_one(self, cls, extra):
         assert _messages(cls, body="b", slots=["a", ""], **extra) == {
-            "slots": ["item 1: String should have at least 1 character"]
+            "slots": [f"item 1: String should have at least 1 character{ITEM_FIX}"]
         }
 
     @pytest.mark.parametrize("cls, extra", _MUTABLE_KINDS, ids=_kind_id)
@@ -629,7 +649,7 @@ class TestTheRuleHoldsOnEveryElementKind:
             built.slots = ["a", ""]
 
         assert exc.value.messages == {
-            "slots": ["item 1: String should have at least 1 character"]
+            "slots": [f"item 1: String should have at least 1 character{ITEM_FIX}"]
         }
         assert built.slots == ["a"]
 
@@ -713,12 +733,18 @@ class TestTheRuleHoldsForAPlainMixinOnEveryElementKind:
     @pytest.mark.parametrize(
         "change, message",
         [
-            ({"slots": []}, "List should have at least 1 item after validation, not 0"),
-            ({"slots": ["a", ""]}, "item 1: String should have at least 1 character"),
-            ({"body": ""}, "String should have at least 1 character"),
+            (
+                {"slots": []},
+                f"List should have at least 1 item after validation, not 0{VALUE_FIX}",
+            ),
+            (
+                {"slots": ["a", ""]},
+                f"item 1: String should have at least 1 character{ITEM_FIX}",
+            ),
+            ({"body": ""}, f"String should have at least 1 character{VALUE_FIX}"),
             (
                 {"meta": {}},
-                "Dictionary should have at least 1 item after validation, not 0",
+                f"Dictionary should have at least 1 item after validation, not 0{VALUE_FIX}",
             ),
         ],
         ids=["slots", "slot-item", "body", "meta"],
@@ -736,7 +762,7 @@ class TestTheRuleHoldsForAPlainMixinOnEveryElementKind:
             built.body = ""
 
         assert exc.value.messages == {
-            "body": ["String should have at least 1 character"]
+            "body": [f"String should have at least 1 character{VALUE_FIX}"]
         }
         assert built.body == "b"
 
@@ -753,7 +779,8 @@ class TestTheRuleHoldsForAPlainMixinOnEveryElementKind:
         assert fields["slots"]["min_length"] == 1
 
 
-_TOO_SHORT = "String should have at least 1 character"
+_TOO_SHORT = f"String should have at least 1 character{VALUE_FIX}"
+_ITEM_TOO_SHORT = f"String should have at least 1 character{ITEM_FIX}"
 
 
 class TestAPlainMixinFieldWithADefault:
@@ -821,7 +848,7 @@ class TestAPlainMixinFieldWithADefault:
         assert Renicked().nick == "n"
         assert _messages(Renicked, nick="", tags=[""]) == {
             "nick": [_TOO_SHORT],
-            "tags": [f"item 0: {_TOO_SHORT}"],
+            "tags": [f"item 0: {_ITEM_TOO_SHORT}"],
         }
 
     def test_an_optional_list_accepts_none_and_empty_but_no_empty_item(
@@ -838,7 +865,7 @@ class TestAPlainMixinFieldWithADefault:
 
         assert Tagged(tags=None).tags is None
         assert Tagged(tags=[]).tags == []
-        assert _messages(Tagged, tags=[""]) == {"tags": [f"item 0: {_TOO_SHORT}"]}
+        assert _messages(Tagged, tags=[""]) == {"tags": [f"item 0: {_ITEM_TOO_SHORT}"]}
 
     def test_an_ellipsis_default_declares_a_required_field(self, test_domain):
         class SlotsMixin:
@@ -1007,7 +1034,9 @@ class TestWhichClassDeclaresAPlainMixinField:
         test_domain.init(traverse=False)
 
         assert _messages(Shipment, parcels=[]) == {
-            "parcels": ["List should have at least 1 item after validation, not 0"]
+            "parcels": [
+                f"List should have at least 1 item after validation, not 0{VALUE_FIX}"
+            ]
         }
         parcel = Parcel(weight=1)
         assert Shipment(parcels=[parcel]).parcels == [parcel]

@@ -158,7 +158,7 @@ def show_validation_errors():
             Order(customer_id="", total=-5)
         except ValidationError as e:
             print(e.messages)
-            # {'customer_id': ['String should have at least 1 character'],
+            # {'customer_id': ['String should have at least 1 character. To accept an empty value, set `min_length=0` on the field'],
             #  'total': ['Input should be greater than or equal to 0']}
 
 

@@ -76,28 +76,28 @@ fields and the metadata that Protean adds. The
 field:
 
 ```shell hl_lines="12 36-37"
-In [1]: user = User(id="1", email="<EMAIL>", name="<NAME>")
+In [1]: user = User(user_id="1", name="<NAME>", email="<EMAIL>")
 
-In [2]: user.login()
+In [2]: user.activate()
 
 In [3]: event = user._events[0]
 
 In [4]: event
-Out[4]: UserLoggedIn(user_id='1')
+Out[4]: UserActivated(user_id='1')
 
 In [5]: event.to_dict()
 Out[5]:
 {'user_id': '1',
  '_metadata': {'headers': {'id': 'authentication::user-1-0.1',
                            'time': '2026-10-07T03:44:25.153399+00:00',
-                           'type': 'Authentication.UserLoggedIn.v1',
+                           'type': 'Authentication.UserActivated.v1',
                            'stream': 'authentication::user-1',
                            'traceparent': None,
                            'idempotency_key': None,
                            'deadline': None},
                'envelope': {'specversion': '1.0',
                             'checksum': 'cd9d7b681c5e44fab98ffa379db7c5ee5a143824dc235117339b54221ab2e2c8'},
-               'domain': {'fqn': '__main__.UserLoggedIn',
+               'domain': {'fqn': '__main__.UserActivated',
                           'kind': 'EVENT',
                           'origin_stream': None,
                           'stream_category': 'authentication::user',

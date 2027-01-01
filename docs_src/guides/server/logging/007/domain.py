@@ -9,7 +9,7 @@ from protean.integrations.logging import protean_correlation_processor
 
 structlog.configure(
     processors=[
-        protean_correlation_processor,  # type: ignore[list-item]  # pyright: ignore[reportArgumentType]
+        protean_correlation_processor,
         structlog.dev.ConsoleRenderer(),
     ]
 )
