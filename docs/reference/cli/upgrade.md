@@ -140,7 +140,8 @@ these changes to blank lines, comments and statements around a rewrite:
   the file follows the import. The blank lines before the import stay when a new
   import takes its place.
 - It deletes the comment at the end of a line that it deletes.
-- It treats deleted calls and imports on consecutive lines as one deletion.
+- It treats deleted calls and imports on consecutive lines as one deletion, unless
+  it adds a line between them.
 - It removes the blank lines that a deleted import on the first line would leave at
   the top of the file.
 - It puts one blank line after a new standard-library import that opens its own

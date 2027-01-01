@@ -237,7 +237,7 @@ def _outside_project(module: str) -> bool:
 def import_edits(
     source: SourceFile, changes: ImportChanges, uses: Mapping[str, int] | None = None
 ) -> list[Edit]:
-    """Return one edit for each changed import, plus any new import block.
+    """Return the edits that change or delete imports and add new ones.
 
     ``uses`` holds where the rewritten module first reads a name. An import from
     ``protean`` or the standard library then runs before that place.

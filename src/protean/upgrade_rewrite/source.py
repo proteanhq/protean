@@ -290,7 +290,10 @@ class SourceFile:
         return Edit(self.line_start(first), edit.end, "")
 
     def _join_deletions(self, edits: list[Edit]) -> list[Edit]:
-        """Return ``edits`` with the whole-line deletions that touch joined into one.
+        """Return ``edits`` with whole-line deletions that touch joined into one.
+
+        Two deletions stay apart when an insertion starts between the code that
+        each of them deletes.
 
         :meth:`delete_lines` reads the line after one statement, and that line can
         be a statement that another edit deletes.
