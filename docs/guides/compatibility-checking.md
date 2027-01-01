@@ -275,9 +275,9 @@ After the version is reached, these changes are still breaking:
 - **An event field that moves a Protobuf number**: The check reports
   `field_number_changed` when a field that sorts after the removed one gets another
   number. Bump the event's `__version__` and register an upcaster.
-- **A field that holds a value object you keep**: When no other field places the
-  value object in the cluster, it moves to another section of the IR. The check
-  reports `element_removed` for the value object.
+- **A field that holds a value object you keep**: When the value object has no
+  `part_of` and no other field places it in the cluster, it moves to another section
+  of the IR. The check reports `element_removed` for the value object.
 - **A deprecated element that you move**: The check reports `element_removed` when
   the element moves to another aggregate or projection.
 - **A database model that sets a stored name**: The check reports
@@ -289,8 +289,8 @@ After the version is reached, these changes are still breaking:
   for each one you delete with its aggregate or projection.
 - **A field that holds a deleted child entity**: The entity's `deprecated` does not
   cover the field. The check reports `field_removed` for a field with no
-  `deprecated` of its own, unless an event-sourced aggregate lists the field in
-  `reserved`.
+  `deprecated` of its own, unless the field is declared on an event-sourced
+  aggregate that lists it in `reserved`.
 
 To ship one of them, see
 [Landing a deliberate breaking change](#landing-a-deliberate-breaking-change).
