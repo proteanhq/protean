@@ -352,8 +352,10 @@ class NativeClaimPort(Protocol):
                 the error and commits. Outside a Unit of Work, the ``DAO``
                 service rolls back the session to undo the claim. Inside one,
                 it rolls back the savepoint from :meth:`claim_savepoint`. On a
-                provider without transactions that method can return
-                ``None``, and this method then undoes the claim itself.
+                provider that declares neither ``TRANSACTIONS`` nor
+                ``SIMULATED_TRANSACTIONS``, a rollback may undo nothing. This
+                method then undoes its own writes before it raises, inside and
+                outside a Unit of Work.
         """
 
     def claim_savepoint(

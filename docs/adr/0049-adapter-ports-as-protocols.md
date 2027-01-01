@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 
-> Amended December 2026, see the amendment to decision 12.
+> Amended December 2026, see the amendments to decisions 4 and 12.
 
 **Date:** November 2026
 
@@ -116,6 +116,14 @@ members and mypy's check of signatures.
 - A table that maps flags to sub-protocols types its values `type[object]`.
   Strict mypy rejects a Protocol with abstract members where `type[<Port>]` is
   expected, and the check reads only `__mro__`.
+- *Amended (December 2026, #3241): a sub-protocol can have a member with a
+  default that some flag combinations do not allow. A provider that declares
+  `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` needs a DAO
+  class that overrides `claim_savepoint()`. The `DAO` service compares the
+  class's method with the default when it is built, and raises
+  `ConfigurationError` when they are the same.
+  [ADR-0013](0013-optimistic-concurrency-and-claim-contract.md) gives the
+  reason.*
 - The check runs one way. A class may implement a sub-protocol without
   declaring its flag, because one class can serve several databases with
   different capabilities.

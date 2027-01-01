@@ -3,7 +3,8 @@ table: adapter-authors
 ---
 **`NATIVE_CLAIM` with transactions needs a savepoint**
 
-A custom provider that declares `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` raises `ConfigurationError` on the first repository use when its DAO class does not override `claim_savepoint()`.
+A custom provider that declares `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` raises `ConfigurationError` when its DAO class does not override `claim_savepoint()`.
+The error comes at table registration for a SQL provider, and at the first use of a repository otherwise.
 
 ---fix---
 

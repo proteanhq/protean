@@ -906,14 +906,17 @@ class DAO:
         Inside a Unit of Work, a claim returns the instance the Unit of Work
         holds for an aggregate, and the Unit of Work tracks an aggregate the
         claim loads first. A held aggregate's row is not claimed when its stored
-        ``_version`` differs from the held one. A claim on a DAO from
-        :meth:`outside_uow` returns new instances and skips that check.
+        ``_version`` differs from the held one. Two kinds of claim differ: a
+        claim on a DAO from :meth:`outside_uow`, and a native claim with no
+        savepoint. A claim on a DAO from :meth:`outside_uow` returns new
+        instances and skips the version check.
 
         A provider that declares ``NATIVE_CLAIM`` with ``TRANSACTIONS`` or
         ``SIMULATED_TRANSACTIONS`` must supply ``claim_savepoint()`` on its DAO
         class. On a provider with neither transaction flag, a native claim with
-        no savepoint returns the adapter's entities as they are, inside a Unit
-        of Work too.
+        no savepoint returns the adapter's entities as they are. Inside a Unit
+        of Work, that claim can take a held aggregate's row at any version, and
+        the Unit of Work does not track the returned entities.
 
         The PostgreSQL claim binds parameters for each aggregate of the class
         that the Unit of Work holds, and PostgreSQL refuses a statement with

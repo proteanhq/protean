@@ -1,5 +1,5 @@
 import threading
-from contextlib import nullcontext, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from types import SimpleNamespace
 
 import pytest
@@ -226,6 +226,24 @@ class InheritedSavepointDAO(SavepointDAO):
     """A DAO that inherits its parent's savepoint."""
 
 
+class RecordingSavepointDAO(NativeOnlyDAO):
+    """A native-claim DAO that records when its savepoint opens and closes."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.steps: list[tuple] = []
+
+    @contextmanager
+    def claim_savepoint(self, session):
+        self.steps.append(("open", session))
+        yield
+        self.steps.append(("close", session))
+
+    def claim(self, session, *args, **kwargs):
+        self.steps.append(("claim", session))
+        return super().claim(session, *args, **kwargs)
+
+
 class NoSavepointSADAO(SADAO):
     """The SQL DAO, put back to the port's default savepoint."""
 
@@ -234,7 +252,11 @@ class NoSavepointSADAO(SADAO):
 
 @pytest.mark.parametrize(
     "transactions",
-    [DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS],
+    [
+        DatabaseCapabilities.TRANSACTIONS,
+        DatabaseCapabilities.SIMULATED_TRANSACTIONS,
+        DatabaseCapabilities.TRANSACTIONS | DatabaseCapabilities.SIMULATED_TRANSACTIONS,
+    ],
 )
 class TestNativeClaimWithTransactionsNeedsASavepoint:
     @pytest.mark.parametrize("adapter_cls", [NativeOnlyDAO, NoSavepointSADAO])
@@ -262,6 +284,26 @@ class TestNativeClaimWithTransactionsNeedsASavepoint:
         )
 
         assert isinstance(dao._adapter, adapter_cls)
+
+    def test_a_claim_in_a_unit_of_work_runs_inside_the_savepoint(
+        self, test_domain, transactions
+    ):
+        dao = _service(
+            test_domain,
+            RecordingSavepointDAO,
+            DatabaseCapabilities.NATIVE_CLAIM | transactions,
+        )
+        dao.provider.name = "default"
+
+        with UnitOfWork() as uow:
+            session = uow.get_session("default")
+            dao.claim(Q(status="ready"), {"status": "claimed"}, limit=2)
+
+        assert dao._adapter.steps == [
+            ("open", session),
+            ("claim", session),
+            ("close", session),
+        ]
 
     @pytest.mark.parametrize("adapter_cls", [BareDAO, NativeOnlyDAO])
     def test_transactions_without_native_claim_need_no_savepoint(

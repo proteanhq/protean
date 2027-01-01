@@ -304,7 +304,7 @@ removed.
   which reads the ids and then deletes by id.
 - A DAO class marks each operation it implements by subclassing the matching
   port. When a provider declares a flag and its DAO class lacks the port, the
-  claim or delete raises `ConfigurationError`.
+  `DAO` service raises `ConfigurationError` when it is built.
 - The memory adapter's lock moves into a DAO method that the portable claim
   and delete run under. Its default locks nothing, and the memory adapter
   returns its provider's reentrant lock, so the in-process guarantee above
@@ -406,7 +406,8 @@ Work holds.
   Its claims run the portable claim, inside a Unit of Work and outside one.
 - A provider with neither transaction flag can declare `NATIVE_CLAIM` without a
   savepoint. Its claim inside a Unit of Work returns new instances and does not
-  compare the versions of held aggregates.
+  compare the versions of held aggregates. This case is an exception to the
+  rule in ADR-0046 that a Unit of Work holds one instance of each aggregate.
 
 **Alternatives considered:**
 
