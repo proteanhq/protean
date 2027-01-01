@@ -390,7 +390,9 @@ With `enabled = true`, the engine raises `ConfigurationError` when it starts if
 positive whole number, or if `alert_callback` is set to a value that is not a
 string. A string that holds a whole number, such as `"24"`, is valid. With
 `enabled = false`, the engine does not check these values. A `dlq` value that is
-not a table always raises `ConfigurationError`.
+not a table always raises `ConfigurationError`, and so does an `enabled` value
+that is not a boolean or an [accepted
+string](../configuration/index.md#dlq-maintenance).
 
 ## Subscription profiles
 

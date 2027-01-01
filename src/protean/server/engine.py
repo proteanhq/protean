@@ -371,11 +371,11 @@ class Engine:
             logger.exception("engine.dlq_maintenance_init_skipped")
             return None
 
-    def _require_dlq_capable_broker(self, enabled: Any) -> None:
+    def _require_dlq_capable_broker(self, enabled: bool | str) -> None:
         """Raise ``ConfigurationError`` when no broker supports dead-letter queues.
 
         When brokers are configured, the message shows an ``enabled`` value that is
-        not a boolean. When the domain is not initialized, the message asks for
+        a string. When the domain is not initialized, the message asks for
         ``domain.init()``.
         """
         # ``domain.init()`` rejects a config with no broker, so an empty registry
@@ -397,10 +397,7 @@ class Engine:
             "that supports dead-letter queues, such as 'inline' or 'redis'."
         )
         if not isinstance(enabled, bool):
-            message += (
-                f" The value of 'enabled' is {enabled!r}, which is not a boolean. "
-                "Any non-empty string counts as enabled."
-            )
+            message += f" The value of 'enabled' is {enabled!r}, which reads as true."
         raise ConfigurationError(message)
 
     def _has_dlq_capable_broker(self) -> bool:
