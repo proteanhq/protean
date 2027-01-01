@@ -118,7 +118,9 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   import of the domain object when the module it names binds the domain with
   `Domain(...)`, the rewrite removed the last use of the name, and the module's
   `__all__` does not list it. An import of a name that the module re-exports
-  from another module stays.
+  from another module stays. Run your import sorter and formatter on the
+  rewritten files, because the command does not sort or group the imports
+  that the module already has.
 - **The `ValueObject` field:** the rewrite adds the `ValueObject` base to a
   module that also imports the `ValueObject` field. When a use of the field
   stays, or `__all__` lists the name, the import binds the field to another name,
@@ -134,6 +136,14 @@ these changes to blank lines, comments and statements around a rewrite:
 
 - It removes the blank lines before a deleted call when a blank line or the
   end of the file follows the call.
+- It removes the blank lines before a deleted import when a blank line or the end of
+  the file follows the import. Deleted module-level imports on consecutive lines
+  count as one import. The blank lines before the import stay when a new import
+  takes its place.
+- It removes the blank lines that a deleted import on the first line would leave at
+  the top of the file.
+- It puts one blank line after a new standard-library import that opens its own
+  group, unless a blank line already follows.
 - It removes the blank lines after a deleted field declaration that opens the
   class body, and keeps the blank lines before it. For a deleted declaration
   further down the body, it removes the blank lines before the declaration when a

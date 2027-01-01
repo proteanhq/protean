@@ -486,13 +486,9 @@ def _delete_import(source: SourceFile, statement: ast.Import | ast.ImportFrom) -
         return Edit(source.start(statement), source.end(statement) + cut, "")
     if before.strip():
         return Edit(start + len(before.rstrip(" \t;")), source.end(statement), "")
-    # Removing the only import before a class must not leave a blank first line.
-    if start == 0:
-        lineno = (statement.end_lineno or statement.lineno) + 1
-        while not source.line(lineno).strip() and source.line(lineno):
-            end = source.line_start(lineno + 1)
-            lineno += 1
-    return Edit(start, end, "")
+    return source.delete_lines(
+        statement.lineno, statement.end_lineno or statement.lineno
+    )
 
 
 def _standard_import_edits(
@@ -542,7 +538,8 @@ def _standard_import_edits(
         Edit(
             offset,
             offset,
-            source.newline.join(texts) + source.newline * (2 if boundary else 1),
+            source.newline.join(texts) + source.newline,
+            opens_group=boundary,
         )
         for (offset, boundary), texts in placements.items()
     ]
